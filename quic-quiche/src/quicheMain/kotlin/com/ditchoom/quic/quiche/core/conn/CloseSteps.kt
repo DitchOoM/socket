@@ -1,7 +1,9 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicStatsRead
+import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -136,12 +138,19 @@ internal fun ConnParts.heldAtEnd(
     val held = HashMap<Long, HeldStream>()
     val live = HashMap<Long, HeldTake>()
     val readOut = how == HoldAtEnd.ReadOut && handshake.reached() == Progress.Established
-    streams.forEachEntry { entry ->
-        live[entry.id.id] = afterTheEnd(entry.received)
-        if (readOut && entry.received is Side.Open) {
-            val one = endHold.stream(entry.id)
-            if (one.owed() == Owed.Yes) held[entry.id.id] = one
+    var readAll = false
+    try {
+        streams.forEachEntry { entry ->
+            live[entry.id.id] = afterTheEnd(entry.received)
+            if (readOut && entry.received is Side.Open) {
+                val one = endHold.stream(entry.id)
+                if (one.owed() == Owed.Yes) held[entry.id.id] = one
+            }
         }
+        readAll = true
+    } finally {
+        // The streams read out before the one that threw have no owner now.
+        if (!readAll) held.values.forEach { it.free() }
     }
     val datagrams =
         when (how) {
@@ -247,7 +256,7 @@ internal fun ConnParts.over(
     for (n in before until out.pending) flight.datagramOut(now, out.storage, out.offsetOf(n), out.lengthOf(n))
     if (linger.due(now)) life.settle()
     when (linger.holds()) {
-        Holding.Quiche -> rearm(now, fire)
+        Holding.Quiche -> rearmEnded(now, fire)
         Holding.Ids -> {
             linger.offerWake(timer.sink)
             timer.armOffered(fire)
@@ -280,5 +289,48 @@ internal fun ConnParts.writeClose(
     timer.expire()
     // Nothing more is served: a refused write leaves no close to keep, which is all a refusal changes here.
     egress.write(out, paths, flight, Datagrams.Off)
-    return keepClose(now, out).also { if (it == CloseSent.No && life.quicheClosed()) life.linger.done() }
+    return keepClose(now, out).also {
+        if (it == CloseSent.No && (life.quicheClosed() || closeCannotLeave())) life.linger.done()
+    }
 }
+
+/**
+ * Whether the close quiche holds can never leave: a server's handshake that is not confirmed may send only three times what
+ * its peer's address sent it (RFC 9000 section 8.1), quiche wrote nothing, and a connection that has ended reads no more.
+ */
+private fun ConnParts.closeCannotLeave(): Boolean =
+    when (role) {
+        QuicRole.Server ->
+            when (handshake.confirmation()) {
+                Confirmation.Pending -> egress.last() == LastOut.None
+                Confirmation.Confirmed -> false
+            }
+        QuicRole.Client -> false
+    }
+
+/**
+ * Delivers the end of one connection once: [around] delivers what its read-out answered. A read-out that cannot allocate
+ * and throws an Error does not leave the end undelivered: the end goes out typed to every waiter without the held bytes,
+ * and the Error then goes on to the loop tier, which reports it.
+ */
+@Confined
+internal class EndDelivery(
+    private val parts: ConnParts,
+    private val end: ConnEnd,
+    private val outcome: CloseOutcome,
+    private val now: Nanos,
+) {
+    private var read = ReadOut.Pending
+
+    fun around(readOut: () -> HeldReads) {
+        try {
+            val held = readOut()
+            read = ReadOut.Done
+            parts.ended(end, held, outcome)
+        } finally {
+            if (read == ReadOut.Pending) parts.ended(end, parts.heldAtEnd(HoldAtEnd.LiveOnly, now), outcome)
+        }
+    }
+}
+
+private enum class ReadOut { Pending, Done }

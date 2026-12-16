@@ -14,6 +14,9 @@ import kotlin.coroutines.CoroutineContext
 /**
  * A link's scoped sends: what the [ByteOut] verbs are inlined over. As [ScopedReads], a send the link takes at once makes
  * no call that suspends, and so allocates nothing.
+ *
+ * The memory a write is built or encoded in (`write { }`, `write(segments)`, `write(value, encoder)`) belongs to the library,
+ * which gives it back in every case: sent, failed, past its deadline, cancelled, or when the encoder threw.
  */
 @InternalIoApi
 abstract class ScopedSends protected constructor() {
@@ -68,7 +71,11 @@ abstract class ScopedSends protected constructor() {
         policy: Deadline,
     ): Any
 
-    /** The send of [bytes] answered [Unit]: nothing reads them any more. After any other answer the link may still, so they are left to the collector. */
+    /**
+     * The send of [bytes] is over, whatever it answered and also when it threw or its caller was cancelled: the link stopped
+     * reading them when [sendNow] or [sendWaiting] returned or threw (a send borrows its bytes until then, as [ByteOut.write]
+     * says), so the memory [valueNow] took goes back, once.
+     */
     abstract fun sendDone(bytes: PlatformBuffer)
 
     /**
@@ -91,10 +98,13 @@ abstract class ScopedSends protected constructor() {
     ): Any {
         val bytes = valueNow(value, codec)
         if (bytes is PlatformBuffer) {
-            var sent = sendNow(bytes, policy)
-            if (sent !== Unit && sent !is Failure) sent = sendWaiting(sent, bytes, policy)
-            if (sent === Unit) sendDone(bytes)
-            return sent
+            try {
+                var sent = sendNow(bytes, policy)
+                if (sent !== Unit && sent !is Failure) sent = sendWaiting(sent, bytes, policy)
+                return sent
+            } finally {
+                sendDone(bytes)
+            }
         }
         return if (bytes === Unit || bytes is Failure) bytes else valueWaiting(value, codec, policy)
     }

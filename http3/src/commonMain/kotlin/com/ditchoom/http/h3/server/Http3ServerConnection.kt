@@ -47,6 +47,7 @@ import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.validatePeerSettings
 import com.ditchoom.http.h3.endOnOurBug
 import com.ditchoom.http.h3.isMalformedInput
+import com.ditchoom.http.h3.loweringFrom
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.toHttp3StreamId
@@ -509,8 +510,7 @@ class Http3ServerConnection internal constructor(
                 }
                 // A client's GOAWAY (§5.2) names a push id and never raises it.
                 is Http3Frame.GoAway -> {
-                    if (frame.id > clientGoawayId) throw Http3StreamException(Http3Fault.GoawayIncreased(clientGoawayId, frame.id))
-                    clientGoawayId = frame.id
+                    clientGoawayId = frame.loweringFrom(clientGoawayId)
                 }
                 // CANCEL_PUSH (§7.2.3) withdraws a push this server has promised: one it never mentioned is the client's error.
                 is Http3Frame.CancelPush -> {

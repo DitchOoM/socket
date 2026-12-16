@@ -133,7 +133,16 @@ internal class Linger(
         }
 
     fun draining() {
+        freeCopy()
         wire = Wire.Draining
+    }
+
+    /** The copy of the close the linger answers with is not wanted once the wire moves on: its memory goes back first. */
+    private fun freeCopy() {
+        when (val w = wire) {
+            is Wire.Answering -> w.copy.free()
+            is Wire.Quiet, is Wire.Sending, is Wire.Draining, is Wire.Silent, is Wire.Done -> Unit
+        }
     }
 
     /**
@@ -147,6 +156,7 @@ internal class Linger(
         until: Nanos,
         address: PeerAddress,
     ) {
+        freeCopy()
         val buffer = factory.allocate((datagrams.sumOf { it.length }).bytes)
         late = 0
         owed = 0
@@ -173,6 +183,7 @@ internal class Linger(
 
     /** The close went out in a datagram no socket of ours kept, or the peer's close arrived: late packets are dropped until [until]. */
     fun silent(until: Nanos) {
+        freeCopy()
         wire = Wire.Silent(until)
     }
 
@@ -275,10 +286,7 @@ internal class Linger(
 
     /** Nothing more goes out: the copy is freed. */
     fun done() {
-        when (val w = wire) {
-            is Wire.Answering -> w.copy.free()
-            is Wire.Quiet, is Wire.Sending, is Wire.Draining, is Wire.Silent, is Wire.Done -> Unit
-        }
+        freeCopy()
         wire = Wire.Done
     }
 }

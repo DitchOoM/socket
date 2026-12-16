@@ -11,6 +11,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.secure
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.Der
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.KeyMaterialPart
@@ -397,7 +398,7 @@ private fun privateKeyPem(
 /** A GC-managed copy of the readable bytes, so it survives the native original being freed. */
 private fun ReadBuffer.managedCopy(): ReadBuffer {
     val copy = BufferFactory.Default.allocate(remaining().bytes)
-    copy.write(this, position(), remaining())
+    copyRemainingTo(copy)
     copy.resetForRead()
     return copy
 }

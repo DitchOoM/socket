@@ -13,6 +13,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.after
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -23,6 +24,7 @@ import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 
 /** A pool slot: nothing, or a connection (a retired one is free to take). */
 internal sealed interface Slot {
@@ -278,7 +280,7 @@ internal class Pool(
         if (keepAlive != NO_KEEP_ALIVE) keepFor = minOf(keepFor, keepAlive - KEEP_ALIVE_MARGIN)
         if (reusable && !isClosed && keepFor > 0 && now - conn.born < lifetimeNanos) {
             conn.idleSince = now
-            conn.retireAt = now + keepFor
+            conn.retireAt = Nanos(now).after(keepFor.nanoseconds).raw
             pause(BEFORE_IDLE)
             if (conn.lease.compareAndSet(lease, lease + 1)) {
                 permits.release()
@@ -319,7 +321,7 @@ internal class Pool(
             val floor = maxOf(idleNanos, MIN_REAP_NANOS)
             while (!isClosed) {
                 val now = clock.now().raw
-                var next = now + floor
+                var next = Nanos(now).after(floor.nanoseconds).raw
                 for (slot in slots) {
                     val c = slot.load()
                     if (c !is Conn) continue

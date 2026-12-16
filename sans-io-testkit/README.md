@@ -21,7 +21,7 @@ kotlin-test annotations are all carried).
 
 ### L0: a byte-codec row (the H2 table is the template: `http2/.../ConformanceTest.kt`)
 
-```kotlin
+```kotlin skip="sketch of a protocol's own table: its machine, frames and verdicts are the reader's own"
 internal class FrameCases : ConformanceTable<Outcome>("my-frames") {
     override val cases = listOf(
         Case(CaseId.Rfc(9113, "6.1", "DATA on stream 0"), script { peer(buffer(frame(DATA, 0, 0, ascii("x")))) },
@@ -41,7 +41,7 @@ An external id the row stands for is the row's own id (`CaseId.Autobahn(6, 4, 3)
 
 ### The ledger
 
-```kotlin
+```kotlin skip="sketch of a protocol's own ledger: its tables and pinned ids are the reader's own"
 internal class AutobahnLedgerTest : LedgerSuite() {
     override val tables = listOf(Utf8Cases(), CloseCases())
     override val ledger = ledger("autobahn", pinned = pinnedAutobahnIds /* the tool's own committed list */) {
@@ -58,7 +58,7 @@ Same table; `observe` builds the machine with `MachineHarness(machine)` and play
 
 ### L2: transport over the sim fabric (`:quic-quiche-testfixture`)
 
-```kotlin
+```kotlin skip="uses :quic-quiche-testfixture, which is never published"
 @Test fun transferSurvivesCorruption() = VirtualPair.with(
     options, oneWay = 20.milliseconds, linkSeed = 0x52,
     network = { both { dropBurst(0.03, 2); corruptEvery(n = 7, offset = 26, flipMask = 0x01, from = 10) } },

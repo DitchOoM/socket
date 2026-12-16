@@ -13,6 +13,7 @@ import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.edge.CoreConnection
 import com.ditchoom.quic.quiche.core.edge.CoreServer
+import com.ditchoom.quic.quiche.core.edge.closeWhenServed
 import com.ditchoom.quic.quiche.core.edge.coreServe
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.streams
@@ -156,6 +157,9 @@ private suspend fun serveStreams(
                         }
                     } catch (closed: QuicCloseException) {
                         Unit
+                    } finally {
+                        // The application owns an accepted connection: what it still holds (unread stream bytes, a pooled run) goes back when it closes.
+                        connection.closeWhenServed()
                     }
                 }
             }

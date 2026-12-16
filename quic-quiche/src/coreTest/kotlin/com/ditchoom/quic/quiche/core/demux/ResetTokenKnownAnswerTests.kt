@@ -57,9 +57,14 @@ class ResetTokenKnownAnswerTests {
         for (b in tail) input.writeByte(b)
         input.resetForRead()
         val digest = BufferPool.io.allocate(DIGEST_BYTES.bytes)
-        sha256Into(input, digest)
-        digest.resetForRead()
-        return List(DIGEST_BYTES) { digest.readByte() }
+        try {
+            sha256Into(input, digest)
+            digest.resetForRead()
+            return List(DIGEST_BYTES) { digest.readByte() }
+        } finally {
+            input.freeNativeMemory()
+            digest.freeNativeMemory()
+        }
     }
 
     private fun bigEndian(word: Long): List<Byte> = List(Long.SIZE_BYTES) { (word ushr (56 - 8 * it)).toByte() }

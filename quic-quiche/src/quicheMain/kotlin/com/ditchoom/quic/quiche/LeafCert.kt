@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicPeerLeaf
 import com.ditchoom.quic.trust.CertificateHash
 
@@ -24,9 +25,8 @@ internal sealed interface LeafCert {
 
 /** A copy of [der]'s remaining bytes; [der] is read in place and not moved. */
 internal fun copiedLeaf(der: ReadBuffer): LeafCert {
-    val view = der.slice()
-    val copy = BufferFactory.managed().allocate(view.remaining().bytes)
-    copy.write(view)
+    val copy = BufferFactory.managed().allocate(der.remaining().bytes)
+    der.copyRemainingTo(copy)
     copy.resetForRead()
     return LeafCert.Copied(copy)
 }
@@ -37,11 +37,10 @@ internal fun LeafCert.toPublic(): QuicPeerLeaf =
         is LeafCert.NotPresented -> QuicPeerLeaf.NotPresented
         is LeafCert.Copied -> {
             // Apple's digest reads its input by address: the DER is hashed from native memory, freed at once.
-            val view = der.slice()
-            val native = BufferFactory.deterministic().allocate(view.remaining().bytes)
+            val native = BufferFactory.deterministic().allocate(der.remaining().bytes)
             val digest = BufferFactory.managed().allocate(SHA256_BYTES.bytes)
             try {
-                native.write(view)
+                der.copyRemainingTo(native)
                 native.resetForRead()
                 sha256Into(native, digest)
             } finally {

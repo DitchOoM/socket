@@ -26,6 +26,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -39,6 +40,9 @@ internal abstract class ScopedReceiveTests(
     private val rig: LinkRig,
 ) {
     private val link = rig.link
+
+    @AfterTest
+    fun theLinkIsClosed() = rig.close()
 
     private fun <R> Outcome<R>.value(): R = fold({ it }, { error("failed: $it") })
 

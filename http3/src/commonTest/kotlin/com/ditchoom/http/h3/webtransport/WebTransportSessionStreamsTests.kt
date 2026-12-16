@@ -42,6 +42,8 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -49,6 +51,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -284,11 +287,247 @@ class WebTransportSessionStreamsTests {
             val end = WebTransportSessionEnd.ByPeer(WebTransportClose.Clean)
             assertEquals(SessionState.Ended(end), session.core.state())
             for (peer in listOf(opened, incoming)) {
-                assertEquals(listOf(EndpointDid.Reset(gone), EndpointDid.Stopped(gone)), peer.did.filterNot { it is EndpointDid.Wrote })
+                assertEquals(
+                    listOf<EndpointDid>(EndpointDid.Reset(gone)),
+                    peer.did.filterNot {
+                        it is EndpointDid.Wrote
+                    },
+                    "no read is out: what QUIC holds stays readable",
+                )
             }
             assertEquals(WebTransportGone.SessionEnded(end), mine.send.write(buffer(1)))
             assertEquals(WebTransportRead.End.SessionEnded(end), theirs.receive.read { this }.fold({ it }, { it }))
+            assertEquals(WebTransportRead.End.SessionEnded(end), mine.receive.read { this }.fold({ it }, { it }))
+            for (peer in listOf(opened, incoming)) {
+                assertEquals(
+                    listOf(EndpointDid.Reset(gone), EndpointDid.Stopped(gone)),
+                    peer.did.filterNot { it is EndpointDid.Wrote },
+                    "a read that finds nothing held stops the stream",
+                )
+            }
             assertEquals(WebTransportStreamOpen.SessionEnded(end), control.openStream(), "draft-17 §6: no new stream")
+            assertEquals(0, session.core.streams.liveCount)
+            release.complete(Unit)
+            rig.end()
+        }
+
+    @Test
+    fun theSessionsEndDoesNotResetADirectionWhoseFinQuicTook() =
+        recordedTest {
+            val finished = ConnectStreamPeer()
+            val unfinished = ConnectStreamPeer()
+            val rig = serverRig(bidi = listOf(FakeStream(1, finished), FakeStream(2, unfinished)))
+            val handed = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val session =
+                open(
+                    rig.admitted(0),
+                    Handles {
+                        handed.complete(Unit)
+                        release.await()
+                    },
+                )
+            val control = session.control.await()
+            val done = (control.openStream() as WebTransportStreamOpen.Opened).stream
+            val open = (control.openStream() as WebTransportStreamOpen.Opened).stream
+            // The answer to a write with a FIN is the promise: QUIC took the bytes and the FIN, and delivers them.
+            assertEquals(WebTransportWrite.Written, done.send.write(buffer(7), SendEnd.Finish))
+            assertEquals(WebTransportWrite.Written, open.send.write(buffer(8)))
+
+            // The close arrives before the peer has read what was promised.
+            session.connect.fin()
+            runCurrent()
+            assertEquals(
+                listOf<EndpointDid>(EndpointDid.Wrote(bidiHeader(0) + 7, fin = true)),
+                finished.did.filterNot { it is EndpointDid.Stopped },
+                "a RESET_STREAM would make the peer drop the 7 and its FIN that it already holds",
+            )
+            assertEquals(
+                listOf<EndpointDid>(EndpointDid.Wrote(bidiHeader(0) + 8, fin = false), EndpointDid.Reset(gone)),
+                unfinished.did.filterNot { it is EndpointDid.Stopped },
+                "a direction still open is aborted, as the draft asks",
+            )
+            release.complete(Unit)
+            rig.end()
+        }
+
+    @Test
+    fun whatArrivedOnAStreamBeforeTheSessionEndedIsReadThenItsFinNotTheSessionsEnd() =
+        recordedTest {
+            val rig = serverRig()
+            val handed = CompletableDeferred<WebTransportStream>()
+            val release = CompletableDeferred<Unit>()
+            val session =
+                open(
+                    rig.admitted(0),
+                    Handles {
+                        handed.complete(it as WebTransportStream)
+                        release.await()
+                    },
+                )
+            // The peer's bytes and its FIN are in QUIC; nobody has read them when its close arrives.
+            val incoming = ConnectStreamPeer().apply { send(bidiHeader(0)) }
+            rig.arrive(peerStream(4, incoming))
+            val theirs = handed.await()
+            incoming.send(listOf(7))
+            incoming.fin()
+            session.connect.fin()
+            runCurrent()
+            val end = WebTransportSessionEnd.ByPeer(WebTransportClose.Clean)
+            assertEquals(SessionState.Ended(end), session.core.state())
+
+            val first = theirs.receive.read { List(remaining) { readByte().toInt() } }.fold({ it }, { fail("bytes first, got $it") })
+            assertEquals(listOf(7), first, "what arrived is readable after the session's end")
+            assertEquals(WebTransportRead.End.PeerFinished, theirs.receive.read { this }.fold({ fail("no more bytes") }, { it }))
+            release.complete(Unit)
+            rig.end()
+        }
+
+    @Test
+    fun aStreamTheSessionsEndCutAnswersTheBytesThatArrivedAndThenTheSessionsEnd() =
+        recordedTest {
+            val rig = serverRig()
+            val handed = CompletableDeferred<WebTransportStream>()
+            val release = CompletableDeferred<Unit>()
+            val session =
+                open(
+                    rig.admitted(0),
+                    Handles {
+                        handed.complete(it as WebTransportStream)
+                        release.await()
+                    },
+                )
+            val incoming = ConnectStreamPeer().apply { send(bidiHeader(0)) }
+            rig.arrive(peerStream(4, incoming))
+            val theirs = handed.await()
+            incoming.send(listOf(7))
+            session.connect.fin()
+            runCurrent()
+            val end = WebTransportSessionEnd.ByPeer(WebTransportClose.Clean)
+
+            val first = theirs.receive.read { List(remaining) { readByte().toInt() } }.fold({ it }, { fail("bytes first, got $it") })
+            assertEquals(listOf(7), first)
+            assertEquals(WebTransportRead.End.SessionEnded(end), theirs.receive.read { this }.fold({ fail("no more bytes") }, { it }))
+            assertEquals(listOf<EndpointDid>(EndpointDid.Stopped(gone)), incoming.did.filterNot { it is EndpointDid.Wrote }.takeLast(1))
+            release.complete(Unit)
+            rig.end()
+        }
+
+    /**
+     * The CI case, forced: a read is parked; QUIC then holds the stream's bytes (and its FIN) and the session's close in one
+     * pass, and the session's end is seen BEFORE the loop wakes the reader. The read must still answer what QUIC holds.
+     */
+    private suspend fun TestScope.endSeenBeforeTheParkedReaderWoke(
+        fin: Boolean,
+        read: suspend (WebTransportReceiveStream) -> WebTransportRead<List<Int>>,
+    ): Triple<WebTransportRead<List<Int>>, WebTransportRead<List<Int>>, ConnectStreamPeer> {
+        val rig = serverRig()
+        val release = CompletableDeferred<Unit>()
+        // The session's block is still running: the app is not done with the session.
+        val session = open(rig.admitted(0), HoldsAfterEnd(release))
+        val core = session.core
+        session.control.await()
+        val peer = ConnectStreamPeer()
+        val receive = receiveOf(core, FakeReceive(3, peer))
+        peer.holdUntilTurn()
+        val first = async { read(receive) }
+        runCurrent()
+        assertEquals(1, peer.reads, "the read is parked")
+        // One pass of the loop: the bytes, the FIN and the close are in QUIC; the session's end is processed first.
+        peer.send(listOf(1, 7))
+        if (fin) peer.fin()
+        core.settle(WebTransportSessionEnd.ByPeer(WebTransportClose.Clean))
+        runCurrent()
+        val answered = first.await()
+        val second = async { read(receive) }
+        runCurrent()
+        val next = second.await()
+        release.complete(Unit)
+        rig.end()
+        return Triple(answered, next, peer)
+    }
+
+    private val seven = listOf(7)
+    private val peerEnd = WebTransportSessionEnd.ByPeer(WebTransportClose.Clean)
+
+    private suspend fun bytesOf(receive: WebTransportReceiveStream): WebTransportRead<List<Int>> =
+        receive.read { List(remaining) { readByte().toInt() } }
+
+    private suspend fun frameOf(receive: WebTransportReceiveStream): WebTransportRead<List<Int>> =
+        receive.read(LengthPrefixed, LengthPrefixed, 8.bytes) { it }
+
+    @Test
+    fun aParkedReadStillAnswersTheBytesAndFinQuicHeldWhenTheSessionsEndCameFirst() =
+        recordedTest {
+            val (first, second, peer) = endSeenBeforeTheParkedReaderWoke(fin = true, ::bytesOf)
+            assertEquals(listOf(1, 7), first.fold<Any>({ it }, { it }))
+            assertEquals(WebTransportRead.End.PeerFinished, second.fold<Any>({ it }, { it }))
+            assertEquals(0, peer.did.count { it is EndpointDid.Stopped }, "nothing was stopped: the stream was not empty")
+        }
+
+    @Test
+    fun aParkedReadStillAnswersTheBytesQuicHeldAndThenTheSessionsEndWhenThereIsNoFin() =
+        recordedTest {
+            val (first, second, peer) = endSeenBeforeTheParkedReaderWoke(fin = false, ::bytesOf)
+            assertEquals(listOf(1, 7), first.fold<Any>({ it }, { it }))
+            assertEquals(WebTransportRead.End.SessionEnded(peerEnd), second.fold<Any>({ it }, { it }))
+            assertEquals(1, peer.did.count { it is EndpointDid.Stopped }, "stopped once, after it was found empty")
+        }
+
+    @Test
+    fun aParkedReceiveStillAnswersTheFrameAndFinQuicHeldWhenTheSessionsEndCameFirst() =
+        recordedTest {
+            val (first, second, _) = endSeenBeforeTheParkedReaderWoke(fin = true, ::frameOf)
+            assertEquals(seven, first.fold<Any>({ it }, { it }))
+            assertEquals(WebTransportRead.End.PeerFinished, second.fold<Any>({ it }, { it }))
+        }
+
+    @Test
+    fun aParkedReceiveStillAnswersTheFrameQuicHeldAndThenTheSessionsEndWhenThereIsNoFin() =
+        recordedTest {
+            val (first, second, _) = endSeenBeforeTheParkedReaderWoke(fin = false, ::frameOf)
+            assertEquals(seven, first.fold<Any>({ it }, { it }))
+            assertEquals(WebTransportRead.End.SessionEnded(peerEnd), second.fold<Any>({ it }, { it }))
+        }
+
+    @Test
+    fun aParkedReadThatFindsNothingHeldIsStoppedAndAnswersTheSessionsEnd() =
+        recordedTest {
+            val rig = serverRig()
+            val release = CompletableDeferred<Unit>()
+            val session = open(rig.admitted(0), HoldsAfterEnd(release))
+            val core = session.core
+            session.control.await()
+            val peer = ConnectStreamPeer()
+            val receive = receiveOf(core, FakeReceive(3, peer))
+            peer.holdUntilTurn()
+            val parked = async { bytesOf(receive) }
+            runCurrent()
+            core.settle(peerEnd)
+            runCurrent()
+            assertEquals(WebTransportRead.End.SessionEnded(peerEnd), parked.await().fold<Any>({ it }, { it }))
+            assertEquals(listOf<EndpointDid>(EndpointDid.Stopped(gone)), peer.did)
+            release.complete(Unit)
+            rig.end()
+        }
+
+    @Test
+    fun whenTheAppIsDoneWithTheSessionWhatNobodyReadIsStoppedAndGivenBack() =
+        recordedTest {
+            val unread = ConnectStreamPeer()
+            val rig = serverRig(bidi = listOf(FakeStream(1, unread)))
+            val release = CompletableDeferred<Unit>()
+            val session = open(rig.admitted(0), HoldsAfterEnd(release))
+            val control = session.control.await()
+            (control.openStream() as WebTransportStreamOpen.Opened).stream
+            assertEquals(1, session.core.streams.liveCount)
+            session.core.settle(peerEnd)
+            runCurrent()
+            assertEquals(emptyList(), unread.did.filterIsInstance<EndpointDid.Stopped>(), "kept: a read may still come for what arrived")
+            session.core.streams.sweep()
+            assertEquals(listOf<EndpointDid>(EndpointDid.Stopped(gone)), unread.did.filterIsInstance<EndpointDid.Stopped>())
+            session.core.streams.sweep()
+            assertEquals(1, unread.did.count { it is EndpointDid.Stopped }, "once")
             assertEquals(0, session.core.streams.liveCount)
             release.complete(Unit)
             rig.end()

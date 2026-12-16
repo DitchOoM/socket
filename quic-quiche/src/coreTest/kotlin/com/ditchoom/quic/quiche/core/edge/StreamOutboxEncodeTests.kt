@@ -78,6 +78,8 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
                     assertEquals(from.limit(), from.position(), "the source was moved past what was taken")
                     assertEquals(payload.size, from.limit(), "the source's limit was never moved")
                     assertContentEquals(payload, drain(outbox, skipping = before), "$source, $left bytes before the chunk's end")
+                    // The outbox copies what it is given: the buffer stays the caller's, and a pooled one goes back.
+                    from.freeNativeMemory()
                 }
             }
         }
@@ -110,6 +112,7 @@ class StreamOutboxEncodeTests : StreamOutboxEncodeContract() {
                 assertEquals(1, source.position(), "the caller's buffer did not move")
                 assertEquals(1 + payload.size, source.limit())
                 assertContentEquals(payload, drain(outbox, skipping = before), "$left bytes before the chunk's end")
+                source.freeNativeMemory()
             }
         }
     }

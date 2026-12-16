@@ -3,9 +3,11 @@
 package com.ditchoom.testshared
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.LinearMemoryAllocator
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 
 /**
  * Fails a wasmJs test class that leaves linear memory behind. wasm's linear memory is not garbage collected and never
@@ -17,6 +19,13 @@ import com.ditchoom.buffer.bytes
  * reports one more failed test inside that class, [GUARD_TEST], so the class is the thing that fails and the message
  * names the tests that kept the memory. kotlin.test has no class-level hook of its own, and the runner's adapter is
  * internal.
+ *
+ * Before it reads the allocator at either end it empties the idle runs of the shared pool, `BufferPool.io` ([settle]): that pool keeps
+ * runs warm for the next taker on purpose, within a bound, so they are the library's and not a test's. `trim` returns only the
+ * runs nothing holds, and a slab with a run still out cannot go back, so what is left after it is what a test took and did not
+ * give back; a test never has to empty the pool itself. That also gives the pool's own count of runs out: after the trim every
+ * slab with no run out is gone, so a run left idle ([idle]) belongs to a slab some run is still out of, and a class that ends with
+ * more of them than it began with took a run and did not give it back, however few bytes that is.
  *
  * What it counts, off [LinearMemoryAllocator]'s own counters:
  *  - kept: the bytes taken and not released (`totalAllocated - freeListBytes`) at the class's end less at its start;
@@ -64,7 +73,13 @@ internal object WasmLinearMemoryGuard {
 
     const val GUARD_TEST: String = "wasmLinearMemoryGuard"
 
+    /** Gives back the idle runs of the shared pool; a run that is out stays out, and so does the slab it came from. */
+    fun settle() = BufferPool.io.trim(ByteCount.ZERO)
+
     fun kept(): Int = LinearMemoryAllocator.getAllocationStats().let { it.totalAllocated - it.freeListBytes }
+
+    /** Idle runs the shared pool holds. Right after [settle] these are only the ones in a slab with a run still out. */
+    fun idle(): Int = BufferPool.io.stats().currentPoolSize
 
     fun pool(): Int = LinearMemoryAllocator.getAllocationStats().poolBytes
 
@@ -73,12 +88,16 @@ internal object WasmLinearMemoryGuard {
         suite: String,
         keptBytes: Int,
         grownBytes: Int,
+        runsOut: Int,
         worst: String,
     ): String {
         val problems = ArrayList<String>(2)
         val keptBound = KEPT_ALLOWED[suite] ?: MAX_KEPT_BYTES
         if (keptBytes > keptBound) {
             problems += "kept $keptBytes bytes of wasm linear memory (bound $keptBound): unreleased buffers"
+        }
+        if (runsOut > 0) {
+            problems += "left a run of the shared pool out ($runsOut more idle runs in a slab that cannot go back)"
         }
         val growthBound = GROWTH_ALLOWED[suite] ?: MAX_GROWN_BYTES
         if (grownBytes > growthBound) {
@@ -92,7 +111,7 @@ internal object WasmLinearMemoryGuard {
 }
 
 @JsFun(
-    """(kept, pool, verdict) => {
+    """(settle, idle, kept, pool, verdict) => {
   const orig = console.log.bind(console);
   const suites = [];
   const field = (line, key) => {
@@ -108,7 +127,8 @@ internal object WasmLinearMemoryGuard {
       const name = field(line, 'name');
       const top = suites[suites.length - 1];
       if (type === 'testSuiteStarted') {
-        suites.push({ name, kept: kept(), pool: pool(), tests: 0, leaks: [] });
+        settle();
+        suites.push({ name, kept: kept(), idle: idle(), pool: pool(), tests: 0, leaks: [] });
       } else if (type === 'testStarted' && top) {
         top.tests++;
         top.t0 = kept();
@@ -119,11 +139,13 @@ internal object WasmLinearMemoryGuard {
       } else if (type === 'testSuiteFinished' && top) {
         suites.pop();
         if (top.tests > 0) {
+          settle();
           const k = kept() - top.kept;
           const g = pool() - top.pool;
+          const out = idle() - top.idle;
           const worst = top.leaks.sort((a, b) => b.d - a.d).slice(0, 5).map((l) => l.name + ' (' + l.d + ' B)').join(', ') || 'none individually';
-          if (k !== 0 || g !== 0) orig('WASMMEM ' + top.name + ' kept=' + k + ' grown=' + g + ' tests=' + top.tests);
-          const why = verdict(top.name, k, g, worst);
+          if (k !== 0 || g !== 0 || out !== 0) orig('WASMMEM ' + top.name + ' kept=' + k + ' grown=' + g + ' runsOut=' + out + ' tests=' + top.tests);
+          const why = verdict(top.name, k, g, out, worst);
           if (why) {
             const flow = field(line, 'flowId');
             const tail = flow ? " flowId='" + flow + "'" : '';
@@ -139,9 +161,11 @@ internal object WasmLinearMemoryGuard {
 }""",
 )
 private external fun install(
+    settle: () -> Unit,
+    idle: () -> Int,
     kept: () -> Int,
     pool: () -> Int,
-    verdict: (String, Int, Int, String) -> String,
+    verdict: (String, Int, Int, Int, String) -> String,
 )
 
 @EagerInitialization
@@ -151,5 +175,11 @@ private fun start() {
     // The pool's first reservation (16 MB) is made by the first allocation of the module; make it here, before any class, so it
     // is not charged to whichever class happens to allocate first.
     BufferFactory.Default.allocate(1.bytes).freeNativeMemory()
-    install(WasmLinearMemoryGuard::kept, WasmLinearMemoryGuard::pool, WasmLinearMemoryGuard::verdict)
+    install(
+        WasmLinearMemoryGuard::settle,
+        WasmLinearMemoryGuard::idle,
+        WasmLinearMemoryGuard::kept,
+        WasmLinearMemoryGuard::pool,
+        WasmLinearMemoryGuard::verdict,
+    )
 }

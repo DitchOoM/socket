@@ -402,8 +402,7 @@ jobs:
             run_pair transfer /tmp/interop/logs-migrating "$results/our-client-migrating__${PEER}.json" "${roles[@]}"
             unset CLIENT_PARAMS
             python3 -I "$evidence" /tmp/interop/logs-migrating our-client-migrating "$PEER" "$results/our-client-migrating__${PEER}.evidence.json"
-            find /tmp/interop/logs-migrating -name output.txt -exec grep -h -o 'MIGRATION-SUMMARY.*' {} + 2>/dev/null \
-              | head -1 > "$results/our-client-migrating__${PEER}.summary" || true
+            "$GITHUB_WORKSPACE/.github/scripts/quic-interop-migration-summary.sh" /tmp/interop/logs-migrating "$results/our-client-migrating__${PEER}.summary"
             {
               echo "### Active migration against $PEER"
               echo '```'
@@ -411,6 +410,11 @@ jobs:
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+          # Each test that failed or whose result differs from the expectation keeps its whole log directory (both endpoints' output,
+          # qlogs, key logs, the simulator's captures; capped and compressed, a cut said loudly) in the results artifact, which lives
+          # twice as long as the logs artifact and is small. A test that passed as expected keeps nothing here.
+          python3 -I "$GITHUB_WORKSPACE/.github/scripts/quic-interop-keep-logs.py" "$exp" "$results" /tmp/interop "$results/failed-logs" \
+            || echo "::warning title=interop failed-test logs not kept::quic-interop-keep-logs.py failed for ${DIRECTION} · ${PEER}"
           # The runner's own verdict lines for every test that did not succeed, small enough to keep with the
           # results (the full logs, captures included, are a separate artifact of a few hundred MB).
           find /tmp/interop -name output.txt | sort | while read -r out; do

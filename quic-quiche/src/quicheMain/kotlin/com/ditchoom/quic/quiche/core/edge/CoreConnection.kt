@@ -46,6 +46,7 @@ import com.ditchoom.udp.ConnectedDatagramChannel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -179,6 +180,15 @@ internal class CoreConnection(
     /** Closes without waiting; for a caller that has already given up on the connection. */
     fun closeNow(error: QuicError) = conn.submit(CloseWork(error), CallerPlace.HandToLoop)
 
+    /**
+     * Closes without waiting, for a connection nobody will read again: what it holds for readers (stream bytes and datagrams
+     * no read took) goes back to the pool when it ends. [closeNow] keeps them, for the reads a caller still makes after its own close.
+     */
+    fun abandon(error: QuicError) {
+        edge.giveUp()
+        conn.submit(CloseWork(error), CallerPlace.HandToLoop)
+    }
+
     /** Tells the connection the network monitor's news. */
     fun network(change: NetworkChange) = conn.submit(NetworkWork(change), CallerPlace.HandToLoop)
 
@@ -232,6 +242,12 @@ internal class CoreConnection(
         edge.letGo(stream)
         conn.submit(StopWork(stream, code), CallerPlace.HandToLoop)
     }
+
+    /** [StreamTable.looked] for [stream] inside the connection: [nothing] runs there when the stream held nothing for its parked read. */
+    internal fun lookThenStop(
+        stream: QuicStreamId,
+        nothing: Runnable,
+    ) = conn.submit(LookWork(stream, nothing), CallerPlace.HandToLoop)
 
     /** Opens the next stream of [kind] under the connection's open policy; the id of the stream it made. */
     internal suspend fun open(kind: StreamKind): QuicStreamId {

@@ -92,6 +92,8 @@ internal fun bothEnds(
         } finally {
             over.complete(Unit)
             client.close()
+            // The accepted connection is the application's: closing it gives back the stream bytes it still holds.
+            if (served.isCompleted) served.await().close()
         }
     }
 }

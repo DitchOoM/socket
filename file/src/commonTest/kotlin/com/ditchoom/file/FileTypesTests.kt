@@ -22,12 +22,13 @@ class FileTypesTests {
             error("$text was a path")
         }, { assertIs<FileFailure.InvalidPath>(it).why })
 
+    // The unpaired surrogates are joined at run time: folded into a constant, Kotlin/JS can write one out as "?".
     @Test
     fun aPathIsRefusedOnlyForWhatNoFileSystemCanHold() {
         assertEquals(PathProblem.Empty, problem(""))
         assertEquals(PathProblem.ContainsNul, problem("a\u0000b"))
-        assertEquals(PathProblem.NotUnicode, problem("a" + 0xD800.toChar() + "b"))
-        assertEquals(PathProblem.NotUnicode, problem("a" + 0xDC00.toChar()))
+        assertEquals(PathProblem.NotUnicode, problem(charArrayOf('a', Char(0xD800), 'b').concatToString()))
+        assertEquals(PathProblem.NotUnicode, problem(charArrayOf('a', Char(0xDC00)).concatToString()))
         assertEquals("a/😀", path("a/😀").text, "a surrogate pair is text")
     }
 

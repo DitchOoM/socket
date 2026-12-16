@@ -90,18 +90,23 @@ class CoreLoopWritesTests {
         val reply = BufferPool.io.allocate((64 * 1024).bytes)
         var total = 0
         var echoes = true
-        while (true) {
-            val more =
-                stream.receive.seam
-                    .read(READ) {
-                        if (total == 0) echoes = it.get(it.position()) == ECHO
-                        total += it.remaining()
-                        reply.resetForWrite()
-                        if (echoes) reply.write(it) else it.position(it.limit())
-                    }.fold({ true }, { false })
-            if (!more) break
-            reply.resetForRead()
-            if (echoes) stream.send.seam.write(reply, policy = WRITE)
+        try {
+            while (true) {
+                val more =
+                    stream.receive.seam
+                        .read(READ) {
+                            if (total == 0) echoes = it.get(it.position()) == ECHO
+                            total += it.remaining()
+                            reply.resetForWrite()
+                            if (echoes) reply.write(it) else it.position(it.limit())
+                        }.fold({ true }, { false })
+                if (!more) break
+                reply.resetForRead()
+                if (echoes) stream.send.seam.write(reply, policy = WRITE)
+            }
+        } finally {
+            // The write copies what it is given: the buffer stays the handler's, and goes back to its pool.
+            reply.freeNativeMemory()
         }
         if (!echoes) counted.complete(total)
     }
@@ -138,7 +143,7 @@ class CoreLoopWritesTests {
             withContext(c.dispatcher) {
                 val streams = List(STREAMS) { c.open() }
                 for (s in streams) {
-                    s.send.seam.write(bytes(MESSAGE), policy = WRITE)
+                    s.send.seam.writeAndFree(bytes(MESSAGE), policy = WRITE)
                     s.awaitEcho(MESSAGE)
                 }
                 val inPlace = client.conn.counts.enteredInPlace
@@ -147,7 +152,7 @@ class CoreLoopWritesTests {
                 coroutineScope {
                     for (s in streams) {
                         launch(start = CoroutineStart.UNDISPATCHED) {
-                            s.send.seam.write(bytes(MESSAGE), policy = WRITE)
+                            s.send.seam.writeAndFree(bytes(MESSAGE), policy = WRITE)
                             s.awaitEcho(MESSAGE)
                         }
                     }
@@ -167,12 +172,12 @@ class CoreLoopWritesTests {
                 val other = connectCore(port, loops = set)
                 val b = other.connection.public()
                 val s = b.open()
-                s.send.seam.write(bytes(MESSAGE), policy = WRITE)
+                s.send.seam.writeAndFree(bytes(MESSAGE), policy = WRITE)
                 s.awaitEcho(MESSAGE)
                 withContext(a.dispatcher) {
                     val inPlace = other.conn.counts.enteredInPlace
                     repeat(50) {
-                        s.send.seam.write(bytes(MESSAGE), policy = WRITE)
+                        s.send.seam.writeAndFree(bytes(MESSAGE), policy = WRITE)
                         s.awaitEcho(MESSAGE)
                     }
                     assertEquals(inPlace, other.conn.counts.enteredInPlace, "a loop's thread entered another connection")
@@ -187,7 +192,7 @@ class CoreLoopWritesTests {
             withContext(c.dispatcher) {
                 val s = c.open()
                 coroutineScope {
-                    launch { assertIs<StreamWrite.Written>(s.send.seam.write(bytes(LARGE), policy = WRITE)) }
+                    launch { assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(LARGE), policy = WRITE)) }
                     s.awaitEcho(LARGE)
                 }
             }
@@ -199,7 +204,7 @@ class CoreLoopWritesTests {
             val c = connectCore(port, loops = loops).connection.public()
             withContext(c.dispatcher) {
                 val s = c.open()
-                assertIs<StreamWrite.Written>(s.send.seam.write(bytes(20_000, COUNT), policy = WRITE))
+                assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(20_000, COUNT), policy = WRITE))
                 s.send.finish()
                 c.close(QuicCloseChoice.Graceful())
             }
@@ -213,7 +218,7 @@ class CoreLoopWritesTests {
             withContext(c.dispatcher) {
                 val s = c.open()
                 launch(start = CoroutineStart.UNDISPATCHED) {
-                    assertIs<StreamWrite.Written>(s.send.seam.write(bytes(64, COUNT), policy = WRITE))
+                    assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(64, COUNT), policy = WRITE))
                     currentCoroutineContext().cancel()
                 }
                 s.send.finish()
@@ -227,10 +232,10 @@ class CoreLoopWritesTests {
             val c = connectCore(port, loops = loops).connection.public()
             withContext(c.dispatcher) {
                 val reset = c.open()
-                reset.send.seam.write(bytes(64), policy = WRITE)
+                reset.send.seam.writeAndFree(bytes(64), policy = WRITE)
                 reset.send.reset(QuicAppErrorCode(7L))
                 val s = c.open()
-                s.send.seam.write(bytes(MESSAGE), policy = WRITE)
+                s.send.seam.writeAndFree(bytes(MESSAGE), policy = WRITE)
                 s.awaitEcho(MESSAGE)
             }
         }

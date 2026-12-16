@@ -13,6 +13,8 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.RawCode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.await
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -37,6 +39,9 @@ private val DEFAULT_WRITE_POLICY = Deadline.Within(15.seconds)
 
 /** Whether [e] is a `WebTransportError` with `source === "stream"` and a numeric `streamErrorCode`. */
 private fun jsHasStreamErrorCode(e: JsAny): Boolean = js("e.source === 'stream' && typeof e.streamErrorCode === 'number'")
+
+/** Whether [e] is a `WebTransportError` with `source === "session"`. */
+private fun jsIsSessionSource(e: JsAny): Boolean = js("e.source === 'session'")
 
 /** The `streamErrorCode` of [e]; only meaningful when [jsHasStreamErrorCode] holds. */
 private fun jsStreamErrorCode(e: JsAny): Double = js("e.streamErrorCode")
@@ -85,6 +90,7 @@ private fun classifyStreamRejection(e: Throwable): BrowserStreamRejection {
         jsHasStreamErrorCode(reason) ->
             BrowserStreamRejection.PeerAborted(jsStreamErrorCode(reason).toLong().toUInt())
         jsIsNetworkErrorDomException(reason) -> BrowserStreamRejection.PeerAbortedWithoutCode
+        jsIsSessionSource(reason) -> BrowserStreamRejection.SessionEnded
         else -> BrowserStreamRejection.NotPeerAbort
     }
 }
@@ -92,6 +98,7 @@ private fun classifyStreamRejection(e: Throwable): BrowserStreamRejection {
 private suspend fun readChunk(
     reader: ReadableStreamDefaultReaderJs,
     deadline: Duration,
+    sessionEnd: CompletableDeferred<End>,
 ): Outcome<ReadBuffer> {
     val chunk =
         try {
@@ -99,13 +106,7 @@ private suspend fun readChunk(
         } catch (t: TimeoutCancellationException) {
             throw t
         } catch (e: Throwable) {
-            return when (classifyStreamRejection(e)) {
-                is BrowserStreamRejection.PeerAborted, BrowserStreamRejection.PeerAbortedWithoutCode ->
-                    Outcome.failed(
-                        End.PeerReset(EndCode.None),
-                    )
-                BrowserStreamRejection.NotPeerAbort -> Outcome.failed(End.PeerFinished)
-            }
+            return Outcome.failed(classifyStreamRejection(e).toReadEnd(sessionEnd, deadline))
         }
     if (chunk.done) return Outcome.failed(End.PeerFinished)
     return Outcome.ok(chunk.value!!.uint8ArrayToReadBuffer())
@@ -127,7 +128,7 @@ private suspend fun writeChunk(
         when (val rejection = classifyStreamRejection(e)) {
             is BrowserStreamRejection.PeerAborted -> throw WebTransportStreamException(rejection.errorCode, e)
             BrowserStreamRejection.PeerAbortedWithoutCode -> throw WebTransportStreamAbortedWithoutCodeException(e)
-            BrowserStreamRejection.NotPeerAbort -> throw e
+            BrowserStreamRejection.NotPeerAbort, BrowserStreamRejection.SessionEnded -> throw e
         }
     }
     buffer.position(buffer.position() + n)
@@ -177,22 +178,23 @@ internal class BrowserSendStream(
 /** Incoming unidirectional WebTransport stream (draft §4.1): a [ByteSource] + [Resettable]. */
 internal class BrowserReceiveStream(
     private val reader: ReadableStreamDefaultReaderJs,
+    private val sessionEnd: CompletableDeferred<End> = CompletableDeferred(),
 ) : ByteSource,
     Resettable {
-    private var open = true
-    override val isOpen: Boolean get() = open
+    private var state: BrowserReadState = BrowserReadState.Reading
+    override val isOpen: Boolean get() = state is BrowserReadState.Reading
     override val readPolicy: Deadline get() = Deadline.UntilClosed
 
     override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
-        if (!open) return Outcome.failed(End.PeerFinished)
-        val result = readChunk(reader, deadline)
-        result.fold({}, { open = false })
+        (state as? BrowserReadState.Ended)?.let { return Outcome.failed(it.end) }
+        val result = readChunk(reader, deadline, sessionEnd)
+        result.fold({}, { if (it is End) state = BrowserReadState.Ended(it) })
         return result
     }
 
     /** Cancel the receive side (`STOP_SENDING`) carrying [errorCode] — the [Resettable] contract for a receive-only stream. */
     override suspend fun reset(errorCode: Long) {
-        open = false
+        state = BrowserReadState.Ended(End.WeReset(RawCode(errorCode.toStreamErrorCode().toLong())))
         reader.cancel(webTransportResetReason(errorCode.toStreamErrorCode())).await()
     }
 }
@@ -200,20 +202,24 @@ internal class BrowserReceiveStream(
 /** Bidirectional WebTransport stream (draft §4.2): a [ByteStream] that is also [HalfCloseable] + [Resettable]. */
 internal class BrowserBidiStream(
     stream: WebTransportBidirectionalStreamJs,
+    private val sessionEnd: CompletableDeferred<End> = CompletableDeferred(),
 ) : ByteStream,
     HalfCloseable,
     Resettable {
     private val reader = stream.readable.getReader()
     private val writer = stream.writable.getWriter()
     private var open = true
+    private var readState: BrowserReadState = BrowserReadState.Reading
 
     override val isOpen: Boolean get() = open
     override val readPolicy: Deadline get() = Deadline.UntilClosed
     override val writePolicy: Deadline get() = DEFAULT_WRITE_POLICY
 
     override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
-        if (!open) return Outcome.failed(End.PeerFinished)
-        return readChunk(reader, deadline)
+        (readState as? BrowserReadState.Ended)?.let { return Outcome.failed(it.end) }
+        val result = readChunk(reader, deadline, sessionEnd)
+        result.fold({}, { if (it is End) readState = BrowserReadState.Ended(it) })
+        return result
     }
 
     override suspend fun writeAvailable(
@@ -229,6 +235,7 @@ internal class BrowserBidiStream(
     /** Abort both directions (`RESET_STREAM` + `STOP_SENDING`) carrying [errorCode]. */
     override suspend fun reset(errorCode: Long) {
         open = false
+        readState = BrowserReadState.Ended(End.WeReset(RawCode(errorCode.toStreamErrorCode().toLong())))
         val reason = webTransportResetReason(errorCode.toStreamErrorCode())
         writer.abort(reason).await()
         reader.cancel(reason).await()
@@ -237,6 +244,7 @@ internal class BrowserBidiStream(
     /** Graceful close: FIN the send side and release the read side. */
     override suspend fun close() {
         open = false
+        readState = BrowserReadState.Ended(End.WeClosed(EndCode.None))
         writer.close().await()
         reader.cancel(null).await()
     }

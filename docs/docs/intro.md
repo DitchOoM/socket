@@ -13,10 +13,10 @@ Socket provides suspend-based async socket I/O with platform-native implementati
 ## Why Socket?
 
 - **One-line TLS** — `TransportConfig.Default.withTls(TlsConfig.Default)` handles SSLEngine, Network.framework, OpenSSL, and Node tls module
-- **Streaming** — `readFlowLines()` with backpressure, cancellation, and constant memory
-- **Buffer pooling** — `SocketConnection` bundles pool + stream processor, no per-message allocations
-- **Compression** — compose `mapBuffer { decompress(it) }` into any read pipeline
-- **Sealed exception hierarchy** — `SocketClosedException`, `SocketConnectionException`, `SSLSocketException`, etc. — deterministic error types across all platforms
+- **Streaming** — `readEach { }` with backpressure and cancellation: a slow block holds the peer back
+- **Buffer pooling** — a read lends you the socket's own pooled memory; a write builds in place with `write { }`
+- **Compression** — `compress` and `decompress` from `buffer-compression` work on any buffer
+- **Failures are values** — every connect, read and write answers an `Outcome` with a sealed `Failure`, the same on all platforms
 - **Lambda-scoped connections** — auto-cleanup, no try-finally
 - **Platform-native performance** — io_uring on Linux, NWConnection on Apple, owned selector loops on JVM
 
@@ -43,31 +43,23 @@ runs the protocol itself. See [QUIC](./quic/intro) and [Apple platforms](./platf
 ### Request/Response
 
 ```kotlin
-val response = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
-    readString()
-}.orReturn { return it } // socket closed automatically
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val response: Outcome<String> =
+    ClientSocket.connect("example.com", 443, config) {
+        write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
+            .fold({ read { readString() } }, { Outcome.failed(it) })
+    }.orReturn { return Outcome.failed(it) } // socket closed automatically
 ```
 
 ### Persistent Streaming
 
 ```kotlin
-ClientSocket.connect("broker.example.com", 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    writeString("SUBSCRIBE events\n")
-    readFlowLines().collect { line ->
-        println(line)
-    }
-}.orReturn { return it }
-```
-
-### Streaming with Compression
-
-```kotlin
-socket.readFlow()
-    .mapBuffer { decompress(it, Gzip).getOrThrow() }
-    .asStringFlow()
-    .lines()
-    .collect { line -> process(line) }
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val ended: Failure =
+    ClientSocket.connect("broker.example.com", 8883, config) {
+        write { writeText("SUBSCRIBE events\n") }
+            .fold({ readEach { println(readString()) } }, { it })
+    }.orReturn { return Outcome.failed(it) }
 ```
 
 ## Part of the DitchOoM Stack
@@ -76,13 +68,11 @@ socket.readFlow()
 ┌──────────────────────────────────┐
 │  Your Protocol (MQTT, WS, ...)   │
 ├──────────────────────────────────┤
-│  socket (TCP + TLS)              │  ← com.ditchoom:socket
+│  tcp (TCP + TLS)                 │  ← com.ditchoom:tcp
 ├──────────────────────────────────┤
 │  buffer-compression (optional)   │  ← com.ditchoom:buffer-compression
 ├──────────────────────────────────┤
-│  buffer-flow                     │  ← com.ditchoom:buffer-flow
-├──────────────────────────────────┤
-│  buffer (v4.0.0+)                │  ← com.ditchoom:buffer
+│  buffer                          │  ← com.ditchoom:buffer
 └──────────────────────────────────┘
 ```
 
@@ -90,11 +80,9 @@ socket.readFlow()
 
 Add to your `build.gradle.kts` (see [Maven Central](https://central.sonatype.com/search?q=com.ditchoom) for latest versions):
 
-```kotlin
+```kotlin skip="Gradle build script"
 dependencies {
-    implementation("com.ditchoom:socket:<latest-version>")
-    // Optional: streaming transforms (mapBuffer, asStringFlow, lines)
-    implementation("com.ditchoom:buffer-flow:<latest-version>")
+    implementation("com.ditchoom:tcp:<latest-version>")
     // Optional: compression
     implementation("com.ditchoom:buffer-compression:<latest-version>")
 }
@@ -106,5 +94,5 @@ dependencies {
 - [Client Socket](./core-concepts/client-socket) — Connect, read, write, stream, and close
 - [Server Socket](./core-concepts/server-socket) — Accept inbound connections
 - [TLS](./core-concepts/tls) — Encrypted connections
-- [Error Handling](./core-concepts/error-handling) — Sealed exception hierarchy and platform mapping
+- [Error Handling](./core-concepts/error-handling) — Failures and platform mapping
 - [Recipe: Building a Protocol Client](./guides/building-a-protocol) — Full-stack example with streaming, TLS, buffer pools, and compression

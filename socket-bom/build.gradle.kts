@@ -55,6 +55,7 @@ val checkSocketBom =
             setOf(
                 ":quic-quiche-sim",
                 ":hprof-suspended",
+                ":docs-samples",
                 ":ios-probe",
                 ":benchmark-jvm",
                 ":benchmark-android",

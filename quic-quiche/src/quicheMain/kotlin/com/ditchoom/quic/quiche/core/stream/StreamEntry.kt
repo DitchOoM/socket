@@ -4,6 +4,7 @@ import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import kotlinx.coroutines.Runnable
 
 /** Whether a write or an open waits for room the peer gives. */
 internal enum class Backlog { None, Waiting }
@@ -75,6 +76,12 @@ internal class StreamEntry(
         }
     var writer: Waiter = Nobody
         private set
+
+    /**
+     * The send queue of a stream that is not parked as the writer but still holds memory (bytes queued and taken, the
+     * queue's open chunk not yet back in the pool): told when the connection ends, which gives that memory back.
+     */
+    private var holder: Waiter = Nobody
     var received: Side = shape.receiving()
         private set
     var sent: Side = shape.sending()
@@ -88,6 +95,8 @@ internal class StreamEntry(
         id = stream
         reader = Nobody
         writer = Nobody
+        holder = Nobody
+        stopAfterLooking = NoStop
         received = shape.receiving()
         sent = shape.sending()
         return this
@@ -108,12 +117,36 @@ internal class StreamEntry(
         if (received is Side.Open) received = Side.Abandoned
     }
 
+    /** What runs once a read that parks finds the stream empty: the stop a session's end asked, kept for a read not yet parked. */
+    var stopAfterLooking: Runnable = NoStop
+        private set
+
+    /** A session's end asks for [stop] once the stream is found empty. */
+    fun askStopAfterLooking(stop: Runnable) {
+        stopAfterLooking = stop
+    }
+
+    /** The stop asked for is run or no longer wanted. */
+    fun stopAfterLookingDone() {
+        stopAfterLooking = NoStop
+    }
+
     fun parkReader(waiter: Waiter) {
         reader = waiter
     }
 
     fun parkWriter(waiter: Waiter) {
         writer = waiter
+    }
+
+    /** [waiter]'s queue still holds memory while it is not parked: the end of the connection tells it. */
+    fun holdQueue(waiter: Waiter) {
+        holder = waiter
+    }
+
+    /** [waiter]'s queue holds nothing more. */
+    fun releaseQueue(waiter: Waiter) {
+        if (holder === waiter) holder = Nobody
     }
 
     /** Clears [waiter] from whichever slot holds it. */
@@ -140,9 +173,17 @@ internal class StreamEntry(
     fun endWaiters(end: ConnEnd) {
         val waitingReader = reader
         val waitingWriter = writer
+        val holding = holder
         reader = Nobody
         writer = Nobody
+        holder = Nobody
         waitingReader.connectionEnded(end)
         waitingWriter.connectionEnded(end)
+        holding.connectionEnded(end)
     }
+}
+
+/** [StreamEntry.stopAfterLooking] when nothing was asked. */
+internal object NoStop : Runnable {
+    override fun run() = Unit
 }

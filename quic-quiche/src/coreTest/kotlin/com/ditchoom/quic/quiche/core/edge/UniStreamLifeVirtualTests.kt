@@ -139,7 +139,7 @@ class UniStreamLifeVirtualTests {
             val server = pair.accept()
             val client = pair.client.connection
             val reset = opened(pair) { client.halves.openSendOnly() }
-            launch { reset.write(bytes(), 1.hours) }
+            launch { reset.writeAndFree(bytes(), 1.hours) }
             val resetHere = opened(pair) { server.halves.acceptReceiveOnly() }.receive
             reset.reset(CODE)
             var last: Outcome<ReadBuffer> = Outcome.failed(End.PeerFinished)
@@ -147,14 +147,14 @@ class UniStreamLifeVirtualTests {
             pair.runUntil { last.isPeerReset() }
 
             val stopped = opened(pair) { client.halves.openSendOnly() }
-            launch { stopped.write(bytes(), 1.hours) }
+            launch { stopped.writeAndFree(bytes(), 1.hours) }
             val stopHere = opened(pair) { server.halves.acceptReceiveOnly() }.receive
             assertEquals(Stopping.Now, stopHere.stop(CODE))
             var refused: Throwable? = null
             launch {
                 refused =
                     runCatching {
-                        while (true) stopped.write(bytes(), 1.hours)
+                        while (true) stopped.writeAndFree(bytes(), 1.hours)
                     }.exceptionOrNull()
             }
             pair.runUntil { refused != null }
@@ -191,14 +191,14 @@ class UniStreamLifeVirtualTests {
             val server = pair.accept()
             val client = pair.client.connection
             val sendOnly = opened(pair) { client.openUniStream() }
-            launch { sendOnly.writeAvailable(bytes(), 1.hours) }
+            launch { sendOnly.writeAvailableAndFree(bytes(), 1.hours) }
             val receiveOnly = opened(pair) { server.acceptStream() }
             var failures = emptyList<Throwable?>()
             launch {
                 failures =
                     listOf(
                         runCatching { sendOnly.read(1.hours) }.exceptionOrNull(),
-                        runCatching { receiveOnly.writeAvailable(bytes(), 1.hours) }.exceptionOrNull(),
+                        runCatching { receiveOnly.writeAvailableAndFree(bytes(), 1.hours) }.exceptionOrNull(),
                         runCatching { receiveOnly.finishWriting() }.exceptionOrNull(),
                     )
             }

@@ -66,7 +66,7 @@ internal class ServerCheck(
             when (close) {
                 is CheckClose.Refused -> endRefused(close.refusal)
                 is CheckClose.Overdue -> endOverdue()
-                is CheckClose.Abandoned -> connection.closeNow(QuicError.NoError)
+                is CheckClose.Abandoned -> connection.abandon(QuicError.NoError)
             }
         }
         connection.edge.serverPassed()

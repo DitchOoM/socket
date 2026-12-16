@@ -120,17 +120,21 @@ class CoreClosePointTests {
 
         suspend fun writeUntilRefused(): Written {
             val chunk = BufferPool.io.allocate(CHUNK.bytes)
-            while (true) {
-                chunk.position(0)
-                chunk.setLimit(CHUNK)
-                inWrite.store(1)
-                try {
-                    accepted.addAndFetch(stream.writeAvailable(chunk, 10.seconds).wroteBytes().toLong())
-                } catch (refused: QuicCloseException) {
-                    return Written(accepted.load(), refused.circumstance)
-                } finally {
-                    inWrite.store(0)
+            try {
+                while (true) {
+                    chunk.position(0)
+                    chunk.setLimit(CHUNK)
+                    inWrite.store(1)
+                    try {
+                        accepted.addAndFetch(stream.writeAvailable(chunk, 10.seconds).wroteBytes().toLong())
+                    } catch (refused: QuicCloseException) {
+                        return Written(accepted.load(), refused.circumstance)
+                    } finally {
+                        inWrite.store(0)
+                    }
                 }
+            } finally {
+                chunk.freeNativeMemory()
             }
         }
     }

@@ -197,13 +197,13 @@ internal class Turn(
                 is Ending.First -> ending
                 is Ending.Already -> return
             }
-        val held =
+        EndDelivery(c, end, first.outcome, now).around {
             try {
                 c.heldAtEnd(HoldAtEnd.ReadOut, now)
             } catch (again: Exception) {
                 c.heldAtEnd(HoldAtEnd.LiveOnly, now)
             }
-        c.ended(end, held, first.outcome)
+        }
     }
 
     /** Inside for good, nobody else can enter: a linger still running is cut, and quiche's memory is freed whatever that threw. */

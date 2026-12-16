@@ -13,6 +13,7 @@ const sidebars: SidebarsConfig = {
         'core-concepts/tls',
         'core-concepts/tls-support-matrix',
         'core-concepts/socket-options',
+        'core-concepts/memory-ownership',
       ],
     },
     {

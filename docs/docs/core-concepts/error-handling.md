@@ -5,9 +5,12 @@ title: Error Handling
 
 # Error Handling
 
-All socket errors are thrown as subtypes of the `SocketException` sealed hierarchy. This lets you catch errors at the granularity you need — broad categories or specific failure modes.
+A connect, a read and a write answer an `Outcome`: the value, or the `Failure` that says why there is none. Nothing a network does is thrown at you.
+`SocketException` is the same set of failures as exceptions, for code that prefers them.
 
 ## Exception Hierarchy
+
+These are the exceptions a `Failure` converts to (see [After the connect](#after-the-connect)).
 
 ```
 sealed SocketException
@@ -35,9 +38,10 @@ A connect never throws for a network outcome. It answers an `Outcome`: the socke
 `Failure` why there is no connection. The block form's failure is only the dial's.
 
 ```kotlin
-ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    writeString("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n")
-    readString()
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+ClientSocket.connect("example.com", 443, config) {
+    write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n") }
+        .fold({ read { readString() } }, { Outcome.failed(it) })
 }.fold(
     { response -> println(response) },
     { why ->
@@ -62,25 +66,35 @@ ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConf
 
 ## After the connect
 
-Reads and writes on an open socket still throw the `SocketException` family described below.
+A read or a write on an open socket answers an `Outcome` too. Its failure says how the stream ended or why the call gave up:
 
-### End of Stream
+| Failure | When |
+|---|---|
+| `End.PeerFinished` | the peer closed the connection in order: the normal end of a stream |
+| `End.PeerReset(code)` | the peer reset the connection |
+| `End.Lost(why)` | the link went away and nobody ended it (`LossKind.NetworkGone`, `LossKind.IdleTimeout`, ...) |
+| `End.WeClosed(code)` | this side closed the socket |
+| `DeadlinePassed(bytesTaken)` | the read or write bound passed; the socket is still open for a read |
 
-Thrown when the peer closes the connection gracefully and you attempt to read:
-
-```kotlin
-try {
-    val data = socket.read()
-} catch (e: SocketClosedException.EndOfStream) {
-    println("Peer closed the connection")
-}
+```kotlin given="socket: ClientSocket"
+socket.read { readString() }.fold(
+    { text -> println(text) },
+    { why ->
+        when (why) {
+            End.PeerFinished -> println("Peer closed the connection")
+            is DeadlinePassed -> println("nothing arrived in time")
+            else -> println("read failed: $why")
+        }
+    },
+)
 ```
+
+To throw instead, convert the failure: `why.asReadException(deadline)` and `why.asWriteException(deadline)` answer the matching `SocketException`.
 
 ### TLS Ends That Are Not Confirmed
 
 Over TLS, a peer ends its stream with `close_notify`. A connection that ends without it may have been cut short or not, so once
-the bytes that arrived are read, reads fail with `SocketClosedException.EndUnconfirmed` (`End.Lost` with
-`LossKind.EndUnconfirmed` from the scoped reads)
+the bytes that arrived are read, reads fail with `End.Lost` and `LossKind.EndUnconfirmed` (`SocketClosedException.EndUnconfirmed` as an exception)
 instead of the clean end. JVM, Android and Linux tell the two apart; Apple and Node do not.
 
 ## Platform Mapping

@@ -181,7 +181,7 @@ class CoreDecodePlacementTests {
                 if (it > 0) withTimeout(WAIT) { aboutToPark.receive() }
                 // The reader is a few instructions from parked; this is the time it takes to park, not to be scheduled.
                 kotlinx.coroutines.delay(20.milliseconds)
-                assertIs<StreamWrite.Written>(send.seam.write(frame(it, 56)))
+                assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(it, 56)))
             }
             withTimeout(WAIT) { done.await() }
             val inside = served.counts.framesDecodedInside
@@ -218,7 +218,7 @@ class CoreDecodePlacementTests {
                 val client = connect(server.port)
                 val (send, _) = client.openStream().getOrElse { error("no stream") }
                 // 8 KiB at the Transform rate is over the loop's turn.
-                assertIs<StreamWrite.Written>(send.seam.write(frame(1, 8 * 1024)))
+                assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(1, 8 * 1024)))
                 withTimeout(WAIT) { done.await() }
                 assertEquals(0L, served.counts.framesDecodedInside, "a frame over the turn is not decoded inside")
                 assertEquals(1L, served.counts.framesDecodedByReader)
@@ -258,12 +258,12 @@ class CoreDecodePlacementTests {
             }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().getOrElse { error("no stream") }
-                assertIs<StreamWrite.Written>(send.seam.write(frame(0, 16)))
-                assertIs<StreamWrite.Written>(send.seam.write(frame(1, 8 * 1024)))
+                assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(0, 16)))
+                assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(1, 8 * 1024)))
                 withTimeout(WAIT) { entered.await() }
                 // The reader is inside the large frame's decode: these two arrive while it is.
-                assertIs<StreamWrite.Written>(send.seam.write(frame(2, 16)))
-                assertIs<StreamWrite.Written>(send.seam.write(frame(3, 16)))
+                assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(2, 16)))
+                assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(3, 16)))
                 kotlinx.coroutines.delay(100.milliseconds)
                 release.complete(Unit)
                 assertEquals(listOf(0, 1, 2, 3), withTimeout(WAIT) { done.await() })
@@ -293,9 +293,9 @@ class CoreDecodePlacementTests {
             }) { server ->
                 val client = connect(server.port)
                 val (send, _) = client.openStream().getOrElse { error("no stream") }
-                assertIs<StreamWrite.Written>(send.seam.write(frame(1, 8)))
+                assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(1, 8)))
                 kotlinx.coroutines.delay(300.milliseconds)
-                assertIs<StreamWrite.Written>(send.seam.write(frame(2, 8)))
+                assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(2, 8)))
                 withTimeout(WAIT) { done.await() }
                 assertTrue(served.counts.decodeOverruns >= 1, "overruns ${served.counts.decodeOverruns}")
                 val blocked = FlightEvidence.kept().filterIsInstance<BlockedLoop>()
@@ -325,7 +325,7 @@ class CoreDecodePlacementTests {
                 val client = connect(server.port)
                 val (send, _) = client.openStream().getOrElse { error("no stream") }
                 for (id in 1..5) {
-                    assertIs<StreamWrite.Written>(send.seam.write(frame(id, 8)))
+                    assertIs<StreamWrite.Written>(send.seam.writeAndFree(frame(id, 8)))
                     // The reader parks again before the next frame arrives, so each is offered to the loop.
                     kotlinx.coroutines.delay(300.milliseconds)
                 }

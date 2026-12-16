@@ -56,6 +56,7 @@ import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -86,7 +87,7 @@ class CoreEntryTests {
                 val reply =
                     client
                         .openStream {
-                            assertIs<StreamWrite.Written>(send.seam.write(bytes(payload()), SendEnd.Finish))
+                            assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(payload()), SendEnd.Finish))
                             collect(receive)
                         }.orFail()
                 assertContentEquals(payload(), reply)
@@ -99,21 +100,27 @@ class CoreEntryTests {
     fun aDeadFirstCandidateCostsOneAttemptAndTheLiveOneWins() =
         recordedBlocking {
             serving(serverOptions) { listener ->
-                val dead = QuicCandidate(ResolvedAddress("2001:db8::1", IpFamily.V6), listener.port)
-                val live = local(listener.port)
-                val connected =
-                    connectQuicOnCore(
-                        QuicPeer.Candidates(listOf(dead, live), "localhost"),
-                        clientOptions,
-                        TransportConfig.Default,
-                        30.seconds,
-                    )
-                val race = assertIs<QuicCandidateRace.Raced>(assertIs<QuicConnect.Connected<QuicConnection>>(connected).race)
-                assertEquals(live, race.winner, "the documentation address routes nowhere; lost: ${race.lost}")
-                assertEquals(listOf(dead), race.lost.map { it.endpoint })
-                // Still handshaking when the live one won: it cost one attempt, not the budget (which would end it as HandshakeFailed).
-                assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "lost: ${race.lost}")
-                connected.value.close(QuicCloseChoice.Immediate())
+                // A bound socket nothing reads: it takes every datagram and answers none, on every host whatever its routes.
+                val silent = UdpSocket.bind(LOOPBACK, 0)
+                try {
+                    val dead = local(silent.localAddress.port)
+                    val live = local(listener.port)
+                    val connected =
+                        connectQuicOnCore(
+                            QuicPeer.Candidates(listOf(dead, live), "localhost"),
+                            clientOptions,
+                            TransportConfig.Default,
+                            30.seconds,
+                        )
+                    val race = assertIs<QuicCandidateRace.Raced>(assertIs<QuicConnect.Connected<QuicConnection>>(connected).race)
+                    assertEquals(live, race.winner, "the silent candidate never answers; lost: ${race.lost}")
+                    assertEquals(listOf(dead), race.lost.map { it.endpoint })
+                    // Still handshaking when the live one won: it cost one attempt, not the budget (which would end it as HandshakeFailed).
+                    assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "lost: ${race.lost}")
+                    connected.value.close(QuicCloseChoice.Immediate())
+                } finally {
+                    silent.close()
+                }
             }
         }
 
@@ -224,7 +231,7 @@ class CoreEntryTests {
                 val codes = QuicAbortCodes(writeCut = QuicAppErrorCode(CUT_CODE))
                 val client = connect(listener.port, clientOptions.copy(abortCodes = codes)).getOrElse { throw AssertionError("$it") }
                 val (send, _) = client.openStream().orFail()
-                val cut = send.seam.write(bytes(ByteArray(WINDOW * 4)), SendEnd.Finish, Deadline.Within(300.milliseconds))
+                val cut = send.seam.writeAndFree(bytes(ByteArray(WINDOW * 4)), SendEnd.Finish, Deadline.Within(300.milliseconds))
                 assertIs<Gone.DeadlinePassed>(cut, "the peer's window holds a quarter of the bytes")
                 release.complete(Unit)
                 val reset = assertIs<ScopedRead.End.PeerReset>(withTimeout(WAIT) { why.await() })
@@ -259,9 +266,9 @@ class CoreEntryTests {
                         WAIT,
                     ) { client ->
                         val (open, _) = client.openStream().orFail()
-                        assertIs<StreamWrite.Written>(open.seam.write(bytes(payload())))
+                        assertIs<StreamWrite.Written>(open.seam.writeAndFree(bytes(payload())))
                         val (finished, _) = client.openStream().orFail()
-                        assertIs<StreamWrite.Written>(finished.seam.write(bytes(payload()), SendEnd.Finish))
+                        assertIs<StreamWrite.Written>(finished.seam.writeAndFree(bytes(payload()), SendEnd.Finish))
                         "returned"
                     }
                 assertEquals("returned", assertIs<QuicConnect.Connected<String>>(ran).value)
@@ -300,9 +307,9 @@ class CoreEntryTests {
                             WAIT,
                         ) { client ->
                             val (open, _) = client.openStream().orFail()
-                            assertIs<StreamWrite.Written>(open.seam.write(bytes(payload())))
+                            assertIs<StreamWrite.Written>(open.seam.writeAndFree(bytes(payload())))
                             val (finished, _) = client.openStream().orFail()
-                            assertIs<StreamWrite.Written>(finished.seam.write(bytes(payload()), SendEnd.Finish))
+                            assertIs<StreamWrite.Written>(finished.seam.writeAndFree(bytes(payload()), SendEnd.Finish))
                         }
                     assertIs<QuicConnect.Connected<Unit>>(ran)
                     val seen = withTimeout(WAIT) { List(2) { ends.receive() } }
@@ -418,7 +425,7 @@ class CoreEntryTests {
                         val reply =
                             client
                                 .openStream {
-                                    send.seam.write(bytes(payload()), SendEnd.Finish)
+                                    send.seam.writeAndFree(bytes(payload()), SendEnd.Finish)
                                     collect(receive)
                                 }.orFail()
                         assertContentEquals(payload(), reply, "echoed over $address")

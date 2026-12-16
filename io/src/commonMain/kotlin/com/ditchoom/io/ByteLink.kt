@@ -30,7 +30,11 @@ interface ByteLink {
         to: LinkReads,
     )
 
-    /** Writes every remaining byte of [segments], in order, then tells [to] once: written, or how the link ended. */
+    /**
+     * Writes every remaining byte of [segments], in order, then tells [to] once: written, or how the link ended. The segments
+     * are the caller's only until [to] is told: the lane frees the views and runs behind them at that point, so a link that tells
+     * [to] while the system still reads the memory (an early completion) copies it first.
+     */
     suspend fun write(
         segments: List<ReadBuffer>,
         to: LinkWrites,

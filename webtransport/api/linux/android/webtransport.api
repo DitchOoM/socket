@@ -203,6 +203,7 @@ public final class com/ditchoom/webtransport/WebTransportOptions {
 
 public abstract interface class com/ditchoom/webtransport/WebTransportSession {
 	public abstract fun awaitClosed (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun close-OzbTU-A (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun close-OzbTU-A$default (Lcom/ditchoom/webtransport/WebTransportSession;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun getCloseInfo ()Lcom/ditchoom/webtransport/WebTransportCloseInfo;

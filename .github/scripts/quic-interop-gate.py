@@ -73,6 +73,11 @@ def sibling(name):
     return module
 
 
+TRANSPORT_SPACE = "transport"  # the qlog's name for a CONNECTION_CLOSE of type 0x1c (quic-interop-evidence.py)
+PROTOCOL_VIOLATION = 10  # RFC 9000 section 20.1
+PEER_PATH_STATE_ERROR = "InvalidState"  # stock quiche's name for a path state it cannot go on from
+
+
 def qlog_whole(c):
     """Whether the connection's qlog was written out whole, so what it does not show did not happen and its last event
     is the connection's end. A truncated one (quic-interop-evidence.py's "qlog_end") proves no absence and no end time;
@@ -721,7 +726,10 @@ class PeerLeftARequestUnfinished:
     """The peer's own report says it gave up on requests after its idle timeout, and on every connection of ours the
     requests that never got an answer are exactly the streams the peer opened and began but never finished (data
     arrived, no FIN, no reset) while every request that did arrive whole was answered: the peer wrote a partial
-    request, a short write it never resumed, so there was nothing complete for us to answer."""
+    request, a short write it never resumed, so there was nothing complete for us to answer. What arrived of each
+    unfinished stream is a nonempty prefix, shorter than every request line the runner reports it left empty (`GET
+    /<file>` and a CRLF, the stock quiche client's HTTP/0.9 request). The runner compares the downloads in turn and stops
+    at the first wrong one (`_check_files`), so it names at least one empty download and never more than were cut."""
 
     kind = "peer-left-a-request-unfinished"
 
@@ -729,6 +737,8 @@ class PeerLeftARequestUnfinished:
         no_fields(self.kind, fields)
 
     def match(self, test_evidence, peer_role):
+        if peer_role != "client":
+            return NotMatched()
         unanswered = test_evidence.get("peer_unanswered_requests", 0)
         connections = test_evidence.get("connections", [])
         unfinished = [c.get("peer_unfinished_streams", 0) for c in connections]
@@ -736,12 +746,163 @@ class PeerLeftARequestUnfinished:
             n > 0 and qlog_whole(c) and not c["local_closes"] and c["fin_sent_streams"] + n == c["peer_bidi_streams_opened"]
             for c, n in zip(connections, unfinished)
         )
-        if unanswered and accounted:
+        files = test_evidence.get("runner", {}).get("empty_download_files", [])
+        shortest = min((len(f"GET /{name}\r\n") for name in files), default=0)
+        cuts = [b for c in connections for b in c.get("peer_unfinished_stream_bytes", [])]
+        prefixes = 1 <= len(files) <= unanswered == len(cuts) and all(0 < b < shortest for b in cuts)
+        if unanswered and accounted and prefixes:
             return Matched(
                 f"peer gave up on {unanswered} request(s) after its idle timeout; we answered the {connections[0]['fin_sent_streams']} "
-                f"that arrived whole and {unfinished[0]} more arrived without a FIN"
+                f"that arrived whole and {unfinished[0]} more arrived without a FIN, as {', '.join(map(str, cuts))} byte(s) of a request "
+                f"line of at least {shortest}"
             )
         return NotMatched()
+
+
+class PeerOldPathDataNeverResent:
+    """The runner's rebinding test timed out with our client still running, and the response stream we received to its
+    FIN lacks byte ranges: the peer's own qlog shows every packet that carried them was sent once, before the
+    PATH_CHALLENGE the peer sent when it saw our address change, none of those packets reached us or was
+    acknowledged by us, and no packet numbered above that challenge carries the bytes again. The simulator dropped
+    the datagrams addressed to the old address (its NAT forgot the binding), and the peer never retransmitted them
+    (stock quiche loses the loss detection of packets sent to an address the peer has left, DitchOoM/socket#393).
+    We answered every challenge that reached us on the wire."""
+
+    kind = "peer-old-path-data-never-resent"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        runner = test_evidence.get("runner", {})
+        if peer_role != "server" or "client" in test_evidence.get("exits", {}) or not runner.get("time_limit_s"):
+            return NotMatched()
+        if not runner.get("sim_rebindings") or not runner.get("sim_old_binding_drops"):
+            return NotMatched()
+        wire = test_evidence.get("wire_path_frames")
+        for c in test_evidence.get("connections", []):
+            gaps = c.get("rx_stream_gaps", [])
+            answered = (
+                set(wire["challenges_reached_us"]) <= set(wire["our_responses"])
+                if wire is not None
+                else c["path_challenges_rx"] == c["path_responses_tx"]
+            )
+            explained = bool(gaps) and all(
+                "peer_sends" in g
+                and g["peer_sends"] > 0
+                and g["peer_sends_we_received_or_acked"] == 0
+                and g["challenge_after_first_send"]
+                and g["peer_sends_after_that_challenge"] == 0
+                for g in gaps
+            )
+            if explained and answered and c["our_streams_unfinished"] == 0 and not c["local_closes"]:
+                lost = sum(g["range"][1] - g["range"][0] for g in gaps)
+                return Matched(
+                    f"{c['qlog']}: the response lacks {len(gaps)} range(s), {lost} bytes, each sent only before the peer's challenge "
+                    f"and never again, in {sum(g['peer_sends'] for g in gaps)} packets none of which reached us; the simulator "
+                    f"dropped {runner['sim_old_binding_drops']} datagram(s) to an address it had moved us from; we answered every challenge"
+                )
+        return NotMatched()
+
+
+class PeerClosedOnAnAddressWeHadLeft:
+    """Our client's rebinding test ended with our idle timeout, and the peer server's own records say why nothing came:
+    its log shows InvalidState, and no other error, for one of our packets, which quiche answers with a PROTOCOL_VIOLATION close, and
+    its qlog shows exactly that one close; the peer's last datagram went to an address earlier than the newest one it
+    had reached us on, one the simulator had stopped mapping (it dropped datagrams there), so the close never arrived
+    and the peer, having dropped the connection, answered none of our later packets. We answered every challenge that
+    reached us on the wire, our probes after our last receipt came on time, and nothing the peer sent after it reached
+    us. The stock quiche server gives the connection up on a path state of its own after a rebinding that reuses our
+    connection id (its log: the new path "failed validation" on a matching PATH_RESPONSE, then InvalidState)."""
+
+    kind = "peer-closed-on-an-address-we-had-left"
+
+    def __init__(self, fields):
+        self.ending = Ending(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        runner = test_evidence.get("runner", {})
+        if peer_role != "server" or test_evidence.get("exits", {}).get("client") != 1:
+            return NotMatched()
+        if not runner.get("sim_rebindings") or not runner.get("sim_old_binding_drops"):
+            return NotMatched()
+        failures, closes = test_evidence.get("peer_recv_failures", []), test_evidence.get("peer_sent_closes", [])
+        destinations, wire = test_evidence.get("peer_new_destinations", []), test_evidence.get("wire_path_frames")
+        if failures != [{"error": PEER_PATH_STATE_ERROR}]:
+            return NotMatched()
+        if closes != [{"code": PROTOCOL_VIOLATION, "space": TRANSPORT_SPACE}]:
+            return NotMatched()
+        if not destinations or destinations[-1]["last_to"] or not destinations[-1]["first_delivered"]:
+            return NotMatched()
+        if wire is None or not set(wire["challenges_reached_us"]) <= set(wire["our_responses"]):
+            return NotMatched()
+        for c in test_evidence.get("connections", []):
+            probed = c["tx_after_last_rx"] > 0 and c["late_probes"] == 0 and c["probes_missing_a_space"] == 0
+            if not (failed_here(c, peer_role) and probed and not c["peer_closes"] and nothing_reached_us_unread(c)):
+                continue
+            if c["wire"]["peer_sent_after_last_rx"] > 0 and self.ending.ended(c):
+                return Matched(
+                    f"{c['qlog']}: the peer's log shows {failures[0]['error']} while processing a packet of ours and its qlog one "
+                    f"close, code {closes[0]['code']}; its last datagram went to an address other than {destinations[-1]['to']}, "
+                    f"which it had reached us on; {c['tx_after_last_rx']} packet(s) of ours after our last receipt, every probe on "
+                    f"time, none answered; ended: {self.ending.ended_by.value}"
+                )
+        return NotMatched()
+
+
+class PeerNoSpareClientIdForNewPath:
+    """The peer server's own log says it had no client connection id for a new path (a second rebinding), our client
+    exited 1 after the peer answered with a stateless reset bearing a token it had given us, and we had given the
+    peer every connection id its active_connection_id_limit allows (limit - 1 NEW_CONNECTION_IDs after the one in the
+    handshake) while it retired none of ours (RFC 9000 section 5.1.2: the endpoint that stops using an id retires it)
+    and answered no PATH_CHALLENGE of ours: it used up its one spare id on the first move and never gave a slot back."""
+
+    kind = "peer-no-spare-client-id-for-new-path"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        runner = test_evidence.get("runner", {})
+        if peer_role != "server" or not runner.get("peer_no_client_id_for_new_path") or test_evidence.get("exits", {}).get("client") != 1:
+            return NotMatched()
+        for c in test_evidence.get("connections", []):
+            limit = c.get("remote_active_connection_id_limit", 0)
+            gave_all = limit >= 2 and c.get("new_connection_ids_tx", 0) == limit - 1
+            reset = c.get("peer_stateless_resets", {}).get("datagrams", 0) > 0
+            if gave_all and reset and c.get("peer_retired_connection_ids", 1) == 0 and c["path_challenges_rx"] == c["path_responses_tx"]:
+                return Matched(
+                    f"{c['qlog']}: the server logged no client id for a new path; its limit is {limit} and we issued {limit - 1}, "
+                    f"it retired none, and it ended the connection with a stateless reset"
+                )
+        return NotMatched()
+
+
+class PeerReboundBeforeOurHandshakeEnded:
+    """The peer client's address changed before our handshake with it was confirmed: the simulator moved it at least
+    once, the datagrams that reached our side came from two or more addresses, our qlog never sends HANDSHAKE_DONE
+    and we sent every datagram to the address its first came from. RFC 9000 section 9 relies on a stable address
+    during the handshake, and before it is confirmed our server answers only the first address, within 3x what it
+    received there (section 8.1; quic-go's server does the same, ngtcp2's drops the packet)."""
+
+    kind = "peer-rebound-before-our-handshake-ended"
+
+    def __init__(self, fields):
+        no_fields(self.kind, fields)
+
+    def match(self, test_evidence, peer_role):
+        if peer_role != "client" or not test_evidence.get("runner", {}).get("sim_rebindings"):
+            return NotMatched()
+        sources, destinations = test_evidence.get("peer_source_addresses", []), test_evidence.get("our_destinations", [])
+        connections = test_evidence.get("connections", [])
+        if len(sources) < 2 or destinations != sources[:1] or not connections:
+            return NotMatched()
+        if any("handshake_done_sent_ms" in c or any(close["code"] != 0 for close in c["local_closes"]) for c in connections):
+            return NotMatched()
+        return Matched(
+            f"the client's datagrams came from {len(sources)} addresses ({sources[0]} first); we never sent HANDSHAKE_DONE and "
+            f"answered only {destinations[0]}"
+        )
 
 
 class PeerRequestNeverArrived:
@@ -1339,6 +1500,10 @@ SIGNATURES = {
         PeerLeftADownloadEmptyOnAConnectionTheSimCut,
         PeerHandshakeTimedOutHearingNothing,
         PeerLeftARequestUnfinished,
+        PeerOldPathDataNeverResent,
+        PeerClosedOnAnAddressWeHadLeft,
+        PeerNoSpareClientIdForNewPath,
+        PeerReboundBeforeOurHandshakeEnded,
         PeerRequestNeverArrived,
         PeerServerDidNotChallengeNewPathFirst,
         PeerChallengeNeverReachedOurOpenConnection,

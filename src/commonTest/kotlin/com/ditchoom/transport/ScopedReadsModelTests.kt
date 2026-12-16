@@ -33,10 +33,13 @@ class ScopedReadsModelTests {
     ) = runTest {
         val taken = mutableMapOf<Take, Int>()
         for (seed in 0 until SEEDS) {
+            val made = link()
             try {
-                ByteVerbsModel(Random(seed), link()).check(taken)
+                ByteVerbsModel(Random(seed), made).check(taken)
             } catch (failed: Throwable) {
                 throw AssertionError("seed $seed: $failed", failed)
+            } finally {
+                made.close()
             }
         }
         assertEquals(takes.toSet(), taken.keys, "every way was taken: $taken")
@@ -51,6 +54,8 @@ class ScopedReadsModelTests {
         override suspend fun send(text: String) = rig.send(text)
 
         override suspend fun end() = rig.end(End.PeerFinished)
+
+        override fun close() = rig.close()
 
         override suspend fun owned(): ReadBuffer =
             when (val read = rig.owned().bufferOrNull()) {
@@ -71,6 +76,8 @@ class ScopedReadsModelTests {
         override suspend fun send(text: String) = link.arrive(text)
 
         override suspend fun end() = link.finish()
+
+        override fun close() = link.close()
 
         override suspend fun owned(): ReadBuffer = throw UnsupportedOperationException()
 

@@ -6,6 +6,10 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ByteSink
 import com.ditchoom.io.ByteSource
 import com.ditchoom.io.ByteStream
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.LossKind
+import com.ditchoom.outcome.PeerReason
+import com.ditchoom.outcome.RawCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -68,6 +72,7 @@ internal class BrowserWebTransportSession(
     private val scope = CoroutineScope(SupervisorJob())
     private val closedSignal = CompletableDeferred<WebTransportCloseInfo>()
     private var _closeInfo: WebTransportCloseInfo? = null
+    private val ended = CompletableDeferred<End>()
 
     // One writer for the session's outbound datagrams (getWriter locks the stream, so reuse it).
     private val datagramWriter by lazy { wt.datagrams.writable.getWriter() }
@@ -75,15 +80,17 @@ internal class BrowserWebTransportSession(
     init {
         // Watch the peer/transport close so isClosed/closeInfo reflect it even without an awaitClosed caller.
         scope.launch {
-            val info =
-                try {
-                    wt.closed.await().let { WebTransportCloseInfo(it.closeCode.toUInt(), it.reason) }
-                } catch (c: CancellationException) {
-                    throw c
-                } catch (t: Throwable) {
-                    WebTransportCloseInfo(0u, t.message ?: "session error")
-                }
-            finish(info)
+            try {
+                val closed = wt.closed.await()
+                finish(
+                    WebTransportCloseInfo(closed.closeCode.toUInt(), closed.reason),
+                    End.PeerClosed(RawCode(closed.closeCode.toUInt().toLong()), PeerReason.of(closed.reason)),
+                )
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                finish(WebTransportCloseInfo(0u, t.message ?: "session error"), End.Lost(LossKind.Other))
+            }
         }
     }
 
@@ -92,20 +99,22 @@ internal class BrowserWebTransportSession(
 
     override suspend fun awaitClosed(): WebTransportCloseInfo = closedSignal.await()
 
-    override suspend fun openBidiStream(): ByteStream = BrowserBidiStream(wt.createBidirectionalStream().await())
+    override suspend fun awaitEnd(): End = ended.await()
+
+    override suspend fun openBidiStream(): ByteStream = BrowserBidiStream(wt.createBidirectionalStream().await(), ended)
 
     override suspend fun openUniStream(): ByteSink = BrowserSendStream(wt.createUnidirectionalStream().await().getWriter())
 
     override val incomingBidiStreams: Flow<ByteStream>
         get() =
             readableStreamFlow(wt.incomingBidirectionalStreams) {
-                BrowserBidiStream(it.unsafeCast<WebTransportBidirectionalStreamJs>())
+                BrowserBidiStream(it.unsafeCast<WebTransportBidirectionalStreamJs>(), ended)
             }
 
     override val incomingUniStreams: Flow<ByteSource>
         get() =
             readableStreamFlow(wt.incomingUnidirectionalStreams) {
-                BrowserReceiveStream(it.unsafeCast<ReadableStreamJs>().getReader())
+                BrowserReceiveStream(it.unsafeCast<ReadableStreamJs>().getReader(), ended)
             }
 
     override suspend fun sendDatagram(payload: ReadBuffer) {
@@ -130,12 +139,16 @@ internal class BrowserWebTransportSession(
         } catch (_: Throwable) {
             // Already gone — fall through to local teardown.
         }
-        finish(WebTransportCloseInfo(code, reason))
+        finish(WebTransportCloseInfo(code, reason), End.WeClosed(RawCode(code.toLong())))
     }
 
-    private fun finish(info: WebTransportCloseInfo) {
+    private fun finish(
+        info: WebTransportCloseInfo,
+        end: End,
+    ) {
         if (_closeInfo != null) return
         _closeInfo = info
+        ended.complete(end)
         closedSignal.complete(info)
         scope.cancel()
     }

@@ -41,20 +41,15 @@ internal abstract class ValueChunks : SendChunks() {
     ): Placed {
         val context = EncodeContext.Empty
         val hint = stated.fold({ it }, { encoder.sizeHint(value, context).coerceIn(1, VALUE_MAX_BYTES) })
-        val open = openRoom()
-        val outgrows = open == 0 || stated.fold({ it > open }, { false })
+        val room = openRoom()
+        val outgrows = room == 0 || stated.fold({ it > room }, { false })
         if (outgrows && slotsFree() == 0) return Queued.Part
         val writer = chain().begun()
         val chain = writer.links
-        if (open > 0) {
-            val chunk = openChunk()
-            chain.beginIn(chunk, chunk.position(), open, hint)
-        } else {
-            chain.beginFresh(hint)
-        }
+        open().begin(chain, hint)
         freedIfThrown({ chain.abandon() }) { encoder.encode(writer, value, context) }
         val needed = writer.needed()
-        if (open > 0 && needed <= open && chain.count() == 1) return joined(chain, needed, end)
+        if (room > 0 && needed <= room && chain.count() == 1) return joined(chain, needed, end)
         if (needed > VALUE_MAX_BYTES) {
             chain.abandon()
             return Placed.TooLarge(needed)

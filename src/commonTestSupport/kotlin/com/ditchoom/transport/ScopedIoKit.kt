@@ -116,6 +116,9 @@ internal interface LinkRig {
     fun someChunkWentBack()
 
     fun chunksTaken(): Int
+
+    /** This side is done with the link: what its reads still hold goes back. */
+    fun close()
 }
 
 @OptIn(InternalSocketApi::class)
@@ -140,6 +143,8 @@ internal class ScriptedRig(
     override fun someChunkWentBack() = assertFalse(chunks.back.isEmpty())
 
     override fun chunksTaken(): Int = chunks.given.size
+
+    override fun close() = link.scopedReads.close()
 }
 
 @OptIn(InternalSocketApi::class)
@@ -173,4 +178,6 @@ internal class MemoryRig(
     override fun someChunkWentBack() = Unit
 
     override fun chunksTaken(): Int = 0
+
+    override fun close() = memory.scopedReads.close()
 }

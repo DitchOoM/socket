@@ -139,6 +139,22 @@ internal class VirtualPair private constructor(
     /** Every datagram either end sent, in order, the lost ones included. */
     val sent = ArrayList<Sent>()
 
+    /** One datagram at the server's socket: from [address] when it arrived, or to [address] when the server sent it. */
+    class Hop(
+        val at: Long,
+        val address: PathKey,
+        val size: Int,
+    )
+
+    /** What reached the server's socket, by the address the link says it came from. */
+    val receivedAtServer = ArrayList<Hop>()
+
+    /** What the server sent toward a peer address, whether or not the network had a binding for it. */
+    val repliedTo = ArrayList<Hop>()
+
+    /** Client addresses the network holds no binding for: what the server sends there is lost, as at a NAT's unmapped port. */
+    val unbound = HashSet<PathKey>()
+
     /**
      * What a peer that means to break the protocol does to a datagram [End] sends, before the link carries it: the bytes
      * the other end reads. Null leaves every datagram as sent. [sent] keeps what the end wrote, not what the link carried.
@@ -332,6 +348,9 @@ internal class VirtualPair private constructor(
 
     fun clientScidsLeft(): Long = api.connScidsLeft(clientConn)
 
+    /** The address the server sees the client's datagrams come from now. */
+    fun clientAddress(): PathKey = natSees(clientKey)
+
     /** The port the client's socket is bound to now. */
     fun clientPort(): Int = clientKey.port
 
@@ -352,27 +371,53 @@ internal class VirtualPair private constructor(
         from: Long = 0L,
     ): List<Sent> = sent.filter { it.from == end && it.at >= from }
 
-    /** Passes both loops, delivering what is due, until [done] holds; fails past [within] of virtual time. */
+    /**
+     * Passes both loops, delivering what is due, until [done] holds; fails past [within] of virtual time, and at once when
+     * the loops pass more than [PassAllowance.PAIR] allows, as when a wake stays due and time creeps forward by [MIN_STEP].
+     */
     suspend fun runUntil(
         within: Duration = 10.seconds,
         done: () -> Boolean,
     ) {
         val limit = now() + within.inWholeNanoseconds
+        val window = PassWindow()
         while (true) {
             val due = settle()
+            window.check(due)
             if (done()) return
             check(now() < limit) { "not done within $within of virtual time" }
             advanceTo(minOf(due, nextArrival(), feedTimer.due(), clock.at.value + limit - now()).coerceAtLeast(clock.at.value + MIN_STEP))
         }
     }
 
-    /** Runs [length] of virtual time. */
+    /**
+     * Runs [length] of virtual time; fails at once when the loops pass more than [PassAllowance.PAIR] allows, as when a wake
+     * stays due and time creeps forward by [MIN_STEP] at a time.
+     */
     suspend fun runFor(length: Duration) {
         val until = clock.at.value + length.inWholeNanoseconds
+        val window = PassWindow()
         while (true) {
             val due = settle()
+            window.check(due)
             if (clock.at.value >= until) return
             advanceTo(minOf(due, nextArrival(), feedTimer.due(), until).coerceAtLeast(clock.at.value + MIN_STEP).coerceAtMost(until))
+        }
+    }
+
+    /** One run's start: the passes it may spend follow from the virtual time and the datagrams since. */
+    private inner class PassWindow {
+        private val passesAtStart = passes
+        private val startedAt = now()
+        private val sentAtStart = sent.size
+
+        fun check(due: Long) {
+            val spent = passes - passesAtStart
+            val allowed = PassAllowance.PAIR.allowed(now() - startedAt, (sent.size - sentAtStart).toLong())
+            check(spent <= allowed) {
+                "$spent passes in ${now() - startedAt} ns of virtual time with ${sent.size - sentAtStart} datagrams, at most $allowed " +
+                    "(${PassAllowance.PAIR.describe()}), at ${now()} ns; the next wake is due at ${due - ORIGIN} ns"
+            }
         }
     }
 
@@ -390,7 +435,10 @@ internal class VirtualPair private constructor(
                 val datagram = link.takeDue(clock.at.value) ?: break
                 when (val port = deliveredTo(datagram)) {
                     null -> Unit
-                    else -> waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port, datagram.source))
+                    else -> {
+                        if (datagram.to == End.Server) receivedAtServer += Hop(now(), datagram.source, datagram.bytes.size)
+                        waiting.getValue(datagram.to).addLast(Arrived(datagram.bytes, port, datagram.source))
+                    }
                 }
             }
             val now = clock.at
@@ -459,7 +507,11 @@ internal class VirtualPair private constructor(
                         source.port
                     } else {
                         when (val target = batch.targetOf(n)) {
-                            is SendTarget.ServerReply -> target.to.port
+                            is SendTarget.ServerReply -> {
+                                repliedTo += Hop(now(), target.to, bytes.size)
+                                if (target.to in unbound) continue
+                                target.to.port
+                            }
                             is SendTarget.ConnectedPeer -> clientKey.port
                         }
                     }
@@ -777,12 +829,16 @@ internal class VirtualPair private constructor(
         if (options.sessionStore === QuicSessionStore.Default) options.copy(sessionStore = QuicSessionStore.InMemory(sessions)) else options
 
     /** The server's accepted connection: it is offered from a thread of the server's own, so awaited on the wall clock. */
-    suspend fun accept(): CoreConnection = withTimeout(10.seconds) { server.accept() }
+    suspend fun accept(): CoreConnection = withTimeout(10.seconds) { server.accept() }.also { accepted += it }
+
+    /** The connections the server offered: the application's, so closed with the pair, which hands back what each still holds. */
+    private val accepted = ArrayList<CoreConnection>()
 
     private fun started(): Boolean = this::client.isInitialized
 
     private fun stop() {
-        client.connection.closeNow(com.ditchoom.quic.QuicError.NoError)
+        accepted.forEach { it.abandon(com.ditchoom.quic.QuicError.NoError) }
+        client.connection.abandon(com.ditchoom.quic.QuicError.NoError)
         client.loop.close(Runnable { })
         client.loop.run()
         server.loop.close(Runnable { })

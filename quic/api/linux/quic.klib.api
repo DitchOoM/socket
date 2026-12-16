@@ -304,6 +304,7 @@ abstract interface com.ditchoom.quic/QuicReadSeam { // com.ditchoom.quic/QuicRea
     abstract suspend fun <#A1: kotlin/Any?> receiveNext(com.ditchoom.buffer.codec/Decoder<#A1>, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount, com.ditchoom.io/Deadline): com.ditchoom.quic/NextFrame<#A1> // com.ditchoom.quic/QuicReadSeam.receiveNext|receiveNext(com.ditchoom.buffer.codec.Decoder<0:0>;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
     abstract suspend fun readNext(com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.quic/QuicReadSeam.readNext|readNext(com.ditchoom.io.Deadline){}[0]
     abstract suspend fun readNextKeeping(com.ditchoom.io/Deadline, com.ditchoom.quic/ReadAtLeast): kotlin/Any // com.ditchoom.quic/QuicReadSeam.readNextKeeping|readNextKeeping(com.ditchoom.io.Deadline;com.ditchoom.quic.ReadAtLeast){}[0]
+    open fun stopAfterLooking(com.ditchoom.quic/QuicAppErrorCode) // com.ditchoom.quic/QuicReadSeam.stopAfterLooking|stopAfterLooking(com.ditchoom.quic.QuicAppErrorCode){}[0]
 
     final object Companion { // com.ditchoom.quic/QuicReadSeam.Companion|null[0]
         final const val MAX_FRAME_BYTES // com.ditchoom.quic/QuicReadSeam.Companion.MAX_FRAME_BYTES|{}MAX_FRAME_BYTES[0]

@@ -1340,7 +1340,7 @@ jobs:
             # cwd = repo root so each module's <module>/testcerts/cert.* fallback resolves.
             # Not the measurement tests: they print tables and assert nothing, and a debug K/N binary's numbers are not the
             # policy's source. Run 49446333893 spent 9 minutes of this job on them (see quic-quiche/build.gradle.kts).
-            "$bin" '--ktest_filter=*-com.ditchoom.quic.quiche.core.edge.DecodeRateMeasureTests.*:com.ditchoom.quic.quiche.core.edge.LoopTurnBudgetMeasureTests.*' 2>&1 | tee -a /tmp/macos-arm64.log
+            "$bin" "--ktest_filter=$(scripts/measure-test-filter.sh)" 2>&1 | tee -a /tmp/macos-arm64.log
             status=${PIPESTATUS[0]}
             if [ "$status" -ne 0 ]; then
               rc=1

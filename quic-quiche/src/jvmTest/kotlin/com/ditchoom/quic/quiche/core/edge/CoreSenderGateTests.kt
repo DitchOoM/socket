@@ -68,7 +68,8 @@ class CoreSenderGateTests {
                 val (send, _) = client.openStream().orFail()
                 val payload = payload()
                 // Runs until its first suspension: the write took the sender and waits for room the peer does not make.
-                val first = async(start = CoroutineStart.UNDISPATCHED) { send.seam.write(bytes(payload), policy = Deadline.UntilClosed) }
+                val first =
+                    async(start = CoroutineStart.UNDISPATCHED) { send.seam.writeAndFree(bytes(payload), policy = Deadline.UntilClosed) }
                 assertFalse(first.isCompleted, "a write larger than the window and the queue waits for the peer")
 
                 val other = bytes(OTHER)
@@ -107,7 +108,10 @@ class CoreSenderGateTests {
 
                 read.complete(Unit)
                 assertSame<StreamRoom>(StreamRoom.Room, room.await())
-                assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(bytes(payload.copyOfRange(at, payload.size)), SendEnd.Finish))
+                assertSame<StreamWrite>(
+                    StreamWrite.Written,
+                    send.seam.writeAndFree(bytes(payload.copyOfRange(at, payload.size)), SendEnd.Finish),
+                )
                 assertSameBytes(payload, withTimeout(WAIT) { received.receive() })
                 client.close()
             }
@@ -122,7 +126,7 @@ class CoreSenderGateTests {
                 val client = connect(server.port)
                 val (send, _) = client.openStream().orFail()
                 val writer =
-                    launch(start = CoroutineStart.UNDISPATCHED) { send.seam.write(bytes(payload()), policy = Deadline.UntilClosed) }
+                    launch(start = CoroutineStart.UNDISPATCHED) { send.seam.writeAndFree(bytes(payload()), policy = Deadline.UntilClosed) }
                 assertSame<StreamSend>(NotNow.SenderBusy, send.seam.tryWriteValue(bytes(OTHER)), "the write holds the sender")
                 writer.cancelAndJoin()
                 // The send is now answered for the queue's room, whatever it is, and not refused.
@@ -146,7 +150,7 @@ class CoreSenderGateTests {
                 val (send, _) = client.openStream().orFail()
                 assertFailsWith<CallerBufferFailed> { send.seam.write(Throwing(bytes(OTHER))) }
                 assertFailsWith<CallerBufferFailed> { send.seam.tryWriteValue(Throwing(bytes(OTHER))) }
-                assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(bytes(OTHER), SendEnd.Finish))
+                assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeAndFree(bytes(OTHER), SendEnd.Finish))
                 assertSameBytes(OTHER, withTimeout(WAIT) { received.receive() })
                 client.close()
             }

@@ -14,8 +14,8 @@ import com.ditchoom.outcome.Outcome
 import kotlin.coroutines.coroutineContext
 
 /**
- * Sends every remaining byte of [bytes], waiting while the peer takes none. They are borrowed until this returns, and their
- * position moves past what was sent. Safe from any number of coroutines: each call's bytes go out whole.
+ * Sends every remaining byte of [bytes], waiting while the peer takes none. They are borrowed until this returns, so the caller
+ * still frees them, and their position moves past what was sent. Safe from any number of coroutines: each call's bytes go out whole.
  *
  * The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
  * bound passed, which closes the link: part of [bytes] may have gone.
@@ -108,7 +108,10 @@ suspend inline fun ByteOut.write(
     policy: Deadline = writePolicy,
 ): Outcome<Unit> = write(lent.unguarded(), policy)
 
-/** [value] as [encoder] writes it, sent as [write] sends bytes. What [encoder] throws is thrown unchanged, with nothing sent. */
+/**
+ * [value] as [encoder] writes it, sent as [write] sends bytes. What [encoder] throws is thrown unchanged, with nothing sent.
+ * The memory it was encoded in goes back whatever the outcome: sent, failed, past [policy]'s bound, or cancelled.
+ */
 suspend inline fun <T> ByteOut.write(
     value: T,
     encoder: Encoder<T>,
@@ -117,11 +120,13 @@ suspend inline fun <T> ByteOut.write(
     val sends = scopedSends
     val bytes = sends.valueNow(value, encoder)
     if (bytes is PlatformBuffer) {
-        var sent = sends.sendNow(bytes, policy)
-        if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, bytes, policy)
-        if (sent is Failure) return Outcome.failed(sent)
-        sends.sendDone(bytes)
-        return Outcome.Ok
+        try {
+            var sent = sends.sendNow(bytes, policy)
+            if (sent !== Unit && sent !is Failure) sent = sends.sendWaiting(sent, bytes, policy)
+            return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
+        } finally {
+            sends.sendDone(bytes)
+        }
     }
     val sent = if (bytes === Unit || bytes is Failure) bytes else sends.valueWaiting(value, encoder, policy)
     return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok

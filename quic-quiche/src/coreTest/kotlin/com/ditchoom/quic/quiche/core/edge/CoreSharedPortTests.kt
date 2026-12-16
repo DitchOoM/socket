@@ -186,7 +186,7 @@ internal suspend fun assertSharedPortEchoes(
     val echoed =
         connection
             .openStream {
-                assertIs<StreamWrite.Written>(send.seam.write(bytes(sent), SendEnd.Finish))
+                assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(sent), SendEnd.Finish))
                 val got = ReceivedBytes(SHARED_PAYLOAD)
                 assertEquals<ScopedRead.NoData>(
                     ScopedRead.End.PeerFinished,

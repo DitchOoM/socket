@@ -88,7 +88,19 @@ internal class EdgeState(
     /** What the connection's observer is told of it. */
     val watch: EdgeWatch,
 ) : ConnSink {
-    private val endCell = AtomicReference<EdgeEnd>(EdgeEnd.Open)
+    /** Where the connection stands: open, open with its caller gone ([giveUp]), or over. One cell, so the end and the give-up meet in it. */
+    private val standing = AtomicReference<Standing>(Standing.Open)
+
+    private sealed interface Standing {
+        data object Open : Standing
+
+        /** The caller gave the connection up: what the end holds for readers has no reader, and goes back at once. */
+        data object GivenUp : Standing
+
+        class Over(
+            val ended: EdgeEnd.Ended,
+        ) : Standing
+    }
 
     override fun wantsTotals(): Boolean = watch.wantsTotals()
 
@@ -141,7 +153,11 @@ internal class EdgeState(
     /** The read buffers that kept bytes when the connection ended. */
     val kept = KeptAtEnd()
 
-    fun end(): EdgeEnd = endCell.load()
+    fun end(): EdgeEnd =
+        when (val now = standing.load()) {
+            is Standing.Over -> now.ended
+            is Standing.Open, is Standing.GivenUp -> EdgeEnd.Open
+        }
 
     override fun established(report: ConnectReport) {
         val facts = report.facts
@@ -227,7 +243,7 @@ internal class EdgeState(
             is HandshakeFate.Completed -> settled(handshake.facts)
             is HandshakeFate.NotCompleted -> Unit
         }
-        endCell.store(ended)
+        val before = standing.exchange(Standing.Over(ended))
         reads.close()
         val inHand = handed.atEnd()
         val owing = held.owing() + inHand.streams()
@@ -237,6 +253,18 @@ internal class EdgeState(
         publish(ConnectionPhase.Closed(publicEndOf(end)))
         start.compareAndSet(HandlerStart.NotYet, startAtEnd(handshake))
         wake(ended)
+        // A caller that gave the connection up before it ended has no read to wait for: its held bytes go back here.
+        if (before is Standing.GivenUp) letGoAll()
+    }
+
+    /**
+     * Any thread: the caller will not read this connection again (a close without waiting). What the connection holds for
+     * readers goes back to the pool once it has ended, or at its end, since no close of the caller's will wait to free it.
+     */
+    fun giveUp() {
+        // Either this lands first and the end sees it and frees, or the end is already over and the free below finds it.
+        standing.compareAndSet(Standing.Open, Standing.GivenUp)
+        letGoAll()
     }
 
     override fun released() {
@@ -254,20 +282,20 @@ internal class EdgeState(
 
     /** Any thread, after the end: what a read of [stream] gets next. */
     fun take(stream: QuicStreamId): HeldTake =
-        when (val now = endCell.load()) {
+        when (val now = end()) {
             is EdgeEnd.Open -> HeldTake.Closed
             is EdgeEnd.Ended -> now.held.take(stream)
         }
 
     /** Any thread: a read of [stream] returned to its caller; the stream leaves [unread] once it owes nothing more. */
     fun returned(stream: QuicStreamId) {
-        val now = endCell.load()
+        val now = end()
         if (now is EdgeEnd.Ended && now.held.owed(stream) == Owed.No) leave(stream)
     }
 
     /** Any thread: the caller let [stream] go; what was held for it is freed. */
     fun letGo(stream: QuicStreamId) {
-        val now = endCell.load()
+        val now = end()
         if (now !is EdgeEnd.Ended) return
         now.held.free(stream)
         leave(stream)
@@ -278,7 +306,7 @@ internal class EdgeState(
 
     /** Any thread: the caller is done with the ended connection; what it held that no read took is freed. */
     private fun letGoAll() {
-        when (val now = endCell.load()) {
+        when (val now = end()) {
             is EdgeEnd.Ended -> now.held.freeAll().also { kept.letGoAll() }
             is EdgeEnd.Open -> Unit
         }

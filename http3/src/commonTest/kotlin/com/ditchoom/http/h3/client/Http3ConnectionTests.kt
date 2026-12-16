@@ -1770,6 +1770,36 @@ class Http3ConnectionTests {
         }
 
     @Test
+    fun aCleanEndIsAnswered_notWaitedOnForEver() =
+        recordedTest {
+            coroutineScope {
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = emptyList())
+
+                val connection = bootstrapClient(this, scope, TransportConfig.Default)
+                val end = withTimeout(5.seconds) { connection.awaitEnd() }
+                assertIs<Http3ConnectionEnd.Ended>(end)
+                assertNull(connection.connectionError)
+            }
+        }
+
+    @Test
+    fun aProtocolErrorIsTheEnd_notTheTransportClose() =
+        recordedTest {
+            coroutineScope {
+                val peerControl =
+                    peerStream(
+                        3,
+                        RecordingByteStream(listOf(dataChunk(listOf(Http3StreamType.CONTROL.toInt())), Outcome.failed(End.PeerFinished))),
+                    )
+                val scope = FakeQuicConnection(ClientStreams().outgoing(), incoming = listOf(peerControl))
+
+                val connection = bootstrapClient(this, scope, TransportConfig.Default)
+                val end = withTimeout(5.seconds) { connection.awaitEnd() }
+                assertEquals(Http3ErrorCode.CLOSED_CRITICAL_STREAM, assertIs<Http3ConnectionEnd.ProtocolError>(end).error.errorCode)
+            }
+        }
+
+    @Test
     fun control_duplicateSettingIdentifier_abortsWithSettingsError() =
         recordedTest {
             coroutineScope {

@@ -60,7 +60,7 @@ class FinBeforeCloseVirtualTests {
             var opened = false
             launch {
                 stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
-                assertIs<StreamWrite.Written>(stream.send.seam.write(bytes()))
+                assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes()))
                 opened = true
             }
             pair.runUntil { opened && incoming.isCompleted }
@@ -71,7 +71,7 @@ class FinBeforeCloseVirtualTests {
 
             var closed = false
             launch {
-                assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(), SendEnd.Finish))
+                assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(), SendEnd.Finish))
                 client.close(QuicCloseChoice.Graceful())
                 closed = true
             }
@@ -114,7 +114,7 @@ class FinBeforeCloseVirtualTests {
             var finished = false
             launch {
                 val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
-                assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(), SendEnd.Finish))
+                assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(), SendEnd.Finish))
                 finished = true
             }
             pair.runUntil { finished && incoming.isCompleted }

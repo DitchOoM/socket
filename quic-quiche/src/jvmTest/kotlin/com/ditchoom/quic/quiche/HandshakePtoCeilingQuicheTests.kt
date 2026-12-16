@@ -7,6 +7,7 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.udp.EncodedSockAddr
 import java.net.InetSocketAddress
 import kotlin.random.Random
 import kotlin.test.Test
@@ -24,10 +25,15 @@ class HandshakePtoCeilingQuicheTests {
     private val api = loadQuicheApi()
     private val factory = BufferPool.io
 
+    /** What a flight took from the pool, and the connections it made: given back when the test is over. */
+    private val buffers = ArrayList<com.ditchoom.buffer.PlatformBuffer>()
+    private val addresses = ArrayList<EncodedSockAddr>()
+    private val conns = ArrayList<QuicheConn>()
+
     /** A client connection whose first flight left at virtual time [T0], with quiche's PTO armed. */
     private fun firstFlight(initialRttNanos: Long?): QuicheConn {
         val config = api.configNew(1)
-        val alpn = encodeAlpnList(listOf(ApplicationProtocol("test")), factory)
+        val alpn = encodeAlpnList(listOf(ApplicationProtocol("test")), factory).also { buffers += it }
         api.configSetApplicationProtos(config, alpn.nativeMemoryAccess!!.nativeAddress, alpn.remaining())
         api.configSetMaxIdleTimeout(config, 30_000L)
         if (initialRttNanos != null) api.configSetInitialRtt(config, initialRttNanos)
@@ -36,10 +42,11 @@ class HandshakePtoCeilingQuicheTests {
                 writeText("localhost")
                 writeByte(0)
                 resetForRead()
+                buffers += this
             }
-        val scid = testScid(factory, Random(7))
-        val peer = InetSocketAddress("127.0.0.1", 4433).toNativeSockAddr(factory)
-        val local = InetSocketAddress("127.0.0.1", 55555).toNativeSockAddr(factory)
+        val scid = testScid(factory, Random(7)).also { buffers += it }
+        val peer = InetSocketAddress("127.0.0.1", 4433).toNativeSockAddr(factory).also { addresses += it }
+        val local = InetSocketAddress("127.0.0.1", 55555).toNativeSockAddr(factory).also { addresses += it }
         api.setThreadVirtualTimeNanos(T0)
         val conn =
             api.connect(
@@ -53,8 +60,10 @@ class HandshakePtoCeilingQuicheTests {
                 peer.length,
                 config,
             )
+        conns += conn
         api.configFree(config)
         val out = factory.allocate(1350.bytes)
+        buffers += out
         val sendInfo = api.sendInfoNew()
         while (api.connSend(conn, out.nativeMemoryAccess!!.nativeAddress, 1350, sendInfo) > 0) Unit
         api.sendInfoFree(sendInfo)
@@ -68,6 +77,12 @@ class HandshakePtoCeilingQuicheTests {
             test()
         } finally {
             api.clearThreadVirtualTime()
+            conns.forEach { api.connFree(it) }
+            addresses.forEach { it.free() }
+            buffers.forEach { it.freeNativeMemory() }
+            conns.clear()
+            addresses.clear()
+            buffers.clear()
         }
     }
 
@@ -99,7 +114,7 @@ class HandshakePtoCeilingQuicheTests {
                 now += waitNanos(conn)
                 api.setThreadVirtualTimeNanos(now)
                 api.connOnTimeout(conn)
-                val out = factory.allocate(1350.bytes)
+                val out = factory.allocate(1350.bytes).also { buffers += it }
                 val sendInfo = api.sendInfoNew()
                 var probes = 0
                 while (api.connSend(conn, out.nativeMemoryAccess!!.nativeAddress, 1350, sendInfo) > 0) probes++

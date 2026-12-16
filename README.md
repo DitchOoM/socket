@@ -12,14 +12,12 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 | **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `ClientSocket.connect()` / `QuicConnection.connect()` |
 | **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, tls separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `ReadBuffer` / `WriteBuffer` everywhere via `BufferFactory` |
-| **Memory** | Manual pool or GC pressure | `BufferPool` with `withBuffer`, `BufferFactory.deterministic()` for I/O |
-| **Stream parsing** | Roll your own accumulator | `StreamProcessor` |
+| **Memory** | Manual pool or GC pressure | `BufferPool.io`: reads lend you its memory, `write { }` builds in it |
+| **Partial reads** | Roll your own accumulator | A read leaves the bytes it does not take for the next read |
 | **Compression** | Platform-specific zlib | `compress()` / `decompress()` on ReadBuffer |
-| **Line splitting** | Manual StringBuilder accumulator | `readFlowLines()` |
-| **Streaming transforms** | Manual resetForRead + map boilerplate | `mapBuffer()`, `asStringFlow()` |
-| **Backpressure** | Manual flow control | Built into Flow |
+| **Backpressure** | Manual flow control | A read block that suspends holds the peer back |
 | **Coroutines** | Wrap callbacks in `suspendCancellableCoroutine` | Native suspend functions |
-| **Cleanup** | try-finally everywhere | Lambda-scoped connections |
+| **Cleanup** | try-finally everywhere | Block-scoped connections |
 
 ## Modules (5.0 names)
 
@@ -40,14 +38,10 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 
 [![Maven Central](https://img.shields.io/maven-central/v/com.ditchoom/socket.svg)](https://central.sonatype.com/artifact/com.ditchoom/socket)
 
-```kotlin
+```kotlin skip="Gradle build script"
 dependencies {
-    // TCP and its TLS (api-depends on the shared contracts, com.ditchoom:transport)
+    // TCP and its TLS (api-depends on the shared contracts, com.ditchoom:transport, and on the buffer library)
     implementation("com.ditchoom:tcp:<latest-version>")
-    // Buffer v4 — required (BufferFactory API, deterministic allocation, scatter-gather)
-    implementation("com.ditchoom:buffer:4.0.0")
-    // Optional: streaming transforms (mapBuffer, asStringFlow, lines)
-    implementation("com.ditchoom:buffer-flow:<latest-version>")
     // Optional: compression
     implementation("com.ditchoom:buffer-compression:<latest-version>")
 }
@@ -60,7 +54,14 @@ Find the latest versions on [Maven Central](https://central.sonatype.com/search?
 A transport that redials on its plan's backoff alone is what `ClientSocket.transport(...)` gives you. Set a network monitor on the config and a session waiting to dial again redials at once when the network returns or changes. A one-off `connect` never consults it; it always dials. The monitor's bridge (`withNetworkMonitor`) is in the `transport` artifact, which `tcp` brings; it was the separate `socket-network` artifact before 5.0.
 
 ```kotlin
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.network.withNetworkMonitor
+
+// The session API this transport serves is still experimental.
+@OptIn(ExperimentalSansIoApi::class)
 val config = TransportConfig.Default.withNetworkMonitor()
+
+@OptIn(ExperimentalSansIoApi::class)
 val transport = ClientSocket.transport("broker.example.com", 1883, config)
 ```
 
@@ -68,40 +69,43 @@ val transport = ClientSocket.transport("broker.example.com", 1883, config)
 
 `quic` is the contract (`QuicConnection`, `QuicListener`, options and results); `quic-quiche` is the engine you pass at the call site (`QuicConnection.connect(Quiche, …)`), and depends on `quic`. QUIC client and server live in separate artifacts so the `transport` and `tcp` artifacts stay small for TCP-only consumers. Same buffer discipline and the same two forms as TCP: `connect(host, port, …)` and `bind(port, …)`, each answering an `Outcome`. The application protocol (ALPN) is a required `Alpn` argument: QUIC always negotiates one.
 
-```kotlin
+```kotlin skip="Gradle build script"
 dependencies {
     implementation("com.ditchoom:quic-quiche:<latest-version>")
     // On a JVM (not Android): the QUIC library of each host the app runs on, or -all for every one.
     runtimeOnly("com.ditchoom:quic-quiche-natives-linux-x64:<latest-version>")
 }
+```
 
+```kotlin given="certChainPath: String, privKeyPath: String"
 // Client: the handshake completes before the block runs (this: QuicConnection); the connection closes on block exit.
-QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
+val reply = QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
     openStream {
-        send.send(buf, SendEnd.Finish)           // you keep `buf` and free it
-        // Your block is lent the bytes; those it leaves unread are the next read's.
-        receive.read { readString() }
-            .fold({ response -> response }, { why -> "no response: $why" })
+        write { writeText("hello") }                    // built in the stream's own memory: nothing to free
+            .fold({ finish() }, { Outcome.failed(it) }) // our FIN: the request is complete
+            // Your block is lent the bytes; those it leaves unread are the next read's.
+            .fold({ read { readString() } }, { Outcome.failed(it) })
     }
-}.fold({ opened -> /* the block's value */ }, { why -> /* QuicRejected, Untrusted, NoCommonProtocol, Unreachable */ })
+}
+reply.fold({ opened -> println(opened) }, { why -> println(why) }) // QuicRejected, Untrusted, NoCommonProtocol, Unreachable
 
 // Server: the UDP socket is bound for the block's lifetime (this: QuicListener).
 QuicListener.bind(Quiche, 4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
     serve {                                   // this: QuicConnection, one per connection
         handleStreams {
-            // … echo, etc. …
+            if (this is QuicStream) readEach { write(this) } // echo
         }
     }
-}.orReturn { why -> return log("not serving: $why") }   // NotBound(port, why), QuicRejected
+}.orReturn { return Outcome.failed(it) }      // NotBound(port, why), QuicRejected
 ```
 
 Backed by quiche on every platform: JVM/Android (JNI on JDK ≤20, FFM on JDK 21+), quiche cinterop on Linux native, and quiche cinterop on Apple (client UDP rides `NWConnection` for path-migration awareness; the server uses a dual-stack POSIX UDP socket). tvOS, watchOS and JS/wasmJs have no QUIC: every connect and bind answers `QuicRejected(QuicRefusal.Platform.NoQuic)`. A JVM without its host's `quic-quiche-natives` artifact answers `QuicRejected(QuicRefusal.Platform.NativesMissing)`, which names the artifact to add.
 
-Each `QuicStream` has independent send/receive sides: `send.send(…)` / `receive.read { … }` for bytes and `receive.receive(decoder) { … }` for messages, the same verbs as a TCP socket's, `send.finish()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
+Each `QuicStream` has independent send/receive sides, and is itself a `ByteIn` and a `ByteOut`: `write { … }` and `read { … }` for bytes and `read(decoder) { … }` for messages, the same verbs as a TCP socket's, `send.finish()` to half-close the send side (FIN) for request/response, `send.reset(code)` to abandon it and `receive.stop(code)` to ask the peer to stop sending.
 
-Buffer ownership is asymmetric, and the scoped `read { … }` above exists so you do not have to hold it in your head: **`send` copies out of your buffer and takes no ownership** (you still own and free what you sent), while **`read` lends you the stream's own buffer for the block** and releases it on every exit path, exception and cancellation included. The read answers an `Outcome`: your block's value, or the `Failure` why it did not run (`End.PeerFinished`, `End.PeerReset`, how the connection ended, `DeadlinePassed`). Unreliable datagrams (RFC 9221) are available via `connection.datagrams` when `QuicOptions.datagrams` is `DatagramSupport.Enabled`.
+Buffer ownership is asymmetric, and the scoped verbs above exist so you do not have to hold it in your head: **`write { … }` builds in the stream's own memory and the library frees it**, **`send.write(buffer)` only borrows your buffer** (you still own and free what you sent), and **`read` lends you the stream's own buffer for the block** and releases it on every exit path, exception and cancellation included. The read answers an `Outcome`: your block's value, or the `Failure` why it did not run (`End.PeerFinished`, `End.PeerReset`, how the connection ended, `DeadlinePassed`). Unreliable datagrams (RFC 9221) are available via `connection.datagrams` when `QuicOptions.datagrams` is `DatagramSupport.Enabled`.
 
-Allocate send buffers from the connection's `bufferFactory` (defaults to `BufferPool.io` — the native-memory factory QUIC needs on every backend) and pair them with `use { }`; the connection reclaims streams on exit, but buffers are yours to free. A datagram handed a heap buffer (`BufferFactory.Default` on Linux native, `BufferFactory.managed()` anywhere) is rejected with a typed `QuicNativeMemoryRequiredException` before anything is sent.
+Allocate send buffers from the connection's `bufferFactory` (defaults to `BufferPool.io` — the native-memory factory QUIC needs on every backend) and free them in a `finally`; the connection reclaims streams on exit, but buffers you allocate are yours to free. A datagram handed a heap buffer (`BufferFactory.Default` on Linux native, `BufferFactory.managed()` anywhere) is rejected with a typed `QuicNativeMemoryRequiredException` before anything is sent.
 
 #### Trace capture & retrace
 
@@ -111,10 +115,11 @@ A connection can record a **deterministic-replay trace** — every datagram, sta
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.transport.trace.TraceSink
+import java.io.File
 
 val out = File("captured.trace").bufferedWriter()
 val opts = QuicOptions.Default.withTrace(
-    Tracing.Captured(QuicTraceCapture(sink = TraceSink { event -> synchronized(out) { out.appendLine(event.toString()) } })),
+    Tracing.Captured(QuicTraceCapture(sink = TraceSink { event -> out.write(event.toString() + "\n") })),
 )
 QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto"), opts) { /* … every packet is recorded … */ }
 ```
@@ -125,6 +130,7 @@ On a minified release build (R8/ProGuard, Android **or** JVM), the class names i
 // build.gradle.kts:  repositories { google(); mavenCentral() }
 //                    implementation("com.ditchoom:quic-trace-tools:<latest-version>")
 import com.ditchoom.quic.trace.tools.TraceDeobfuscator
+import java.io.File
 
 val readable = TraceDeobfuscator.fromMapping(File("mapping.txt").readText())
     .deobfuscateAll(File("captured.trace").readLines())
@@ -136,7 +142,14 @@ See the [Trace Capture & Retrace][trace-docs] guide for per-connection server si
 
 `http3` builds HTTP/3 (RFC 9114, with QPACK + server push) and WebTransport (RFC 9220) on top of `quic`:
 
-```kotlin
+```kotlin given="out: WriteBuffer"
+import com.ditchoom.http.h3.client.Http3Request
+import com.ditchoom.http.h3.client.request
+import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.webtransport.WebTransportLimits
+import com.ditchoom.http.h3.webtransport.WebTransportRequest
+import com.ditchoom.http.h3.webtransport.WebTransportUse
+
 // HTTP/3 client request/response
 withHttp3Connection(Quiche, "example.com", 443) {
     request(Http3Request(method = "GET", authority = "example.com", path = "/")) {
@@ -145,11 +158,12 @@ withHttp3Connection(Quiche, "example.com", 443) {
 }
 
 // WebTransport session with its own multiplexed streams + datagrams
-withHttp3Connection(Quiche, "example.com", port, webTransport = WebTransportOptions(maxSessions = 4)) {
-    val session = connectWebTransport(authority = "example.com", path = "/wt")
-    val stream = session.openBidiStream()
-    stream.write(buf); stream.shutdownSend()
-    session.close()
+withHttp3Connection(Quiche, "example.com", 443, webTransport = WebTransportUse.On(WebTransportLimits(sessions = 4u))) {
+    connectWebTransport(WebTransportRequest(authority = "example.com", path = "/wt")) { // this: WebTransportSession
+        openStream {
+            write(Ping(1), PingEncoder, SendEnd.Finish)
+        }
+    }
 }
 ```
 
@@ -161,11 +175,11 @@ See the [QUIC][quic-docs] and [HTTP/3 & WebTransport][http3-docs] guides for the
 // Connect, write, read; the socket closes when the block ends: on return, throw or cancel.
 // Same code on JVM, Android, iOS/macOS, Linux and Node.js.
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
-val response =
+val response: Outcome<String> =
     ClientSocket.connect("example.com", 443, config) {          // this: ClientSocket
-        writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
-        readString()
-    }.orReturn { why -> return log("no connection: $why") }    // Unreachable, Untrusted, NoCommonProtocol
+        write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
+            .fold({ read { readString() } }, { Outcome.failed(it) })
+    }.orReturn { return Outcome.failed(it) }                    // Unreachable, Untrusted, NoCommonProtocol
 ```
 
 A socket exists only inside its block, as a file does inside `fs.read { }`: the block runs with the socket as its receiver and the socket
@@ -177,14 +191,15 @@ A connect never throws for a network outcome: it answers an `Outcome`, whose fai
 The block form's failure is only the dial's; what the block returns is its own value.
 
 ```kotlin
-ClientSocket.connect("example.com", 443, config) { readString() }.fold(
-    { text -> show(text) },
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+ClientSocket.connect("example.com", 443, config) { read { readString() } }.fold(
+    { text -> println(text) },
     { why ->
         when (why) {
-            is Unreachable -> retryLater(why.why)        // refused, no route, timed out, unknown host
-            is Untrusted -> warn(why.why)                // the server's certificate was not trusted
-            is NoCommonProtocol -> warn(why.offered)     // ALPN: the server speaks none of these
-            else -> log(why)
+            is Unreachable -> println("retry later: ${why.why}")        // refused, no route, timed out, unknown host
+            is Untrusted -> println("not trusted: ${why.why}")          // the server's certificate was not trusted
+            is NoCommonProtocol -> println("no ALPN: ${why.offered}")   // ALPN: the server speaks none of these
+            else -> println(why)
         }
     },
 )
@@ -196,10 +211,12 @@ TLS is a setting of the config, `TransportConfig.withTls(TlsConfig)`. Every sock
 ## Real-Time Streaming over TLS
 
 ```kotlin
-ClientSocket.connect("broker.example.com", 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    writeString("SUBSCRIBE events\n")
-    readFlowLines().collect { line -> println(line) }
-} // socket closed automatically
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val ended: Failure =
+    ClientSocket.connect("broker.example.com", 8883, config) {
+        write { writeText("SUBSCRIBE events\n") }
+            .fold({ readEach { println(readString()) } }, { it })
+    }.orReturn { return Outcome.failed(it) } // socket closed automatically
 ```
 
 ## Streaming as a Flow
@@ -207,62 +224,51 @@ ClientSocket.connect("broker.example.com", 8883, TransportConfig.Default.withTls
 Return a cold Flow: the socket opens on collection and closes when done:
 
 ```kotlin
-fun streamEvents(host: String): Flow<String> = flow {
-    ClientSocket.connect(host, 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
-        writeString("SUBSCRIBE events\n")
-        emitAll(readFlowLines())
-    }.orReturn { throw IOException("no connection: $it") }
-}
-```
-
-## Streaming with Compression
-
-```kotlin
-socket.readFlow()
-    .mapBuffer { decompress(it, Gzip).getOrThrow() }
-    .asStringFlow()
-    .lines()
-    .collect { line -> process(line) }
+fun streamEvents(host: String): Flow<String> =
+    flow {
+        val config = TransportConfig.Default.withTls(TlsConfig.Default)
+        ClientSocket.connect(host, 8883, config) {
+            write { writeText("SUBSCRIBE events\n") }
+                .fold({ readEach { emit(readString()) } }, { it })
+        }.orReturn { error("no connection: $it") }
+    }
 ```
 
 ## Scatter-Gather Writes
 
-`writeGathered()` writes multiple buffers in a single call. Platforms may use true scatter-gather I/O under the hood (e.g., `GatheringByteChannel` on JVM NIO, `writev` on Linux):
+`write { }` builds a message in the socket's own memory and sends it as one write, so a header and a payload need no gathering call:
 
-```kotlin
-val header = BufferFactory.Default.allocate(4)
-header.writeInt(payload.remaining())
-header.resetForRead()
-
-socket.writeGathered(listOf(header, payload))
+```kotlin given="socket: ClientSocket, payload: ReadBuffer"
+socket.write {
+    writeInt(payload.remaining())
+    write(payload) // copies the payload's remaining bytes; you still own `payload`
+}.orReturn { return Outcome.failed(it) }
 ```
 
 ## Server Example
 
 ```kotlin
 ServerSocket.bind(7000) {                       // this: BoundServer; unbound when the block returns
-    log("listening on $port")
+    println("listening on $port")
     serve {                                     // this: ClientSocket, one per accepted connection
-        writeString(readString())               // echo
+        readEach { write(this) }                // echo each read back, in place
     }                                           // a handler that throws ends only its own connection
-}.orReturn { why -> return log("not bound: $why") }   // NotBound(port, why)
+}.orReturn { return Outcome.failed(it) }        // NotBound(port, why)
 ```
 
 ## Part of the DitchOoM Stack
 
-Socket builds on the [buffer v4](https://github.com/DitchOoM/buffer) library for zero-copy memory management. Buffer v4 introduces the `BufferFactory` API (replacing the old `AllocationZone` enum), `BufferFactory.deterministic()` for native memory with explicit cleanup, and `ScopedBuffer` for FFI/JNI-friendly allocation:
+Socket builds on the [buffer](https://github.com/DitchOoM/buffer) library for memory management: the `BufferFactory` API, `BufferFactory.deterministic()` for native memory with explicit cleanup, and `BufferPool.io`, the pool the sockets use:
 
 ```
 ┌──────────────────────────────────┐
 │  Your Protocol (MQTT, WS, ...)   │
 ├──────────────────────────────────┤
-│  socket (TCP + TLS)              │  ← com.ditchoom:socket
+│  tcp (TCP + TLS)                 │  ← com.ditchoom:tcp
 ├──────────────────────────────────┤
 │  buffer-compression (optional)   │  ← com.ditchoom:buffer-compression
 ├──────────────────────────────────┤
-│  buffer-flow                     │  ← com.ditchoom:buffer-flow
-├──────────────────────────────────┤
-│  buffer v4                       │  ← com.ditchoom:buffer:4.0.0
+│  buffer                          │  ← com.ditchoom:buffer
 └──────────────────────────────────┘
 ```
 

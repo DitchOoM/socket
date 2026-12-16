@@ -6,8 +6,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.PeerCertificateChain
@@ -143,7 +145,7 @@ private suspend fun judge(
             is PlatformChainTrust.AfterHandshake ->
                 when (
                     val verdict =
-                        reportingStall(WaitKind.CertificateCheck) { platformTrust.evaluate(serverName, chain.map { it.slice() }) }
+                        reportingStall(WaitKind.CertificateCheck) { platformTrust.evaluate(serverName, chain.map { it.managedCopy() }) }
                 ) {
                     SystemTrustVerdict.Trusted -> Unit
                     is SystemTrustVerdict.Untrusted ->
@@ -153,7 +155,7 @@ private suspend fun judge(
                 }
         }
         for (verifier in verifiers) {
-            when (val verdict = verifier.verify(PeerCertificateChain(serverName, chain.map { it.slice() }, now))) {
+            when (val verdict = verifier.verify(PeerCertificateChain(serverName, chain.map { it.managedCopy() }, now))) {
                 ServerCertVerdict.Trusted -> Unit
                 is ServerCertVerdict.Rejected ->
                     throw ServerCertificateRejectedException(PeerCertificateRejection.RejectedByVerifier(verdict.reason))
@@ -206,4 +208,16 @@ private suspend fun readChain(
             }
         }
     }
+}
+
+/**
+ * The certificate in memory the garbage collector frees, positioned for reading, [this] left where it was. What a caller
+ * of the check is handed must not hold [this] chain's pooled runs: a slice of a pooled buffer keeps its run out of the
+ * pool until the slice is freed, and a verifier is never asked to free what it was lent.
+ */
+private fun PlatformBuffer.managedCopy(): PlatformBuffer {
+    val copy = BufferFactory.managed().allocate(remaining().bytes)
+    copyRemainingTo(copy)
+    copy.resetForRead()
+    return copy
 }

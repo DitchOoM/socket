@@ -84,6 +84,8 @@ internal object Sha256Vectors {
         dest.resetForRead()
         repeat(4) { assertEquals(0x55, dest.readByte().toInt(), "bytes before dest's position are untouched") }
         assertEquals(ABC, hex(dest, 32))
+        input.freeNativeMemory()
+        dest.freeNativeMemory()
     }
 
     private fun ascii(
@@ -103,12 +105,18 @@ internal object Sha256Vectors {
         val position = input.position()
         val limit = input.limit()
         val dest = factory.allocate(32.bytes)
-        sha256Into(input, dest)
-        assertEquals(position, input.position(), "input position must not move")
-        assertEquals(limit, input.limit(), "input limit must not move")
-        assertEquals(32, dest.position())
-        dest.resetForRead()
-        return hex(dest, 32)
+        try {
+            sha256Into(input, dest)
+            assertEquals(position, input.position(), "input position must not move")
+            assertEquals(limit, input.limit(), "input limit must not move")
+            assertEquals(32, dest.position())
+            dest.resetForRead()
+            return hex(dest, 32)
+        } finally {
+            // Both are the factory's, and a pooled one goes back: the digest is read before either is.
+            input.freeNativeMemory()
+            dest.freeNativeMemory()
+        }
     }
 
     private fun hex(

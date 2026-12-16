@@ -60,7 +60,7 @@ class ReplyDeadlineInSilenceVirtualTests {
                         stream.receive.seam.readEach { }
                         read.complete(Unit)
                         silent.await()
-                        wrote.complete(stream.send.seam.write(bytes(REPLY), SendEnd.More, Deadline.Within(DEADLINE)))
+                        wrote.complete(stream.send.seam.writeAndFree(bytes(REPLY), SendEnd.More, Deadline.Within(DEADLINE)))
                     }
                 }
             try {
@@ -68,7 +68,7 @@ class ReplyDeadlineInSilenceVirtualTests {
                 var requested = false
                 launch {
                     stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
-                    assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(REQUEST), SendEnd.Finish))
+                    assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(REQUEST), SendEnd.Finish))
                     requested = true
                 }
                 pair.runUntil { requested && read.isCompleted }

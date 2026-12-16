@@ -540,10 +540,20 @@
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": {
-        "known-failure": "unclassified: nginx accepts migration (no disable_active_migration) but our active moves fail validation too; needs its server log"
+        "known-failure": {
+          "why": "peer: nginx accepts the first move (it takes the one spare connection id we may give it, its active_connection_id_limit is 2), sends its PATH_CHALLENGE to the OLD address and answers the new one only up to 3.0 times the bytes it received there, the size of the anti-amplification limit, never retires the id it left, so at the second move its log says 'quic no available client ids for new path', it goes silent and answers our probe 2 s later with a stateless reset bearing the token of our id 0; our client exits 1 (ConnectionEnded) at 8 s. Our active moves are not involved: the interop client forbids migration (run of 2026-12-15, commit a6e46bc22). A client-side mitigation exists (RFC 9000 section 5.1.1: a NEW_CONNECTION_ID whose Retire Prior To retires the id the peer left) and is not implemented",
+          "signature": {
+            "kind": "peer-no-spare-client-id-for-new-path"
+          }
+        }
       },
       "rebind-port": {
-        "known-failure": "unclassified: nginx accepts migration (no disable_active_migration) but our active moves fail validation too; needs its server log"
+        "known-failure": {
+          "why": "peer: nginx accepts the first move (it takes the one spare connection id we may give it, its active_connection_id_limit is 2), sends its PATH_CHALLENGE to the OLD address and answers the new one only up to 3.0 times the bytes it received there, the size of the anti-amplification limit, never retires the id it left, so at the second move its log says 'quic no available client ids for new path', it goes silent and answers our probe 2 s later with a stateless reset bearing the token of our id 0; our client exits 1 (ConnectionEnded) at 8 s. Our active moves are not involved: the interop client forbids migration (run of 2026-12-15, commit a6e46bc22). A client-side mitigation exists (RFC 9000 section 5.1.1: a NEW_CONNECTION_ID whose Retire Prior To retires the id the peer left) and is not implemented",
+          "signature": {
+            "kind": "peer-no-spare-client-id-for-new-path"
+          }
+        }
       },
       "resumption": "pass",
       "retry": "pass",
@@ -735,10 +745,30 @@
       "longrtt": "pass",
       "multiplexing": "pass",
       "rebind-addr": {
-        "known-failure": "unclassified: our client idles out after the rebinding against the stock quiche server; needs log analysis (the stock server does not disable migration)"
+        "known-failure": {
+          "why": "peer: the stock quiche server never retransmits the response bytes it sent to our client's old address in the last 16 ms before the simulator moved the client (31 packets, 16.3 kB at the first move; 50 at the second), because stock quiche never declares lost a packet sent on a path the peer has left (the acknowledgements that follow arrive on the new path and acknowledge nothing the old path sent; patched out of our libquiche as DitchOoM/socket#393). The client's packets reach the server from every new port, the server answers each one's PATH_CHALLENGE, we answer all 12 challenges, the transfer runs on at full rate and the server's FIN reaches us at 10.2 s, but the response is missing those ranges for good, our client's read stalls at the first (offset 553089) and the runner stops it at 60 s; each of our later probes (a PING at 2, 4, 8 and 16 s) draws one retransmission of the same already-delivered chunk and never the missing bytes (run of 2026-12-15, commit a6e46bc22)",
+          "signature": {
+            "kind": "peer-old-path-data-never-resent"
+          }
+        }
       },
       "rebind-port": {
-        "known-failure": "unclassified: our client idles out after the rebinding against the stock quiche server; needs log analysis (the stock server does not disable migration)"
+        "known-failure": {
+          "why": "peer: the stock quiche server never retransmits the response bytes it sent to our client's old address in the last 16 ms before the simulator moved the client (37 packets, 17.8 kB at the first move; 27 packets at the second), because stock quiche never declares lost a packet sent on a path the peer has left (the acknowledgements that follow arrive on the new path and acknowledge nothing the old path sent; patched out of our libquiche as DitchOoM/socket#393). The client's packets reach the server from every new port, the server answers each one's PATH_CHALLENGE, we answer all 12 challenges, the transfer runs on at full rate and the server's FIN reaches us at 10.2 s, but the response is missing those ranges for good, our client's read stalls at the first (offset 553089) and the runner stops it at 60 s; each of our later probes (a PING at 2, 4, 8 and 16 s) draws one retransmission of the same already-delivered chunk and never the missing bytes (run of 2026-12-15, commit a6e46bc22); or the server ends the connection itself at the first move (run 49661953276, commit 330ec7129): it sees our packets from a new port under the same connection id (a NAT rebinding, which our client cannot know of), challenges the new path and, on our matching PATH_RESPONSE, logs \"failed validation\" for that path and \"Connection migrated\" back to the old one (its end-of-connection record then holds both paths active); the next packet, an acknowledgement from the new port, is \"recv failed: InvalidState\", which quiche answers with a PROTOCOL_VIOLATION close; that CONNECTION_CLOSE goes to the old address, which the simulator no longer maps (53 datagrams dropped there), so it never reaches us, and the server, its state gone, answers none of our 14 PINGs (its log: \"Packet is not Initial\" for each, and no stateless reset) until our client idles out at 30.7 s; we answered both challenges at once and every probe came on time",
+          "signature": {
+            "kind": "any-of",
+            "signatures": [
+              {
+                "kind": "peer-old-path-data-never-resent"
+              },
+              {
+                "kind": "peer-closed-on-an-address-we-had-left",
+                "ended_by": "our-idle-timeout",
+                "idle_s": 30
+              }
+            ]
+          }
+        }
       },
       "resumption": "pass",
       "retry": "pass",
@@ -1339,7 +1369,14 @@
       },
       "longrtt": "pass",
       "multiplexing": "pass",
-      "rebind-addr": "pass",
+      "rebind-addr": {
+        "flaky": {
+          "why": "runner timing: the neqo container started 0.99 s into the simulation, so the first rebinding at 1 s fell inside the handshake (neqo's first Initial at 0.9916 s, our flight sent to its old address at 0.9945 s, which the simulator no longer routed); before the handshake is confirmed quiche reads the packet from the new address on the connection's first path and our server answers only the address the handshake began on (RFC 9000 sections 8.1, 9; quic-go's server does the same, ngtcp2's drops the packet), within 3x what it received there, so the handshake never completes and neqo exits 1 after its idle timeout; the retry, whose handshake ended at 0.11 s, passed (run of 2026-12-15, commit a6e46bc22)",
+          "signature": {
+            "kind": "peer-rebound-before-our-handshake-ended"
+          }
+        }
+      },
       "rebind-port": "pass",
       "resumption": "pass",
       "retry": "unsupported",

@@ -18,13 +18,22 @@ returns. Memory per call is bounded by `HttpSettings.maxContentBytes`; a slow st
 the connection's.
 
 ```kotlin
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.api.GET
+import com.ditchoom.http.api.Path
+
+class Item(val id: Long)
+
+@OptIn(ExperimentalHttpApi::class)
 interface ItemApi {
     @GET("items/{id}")
     suspend fun item(@Path id: Long): Outcome<Item>
 }
+```
 
-val item = api.item(7).orReturn { return } // decoded; the connection is free again
-db.insert(item)        // as slow as it likes
+```kotlin given="api: ItemApi"
+val item = api.item(7).orReturn { return Outcome.failed(it) } // decoded; the connection is free again
+println(item.id)       // as slow as it likes
 ```
 
 Scale it with concurrency, not with buffering: the most calls in flight is the most memory held.
@@ -40,12 +49,20 @@ handler as it arrives. A piece is valid only inside the handler and is released 
 or the call is cancelled). A handler that suspends is the backpressure, as with `Flow.collect`.
 
 ```kotlin
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.api.GET
+import com.ditchoom.http.api.Query
+
+@OptIn(ExperimentalHttpApi::class)
 interface ExportApi {
     @GET("export")
     suspend fun export(@Query since: Long, each: FlowCollector<ReadBuffer>): Outcome<Unit>
 }
+```
 
-api.export(since) { chunk -> db.insert(chunk) } // copy out of `chunk` what you keep
+```kotlin given="api: ExportApi, since: Long"
+api.export(since) { chunk -> process(chunk) } // copy out of `chunk` what you keep
+    .orReturn { return Outcome.failed(it) }
 ```
 
 Memory per call is the stream's window (HTTP/2, `H2Settings.streamWindow`) or the link's held bound (HTTP/1.1), never

@@ -37,6 +37,77 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-15 a7/assemble-1215: TCP and file read paths after the memory-leak fixes (7df66d131 -> 57b3fd7c9)
+
+Change under test: lane views and held-bytes views freed with their runs (`DriverLane`, `HeldBytes` peek/read, `ReceiveChunkPool`), and the chunk a positioned file read keeps between reads comes from `BufferFactory.deterministic()` instead of `BufferPool.io` (`ScratchChunks`).
+`knbench` through the public API over loopback, a shared machine (load 5 to 33). JVM (JDK 25, default transport): 10 rounds of old / new / old-control with the order rotated, one JVM a run, 3 s warm-up + 5 x 1 s; the ping-pong and 4 KiB file rows rerun with 20 rounds after the 10-round pass showed them slower (load 17 to 33 at the time). macOS native (release binary): 10 rounds, same design. Medians; paired = median of the per-round ratio.
+Frames rows send a batch in one buffer and take every frame with `read(codec)`: 64 frames of 16 B (many per read), 8 frames of 24 KB (frames end inside a chunk). File rows are `ReadScope.read(at, length) { }` x 64 over an engine that fills the chunk with `writeLong` (the fill is not a real file).
+
+| row | JVM old | JVM new | JVM control | macOS native old | macOS native new | native control |
+|---|---|---|---|---|---|---|
+| ping-pong 64 B, ops/s | 30,716 | 31,309 (+1.9%) | +3.2% | 17,487 | 18,591 (+6.3%) | +1.7% |
+| ping-pong 1 KiB, ops/s | 30,129 | 31,642 (+5.0%) | +5.7% | 18,678 | 17,775 (-4.8%, paired -3.8%) | -0.6% |
+| bulk 64 KiB writes, MiB/s | 3,377 | 3,277 (-3.0%) | -5.1% | 2,846 | 2,750 (-3.3%) | -0.3% |
+| 64 frames x 16 B, ops/s | 26,353 | 24,866 (-5.6%) | -4.2% | 14,111 | 13,883 (-1.6%) | -0.3% |
+| 8 frames x 24 KB, ops/s | 6,186 | 6,982 (+12.9%) | +7.3% | 5,759 | 6,291 (+9.2%) | +8.8% |
+| file read 4 KiB, reads/s | 459,534 | 7,269,839 (x15.8) | +2.7% | 23,628 | 206,296 (x8.7) | -0.1% |
+| file read 64 KiB, reads/s | 27,229 | 490,846 (x18) | +0.3% | 1,497 | 13,121 (x8.8) | 0.0% |
+
+Allocation per op (JVM bytes, exact): ping-pong 64 B 2,472 -> 2,472, 1 KiB 2,504 -> 2,504, bulk 16 MiB 225,306 -> 224,111, 64 x 16 B frames 5,754 -> 5,754, 8 x 24 KB frames 3,298 -> 3,315 (+0.5%, control -0.4%), file read 64 KiB x 64 reads 86 -> 86, file read 4 KiB x 64 reads 86 -> 174.
+Result: nothing slower beyond the control's noise. The 10-round pass showed ping-pong 12 to 23% slower (paired) at load 17 to 33; with 20 rounds at load 7 to 9 it was +2% (control +3 to +5%). The file rows are faster because the engine's fill writes into a plain native buffer instead of a view of a pooled run, so their size is the fill's, not the read verb's. One allocation growth: the 4 KiB file row, 88 B for each 64 reads (86 -> 174, stable over 20 rounds, 64 KiB row unchanged); `ReadScopeAllocationTest` (0 B a call) and `LentReadPoolTests` pass on the new commit, so it is not in the verb. Not isolated: no JIT or allocation profile was taken. Native allocation is not counted by the harness.
+
+## 2026-12-15 a7/direct-memory: QUIC send path, setup and close (7df66d131 -> 018417138)
+
+Change under test: a settled writer's queue is remembered on its stream entry (`StreamTable.queueHeld`, one map lookup), certificate and token copies at connection setup, the linger's close copy.
+`knbench` JVM (FFM, JDK 25), Mac Studio shared with other work (load 4 to 56), 12 rounds of old / new / old-control interleaved with the order rotated, one JVM a run, 3 s warm-up + 5 x 1 s; median [min..max].
+
+| row | old | new | control | paired new-old |
+|---|---|---|---|---|
+| echo 64 B p50 us | 43.8 [41.4..128] | 44.2 [42.5..115] | 45.5 [41.1..88.5] | +1.1% |
+| echo 1 KiB p50 us | 46.3 [42.9..155] | 45.4 [40.7..131] | 48.6 [42.9..164] | -0.6% |
+| 64 x 64 B writes + 4 KiB echo, ops/s | 17,445 [10,452..18,822] | 18,168 [10,298..21,007] | 16,462 [10,573..18,925] | +8.3% |
+| bulk 1 MiB, MiB/s | 1,245 [796..1,588] | 1,504 [836..1,562] | 1,414 [757..1,567] | +14% (control +11%) |
+| bulk 64 MiB, MiB/s | 1,347 [891..1,594] | 1,305 [722..1,460] | 1,398 [879..1,620] | -3.2% |
+| stream open+close, ops/s | 9,167 [3,688..9,513] | 8,631 [783..9,381] | 6,767 [1,542..9,485] | -0.8% |
+| connect+echo+close, ops/s | 1,037 [260..1,754] | 893 [274..1,814] | 1,045 [402..1,816] | +1.2% |
+
+Allocation per op (bytes): echo 64 B 624.8 -> 624.8, echo 1 KiB 631.3 -> 631.3, stream per request 6,013 -> 6,013, connect+echo+close 129,737 -> 128,703, bulk 64 MiB 760 KB -> 731 KB.
+Result: no row outside the control's noise. The machine was loaded, so the two connection-rate rows can only rule out a large change: their unpaired medians moved 6% and 14%, inside the control's own range, and the paired medians moved about 1%.
+
+## 2026-12-15: timer and pacing changes (137075eaf to 330ec7129), old, new and old again, 12 interleaved rounds, JVM, Mac Studio under load
+
+Question: does the wake sweep (a due pacing hold offers no wake, one more compare in `ConnTimer.rearm`, `rearmEnded`, the send queue) lose a wake or slow a path? No row is outside the control's noise, and there is no stall.
+
+| Row | old | new | control |
+|---|---|---|---|
+| echo p50, 64 B | 46.9 us | 43.7 us | 43.7 us |
+| echo p50, 1 KiB | 49.7 us | 45.4 us | 45.6 us |
+| bulk, one stream (paired: new -2.7%, control -3.3%) | 1233 MiB/s | 1096 | 1029 |
+| bulk, eight streams (paired: new -3.8%, control +0.7%) | 1636 MiB/s | 1700 | 1407 |
+| bulk, relay of 24 ms round trip | 279 MiB/s | 282 | 283 |
+| bulk, relay of 50 ms round trip | 175 MiB/s | 173 | 172 |
+| longest gap between deliveries, 24 ms / 50 ms | 8.4 / 22.7 ms | 7.3 / 21.5 | 7.4 / 22.5 |
+
+The spread of raw bulk is about 2x from the machine's load, so only paired differences count. Not measured: Kotlin/Native, a real network path, loss.
+
+## 2026-12-15: a queued send chunk carries its own memory, bounds and length (a7/send-queue; base `0fdfef921`, new `653a9fe46`)
+
+    Perf: QUIC stream writes, Kotlin/Native macOS (JVM), old -> new, medians of 10 interleaved rounds: 1 KiB writes (16 MiB a stream) 814 -> 822 MiB/s (975 -> 985), CPU 3.71 -> 3.60 ms/MiB (2.32 -> 2.20); 64 KiB writes 12 rounds 1,070 -> 1,059 MiB/s (1,196 -> 1,431), CPU 2.71 -> 2.71 ms/MiB (1.87 -> 1.56); 64 B echo p50 74.4 -> 73.3 us (53.6 -> 54.1), p99 120 -> 119 (144 -> 141); 1 KiB echo p50 77.5 -> 78.6 (44.5 -> 49.5), p99 138 -> 134 (128 -> 130); stream per request p50 157 -> 152 (108 -> 116); within noise
+    Perf: allocation: a write that joins the open chunk allocates 0 B more; one object (24 B on the JVM) is made for each chunk queued: 1 KiB writes +1,000 objects (+26 KB, +1.6%) in 16 MiB (16,384 writes, 1,024 chunks), 64 KiB writes +2% bytes, echo +0.1 objects (+0 to +3 B) an op, a stream that sends once 219.3 objects both; `coreAllocationTest` gates unmoved (159 tests)
+    Rig: Apple silicon Studio, JDK 25 FFM and K/N release, loopback, `knbench` through `scripts/native-bench/ab.sh` (new case `quicBulk1k`), arms alternate who goes first, load 3.6-22.9 from other agents; base `0fdfef921`, new `653a9fe46`
+
+Why: the open chunk was held in the slots and again in a plain array the sender wrote, with a word naming its slot; two races came of it (the
+wrong chunk sealed; a chunk bounded by the capacity of the one the sender had begun). Now a slot holds a `SendChunk` (`CopyChunk` or `OwnChunk`),
+the loop reads start, length and bound from the chunk it looks at, a chunk is sealed when another follows it, and the sender's open chunk is an
+`OpenChunk` (`None` when the last chunk is not one it can join). The loop no longer reads the chunk's position or limit or any open-chunk word.
+
+Range rule (`summary.py`): the only row it marks is K/N `quicBulk1k` objects/op, +1.8%, the per-chunk object above. Paired by round, the 64 KiB
+write rate was -2.4% in the first 10 rounds on both runtimes and then -0.7% (K/N) and +4.1% (JVM) in 12 more rounds of that case alone, so the first
+figure was the load of the other agents. Not measured: Linux, Android, Windows (a test matrix held the Linux box); the per-chunk object was not
+recycled (it would need a hand-off of a mutable entry between the sender and the loop).
+
+Re-measured, 24 interleaved rounds, JVM (JDK 25, FFM), fresh process each, order alternating, 3 s warm-up both sides, jars of `0fdfef921` and `653a9fe46` (docs only since), with an old-against-old control of 24 rounds. The 1 KiB echo p50 +11% above was noise: old 44.4 us, new 44.2 us, paired new-minus-old median -0.5 us (IQR -2.5..+3.0, new slower in 10 of 24 rounds, sign test p=0.54); the control's paired median is 0.0 us (IQR -2.2..+4.5, 12 of 24, p=1.0). 64 B echo p50 41.6 -> 43.4 us, paired median +0.1 (IQR -4.4..+4.4, 12 of 24); CPU an op 1 KiB 53.4 -> 54.3 us, 64 B 49.3 -> 51.4 us, paired medians -0.3 and +0.3. p99 spreads (one round in 24 reaches 0.6-1.2 ms on both sides) are wider than any difference. Raw: `scratchpad/a7sendq2/{on,oo}/runs.jsonl`.
+
 ## 2026-12-14: `Lent` reads go through the lease's strict pin (off: one static load); a value that is the view itself becomes this frame's slice (a7/segments-safety; base `03e4a96b7`)
 
     Perf: guarded 64 B Lent datagram read 9.07 -> 8.99 ns/op (median of 3; old 9.03-9.13, new 8.97-9.03), 0 B/op on C2 and C1; within noise

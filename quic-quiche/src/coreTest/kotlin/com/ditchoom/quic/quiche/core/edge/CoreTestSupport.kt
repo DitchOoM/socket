@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
@@ -145,7 +146,7 @@ internal suspend fun echoOver(
                     if (stream.read(10.seconds) { received.add(it) } !is ScopedReadResult.Data<*>) break
                 }
             }
-        stream.writeFully(
+        stream.writeFullyFreeing(
             BufferPool.io.allocate(payload.size.bytes).apply {
                 writeBytes(payload)
                 resetForRead()
@@ -224,3 +225,14 @@ internal suspend inline fun refusedBy(crossinline connect: suspend () -> Any?): 
             kotlin.test.assertFailsWith<QuicCloseException> { connect() }.end,
             "the check's refusal, with its reason",
         ).refusal
+
+/** [writeFully] of a pooled buffer the caller owns: the write copies, so the buffer goes back to its pool afterwards. */
+suspend fun com.ditchoom.io.ByteSink.writeFullyFreeing(
+    buffer: ReadBuffer,
+    deadline: kotlin.time.Duration,
+): com.ditchoom.outcome.Outcome<com.ditchoom.io.BytesWritten> =
+    try {
+        writeFully(buffer, deadline)
+    } finally {
+        buffer.freeIfNeeded()
+    }

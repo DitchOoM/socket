@@ -11,8 +11,11 @@ connection, with the connection as its receiver, and a handler that throws ends 
 
 ```kotlin
 ServerSocket.bind(7000) {
-    serve { writeString("Echo: ${readString()}") }
-}.orReturn { return it }
+    serve {                                    // this: ClientSocket, one per accepted connection
+        val line = read { readString() }.orReturn { return@serve }
+        write { writeText("Echo: $line") }
+    }
+}.orReturn { return Outcome.failed(it) }
 ```
 
 ## Long-lived servers
@@ -20,24 +23,27 @@ ServerSocket.bind(7000) {
 Without a block, `bind` answers the `BoundServer` for you to close:
 
 ```kotlin
-val server = ServerSocket.bind(8080, backlog = 128).orReturn { return it }
-val serving = launch { server.serve { writeString("Echo: ${readString()}") } }
-println("listening on ${server.port}")
-// ...
-serving.cancel()
-server.close() // stops accepting new connections
+suspend fun run(scope: CoroutineScope): Outcome<Unit> {
+    val server = ServerSocket.bind(8080, backlog = 128).orReturn { return Outcome.failed(it) }
+    val serving = scope.launch { server.serve { readEach { write(this) } } }
+    println("listening on ${server.port}")
+    // ...
+    serving.cancel()
+    server.close() // stops accepting new connections
+    return Outcome.Ok
+}
 ```
 
 `port = 0` asks the OS for a free port; `server.port` is the one it picked.
 
-## Streaming Echo Server
+## Echo Server
 
-An echo server that streams lines back to each client:
+An echo server that sends back every read as it arrives:
 
 ```kotlin
 ServerSocket.bind(9000) {
     serve {
-        readFlowLines().collect { line -> writeString("Echo: $line\n") }
+        readEach { write(this) }               // the bytes are lent: sent in place, never copied
     }
-}.orReturn { return it }
+}.orReturn { return Outcome.failed(it) }
 ```

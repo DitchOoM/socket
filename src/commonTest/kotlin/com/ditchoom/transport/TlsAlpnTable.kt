@@ -91,13 +91,13 @@ internal class TlsAlpnTable : ConformanceTable<AlpnVerdict>("tls-alpn") {
             offer(
                 "3.1",
                 "an unpaired high surrogate is refused",
-                listOf("a" + 0xD83D.toChar()),
+                listOf(unpaired('a', Char(0xD83D))),
                 AlpnVerdict.Refused("UnpairedSurrogate(index=1)"),
             ),
             offer(
                 "3.1",
                 "an unpaired low surrogate is refused",
-                listOf(0xDE00.toChar().toString()),
+                listOf(unpaired(Char(0xDE00))),
                 AlpnVerdict.Refused("UnpairedSurrogate(index=0)"),
             ),
             offer("3.1", "no names is an empty offer", emptyList(), AlpnVerdict.Offered(emptyList())),
@@ -157,3 +157,6 @@ internal class TlsAlpnTable : ConformanceTable<AlpnVerdict>("tls-alpn") {
             }
         }
 }
+
+/** Joined at run time: folded into a constant, Kotlin/JS can write an unpaired surrogate out as "?". */
+private fun unpaired(vararg chars: Char): String = chars.concatToString()

@@ -157,7 +157,7 @@ the rest of the stack) to your `commonTest` dependencies and write plain
 multiplatform test code (JVM/Android/Linux/Apple today; browser targets are
 future work):
 
-```kotlin
+```kotlin skip="Gradle build script"
 kotlin.sourceSets.commonTest.dependencies {
     implementation("com.ditchoom:testsuite:<version>")
 }
@@ -165,6 +165,7 @@ kotlin.sourceSets.commonTest.dependencies {
 
 ```kotlin
 import com.ditchoom.testsuite.harness.*
+import com.ditchoom.testsuite.quic.runQuicTest
 
 @Test
 fun myHarnessTest() = runQuicTest {

@@ -183,7 +183,7 @@ class CoreMoveBackVirtualTests {
         launch {
             while (true) {
                 when (val read = stream.read(1.seconds).bufferOrNull()) {
-                    is ReadBuffer -> stream.writeAvailable(read, 1.seconds)
+                    is ReadBuffer -> stream.writeAvailableAndFree(read, 1.seconds)
                     else -> break
                 }
             }

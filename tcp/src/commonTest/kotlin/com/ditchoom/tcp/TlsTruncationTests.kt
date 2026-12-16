@@ -25,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * A real TLS server's reply and close_notify, cut by a FIN at every byte ([TlsCutProxy]). Only the whole of it reads as a
@@ -38,6 +39,7 @@ class TlsTruncationTests {
     ): TlsCutProxy {
         val server = startAlpnTlsServer(ServerAlpn.Absent, ServerEnds.AfterTheFirstEcho)
         val proxy = TlsCutProxy(server.port, REPLY.length, cutAfter)
+        val began = TimeSource.Monotonic.markNow()
         coroutineScope {
             val serving = proxy.start(this)
             try {
@@ -49,7 +51,7 @@ class TlsTruncationTests {
                                 proxy.port(),
                                 (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                             ).orReturn {
-                                error("no connection: $it")
+                                error("no connection: $it after ${began.elapsedNow()}; ${proxy.report()}")
                             }
                     try {
                         proxy.arm()

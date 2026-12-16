@@ -561,6 +561,9 @@ fun downloadQuicheSource(
     // ever arrives on such a retransmission still ends the stream. Idempotent, fails loudly on drift OR
     // on an upstream fix. See the KDoc.
     patchQuicheDuplicateDataFinIsKept(sourceDir)
+    // Collect a stream whose receive side the application shut down once the peer's final size arrives, so its
+    // stream credit comes back. Idempotent, fails loudly on drift OR on an upstream fix. See the KDoc.
+    patchQuicheDrainedStreamIsCollected(sourceDir)
     // Arm the Application Data PTO only once the handshake is CONFIRMED (RFC 9002 §6.2.1), not once it is
     // complete, so a client whose Finished is lost re-sends it at every PTO instead of every other one.
     // Idempotent, fails loudly on drift OR on an upstream fix. See the KDoc.
@@ -1190,6 +1193,117 @@ fun patchQuicheDuplicateDataFinIsKept(sourceDir: File) {
         """.trimMargin()
 
     recvBuf.writeText(text.replaceFirst(anchor, replacement))
+}
+
+/**
+ * Collect a stream the application stopped reading (`stream_shutdown(Read)`) when the peer's final size arrives
+ * afterwards, so the stream's credit goes back to the peer.
+ *
+ * After the shutdown the receive buffer only counts bytes ("draining"): nothing is ever readable again, so the
+ * application's next `stream_recv` answers `Done` before it reaches the collection point, and the peer's FIN or
+ * RESET_STREAM (its answer to the STOP_SENDING) is applied without one. The receive side is then complete, the
+ * stream is not collected, MAX_STREAMS is never sent for it, and a long connection runs out of streams.
+ *
+ * The edit: the STREAM and RESET_STREAM receive arms collect the stream when the buffer was draining and the stream
+ * is now complete and unreadable, as the ACK arms already do for the send side. A bidirectional stream whose send
+ * side is still open stays until its acknowledgement collects it. Pinned by
+ * `CoreStreamCreditVirtualTests`.
+ *
+ * **Idempotent and loud in both directions** (the [patchQuicheForCallerClock] discipline).
+ */
+fun patchQuicheDrainedStreamIsCollected(sourceDir: File) {
+    val lib = sourceDir.resolve("quiche/src/lib.rs")
+    if (!lib.exists()) return
+
+    val text = lib.readText()
+    if (text.contains("socket-drained-stream-is-collected")) return // already patched
+
+    val resetCall =
+        """
+        |                } = stream.recv.reset(error_code, final_size)?;
+        """.trimMargin()
+    val resetEnd =
+        """
+        |                self.reset_stream_remote_count =
+        |                    self.reset_stream_remote_count.saturating_add(1);
+        |            },
+        """.trimMargin()
+    val writeCall =
+        """
+        |                let was_draining = stream.recv.is_draining();
+        |
+        |                stream.recv.write(data)?;
+        """.trimMargin()
+    val writeEnd =
+        """
+        |                    self.flow_control.add_consumed(max_off_delta);
+        |                }
+        """.trimMargin()
+
+    for (anchor in listOf(resetCall, resetEnd, writeCall, writeEnd)) {
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "socket-drained-stream-is-collected: the STREAM or RESET_STREAM receive arm of " +
+                    "Connection::process_frame was not found exactly once. A quiche bump moved or reshaped it " +
+                    "- possibly fixing this upstream, which is the outcome we want. If a stream the " +
+                    "application shut down for reading now leaves quiche when the peer's FIN or RESET_STREAM " +
+                    "arrives: DELETE this patch and its call site, and KEEP the regression guard " +
+                    "CoreStreamCreditVirtualTests. Otherwise re-fit the anchors and re-verify with that guard.",
+            )
+        }
+    }
+
+    val patched =
+        text
+            .replaceFirst(
+                resetCall,
+                """
+                |                } = stream.recv.reset(error_code, final_size)?;
+                |
+                |                // socket-drained-stream-is-collected: a reset that completes a stream the application
+                |                // stopped reading leaves nothing to read, so nothing else would collect it.
+                |                let drained_complete = stream.recv.is_draining() &&
+                |                    stream.is_complete() &&
+                |                    !stream.is_readable();
+                |                let drained_local = stream.local;
+                """.trimMargin(),
+            ).replaceFirst(
+                resetEnd,
+                """
+                |                self.reset_stream_remote_count =
+                |                    self.reset_stream_remote_count.saturating_add(1);
+                |
+                |                if drained_complete {
+                |                    self.streams.collect(stream_id, drained_local);
+                |                }
+                |            },
+                """.trimMargin(),
+            ).replaceFirst(
+                writeCall,
+                """
+                |                let was_draining = stream.recv.is_draining();
+                |
+                |                stream.recv.write(data)?;
+                |
+                |                // socket-drained-stream-is-collected: a FIN that completes a stream the application
+                |                // stopped reading leaves nothing to read, so nothing else would collect it.
+                |                let drained_complete = was_draining &&
+                |                    stream.is_complete() &&
+                |                    !stream.is_readable();
+                |                let drained_local = stream.local;
+                """.trimMargin(),
+            ).replaceFirst(
+                writeEnd,
+                """
+                |                    self.flow_control.add_consumed(max_off_delta);
+                |                }
+                |
+                |                if drained_complete {
+                |                    self.streams.collect(stream_id, drained_local);
+                |                }
+                """.trimMargin(),
+            )
+    lib.writeText(patched)
 }
 
 /**
@@ -10167,6 +10281,39 @@ afterEvaluate {
         systemProperty("h3spec.cases", rootProject.file("http3/h3spec/cases.txt").absolutePath)
         systemProperty("h3spec.http3Tests", rootProject.file("http3/src/commonTest/kotlin").absolutePath)
 
+        // --- Pool-out gate -------------------------------------------------------
+        // PoolOutListener (src/jvmTest) reads the I/O pool's runs out at the start and end of every test class; a class that
+        // ends with more out than it began with is written to the violations file, and the run fails by class name and count
+        // when the tests are done. `-PpoolOutSites` also names the test methods that left runs out and the threads then alive.
+        val poolOutDir =
+            layout.buildDirectory
+                .dir("reports/pool-out")
+                .get()
+                .asFile
+        val poolOutReport = File(poolOutDir, "report.txt")
+        val poolOutViolations = File(poolOutDir, "violations.txt")
+        systemProperty("quiche.poolOut.report", poolOutReport.absolutePath)
+        systemProperty("quiche.poolOut.violations", poolOutViolations.absolutePath)
+        if (providers.gradleProperty("poolOutSites").isPresent) systemProperty("quiche.poolOut.sites", "true")
+        // `-PpoolOutSettleSeconds=N` lets a class wait up to N seconds for its runs to come back (60 by default), to tell a slow return from a hold.
+        providers.gradleProperty("poolOutSettleSeconds").orNull?.let { systemProperty("quiche.poolOut.settle.seconds", it) }
+        // `-PpoolOutPlant` makes PoolOutPlantedLeakTests leak one run: the proof the gate fails a leaking class by its name.
+        if (providers.gradleProperty("poolOutPlant").isPresent) systemProperty("quiche.poolOut.plant", "true")
+        doFirst {
+            poolOutDir.mkdirs()
+            poolOutReport.delete()
+            poolOutViolations.delete()
+        }
+        doLast {
+            if (poolOutViolations.exists()) {
+                val lines = poolOutViolations.readLines().filter { it.isNotBlank() }
+                throw GradleException(
+                    "${lines.size} test class(es) ended with more I/O pool runs out than they began with " +
+                        "(rerun with -PpoolOutSites for the methods):\n" + lines.joinToString("\n") { "  $it" },
+                )
+            }
+        }
+
         // --- Heap-corruption / UAF guard ---------------------------------------
         // `-PquicMallocCheck` runs the forked test workers under glibc's malloc
         // consistency checks. The worst QUIC bug class (the 3.2.12 JNI stream-
@@ -10691,15 +10838,12 @@ if (androidJniTasks.isNotEmpty()) {
 // machine's, and a Kotlin/Native debug test binary is about 100 times slower than the release one, so its numbers are not
 // the policy's source. Run 49446333893 (alpha07) spent 2 and 7.4 minutes of the macOS integration job on them, which then
 // hit its time limit. No lane runs them: the native test tasks and jvmTest leave them out (unless -PrunMeasureTests, for jvmTest),
-// and the non-gating job .github/workflows/measure-tests.yaml runs them on the optimized binaries
+// a test.kexe run directly takes scripts/measure-test-filter.sh, and the non-gating job .github/workflows/measure-tests.yaml runs them on the optimized binaries
 // (macosArm64MeasureTest, linuxX64MeasureTest) and on the JVM, and uploads what they print.
-val measureTestClasses =
-    listOf(
-        "com.ditchoom.quic.quiche.core.edge.DecodeRateMeasureTests",
-        "com.ditchoom.quic.quiche.core.edge.LoopTurnBudgetMeasureTests",
-        // JVM only (java.util.zip); it asserts the policy's rates against this machine's, so a shared runner's rate is a red it cannot fix.
-        "com.ditchoom.quic.quiche.core.edge.DecodeInflateMeasureTests",
-    )
+// The classes are listed in measure-test-classes.txt, which scripts/measure-test-filter.sh also reads for the lanes that run a
+// test.kexe directly. DecodeInflateMeasureTests is JVM only (java.util.zip); it asserts the policy's rates against this
+// machine's, so a shared runner's rate is a red it cannot fix.
+val measureTestClasses = file("measure-test-classes.txt").readLines().filter { it.isNotBlank() }
 
 /** The core's allocation gates: src/allocationGateTest, counted by each platform's own platformAllocationGate. */
 val allocationGateClass = "com.ditchoom.quic.quiche.core.edge.CoreAllocationGates"

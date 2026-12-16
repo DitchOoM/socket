@@ -25,6 +25,7 @@ private fun message(length: Int): ReadBuffer {
 private fun heldBytes(
     coalesces: Boolean,
     gives: Boolean = true,
+    keptOnPurpose: MutableList<ReadWriteBuffer> = ArrayList(),
 ) = object : ConformanceTable<Int>("held") {
     override val cases: List<Case<Int>> = listOf(Case(CaseId.Rfc(0, "held", "a 200 byte message"), script { peer(message(200)) }, 200))
 
@@ -49,6 +50,10 @@ private fun heldBytes(
         if (gives) {
             held.freeIfNeeded()
             all.forEach { it.freeIfNeeded() }
+        } else {
+            // The machine under test is the one that forgets; the test keeps the handles to give them back after its assertion.
+            keptOnPurpose += held
+            keptOnPurpose += all
         }
         return total
     }
@@ -70,13 +75,20 @@ class HeldBuffersTest {
 
     @Test
     fun aMachineThatDoesNotGiveItsBuffersBackFailsAtTheEnd() {
+        val kept = ArrayList<ReadWriteBuffer>()
         val text =
             assertFailsWith<AssertionError> {
                 heldBytes(
                     coalesces = true,
                     gives = false,
+                    keptOnPurpose = kept,
                 ).everyCaseHoldsAtEverySplit()
             }.message.orEmpty()
-        assertTrue("not given back at the end" in text, text)
+        try {
+            assertTrue("not given back at the end" in text, text)
+        } finally {
+            // wasm's linear memory is not garbage collected: what the forgetful machine kept goes back once the test has seen it.
+            kept.forEach { it.freeIfNeeded() }
+        }
     }
 }

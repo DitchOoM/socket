@@ -5,7 +5,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.WriteResult
-import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -149,7 +148,7 @@ class HandedWorkTakebackVirtualTests {
             val first =
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     currentCoroutineContext().cancel()
-                    send.write(oneByte(), 1.hours)
+                    send.writeAndFree(oneByte(), 1.hours)
                 }
             pair.runUntil { first.isCompleted }
             assertTrue(first.isCancelled)
@@ -267,7 +266,7 @@ class HandedWorkTakebackVirtualTests {
         send: SendHalf,
     ): WriteResult {
         var result: WriteResult? = null
-        launch { result = send.write(oneByte(), 1.hours) }
+        launch { result = send.writeAndFree(oneByte(), 1.hours) }
         pair.runUntil { result != null }
         return checkNotNull(result)
     }
@@ -312,7 +311,7 @@ class HandedWorkTakebackVirtualTests {
             var done = false
             scope.launch {
                 repeat(count) {
-                    stream.writeFully(
+                    stream.writeFullyFreeing(
                         BufferPool.io.allocate(1.bytes).apply {
                             writeByte(2)
                             resetForRead()

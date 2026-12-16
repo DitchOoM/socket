@@ -15,12 +15,9 @@ This guide walks through building a real protocol client using the full DitchOoM
 ├──────────────────────────────────┤
 │  buffer-compression (optional)   │  compress()/decompress() on PlatformBuffer
 ├──────────────────────────────────┤
-│  buffer-flow                     │  mapBuffer(), asStringFlow(), lines()
-├──────────────────────────────────┤
-│  SocketConnection                │  socket + pool + stream processor
-│  ├─ BufferPool     ← reuse buffers, no GC pressure
-│  ├─ StreamProcessor ← accumulate partial reads for framing
-│  └─ ClientSocket    ← platform-native I/O (BufferFactory.deterministic())
+│  ClientSocket / ServerSocket     │  read { }, readEach { }, write { }
+│  ├─ BufferPool.io  ← pooled native memory, lent to reads
+│  └─ Outcome        ← every call answers a value or a Failure
 ├──────────────────────────────────┤
 │  PlatformBuffer                  │  same types everywhere
 └──────────────────────────────────┘
@@ -28,13 +25,10 @@ This guide walks through building a real protocol client using the full DitchOoM
 
 ## Dependencies
 
-```kotlin
+```kotlin skip="Gradle build script"
 // build.gradle.kts
 dependencies {
-    implementation("com.ditchoom:socket:<version>")
-    implementation("com.ditchoom:buffer:4.0.0") // or latest 4.x
-    // Optional: streaming transforms
-    implementation("com.ditchoom:buffer-flow:<version>")
+    implementation("com.ditchoom:tcp:<version>")
     // Optional: compression
     implementation("com.ditchoom:buffer-compression:<version>")
 }
@@ -42,13 +36,15 @@ dependencies {
 
 ## Layer 1: Request/Response
 
-The simplest use — connect, write, read, close. Lambda scope handles cleanup:
+The simplest use: connect, write, read, close. The block scope handles cleanup:
 
 ```kotlin
-val response = ClientSocket.connect("api.example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    writeString("GET /health HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n")
-    readString()
-}.orReturn { return it }
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val response: Outcome<String> =
+    ClientSocket.connect("api.example.com", 443, config) {
+        write { writeText("GET /health HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n") }
+            .fold({ read { readString() } }, { Outcome.failed(it) })
+    }.orReturn { return Outcome.failed(it) }
 // Socket closed automatically. Same code on JVM, iOS, Linux, Node.js.
 ```
 
@@ -57,44 +53,46 @@ val response = ClientSocket.connect("api.example.com", 443, TransportConfig.Defa
 - SNI (Server Name Indication) for virtual hosting
 - Certificate validation against system trust stores
 - Coroutine-friendly suspend I/O (no callbacks, no thread pools)
-- Resource cleanup on lambda return
+- Resource cleanup on block return
 
 ## Layer 2: Persistent Streaming
 
-For connections that stay open — event streams, pub/sub, log tailing — use `readFlowLines()`:
+For connections that stay open (event streams, pub/sub, log tailing), use `readEach`. It reads again and again until the connection ends and answers how it ended:
 
 ```kotlin
-ClientSocket.connect("broker.example.com", 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    writeString("SUBSCRIBE events\n")
-    readFlowLines().collect { line ->
-        println(line)
-    }
-}.orReturn { return it }
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val ended: Failure =
+    ClientSocket.connect("broker.example.com", 8883, config) {
+        write { writeText("SUBSCRIBE events\n") }
+            .fold({ readEach { println(readString()) } }, { it })
+    }.orReturn { return Outcome.failed(it) }
 ```
 
-`readFlowLines()` handles `\n` and `\r\n` line endings, splits lines correctly across TCP chunk boundaries, and emits one line at a time in constant memory.
+A read gives you the bytes that have arrived, which need not be a whole line. When your protocol has messages, give `readEach` a decoder: `readEach(decoder) { message -> ... }` runs the block once per whole message.
 
 ## Layer 3: Return a Flow
 
 Wrap the connection in a cold Flow. The socket opens when collection starts and closes when done:
 
 ```kotlin
-fun streamEvents(host: String): Flow<String> = flow {
-    ClientSocket.connect(host, 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
-        writeString("SUBSCRIBE events\n")
-        emitAll(readFlowLines())
-    }.orReturn { throw IOException("no connection: $it") }
-}
+fun streamEvents(host: String): Flow<String> =
+    flow {
+        val config = TransportConfig.Default.withTls(TlsConfig.Default)
+        ClientSocket.connect(host, 8883, config) {
+            write { writeText("SUBSCRIBE events\n") }
+                .fold({ readEach { emit(readString()) } }, { it })
+        }.orReturn { error("no connection: $it") }
+    }
 ```
 
 Now you get the full power of Flow composition:
 
-```kotlin
+```kotlin given="scope: CoroutineScope"
 // Filter, limit, compose
 streamEvents("broker.example.com")
     .filter { "critical" in it }
-    .take(100) // auto-closes socket after 100 lines
-    .collect { alert(it) }
+    .take(100) // closes the socket after 100 events
+    .collect { println(it) }
 
 // Launch in a scope
 streamEvents("broker.example.com")
@@ -105,144 +103,118 @@ streamEvents("broker.example.com")
 merge(
     streamEvents("broker-1.example.com"),
     streamEvents("broker-2.example.com"),
-).collect { event -> handle(event) }
+).collect { event -> println(event) }
 ```
 
 **What the streaming API gives you:**
 
 | Concern | How |
 |---------|-----|
-| **Backpressure** | Slow collector suspends `read()` — no unbounded buffering |
+| **Backpressure** | A slow collector holds `readEach` in its block, so nothing more is read |
 | **Cancellation** | `.take(N)`, scope cancel, or exception closes the socket |
-| **Constant memory** | Lines emitted one at a time, never accumulated |
 | **Composition** | `filter`, `map`, `take`, `zip`, `combine` — all Flow operators |
 | **Lazy connection** | Cold Flow — socket only opens when collection starts |
-| **Cleanup** | Lambda-scoped connect closes socket on any exit path |
+| **Cleanup** | The connect block closes the socket on any exit path |
 
 ## Layer 4: Bidirectional Streaming
 
-Read and write simultaneously using coroutines:
+Read and write simultaneously using coroutines. A write may be called from many coroutines, and each call sends its bytes whole:
 
-```kotlin
-ClientSocket.connect(host, port, TransportConfig.Default.withTls(TlsConfig.Default)) {
+```kotlin given="host: String, port: Int, commands: ReceiveChannel<String>"
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+ClientSocket.connect(host, port, config) {
     coroutineScope {
         // Writer: send commands
         launch {
-            for (command in commandChannel) {
-                writeString("$command\n")
+            for (command in commands) {
+                write { writeText("$command\n") }.orReturn { return@launch }
             }
         }
 
         // Reader: process responses
-        readFlowLines().collect { line ->
-            handleResponse(line)
-        }
+        readEach { println(readString()) }
     }
-}.orReturn { return it }
+}.orReturn { return Outcome.failed(it) }
 ```
 
-### Scatter-Gather I/O
+### Header and Payload
 
-When your protocol has a header + payload pattern, use `writeGathered()` to write multiple buffers in a single operation:
+When your protocol has a header + payload pattern, build both in one `write { }`. The bytes are written in the socket's own
+memory and sent as one write, so no other caller's bytes land between the header and the payload:
 
-```kotlin
-val header = BufferFactory.Default.allocate(8)
-header.writeInt(messageType)
-header.writeInt(payload.remaining())
-header.resetForRead()
-
-socket.writeGathered(listOf(header, payload))
+```kotlin given="socket: ClientSocket, messageType: Int, payload: ReadBuffer"
+socket.write {
+    writeInt(messageType)
+    writeInt(payload.remaining())
+    write(payload) // copies the payload's remaining bytes; you still own `payload`
+}.orReturn { return Outcome.failed(it) }
 ```
 
-On JVM this maps to `GatheringByteChannel`, on Linux to `writev` -- avoiding the overhead of copying buffers together before writing.
+`payload` is yours to free afterwards. See [Memory: who owns a buffer](../core-concepts/memory-ownership).
 
 ### Internal Buffer Allocation
 
-The socket library uses `BufferFactory.deterministic()` internally for I/O paths. This is because TLS handlers, NIO channels, and io_uring all require native memory access (`nativeAddress`). The `ClientSocket.bufferFactory` property defaults to `BufferFactory.deterministic()` and can be overridden if needed:
+The socket library uses native memory for I/O paths, because TLS handlers, NIO channels, and io_uring all require native memory access (`nativeAddress`). The config's `bufferFactory` defaults to `BufferPool.io` and can be overridden:
 
 ```kotlin
-ClientSocket.connect(host, port) {
-    // bufferFactory defaults to BufferFactory.deterministic()
-}.orReturn { return it }
+val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 ```
 
-## Layer 5: Full Stack — Buffer Pool + Stream Processor + Compression
+## Layer 5: Compressed, Length-Prefixed Frames
 
-For protocols that exchange many messages (MQTT, WebSocket, custom binary protocols), `SocketConnection` bundles a socket with a reusable `BufferPool` and `StreamProcessor`:
+For protocols that exchange many messages, put a length in front of each frame. Write the length and the compressed bytes in one `write { }`:
 
 ```kotlin
-SocketConnection.connect(
-    hostname = "telemetry.example.com",
-    port = 8883,
-    options = ConnectionOptions(
-        config = TransportConfig.Default.withTls(TlsConfig.Default),
-        maxPoolSize = 64,
-    ),
-) { conn ->
-    // Write compressed frames with pooled buffers
-    sensorReadings.collect { reading ->
-        conn.withBuffer { buf ->
-            val payload = reading.toJson().toReadBuffer()
-            val compressed = compress(payload, CompressionAlgorithm.Gzip).getOrThrow()
-            buf.writeInt(compressed.remaining())
-            buf.write(compressed)
-            buf.resetForRead()
-            conn.write(buf)
+import com.ditchoom.buffer.compression.*
+
+suspend fun ClientSocket.sendCompressed(text: String): Outcome<Unit> {
+    // The compressed buffer is yours, so free it in `finally`.
+    val compressed = compress(text.toReadBuffer(), CompressionAlgorithm.Gzip).getOrThrow()
+    try {
+        return write {
+            writeInt(compressed.remaining())
+            write(compressed)
         }
+    } finally {
+        compressed.freeIfNeeded()
     }
 }
 ```
 
-Read with decompression using `buffer-flow`:
+Read the length, then the frame. A read leaves the bytes it does not take for the next read, so the frame can follow the length in the same chunk:
 
 ```kotlin
-socket.readFlow()
-    .mapBuffer { decompress(it, Gzip).getOrThrow() }
-    .asStringFlow()
-    .lines()
-    .collect { line -> process(line) }
-```
+import com.ditchoom.buffer.compression.*
 
-### Threading Mode
-
-If your protocol reads and writes from different coroutine contexts (e.g., a read loop on `Dispatchers.Default` while writes come from the caller's context), use `ThreadingMode.MultiThreaded`:
-
-```kotlin
-SocketConnection.connect(
-    hostname = "broker.example.com",
-    port = 8883,
-    options = ConnectionOptions(
-        threadingMode = ThreadingMode.MultiThreaded,  // concurrent read + write
-    ),
-) { conn ->
-    // Read loop in one coroutine
-    launch { conn.readIntoStream(timeout) }
-    // Write from another
-    conn.write(buffer)
+suspend fun ClientSocket.receiveCompressed(): Outcome<String> {
+    val length = read(atLeast = 4) { readInt() }.orReturn { return Outcome.failed(it) }
+    val frame = BufferFactory.Default.allocate(length.bytes)
+    try {
+        var filled = 0
+        while (filled < length) {
+            filled += read { readInto(frame) }.orReturn { return Outcome.failed(it) }
+        }
+        frame.resetForRead()
+        val plain = decompress(frame, CompressionAlgorithm.Gzip).getOrThrow()
+        try {
+            return Outcome.ok(plain.readText(plain.remaining()))
+        } finally {
+            plain.freeIfNeeded()
+        }
+    } finally {
+        frame.freeIfNeeded()
+    }
 }
 ```
 
-The default is `SingleThreaded`, which avoids synchronization overhead when reads and writes happen sequentially.
-
-**What the buffer pool gives you:**
-- Buffers are allocated once and reused — no GC pressure on JVM, no malloc churn on native
-- `withBuffer` automatically returns the buffer to the pool
-- `StreamProcessor` accumulates partial reads for protocols with framed messages
-- `maxPoolSize` caps memory usage
-- `readIntoStream()` uses zero-copy pooled reads: acquires a buffer from the pool, reads directly into it from the socket, and transfers ownership to the stream processor
-
 ## Layer 6: Large Data with Constant Memory
 
-Process millions of records with backpressure. A slow collector suspends `read()` — no unbounded buffering:
+Process millions of records with backpressure. While a read block runs, nothing more is read, so a slow consumer slows the sender instead of filling memory:
 
-```kotlin
+```kotlin given="host: String, port: Int"
 ClientSocket.connect(host, port) {
-    readFlowLines()
-        .take(1_000_000)  // stop after N records, socket auto-closes
-        .collect { line ->
-            db.insert(parseLine(line))
-        }
-}.orReturn { return it }
+    readEach { process(readString()) }
+}.orReturn { return Outcome.failed(it) }
 ```
 
 ## Server Side: Accept + Echo
@@ -252,9 +224,9 @@ The same APIs work for servers:
 ```kotlin
 ServerSocket.bind(9000) {
     serve {
-        readFlowLines().collect { line -> writeString("Echo: $line\n") }
+        readEach { write(this) }               // the bytes are lent: sent in place, never copied
     }
-}.orReturn { return it }
+}.orReturn { return Outcome.failed(it) }
 ```
 
 ## What You Get for Free
@@ -267,14 +239,12 @@ The key value of this stack is what you **don't** have to write:
 | **QUIC backend** | Bind quiche (or another stack) per platform yourself | One `QuicConnection.connect()` call — quiche everywhere |
 | **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, and Node tls module separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `PlatformBuffer` everywhere |
-| **Memory** | Manual pool management or GC pressure | `BufferPool` with `withBuffer` |
-| **Stream parsing** | Roll your own accumulator for partial reads | `StreamProcessor` built in |
+| **Memory** | Manual pool management or GC pressure | `BufferPool.io`, lent to every read |
+| **Partial reads** | Roll your own accumulator | A read leaves the bytes it does not take for the next read |
 | **Compression** | Platform-specific zlib bindings | `compress()` / `decompress()` |
-| **Line splitting** | Manual StringBuilder accumulator | `readFlowLines()` |
-| **Streaming transforms** | Manual resetForRead + map boilerplate | `mapBuffer()`, `asStringFlow()` |
-| **Backpressure** | Manual flow control | Built into Flow |
+| **Backpressure** | Manual flow control | A read block that suspends holds the peer back |
 | **Coroutines** | Wrap callbacks in `suspendCancellableCoroutine` | Native suspend functions |
-| **Resource cleanup** | Try-finally everywhere | Lambda-scoped connections, auto-close on exit |
+| **Resource cleanup** | Try-finally everywhere | Block-scoped connections, auto-close on exit |
 
 ## Platform-Native Performance
 

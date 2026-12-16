@@ -107,7 +107,7 @@ private suspend fun connectOne(
     } finally {
         when (handed) {
             Handed.Yes -> Unit
-            Handed.No -> client.connection.closeNow(QuicError.NoError)
+            Handed.No -> client.connection.abandon(QuicError.NoError)
         }
     }
 }

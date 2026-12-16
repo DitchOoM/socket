@@ -199,7 +199,7 @@ class CoreTrafficSecretsLogTests {
         val out = BufferPool.io.allocate(text.length.bytes)
         out.writeText(text)
         out.resetForRead()
-        openStream().writeAvailable(out, 10.seconds)
+        openStream().writeAvailableAndFree(out, 10.seconds)
     }
 
     private suspend fun CoreConnection.echo(): String {
