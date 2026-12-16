@@ -1,9 +1,9 @@
-# Test classes that still leave runs of BufferPool.io out when their last test returns (and 6 s after it).
+# Test classes that still leave runs of BufferPool.io out when their last test returns (measured 6 s after it).
 # Format: class<TAB>most runs it may leave<TAB>why. The list only shrinks: a class that is not here may leave none, and one that is
 # here may not leave more than it says. Fix the class (give the buffers back, see core/edge/GiveBack.kt) and delete its line.
 # Every line below was measured on 2026-12-16 (JDK 21, JNI), not root-caused: most are one of (a) a test buffer written with
 # write(bytes)/writeAvailable and never freed, (b) an accepted connection the fixture never closes, or (c) memory a closed
-# connection gives back only when it is released, later than the 6 s a class is waited for.
+# connection gives back only when it is released, later than the 6 s these were measured with.
 com.ditchoom.quic.quiche.CoreActiveMoveEchoTests	11	unclassified, measured +2 [run +2]
 com.ditchoom.quic.quiche.QuicConcurrencySoakTests	401	unclassified, measured +262 [run +126, small2 +6, small3 +130]
 com.ditchoom.quic.quiche.core.conn.ConnCloseTests	16	unclassified, measured +5 [small2 +5]

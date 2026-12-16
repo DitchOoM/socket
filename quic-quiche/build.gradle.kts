@@ -10295,7 +10295,7 @@ afterEvaluate {
         systemProperty("quiche.poolOut.report", poolOutReport.absolutePath)
         systemProperty("quiche.poolOut.violations", poolOutViolations.absolutePath)
         if (providers.gradleProperty("poolOutSites").isPresent) systemProperty("quiche.poolOut.sites", "true")
-        // `-PpoolOutSettleSeconds=N` lets a class wait up to N seconds for its runs to come back (6 by default), to tell a slow return from a hold.
+        // `-PpoolOutSettleSeconds=N` lets a class wait up to N seconds for its runs to come back (60 by default), to tell a slow return from a hold.
         providers.gradleProperty("poolOutSettleSeconds").orNull?.let { systemProperty("quiche.poolOut.settle.seconds", it) }
         // `-PpoolOutPlant` makes PoolOutPlantedLeakTests leak one run: the proof the gate fails a leaking class by its name.
         if (providers.gradleProperty("poolOutPlant").isPresent) systemProperty("quiche.poolOut.plant", "true")

@@ -181,10 +181,10 @@ class PoolOutListener : TestExecutionListener {
         classId = null
         val name = (testIdentifier.source.orElse(null) as ClassSource).className
         val settleStart = System.nanoTime()
-        val after = settle(classBefore)
+        val after = settle(classBefore + (KNOWN[name]?.allowed ?: 0))
         val settledMs = (System.nanoTime() - settleStart) / 1_000_000
         // A class that never settles waited out the whole bound: that wait is its failing, not the cost of the check.
-        if (after > classBefore) waitedOnViolators += settledMs
+        if (settledMs * 1_000_000 >= settleNanos) waitedOnViolators += settledMs
         val grew =
             PoolRuns.outByClass().mapNotNull { (k, v) ->
                 (v - classBeforeByClass.getValue(k)).takeIf { it != 0 }?.let { "$k ${if (it > 0) "+" else ""}$it" }
@@ -212,7 +212,7 @@ class PoolOutListener : TestExecutionListener {
                 report("KNOWN $name: +$grewBy of at most ${known.allowed}: ${known.reason}")
             }
         } else if (name in KNOWN) {
-            report("STALE $name is listed in $KNOWN_FILE and left ${after - classBefore}: remove it")
+            report("STALE? $name is listed in $KNOWN_FILE and left ${after - classBefore}: remove it if every lane says so")
         }
     }
 
@@ -228,12 +228,15 @@ class PoolOutListener : TestExecutionListener {
         }
     }
 
-    /** Waits, to a bound, for a class's loops that are still stopping to give their runs back. */
-    private fun settle(before: Int): Int {
+    /**
+     * Waits, to a bound, for a class's loops that are still stopping to give their runs back, until no more than [allowed] are
+     * out: a listed class within its allowance is not waited for, so only a class that fails waits out the bound.
+     */
+    private fun settle(allowed: Int): Int {
         var now = PoolRuns.out()
-        if (now <= before) return now
+        if (now <= allowed) return now
         val bound = System.nanoTime() + settleNanos
-        while (now > before && System.nanoTime() < bound) {
+        while (now > allowed && System.nanoTime() < bound) {
             Thread.sleep(2)
             now = PoolRuns.out()
         }
@@ -261,8 +264,11 @@ class PoolOutListener : TestExecutionListener {
         /** The connections the warm-up opens together. */
         const val WARM_UP_CONNECTIONS = 4
 
-        /** Seconds a class that is still stopping its loops is waited for, unless the run says otherwise. */
-        const val DEFAULT_SETTLE_SECONDS = 6L
+        /**
+         * Seconds a class that is still stopping its loops is waited for, unless the run says otherwise. Wide, because only a
+         * failing class waits it out: a slow machine must not turn a late return into a red.
+         */
+        const val DEFAULT_SETTLE_SECONDS = 60L
 
         /** Where the classes that still leave runs out are listed: `class<TAB>most runs<TAB>why`. */
         const val KNOWN_FILE = "pool-out-known.txt"

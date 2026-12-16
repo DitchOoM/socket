@@ -261,7 +261,7 @@ class CoreStreamCreditVirtualTests {
         send: QuicSendStream,
         end: SendEnd,
     ) {
-        send.seam.write(payload(), end)
+        send.seam.writeAndFree(payload(), end)
     }
 
     private fun payload() =
