@@ -22,6 +22,7 @@ import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.LinkTurn
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
+import com.ditchoom.sansio.Trace
 import com.ditchoom.sansio.Transport
 import com.ditchoom.tcp.sansio.onOnePumpThread
 import com.ditchoom.transport.ClientSocket
@@ -94,6 +95,8 @@ private class SocketTransport(
 
     override fun link(session: Driven): LinkTurn = SocketLinkTurn.of(this, config.watch, config.clocks, "tcp", session)
 
+    override fun trace(): Trace = config.trace
+
     override suspend fun idle(
         until: Nanos,
         redial: Redial,
@@ -165,6 +168,7 @@ internal class ByteStreamLink(
     override suspend fun finish(to: LinkWrites) {
         try {
             stream.shutdownWrite()
+            counts.halfClosed()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

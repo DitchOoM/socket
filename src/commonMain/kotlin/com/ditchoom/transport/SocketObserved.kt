@@ -33,7 +33,9 @@ import kotlin.time.Instant
  * }
  * ```
  */
-sealed interface SocketObserved : Observed
+sealed interface SocketObserved :
+    Observed,
+    TcpTraced
 
 /** One phase of a TCP or QUIC connect as it happens: [PhaseStarted], then its [PhaseEnded]. */
 interface ConnectStep : Observed

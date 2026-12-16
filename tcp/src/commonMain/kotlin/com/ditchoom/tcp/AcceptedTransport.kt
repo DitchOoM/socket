@@ -9,6 +9,7 @@ import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Trace
 import com.ditchoom.sansio.Transport
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
@@ -52,6 +53,8 @@ private class AcceptedTransport(
         if (!runs.compareAndSet(0, 1)) return AcceptedOnce
         return drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
     }
+
+    override fun trace(): Trace = config.trace
 
     override fun toString(): String = "AcceptedTransport($socket)"
 }
