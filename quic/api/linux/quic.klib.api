@@ -351,6 +351,7 @@ abstract interface com.ditchoom.quic/QuicSendStream : com.ditchoom.io/ByteOut { 
     abstract fun tryFinish(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.quic/QuicSendStream.tryFinish|tryFinish(){}[0]
     abstract suspend fun awaitRoom(com.ditchoom.io/Deadline = ...): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.quic/QuicSendStream.awaitRoom|awaitRoom(com.ditchoom.io.Deadline){}[0]
     abstract suspend fun finish(): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.quic/QuicSendStream.finish|finish(){}[0]
+    open fun finishOwed() // com.ditchoom.quic/QuicSendStream.finishOwed|finishOwed(){}[0]
 }
 
 abstract interface com.ditchoom.quic/QuicStream : com.ditchoom.io/ByteIn, com.ditchoom.io/ByteOut, com.ditchoom.quic/QuicIncomingStream { // com.ditchoom.quic/QuicStream|null[0]
