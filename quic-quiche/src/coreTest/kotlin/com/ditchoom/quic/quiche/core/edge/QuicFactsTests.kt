@@ -49,6 +49,7 @@ import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -96,6 +97,8 @@ class QuicFactsTests {
             val serverTap = Tap()
             val clientTap = Tap()
             val ids = HashSet<String>()
+            // The client closes only once the server's read returned: the delivery is told before the connection is over.
+            val read = CompletableDeferred<Unit>()
             QuicListener
                 .bind(
                     Quiche,
@@ -116,6 +119,7 @@ class QuicFactsTests {
                                             is QuicReceiveStream -> incoming
                                         }
                                     receive.read(TextCodec) { text: String -> text }
+                                    read.complete(Unit)
                                 }
                                 awaitEnd()
                             }
@@ -133,6 +137,7 @@ class QuicFactsTests {
                             ids += identity.wire.toString()
                             val stream = openStream().getOrElse { fail("no stream: $it") }
                             stream.send.write(PAYLOAD, TextCodec, SendEnd.Finish)
+                            read.await()
                         }.orReturn { fail("not connected: $it") }
                     out = Exchange(serverTap.untilEnded(), clientTap.untilEnded(), ids)
                     serving.cancel()
