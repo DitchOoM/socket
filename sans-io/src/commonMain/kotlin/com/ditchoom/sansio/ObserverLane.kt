@@ -32,12 +32,16 @@ public class ObserverLane(
     private val drains: DrainStart,
     /** Slots in the ring, rounded up to a power of two. */
     capacity: Int = DEFAULT_CAPACITY,
+    /** What also keeps every fact offered here that its layers cover; [Trace.Off] keeps none. */
+    public val trace: Trace = Trace.Off,
 ) {
     private val size: Int = 1 shl (Int.SIZE_BITS - (maxOf(capacity, 2) - 1).countLeadingZeroBits())
     private val made = AtomicReference<RingState>(RingState.Unmade)
 
     /** Any thread, never blocks: queues [event] for [observer], or counts it dropped when the ring is full. */
     public fun offer(event: Fact) {
+        trace.keep(event)
+        if (observer === Observer.None) return
         val ring = ring()
         if (!ring.put(event)) ring.dropped.incrementAndFetch()
         wake(ring)

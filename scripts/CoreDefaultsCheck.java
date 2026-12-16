@@ -1526,7 +1526,7 @@ public class CoreDefaultsCheck {
     record FactDecl(String path, int line, String kind, String name, List<String> supers, boolean ownToString, boolean seesObserved) {}
 
     static final Pattern DECL_START = Pattern.compile("(?<![\\w.])(?:(class|object|interface)\\s+(\\w+)|object\\s*(?=:))");
-    static final Pattern OBSERVED_IMPORT = Pattern.compile("(?m)^import\\s+com\\.ditchoom\\.sansio\\.Observed\\s*$");
+    static final Pattern OBSERVED_IMPORT = Pattern.compile("(?m)^import\\s+com\\.ditchoom\\.sansio\\.(Observed|Traced)\\s*$");
     static final Pattern SANSIO_PACKAGE = Pattern.compile("(?m)^package\\s+com\\.ditchoom\\.sansio\\s*$");
     static final Pattern OWN_TO_STRING = Pattern.compile("override\\s+fun\\s+toString\\s*\\(");
 
@@ -1603,15 +1603,15 @@ public class CoreDefaultsCheck {
             grew = false;
             for (FactDecl d : decls) {
                 if (!d.kind().equals("interface") || family.contains(d.name())) continue;
-                if (d.supers().stream().anyMatch(t -> t.equals("Observed") ? d.seesObserved() : family.contains(t))) grew |= family.add(d.name());
+                if (d.supers().stream().anyMatch(t -> t.equals("Observed") || t.equals("Traced") ? d.seesObserved() : family.contains(t))) grew |= family.add(d.name());
             }
         }
         List<Finding> out = new ArrayList<>();
         for (FactDecl d : decls) {
-            if (d.kind().equals("interface") || d.name().equals("Fact")) continue;
-            boolean observable = d.supers().stream().anyMatch(t -> t.equals("Observed") ? d.seesObserved() : family.contains(t));
+            if (d.kind().equals("interface") || d.name().equals("Fact") || d.name().equals("TraceFact")) continue;
+            boolean observable = d.supers().stream().anyMatch(t -> t.equals("Observed") || t.equals("Traced") ? d.seesObserved() : family.contains(t));
             if (!observable) continue;
-            if (!d.supers().contains("Fact")) out.add(new Finding(d.path(), d.line(), "fact", d.name() + " is observable and not a Fact"));
+            if (!d.supers().contains("Fact") && !d.supers().contains("TraceFact")) out.add(new Finding(d.path(), d.line(), "fact", d.name() + " is observable and not a Fact or a TraceFact"));
             if (d.ownToString()) out.add(new Finding(d.path(), d.line(), "fact", d.name() + " writes its own toString; a Fact prints through write"));
         }
         return out;

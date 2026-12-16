@@ -10,6 +10,7 @@ import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Joined
 import com.ditchoom.sansio.LinkTurn
+import com.ditchoom.sansio.Trace
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -27,6 +28,9 @@ interface LinkCounts {
 
     /** [bytes] were written. */
     fun sent(bytes: Long)
+
+    /** Our direction ended (a FIN). */
+    fun halfClosed() = Unit
 
     object Off : LinkCounts {
         override fun received(bytes: Long) = Unit
@@ -67,12 +71,20 @@ class SocketLinkTurn private constructor(
     /** The link the dial made negotiated [tls]; told in [Connected]. Before [up]. */
     fun negotiated(tls: Tls) = this.tls.store(tls)
 
+    private val trace: Trace = watch.lane.trace
+
     override fun received(bytes: Long) {
         bytesIn.addAndFetch(bytes)
+        trace.tell(Tcp.Everything) { Received(at, bytes) }
     }
 
     override fun sent(bytes: Long) {
         bytesOut.addAndFetch(bytes)
+        trace.tell(Tcp.Everything) { Sent(at, bytes) }
+    }
+
+    override fun halfClosed() {
+        trace.tell(Tcp.Everything) { HalfClosed(at) }
     }
 
     override fun up() {

@@ -9,6 +9,7 @@ import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.ObserverLane
+import com.ditchoom.sansio.RecorderWorker
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
@@ -34,7 +35,7 @@ import kotlin.time.TimeSource
  * delivered on ([uncaughtOnThisThread]), never to a coroutine handler that might keep it.
  */
 @InternalSocketApi
-object ObserverDrains : DrainStart {
+object ObserverDrains : DrainStart, RecorderWorker {
     private val scope =
         CoroutineScope(
             SupervisorJob() + Dispatchers.Default + CoroutineName("observer") +
@@ -43,6 +44,11 @@ object ObserverDrains : DrainStart {
 
     override fun start(lane: ObserverLane) {
         scope.launch { lane.drain() }
+    }
+
+    /** A [com.ditchoom.sansio.Recorder]'s hand-over: its [job] runs here, never on the thread that recorded. */
+    override fun run(job: () -> Unit) {
+        scope.launch { job() }
     }
 }
 
