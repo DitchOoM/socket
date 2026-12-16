@@ -195,6 +195,13 @@ object IoUringManager {
             "(best-effort: counters the loop thread stores, read without ordering)"
     }
 
+    private fun loopLineOrWhyNot(): String =
+        try {
+            loopLine()
+        } catch (e: Throwable) {
+            "loop: unreadable ($e)"
+        }
+
     /** This manager's state plus the host's, for a failure report. Failure path only. */
     fun diagnosticSnapshot(): String =
         buildString {
@@ -207,7 +214,7 @@ object IoUringManager {
                 "  poller: ${state.value} sleeping=${pollerSleeping.value} " +
                     "workersCreated=${pollerDispatchersCreated.value} activeSockets=${activeSocketCount.value}",
             )
-            appendLine("  ${try { loopLine() } catch (e: Throwable) { "loop: unreadable ($e)" }}")
+            appendLine("  ${loopLineOrWhyNot()}")
             append(ioUringHostReport())
         }
 
