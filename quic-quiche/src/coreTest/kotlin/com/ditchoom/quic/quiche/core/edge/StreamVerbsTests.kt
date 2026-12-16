@@ -282,7 +282,15 @@ class StreamVerbsTests {
 
     /** Sends until it cannot: the peer reads nothing, so it waits. */
     private suspend fun QuicSendStream.untilFailed(policy: Deadline = Deadline.UntilClosed): Failure {
-        while (true) write(big(CHUNK), policy).fold({ }, { return it })
+        while (true) {
+            val chunk = big(CHUNK)
+            try {
+                write(chunk, policy).fold({ }, { return it })
+            } finally {
+                // A write borrows the buffer it is given: the sender copies what it keeps, and the caller gives the run back.
+                chunk.freeNativeMemory()
+            }
+        }
     }
 
     private fun big(size: Int): PlatformBuffer =

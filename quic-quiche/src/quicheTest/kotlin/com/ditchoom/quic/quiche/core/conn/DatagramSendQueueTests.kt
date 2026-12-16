@@ -29,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.yield
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -78,6 +79,12 @@ class DatagramSendQueueTests {
     private val counts = ConnCounts()
     private val clock = VirtualClock()
 
+    /** Every sender a test made: the queue's slots are I/O pool runs, given back when the connection ends. */
+    private val made = ArrayList<DatagramSender>()
+
+    @AfterTest
+    fun endTheConnections() = made.forEach { it.close(ConnEnd.Released) }
+
     /** The sender a connection builds for a send queue of [depth]. */
     private fun sender(
         depth: Int,
@@ -87,7 +94,10 @@ class DatagramSendQueueTests {
         DatagramRule
             .On(1, AgeBound.Unbounded, depth, overflow, outgoing)
             .sender(QuicheConnRef(quiche, QuicheConn(1L)), BufferPool.io, clock, counts)
-            .also { it.readRoom() }
+            .also {
+                made += it
+                it.readRoom()
+            }
 
     /** quiche writes [count] of the datagrams its queue holds into packets, and the connection is told it wrote. */
     private fun DatagramSender.written(count: Int = quiche.holds) {

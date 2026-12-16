@@ -54,10 +54,10 @@ class AckHoldVirtualTests {
                 runCatching { while (true) stream.read(10.seconds).also { it.bufferOrNull()?.freeIfNeeded() } }
             }
             val stream = pair.client.connection.openStream()
-            stream.writeAvailable(payload(64), 1.seconds)
+            stream.writeAvailableAndFree(payload(64), 1.seconds)
             pair.runFor(pair.oneWay * 6)
             val from = pair.now()
-            stream.writeAvailable(payload(BATCH), 1.seconds)
+            stream.writeAvailableAndFree(payload(BATCH), 1.seconds)
             pair.runFor(pair.oneWay * 6)
             val batch = pair.sentBy(End.Client, from)
             assertTrue(batch.size > 1, "the write left as several datagrams: ${batch.size}")
@@ -78,7 +78,7 @@ class AckHoldVirtualTests {
                 val got = stream.read(10.seconds)
                 val gotBytes = got.bufferOrNull() ?: break
                 gotBytes.freeIfNeeded()
-                stream.writeAvailable(payload(ECHO), 1.seconds)
+                stream.writeAvailableAndFree(payload(ECHO), 1.seconds)
             }
         }
     }
@@ -94,7 +94,7 @@ class AckHoldVirtualTests {
         launch(context) {
             repeat(WARM + ECHOES) {
                 if (it == WARM) from = pair.now()
-                stream.writeAvailable(payload(ECHO), 1.seconds)
+                stream.writeAvailableAndFree(payload(ECHO), 1.seconds)
                 stream.read(10.seconds).buffer().freeIfNeeded()
                 echoed++
             }
@@ -141,7 +141,7 @@ class AckHoldVirtualTests {
         VirtualPair.with(options, serverConfig = acrossTurns) { pair ->
             silentReader(pair)
             val stream = pair.client.connection.openStream()
-            stream.writeAvailable(payload(ECHO), 1.seconds)
+            stream.writeAvailableAndFree(payload(ECHO), 1.seconds)
             pair.runFor(pair.oneWay * 6)
             val delay = ackDelayOfOneRequest(pair, stream)
             val rtt = pair.oneWay * 2
@@ -155,7 +155,7 @@ class AckHoldVirtualTests {
         VirtualPair.with(options, serverConfig = acrossTurns) { pair ->
             silentReader(pair)
             val stream = pair.client.connection.openStream()
-            stream.writeAvailable(payload(ECHO), 1.seconds)
+            stream.writeAvailableAndFree(payload(ECHO), 1.seconds)
             pair.runFor(pair.oneWay * 6)
             // The first request opened the stream: a new stream, handed up, was the connection's first missed hold.
             val delays = List(AckHold.MISSES_TO_BACK_OFF - 1 + AckHold.FIRST_SKIP + 1) { ackDelayOfOneRequest(pair, stream) }
@@ -179,7 +179,7 @@ class AckHoldVirtualTests {
         stream: QuicByteStream,
     ): Long {
         val from = pair.now()
-        stream.writeAvailable(payload(ECHO), 1.seconds)
+        stream.writeAvailableAndFree(payload(ECHO), 1.seconds)
         pair.runFor(pair.oneWay * 6)
         val request = pair.sentBy(End.Client, from).single()
         val ack = pair.sentBy(End.Server, from).single()

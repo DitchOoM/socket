@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import kotlin.test.Test
@@ -39,7 +40,9 @@ class CopyBufferOwnedTests {
             assertEquals(INTO + LENGTH, writer.position(), "the writer's position")
             assertEquals(0, source.position(), "the source is not moved")
             assertEquals(FROM + LENGTH, source.limit(), "the source's limit")
+            owner.freeNativeMemory()
         }
+        source.freeIfNeeded()
     }
 
     private fun slotCopy(sourceMemory: BufferFactory) {
@@ -54,7 +57,9 @@ class CopyBufferOwnedTests {
             check(owner, "slot left at $leftAt", before = SENTINEL)
             assertEquals(leftAt, owner.position(), "the owner's position")
             assertEquals(FROM, source.position(), "the source is not moved")
+            owner.freeNativeMemory()
         }
+        source.freeIfNeeded()
     }
 
     private fun check(

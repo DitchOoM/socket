@@ -46,7 +46,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.update
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -211,6 +213,7 @@ private class CountedBuffer(
 }
 
 /** Serves on a loopback port; [onConnection] runs for each connection the server accepts. */
+@OptIn(ExperimentalAtomicApi::class)
 internal suspend fun withCoreServer(
     config: ServerConfig = ServerConfig(),
     bind: PathKey = loopbackV4(),
@@ -239,12 +242,14 @@ internal suspend fun withCoreServer(
             sends = sends,
             stack = stack,
         )
+    val accepted = AtomicReference<List<CoreConnection>>(emptyList())
     try {
         coroutineScope {
             val serving =
                 launch(Dispatchers.IO) {
                     try {
                         server.connections().collect { connection ->
+                            accepted.update { it + connection }
                             launch {
                                 try {
                                     onConnection(connection)
@@ -261,6 +266,8 @@ internal suspend fun withCoreServer(
             serving.cancel()
         }
     } finally {
+        // The application owns an accepted connection: what it still holds (unread stream bytes) goes back when it closes.
+        accepted.load().forEach { it.closeWhenServed() }
         server.close()
     }
 }

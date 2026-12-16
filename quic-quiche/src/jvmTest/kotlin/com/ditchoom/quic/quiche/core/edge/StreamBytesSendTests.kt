@@ -38,6 +38,7 @@ class StreamBytesSendTests {
             val sent = send.seam.tryWriteValue(payload)
             assertTrue(sent === StreamSend.Sent || sent is NotNow.WindowFull, "answered $sent")
             assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
+            payload.freeNativeMemory()
         }
 
     @Test
@@ -46,6 +47,7 @@ class StreamBytesSendTests {
             val payload = ValueSendTests.bytes(ByteArray(SMALL) { it.toByte() })
             assertSame<StreamWrite>(StreamWrite.Written, send.seam.write(payload, policy = Deadline.UntilClosed))
             assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
+            payload.freeNativeMemory()
         }
 
     @Test
@@ -57,6 +59,7 @@ class StreamBytesSendTests {
             assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
             assertEquals(LARGE, payload.limit(), "the caller's limit changed")
             assertContentEquals(content, received())
+            payload.freeNativeMemory()
         }
     }
 

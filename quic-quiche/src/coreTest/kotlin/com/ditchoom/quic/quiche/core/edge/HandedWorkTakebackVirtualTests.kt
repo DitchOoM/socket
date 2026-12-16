@@ -148,7 +148,7 @@ class HandedWorkTakebackVirtualTests {
             val first =
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     currentCoroutineContext().cancel()
-                    send.write(oneByte(), 1.hours)
+                    send.writeAndFree(oneByte(), 1.hours)
                 }
             pair.runUntil { first.isCompleted }
             assertTrue(first.isCancelled)
@@ -266,7 +266,7 @@ class HandedWorkTakebackVirtualTests {
         send: SendHalf,
     ): WriteResult {
         var result: WriteResult? = null
-        launch { result = send.write(oneByte(), 1.hours) }
+        launch { result = send.writeAndFree(oneByte(), 1.hours) }
         pair.runUntil { result != null }
         return checkNotNull(result)
     }

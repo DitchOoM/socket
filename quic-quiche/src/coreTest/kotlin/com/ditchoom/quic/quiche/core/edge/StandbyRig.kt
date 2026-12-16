@@ -133,7 +133,12 @@ internal class StandbyRun(
                         runCatching {
                             while (true) {
                                 when (val read = stream.read(2.seconds).bufferOrNull()) {
-                                    is ReadBuffer -> stream.writeAvailable(read, 1.seconds)
+                                    is ReadBuffer ->
+                                        try {
+                                            stream.writeAvailable(read, 1.seconds)
+                                        } finally {
+                                            read.freeIfNeeded()
+                                        }
                                     else -> break
                                 }
                             }
@@ -155,7 +160,7 @@ internal class StandbyRun(
 
     private suspend fun echo() {
         val stream = pair.client.connection.openStream()
-        stream.writeAvailable(payload(), 1.seconds)
+        stream.writeAvailableAndFree(payload(), 1.seconds)
         (stream as HalfCloseable).finishWriting()
         while (true) {
             when (val read = stream.read(2.seconds).bufferOrNull()) {

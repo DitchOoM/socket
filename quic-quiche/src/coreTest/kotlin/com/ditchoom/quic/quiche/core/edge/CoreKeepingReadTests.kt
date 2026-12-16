@@ -267,8 +267,11 @@ class CoreKeepingReadTests {
                     val stream = this as QuicStream
                     for (step in cue) {
                         when (step) {
-                            is Send.Bytes -> assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(count(step.from, step.until))))
-                            is Send.Frames -> assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(framed(step.lengths))))
+                            is Send.Bytes ->
+                                assertIs<StreamWrite.Written>(
+                                    stream.send.seam.writeAndFree(bytes(count(step.from, step.until))),
+                                )
+                            is Send.Frames -> assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(framed(step.lengths))))
                             Send.Finish -> assertIs<StreamWrite.Written>(stream.send.seam.writeEnd())
                             Send.Close -> connection.close()
                         }
@@ -279,7 +282,7 @@ class CoreKeepingReadTests {
                 val client = core.public()
                 val (send, receive) = client.openStream().getOrElse { throw AssertionError("no stream was opened: $it") }
                 // The server learns of the stream by its first byte.
-                assertIs<StreamWrite.Written>(send.seam.write(bytes(count(0, 1))))
+                assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(count(0, 1))))
                 try {
                     body(cue, receive, core)
                 } finally {

@@ -829,12 +829,16 @@ internal class VirtualPair private constructor(
         if (options.sessionStore === QuicSessionStore.Default) options.copy(sessionStore = QuicSessionStore.InMemory(sessions)) else options
 
     /** The server's accepted connection: it is offered from a thread of the server's own, so awaited on the wall clock. */
-    suspend fun accept(): CoreConnection = withTimeout(10.seconds) { server.accept() }
+    suspend fun accept(): CoreConnection = withTimeout(10.seconds) { server.accept() }.also { accepted += it }
+
+    /** The connections the server offered: the application's, so closed with the pair, which hands back what each still holds. */
+    private val accepted = ArrayList<CoreConnection>()
 
     private fun started(): Boolean = this::client.isInitialized
 
     private fun stop() {
-        client.connection.closeNow(com.ditchoom.quic.QuicError.NoError)
+        accepted.forEach { it.abandon(com.ditchoom.quic.QuicError.NoError) }
+        client.connection.abandon(com.ditchoom.quic.QuicError.NoError)
         client.loop.close(Runnable { })
         client.loop.run()
         server.loop.close(Runnable { })

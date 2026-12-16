@@ -68,7 +68,7 @@ class CoreReceiverTests {
                 val (send, receive) = client.openStream().orFail()
                 val collected = Collected()
                 assertSame(StreamReceive.Receiving, receive.receive(collected))
-                assertIs<StreamWrite.Written>(send.seam.write(bytes(big()), SendEnd.Finish))
+                assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(big()), SendEnd.Finish))
                 assertSame<End>(End.PeerFinished, withTimeout(WAIT) { collected.end.await() })
                 assertSameBytes(big(), collected.bytes()) { "server ${echoed.describe()}; client receiver ${collected.describe()}" }
                 client.close()
@@ -105,7 +105,7 @@ class CoreReceiverTests {
                 val (send, receive) = client.openStream().orFail()
                 repeat(ROUNDS) { round ->
                     val message = ByteArray(MESSAGE) { (it + round).toByte() }
-                    assertIs<StreamWrite.Written>(send.seam.write(bytes(message)))
+                    assertIs<StreamWrite.Written>(send.seam.writeAndFree(bytes(message)))
                     val got = Collected.read(receive, MESSAGE)
                     assertContentEquals(message, got, "round $round")
                 }
@@ -297,7 +297,7 @@ class CoreReceiverTests {
                 val (send, receive) = client.openStream().orFail()
                 val collected = Collected()
                 receive.receive(collected)
-                send.seam.write(bytes(ByteArray(MESSAGE)))
+                send.seam.writeAndFree(bytes(ByteArray(MESSAGE)))
                 val end = assertIs<End.PeerClosed>(withTimeout(WAIT) { collected.end.await() })
                 assertIs<com.ditchoom.quic.QuicAppErrorCode>(end.code)
                 assertIs<Gone.ConnectionEnded>(send.seam.tryWriteValue(bytes(ByteArray(MESSAGE))))

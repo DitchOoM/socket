@@ -39,6 +39,7 @@ import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -89,6 +90,9 @@ internal class EdgeState(
     val watch: EdgeWatch,
 ) : ConnSink {
     private val endCell = AtomicReference<EdgeEnd>(EdgeEnd.Open)
+
+    /** Whether the caller gave the connection up ([giveUp]): what the end holds for readers has no reader, and goes back at once. */
+    private val givenUp = AtomicInt(0)
 
     override fun wantsTotals(): Boolean = watch.wantsTotals()
 
@@ -237,6 +241,17 @@ internal class EdgeState(
         publish(ConnectionPhase.Closed(publicEndOf(end)))
         start.compareAndSet(HandlerStart.NotYet, startAtEnd(handshake))
         wake(ended)
+        // A caller that gave the connection up before it ended has no read to wait for: its held bytes go back here.
+        if (givenUp.load() == 1) letGoAll()
+    }
+
+    /**
+     * Any thread: the caller will not read this connection again (a close without waiting). What the connection holds for
+     * readers goes back to the pool once it has ended, or at its end, since no close of the caller's will wait to free it.
+     */
+    fun giveUp() {
+        givenUp.store(1)
+        letGoAll()
     }
 
     override fun released() {

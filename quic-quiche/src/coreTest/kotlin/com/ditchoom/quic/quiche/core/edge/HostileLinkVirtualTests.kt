@@ -132,9 +132,9 @@ class HostileLinkVirtualTests {
                 var done = false
                 launch {
                     val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
-                    assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(SMALL), SendEnd.More))
+                    assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(SMALL), SendEnd.More))
                     pair.link.rebind(End.Client, pathKeyOf("127.0.0.1", pair.clientPort() + REBOUND_BY))
-                    assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(SMALL), SendEnd.Finish))
+                    assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(SMALL), SendEnd.Finish))
                     assertEquals(ScopedRead.End.PeerFinished, stream.receive.seam.readEach { echoed += it.remaining() })
                     done = true
                 }
@@ -175,7 +175,18 @@ class HostileLinkVirtualTests {
                     val buffer = BufferPool.io.allocate(piece.bytes)
                     for (i in 0 until piece) buffer.writeByte(sent[at + i])
                     buffer.resetForRead()
-                    assertIs<StreamWrite.Written>(stream.send.seam.write(buffer, if (at + piece == size) SendEnd.Finish else SendEnd.More))
+                    assertIs<StreamWrite.Written>(
+                        stream.send.seam.writeAndFree(
+                            buffer,
+                            if (at + piece ==
+                                size
+                            ) {
+                                SendEnd.Finish
+                            } else {
+                                SendEnd.More
+                            },
+                        ),
+                    )
                     at += piece
                 }
                 assertEquals(
@@ -198,7 +209,7 @@ class HostileLinkVirtualTests {
         val buffer = BufferPool.io.allocate(all.size.bytes)
         for (b in all) buffer.writeByte(b)
         buffer.resetForRead()
-        stream.send.seam.write(buffer, SendEnd.Finish)
+        stream.send.seam.writeAndFree(buffer, SendEnd.Finish)
     }
 
     private fun bytes(size: Int) =

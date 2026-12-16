@@ -110,7 +110,7 @@ class ClosePointVirtualTests {
             }
             pair.runUntil { returned }
             assertIs<EdgeEnd.Ended>(pair.client.connection.end(), "close returned: the connection has ended")
-            val after = assertFailsWith<QuicCloseException> { stream.writeAvailable(bytes(1), 1.hours) }
+            val after = assertFailsWith<QuicCloseException> { stream.writeAvailableAndFree(bytes(1), 1.hours) }
             assertEquals<QuicCloseCircumstance>(
                 QuicCloseCircumstance.Ended,
                 after.circumstance,
@@ -311,20 +311,25 @@ class ClosePointVirtualTests {
         val refusals = ArrayList<QuicCloseCircumstance>()
 
         suspend fun writeUntilRefused(pair: VirtualPair) {
-            while (refusals.isEmpty()) {
-                try {
-                    accepted += write()
-                } catch (refused: QuicCloseException) {
-                    refusedAt = pair.now()
-                    refusals += refused.circumstance
-                }
-                yield()
-            }
             try {
-                write()
-            } catch (again: QuicCloseException) {
-                refusedAgainAt = pair.now()
-                refusals += again.circumstance
+                while (refusals.isEmpty()) {
+                    try {
+                        accepted += write()
+                    } catch (refused: QuicCloseException) {
+                        refusedAt = pair.now()
+                        refusals += refused.circumstance
+                    }
+                    yield()
+                }
+                try {
+                    write()
+                } catch (again: QuicCloseException) {
+                    refusedAgainAt = pair.now()
+                    refusals += again.circumstance
+                }
+            } finally {
+                // The chunk is a pooled run: the writer gives it back when it is done.
+                chunk.freeNativeMemory()
             }
         }
 

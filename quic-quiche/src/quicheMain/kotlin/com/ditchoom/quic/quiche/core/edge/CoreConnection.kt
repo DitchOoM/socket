@@ -180,6 +180,15 @@ internal class CoreConnection(
     /** Closes without waiting; for a caller that has already given up on the connection. */
     fun closeNow(error: QuicError) = conn.submit(CloseWork(error), CallerPlace.HandToLoop)
 
+    /**
+     * Closes without waiting, for a connection nobody will read again: what it holds for readers (stream bytes and datagrams
+     * no read took) goes back to the pool when it ends. [closeNow] keeps them, for the reads a caller still makes after its own close.
+     */
+    fun abandon(error: QuicError) {
+        edge.giveUp()
+        conn.submit(CloseWork(error), CallerPlace.HandToLoop)
+    }
+
     /** Tells the connection the network monitor's news. */
     fun network(change: NetworkChange) = conn.submit(NetworkWork(change), CallerPlace.HandToLoop)
 
