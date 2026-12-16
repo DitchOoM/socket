@@ -137,12 +137,18 @@ internal fun ConnParts.heldAtEnd(
     val held = HashMap<Long, HeldStream>()
     val live = HashMap<Long, HeldTake>()
     val readOut = how == HoldAtEnd.ReadOut && handshake.reached() == Progress.Established
-    streams.forEachEntry { entry ->
-        live[entry.id.id] = afterTheEnd(entry.received)
-        if (readOut && entry.received is Side.Open) {
-            val one = endHold.stream(entry.id)
-            if (one.owed() == Owed.Yes) held[entry.id.id] = one
+    try {
+        streams.forEachEntry { entry ->
+            live[entry.id.id] = afterTheEnd(entry.received)
+            if (readOut && entry.received is Side.Open) {
+                val one = endHold.stream(entry.id)
+                if (one.owed() == Owed.Yes) held[entry.id.id] = one
+            }
         }
+    } catch (failure: Throwable) {
+        // The streams read out before the one that threw have no owner now.
+        held.values.forEach { it.free() }
+        throw failure
     }
     val datagrams =
         when (how) {

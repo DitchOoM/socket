@@ -35,10 +35,14 @@ internal class FreeCountingFactory(
         class At(
             val site: Site,
             val nth: Int,
+            /** Throws an [OutOfMemoryError] (an Error, not an Exception) instead of [Refused]. */
+            val fatal: Boolean = false,
         ) : Refusal
     }
 
     class Refused : RuntimeException("allocation refused")
+
+    class RefusedFatally : OutOfMemoryError("allocation refused: direct buffer memory")
 
     /** The buffers allocated from one of [sites], so far. */
     fun edgeBuffers(): List<CountedBuffer> = edge.toList()
@@ -50,6 +54,7 @@ internal class FreeCountingFactory(
         EdgeMemory({ it.className == "com.ditchoom.quic.quiche.core.edge.EdgeMemory" }),
         SockAddr({ it.methodName == "encodeToNative" }),
         AddressTokens({ it.className == "com.ditchoom.quic.quiche.core.demux.AddressTokens" }),
+        EndHold({ it.className == "com.ditchoom.quic.quiche.core.conn.EndHold" }),
         ConnectArgs({ it.methodName == "nullTerminated" || it.methodName == "connectionId" }),
 
         /** Any allocation the core makes. */
@@ -66,7 +71,9 @@ internal class FreeCountingFactory(
         when (refusal) {
             is Refusal.None -> Unit
             is Refusal.At ->
-                if (stack.any(refusal.site.matches) && refusalSeen.incrementAndGet() == refusal.nth) throw Refused()
+                if (stack.any(refusal.site.matches) && refusalSeen.incrementAndGet() == refusal.nth) {
+                    throw if (refusal.fatal) RefusedFatally() else Refused()
+                }
         }
         val made = inner.allocate(size, byteOrder)
         val site = sites.firstOrNull { stack.any(it.matches) } ?: return made

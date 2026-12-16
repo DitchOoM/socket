@@ -19,6 +19,19 @@ internal class EndHold(
 ) {
     fun stream(id: QuicStreamId): HeldStream {
         val chunks = ArrayList<PlatformBuffer>()
+        try {
+            return readOut(id, chunks)
+        } catch (failure: Throwable) {
+            // An allocation that threw (an Error included) leaves the chunks already read for nobody: give them back.
+            chunks.forEach { it.freeNativeMemory() }
+            throw failure
+        }
+    }
+
+    private fun readOut(
+        id: QuicStreamId,
+        chunks: ArrayList<PlatformBuffer>,
+    ): HeldStream {
         while (true) {
             val chunk = factory.allocate(ReadChunk.MAX_BYTES.bytes)
             val address =
