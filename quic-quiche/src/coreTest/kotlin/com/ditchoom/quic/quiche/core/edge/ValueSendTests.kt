@@ -83,6 +83,7 @@ class ValueSendTests {
             val one = bytes(Framed.bytesOf("one"))
             assertSame<StreamSend>(StreamSend.Sent, send.seam.tryWriteValue(one, SendEnd.More))
             assertEquals(0, one.position(), "the caller's buffer did not move")
+            one.freeNativeMemory()
             assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeAndFree(bytes(Framed.bytesOf("two")), SendEnd.Finish))
             assertEquals(Frames(listOf("one", "two"), ScopedRead.End.PeerFinished), frames())
         }

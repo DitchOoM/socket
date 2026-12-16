@@ -135,3 +135,6 @@ com.ditchoom.quic.quiche.core.edge.ZeroRttLimitsVirtualTests	26	unclassified, me
 com.ditchoom.quic.quiche.core.life.ConnLifeTests	11	unclassified, measured +2 [small2 +2]
 com.ditchoom.quic.quiche.core.path.ServerPathsSprayedAddressesTests	32	unclassified, measured +16 [small2 +16]
 com.ditchoom.quic.quiche.core.ready.NativePollerTests	16	unclassified, measured +5 [small2 +5]
+com.ditchoom.quic.quiche.QuicInteropEndpointPairTests	210	unclassified, measured +136 in one of three runs [small2 +6, small3 +130: the 130 are the 2 shared client loops starting after the warm-up]
+com.ditchoom.quic.quiche.core.demux.CoreServerAdmissionTests	4	unclassified, measured +1 in one of three runs [small2 +1]
+com.ditchoom.quic.quiche.core.edge.CoreDecodePlacementTests	4	unclassified, measured +1 in one of three runs [run +1]
