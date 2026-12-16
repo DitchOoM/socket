@@ -21,7 +21,13 @@ import kotlin.test.assertTrue
  */
 class SharedLoopCopyCacheTests {
     @Test
-    fun copySlotsASharedLoopMadeOnUseAreTheLoopsAndNotCountedAsLeftOut() =
+    fun copySlotsASharedLoopMadeOnUseAreTheLoopsAndNotCountedAsLeftOut() = madeOnUseAreTheLoops(grownBefore = 0)
+
+    /** An earlier test of the same JVM grew the cache: the count is the same, whatever ran before. */
+    @Test
+    fun copySlotsAreCountedExactlyAfterAnEarlierTestGrewTheCache() = madeOnUseAreTheLoops(grownBefore = 37)
+
+    private fun madeOnUseAreTheLoops(grownBefore: Int) =
         recordedBlocking {
             val placed =
                 OnSetupLane.run {
@@ -29,13 +35,21 @@ class SharedLoopCopyCacheTests {
                 }
             try {
                 val slots = placed.running.shared.slots
+                // What an earlier test did: slots made on use, given back, free.
+                List(LoopMemory.COPY_SLOTS + grownBefore) { slots.take() as CopySlot }.forEach(slots::give)
                 val gateBefore = PoolRuns.out()
                 val poolBefore = PoolRuns.rawOut()
                 val madeBefore = slots.madeOnUse()
-                // Past the loop's own slots, so each further one is made on use; every one is given back, as a connection's copy is.
-                val taken = List(LoopMemory.COPY_SLOTS + MADE) { slots.take() as CopySlot }
+                // The shared loop lives as long as the JVM: slots an earlier test made on use are free and are taken first, so
+                // exactly MADE slots are made past the loop's own and those already made; every one is given back, as a connection's copy is.
+                val held = LoopMemory.COPY_SLOTS + madeBefore
+                val taken = List(held + MADE) { slots.take() as CopySlot }
                 taken.forEach(slots::give)
-                assertEquals(MADE, slots.madeOnUse() - madeBefore, "slots made past the loop's own ${LoopMemory.COPY_SLOTS}")
+                assertEquals(
+                    MADE,
+                    slots.madeOnUse() - madeBefore,
+                    "slots made past the loop's own ${LoopMemory.COPY_SLOTS} and the $madeBefore already made on use",
+                )
                 assertTrue(
                     PoolRuns.rawOut() - poolBefore >= MADE,
                     "the loop keeps what it made after they are given back: the pool counts ${PoolRuns.rawOut() - poolBefore} more runs out",

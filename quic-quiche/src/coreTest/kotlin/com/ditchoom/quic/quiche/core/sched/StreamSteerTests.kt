@@ -93,6 +93,34 @@ class StreamSteerTests {
         assertEquals(emptyList(), moves)
     }
 
+    /**
+     * The two long steps of CoreStreamPlacementTests' moved stream, as a slow runner or a paused process spreads them: the stream's
+     * short steps in a window of their own between the long steps are a calm window, and the long count starts over.
+     */
+    @Test
+    fun aWindowOfOnlyShortStepsBetweenTwoLongStepsKeepsTheStreamOnTheLoop() {
+        val steer = steer()
+        close()
+        steer.stepped(StreamSteer.LONG_STEP_NANOS * 3 / 2)
+        close()
+        steer.stepped(MICRO)
+        close()
+        assertEquals(StreamSide.Loop, steer.stepped(StreamSteer.LONG_STEP_NANOS * 3 / 2))
+        assertEquals(emptyList(), moves)
+    }
+
+    /** The same steps with the short one in the long step's next window and the second long step in it too: moved at the second. */
+    @Test
+    fun aShortStepAndTheNextLongStepInTheWindowAfterTheFirstMoveTheStream() {
+        val steer = steer()
+        close()
+        steer.stepped(StreamSteer.LONG_STEP_NANOS * 3 / 2)
+        close()
+        steer.stepped(MICRO)
+        assertEquals(StreamSide.Workers, steer.stepped(StreamSteer.LONG_STEP_NANOS * 3 / 2))
+        assertEquals(listOf(StreamSide.Workers), moves)
+    }
+
     @Test
     fun aStreamThatHogsALoopBusyWithHandlerStepsMoves() {
         val steer = steer()

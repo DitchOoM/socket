@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche
 
 import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.cstr
@@ -10,11 +11,13 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
 import platform.posix.DT_REG
 import platform.posix.closedir
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fread
+import platform.posix.fwrite
 import platform.posix.getenv
 import platform.posix.mkdtemp
 import platform.posix.opendir
@@ -46,6 +49,24 @@ internal object NativeTestFiles {
             closedir(stream)
         }
         return names
+    }
+
+    /** Writes [text] to the file at [path], replacing what was there. */
+    fun writeText(
+        path: String,
+        text: String,
+    ) {
+        val bytes = text.encodeToByteArray()
+        val file = fopen(path, "w") ?: throw AssertionError("cannot create $path")
+        try {
+            val written =
+                bytes.usePinned { pinned ->
+                    if (bytes.isEmpty()) 0 else fwrite(pinned.addressOf(0), 1.convert(), bytes.size.convert(), file).toInt()
+                }
+            if (written != bytes.size) throw AssertionError("wrote $written of ${bytes.size} bytes to $path")
+        } finally {
+            fclose(file)
+        }
     }
 
     /** The text of the file at [path]. */
