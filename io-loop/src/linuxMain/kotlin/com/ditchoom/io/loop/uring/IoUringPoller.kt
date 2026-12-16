@@ -1,8 +1,7 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
 package com.ditchoom.io.loop.uring
 
-import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.loop.uring.linux.*
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
@@ -310,7 +309,7 @@ private fun IoUringManager.publishTurn(
     pending: Int,
     waitResult: Int,
 ) {
-    lastWaitReturnedNanos.value = MonotonicClock.now().raw
+    lastWaitReturnedNanos.value = loopStamp()
     lastWaitResult.value = waitResult
     pendingOperations.value = pending
     ring.pointed.cq.koverflow
