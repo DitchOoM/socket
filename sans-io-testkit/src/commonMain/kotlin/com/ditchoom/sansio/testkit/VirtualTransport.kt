@@ -9,6 +9,7 @@ import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
+import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.Transport
@@ -51,6 +52,14 @@ public class VirtualTransport(
     public constructor(clock: VirtualClock, memory: BufferFactory) : this(clock, LinkInfo.ByteStream, DEFAULT_BOUND, memory)
 
     override fun disclosure(chosen: Disclosure): Disclosure = Disclosure.Everything
+
+    /**
+     * Whether the sessions run here keep their replay inputs: a test sets it (`Replaying.of(recorder, clock, memory)`) before it
+     * starts the session. Off by default.
+     */
+    public var replaying: Replaying = Replaying.Off
+
+    override fun replay(): Replaying = replaying
 
     private val dialling = ArrayDeque<Dial>()
     private var opened: Opened = Opened.Never

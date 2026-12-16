@@ -60,7 +60,7 @@ internal class ConformanceTest : ConformanceTable<Outcome>("h2") {
         status200 + bytes(0x00, 1) + ascii("x") + bytes(0x7F, 0x80 or ((12_000 - 127) and 0x7F), (12_000 - 127) ushr 7) +
             ascii("a".repeat(12_000))
 
-    private val rows =
+    internal val rows =
         listOf<Row>(
             // §3.4, §4: the preface and frame sizes
             Row(
