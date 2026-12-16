@@ -224,10 +224,15 @@ class QuicHarnessIntegrationTests {
             QuicHarnessAvailability.Available -> Unit
         }
         val peer = QuicPeer.Named(harnessHost, QuicHarnessConfig.quicEchoPort)
-        // A peer that answered nothing in a whole handshake does not answer the next test's either: it is one peer at
-        // one port. The first test learns it; the rest skip as the first did, without waiting out the handshake again.
-        val run = unansweredHarness ?: connectQuicOnCore(peer, options, connOptions, connectTimeout, block)
-        if (run is QuicConnect.Failed && run.end is QuicConnectionEnd.TimedOut.Handshake) unansweredHarness = run
+        // A peer that has answered no test and let one whole handshake time out is not there: the other tests skip as that one
+        // did, at once. Once it has answered, a timeout is that test's own, and the next one asks again: CI fails a lane only
+        // when every test skipped, so a single lost connect must never skip the rest.
+        val run =
+            when (val known = harnessPeer) {
+                is HarnessPeer.NeverAnswered -> known.run
+                HarnessPeer.NotAsked, HarnessPeer.Answered ->
+                    connectQuicOnCore(peer, options, connOptions, connectTimeout, block).also { harnessPeer = known.after(it) }
+            }
         when (run) {
             is QuicConnect.Connected -> println("[QuicHarnessIntegrationTests] harness OK")
             is QuicConnect.NotConnected -> {
@@ -329,6 +334,24 @@ class QuicHarnessIntegrationTests {
     }
 }
 
-/** How a connect to the harness's peer ended when its handshake timed out; null while no test has seen that. */
+/** What this process's tests have learned of the harness's peer: one peer at one port, for all of them. */
+private sealed interface HarnessPeer {
+    data object NotAsked : HarnessPeer
+
+    data object Answered : HarnessPeer
+
+    class NeverAnswered(
+        val run: QuicConnect.Failed,
+    ) : HarnessPeer
+}
+
+private fun HarnessPeer.after(run: QuicConnect<*>): HarnessPeer =
+    when {
+        run is QuicConnect.Connected -> HarnessPeer.Answered
+        this is HarnessPeer.NotAsked && run is QuicConnect.Failed && run.end is QuicConnectionEnd.TimedOut.Handshake ->
+            HarnessPeer.NeverAnswered(run)
+        else -> this
+    }
+
 @kotlin.concurrent.Volatile
-private var unansweredHarness: QuicConnect.Failed? = null
+private var harnessPeer: HarnessPeer = HarnessPeer.NotAsked
