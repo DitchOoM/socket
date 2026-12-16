@@ -106,6 +106,7 @@ class BuilderWriteZeroCopyTests {
                 assertTrue(client.memory === memory, "the link answers the memory it was given")
                 // A write that finds the peer's window full waits for the peer to read (as it should), so the peer reads while
                 // the write runs: where the kernel's buffers are small (Windows loopback) a write first, read after, never ends.
+                val built = CompletableDeferred<Unit>()
                 val written =
                     scope.async {
                         client
@@ -116,8 +117,14 @@ class BuilderWriteZeroCopyTests {
                                     left -= 4
                                 }
                                 repeat(left) { writeByte(0) }
+                                built.complete(Unit)
                             }.getOrElse { error("not written: $it") }
                     }
+                // Nothing is sent before the block ends, and a debug native binary takes seconds to fill 16 MiB int by int: the
+                // peer's read deadline measures the link only from here. A write that fails first ends the test as itself.
+                written.invokeOnCompletion { built.complete(Unit) }
+                built.await()
+                if (written.isCompleted) written.await()
                 val arrived = CountedBytes(size)
                 while (arrived.read < size) arrived.accept(peer.readBuffer(10.seconds))
                 written.await()
