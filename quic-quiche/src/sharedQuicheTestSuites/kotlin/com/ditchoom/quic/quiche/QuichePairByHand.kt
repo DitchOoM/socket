@@ -180,17 +180,19 @@ internal class QuichePairByHand private constructor(
         val serverScid = testScid(bufferFactory, Random(SERVER_SEED))
         server =
             at {
-                api.accept(
-                    serverScid.nativeMemoryAccess!!.nativeAddress.toLong(),
-                    QUIC_ISSUED_CONN_ID_LEN,
-                    0L,
-                    0,
-                    serverAddr.address,
-                    serverAddr.length,
-                    primary.address,
-                    primary.length,
-                    serverCfg,
-                )
+                val made =
+                    api.accept(
+                        serverScid.nativeMemoryAccess!!.nativeAddress.toLong(),
+                        QUIC_ISSUED_CONN_ID_LEN,
+                        0L,
+                        0,
+                        serverAddr.address,
+                        serverAddr.length,
+                        primary.address,
+                        primary.length,
+                        serverCfg,
+                    )
+                (made as QuicheAccept.Made).conn
             }
         serverScid.freeNativeMemory()
     }

@@ -23,6 +23,7 @@ internal class ServerCounts {
     private val opened = Counter()
     private val retired = Counter()
     private val refused = Counter()
+    private val acceptRefused = Counter()
 
     /** Datagrams handed to a connection. */
     val routed: Long get() = routedCount.value()
@@ -53,6 +54,9 @@ internal class ServerCounts {
     /** Initials smaller than 1200 bytes, which RFC 9000 section 14.1 says to discard. */
     val droppedRunt: Long get() = runt.value()
 
+    /** Initials quiche refused to start a connection from: its accept answered NULL, so the client's handshake never gets a reply. */
+    val quicheRefusals: Long get() = acceptRefused.value()
+
     val retriesSent: Long get() = retries.value()
 
     val versionNegotiationsSent: Long get() = negotiations.value()
@@ -81,6 +85,8 @@ internal class ServerCounts {
     fun acceptedOne() = acceptedCount.increment()
 
     fun unknownDropped() = unknown.increment()
+
+    fun quicheRefused() = acceptRefused.increment()
 
     fun admissionDropped() = admission.increment()
 

@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.QuicheAccept
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheRecvInfo
@@ -234,10 +235,10 @@ class CoreServerCloseTests {
             peerAddr: Long,
             peerAddrLen: Int,
             config: com.ditchoom.quic.quiche.QuicheConfig,
-        ): QuicheConn =
+        ): QuicheAccept =
             real
                 .accept(scidAddr, scidLen, odcidAddr, odcidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
-                .also(accepted::add)
+                .also { if (it is QuicheAccept.Made) accepted.add(it.conn) }
 
         override fun connRecv(
             conn: QuicheConn,

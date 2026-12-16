@@ -738,7 +738,7 @@ internal class StubQuicheApi(
         peerAddr: Long,
         peerAddrLen: Int,
         config: QuicheConfig,
-    ) = QuicheConn(1L)
+    ) = QuicheAccept.of(1L)
 
     override fun retry(
         scidAddr: Long,
