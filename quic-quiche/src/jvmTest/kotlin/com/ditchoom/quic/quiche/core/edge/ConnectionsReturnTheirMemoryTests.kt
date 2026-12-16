@@ -134,7 +134,12 @@ internal object PoolRuns {
 
     private fun classes(): List<Pair<String, Counts>> {
         val io = BufferPool.io
-        fun field(name: String): Array<*> = io.javaClass.getDeclaredField(name).also { it.isAccessible = true }.get(io) as Array<*>
+
+        fun field(name: String): Array<*> =
+            io.javaClass
+                .getDeclaredField(name)
+                .also { it.isAccessible = true }
+                .get(io) as Array<*>
         val smalls = field("smalls")
         val larges = field("larges")
         return listOf("run" to counts(io, 16)) +
