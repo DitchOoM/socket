@@ -499,8 +499,8 @@ public final class com/ditchoom/transport/ConnectRaceKt {
 
 public final class com/ditchoom/transport/ConnectRecorder : kotlin/coroutines/AbstractCoroutineContextElement, com/ditchoom/transport/AttemptLog {
 	public static final field Key Lcom/ditchoom/transport/ConnectRecorder$Key;
-	public fun <init> (Lcom/ditchoom/sansio/ObserverLane;Lcom/ditchoom/sansio/Where$Link;IZLcom/ditchoom/io/Clocks;)V
-	public synthetic fun <init> (Lcom/ditchoom/sansio/ObserverLane;Lcom/ditchoom/sansio/Where$Link;IZLcom/ditchoom/io/Clocks;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/sansio/Watch$On;Lcom/ditchoom/sansio/Where$Link;IZLcom/ditchoom/io/Clocks;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Watch$On;Lcom/ditchoom/sansio/Where$Link;IZLcom/ditchoom/io/Clocks;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun connected (Lcom/ditchoom/transport/Tls;)V
 	public fun ended (Ljava/lang/Object;Lcom/ditchoom/transport/AttemptResult;)V
 	public final fun failed (Lcom/ditchoom/outcome/Failure;)V
@@ -787,11 +787,12 @@ public final class com/ditchoom/transport/FailureExceptionsKt {
 	public static final fun asWriteException-HG0u8IE (Lcom/ditchoom/outcome/Failure;J)Lcom/ditchoom/transport/SocketException;
 }
 
-public final class com/ditchoom/transport/HalfClosed : com/ditchoom/sansio/TraceFact, com/ditchoom/transport/TcpTraced {
+public final class com/ditchoom/transport/HalfClosed : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
@@ -971,10 +972,10 @@ public final class com/ditchoom/transport/LinkNames {
 }
 
 public final class com/ditchoom/transport/LinkTotals {
-	public fun <init> (JJ)V
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBytesIn ()J
-	public final fun getBytesOut ()J
+	public final fun getBytesIn-6dmygjs ()J
+	public final fun getBytesOut-6dmygjs ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1439,13 +1440,14 @@ public final class com/ditchoom/transport/ReadBufferSource {
 	public final fun takeRaw-LRkh7Os (J)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
-public final class com/ditchoom/transport/Received : com/ditchoom/sansio/TraceFact, com/ditchoom/transport/TcpTraced {
+public final class com/ditchoom/transport/Received : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()J
+	public final fun component2-6dmygjs ()J
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getBytes ()J
+	public final fun getBytes-6dmygjs ()J
+	public fun getLevel-al5wPf0 ()I
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
@@ -1574,13 +1576,14 @@ public abstract class com/ditchoom/transport/SSLSocketException : com/ditchoom/t
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
-public final class com/ditchoom/transport/Sent : com/ditchoom/sansio/TraceFact, com/ditchoom/transport/TcpTraced {
+public final class com/ditchoom/transport/Sent : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()J
+	public final fun component2-6dmygjs ()J
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getBytes ()J
+	public final fun getBytes-6dmygjs ()J
+	public fun getLevel-al5wPf0 ()I
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
@@ -1782,7 +1785,7 @@ public final class com/ditchoom/transport/SocketNetwork$DefaultImpls {
 	public static fun disclosure (Lcom/ditchoom/transport/SocketNetwork;Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
 }
 
-public abstract interface class com/ditchoom/transport/SocketObserved : com/ditchoom/sansio/Observed, com/ditchoom/transport/TcpTraced {
+public abstract interface class com/ditchoom/transport/SocketObserved : com/ditchoom/sansio/Observed {
 }
 
 public final class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedReads {
@@ -1974,9 +1977,8 @@ public final class com/ditchoom/transport/SystemTrustFailure$UnreadableCertifica
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/Tcp {
+public final class com/ditchoom/transport/Tcp : com/ditchoom/sansio/Layer {
 	public static final field INSTANCE Lcom/ditchoom/transport/Tcp;
-	public final fun getEverything ()Lcom/ditchoom/sansio/TraceOf;
 }
 
 public final class com/ditchoom/transport/TcpOption : java/lang/Enum {
@@ -1986,9 +1988,6 @@ public final class com/ditchoom/transport/TcpOption : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/TcpOption;
 	public static fun values ()[Lcom/ditchoom/transport/TcpOption;
-}
-
-public abstract interface class com/ditchoom/transport/TcpTraced : com/ditchoom/sansio/Traced {
 }
 
 public abstract interface class com/ditchoom/transport/TimeoutContext {
@@ -2263,7 +2262,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun getIo ()Lcom/ditchoom/transport/IoTuning;
 	public final fun getMaxFrameBytes-6dmygjs ()J
 	public final fun getNameResolution ()Lcom/ditchoom/transport/NameResolution;
-	public final fun getObserver ()Lcom/ditchoom/sansio/Observer;
+	public final fun getObserving ()Ljava/util/List;
 	public final fun getReach ()Lcom/ditchoom/transport/TransportConfig$Reach;
 	public final fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
 	public final fun getRedialHints ()Lcom/ditchoom/transport/RedialHints;
@@ -2272,10 +2271,11 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun getServerTls ()Lcom/ditchoom/transport/TlsServerConfig;
 	public final fun getSlowStep ()Lcom/ditchoom/transport/SlowStep;
 	public final fun getTls ()Lcom/ditchoom/transport/TlsConfig;
-	public final fun getTrace ()Lcom/ditchoom/sansio/Trace;
 	public final fun getWatch ()Lcom/ditchoom/sansio/Watch;
 	public final fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
 	public fun hashCode ()I
+	public final fun observe (Lcom/ditchoom/sansio/Selection;Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/transport/TransportConfig;
+	public final fun observe (Lcom/ditchoom/sansio/Selection;Lcom/ditchoom/sansio/Recorder;)Lcom/ditchoom/transport/TransportConfig;
 	public fun toString ()Ljava/lang/String;
 	public final fun withBufferFactory (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withClocks (Lcom/ditchoom/io/Clocks;)Lcom/ditchoom/transport/TransportConfig;
@@ -2288,7 +2288,6 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun withNameResolution (Lcom/ditchoom/transport/NameResolution;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withNetwork (Lcom/ditchoom/transport/SocketNetwork;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withNoDelay ()Lcom/ditchoom/transport/TransportConfig;
-	public final fun withObserver (Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withReadPolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withRedialHints (Lcom/ditchoom/transport/RedialHints;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withReplay (Lcom/ditchoom/sansio/Recorder;)Lcom/ditchoom/transport/TransportConfig;
@@ -2302,7 +2301,6 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun withShownQuery ([Ljava/lang/String;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withSlowStep (Lcom/ditchoom/transport/SlowStep;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withTls (Lcom/ditchoom/transport/TlsConfig;)Lcom/ditchoom/transport/TransportConfig;
-	public final fun withTrace (Lcom/ditchoom/sansio/TraceLayers;Lcom/ditchoom/sansio/Recorder;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withWritePolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withoutTls ()Lcom/ditchoom/transport/TransportConfig;
 }

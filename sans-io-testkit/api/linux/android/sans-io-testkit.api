@@ -182,7 +182,7 @@ public final class com/ditchoom/sansio/testkit/VirtualTransport : com/ditchoom/s
 	public final fun setAtIdle (Lkotlin/jvm/functions/Function1;)V
 	public final fun setReplaying (Lcom/ditchoom/sansio/Replaying;)V
 	public fun toString ()Ljava/lang/String;
-	public fun trace ()Lcom/ditchoom/sansio/Trace;
+	public fun watch ()Lcom/ditchoom/sansio/Watch;
 }
 
 public final class com/ditchoom/sansio/testkit/VirtualTransportKt {

@@ -787,6 +787,10 @@ public final class com/ditchoom/quic/PmtuDiscovery : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/quic/PmtuDiscovery;
 }
 
+public final class com/ditchoom/quic/Quic : com/ditchoom/sansio/Layer {
+	public static final field INSTANCE Lcom/ditchoom/quic/Quic;
+}
+
 public final class com/ditchoom/quic/QuicAbortCodes {
 	public fun <init> ()V
 	public synthetic fun <init> (JJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V

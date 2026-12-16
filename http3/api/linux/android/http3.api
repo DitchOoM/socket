@@ -65,14 +65,28 @@ public final class com/ditchoom/http/h3/DatagramQueueBoundOf$NotPositive : com/d
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h3/GoAwayId {
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/http/h3/GoAwayId;
+	public static fun constructor-impl (J)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public final fun getValue ()J
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
 public final class com/ditchoom/http/h3/GoAwayReceived : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/Http3Observed {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun component2 ()Lcom/ditchoom/http/h3/H3Role;
-	public final fun component3 ()J
+	public final fun component3-GgXU86U ()J
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getId ()J
+	public final fun getId-GgXU86U ()J
 	public fun getLevel-al5wPf0 ()I
 	public final fun getRole ()Lcom/ditchoom/http/h3/H3Role;
 	public fun hashCode ()I
@@ -97,6 +111,10 @@ public final class com/ditchoom/http/h3/HeadersBlocked : com/ditchoom/sansio/Fac
 	public final fun getRequiredInsertCount ()J
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h3/Http3 : com/ditchoom/sansio/Layer {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/Http3;
 }
 
 public final class com/ditchoom/http/h3/Http3ErrorCode {
@@ -2355,8 +2373,8 @@ public final class com/ditchoom/http/h3/StreamNotOpened$ConnectionEnded : com/di
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h3/StreamNotOpened$PeerLimitReached : com/ditchoom/http/h3/StreamNotOpened {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/StreamNotOpened$PeerLimitReached;
+public final class com/ditchoom/http/h3/StreamNotOpened$OpenDeadlinePassed : com/ditchoom/http/h3/StreamNotOpened {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/StreamNotOpened$OpenDeadlinePassed;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -2378,11 +2396,11 @@ public final class com/ditchoom/http/h3/StreamOpenFailed : com/ditchoom/sansio/F
 
 public final class com/ditchoom/http/h3/StreamResetByPeer : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/Http3Observed {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2 ()J
+	public final fun component2-ZfUltVU ()J
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getCode ()J
+	public final fun getCode-ZfUltVU ()J
 	public fun getLevel-al5wPf0 ()I
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
@@ -2390,12 +2408,12 @@ public final class com/ditchoom/http/h3/StreamResetByPeer : com/ditchoom/sansio/
 
 public final class com/ditchoom/http/h3/StreamResetByUs : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/Http3Observed {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2 ()J
+	public final fun component2-ZfUltVU ()J
 	public final fun component3 ()Lcom/ditchoom/http/h3/ResetWhy;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getCode ()J
+	public final fun getCode-ZfUltVU ()J
 	public fun getLevel-al5wPf0 ()I
 	public final fun getWhy ()Lcom/ditchoom/http/h3/ResetWhy;
 	public fun hashCode ()I
@@ -2404,11 +2422,11 @@ public final class com/ditchoom/http/h3/StreamResetByUs : com/ditchoom/sansio/Fa
 
 public final class com/ditchoom/http/h3/StreamStoppedByPeer : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/Http3Observed {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2 ()J
+	public final fun component2-ZfUltVU ()J
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getCode ()J
+	public final fun getCode-ZfUltVU ()J
 	public fun getLevel-al5wPf0 ()I
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
@@ -2416,12 +2434,12 @@ public final class com/ditchoom/http/h3/StreamStoppedByPeer : com/ditchoom/sansi
 
 public final class com/ditchoom/http/h3/StreamStoppedByUs : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/Http3Observed {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2 ()J
+	public final fun component2-ZfUltVU ()J
 	public final fun component3 ()Lcom/ditchoom/http/h3/ResetWhy;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getCode ()J
+	public final fun getCode-ZfUltVU ()J
 	public fun getLevel-al5wPf0 ()I
 	public final fun getWhy ()Lcom/ditchoom/http/h3/ResetWhy;
 	public fun hashCode ()I
@@ -2971,13 +2989,13 @@ public final class com/ditchoom/http/h3/webtransport/SessionState$Pending : com/
 
 public final class com/ditchoom/http/h3/webtransport/StreamHeld : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/webtransport/WebTransportObserved {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Stream;
-	public final fun component2 ()J
+	public final fun component2-_CnkweE ()J
 	public final fun component3-UwyO8pc ()J
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Stream;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
-	public final fun getSession ()J
+	public final fun getSession-_CnkweE ()J
 	public final fun getWithin-UwyO8pc ()J
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
@@ -2995,6 +3013,10 @@ public final class com/ditchoom/http/h3/webtransport/StreamsLeftUnread : com/dit
 	public final fun getStreams ()I
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransport : com/ditchoom/sansio/Layer {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransport;
 }
 
 public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportAbort {

@@ -22,6 +22,10 @@ public final class com/ditchoom/transport/network/BindingRefusal : java/lang/Enu
 	public static fun values ()[Lcom/ditchoom/transport/network/BindingRefusal;
 }
 
+public final class com/ditchoom/transport/network/Network : com/ditchoom/sansio/Layer {
+	public static final field INSTANCE Lcom/ditchoom/transport/network/Network;
+}
+
 public final class com/ditchoom/transport/network/NetworkBindingsKt {
 	public static final fun binding (Lcom/ditchoom/network/NetworkId;)Lcom/ditchoom/transport/network/Bindable;
 	public static final fun bindingOn (Lcom/ditchoom/network/NetworkId;Lcom/ditchoom/transport/BindingPlatform;)Lcom/ditchoom/transport/network/Bindable;
