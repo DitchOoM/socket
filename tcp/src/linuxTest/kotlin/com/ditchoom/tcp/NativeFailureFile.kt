@@ -26,7 +26,9 @@ internal object NativeFailureFile {
     ): String =
         try {
             val (testClass, method) = nameOf(site)
-            val root = getenv("CORE_FLIGHT_DIR")?.toKString()?.takeIf { it.isNotEmpty() } ?: ((getcwd(null, 0u)?.toKString() ?: ".") + "/build/core-flight")
+            val root =
+                getenv("CORE_FLIGHT_DIR")?.toKString()?.takeIf { it.isNotEmpty() }
+                    ?: ((getcwd(null, 0u)?.toKString() ?: ".") + "/build/core-flight")
             val directory = "$root/$testClass"
             var prefix = if (directory.startsWith("/")) "" else "."
             for (part in directory.split('/').filter { it.isNotEmpty() }) {
@@ -57,7 +59,10 @@ internal object NativeFailureFile {
     private val FRAME = Regex("""kfun:([\w.]+)#([\w$<>-]+)""")
 
     private fun nameOf(site: Throwable): Pair<String, String> {
-        val frames = site.getStackTrace().mapNotNull { line -> FRAME.find(line)?.let { it.groupValues[1].substringAfterLast('.') to it.groupValues[2] } }
+        val frames =
+            site.getStackTrace().mapNotNull { line ->
+                FRAME.find(line)?.let { found -> found.groupValues[1].substringAfterLast('.') to found.groupValues[2] }
+            }
         return frames.lastOrNull { (owner, _) -> owner.endsWith("Tests") || owner.endsWith("Test") } ?: ("unnamed" to "test")
     }
 }

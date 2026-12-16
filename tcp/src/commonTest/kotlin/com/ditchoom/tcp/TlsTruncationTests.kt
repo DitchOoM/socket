@@ -51,7 +51,10 @@ class TlsTruncationTests {
                                 proxy.port(),
                                 (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                             ).orReturn {
-                                error("no connection: $it after ${began.elapsedNow()}; ${proxy.report()}${FailureDetail.recent().asDetail()}")
+                                error(
+                                    "no connection: $it after ${began.elapsedNow()}; ${proxy.report()}" +
+                                        FailureDetail.recent().asDetail(),
+                                )
                             }
                     try {
                         proxy.arm()

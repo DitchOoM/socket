@@ -32,7 +32,10 @@ class LinuxHandshakeStallTests {
     private suspend fun stalledClient(port: Int): String {
         FailureDetail.clear()
         val answer = ClientSocket.connect("127.0.0.1", port, tls)
-        answer.fold({ it.close(); error("a handshake that was never answered connected") }, { assertIs<Unreachable>(it) })
+        answer.fold({
+            it.close()
+            error("a handshake that was never answered connected")
+        }, { assertIs<Unreachable>(it) })
         val reports = FailureDetail.recent()
         assertEquals(1, reports.size, "one stalled handshake, one snapshot: $reports")
         return reports.single()

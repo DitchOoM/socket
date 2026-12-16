@@ -389,7 +389,11 @@ class LinuxClientSocket internal constructor(
         witness.waiting(events)
         val seam = HandshakeSeam.wait
         val expired =
-            if (seam != null) seam(fd, events, remaining) else waitForPoll(fd, SocketDescriptor.Lane.Read, events, remaining) == Waited.TimedOut
+            if (seam != null) {
+                seam(fd, events, remaining)
+            } else {
+                waitForPoll(fd, SocketDescriptor.Lane.Read, events, remaining) == Waited.TimedOut
+            }
         witness.ended(expired)
         return expired
     }

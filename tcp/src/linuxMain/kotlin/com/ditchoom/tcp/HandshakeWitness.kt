@@ -8,8 +8,8 @@ import com.ditchoom.tcp.linux.SSL_state_string_long
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
-import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
@@ -22,8 +22,8 @@ import platform.posix.POLLIN
 import platform.posix.POLLOUT
 import platform.posix.getsockopt
 import platform.posix.ioctl
-import platform.posix.pollfd
 import platform.posix.poll
+import platform.posix.pollfd
 import kotlin.time.Duration
 import kotlin.time.TimeMark
 
@@ -130,8 +130,7 @@ internal class HandshakeWitness(
                 if (getsockopt(fd, IPPROTO_TCP_LEVEL, TCP_INFO_OPTION, info, length.ptr) != 0) return@memScoped "tcp_info unavailable"
                 if (length.value < TCP_INFO_READ.toUInt()) return@memScoped "tcp_info short (${length.value} bytes)"
 
-                fun u32(at: Int): Long =
-                    (0 until 4).fold(0L) { total, byte -> total or (info[at + byte].toLong() shl (8 * byte)) }
+                fun u32(at: Int): Long = (0 until 4).fold(0L) { total, byte -> total or (info[at + byte].toLong() shl (8 * byte)) }
                 "tcp state=${info[0]} retransmits=${info[2]} probes=${info[3]} backoff=${info[4]} unacked=${u32(24)} " +
                     "retrans=${u32(36)} msSinceDataSent=${u32(44)} msSinceDataRecv=${u32(52)} msSinceAckRecv=${u32(56)}"
             }
