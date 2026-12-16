@@ -151,6 +151,49 @@ object IoUringManager {
      */
     internal val idleReleaseGranted = AtomicReference<(PollerState.Running) -> Unit> { }
 
+    /**
+     * What the loop thread leaves for a failure report: plain fields it alone writes, so a turn pays ordinary stores and no
+     * fence. A report reads them from another thread without ordering: a best-effort look, never a consistent cut, and never
+     * something to decide on.
+     */
+    internal var loopTurns = 0L
+
+    /** What the last wait returned: 0 or a CQE, `-ETIME`, or another `-errno`. */
+    internal var lastWaitResult = 0
+
+    /** Operations the loop holds on the ring, as of its last turn. */
+    internal var pendingOperations = 0
+
+    /** Submissions the loop has taken off its queue; compare with [nextUserDataCounter] (every submission and cancel draws one). */
+    internal var submissionsPrepared = 0L
+
+    /** Wake-ups the loop has drained from the eventfd. */
+    internal var wakeupsDrained = 0L
+
+    /** Wake-ups written to the eventfd by submitters, only while the loop was marked asleep. */
+    internal val wakeupsWritten = AtomicLong(0L)
+
+    /** Completions the kernel dropped to its overflow list, as the loop last read the ring's counter. */
+    internal var completionsOverflowed = 0
+
+    /** Whether an event loop is running its turns. */
+    internal var loopRunning = false
+
+    /** The loop's own state for a failure report: is it turning, what it holds and has not yet picked up. */
+    private fun loopLine(): String =
+        "loop: running=$loopRunning turns=$loopTurns lastWaitResult=$lastWaitResult " +
+            "pendingOperations=$pendingOperations submissionsIssued=${nextUserDataCounter.value - 1} " +
+            "prepared=$submissionsPrepared queueEmpty=$submissionQueueIsEmpty " +
+            "wakeups(written=${wakeupsWritten.value} drained=$wakeupsDrained) cqOverflow=$completionsOverflowed " +
+            "(best-effort: counters the loop thread stores, read without ordering)"
+
+    private fun loopLineOrWhyNot(): String =
+        try {
+            loopLine()
+        } catch (e: Throwable) {
+            "loop: unreadable ($e)"
+        }
+
     /** This manager's state plus the host's, for a failure report. Failure path only. */
     fun diagnosticSnapshot(): String =
         buildString {
@@ -163,6 +206,7 @@ object IoUringManager {
                 "  poller: ${state.value} sleeping=${pollerSleeping.value} " +
                     "workersCreated=${pollerDispatchersCreated.value} activeSockets=${activeSocketCount.value}",
             )
+            appendLine("  ${loopLineOrWhyNot()}")
             append(ioUringHostReport())
         }
 
@@ -202,7 +246,10 @@ object IoUringManager {
         val fd = wakeupFd.value
         // eventfd_write takes the value itself, so a wake-up allocates nothing (a memScoped here cost a MemScope and its
         // arena objects on the submitting thread each time the loop was asleep, which depends on timing).
-        if (fd >= 0) eventfd_write(fd, 1u)
+        if (fd >= 0) {
+            eventfd_write(fd, 1u)
+            wakeupsWritten.incrementAndGet()
+        }
     }
 
     /** The running loop's life, starting one if there is none. */

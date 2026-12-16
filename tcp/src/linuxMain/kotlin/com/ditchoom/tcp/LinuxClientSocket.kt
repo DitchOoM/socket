@@ -354,12 +354,13 @@ class LinuxClientSocket internal constructor(
         this.ssl = ssl
         if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
         val mark = config.clocks.marks.markNow()
+        val witness = HandshakeWitness("server", mark, timeout)
         while (true) {
             val result = SSL_accept(ssl)
             if (result == 1) break
             when (SSL_get_error(ssl, result)) {
-                SSL_ERROR_WANT_READ -> awaitHandshake(fd, POLLIN, timeout - mark.elapsedNow())
-                SSL_ERROR_WANT_WRITE -> awaitHandshake(fd, POLLOUT, timeout - mark.elapsedNow())
+                SSL_ERROR_WANT_READ -> awaitHandshake(witness, fd, POLLIN, timeout - mark.elapsedNow())
+                SSL_ERROR_WANT_WRITE -> awaitHandshake(witness, fd, POLLOUT, timeout - mark.elapsedNow())
                 else -> throw serverRefusal(tls)
             }
         }
@@ -368,13 +369,33 @@ class LinuxClientSocket internal constructor(
     }
 
     private suspend fun awaitHandshake(
+        witness: HandshakeWitness,
         fd: Int,
         events: Int,
         remaining: Duration,
     ) {
-        if (remaining.isNegative() || waitForPoll(fd, SocketDescriptor.Lane.Read, events.toShort(), remaining) == Waited.TimedOut) {
-            throw SSLHandshakeFailedException(Exception("TLS handshake timed out"))
+        if (remaining.isNegative() || handshakeWait(witness, fd, events.toShort(), remaining)) {
+            throw SSLHandshakeFailedException(Exception(witness.report(ssl, fd)))
         }
+    }
+
+    /** One wait of a handshake, counted by [witness]: true when it timed out. A test's [HandshakeSeam] may answer it. */
+    private suspend fun handshakeWait(
+        witness: HandshakeWitness,
+        fd: Int,
+        events: Short,
+        remaining: Duration,
+    ): Boolean {
+        witness.waiting(events)
+        val seam = HandshakeSeam.wait
+        val expired =
+            if (seam != null) {
+                seam(fd, events, remaining)
+            } else {
+                waitForPoll(fd, SocketDescriptor.Lane.Read, events, remaining) == Waited.TimedOut
+            }
+        witness.ended(expired)
+        return expired
     }
 
     /** Why the server's handshake failed, as the typed refusal; reads the error queue, so call it once. */
@@ -526,6 +547,7 @@ class LinuxClientSocket internal constructor(
         timeout: Duration,
     ) {
         val mark = config.clocks.marks.markNow()
+        val witness = HandshakeWitness("client", mark, timeout)
 
         while (true) {
             val result = SSL_connect(ssl)
@@ -536,24 +558,11 @@ class LinuxClientSocket internal constructor(
 
             val error = SSL_get_error(ssl, result)
             when (error) {
-                SSL_ERROR_WANT_READ -> {
-                    // Wait for socket to be readable
+                SSL_ERROR_WANT_READ, SSL_ERROR_WANT_WRITE -> {
+                    val events = if (error == SSL_ERROR_WANT_READ) POLLIN else POLLOUT
                     val remaining = timeout - mark.elapsedNow()
-                    if (remaining.isNegative()) {
-                        throw SSLHandshakeFailedException(Exception("TLS handshake timed out"))
-                    }
-                    if (waitForPoll(fd, SocketDescriptor.Lane.Read, POLLIN.toShort(), remaining) == Waited.TimedOut) {
-                        throw SSLHandshakeFailedException(Exception("TLS handshake timed out"))
-                    }
-                }
-                SSL_ERROR_WANT_WRITE -> {
-                    // Wait for socket to be writable
-                    val remaining = timeout - mark.elapsedNow()
-                    if (remaining.isNegative()) {
-                        throw SSLHandshakeFailedException(Exception("TLS handshake timed out"))
-                    }
-                    if (waitForPoll(fd, SocketDescriptor.Lane.Read, POLLOUT.toShort(), remaining) == Waited.TimedOut) {
-                        throw SSLHandshakeFailedException(Exception("TLS handshake timed out"))
+                    if (remaining.isNegative() || handshakeWait(witness, fd, events.toShort(), remaining)) {
+                        throw SSLHandshakeFailedException(Exception(witness.report(ssl, fd)))
                     }
                 }
                 else -> {

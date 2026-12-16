@@ -21,6 +21,8 @@ internal actual fun runTestNoTimeSkipping(
     block: suspend CoroutineScope.() -> Unit,
 ): TestRunResult =
     runBlocking {
+        val site = Throwable()
+        FailureDetail.clear()
         val socketsBefore = IoUringManager.activeSockets
         try {
             withTimeout(timeout) {
@@ -39,7 +41,11 @@ internal actual fun runTestNoTimeSkipping(
             // moment of failure is what answers that, and it is only readable from inside the
             // process while the process is still alive. Folded into the message — the job log shows
             // the exception, not stdout. The original stays as the cause.
-            throw AssertionError("${t::class.simpleName}: ${t.message}\n${IoUringManager.diagnosticSnapshot()}", t)
+            val filed = NativeFailureFile.write(site, t)
+            throw AssertionError(
+                "${t::class.simpleName}: ${t.message}\n${IoUringManager.diagnosticSnapshot()}\nnative snapshot file: $filed",
+                t,
+            )
         }
         assertSocketCountReturnsTo(socketsBefore)
     }

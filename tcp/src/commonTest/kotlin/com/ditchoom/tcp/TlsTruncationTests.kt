@@ -51,7 +51,10 @@ class TlsTruncationTests {
                                 proxy.port(),
                                 (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                             ).orReturn {
-                                error("no connection: $it after ${began.elapsedNow()}; ${proxy.report()}")
+                                error(
+                                    "no connection: $it after ${began.elapsedNow()}; ${proxy.report()}" +
+                                        FailureDetail.recent().asDetail(),
+                                )
                             }
                     try {
                         proxy.arm()
@@ -181,3 +184,6 @@ class TlsTruncationTests {
         val REPLY = framed("a reply of a size no handshake has..")
     }
 }
+
+/** The handshake snapshots a failed connect left (Linux native), for a failure's text; empty elsewhere. */
+private fun List<String>.asDetail(): String = if (isEmpty()) "" else "\nhandshake snapshots:\n" + joinToString("\n")
