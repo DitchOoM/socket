@@ -39,8 +39,9 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * connection has ended, every run answers how it ended.
  *
  * ```
- * val connection = QuicConnection.connect(Quiche, host, port, Alpn("myproto")).orReturn { return it }
- * val closed = session.runOn(connection.streamTransport())
+ * QuicConnection.connect(Quiche, host, port, Alpn("myproto")) {
+ *     val closed = session.runOn(streamTransport())
+ * }.orReturn { return it }
  * ```
  *
  * The link's codes are QUIC's own: a peer's RESET_STREAM ends it `End.PeerReset(code)`; a connection the peer

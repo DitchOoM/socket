@@ -86,6 +86,91 @@ class CoreStopAfterLookingVirtualTests {
         }
 
     @Test
+    fun aStreamWhoseBytesAndFinAReadAlreadyTookStillAnswersItsEndAfterTheStopWasAskedLooking() =
+        VirtualPair.with(options) { pair ->
+            // The read that took the bytes took the FIN with them (quiche's recv answers both); nobody has read the end yet.
+            assertEquals(listOf("data $PAYLOAD", END_FINISHED), afterTheStopWasAsked(pair, Peer.FinishedWithTheBytes))
+        }
+
+    @Test
+    fun aStreamWhoseFinCameAfterTheBytesWereReadAndTheStopWasAskedAnswersItsEnd() =
+        VirtualPair.with(options) { pair ->
+            assertEquals(listOf("data $PAYLOAD", END_FINISHED), afterTheStopWasAsked(pair, Peer.FinishedAfterTheBytes))
+        }
+
+    @Test
+    fun aStreamTheOtherSideResetAfterTheBytesAnswersTheResetAfterTheStopWasAsked() =
+        VirtualPair.with(options) { pair ->
+            assertEquals(listOf("data $PAYLOAD", "PeerReset(${QuicAppErrorCode(5)})"), afterTheStopWasAsked(pair, Peer.ResetAfterTheBytes))
+        }
+
+    private enum class Peer { FinishedWithTheBytes, FinishedAfterTheBytes, ResetAfterTheBytes }
+
+    /** The peer sends 600 bytes as [peer] says, the server side reads them once, the end asks to stop looking, and the reads after answer. */
+    private suspend fun CoroutineScope.afterTheStopWasAsked(
+        pair: VirtualPair,
+        peer: Peer,
+    ): List<String> {
+        val server = pair.accept().public()
+        val client = pair.client.connection.public()
+        val incoming = CompletableDeferred<QuicIncomingStream>()
+        val release = CompletableDeferred<Unit>()
+        launch {
+            server.handleStreams {
+                incoming.complete(this)
+                release.await()
+            }
+        }
+        var sent = false
+        val sender = CompletableDeferred<com.ditchoom.quic.QuicSendStream>()
+        launch {
+            val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+            val end = if (peer == Peer.FinishedWithTheBytes) SendEnd.Finish else SendEnd.More
+            assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(), end))
+            sender.complete(stream.send)
+            sent = true
+        }
+        pair.runUntil { sent && incoming.isCompleted }
+        pair.runFor(pair.oneWay * 4)
+        val receive = receiveOf(incoming.await())
+        val got = ArrayList<String>()
+        var first = false
+        launch {
+            receive.seam.read { got += "data ${it.remaining()}" }
+            first = true
+        }
+        pair.runUntil { first }
+        when (peer) {
+            Peer.FinishedWithTheBytes -> Unit
+            Peer.FinishedAfterTheBytes -> {
+                val send = sender.await()
+                launch {
+                    assertIs<StreamWrite.Written>(
+                        send.seam.write(BufferPool.io.allocate(0.bytes).apply { resetForRead() }, SendEnd.Finish),
+                    )
+                }
+            }
+            Peer.ResetAfterTheBytes -> sender.await().seam.reset(QuicAppErrorCode(5))
+        }
+        pair.runFor(pair.oneWay * 4)
+        receive.seam.stopAfterLooking(QuicAppErrorCode(9))
+        pair.runFor(pair.oneWay)
+        var done = false
+        launch {
+            while (!done) {
+                receive.seam.read { it.remaining() }.fold({ got += "data $it" }, {
+                    got += it.toString()
+                    done = true
+                })
+            }
+        }
+        pair.runUntil { done }
+        release.complete(Unit)
+        closeBoth(pair, client, server)
+        return got
+    }
+
+    @Test
     fun aReadParkedOnAStreamThatHoldsNothingIsStoppedAndMeetsTheClose() =
         VirtualPair.with(options) { pair ->
             val server = pair.accept().public()
@@ -148,5 +233,6 @@ class CoreStopAfterLookingVirtualTests {
 
     private companion object {
         const val PAYLOAD = 600
+        val END_FINISHED = ScopedRead.End.PeerFinished.toString()
     }
 }

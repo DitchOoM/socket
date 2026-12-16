@@ -1812,6 +1812,15 @@ check_kind "an id the peer retired is a slot it gave back" "$noid" our-client "$
 check_kind "an id we did not issue is ours" "$noid" our-client "$(sed 's/"new_connection_ids_tx": 1/"new_connection_ids_tx": 0/' "$n")" NotMatched
 check_kind "a failure without the peer's own log line is another failure" "$noid" our-client "$(sed 's/"peer_no_client_id_for_new_path": 1,//' "$n")" NotMatched
 check_kind "a connection that did not end in a reset is another failure" "$noid" our-client "$(python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); t["connections"][0]["peer_stateless_resets"]["datagrams"]=0; print(json.dumps(t))' "$n")" NotMatched
+quiet="$rb/nginx-rebind-port-silent.evidence.json"
+qmut() { python3 -c 'import json,sys; t=json.load(open(sys.argv[1])); c=t["connections"][0]; exec(sys.argv[2]); print(json.dumps(t))' "$quiet" "$1"; }
+check_kind "nginx, rebind-port: no client id and silence until our idle timeout, every probe of ours on time" "$noid" our-client "$(cat "$quiet")" Matched
+check_kind "silence after a late probe of ours is ours" "$noid" our-client "$(qmut 'c["late_probes"]=1')" NotMatched
+check_kind "silence we did not probe into is ours" "$noid" our-client "$(qmut 'c["tx_after_last_rx"]=0')" NotMatched
+check_kind "a peer that still sent is not silent" "$noid" our-client "$(qmut 'c["wire"]["peer_sent_after_last_rx"]=1')" NotMatched
+check_kind "a packet of the peer's we did not read is not silence" "$noid" our-client "$(qmut 'c["wire"]["peer_packets_unread"]=1')" NotMatched
+check_kind "silence that ended before our idle timeout is another ending" "$noid" our-client "$(qmut 'c["end_ms"]=20000')" NotMatched
+check_kind "silence without the peer's own log line is another failure" "$noid" our-client "$(qmut 't["runner"].pop("peer_no_client_id_for_new_path")')" NotMatched
 check_kind "a client that exited 0 is not the signature" "$noid" our-client "$(sed 's/"client": 1/"client": 0/' "$n")" NotMatched
 check_kind "a challenge of the peer's we did not answer is ours" "$noid" our-client "$(sed 's/"path_challenges_rx": 0/"path_challenges_rx": 1/' "$n")" NotMatched
 check_kind "the signature is about the peer server" "$noid" our-server "$(cat "$n")" NotMatched

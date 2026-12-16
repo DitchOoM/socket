@@ -1,0 +1,950 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class)
+
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.read
+import com.ditchoom.io.readEach
+import com.ditchoom.io.write
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.DatagramOptions
+import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.HandshakePolicy
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicCloseChoice
+import com.ditchoom.quic.QuicCloseLinger
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicListener
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicStreamLimit
+import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.ServerEarlyData
+import com.ditchoom.quic.StreamOpen
+import com.ditchoom.quic.bind
+import com.ditchoom.quic.connect
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.openStream
+import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.quiche.core.demux.AddressValidation
+import com.ditchoom.quic.quiche.core.demux.AdmissionBounds
+import com.ditchoom.quic.quiche.core.demux.FutureTokens
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.session.QuicResumption
+import com.ditchoom.quic.session.QuicSessionCache
+import com.ditchoom.quic.session.QuicSessionKey
+import com.ditchoom.quic.session.QuicSessionStore
+import com.ditchoom.quic.session.QuicSessionTicket
+import com.ditchoom.quic.session.QuicSessionTicketKeys
+import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
+import java.net.InetSocketAddress
+import java.net.SocketAddress
+import java.nio.ByteBuffer
+import java.nio.channels.DatagramChannel
+import kotlin.test.Test
+import kotlin.test.fail
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Every way a connection can end, driven through the public connect and bind over real loopback sockets, gives the process's
+ * I/O pool back every run it took. The test's own buffers are freed (streams are written with the library's scoped write, a
+ * datagram's payload is freed once sent), so a run still out after the connections ended is the library's.
+ *
+ * Each ending runs `n` connections and then `3n` more; the pool's count of runs out, read when the connections have ended
+ * (waited for to a bound, never a fixed time), may not be higher after the `4n` than after the `n`. A leak grows with the
+ * connections; a cache the library keeps does not. Each ending runs with and without datagrams sent both ways and never read.
+ * `ENDINGS_N` sets `n` for a bigger run.
+ */
+class EndingsGiveRunsBackTests {
+    @Test
+    fun everyWayAConnectionEndsGivesItsRunsBack() =
+        recordedBlocking(Dispatchers.IO) {
+            val only = System.getenv("ENDINGS_ONLY")
+            val except = System.getenv("ENDINGS_EXCEPT")
+            val all =
+                listOf(false, true)
+                    .flatMap { dg -> endings(Env(dg)) }
+                    .filter { only == null || only.split('|').any { o -> it.name.contains(o) } }
+                    .filter { except == null || except.split('|').none { o -> it.name.contains(o) } }
+            val began = System.nanoTime()
+            // All the endings at once, each against listeners of its own that stop with the phase: the pool's count is the sum of
+            // them, and the time is the slowest ending's, not all of them added.
+            val together = if (System.getenv("ENDINGS_SEQUENTIAL") != null) null else measure(all)
+            if (together !=
+                null
+            ) {
+                println(
+                    "ENDINGS n=$N, ${all.size} endings at once: ${together.line()} in ${(System.nanoTime() - began) / 1_000_000} ms",
+                )
+            }
+            if (together != null && !together.grew() && together.threw.isEmpty()) return@recordedBlocking
+            // The sum says that something kept runs or threw, not which ending. An ending that threw is named by its error; the
+            // others are measured again together, and one at a time only when that still grows, so a red costs time and a green does not.
+            val threw = together?.threw ?: emptySet()
+            val rest = all.filter { it.name !in threw }
+            val restTogether = if (together != null) measure(rest) else null
+            val rows =
+                if (restTogether == null || restTogether.grew()) {
+                    culprits(rest, MAX_NAMED)
+                } else {
+                    emptyList()
+                }
+            println("ENDINGS n=$N: ending | out after warm-up | after n | after 4n")
+            restTogether?.let { println("ENDINGS the rest at once: ${it.line()}") }
+            rows.forEach { println("ENDINGS ${it.line()}") }
+            val bad = rows
+            if (together == null && bad.isEmpty()) return@recordedBlocking
+            fail(
+                "endings that kept more runs after ${4 * N} connections than after $N, or threw. Together: ${together?.line()}; " +
+                    "the ones that did not throw, together: ${restTogether?.line()}; one at a time: ${bad.map { it.line() }}",
+            )
+        }
+
+    /**
+     * The endings of [group] that keep runs, found by halving: a group that does not grow holds none, one that does is split
+     * until a single ending is left. Stops after [limit] are named, so a run where everything leaks costs a few measures and not
+     * one per ending.
+     */
+    private suspend fun culprits(
+        group: List<Ending>,
+        limit: Int,
+    ): List<Row> {
+        val named = ArrayList<Row>()
+
+        suspend fun walk(part: List<Ending>) {
+            if (named.size >= limit || part.isEmpty()) return
+            val row = measure(part)
+            if (!row.grew() && row.threw.isEmpty()) return
+            if (part.size == 1) {
+                named += row
+                return
+            }
+            val half = part.size / 2
+            walk(part.subList(0, half))
+            walk(part.subList(half, part.size))
+        }
+        walk(group)
+        return named
+    }
+
+    // ---- the measure ----
+
+    private class Row(
+        val name: String,
+        val warm: Int,
+        val afterN: Int,
+        val after4n: Int,
+        val threw: Set<String> = emptySet(),
+        val errors: List<String> = emptyList(),
+    ) {
+        fun grew() = after4n > afterN
+
+        fun line() = "$name | $warm | $afterN | $after4n${if (errors.isEmpty()) "" else " | threw ${errors.take(4)}"}"
+    }
+
+    /**
+     * Plays [endings] at the same time in three phases (the warm-up, [N] connections each, then 3 [N] more), every phase against
+     * listeners of its own that are stopped when it ends, so the count read after a phase has no live connection in it. The
+     * count after the warm-up is the process's own (loops, caches); a phase that keeps runs per connection ends higher after 4n
+     * than after n.
+     */
+    private suspend fun measure(endings: List<Ending>): Row {
+        val errors = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val threw =
+            java.util.concurrent.ConcurrentHashMap
+                .newKeySet<String>()
+
+        suspend fun phase(
+            count: Int,
+            from: Int,
+        ) = coroutineScope {
+            endings
+                .map { e ->
+                    async {
+                        val began = System.nanoTime()
+                        try {
+                            e.play(count, from)
+                            val took = (System.nanoTime() - began) / 1_000_000
+                            if (took > SLOW_MS) println("ENDINGS slow: ${e.name} took $took ms for $count connections")
+                        } catch (c: kotlinx.coroutines.CancellationException) {
+                            throw c
+                        } catch (t: Throwable) {
+                            if (System.getenv("ENDINGS_RETHROW") != null) throw t
+                            threw += e.name
+                            errors += "${e.name}: ${t.message?.take(200)}"
+                        }
+                    }
+                }.awaitAll()
+        }
+        val before = outNow()
+        phase(WARM_UP, 0)
+        val warm = quiet() - before
+        phase(N, WARM_UP)
+        val afterN = quiet() - before
+        phase(3 * N, WARM_UP + N)
+        val after4n = settle(before + afterN) - before
+        return Row(endings.singleOrNull()?.name ?: "all ${endings.size}", warm, afterN, after4n, threw.toSet(), errors.toList())
+    }
+
+    private suspend fun Ending.play(
+        count: Int,
+        from: Int,
+    ) {
+        when (this) {
+            is Ending.OnServer ->
+                // The permit is taken before the bound of any round starts, so waiting for it is never a round's time.
+                listeners.withPermit {
+                    env.serving(serverOptions, handler) { listener ->
+                        batches(count, width, listenerPerRound = false) { round(this, listener.port, from + it) }
+                    }
+                }
+            is Ending.Alone -> batches(count, width, listenerPerRound = true) { round(this, from + it) }
+        }
+    }
+
+    /**
+     * Every listener costs the process about 3 MB of direct memory for its loop's buffers (measured, the same on both
+     * backends), and a JDK 21 test JVM's direct memory is capped: the endings together hold at most [LISTENERS_AT_ONCE]
+     * listeners, whichever of them are running, so the peak is a number of listeners and not of endings. A listener's permit
+     * is taken before the round's own time bound starts and held for the listener's life.
+     */
+    private val listeners = Semaphore(LISTENERS_AT_ONCE)
+
+    private suspend fun batches(
+        count: Int,
+        width: Int,
+        listenerPerRound: Boolean,
+        round: suspend CoroutineScope.(Int) -> Unit,
+    ) {
+        for (from in 0 until count step width) {
+            coroutineScope {
+                (from until minOf(count, from + width))
+                    .map { i ->
+                        async {
+                            if (listenerPerRound) {
+                                listeners.withPermit { withTimeout(ROUND_BOUND) { coroutineScope { round(i) } } }
+                            } else {
+                                withTimeout(ROUND_BOUND) { coroutineScope { round(i) } }
+                            }
+                        }
+                    }.awaitAll()
+            }
+        }
+    }
+
+    /** The runs out, less the idle read bank the process keeps on purpose. */
+    private fun outNow(): Int {
+        IdleReadBank.process.drain()
+        return PoolRuns.out()
+    }
+
+    /**
+     * What is out once nothing is running (every round returned, every listener stopped) and the count stopped moving: the
+     * loops that were still stopping have given their runs back. The count is read every few milliseconds and is taken once it
+     * is the same [STILL] reads in a row, so a machine that is slow only reads it later.
+     */
+    private suspend fun quiet(): Int {
+        var now = outNow()
+        var same = 0
+        val bound = System.nanoTime() + SETTLE_NANOS
+        while (same < STILL && System.nanoTime() < bound) {
+            delay(5.milliseconds)
+            val next = outNow()
+            same = if (next == now) same + 1 else 0
+            now = next
+        }
+        return now
+    }
+
+    /** Waits, to a wide bound that only a failure reaches, until no more than [target] runs are out; answers what is out then. */
+    private suspend fun settle(target: Int): Int {
+        var now = outNow()
+        val bound = System.nanoTime() + SETTLE_NANOS
+        while (now > target && System.nanoTime() < bound) {
+            delay(5.milliseconds)
+            now = outNow()
+        }
+        return now
+    }
+
+    // ---- the environment ----
+
+    private class Boom : RuntimeException("boom")
+
+    private class Env(
+        val datagrams: Boolean,
+    ) {
+        fun options(
+            idle: Duration = 30.seconds,
+            tweak: (QuicOptions) -> QuicOptions = { it },
+        ): QuicOptions =
+            tweak(
+                coreTestOptions.copy(
+                    idleTimeout = IdleTimeout.After(idle),
+                    datagrams = if (datagrams) DatagramSupport.Enabled(DatagramOptions()) else DatagramSupport.Disabled,
+                ),
+            )
+
+        suspend fun <R> serving(
+            options: QuicOptions,
+            handler: suspend QuicConnection.() -> Unit,
+            host: String = LOOPBACK,
+            port: Int = 0,
+            tls: QuicTlsConfig = platformTlsConfig(),
+            block: suspend (QuicListener) -> R,
+        ): R =
+            QuicListener
+                .bind(Quiche, port, ALPN, tls, options, host) {
+                    val listener = this
+                    coroutineScope {
+                        val serving =
+                            launch {
+                                serve {
+                                    if (PLANT == "server") planted += BufferPool.io.allocate(64.bytes)
+                                    handler()
+                                }
+                            }
+                        try {
+                            block(listener)
+                        } finally {
+                            listener.close()
+                            serving.join()
+                        }
+                    }
+                }.orReturn { fail("not bound: $it") }
+
+        suspend fun dial(
+            port: Int,
+            options: QuicOptions = options(),
+        ): QuicConnection =
+            QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }.also {
+                if (PLANT == "client") planted += BufferPool.io.allocate(64.bytes)
+            }
+
+        /** Sends [DATAGRAMS] datagrams that nobody reads, when the ending runs with datagrams. */
+        suspend fun unread(connection: QuicConnection) {
+            if (!datagrams) return
+            repeat(DATAGRAMS) {
+                val payload = connection.bufferFactory.allocate(64.bytes)
+                repeat(64) { payload.writeByte(it.toByte()) }
+                payload.resetForRead()
+                connection.datagrams.send(payload).let { }
+                payload.freeIfNeeded()
+            }
+        }
+
+        val echo: suspend QuicConnection.() -> Unit = {
+            unread(this)
+            handleStreams {
+                val s = this
+                if (s is QuicStream) {
+                    s.receive.markReplaySafe()
+                    s.readEach { s.write(this).let { } }
+                }
+            }.let { }
+        }
+
+        val leaves: suspend QuicConnection.() -> Unit = { unread(this) }
+
+        val throws: suspend QuicConnection.() -> Unit = {
+            unread(this)
+            throw Boom()
+        }
+
+        /** Takes no stream and reads nothing: the peer's writes wait on flow control. */
+        val holds: suspend QuicConnection.() -> Unit = {
+            unread(this)
+            awaitEnd().let { }
+        }
+    }
+
+    private suspend fun QuicStream.say(count: Int) {
+        write { repeat(count) { writeByte(1) } }.orReturn { fail("write: $it") }
+    }
+
+    /** A write to a peer that may have ended already: how it went is not the question. */
+    private suspend fun QuicStream.sayAnyway(count: Int) {
+        write { repeat(count) { writeByte(1) } }.let { }
+    }
+
+    private suspend fun QuicStream.hear(count: Int) {
+        var got = 0
+        while (got < count) {
+            got += read { remaining.also { skip() } }.orReturn { return }
+        }
+    }
+
+    /**
+     * A connection that ended by itself (the peer or the idle timeout) still holds the stream bytes and datagrams nobody read until
+     * the caller's close(): the contract of connect, close and awaitEnd. Measured: 5 unread datagrams kept 5 buffers per
+     * connection until this close, so every ending that ends by itself closes here.
+     */
+    private suspend fun QuicConnection.endsAndCloses() {
+        withTimeout(WAIT) { awaitEnd() }
+        close().let { }
+    }
+
+    private suspend fun <S> StreamOpen<S>.opened(): S = getOrElse { fail("no stream: $it") }
+
+    private suspend fun QuicConnection.echoOnce() {
+        val s = openStream().opened()
+        s.say(PAYLOAD)
+        s.hear(PAYLOAD)
+        s.finish().let { }
+    }
+
+    // ---- the endings ----
+
+    private sealed class Ending(
+        val name: String,
+        val width: Int,
+    ) {
+        /** Rounds against one listener that serves with [handler] under [serverOptions] for the whole ending. */
+        class OnServer(
+            name: String,
+            val env: Env,
+            val serverOptions: QuicOptions,
+            val handler: suspend QuicConnection.() -> Unit,
+            width: Int = WIDTH,
+            val round: suspend CoroutineScope.(port: Int, i: Int) -> Unit,
+        ) : Ending(name + if (env.datagrams) " +dg" else "", width)
+
+        /** Rounds that bind and stop their own servers. */
+        class Alone(
+            name: String,
+            env: Env,
+            width: Int = WIDTH / 2,
+            val round: suspend CoroutineScope.(i: Int) -> Unit,
+        ) : Ending(name + if (env.datagrams) " +dg" else "", width)
+    }
+
+    private fun endings(env: Env): List<Ending> {
+        val serverOptions = env.options()
+        val shortIdle = env.options(idle = 1.seconds)
+
+        fun onServer(
+            name: String,
+            handler: suspend QuicConnection.() -> Unit = env.echo,
+            options: QuicOptions = serverOptions,
+            round: suspend CoroutineScope.(Int, Int) -> Unit,
+        ) = Ending.OnServer(name, env, options, handler, round = round)
+
+        return listOf(
+            onServer("close by client, graceful") { port, _ ->
+                val c = env.dial(port)
+                env.unread(c)
+                c.echoOnce()
+                c.close(QuicCloseChoice.Graceful())
+            },
+            onServer("close by client, immediate") { port, _ ->
+                val c = env.dial(port)
+                env.unread(c)
+                c.echoOnce()
+                c.close(QuicCloseChoice.Immediate())
+            },
+            onServer(
+                "close by server",
+                handler = {
+                    env.unread(this)
+                    val connection = this
+                    handleStreams {
+                        val s = this
+                        if (s is QuicStream) {
+                            s.read { s.write(this).let { } }.let { }
+                            connection.close().let { }
+                        }
+                    }.let { }
+                },
+            ) { port, _ ->
+                val c = env.dial(port)
+                env.unread(c)
+                c.echoOnce()
+                c.close()
+            },
+            onServer(
+                "handler returns with bytes unread",
+                handler = env.leaves,
+            ) { port, _ ->
+                val c = env.dial(port)
+                env.unread(c)
+                c.openStream { sayAnyway(PAYLOAD) }.let { }
+                c.endsAndCloses()
+            },
+            onServer("handler throws", handler = env.throws) { port, _ ->
+                val c = env.dial(port)
+                env.unread(c)
+                c.openStream { sayAnyway(PAYLOAD) }.let { }
+                c.endsAndCloses()
+            },
+            onServer("caller cancelled while connecting") { port, i ->
+                val job = launch { QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options()) { awaitCancellation() } }
+                delay((i % 4).milliseconds)
+                job.cancelAndJoin()
+            },
+            onServer("caller cancelled while reading", handler = env.holds) { port, _ ->
+                val inside = CompletableDeferred<Unit>()
+                val job =
+                    launch {
+                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options()) {
+                            env.unread(this)
+                            openStream {
+                                inside.complete(Unit)
+                                hear(1)
+                            }.let { }
+                        }
+                    }
+                inside.await()
+                job.cancelAndJoin()
+            },
+            onServer("caller cancelled while writing", handler = env.holds) { port, _ ->
+                val inside = CompletableDeferred<Unit>()
+                val job =
+                    launch {
+                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options()) {
+                            env.unread(this)
+                            openStream {
+                                inside.complete(Unit)
+                                while (true) sayAnyway(WRITE_CHUNK)
+                            }.let { }
+                        }
+                    }
+                inside.await()
+                delay(20.milliseconds)
+                job.cancelAndJoin()
+            },
+            Ending.OnServer(
+                "caller cancelled while opening",
+                env,
+                env.options { it.copy(incomingStreams = IncomingStreams.Accept(bidirectional = QuicStreamLimit(1u))) },
+                env.holds,
+            ) { port, _ ->
+                val held = CompletableDeferred<Unit>()
+                val job =
+                    launch {
+                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options()) {
+                            env.unread(this)
+                            val first = openStream().opened()
+                            first.sayAnyway(1)
+                            held.complete(Unit)
+                            openStream().opened()
+                        }
+                    }
+                held.await()
+                delay(20.milliseconds)
+                job.cancelAndJoin()
+            },
+            onServer("connect refused (nobody listening)") { _, _ ->
+                // A socket nobody reads, held for the round: a port freed first can be taken by another ending's listener (they run at
+                // once), and the connect would reach it.
+                DatagramChannel.open().bind(InetSocketAddress(LOOPBACK, 0)).use { silent ->
+                    val port = (silent.localAddress as InetSocketAddress).port
+                    QuicConnection
+                        .connect(
+                            Quiche,
+                            LOOPBACK,
+                            port,
+                            ALPN,
+                            env.options { it.copy(handshakePolicy = HandshakePolicy.Bounded(300.milliseconds)) },
+                        ).fold({ fail("connected to nobody") }, { })
+                }
+            },
+            onServer("certificate check fails") { port, _ ->
+                QuicConnection
+                    .connect(Quiche, LOOPBACK, port, ALPN, env.options { it.copy(peerVerification = PeerVerification.Required) })
+                    .fold({ fail("connected past a failing check") }, { })
+            },
+            onServer("no common protocol") { port, _ ->
+                QuicConnection
+                    .connect(Quiche, LOOPBACK, port, Alpn("other"), env.options())
+                    .fold({ fail("connected with no common protocol") }, { })
+            },
+            Ending.OnServer("peer goes silent, idle timeout ends it", env, shortIdle, env.echo) { port, _ ->
+                UdpProxy(port).use { proxy ->
+                    val c = env.dial(proxy.port, shortIdle)
+                    env.unread(c)
+                    c.echoOnce()
+                    proxy.silence()
+                    c.endsAndCloses()
+                }
+            },
+            Ending.OnServer("peer's socket closes, idle timeout ends it", env, shortIdle, env.echo) { port, _ ->
+                val proxy = UdpProxy(port)
+                val c = env.dial(proxy.port, shortIdle)
+                env.unread(c)
+                c.echoOnce()
+                proxy.close()
+                c.endsAndCloses()
+            },
+            Ending.Alone("server stopped with connections open", env) { _ ->
+                env.serving(serverOptions, env.echo) { listener ->
+                    val cs =
+                        List(3) {
+                            env.dial(listener.port).also { c ->
+                                env.unread(c)
+                                c.echoOnce()
+                            }
+                        }
+                    listener.close()
+                    cs.forEach { it.endsAndCloses() }
+                }
+            },
+            Ending.Alone("server stopped while connections linger", env) { _ ->
+                val released = CompletableDeferred<Unit>()
+                val lingering = env.options(idle = 1.seconds) { it.copy(closeLinger = QuicCloseLinger.UntilPeerDone(60.seconds)) }
+                env.serving(lingering, {
+                    env.unread(this)
+                    released.await()
+                }) { listener ->
+                    UdpProxy(listener.port).use { proxy ->
+                        val c = env.dial(proxy.port, shortIdle)
+                        env.unread(c)
+                        proxy.silence()
+                        released.complete(Unit)
+                        listener.close()
+                        c.endsAndCloses()
+                    }
+                }
+            },
+            Ending.Alone("client and server close at the same moment, graceful", env) { _ -> bothClose(env, QuicCloseChoice.Graceful()) },
+            Ending.Alone("client and server close at the same moment, immediate", env) { _ -> bothClose(env, QuicCloseChoice.Immediate()) },
+            Ending.Alone("stream: client resets, server stops after", env) { _ -> streamEnds(env, StreamFirst.ClientResets) },
+            Ending.Alone("stream: server stops, client resets after", env) { _ -> streamEnds(env, StreamFirst.ServerStops) },
+            Ending.Alone("stream: server resets, client stops after", env) { _ -> streamEnds(env, StreamFirst.ServerResets) },
+            Ending.Alone("stream: client stops, server resets after", env) { _ -> streamEnds(env, StreamFirst.ClientStops) },
+            Ending.Alone("0-RTT accepted", env) { _ -> zeroRtt(env, ServerEarlyData.Accepted) },
+            Ending.Alone("0-RTT rejected", env) { _ -> zeroRtt(env, ServerEarlyData.Refused) },
+            // Short idle timeout: with the default one the server's connection stays up until it fires (another agent looks into why).
+            onServer("bulk transfer cut off in the middle", options = shortIdle) { port, _ ->
+                val c = env.dial(port)
+                env.unread(c)
+                val s = c.openStream().opened()
+                val heard = CompletableDeferred<Unit>()
+                val reader = launch { s.hear(Int.MAX_VALUE) }
+                val writer =
+                    launch {
+                        repeat(BULK_CHUNKS) {
+                            s.sayAnyway(WRITE_CHUNK)
+                            if (it == 2) heard.complete(Unit)
+                        }
+                    }
+                heard.await()
+                c.close(QuicCloseChoice.Immediate())
+                writer.cancelAndJoin()
+                reader.cancelAndJoin()
+            },
+            Ending.Alone("retry and a new token", env) { _ -> retried(env, AddressValidation.Retry(), FutureTokens.Issued()) },
+            Ending.Alone("retry only", env) { _ -> retried(env, AddressValidation.Retry(), FutureTokens.NotIssued) },
+            Ending.Alone("new token only", env) { _ -> retried(env, AddressValidation.Off, FutureTokens.Issued()) },
+            Ending.Alone("retry only, datagrams on the server alone", env) { _ ->
+                retried(env, AddressValidation.Retry(), FutureTokens.NotIssued, serverDatagrams = true, clientDatagrams = false)
+            },
+            Ending.Alone("retry only, datagrams on the client alone", env) { _ ->
+                retried(env, AddressValidation.Retry(), FutureTokens.NotIssued, serverDatagrams = false, clientDatagrams = true)
+            },
+            Ending.Alone("a server that lost its state answers with a stateless reset", env) { _ ->
+                val first = CompletableDeferred<Int>()
+                var serverPort = 0
+                val gone = CompletableDeferred<Unit>()
+                val c =
+                    coroutineScope {
+                        val restarted =
+                            launch {
+                                env.serving(env.options(), env.echo) { listener ->
+                                    first.complete(listener.port)
+                                    gone.await()
+                                }
+                            }
+                        serverPort = first.await()
+                        val c = env.dial(serverPort, env.options(idle = 5.seconds))
+                        env.unread(c)
+                        c.echoOnce()
+                        gone.complete(Unit)
+                        restarted.join()
+                        c
+                    }
+                env.serving(env.options(), env.echo, port = serverPort) { _ ->
+                    c.openStream { sayAnyway(PAYLOAD) }.let { }
+                    c.endsAndCloses()
+                }
+            },
+            Ending.Alone("server over its admission limit", env) { _ ->
+                withCoreServer(
+                    config = ServerConfig(admission = AdmissionBounds(perPass = 1, inProgress = 1)),
+                    options = env.options(),
+                    onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
+                ) { server ->
+                    coroutineScope {
+                        List(ADMISSION_CLIENTS) {
+                            async {
+                                QuicConnection
+                                    .connect(
+                                        Quiche,
+                                        LOOPBACK,
+                                        server.port,
+                                        ALPN,
+                                        env.options { o -> o.copy(handshakePolicy = HandshakePolicy.Bounded(2.seconds)) },
+                                    ).fold({ c ->
+                                        c.echoOnce()
+                                        c.close()
+                                    }, { })
+                            }
+                        }.awaitAll()
+                    }
+                }
+            },
+        )
+    }
+
+    private suspend fun retried(
+        env: Env,
+        validation: AddressValidation,
+        tokens: FutureTokens,
+        serverDatagrams: Boolean = env.datagrams,
+        clientDatagrams: Boolean = env.datagrams,
+    ) {
+        val dg = DatagramSupport.Enabled(DatagramOptions())
+        withCoreServer(
+            config = ServerConfig(addressValidation = validation, futureTokens = tokens),
+            options = env.options { it.copy(datagrams = if (serverDatagrams) dg else DatagramSupport.Disabled) },
+            onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
+        ) { server ->
+            repeat(2) {
+                val c = env.dial(server.port, env.options { it.copy(datagrams = if (clientDatagrams) dg else DatagramSupport.Disabled) })
+                c.echoOnce()
+                c.close()
+            }
+        }
+    }
+
+    private suspend fun bothClose(
+        env: Env,
+        choice: QuicCloseChoice,
+    ) {
+        val serverReady = CompletableDeferred<Unit>()
+        val clientReady = CompletableDeferred<Unit>()
+        env.serving(env.options(), {
+            env.unread(this)
+            serverReady.complete(Unit)
+            clientReady.await()
+            close(choice).let { }
+        }) { listener ->
+            val c = env.dial(listener.port)
+            env.unread(c)
+            serverReady.await()
+            clientReady.complete(Unit)
+            c.close(choice).let { }
+        }
+    }
+
+    private enum class StreamFirst { ClientResets, ServerStops, ServerResets, ClientStops }
+
+    private suspend fun streamEnds(
+        env: Env,
+        first: StreamFirst,
+    ) {
+        val code = QuicAppErrorCode(7)
+        val clientDone = CompletableDeferred<Unit>()
+        val serverDone = CompletableDeferred<Unit>()
+        val serverHas = CompletableDeferred<Unit>()
+        val handler: suspend QuicConnection.() -> Unit = {
+            env.unread(this)
+            handleStreams {
+                val s = this
+                if (s is QuicStream) {
+                    s.read { skip() }.let { }
+                    serverHas.complete(Unit)
+                    if (first == StreamFirst.ClientResets || first == StreamFirst.ClientStops) clientDone.await()
+                    s.receive.stop(code)
+                    s.send.reset(code)
+                    serverDone.complete(Unit)
+                    if (first == StreamFirst.ServerStops || first == StreamFirst.ServerResets) clientDone.await()
+                }
+            }.let { }
+        }
+        env.serving(env.options(), handler) { listener ->
+            val c = env.dial(listener.port)
+            env.unread(c)
+            val s = c.openStream().opened()
+            s.say(PAYLOAD)
+            serverHas.await()
+            if (first == StreamFirst.ServerStops || first == StreamFirst.ServerResets) serverDone.await()
+            s.send.reset(code)
+            s.receive.stop(code)
+            clientDone.complete(Unit)
+            serverDone.await()
+            c.close()
+        }
+    }
+
+    /** A cache of the one ticket a server issued, handed to the next connect. */
+    private class OneTicket : QuicSessionCache {
+        val kept = CompletableDeferred<QuicSessionTicket>()
+
+        override fun take(server: QuicSessionKey): QuicSessionTicketState = QuicSessionTicketState.NotIssued
+
+        override fun keep(
+            server: QuicSessionKey,
+            ticket: QuicSessionTicket,
+        ) {
+            kept.complete(ticket)
+        }
+
+        override fun restore(
+            server: QuicSessionKey,
+            ticket: QuicSessionTicket,
+        ) = Unit
+    }
+
+    private suspend fun zeroRtt(
+        env: Env,
+        second: ServerEarlyData,
+    ) {
+        val keys = QuicSessionTicketKeys.Shared(ticketKeyMaterial())
+        val tls = coreTlsConfig().copy(sessionTicketKeys = keys)
+        val cache = OneTicket()
+        val firstOptions = env.options { it.copy(earlyData = ServerEarlyData.Accepted) }
+        env.serving(firstOptions, env.echo, tls = tls) { listener ->
+            val c = env.dial(listener.port, env.options { it.copy(sessionStore = QuicSessionStore.Supplied(cache)) })
+            withTimeout(WAIT) { cache.kept.await() }
+            c.close()
+        }
+        env.serving(env.options { it.copy(earlyData = second) }, env.echo, tls = tls) { listener ->
+            val ticket = withTimeout(WAIT) { cache.kept.await() }
+            val resume =
+                QuicResumption.ResumeWithEarlyData(ticket) {
+                    val s = openStream().opened()
+                    s.say(PAYLOAD)
+                    s.finish().let { }
+                }
+            val c = env.dial(listener.port, env.options { it.copy(resumption = resume) })
+            env.unread(c)
+            c.close()
+        }
+    }
+
+    /** A UDP relay between a client and one server, which can go silent or close: a peer that vanishes. */
+    private class UdpProxy(
+        serverPort: Int,
+    ) : AutoCloseable {
+        private val down = DatagramChannel.open().bind(InetSocketAddress(LOOPBACK, 0))
+        private val up = DatagramChannel.open().bind(InetSocketAddress(LOOPBACK, 0)).connect(InetSocketAddress(LOOPBACK, serverPort))
+
+        @Volatile private var silent = false
+
+        @Volatile private var client: SocketAddress? = null
+
+        val port: Int = (down.localAddress as InetSocketAddress).port
+
+        init {
+            relay("endings-proxy-down") {
+                val buffer = ByteBuffer.allocate(PACKET)
+                val from = down.receive(buffer)
+                client = from
+                buffer.flip()
+                if (!silent) up.write(buffer)
+            }
+            relay("endings-proxy-up") {
+                val buffer = ByteBuffer.allocate(PACKET)
+                up.read(buffer)
+                buffer.flip()
+                val to = client
+                if (!silent && to != null) down.send(buffer, to)
+            }
+        }
+
+        private fun relay(
+            name: String,
+            step: () -> Unit,
+        ) {
+            Thread {
+                try {
+                    while (true) step()
+                } catch (e: java.io.IOException) {
+                    Unit
+                }
+            }.apply {
+                isDaemon = true
+                this.name = name
+                start()
+            }
+        }
+
+        fun silence() {
+            silent = true
+        }
+
+        override fun close() {
+            down.close()
+            up.close()
+        }
+    }
+
+    private fun ticketKeyMaterial() =
+        BufferFactory
+            .managed()
+            .allocate(QuicSessionTicketKeys.Shared.KEY_BYTES.bytes)
+            .apply {
+                repeat(QuicSessionTicketKeys.Shared.KEY_BYTES) { writeByte((it * 7 + 3).toByte()) }
+                resetForRead()
+            }
+
+    private companion object {
+        const val LOOPBACK = "127.0.0.1"
+        val ALPN = Alpn("test")
+
+        /** Listeners the endings hold at once, whichever endings they are: about 3 MB of direct memory each. */
+        const val LISTENERS_AT_ONCE = 16
+        val N = System.getenv("ENDINGS_N")?.toIntOrNull() ?: 2
+        const val WARM_UP = 3
+        const val WIDTH = 8
+        const val PAYLOAD = 1000
+        const val WRITE_CHUNK = 16_384
+        const val DATAGRAMS = 5
+        const val BULK_CHUNKS = 16
+        const val ADMISSION_CLIENTS = 6
+        const val PACKET = 2048
+        val WAIT = 60.seconds
+        val ROUND_BOUND = 120.seconds
+        const val STILL = 8
+        const val MAX_NAMED = 3
+        const val SLOW_MS = 1500
+
+        /**
+         * `ENDINGS_PLANT=client|server` leaks one pool buffer per connection on that side (a connection dialled, or one accepted):
+         * the proof that this test goes red on a leak of one buffer per connection. Never set in a normal run.
+         */
+        val PLANT: String? = System.getenv("ENDINGS_PLANT")
+
+        /** Where the planted leak is held, so nothing frees it. */
+        val planted = java.util.concurrent.CopyOnWriteArrayList<Any>()
+        const val SETTLE_NANOS = 15_000_000_000L
+    }
+}

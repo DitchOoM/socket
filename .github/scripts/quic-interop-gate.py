@@ -852,15 +852,24 @@ class PeerClosedOnAnAddressWeHadLeft:
 
 class PeerNoSpareClientIdForNewPath:
     """The peer server's own log says it had no client connection id for a new path (a second rebinding), our client
-    exited 1 after the peer answered with a stateless reset bearing a token it had given us, and we had given the
+    exited 1 after the peer answered with a stateless reset bearing a token it had given us, or after our idle timeout
+    (the peer sent nothing more while every probe of ours went out on time), and we had given the
     peer every connection id its active_connection_id_limit allows (limit - 1 NEW_CONNECTION_IDs after the one in the
     handshake) while it retired none of ours (RFC 9000 section 5.1.2: the endpoint that stops using an id retires it)
     and answered no PATH_CHALLENGE of ours: it used up its one spare id on the first move and never gave a slot back."""
 
     kind = "peer-no-spare-client-id-for-new-path"
+    # The interop client's idle timeout.
+    IDLE_S = 30
 
     def __init__(self, fields):
         no_fields(self.kind, fields)
+        self.idle = Ending(self.kind, {"ended_by": EndedBy.OUR_IDLE_TIMEOUT.value, "idle_s": self.IDLE_S})
+
+    def silent_until_our_idle_timeout(self, c):
+        probed = c["tx_after_last_rx"] > 0 and c["late_probes"] == 0 and c["probes_missing_a_space"] == 0
+        silent = c["wire"]["peer_sent_after_last_rx"] == 0 and not c["peer_closes"] and nothing_reached_us_unread(c)
+        return probed and silent and self.idle.ended(c)
 
     def match(self, test_evidence, peer_role):
         runner = test_evidence.get("runner", {})
@@ -870,10 +879,12 @@ class PeerNoSpareClientIdForNewPath:
             limit = c.get("remote_active_connection_id_limit", 0)
             gave_all = limit >= 2 and c.get("new_connection_ids_tx", 0) == limit - 1
             reset = c.get("peer_stateless_resets", {}).get("datagrams", 0) > 0
-            if gave_all and reset and c.get("peer_retired_connection_ids", 1) == 0 and c["path_challenges_rx"] == c["path_responses_tx"]:
+            kept_all = c.get("peer_retired_connection_ids", 1) == 0 and c["path_challenges_rx"] == c["path_responses_tx"]
+            if gave_all and kept_all and (reset or self.silent_until_our_idle_timeout(c)):
+                ending = "ended the connection with a stateless reset" if reset else "sent nothing more until our idle timeout"
                 return Matched(
                     f"{c['qlog']}: the server logged no client id for a new path; its limit is {limit} and we issued {limit - 1}, "
-                    f"it retired none, and it ended the connection with a stateless reset"
+                    f"it retired none, and it {ending}"
                 )
         return NotMatched()
 

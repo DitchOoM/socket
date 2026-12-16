@@ -1,0 +1,284 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalDatagramApi::class)
+
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicCandidate
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicListener
+import com.ditchoom.quic.bind
+import com.ditchoom.quic.connect
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.quic.quiche.bind
+import com.ditchoom.quic.quiche.connect
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IpFamily
+import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.udp.AddressedDatagramChannel
+import com.ditchoom.udp.DatagramReadResult
+import com.ditchoom.udp.UdpSocket
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.test.Test
+import kotlin.test.fail
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A listener, and a client socket the caller owns, give the process's I/O pool every run back once they are closed, however
+ * the connection between them went. The pool's count is read until it is no higher than before (to a wide bound only a
+ * failure reaches), and a step that leaves runs out is named with what was out after each step.
+ */
+class ListenerGivesBuffersBackTests {
+    /** The address the kernel picks as this host's source towards a documentation-prefix destination; `connect` sends nothing. */
+    private fun hostInterfaceAddress(target: String = "192.0.2.1"): String? =
+        runCatching {
+            java.net.DatagramSocket().use { socket ->
+                socket.connect(java.net.InetSocketAddress(java.net.InetAddress.getByName(target), 9))
+                socket.localAddress
+                    .takeUnless { it.isAnyLocalAddress }
+                    ?.hostAddress
+                    ?.substringBefore('%')
+            }
+        }.getOrNull()
+
+    /** Each shared client loop set's datagram class and how many of its loops have started: a started loop stays parked and keeps its buffers. */
+    private suspend fun startedLoops(): String =
+        OnSetupLane.run { sharedSets() }.joinToString { "${it.datagrams}:${it.countsOfStarted().size}/${it.size}" }
+
+    private fun out(): Int {
+        IdleReadBank.process.drain()
+        return PoolRuns.out()
+    }
+
+    private suspend fun settled(target: Int): Int {
+        var now = out()
+        val bound = System.nanoTime() + SETTLE_NANOS
+        while (now > target && System.nanoTime() < bound) {
+            delay(5.milliseconds)
+            now = out()
+        }
+        return now
+    }
+
+    /** Runs [body], which reports what it did as steps; fails by step when the pool is not back to where it began. */
+    private fun scenario(
+        name: String,
+        body: suspend CoroutineScope.(step: (String) -> Unit) -> Unit,
+    ) = recordedBlocking(Dispatchers.IO) {
+        val before = settled(out())
+        val setsBefore = startedLoops()
+        val steps = ArrayList<String>()
+        coroutineScope { body { steps += "$it=${out() - before}" } }
+        val after = settled(before) - before
+        val setsAfter = startedLoops()
+        println("KEEPS $name: after=$after steps=$steps shared loops started before=$setsBefore after=$setsAfter")
+        if (after > 0) {
+            fail(
+                "$name left $after runs out after everything closed; out above the start, by step: $steps; shared loops started " +
+                    "before=$setsBefore after=$setsAfter; ${PoolRuns.describe()}",
+            )
+        }
+    }
+
+    private fun options(timeout: Duration = 10.seconds) = coreTestOptions.copy(peerVerification = PeerVerification.Skipped)
+
+    private suspend fun <R> listening(block: suspend CoroutineScope.(QuicListener) -> R): R =
+        coroutineScope {
+            val listener =
+                QuicListener.bind(Quiche, 0, ALPN, platformTlsConfig(), options(), "::").orReturn { fail("not bound: $it") }
+            val serving = launch { listener.serve { awaitEnd().let { } } }
+            try {
+                block(listener)
+            } finally {
+                listener.close()
+                serving.join()
+            }
+        }
+
+    private suspend fun dialOver(
+        socket: AddressedDatagramChannel,
+        dialled: String,
+        port: Int,
+        timeout: Duration,
+    ) = Quiche.connectOver(
+        socket,
+        QuicCandidate(ResolvedAddress(dialled, if (':' in dialled) IpFamily.V6 else IpFamily.V4), port),
+        "localhost",
+        options(),
+        timeout,
+    )
+
+    private suspend fun pair(
+        client: String,
+        dialled: String,
+        step: (String) -> Unit,
+    ) {
+        listening { listener ->
+            step("listening")
+            val socket = UdpSocket.bind(localHost = client)
+            try {
+                val connection = dialOver(socket, dialled, listener.port, 5.seconds).getOrElse { fail("no connection: $it") }
+                step("connected")
+                connection.close().let { }
+                step("connectionClosed")
+            } finally {
+                socket.close()
+                step("socketClosed")
+            }
+        }
+        step("listenerClosed")
+    }
+
+    @Test
+    fun loopbackPairGivesBack() = scenario("loopback") { step -> pair("127.0.0.1", "127.0.0.1", step) }
+
+    /** The pairing's client address on its family's loopback and the address it dials, when the host carries a plain datagram between them. */
+    private suspend fun carried(v6: Boolean): Pair<String, String>? {
+        val dialled = hostInterfaceAddress(if (v6) "2001:db8::1" else "192.0.2.1") ?: return null
+        val client = if (v6) "::1" else "127.0.0.1"
+        val server = UdpSocket.bind(localHost = dialled)
+        val sender = UdpSocket.bind(localHost = client)
+        try {
+            sender.send(probe(), UdpSocket.resolve(dialled, server.localAddress.port))
+            val got = withTimeoutOrNull(2.seconds) { server.receive() } as? DatagramReadResult.Received ?: return null
+            got.datagram.payload.freeIfNeeded()
+            server.send(probe(), got.datagram.peer)
+            val back = withTimeoutOrNull(2.seconds) { sender.receive() } as? DatagramReadResult.Received ?: return null
+            back.datagram.payload.freeIfNeeded()
+            return client to dialled
+        } finally {
+            server.close()
+            sender.close()
+        }
+    }
+
+    @Test
+    fun interfacePairV4GivesBack() = interfacePair(false)
+
+    @Test
+    fun interfacePairV6GivesBack() = interfacePair(true)
+
+    private fun interfacePair(v6: Boolean) =
+        scenario("interface-${if (v6) "v6" else "v4"}") { step ->
+            val (client, dialled) = carried(v6) ?: return@scenario
+            pair(client, dialled, step)
+        }
+
+    @Test
+    fun interfacePairV6ThroughConnectGivesBack() =
+        scenario("interface-v6-plain-connect") { step ->
+            val (_, dialled) = carried(true) ?: return@scenario
+            listening { listener ->
+                step("listening")
+                val connection =
+                    QuicConnection.connect(Quiche, dialled, listener.port, ALPN, options()).orReturn { fail("no connection: $it") }
+                step("connected")
+                connection.close().let { }
+                step("connectionClosed")
+            }
+            step("listenerClosed")
+        }
+
+    @Test
+    fun plainProbeGivesBack() {
+        val host = hostInterfaceAddress() ?: return
+        scenario("plain-probe") { step ->
+            val server = UdpSocket.bind(localHost = host)
+            val sender = UdpSocket.bind(localHost = "127.0.0.1")
+            try {
+                sender.send(probe(), UdpSocket.resolve(host, server.localAddress.port))
+                val got = withTimeoutOrNull(5.seconds) { server.receive() }
+                (got as? DatagramReadResult.Received)?.datagram?.payload?.freeIfNeeded()
+                step("received")
+            } finally {
+                server.close()
+                sender.close()
+            }
+            step("closed")
+        }
+    }
+
+    @Test
+    fun aConnectOverACallersChannelThatTimesOutGivesBack() =
+        scenario("lent-timeout") { step ->
+            val silent = UdpSocket.bind(localHost = "127.0.0.1")
+            val socket = UdpSocket.bind(localHost = "127.0.0.1")
+            try {
+                val answer = dialOver(socket, "127.0.0.1", silent.localAddress.port, 1.seconds)
+                step("timedOut=${answer.toString().take(60)}")
+            } finally {
+                socket.close()
+                silent.close()
+                step("closed")
+            }
+        }
+
+    @Test
+    fun aConnectOverACallersChannelThatIsCancelledGivesBack() =
+        scenario("lent-cancelled") { step ->
+            val silent = UdpSocket.bind(localHost = "127.0.0.1")
+            val socket = UdpSocket.bind(localHost = "127.0.0.1")
+            try {
+                val dialling = launch { dialOver(socket, "127.0.0.1", silent.localAddress.port, 30.seconds) }
+                delay(300.milliseconds)
+                dialling.cancel()
+                dialling.join()
+                step("cancelled")
+            } finally {
+                socket.close()
+                silent.close()
+                step("closed")
+            }
+        }
+
+    /** The client never hears the server, so the server's side of the handshake is still open when its listener closes. */
+    private class Deaf(
+        private val delegate: AddressedDatagramChannel,
+    ) : AddressedDatagramChannel by delegate {
+        override suspend fun receive(): DatagramReadResult = awaitCancellation()
+    }
+
+    @Test
+    fun aListenerClosedWithAHalfOpenHandshakeGivesBack() =
+        scenario("half-open") { step ->
+            listening { listener ->
+                val socket = UdpSocket.bind(localHost = "127.0.0.1")
+                try {
+                    val answer = dialOver(Deaf(socket), "127.0.0.1", listener.port, 1.seconds)
+                    step("clientGaveUp=${answer.toString().take(60)}")
+                } finally {
+                    socket.close()
+                }
+                step("socketClosed")
+            }
+            step("listenerClosed")
+        }
+
+    private fun probe() =
+        BufferFactory.deterministic().allocate(4.bytes).also {
+            it.writeInt(1)
+            it.resetForRead()
+        }
+
+    private companion object {
+        val ALPN = Alpn("test")
+        const val SETTLE_NANOS = 30_000_000_000L
+    }
+}
