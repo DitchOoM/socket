@@ -2,7 +2,9 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.RunRelease
 import com.ditchoom.buffer.pool.byteSegmentsOfRun
@@ -116,7 +118,17 @@ internal interface LinkRig {
     fun someChunkWentBack()
 
     fun chunksTaken(): Int
+
+    /** This side is done with the link: what its reads still hold goes back. */
+    fun close()
 }
+
+/**
+ * Gives back the idle runs the process-wide pool keeps warm for the next link. A pool that keeps runs for reuse does so on
+ * purpose and within a bound, but wasm's linear memory is not garbage collected, so a class that read through it empties the pool
+ * when it is done, and the wasm memory guard then sees only what the class itself failed to give back.
+ */
+internal fun releaseIdlePoolRuns() = BufferPool.io.trim(ByteCount.ZERO)
 
 @OptIn(InternalSocketApi::class)
 internal class ScriptedRig(
@@ -140,6 +152,8 @@ internal class ScriptedRig(
     override fun someChunkWentBack() = assertFalse(chunks.back.isEmpty())
 
     override fun chunksTaken(): Int = chunks.given.size
+
+    override fun close() = link.scopedReads.close()
 }
 
 @OptIn(InternalSocketApi::class)
@@ -173,4 +187,6 @@ internal class MemoryRig(
     override fun someChunkWentBack() = Unit
 
     override fun chunksTaken(): Int = 0
+
+    override fun close() = memory.scopedReads.close()
 }

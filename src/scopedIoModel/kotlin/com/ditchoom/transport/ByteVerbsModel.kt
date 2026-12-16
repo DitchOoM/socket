@@ -1,6 +1,7 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
@@ -33,6 +34,9 @@ internal interface ModelLink {
 
     /** The next chunk by the deprecated owned read, empty at the end. */
     suspend fun owned(): ReadBuffer
+
+    /** The test is done with the link: what its reads still hold goes back. */
+    fun close() = Unit
 }
 
 /**
@@ -140,7 +144,8 @@ internal class ByteVerbsModel(
             Take.Copy ->
                 read {
                     used(it.remaining, it.remaining)
-                    it.copy()
+                    // The copy is the caller's: given back at once, as a caller's must be.
+                    it.copy().freeNativeMemory()
                 }
             Take.Receive -> receive()
             Take.Owned -> owned()
@@ -186,10 +191,15 @@ internal class ByteVerbsModel(
 
     private suspend fun owned(): Boolean {
         val bytes = link.owned()
-        val size = bytes.remaining()
-        repeat(size) { assertEquals(wire[at + it].code, bytes.readByte().toInt() and 0xFF, "byte ${at + it}") }
-        if (size > 0) used(size, size)
-        return size > 0
+        try {
+            val size = bytes.remaining()
+            repeat(size) { assertEquals(wire[at + it].code, bytes.readByte().toInt() and 0xFF, "byte ${at + it}") }
+            if (size > 0) used(size, size)
+            return size > 0
+        } finally {
+            // An owned read's buffer is the caller's to give back.
+            bytes.freeIfNeeded()
+        }
     }
 
     private suspend fun throwing(): Boolean =
