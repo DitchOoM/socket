@@ -123,7 +123,9 @@ internal class StreamTable(
         entry.askStopAfterLooking(nothing)
         if (entry.reader === Nobody) return
         entry.wakeReader(this)
-        if (entry.reader !== Nobody) {
+        // Found empty only by a read that waits: a reader with no read out has looked at nothing, and what quiche holds for the
+        // stream (bytes, the FIN) is for the read that comes; that read runs the stop if it finds the stream empty.
+        if (entry.reader !== Nobody && entry.reader.waitsForBytes()) {
             entry.stopAfterLookingDone()
             nothing.run()
         }

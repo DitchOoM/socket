@@ -196,6 +196,12 @@ internal class CoreReceiveStream(
         }
     }
 
+    private fun endGiven(): Boolean =
+        when (val now = reading.load()) {
+            is ReadInbox -> now.endGiven()
+            is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> false
+        }
+
     override fun stop(code: QuicAppErrorCode) {
         weEnded(End.WeReset(code))
         half.stop(code)
@@ -208,7 +214,9 @@ internal class CoreReceiveStream(
     /** See [com.ditchoom.quic.QuicReadSeam.stopAfterLooking]: inside the connection, the read parked is answered what is held, else stopped. */
     fun stopAfterLooking(code: QuicAppErrorCode) {
         if (!half.isOpen()) return
-        connection.lookThenStop(id, Runnable { stop(code) })
+        // Inside, once the stream was looked at: a stream that already gave its end keeps it (the app's next read gets the peer's end,
+        // not ours), whatever order the session's end and that read came in.
+        connection.lookThenStop(id, Runnable { if (!endGiven()) stop(code) })
     }
 
     override fun receive(receiver: QuicStreamReceiver): StreamReceive {

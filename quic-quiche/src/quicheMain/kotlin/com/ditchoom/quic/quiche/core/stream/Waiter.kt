@@ -20,6 +20,12 @@ internal interface Waiter {
 
     /** Whether a read's caller still has to take bytes it was handed; nothing else ever holds any. */
     fun inHand(): InHand = InHand.No
+
+    /**
+     * Whether a read waits for bytes: parked, and nothing it was handed is still to be taken. A reader that is only the stream's
+     * place-holder (no read out, or one answered and not yet taken) has not looked at what the stream holds.
+     */
+    fun waitsForBytes(): Boolean = true
 }
 
 /** Whether a read's caller still has to take bytes it was handed. */
