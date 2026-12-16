@@ -2787,6 +2787,9 @@ final class com.ditchoom.http.h3.webtransport/LiveStream { // com.ditchoom.http.
     final fun abandon(kotlin/Long) // com.ditchoom.http.h3.webtransport/LiveStream.abandon|abandon(kotlin.Long){}[0]
     final fun isOpen(kotlin/Int): kotlin/Boolean // com.ditchoom.http.h3.webtransport/LiveStream.isOpen|isOpen(kotlin.Int){}[0]
     final fun left(kotlin/Int) // com.ditchoom.http.h3.webtransport/LiveStream.left|left(kotlin.Int){}[0]
+    final fun readBegan() // com.ditchoom.http.h3.webtransport/LiveStream.readBegan|readBegan(){}[0]
+    final fun readEnded() // com.ditchoom.http.h3.webtransport/LiveStream.readEnded|readEnded(){}[0]
+    final fun sessionEnded(kotlin/Long) // com.ditchoom.http.h3.webtransport/LiveStream.sessionEnded|sessionEnded(kotlin.Long){}[0]
 
     final object Companion { // com.ditchoom.http.h3.webtransport/LiveStream.Companion|null[0]
         final const val RECEIVE // com.ditchoom.http.h3.webtransport/LiveStream.Companion.RECEIVE|{}RECEIVE[0]
@@ -2934,6 +2937,7 @@ final class com.ditchoom.http.h3.webtransport/WebTransportReceiveStream : com.di
     final fun closed(com.ditchoom.quic/QuicStreamClosedException): com.ditchoom.http.h3.webtransport/WebTransportRead.NoData // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.closed|closed(com.ditchoom.quic.QuicStreamClosedException){}[0]
     final fun copy(com.ditchoom.quic/QuicReadSeam = ..., com.ditchoom.http.h3.webtransport/LiveStream = ...): com.ditchoom.http.h3.webtransport/WebTransportReceiveStream // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.copy|copy(com.ditchoom.quic.QuicReadSeam;com.ditchoom.http.h3.webtransport.LiveStream){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.equals|equals(kotlin.Any?){}[0]
+    final fun goneWithNothingHeld(com.ditchoom.http.h3.webtransport/SessionState.Ended): com.ditchoom.http.h3.webtransport/WebTransportRead.NoData // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.goneWithNothingHeld|goneWithNothingHeld(com.ditchoom.http.h3.webtransport.SessionState.Ended){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.hashCode|hashCode(){}[0]
     final fun noData(com.ditchoom.quic/ScopedRead.NoData): com.ditchoom.http.h3.webtransport/WebTransportRead.NoData // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.noData|noData(com.ditchoom.quic.ScopedRead.NoData){}[0]
     final fun readDone(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.readDone|readDone(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -2941,6 +2945,11 @@ final class com.ditchoom.http.h3.webtransport/WebTransportReceiveStream : com.di
     final fun stop(com.ditchoom.http.h3.webtransport/WebTransportAppErrorCode) // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.stop|stop(com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.toString|toString(){}[0]
     final suspend fun readNext(com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.readNext|readNext(com.ditchoom.io.Deadline){}[0]
+
+    final object Companion { // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.Companion|null[0]
+        final val NOW // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.Companion.NOW|{}NOW[0]
+            final fun <get-NOW>(): com.ditchoom.io/Deadline // com.ditchoom.http.h3.webtransport/WebTransportReceiveStream.Companion.NOW.<get-NOW>|<get-NOW>(){}[0]
+    }
 }
 
 final class com.ditchoom.http.h3.webtransport/WebTransportRequest { // com.ditchoom.http.h3.webtransport/WebTransportRequest|null[0]

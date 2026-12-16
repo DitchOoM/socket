@@ -2379,6 +2379,9 @@ public final class com/ditchoom/http/h3/webtransport/LiveStream {
 	public final fun getSession ()Lcom/ditchoom/http/h3/webtransport/WebTransportSessionCore;
 	public final fun isOpen (I)Z
 	public final fun left (I)V
+	public final fun readBegan ()V
+	public final fun readEnded ()V
+	public final fun sessionEnded (J)V
 }
 
 public final class com/ditchoom/http/h3/webtransport/LiveStream$Companion {
@@ -3330,6 +3333,7 @@ public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportRe
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportReceiveStream : com/ditchoom/http/h3/webtransport/WebTransportIncomingStream {
+	public static final field Companion Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream$Companion;
 	public final fun closed (Lcom/ditchoom/quic/QuicStreamClosedException;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$NoData;
 	public final fun copy (Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/http/h3/webtransport/LiveStream;)Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;
 	public static synthetic fun copy$default (Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;Lcom/ditchoom/quic/QuicReadSeam;Lcom/ditchoom/http/h3/webtransport/LiveStream;ILjava/lang/Object;)Lcom/ditchoom/http/h3/webtransport/WebTransportReceiveStream;
@@ -3338,6 +3342,7 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportReceiveStream :
 	public final fun getLive ()Lcom/ditchoom/http/h3/webtransport/LiveStream;
 	public final fun getQuic ()Lcom/ditchoom/quic/QuicReadSeam;
 	public final fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
+	public final fun goneWithNothingHeld (Lcom/ditchoom/http/h3/webtransport/SessionState$Ended;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$NoData;
 	public fun hashCode ()I
 	public final fun noData (Lcom/ditchoom/quic/ScopedRead$NoData;)Lcom/ditchoom/http/h3/webtransport/WebTransportRead$NoData;
 	public final fun readDone (Lcom/ditchoom/buffer/ReadBuffer;)V
@@ -3345,6 +3350,10 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportReceiveStream :
 	public final fun receiveDone ()V
 	public final fun stop-MBJLQcw (I)V
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportReceiveStream$Companion {
+	public final fun getNOW ()Lcom/ditchoom/io/Deadline;
 }
 
 public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportRefusal {

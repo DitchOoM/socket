@@ -92,7 +92,7 @@ internal class WebTransportSessionStreams(
     /** The session ended as [end] says: every live stream is reset and stopped with `WT_SESSION_GONE`. */
     fun sessionGone(end: WebTransportSessionEnd) {
         when (val was = live.exchange(Live.Closed(end))) {
-            is Live.Open -> was.streams.forEach { it.abandon(WebTransportWire.WT_SESSION_GONE) }
+            is Live.Open -> was.streams.forEach { it.sessionEnded(WebTransportWire.WT_SESSION_GONE) }
             is Live.Closed -> Unit
         }
     }

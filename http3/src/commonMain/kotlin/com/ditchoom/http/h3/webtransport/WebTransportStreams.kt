@@ -93,6 +93,37 @@ internal class LiveStream(
         }
     }
 
+    /**
+     * The session ended (draft-17 §6): each direction still open is reset or stopped with the HTTP/3 [code]. A direction this
+     * side already left is not touched: a sending direction whose FIN was taken has nothing left to abort, and a RESET_STREAM
+     * on it would make the peer drop bytes and the FIN it already received. What QUIC took with a finish is delivered.
+     */
+    fun sessionEnded(code: Long) {
+        val quic = QuicAppErrorCode(code)
+        val send = isOpen(SEND)
+        // A read waiting now is woken by the stop (nothing it waits for can come: the session is over). A stream nobody is
+        // reading keeps what QUIC holds for it: the next read takes that, and stops the stream once it holds no more.
+        val receive = isOpen(RECEIVE) && reading.load() != 0
+        when (raw) {
+            is RawStream.Both -> {
+                if (send) raw.send.reset(quic)
+                if (receive) raw.receive.stop(quic)
+            }
+            is RawStream.ReceiveOnly -> if (receive) raw.receive.stop(quic)
+            is RawStream.SendOnly -> if (send) raw.send.reset(quic)
+        }
+    }
+
+    // 1 while a read of the receiving direction is out. A read sets it before it looks at the session's state, and the end sets
+    // the state before it looks at this, so a read the end missed saw the end.
+    private val reading = AtomicInt(0)
+
+    /** A read is about to wait on the receiving direction. */
+    fun readBegan() = reading.store(1)
+
+    /** The read that began has come back. */
+    fun readEnded() = reading.store(0)
+
     companion object {
         const val SEND = 1
         const val RECEIVE = 2
@@ -396,17 +427,33 @@ data class WebTransportReceiveStream internal constructor(
      */
     @PublishedApi
     internal suspend fun readNext(policy: Deadline): Any {
-        when (val now = live.session.state()) {
-            is SessionState.Ended -> return WebTransportRead.End.SessionEnded(now.end)
-            SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
+        live.readBegan()
+        try {
+            val ended = live.session.state() as? SessionState.Ended
+            // After the session's end what QUIC already holds is still read: the stream's bytes and its end come before the session's.
+            val got =
+                try {
+                    quic.readNext(if (ended == null) policy else NOW)
+                } catch (closed: QuicStreamClosedException) {
+                    return WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
+                }
+            if (got is ReadBuffer) return got
+            val none = got as ScopedRead.NoData
+            if (ended != null && none === ScopedRead.DeadlinePassed) return goneWithNothingHeld(ended)
+            return noData(none)
+        } finally {
+            live.readEnded()
         }
-        val got =
-            try {
-                quic.readNext(policy)
-            } catch (closed: QuicStreamClosedException) {
-                return WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
-            }
-        return if (got is ReadBuffer) got else noData(got as ScopedRead.NoData)
+    }
+
+    /** The session ended and the stream holds nothing more: it is stopped with `WT_SESSION_GONE`, and the read answers the end. */
+    @PublishedApi
+    internal fun goneWithNothingHeld(ended: SessionState.Ended): WebTransportRead.NoData {
+        if (live.isOpen(LiveStream.RECEIVE)) {
+            quic.stop(QuicAppErrorCode(WebTransportWire.WT_SESSION_GONE))
+            live.left(LiveStream.RECEIVE)
+        }
+        return WebTransportRead.End.SessionEnded(ended.end)
     }
 
     /** What [read] is inlined over: its block is done with [bytes]. */
@@ -426,6 +473,12 @@ data class WebTransportReceiveStream internal constructor(
     fun stop(code: WebTransportAppErrorCode) {
         quic.stop(code.toQuic())
         live.left(LiveStream.RECEIVE)
+    }
+
+    companion object {
+        /** A read that waits for nothing: what the stream holds now, else [ScopedRead.DeadlinePassed]. */
+        @PublishedApi
+        internal val NOW: Deadline = Deadline.Within(kotlin.time.Duration.ZERO)
     }
 
     @PublishedApi
@@ -503,24 +556,29 @@ suspend inline fun <T, R> WebTransportReceiveStream.read(
     policy: Deadline = readPolicy,
     block: (T) -> R,
 ): WebTransportRead<R> {
-    when (val now = live.session.state()) {
-        is SessionState.Ended -> return WebTransportRead.noData(WebTransportRead.End.SessionEnded(now.end))
-        SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
-    }
-    val got =
-        try {
-            quic.receiveNext(decoder, framing, maxFrameBytes, policy)
-        } catch (stopped: QuicStreamClosedException) {
-            return WebTransportRead.noData(closed(stopped))
-        }
-    when (got) {
-        is ScopedRead.NoData -> return WebTransportRead.noData(noData(got))
-        is ReceivedFrame ->
+    live.readBegan()
+    try {
+        val ended = live.session.state() as? SessionState.Ended
+        val got =
             try {
-                return WebTransportRead.data(block(got.value))
-            } finally {
-                receiveDone()
+                quic.receiveNext(decoder, framing, maxFrameBytes, if (ended == null) policy else WebTransportReceiveStream.NOW)
+            } catch (stopped: QuicStreamClosedException) {
+                return WebTransportRead.noData(closed(stopped))
             }
+        when (got) {
+            is ScopedRead.NoData ->
+                return WebTransportRead.noData(
+                    if (ended != null && got === ScopedRead.DeadlinePassed) goneWithNothingHeld(ended) else noData(got),
+                )
+            is ReceivedFrame ->
+                try {
+                    return WebTransportRead.data(block(got.value))
+                } finally {
+                    receiveDone()
+                }
+        }
+    } finally {
+        live.readEnded()
     }
 }
 

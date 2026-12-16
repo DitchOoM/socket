@@ -116,7 +116,14 @@ internal class ConnectStreamPeer :
 
     override suspend fun read(deadline: Duration): Outcome<ReadBuffer> {
         reads++
-        return when (val step = script.receive()) {
+        // A read that waits for nothing takes what the peer already did, else its deadline passes at once, as the core's.
+        val step =
+            if (deadline == Duration.ZERO) {
+                script.tryReceive().getOrNull() ?: kotlinx.coroutines.withTimeout(deadline) { script.receive() }
+            } else {
+                script.receive()
+            }
+        return when (step) {
             is Step.Bytes -> Outcome.ok(buffer(step.bytes))
             Step.Fin -> Outcome.failed(End.PeerFinished)
             Step.Reset -> Outcome.failed(End.PeerReset(EndCode.None))
