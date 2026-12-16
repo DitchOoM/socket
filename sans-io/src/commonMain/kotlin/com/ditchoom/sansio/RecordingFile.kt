@@ -26,7 +26,12 @@ public value class RecordingLabel internal constructor(
         /** Real bytes: real passwords and messages. Never share it; a place you chose keeps it. */
         public val RealBytes: RecordingLabel = RecordingLabel("REAL-BYTES do not share")
 
-        /** Real bytes with known secrets overwritten; a person should still look before it is shared. */
+        /**
+         * Real bytes in which the secrets a person named were searched for, in their plain, percent-encoded and base64 forms, and
+         * overwritten wherever the test kit could read them. It does NOT say the file holds no secret: one that went through a hash
+         * (a checksum of the bytes we sent is kept), a compression or an encryption is not found, nor one nobody named. A recording
+         * where a player names such a layer is never given this label. A person should still look before it is shared.
+         */
         public val Scrubbed: RecordingLabel = RecordingLabel("SCRUBBED check before sharing")
 
         /** The label whose first-line text is [line]; a file whose first line names none is damaged. */

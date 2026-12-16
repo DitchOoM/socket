@@ -5,18 +5,28 @@ package com.ditchoom.sansio
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.readText
+import com.ditchoom.outcome.Failure
 
 /**
- * Overwrites known secrets, wherever they are in what the recording holds, with `x`s of the same length. The bytes a session
- * read are searched as one stream from the link's opening to its end, so a secret cut in two arrivals is found; the parts of a
- * call are searched as one. Everything is copied first: the recording scrubbed is never changed.
+ * Overwrites known secrets, wherever they are in what the recording holds, with `x`s of the same length, in every [SecretForm].
+ * The bytes a session read are searched as one stream from the link's opening to its end, so a secret cut in two arrivals (or
+ * anywhere) is found; the parts of a call are searched as one; the text of a failure is searched too. Everything is copied
+ * first: the recording scrubbed is never changed.
  */
 internal class Scrubbing(
     private val memory: BufferFactory,
     private val secrets: Secrets,
     private val contents: ScrubContents,
 ) {
-    private val patterns = ArrayList<PlatformBuffer>(secrets.size)
+    private class Pattern(
+        val bytes: PlatformBuffer,
+        val secret: Int,
+    )
+
+    private val patterns = ArrayList<Pattern>(secrets.size * 4)
+    private val matched = BooleanArray(secrets.size)
+    private val failureTexts = ArrayList<Nanos>()
     private var overwritten = 0L
 
     fun run(
@@ -28,7 +38,7 @@ internal class Scrubbing(
         val out = ArrayList<Pair<Nanos, ReplayFact>>(facts.size)
         val runs = HashMap<String, ArrayList<PlatformBuffer>>()
         try {
-            for (text in secrets.texts) patterns += memory.bytesOf(text)
+            buildPatterns()
             for (r in facts) {
                 val f = r.fact as ReplayFact
                 when (f) {
@@ -47,16 +57,61 @@ internal class Scrubbing(
                         overwritten += overwriteContents(f, buffers)
                         out += r.at to copy
                     }
+                    is LinkEnded -> out += r.at to LinkEnded(f.at, f.now, failure(f.end, f.now))
+                    is DialAnswered -> out += r.at to DialAnswered(f.at, f.now, failure(f.end, f.now))
                     else -> out += r.at to cloner.clone(f)
                 }
             }
             for (run in runs.values) overwritten += scan(run)
-            return editing.built(editing.build(out, handed, cloner.made), overwritten)
+            val forms = if (secrets.size == 0) emptyList() else SecretForm.All
+            val unmatched = Secrets.ofTexts(secrets.texts.filterIndexed { i, _ -> !matched[i] })
+            val findings = ScrubFindings(forms, unmatched, failureTexts)
+            return editing.built(editing.build(out, handed, cloner.made), overwritten, findings)
         } catch (e: Throwable) {
             cloner.releaseAll()
             throw e
         } finally {
-            for (p in patterns) p.freeNativeMemory()
+            for (p in patterns) p.bytes.freeNativeMemory()
+        }
+    }
+
+    /** [end] with the secrets in its text overwritten; kept as it is when there are none. */
+    private fun failure(
+        end: Failure,
+        at: Nanos,
+    ): Failure {
+        val text = FailureCodec.textOf(end)
+        if (text.isEmpty() || patterns.isEmpty()) return end
+        val buffer = memory.bytesOf(text)
+        try {
+            val changed = scan(listOf(buffer))
+            if (changed == 0L) return end
+            overwritten += changed
+            if (FailureCodec.isOwnClass(end) && at !in failureTexts) failureTexts += at
+            buffer.position(0)
+            return FailureCodec.restated(end, buffer.readText(buffer.limit()))
+        } finally {
+            buffer.freeNativeMemory()
+        }
+    }
+
+    private fun buildPatterns() {
+        for ((i, text) in secrets.texts.withIndex()) {
+            val seen = HashSet<String>()
+            seen += text
+            patterns += Pattern(memory.bytesOf(text), i)
+            val source = memory.bytesOf(text)
+            try {
+                for (form in SecretForms.of(source)) {
+                    if (form.length >= SecretForms.MIN_DERIVED &&
+                        seen.add(form)
+                    ) {
+                        patterns += Pattern(memory.bytesOf(form), i)
+                    }
+                }
+            } finally {
+                source.freeNativeMemory()
+            }
         }
     }
 
@@ -66,12 +121,15 @@ internal class Scrubbing(
         val chain = Chain(buffers)
         val hits = ArrayList<LongArray>()
         for (p in patterns) {
-            val m = p.limit()
+            val m = p.bytes.limit()
             if (m == 0) continue
-            val first = p[0]
+            val first = p.bytes[0]
             var i = 0L
             while (i + m <= chain.size) {
-                if (chain[i] == first && chain.matches(i, p, m)) hits += longArrayOf(i, i + m)
+                if (chain[i] == first && chain.matches(i, p.bytes, m)) {
+                    hits += longArrayOf(i, i + m)
+                    matched[p.secret] = true
+                }
                 i++
             }
         }

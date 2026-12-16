@@ -189,6 +189,8 @@ abstract interface com.ditchoom.sansio/Outlet { // com.ditchoom.sansio/Outlet|nu
 }
 
 abstract interface com.ditchoom.sansio/Player { // com.ditchoom.sansio/Player|null[0]
+    abstract val bytesEncoding // com.ditchoom.sansio/Player.bytesEncoding|{}bytesEncoding[0]
+        abstract fun <get-bytesEncoding>(): com.ditchoom.sansio/BytesEncoding // com.ditchoom.sansio/Player.bytesEncoding.<get-bytesEncoding>|<get-bytesEncoding>(){}[0]
     abstract val machine // com.ditchoom.sansio/Player.machine|{}machine[0]
         abstract fun <get-machine>(): kotlin/String // com.ditchoom.sansio/Player.machine.<get-machine>|<get-machine>(){}[0]
 
@@ -232,6 +234,21 @@ sealed interface <#A: com.ditchoom.sansio/Kept> com.ditchoom.sansio/WhenFull { /
 
     final object Stop : com.ditchoom.sansio/WhenFull<com.ditchoom.sansio/FromStart> { // com.ditchoom.sansio/WhenFull.Stop|null[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio/WhenFull.Stop.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.sansio/BytesEncoding { // com.ditchoom.sansio/BytesEncoding|null[0]
+    final class Layer : com.ditchoom.sansio/BytesEncoding { // com.ditchoom.sansio/BytesEncoding.Layer|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.sansio/BytesEncoding.Layer.<init>|<init>(kotlin.String){}[0]
+
+        final val name // com.ditchoom.sansio/BytesEncoding.Layer.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/BytesEncoding.Layer.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/BytesEncoding.Layer.toString|toString(){}[0]
+    }
+
+    final object Plain : com.ditchoom.sansio/BytesEncoding { // com.ditchoom.sansio/BytesEncoding.Plain|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/BytesEncoding.Plain.toString|toString(){}[0]
     }
 }
 
@@ -491,6 +508,25 @@ sealed interface com.ditchoom.sansio/ScrubContents { // com.ditchoom.sansio/Scru
 
     final object Keep : com.ditchoom.sansio/ScrubContents { // com.ditchoom.sansio/ScrubContents.Keep|null[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio/ScrubContents.Keep.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.sansio/SecretForm { // com.ditchoom.sansio/SecretForm|null[0]
+    final object Base64 : com.ditchoom.sansio/SecretForm { // com.ditchoom.sansio/SecretForm.Base64|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/SecretForm.Base64.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.sansio/SecretForm.Companion|null[0]
+        final val All // com.ditchoom.sansio/SecretForm.Companion.All|{}All[0]
+            final fun <get-All>(): kotlin.collections/List<com.ditchoom.sansio/SecretForm> // com.ditchoom.sansio/SecretForm.Companion.All.<get-All>|<get-All>(){}[0]
+    }
+
+    final object PercentEncoded : com.ditchoom.sansio/SecretForm { // com.ditchoom.sansio/SecretForm.PercentEncoded|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/SecretForm.PercentEncoded.toString|toString(){}[0]
+    }
+
+    final object Plain : com.ditchoom.sansio/SecretForm { // com.ditchoom.sansio/SecretForm.Plain|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/SecretForm.Plain.toString|toString(){}[0]
     }
 }
 
@@ -909,6 +945,8 @@ final class com.ditchoom.sansio/Edited { // com.ditchoom.sansio/Edited|null[0]
         final fun <get-overwritten>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio/Edited.overwritten.<get-overwritten>|<get-overwritten>(){}[0]
     final val recording // com.ditchoom.sansio/Edited.recording|{}recording[0]
         final fun <get-recording>(): com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable> // com.ditchoom.sansio/Edited.recording.<get-recording>|<get-recording>(){}[0]
+    final val scrub // com.ditchoom.sansio/Edited.scrub|{}scrub[0]
+        final fun <get-scrub>(): com.ditchoom.sansio/ScrubFindings // com.ditchoom.sansio/Edited.scrub.<get-scrub>|<get-scrub>(){}[0]
 
     final fun release() // com.ditchoom.sansio/Edited.release|release(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio/Edited.toString|toString(){}[0]
@@ -1327,6 +1365,17 @@ final class com.ditchoom.sansio/RoomGiven : com.ditchoom.sansio/ReplayInput { //
         final fun <get-room>(): kotlin/Int // com.ditchoom.sansio/RoomGiven.room.<get-room>|<get-room>(){}[0]
 
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/RoomGiven.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.sansio/ScrubFindings { // com.ditchoom.sansio/ScrubFindings|null[0]
+    final val failureTexts // com.ditchoom.sansio/ScrubFindings.failureTexts|{}failureTexts[0]
+        final fun <get-failureTexts>(): kotlin.collections/List<com.ditchoom.sansio/Nanos> // com.ditchoom.sansio/ScrubFindings.failureTexts.<get-failureTexts>|<get-failureTexts>(){}[0]
+    final val searched // com.ditchoom.sansio/ScrubFindings.searched|{}searched[0]
+        final fun <get-searched>(): kotlin.collections/List<com.ditchoom.sansio/SecretForm> // com.ditchoom.sansio/ScrubFindings.searched.<get-searched>|<get-searched>(){}[0]
+    final val unmatched // com.ditchoom.sansio/ScrubFindings.unmatched|{}unmatched[0]
+        final fun <get-unmatched>(): com.ditchoom.sansio/Secrets // com.ditchoom.sansio/ScrubFindings.unmatched.<get-unmatched>|<get-unmatched>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.sansio/ScrubFindings.toString|toString(){}[0]
 }
 
 final class com.ditchoom.sansio/SecretInvalid : kotlin/IllegalArgumentException { // com.ditchoom.sansio/SecretInvalid|null[0]

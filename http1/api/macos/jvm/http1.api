@@ -426,6 +426,7 @@ public final class com/ditchoom/http/h1/HttpReplay : com/ditchoom/sansio/Player 
 	public fun again (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/RecordedCall;)Lcom/ditchoom/sansio/Op;
 	public fun answers ()Ljava/util/List;
 	public fun contentParts (Lcom/ditchoom/sansio/RecordedCall;)Lkotlin/ranges/IntRange;
+	public fun getBytesEncoding ()Lcom/ditchoom/sansio/BytesEncoding;
 	public fun getMachine ()Ljava/lang/String;
 	public fun session (Lcom/ditchoom/sansio/Where$Session;)Lcom/ditchoom/sansio/Session;
 }

@@ -10,6 +10,7 @@ import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Describes
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -51,6 +52,10 @@ public class Http2Replay(
     private val clients = HashMap<Session, H2Client>()
 
     override val machine: String get() = MACHINE
+
+    override val bytesEncoding: BytesEncoding get() = BytesEncoding.Layer("HPACK")
+
+    override fun contentParts(call: RecordedCall): IntRange = HttpCalls.contentParts(call.parts)
 
     override fun session(at: Where.Session): Session =
         Session(

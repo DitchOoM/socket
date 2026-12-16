@@ -259,10 +259,19 @@ sealed interface <#A: out kotlin/Any> com.ditchoom.sansio.testkit/Scrubbed { // 
             final fun <get-overwritten>(): com.ditchoom.buffer/ByteCount // com.ditchoom.sansio.testkit/Scrubbed.Done.overwritten.<get-overwritten>|<get-overwritten>(){}[0]
         final val recording // com.ditchoom.sansio.testkit/Scrubbed.Done.recording|{}recording[0]
             final fun <get-recording>(): com.ditchoom.sansio/ReadBack.Replayable // com.ditchoom.sansio.testkit/Scrubbed.Done.recording.<get-recording>|<get-recording>(){}[0]
+        final val searched // com.ditchoom.sansio.testkit/Scrubbed.Done.searched|{}searched[0]
+            final fun <get-searched>(): kotlin.collections/List<com.ditchoom.sansio/SecretForm> // com.ditchoom.sansio.testkit/Scrubbed.Done.searched.<get-searched>|<get-searched>(){}[0]
         final val why // com.ditchoom.sansio.testkit/Scrubbed.Done.why|{}why[0]
             final fun <get-why>(): #A1 // com.ditchoom.sansio.testkit/Scrubbed.Done.why.<get-why>|<get-why>(){}[0]
 
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/Scrubbed.Done.toString|toString(){}[0]
+    }
+
+    final class CouldNotCheck : com.ditchoom.sansio.testkit/Scrubbed<kotlin/Nothing> { // com.ditchoom.sansio.testkit/Scrubbed.CouldNotCheck|null[0]
+        final val places // com.ditchoom.sansio.testkit/Scrubbed.CouldNotCheck.places|{}places[0]
+            final fun <get-places>(): kotlin.collections/List<com.ditchoom.sansio.testkit/Unsearched> // com.ditchoom.sansio.testkit/Scrubbed.CouldNotCheck.places.<get-places>|<get-places>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/Scrubbed.CouldNotCheck.toString|toString(){}[0]
     }
 
     final class NotFailing : com.ditchoom.sansio.testkit/Scrubbed<kotlin/Nothing> { // com.ditchoom.sansio.testkit/Scrubbed.NotFailing|null[0]
@@ -505,6 +514,31 @@ sealed interface com.ditchoom.sansio.testkit/Stopped { // com.ditchoom.sansio.te
 
     final object Finished : com.ditchoom.sansio.testkit/Stopped { // com.ditchoom.sansio.testkit/Stopped.Finished|null[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/Stopped.Finished.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.sansio.testkit/Unsearched { // com.ditchoom.sansio.testkit/Unsearched|null[0]
+    final class Encoded : com.ditchoom.sansio.testkit/Unsearched { // com.ditchoom.sansio.testkit/Unsearched.Encoded|null[0]
+        final val by // com.ditchoom.sansio.testkit/Unsearched.Encoded.by|{}by[0]
+            final fun <get-by>(): kotlin/String // com.ditchoom.sansio.testkit/Unsearched.Encoded.by.<get-by>|<get-by>(){}[0]
+        final val where // com.ditchoom.sansio.testkit/Unsearched.Encoded.where|{}where[0]
+            final fun <get-where>(): com.ditchoom.sansio/Where.Session // com.ditchoom.sansio.testkit/Unsearched.Encoded.where.<get-where>|<get-where>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/Unsearched.Encoded.toString|toString(){}[0]
+    }
+
+    final class FailureText : com.ditchoom.sansio.testkit/Unsearched { // com.ditchoom.sansio.testkit/Unsearched.FailureText|null[0]
+        final val at // com.ditchoom.sansio.testkit/Unsearched.FailureText.at|{}at[0]
+            final fun <get-at>(): com.ditchoom.sansio/Nanos // com.ditchoom.sansio.testkit/Unsearched.FailureText.at.<get-at>|<get-at>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/Unsearched.FailureText.toString|toString(){}[0]
+    }
+
+    final class SentSecret : com.ditchoom.sansio.testkit/Unsearched { // com.ditchoom.sansio.testkit/Unsearched.SentSecret|null[0]
+        final val where // com.ditchoom.sansio.testkit/Unsearched.SentSecret.where|{}where[0]
+            final fun <get-where>(): com.ditchoom.sansio/Where.Session // com.ditchoom.sansio.testkit/Unsearched.SentSecret.where.<get-where>|<get-where>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/Unsearched.SentSecret.toString|toString(){}[0]
     }
 }
 

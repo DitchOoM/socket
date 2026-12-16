@@ -157,6 +157,8 @@ class Echoes(
 
     override val machine: String get() = "echo/1"
 
+    override val bytesEncoding: com.ditchoom.sansio.BytesEncoding get() = com.ditchoom.sansio.BytesEncoding.Plain
+
     override fun session(at: Where.Session): Session = session()
 
     override fun again(

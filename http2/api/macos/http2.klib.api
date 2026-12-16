@@ -221,11 +221,14 @@ final class com.ditchoom.http.h2/H2Settings { // com.ditchoom.http.h2/H2Settings
 final class com.ditchoom.http.h2/Http2Replay : com.ditchoom.sansio/Player { // com.ditchoom.http.h2/Http2Replay|null[0]
     constructor <init>(com.ditchoom.buffer/BufferFactory, com.ditchoom.http.h2/H2Settings = ..., com.ditchoom.http/Scheme = ..., com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.http.h2/Http2Replay.<init>|<init>(com.ditchoom.buffer.BufferFactory;com.ditchoom.http.h2.H2Settings;com.ditchoom.http.Scheme;com.ditchoom.buffer.BufferFactory){}[0]
 
+    final val bytesEncoding // com.ditchoom.http.h2/Http2Replay.bytesEncoding|{}bytesEncoding[0]
+        final fun <get-bytesEncoding>(): com.ditchoom.sansio/BytesEncoding // com.ditchoom.http.h2/Http2Replay.bytesEncoding.<get-bytesEncoding>|<get-bytesEncoding>(){}[0]
     final val machine // com.ditchoom.http.h2/Http2Replay.machine|{}machine[0]
         final fun <get-machine>(): kotlin/String // com.ditchoom.http.h2/Http2Replay.machine.<get-machine>|<get-machine>(){}[0]
 
     final fun again(com.ditchoom.sansio/Session, com.ditchoom.sansio/RecordedCall): com.ditchoom.sansio/Op // com.ditchoom.http.h2/Http2Replay.again|again(com.ditchoom.sansio.Session;com.ditchoom.sansio.RecordedCall){}[0]
     final fun answers(): kotlin.collections/List<com.ditchoom.sansio/PlayedCall> // com.ditchoom.http.h2/Http2Replay.answers|answers(){}[0]
+    final fun contentParts(com.ditchoom.sansio/RecordedCall): kotlin.ranges/IntRange // com.ditchoom.http.h2/Http2Replay.contentParts|contentParts(com.ditchoom.sansio.RecordedCall){}[0]
     final fun session(com.ditchoom.sansio/Where.Session): com.ditchoom.sansio/Session // com.ditchoom.http.h2/Http2Replay.session|session(com.ditchoom.sansio.Where.Session){}[0]
 
     final object Companion { // com.ditchoom.http.h2/Http2Replay.Companion|null[0]

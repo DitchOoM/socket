@@ -96,7 +96,13 @@ public sealed interface ScrubContents {
 
 /**
  * Secrets known to the person who scrubs, as the text they appear as in the bytes (UTF-8): an authorization header's value, a
- * cookie, a token in a path. It prints only how many there are.
+ * cookie, a token in a path. A scrub looks for each in every [SecretForm]: as it is, percent-encoded (`%20`, in upper and in
+ * lower case), and base64 (the standard alphabet) at each of the three places it can start in a base64 text. It prints only how
+ * many there are.
+ *
+ * What it does NOT find: a secret that went through a hash, a compression or an encryption before it was written (HTTP/2 header
+ * compression, a TLS record, a gzip body); the URL-safe base64 alphabet; `+` for a space; a secret split by the protocol itself
+ * (a header folded onto two lines). A recording of such bytes is not called scrubbed: see `scrubbed` in `sans-io-testkit`.
  *
  * ```
  * Secrets.of("Bearer 3f9c2a", "session=88f1", "reset=Zk3P")
@@ -123,6 +129,50 @@ public class Secrets private constructor(
             for (t in texts) if (t.isEmpty() || t.length > MAX_LENGTH) throw SecretInvalid(t.length)
             return Secrets(texts.toList())
         }
+
+        internal fun ofTexts(texts: List<String>): Secrets = if (texts.isEmpty()) None else Secrets(texts)
+    }
+}
+
+/** A way a secret can be written in bytes, all of which a scrub looks for. */
+@ExperimentalSansIoApi
+public sealed interface SecretForm {
+    /** The secret's own UTF-8 bytes. */
+    public object Plain : SecretForm {
+        override fun toString(): String = "Plain"
+    }
+
+    /** Each byte but a letter, a digit or `-._~` as `%` and two hex digits, in upper and in lower case. */
+    public object PercentEncoded : SecretForm {
+        override fun toString(): String = "PercentEncoded"
+    }
+
+    /** Base64 (standard alphabet) as it is written after 0, 1 or 2 bytes of a longer text: the characters that do not depend on the neighbours. */
+    public object Base64 : SecretForm {
+        override fun toString(): String = "Base64"
+    }
+
+    public companion object {
+        /** Every form a scrub looks for, in this order. */
+        public val All: List<SecretForm> = listOf(Plain, PercentEncoded, Base64)
+    }
+}
+
+/**
+ * What a scrub looked at: the [searched] forms (none when there were no secrets), the [unmatched] secrets (found in no form
+ * anywhere in the recording), and when each failure whose text held a secret was recorded ([failureTexts]): those failures are
+ * kept as a stand-in of their branch with the text overwritten, because a protocol's own failure class cannot be rebuilt.
+ */
+@ExperimentalSansIoApi
+public class ScrubFindings internal constructor(
+    public val searched: List<SecretForm>,
+    public val unmatched: Secrets,
+    public val failureTexts: List<Nanos>,
+) {
+    override fun toString(): String = "ScrubFindings(searched=$searched, unmatched=$unmatched, failureTexts=${failureTexts.size})"
+
+    internal companion object {
+        val None = ScrubFindings(emptyList(), Secrets.None, emptyList())
     }
 }
 
@@ -180,6 +230,8 @@ public class Edited internal constructor(
     private val owner: Owner,
     /** How many bytes a scrub overwrote; zero for the other edits. */
     public val overwritten: ByteCount,
+    /** What a scrub looked at; nothing for the other edits. */
+    public val scrub: ScrubFindings = ScrubFindings.None,
 ) {
     /** Gives back what the edit copied. Once and for all; any number of times. */
     public fun release() {

@@ -235,7 +235,8 @@ internal class Editing(
     fun built(
         recorder: Recorder<FromStart>,
         overwritten: Long,
-    ): Edited = owned(recorder, overwritten)
+        findings: ScrubFindings,
+    ): Edited = Edited(recorder.recording(), Owner.Owns(recorder), overwritten.bytes, findings)
 }
 
 /** Makes copies of facts, with the times and places of calls moved as asked: every copy of bytes is the cloner's, in [made] until a recorder takes it. */

@@ -266,9 +266,15 @@ public final class com/ditchoom/sansio/testkit/Scrubbed$Changed : com/ditchoom/s
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/testkit/Scrubbed$CouldNotCheck : com/ditchoom/sansio/testkit/Scrubbed {
+	public final fun getPlaces ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/testkit/Scrubbed$Done : com/ditchoom/sansio/testkit/Scrubbed {
 	public final fun getOverwritten-6dmygjs ()J
 	public final fun getRecording ()Lcom/ditchoom/sansio/ReadBack$Replayable;
+	public final fun getSearched ()Ljava/util/List;
 	public final fun getWhy ()Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
 }
@@ -302,6 +308,25 @@ public final class com/ditchoom/sansio/testkit/Stopped$Finished : com/ditchoom/s
 
 public final class com/ditchoom/sansio/testkit/TestSegmentsKt {
 	public static final fun view-XKxGLLw (J)Lcom/ditchoom/buffer/ReadBuffer;
+}
+
+public abstract interface class com/ditchoom/sansio/testkit/Unsearched {
+}
+
+public final class com/ditchoom/sansio/testkit/Unsearched$Encoded : com/ditchoom/sansio/testkit/Unsearched {
+	public final fun getBy ()Ljava/lang/String;
+	public final fun getWhere ()Lcom/ditchoom/sansio/Where$Session;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/Unsearched$FailureText : com/ditchoom/sansio/testkit/Unsearched {
+	public final fun getAt-KZdvzcA ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/Unsearched$SentSecret : com/ditchoom/sansio/testkit/Unsearched {
+	public final fun getWhere ()Lcom/ditchoom/sansio/Where$Session;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/sansio/testkit/Verdict {

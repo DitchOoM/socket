@@ -229,6 +229,7 @@ public final class com/ditchoom/http/HeadsKt {
 public final class com/ditchoom/http/HttpCalls {
 	public static final field INSTANCE Lcom/ditchoom/http/HttpCalls;
 	public final fun content (Ljava/util/List;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/RequestContent;
+	public final fun contentParts (Lcom/ditchoom/sansio/CallParts;)Lkotlin/ranges/IntRange;
 	public final fun describe (Lcom/ditchoom/sansio/CallBuilder;Ljava/lang/String;Lcom/ditchoom/http/RequestHead;Ljava/util/List;)V
 	public static synthetic fun describe$default (Lcom/ditchoom/http/HttpCalls;Lcom/ditchoom/sansio/CallBuilder;Ljava/lang/String;Lcom/ditchoom/http/RequestHead;Ljava/util/List;ILjava/lang/Object;)V
 	public final fun read (Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/RecordedRequest;

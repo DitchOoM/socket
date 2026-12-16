@@ -8,6 +8,7 @@ package com.ditchoom.sansio
  * ```
  * class ChatPlayer : Player {
  *     override val machine = "chat/1"                               // changes when the recorded bytes would mean something else
+ *     override val bytesEncoding = BytesEncoding.Plain              // what the peer sends is not compressed or encrypted
  *     override fun session(at: Where.Session): Session = chatSession()
  *     override fun again(session: Session, call: RecordedCall): Op = Say(call.parts.textOf(0))
  * }
@@ -39,6 +40,13 @@ public interface Player {
      */
     public fun contentParts(call: RecordedCall): IntRange = IntRange.EMPTY
 
+    /**
+     * How the bytes the peer sends to this machine are written: [BytesEncoding.Plain], or [BytesEncoding.Layer] naming the layer
+     * that compresses or encrypts them. A scrub searches those bytes as they are in the file, so it says it could not check
+     * where a layer is named. There is no default: a player must answer.
+     */
+    public val bytesEncoding: BytesEncoding
+
     /** What the repeated calls were answered so far, in the order they were repeated; empty for a player that keeps none. */
     public fun answers(): List<PlayedCall> = emptyList()
 }
@@ -61,4 +69,20 @@ public class PlayedCall(
     public val answer: Any,
 ) {
     override fun toString(): String = "PlayedCall($session #$seq: $answer)"
+}
+
+/** How the bytes a peer sends are written, as a [Player] says. */
+@ExperimentalSansIoApi
+public sealed interface BytesEncoding {
+    /** The bytes are the protocol's own text or framing, with nothing compressed or encrypted in them. */
+    public object Plain : BytesEncoding {
+        override fun toString(): String = "BytesEncoding.Plain"
+    }
+
+    /** A layer named [name] (`HPACK`, `permessage-deflate`) compresses or encrypts what the peer sends: a secret is not in the file as plain bytes. */
+    public class Layer(
+        public val name: String,
+    ) : BytesEncoding {
+        override fun toString(): String = "BytesEncoding.Layer($name)"
+    }
 }

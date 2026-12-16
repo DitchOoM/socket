@@ -5,6 +5,7 @@ package com.ditchoom.sansio.testkit
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Describes
 import com.ditchoom.sansio.Inlet
@@ -166,6 +167,11 @@ class Tickets(
     // ── Player ───────────────────────────────────────────────────────────────────────────────────────────────────
 
     override val machine: String get() = "tickets/1"
+
+    /** Plain, unless a test says a layer encodes what the peer sends. */
+    var encoding: BytesEncoding = BytesEncoding.Plain
+
+    override val bytesEncoding: BytesEncoding get() = encoding
 
     override fun session(at: Where.Session): Session = session()
 
