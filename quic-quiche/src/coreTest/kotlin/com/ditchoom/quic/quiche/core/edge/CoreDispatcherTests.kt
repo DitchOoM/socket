@@ -107,7 +107,7 @@ class CoreDispatcherTests {
 
     /** One 64-byte echo. */
     private suspend fun trip(stream: QuicStream) {
-        stream.send.seam.write(bytes(64), policy = WRITE)
+        stream.send.seam.writeAndFree(bytes(64), policy = WRITE)
         var got = 0
         while (got < 64) {
             stream.receive.seam
@@ -220,7 +220,7 @@ class CoreDispatcherTests {
             coroutineScope {
                 cancelled(c, "read") { unread.receive.seam.read(Deadline.Within(60.seconds)) { it.position(it.limit()) } }
                 cancelled(c, "write past the room") {
-                    while (true) unread.send.seam.write(bytes(256 * 1024), policy = Deadline.Within(60.seconds))
+                    while (true) unread.send.seam.writeAndFree(bytes(256 * 1024), policy = Deadline.Within(60.seconds))
                 }
                 cancelled(c, "delay") { delay(60.seconds) }
                 cancelled(c, "yield") { while (true) yield() }

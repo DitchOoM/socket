@@ -160,7 +160,7 @@ class CoreResumedResetTokenTests {
         val out = BufferPool.io.allocate(PAYLOAD.length.bytes)
         out.writeText(PAYLOAD)
         out.resetForRead()
-        stream.writeAvailable(out, WAIT)
+        stream.writeAvailableAndFree(out, WAIT)
         val back = stream.read(WAIT)
         val backBytes = back.bufferOrNull() ?: fail("no echo: $back")
         backBytes.freeIfNeeded()

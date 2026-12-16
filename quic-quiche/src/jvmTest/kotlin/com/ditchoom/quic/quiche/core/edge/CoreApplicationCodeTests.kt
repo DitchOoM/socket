@@ -119,7 +119,9 @@ class CoreApplicationCodeTests {
                         client
                             .openStream {
                                 probe.note("client stream block")
-                                assertIs<StreamWrite.Written>(send.seam.write(bytes(ByteArray(PAYLOAD) { it.toByte() }), SendEnd.Finish))
+                                assertIs<StreamWrite.Written>(
+                                    send.seam.writeAndFree(bytes(ByteArray(PAYLOAD) { it.toByte() }), SendEnd.Finish),
+                                )
                                 probe.note("client after the write")
                                 var got = 0
                                 receive.seam.readEach {

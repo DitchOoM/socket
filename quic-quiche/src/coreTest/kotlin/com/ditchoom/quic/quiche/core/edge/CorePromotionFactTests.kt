@@ -126,7 +126,7 @@ class CorePromotionFactTests {
     /** Writes [PAYLOAD] bytes on a new stream and answers how many came back before the server's FIN. */
     private suspend fun echo(pair: VirtualPair): Int {
         val stream = pair.client.connection.openStream()
-        stream.writeAvailable(payload(), 1.seconds)
+        stream.writeAvailableAndFree(payload(), 1.seconds)
         (stream as HalfCloseable).finishWriting()
         var got = 0
         while (true) {
@@ -145,7 +145,7 @@ class CorePromotionFactTests {
         launch {
             while (true) {
                 when (val read = stream.read(2.seconds).bufferOrNull()) {
-                    is ReadBuffer -> stream.writeAvailable(read, 1.seconds)
+                    is ReadBuffer -> stream.writeAvailableAndFree(read, 1.seconds)
                     else -> break
                 }
             }

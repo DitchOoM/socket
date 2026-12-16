@@ -148,7 +148,7 @@ class CoreConnectionEndContractTests {
                                 connection.handleStreams {
                                     val stream = this as QuicStream
                                     stream.receive.seam.readEach { }
-                                    stream.send.seam.write(text(REPLY), SendEnd.Finish)
+                                    stream.send.seam.writeAndFree(text(REPLY), SendEnd.Finish)
                                     replied.complete(Unit)
                                 }
                             }
@@ -159,7 +159,7 @@ class CoreConnectionEndContractTests {
                 val connect =
                     connectBlock(listener.port, patient) { connection ->
                         val stream = connection.openStream().getOrElse { throw AssertionError("no stream: $it") }
-                        assertIs<StreamWrite.Written>(stream.send.seam.write(text(REQUEST), SendEnd.Finish))
+                        assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(text(REQUEST), SendEnd.Finish))
                         withTimeout(CLOSE_BOUND) { connection.awaitEnd() }
                     }
                 assertEquals<QuicConnectionEnd>(

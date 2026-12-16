@@ -44,7 +44,7 @@ class TerminalStreamTests {
         }) { client ->
             repeat(STREAMS) {
                 val stream = client.connection.openStream()
-                stream.writeAvailable(payload(), 10.seconds)
+                stream.writeAvailableAndFree(payload(), 10.seconds)
                 (stream as HalfCloseable).finishWriting()
                 val got = stream.read(10.seconds)
                 got.release()
@@ -58,7 +58,7 @@ class TerminalStreamTests {
         withServer(handle = ::echo) { client ->
             repeat(STREAMS) {
                 val stream = client.connection.openStream()
-                stream.writeAvailable(payload(), 10.seconds)
+                stream.writeAvailableAndFree(payload(), 10.seconds)
                 stream.read(10.seconds).release()
                 (stream as Resettable).reset(OUR_CODE)
             }
@@ -76,7 +76,7 @@ class TerminalStreamTests {
         withServer(handle = { stream ->
             try {
                 stream.read(10.seconds) { }
-                repeat(PEER_WRITES) { stream.writeAvailable(payload(), 10.seconds) }
+                repeat(PEER_WRITES) { stream.writeAvailableAndFree(payload(), 10.seconds) }
                 stream.close()
                 finished.incrementAndGet()
             } catch (failure: Exception) {
@@ -86,7 +86,7 @@ class TerminalStreamTests {
         }) { client ->
             repeat(STREAMS) {
                 val stream = client.connection.openStream()
-                stream.writeAvailable(payload(), 10.seconds)
+                stream.writeAvailableAndFree(payload(), 10.seconds)
                 (stream as HalfCloseable).finishWriting()
                 // Closed with the peer's answer unread, while the peer is still writing it.
                 stream.close()

@@ -133,29 +133,33 @@ class CoreStreamPlacementTests {
     ) {
         var firstSeen = false
         val message = BufferPool.io.allocate(MESSAGE.bytes)
-        while (true) {
-            message.resetForWrite()
-            while (message.position() < MESSAGE) {
-                val more =
-                    stream.receive.seam
-                        .read(READ) { message.write(it) }
-                        .fold({ true }, { false })
-                if (!more) return stream.send.finish().let { }
+        try {
+            while (true) {
+                message.resetForWrite()
+                while (message.position() < MESSAGE) {
+                    val more =
+                        stream.receive.seam
+                            .read(READ) { message.write(it) }
+                            .fold({ true }, { false })
+                    if (!more) return stream.send.finish().let { }
+                }
+                message.resetForRead()
+                if (serving.incrementAndFetch() != 1) fail("two steps of one stream ran at once")
+                val command = commandOf(message.readLong())
+                message.resetForRead()
+                if (!firstSeen) {
+                    firstSeen = true
+                    first(command)
+                }
+                if (command == SPIN) spin()
+                if (command == RELEASE) released.complete(Unit)
+                val place = if (onTheServersLoop()) 'L' else 'W'
+                served.update { it.with(stream.id.id, place) }
+                serving.decrementAndFetch()
+                stream.send.seam.write(message, policy = WRITE)
             }
-            message.resetForRead()
-            if (serving.incrementAndFetch() != 1) fail("two steps of one stream ran at once")
-            val command = commandOf(message.readLong())
-            message.resetForRead()
-            if (!firstSeen) {
-                firstSeen = true
-                first(command)
-            }
-            if (command == SPIN) spin()
-            if (command == RELEASE) released.complete(Unit)
-            val place = if (onTheServersLoop()) 'L' else 'W'
-            served.update { it.with(stream.id.id, place) }
-            serving.decrementAndFetch()
-            stream.send.seam.write(message, policy = WRITE)
+        } finally {
+            message.freeNativeMemory()
         }
     }
 
@@ -178,13 +182,19 @@ class CoreStreamPlacementTests {
                 writeLong(message(seq, command))
                 resetForRead()
             }
-        send.seam.write(out, policy = WRITE)
         val back = BufferPool.io.allocate(MESSAGE.bytes)
-        while (back.position() < MESSAGE) {
-            receive.seam.read(READ) { back.write(it) }.fold({ }, { fail("the stream ended: $it") })
+        try {
+            send.seam.write(out, policy = WRITE)
+            while (back.position() < MESSAGE) {
+                receive.seam.read(READ) { back.write(it) }.fold({ }, { fail("the stream ended: $it") })
+            }
+            back.resetForRead()
+            assertEquals(seq, seqOf(back.readLong()), "messages came back in the order sent")
+        } finally {
+            // the write borrowed `out`; both are the caller's to give back
+            out.freeNativeMemory()
+            back.freeNativeMemory()
         }
-        back.resetForRead()
-        assertEquals(seq, seqOf(back.readLong()), "messages came back in the order sent")
     }
 
     /**

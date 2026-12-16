@@ -28,6 +28,7 @@ import com.ditchoom.quic.quiche.core.sched.Entrant
 import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.testing.CoreTestRules
 import com.ditchoom.quic.quiche.core.testing.FakePoller
+import com.ditchoom.quic.quiche.core.testing.FixtureGiveBack
 import com.ditchoom.quic.quiche.core.testing.RecordingSink
 import com.ditchoom.quic.quiche.core.testing.RecordingWork
 import com.ditchoom.quic.quiche.core.testing.SyncList
@@ -253,6 +254,16 @@ internal class ServerRig(
 
     init {
         loop.attach(endpoint)
+        // The connections the rig accepted take pooled runs: ended with the test, which gives them back.
+        FixtureGiveBack.register { close() }
+    }
+
+    /** Ends every connection the rig accepted, so what each holds goes back. */
+    fun close() {
+        conns.forEach {
+            it.endWithLoop(com.ditchoom.quic.quiche.core.life.ConnEnd.ServerClosed)
+            it.release(Runnable { })
+        }
     }
 
     fun pass(at: Long = clock.at.value): com.ditchoom.io.loop.NextDue {

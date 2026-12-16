@@ -80,6 +80,7 @@ class DatagramQueueConcurrencyTests {
         assertEquals(Offered.Queued, answer.get())
         assertEquals(1L, counts.datagramsEvicted, "one eviction, not one per cell the held datagram blocked")
         queue.done(held)
+        queue.close(ConnEnd.Released)
     }
 
     @Test
@@ -196,10 +197,17 @@ class DatagramQueueConcurrencyTests {
         counts: ConnCounts,
     ) = DatagramQueue(DEPTH, overflow, BufferPool.io, VirtualClock(), counts)
 
+    /** Every datagram a test made: an offer copies, and the buffer stays the offerer's, given back when the test is over. */
+    private val made = java.util.concurrent.ConcurrentLinkedQueue<PlatformBuffer>()
+
+    @kotlin.test.AfterTest
+    fun giveBackTheDatagrams() = generateSequence { made.poll() }.forEach { it.freeNativeMemory() }
+
     private fun datagram(): PlatformBuffer =
         BufferPool.io.allocate(SIZE.bytes).apply {
             repeat(SIZE) { writeByte(0) }
             resetForRead()
+            made += this
         }
 
     private fun addressOf(buffer: PlatformBuffer): Long =

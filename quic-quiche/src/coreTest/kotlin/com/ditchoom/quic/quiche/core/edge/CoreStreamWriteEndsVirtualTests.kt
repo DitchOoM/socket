@@ -53,7 +53,7 @@ class CoreStreamWriteEndsVirtualTests {
             assertTrue(pair.now() == asked, "an empty write took no virtual time: ${pair.now() - asked} ns")
 
             // Nothing of it reached the peer: the stream is still open, and what is written next arrives alone.
-            launch { stream.writeAvailable(bytes(3), 1.hours) }
+            launch { stream.writeAvailableAndFree(bytes(3), 1.hours) }
             var got = -1
             launch {
                 val peer = server.acceptStream()
@@ -76,7 +76,7 @@ class CoreStreamWriteEndsVirtualTests {
             assertEquals(Stopping.Now, incoming.stream.receive.stop(CODE))
 
             var failure: Throwable? = null
-            launch { failure = runCatching { while (true) stopped.writeAvailable(bytes(64), 1.hours) }.exceptionOrNull() }
+            launch { failure = runCatching { while (true) stopped.writeAvailableAndFree(bytes(64), 1.hours) }.exceptionOrNull() }
             pair.runUntil { failure != null }
             val error = assertIs<QuicStreamException>(failure, "a stopped stream is not a closed connection: $failure")
             assertEquals(stopped.streamId.id, error.streamId, "the failure names the affected stream")
@@ -117,7 +117,7 @@ class CoreStreamWriteEndsVirtualTests {
     ) {
         var done = false
         launch {
-            stream.writeAvailable(bytes(1), 1.hours)
+            stream.writeAvailableAndFree(bytes(1), 1.hours)
             done = true
         }
         pair.runUntil { done }
