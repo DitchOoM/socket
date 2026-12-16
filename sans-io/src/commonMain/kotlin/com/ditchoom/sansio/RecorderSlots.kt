@@ -17,10 +17,17 @@ internal class LatestSlots(
     private val tail = AtomicLong(0L)
     private val slots = AtomicArray(Array(size) { NothingRecorded })
 
+    private val dropped = AtomicBoolean(false)
+
     override fun add(
         at: Nanos,
         fact: Traced,
     ) {
+        // The last facts are for reading, never for replay: a fact that holds bytes is not kept, and gives them back at once.
+        if (fact is HoldsBytes || dropped.load()) {
+            giveBack(fact)
+            return
+        }
         val ticket = tail.fetchAndAdd(1L)
         val mine = Recorded(ticket, at, fact)
         val slot = (ticket % size).toInt()
@@ -31,14 +38,27 @@ internal class LatestSlots(
         }
     }
 
+    override fun admits(bytes: Int): Boolean = bytes == 0 && !dropped.load()
+
+    override fun refuse(at: Nanos) = Unit
+
+    override fun used(): Long = minOf(tail.load(), size.toLong()) * Recorder.ENTRY_BYTES
+
+    override fun drop() {
+        dropped.store(true)
+        for (i in 0 until size) slots.exchangeAt(i, NothingRecorded)
+    }
+
     override fun <K : Kept> recording(): Recording<K> {
         val kept = ArrayList<Recorded>(size)
         for (i in 0 until size) slots.loadAt(i).let { if (it !== NothingRecorded) kept.add(it) }
         kept.sortBy { it.seq }
-        return Recording(kept, maxOf(0L, tail.load() - size), Handed.Whole)
+        return Recording(kept, maxOf(0L, tail.load() - size), handed())
     }
 
-    override fun end(): Handed = Handed.Whole
+    override fun end(): Handed = handed()
+
+    private fun handed(): Handed = if (dropped.load()) Handed.CutAt(Nanos(0L), CutWhy.Released) else Handed.Whole
 }
 
 /**
@@ -49,6 +69,7 @@ internal class LatestSlots(
  */
 internal class Ordered(
     private val size: Int,
+    private val budget: Long,
     private val partSize: Int,
     private val sink: RecordingSink,
     private val fullWhy: CutWhy,
@@ -60,6 +81,9 @@ internal class Ordered(
     private val taken = AtomicLong(0L)
     private val draining = AtomicBoolean(false)
     private val failed = AtomicBoolean(false)
+
+    /** What the budget counts now: each fact kept ([Recorder.ENTRY_BYTES]) and the bytes it holds; taken before a fact is stored. */
+    private val spent = AtomicLong(0L)
     private val closed = AtomicReference<Closed>(Closed.Open)
     private val hands = sink !== RecordingSink.None
 
@@ -71,6 +95,9 @@ internal class Ordered(
 
         object Finished : Closed
 
+        /** Everything kept was given back ([Recorder.release]). */
+        object Dropped : Closed
+
         class Cut(
             val at: Handed.CutAt,
         ) : Closed
@@ -80,7 +107,16 @@ internal class Ordered(
         at: Nanos,
         fact: Traced,
     ) {
-        if (closed.load() !== Closed.Open) return
+        if (closed.load() !== Closed.Open) {
+            giveBack(fact)
+            return
+        }
+        val cost = costOf(fact)
+        if (!spend(cost)) {
+            closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(at, fullWhy)))
+            giveBack(fact)
+            return
+        }
         while (true) {
             val ticket = tail.load()
             val slot = (ticket % size).toInt()
@@ -90,16 +126,50 @@ internal class Ordered(
                     if (tail.compareAndSet(ticket, ticket + 1)) {
                         slots.storeAt(slot, Recorded(ticket, at, fact))
                         sequences.storeAt(slot, ticket + 1)
+                        // Released while this was storing: the sweep may have passed this slot, so this fact gives itself back.
+                        if (closed.load() === Closed.Dropped) giveBackStored(slot)
                         if (hands && (ticket + 1) % partSize == 0L) wake()
                         return
                     }
                 sequence < ticket -> {
+                    spent.addAndFetch(-cost)
                     closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(at, fullWhy)))
+                    giveBack(fact)
                     return
                 }
                 else -> Unit
             }
         }
+    }
+
+    /** Takes [cost] from the budget when it fits: one compare-and-set loop, nothing waits. */
+    private fun spend(cost: Long): Boolean {
+        while (true) {
+            val now = spent.load()
+            if (now + cost > budget) return false
+            if (spent.compareAndSet(now, now + cost)) return true
+        }
+    }
+
+    private fun giveBackStored(slot: Int) {
+        val fact = slots.exchangeAt(slot, NothingRecorded)
+        if (fact !== NothingRecorded) {
+            spent.addAndFetch(-costOf(fact.fact))
+            giveBack(fact.fact)
+        }
+    }
+
+    override fun refuse(at: Nanos) {
+        closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(at, fullWhy)))
+    }
+
+    override fun admits(bytes: Int): Boolean = closed.load() === Closed.Open && spent.load() + Recorder.ENTRY_BYTES + bytes <= budget
+
+    override fun used(): Long = spent.load()
+
+    override fun drop() {
+        closed.store(Closed.Dropped)
+        for (i in 0 until size) giveBackStored(i)
     }
 
     override fun <K : Kept> recording(): Recording<K> {
@@ -126,6 +196,7 @@ internal class Ordered(
     private fun handed(): Handed =
         when (val now = closed.load()) {
             is Closed.Cut -> now.at
+            Closed.Dropped -> Handed.CutAt(Nanos(0L), CutWhy.Released)
             Closed.Open, Closed.Finished -> Handed.Whole
         }
 
@@ -150,6 +221,12 @@ internal class Ordered(
                     failed.store(true)
                     closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(part.first().at, CutWhy.SinkFailed(e))))
                     break
+                } finally {
+                    // The sink has returned (or thrown): what it did not copy is gone, and the memory is the budget's again.
+                    for (kept in part) {
+                        spent.addAndFetch(-costOf(kept.fact))
+                        giveBack(kept.fact)
+                    }
                 }
             }
         } finally {
@@ -182,4 +259,12 @@ private object NothingFact : TraceFact() {
     override val at: Where get() = Where.Delivery
 
     override fun write(out: FactWriter) = Unit
+}
+
+/** What a fact costs in the budget: its entry, and the bytes it holds. */
+private fun costOf(fact: Traced): Long = Recorder.ENTRY_BYTES + if (fact is HoldsBytes) fact.held.inWholeBytes else 0L
+
+/** A fact that is not kept gives its bytes back. */
+private fun giveBack(fact: Traced) {
+    if (fact is HoldsBytes) fact.release()
 }

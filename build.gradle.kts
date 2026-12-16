@@ -634,6 +634,19 @@ allprojects {
     }
 }
 
+// The completeness check of replay recording (test-shared/replay-check): a fresh machine fed a recording's inputs in memory
+// answers the same, byte for byte. Test sources only; compiled into the tests of the modules whose machines it runs over.
+allprojects {
+    if (name !in setOf("sans-io", "sans-io-testkit", "http1", "http2")) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            sourceSets.matching { it.name == "commonTest" }.configureEach {
+                kotlin.srcDir(rootProject.layout.projectDirectory.dir("test-shared/replay-check/kotlin"))
+            }
+        }
+    }
+}
+
 // The one way a JVM test measures a thread's allocation (test-shared/allocation-gate): the smallest of several windows, so a one-time
 // JIT compile-request charge never fails an exact-zero gate. Test sources only; every module with a jvmTest source set compiles it.
 allprojects {
