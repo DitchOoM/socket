@@ -197,20 +197,13 @@ internal class Turn(
                 is Ending.First -> ending
                 is Ending.Already -> return
             }
-        var fatal: Error? = null
-        val held =
+        EndDelivery(c, end, first.outcome, now).around {
             try {
                 c.heldAtEnd(HoldAtEnd.ReadOut, now)
             } catch (again: Exception) {
                 c.heldAtEnd(HoldAtEnd.LiveOnly, now)
-            } catch (broke: Error) {
-                // The read-out could not allocate: the end still goes out, typed, to every waiter, without the held bytes,
-                // and the Error then goes on to the loop tier, which reports it.
-                fatal = broke
-                c.heldAtEnd(HoldAtEnd.LiveOnly, now)
             }
-        c.ended(end, held, first.outcome)
-        fatal?.let { throw it }
+        }
     }
 
     /** Inside for good, nobody else can enter: a linger still running is cut, and quiche's memory is freed whatever that threw. */

@@ -19,12 +19,12 @@ internal class EndHold(
 ) {
     fun stream(id: QuicStreamId): HeldStream {
         val chunks = ArrayList<PlatformBuffer>()
+        var returned = false
         try {
-            return readOut(id, chunks)
-        } catch (failure: Throwable) {
+            return readOut(id, chunks).also { returned = true }
+        } finally {
             // An allocation that threw (an Error included) leaves the chunks already read for nobody: give them back.
-            chunks.forEach { it.freeNativeMemory() }
-            throw failure
+            if (!returned) chunks.forEach { it.freeNativeMemory() }
         }
     }
 
