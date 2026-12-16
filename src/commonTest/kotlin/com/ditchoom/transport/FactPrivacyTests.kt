@@ -171,11 +171,11 @@ class FactPrivacyTests {
     fun aHandlerThatThrewEndsTheLinkWithItsTypeInProductionAndItsMessageInATest() {
         val fact = Ended(threw, LinkTotals(1.bytes, 2.bytes), 1.seconds, at)
         assertEquals(
-            "Problem tcp#1 Ended(end=Threw(cause=IllegalStateException(<21 B>)), totals=Totals(in=1, out=2), lifetime=1s)",
+            "Problem tcp#1 Ended(end=Threw(cause=IllegalStateException(<21 B>)), totals=Totals(in=1 B, out=2 B), lifetime=1s)",
             Disclosure.Default.print(fact),
         )
         assertEquals(
-            "Problem tcp#1 Ended(end=Threw(cause=IllegalStateException(password=$marker)), totals=Totals(in=1, out=2), lifetime=1s)",
+            "Problem tcp#1 Ended(end=Threw(cause=IllegalStateException(password=$marker)), totals=Totals(in=1 B, out=2 B), lifetime=1s)",
             Disclosure.Everything.print(fact),
         )
     }
@@ -184,11 +184,11 @@ class FactPrivacyTests {
     fun aPeersCloseReasonIsItsSizeInProductionAndItsTextInATest() {
         val fact = Ended(closedWithText, LinkTotals(1.bytes, 2.bytes), 1.seconds, at)
         assertEquals(
-            "Info tcp#1 Ended(end=PeerClosed(code=NONE, reason=<19 B>), totals=Totals(in=1, out=2), lifetime=1s)",
+            "Info tcp#1 Ended(end=PeerClosed(code=NONE, reason=<19 B>), totals=Totals(in=1 B, out=2 B), lifetime=1s)",
             Disclosure.Default.print(fact),
         )
         assertEquals(
-            "Info tcp#1 Ended(end=PeerClosed(code=NONE, reason=reason $marker), totals=Totals(in=1, out=2), lifetime=1s)",
+            "Info tcp#1 Ended(end=PeerClosed(code=NONE, reason=reason $marker), totals=Totals(in=1 B, out=2 B), lifetime=1s)",
             Disclosure.Everything.print(fact),
         )
     }

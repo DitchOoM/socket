@@ -186,9 +186,9 @@ class TcpObserveTests {
 
     @Test
     fun aRecorderStampsOnTheConfigsClocks_inEitherOrder() {
-        val virtual = VirtualClock()
-        val clocks = Clocks(virtual, kotlin.time.Clock.System)
         for (order in 0..1) {
+            val virtual = VirtualClock()
+            val clocks = Clocks(virtual, kotlin.time.Clock.System)
             val recorder = Recorder(1.MiB, WhenFull.Stop)
             val config =
                 if (order == 0) {
