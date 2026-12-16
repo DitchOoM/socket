@@ -1629,7 +1629,16 @@ if (jfrEvidence) {
                             .relativize(logs.get().asFile.toPath())
                             .toString()
                             .replace('\\', '/')
-                    listOf("-XX:StartFlightRecording=filename=$dir/jfr-$task-%p.jfr,settings=default,dumponexit=true,maxsize=64m")
+                    // The recorder's chunks go to the uploaded directory as they are written, so a killed JVM leaves them. A JVM
+                    // out of heap writes the heap and exits at once, where it would collect garbage until the lane's time is up.
+                    listOf(
+                        "-XX:StartFlightRecording=filename=$dir/jfr-$task-%p.jfr,settings=default,dumponexit=true,maxsize=64m",
+                        "-XX:FlightRecorderOptions=repository=$dir/jfr-chunks",
+                        "-XX:+HeapDumpOnOutOfMemoryError",
+                        "-XX:HeapDumpPath=$dir",
+                        "-XX:HeapDumpGzipLevel=1",
+                        "-XX:+ExitOnOutOfMemoryError",
+                    )
                 },
             )
         }
