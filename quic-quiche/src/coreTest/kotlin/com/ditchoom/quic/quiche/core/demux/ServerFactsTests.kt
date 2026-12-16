@@ -14,10 +14,10 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
+import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.random.Random
 import kotlin.test.Test
@@ -59,7 +59,7 @@ class ServerFactsTests {
         val rig = ServerRig(RefusingAccept(StubQuicheApi()), observe = watch)
         rig.io.arrive(initial(Random(1).nextBytes(8)), peer(1))
         rig.pass(0)
-        runBlocking {
+        recordedBlocking {
             val refused = withTimeout(10.seconds) { seen.receive() }
             assertIs<AcceptRefused>(refused)
             assertEquals(AcceptRefusal.QuicheDeclined, refused.why)

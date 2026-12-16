@@ -426,4 +426,7 @@ internal class ReadInbox(
 }
 
 /** Whether this end is the peer's FIN, which came with the bytes a read was lent or after the last of them. */
-private fun ReadEnd.Ended.finished(): Boolean = (answer as? ReadNext.Ended)?.end == ScopedRead.End.PeerFinished
+private fun ReadEnd.Ended.finished(): Boolean {
+    val ended = answer
+    return ended is ReadNext.Ended && ended.end == ScopedRead.End.PeerFinished
+}

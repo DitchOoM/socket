@@ -4,6 +4,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.CloseAsked
+import com.ditchoom.quic.CloseDatagramSent
 import com.ditchoom.quic.CloseHow
 import com.ditchoom.quic.CloseNotSent
 import com.ditchoom.quic.CloseNotSentWhy
@@ -37,7 +38,6 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.sansio.Foreign
 import com.ditchoom.sansio.Level
 import kotlinx.coroutines.Runnable
-import com.ditchoom.quic.CloseSent as CloseSentFact
 
 /** Retries the streams quiche lets go on, and hands up the ones the peer opened, as [arrival]. */
 internal fun ConnParts.wakeStreams(arrival: Arrival) {
@@ -87,29 +87,7 @@ internal fun ConnParts.ending(
     when (ending) {
         is Ending.First -> {
             timer.disarm()
-            when (end) {
-                is ConnEnd.ByPeerTransport ->
-                    flight.facts.leveled(
-                        if (end.error.code ==
-                            0L
-                        ) {
-                            Level.Info
-                        } else {
-                            Level.Warning
-                        },
-                    ) { CloseReceived(it, PeerCloseKind.Transport, end.error.code, Foreign(end.reason)) }
-                is ConnEnd.ByPeerApplication ->
-                    flight.facts.leveled(
-                        if (end.code.value ==
-                            0L
-                        ) {
-                            Level.Info
-                        } else {
-                            Level.Warning
-                        },
-                    ) { CloseReceived(it, PeerCloseKind.Application, end.code.value, Foreign(end.reason)) }
-                else -> Unit
-            }
+            tellPeerClose(end)
             recordEnd(now, end)
         }
         is Ending.Already -> Unit
@@ -276,7 +254,7 @@ internal fun ConnParts.keepClose(
     }
     when (egress.last()) {
         LastOut.Kept -> {
-            flight.facts.info { CloseSentFact(it, egress.lastSize().bytes, pathLabelOf(flight)) }
+            flight.facts.info { CloseDatagramSent(it, egress.lastSize().bytes, pathLabelOf(flight)) }
             val confirmation = handshake.confirmation()
             val address =
                 when (confirmation) {
@@ -432,3 +410,18 @@ private fun ConnParts.notSentWhy(): CloseNotSentWhy =
     }
 
 private fun pathLabelOf(flight: ConnFlight): PathLabel = flight.peerLabel()
+
+/** The close the peer sent, when the end is one: a clean code is Info, any other a Warning. */
+private fun ConnParts.tellPeerClose(end: ConnEnd) {
+    if (end is ConnEnd.ByPeerTransport) {
+        flight.facts.leveled(
+            levelOfCode(end.error.code),
+        ) { CloseReceived(it, PeerCloseKind.Transport, end.error.code, Foreign(end.reason)) }
+    } else if (end is ConnEnd.ByPeerApplication) {
+        flight.facts.leveled(
+            levelOfCode(end.code.value),
+        ) { CloseReceived(it, PeerCloseKind.Application, end.code.value, Foreign(end.reason)) }
+    }
+}
+
+private fun levelOfCode(code: Long): Level = if (code == 0L) Level.Info else Level.Warning

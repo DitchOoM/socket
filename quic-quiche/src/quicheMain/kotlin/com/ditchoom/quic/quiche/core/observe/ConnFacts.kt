@@ -1,9 +1,11 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.LossDetected
 import com.ditchoom.quic.PathLabel
 import com.ditchoom.quic.ProbeTimeout
 import com.ditchoom.quic.Quic
+import com.ditchoom.quic.QuicName
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.Fact
@@ -20,26 +22,26 @@ import com.ditchoom.sansio.tell
  * built either. A fact made while the connection's loop is inside it carries the loop's pass ([passes]); one made while a
  * caller is inside it says it was made elsewhere.
  */
+@Confined
 internal class ConnFacts private constructor(
     private val watch: Watch,
     val at: Where.Link,
-    private val passes: PassCounter?,
+    private val passes: PassCounter,
 ) {
+    /** The lowest level some route takes, as a rank: 0 Debug, 1 Info, 2 Warning, 3 Problem, [NOTHING] none. */
+    private val floor: Int = floorOf(watch)
+
     /** Whether some route takes a [Level.Debug] fact of the layer. */
-    @JvmField
-    val debug: Boolean = watch is Watch.On && watch.wants(Quic, Level.Debug)
+    val debug: Boolean get() = floor <= DEBUG
 
     /** Whether some route takes a fact at [Level.Info] or above. */
-    @JvmField
-    val info: Boolean = watch is Watch.On && watch.wants(Quic, Level.Info)
+    val info: Boolean get() = floor <= INFO
 
     /** Whether some route takes a fact at [Level.Warning] or above. */
-    @JvmField
-    val warning: Boolean = watch is Watch.On && watch.wants(Quic, Level.Warning)
+    val warning: Boolean get() = floor <= WARNING
 
     /** Whether some route takes a fact of any level: one whose level depends on its content is built, and each route filters. */
-    @JvmField
-    val any: Boolean = watch is Watch.On && watch.wants(Quic, Level.Problem)
+    val any: Boolean get() = floor <= PROBLEM
 
     private var probesTold = 0L
     private var lostTold = 0L
@@ -71,23 +73,35 @@ internal class ConnFacts private constructor(
         }
 
     /** The name this connection's facts carry, or none when it tells nothing. */
-    val link: Where.Link? get() = if (watch is Watch.On) at else null
+    fun name(): QuicName = if (watch is Watch.On) QuicName.Named(at) else QuicName.Unnamed
 
-    /** Whether the loop, rather than a caller, is inside the connection: only the one inside sets it, so no race. */
-    @JvmField
-    var onLoop: Boolean = false
+    /** Who is inside the connection: only the one that just entered sets it, so no race. */
+    @PublishedApi
+    internal var inside: Inside = Inside.Caller
+        private set
+
+    /** The loop entered the connection: what is made now carries its pass. */
+    fun loopEntered() {
+        inside = Inside.Loop
+    }
+
+    /** A caller entered the connection: what is made now was made elsewhere. */
+    fun callerEntered() {
+        inside = Inside.Caller
+    }
 
     /** Tells what [make] builds at [level], about this connection: the caller checked its flag. */
     inline fun tell(
         level: Level,
         make: Disclosure.(Where.Link) -> Fact,
     ) {
-        val on = on() ?: return
-        val pass = passes
-        if (onLoop && pass != null) {
-            on.tell(Quic, level, pass) { make(at) }
-        } else {
-            on.tell(Quic, level) { make(at) }
+        when (val on = watch) {
+            Watch.Off -> Unit
+            is Watch.On ->
+                when (inside) {
+                    Inside.Loop -> on.tell(Quic, level, passes) { make(at) }
+                    Inside.Caller -> on.tell(Quic, level) { make(at) }
+                }
         }
     }
 
@@ -96,18 +110,17 @@ internal class ConnFacts private constructor(
         level: Level,
         make: Disclosure.(Where.Link) -> Fact,
     ) {
-        val on = on() ?: return
-        on.tell(Quic, level) { make(at) }
+        when (val on = watch) {
+            Watch.Off -> Unit
+            is Watch.On -> on.tell(Quic, level) { make(at) }
+        }
     }
-
-    @PublishedApi
-    internal fun on(): Watch.On? = watch as? Watch.On
 
     /** The stream [id] of this connection, as a fact names it. */
     fun stream(id: Long): Where.Stream = Where.Stream(at, id)
 
     companion object {
-        val Off = ConnFacts(Watch.Off, Where.Link("off"), null)
+        val Off = ConnFacts(Watch.Off, Where.Link("off"), PassCounter())
 
         /** The facts of a connection named [at] under [watch], whose loop counts its passes in [passes]. */
         fun of(
@@ -157,19 +170,17 @@ internal inline fun ConnFacts.told(make: Disclosure.(Where.Link) -> Fact) {
 internal class ServerFacts private constructor(
     private val watch: Watch,
     val at: Where.Server,
-    private val passes: PassCounter?,
+    private val passes: PassCounter,
 ) {
-    @JvmField
-    val debug: Boolean = watch is Watch.On && watch.wants(Quic, Level.Debug)
+    private val floor: Int = floorOf(watch)
 
-    @JvmField
-    val info: Boolean = watch is Watch.On && watch.wants(Quic, Level.Info)
+    val debug: Boolean get() = floor <= DEBUG
 
-    @JvmField
-    val warning: Boolean = watch is Watch.On && watch.wants(Quic, Level.Warning)
+    val info: Boolean get() = floor <= INFO
 
-    @JvmField
-    val any: Boolean = watch is Watch.On && watch.wants(Quic, Level.Problem)
+    val warning: Boolean get() = floor <= WARNING
+
+    val any: Boolean get() = floor <= PROBLEM
 
     fun takes(level: Level): Boolean =
         when {
@@ -184,16 +195,14 @@ internal class ServerFacts private constructor(
         level: Level,
         make: Disclosure.(Where.Server) -> Fact,
     ) {
-        val on = on() ?: return
-        val pass = passes
-        if (pass != null) on.tell(Quic, level, pass) { make(at) } else on.tell(Quic, level) { make(at) }
+        when (val on = watch) {
+            Watch.Off -> Unit
+            is Watch.On -> on.tell(Quic, level, passes) { make(at) }
+        }
     }
 
-    @PublishedApi
-    internal fun on(): Watch.On? = watch as? Watch.On
-
     companion object {
-        val Off = ServerFacts(Watch.Off, Where.Server(0), null)
+        val Off = ServerFacts(Watch.Off, Where.Server(0), PassCounter())
 
         fun of(
             watch: Watch,
@@ -251,3 +260,30 @@ private fun tagOf(
     h = h xor (h ushr 32)
     return (h and 0xFFFF).toInt()
 }
+
+/** Who is inside a connection. */
+internal sealed interface Inside {
+    data object Loop : Inside
+
+    data object Caller : Inside
+}
+
+private const val DEBUG = 0
+private const val INFO = 1
+private const val WARNING = 2
+private const val PROBLEM = 3
+private const val NOTHING = 4
+
+/** The lowest level [watch] takes a fact of the layer at: every level above it is taken too. */
+private fun floorOf(watch: Watch): Int =
+    when (watch) {
+        Watch.Off -> NOTHING
+        is Watch.On ->
+            when {
+                watch.wants(Quic, Level.Debug) -> DEBUG
+                watch.wants(Quic, Level.Info) -> INFO
+                watch.wants(Quic, Level.Warning) -> WARNING
+                watch.wants(Quic, Level.Problem) -> PROBLEM
+                else -> NOTHING
+            }
+    }

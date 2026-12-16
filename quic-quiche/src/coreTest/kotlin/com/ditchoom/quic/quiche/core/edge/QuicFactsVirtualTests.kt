@@ -36,13 +36,13 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
+import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -71,7 +71,7 @@ class QuicFactsVirtualTests {
 
     /** Every fact told so far, up to the first one [until] says is the last of interest (or none arrives in time). */
     private fun told(until: (Observed) -> Boolean): List<Observed> =
-        runBlocking {
+        recordedBlocking {
             val all = ArrayList<Observed>()
             withTimeoutOrNull(3.seconds) {
                 while (true) {

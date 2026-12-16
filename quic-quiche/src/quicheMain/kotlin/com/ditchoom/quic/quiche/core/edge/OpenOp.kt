@@ -75,7 +75,7 @@ internal class OpenOp(
         }
 
     /** Whether the open waited for the peer's limit: told once, when the wait ends. */
-    private var waited = false
+    private var wait: OpenWait = OpenWait.Never
 
     /** The id of the stream opened, written before [OpenAnswer.Opened] lands and read by the caller after. */
     private var opened = 0L
@@ -141,7 +141,7 @@ internal class OpenOp(
             }
             val lane = inside.streams.opens.lane(kind)
             if (lane.waits() > 0 || retry(inside.streams) == Retry.Again) {
-                waited = true
+                wait = OpenWait.Waiting
                 conn.counts.facts.openWaits(direction)
                 lane.wait(this)
                 lease = deadlines.arm(this, bound, inside)
@@ -164,7 +164,7 @@ internal class OpenOp(
             Opened.Opened -> {
                 opened = table.lastOpened().id
                 lease = deadlines.disarm(lease)
-                if (waited) conn.counts.facts.openSettled(direction, OpenWaitEnd.Granted)
+                if (wait == OpenWait.Waiting) conn.counts.facts.openSettled(direction, OpenWaitEnd.Granted)
                 when (hand.answer(OpenAnswer.Opened, conn.ops, mark, opened)) {
                     Landed.First -> Unit
                     // Cancelled first: nobody will take the stream, so it goes back now.
@@ -196,12 +196,15 @@ internal class OpenOp(
     /** Lands [answer], first one only, with the deadline given back. */
     private fun settle(answer: OpenAnswer) {
         lease = deadlines.disarm(lease)
-        if (waited && answer is OpenAnswer.Failed && hand.isOpen()) {
+        if (wait == OpenWait.Waiting && answer is OpenAnswer.Failed && hand.isOpen()) {
+            val failure = answer.failure
             val how =
-                when (answer.failure) {
-                    is OpFailure.DeadlinePassed -> OpenWaitEnd.Withdrawn
-                    is Raised.ConnEnded -> OpenWaitEnd.ConnectionEnded
-                    else -> OpenWaitEnd.RefusedAtClose
+                if (failure is OpFailure.DeadlinePassed) {
+                    OpenWaitEnd.Withdrawn
+                } else if (failure is Raised.ConnEnded) {
+                    OpenWaitEnd.ConnectionEnded
+                } else {
+                    OpenWaitEnd.RefusedAtClose
                 }
             conn.counts.facts.openSettled(direction, how)
         }
@@ -219,9 +222,12 @@ internal class OpenOp(
                 .lane(kind)
                 .withdraw(this@OpenOp)
             lease = deadlines.disarm(lease)
-            if (waited) conn.counts.facts.openSettled(direction, OpenWaitEnd.Withdrawn)
+            if (wait == OpenWait.Waiting) conn.counts.facts.openSettled(direction, OpenWaitEnd.Withdrawn)
         }
 
         override fun gone(end: ConnEnd) = Unit
     }
 }
+
+/** Whether an open waited for the peer's stream limit. */
+private enum class OpenWait { Never, Waiting }

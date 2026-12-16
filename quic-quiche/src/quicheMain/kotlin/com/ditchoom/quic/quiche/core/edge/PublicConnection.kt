@@ -16,6 +16,7 @@ import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicDatagrams
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream
+import com.ditchoom.quic.QuicName
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
@@ -103,7 +104,7 @@ internal class CoreQuicConnection(
 
     override val remotePort: Int get() = core.remoteAddress.port
 
-    override val link: Where.Link? get() = core.counts.facts.link
+    override val name: QuicName get() = core.counts.facts.name()
 
     @OptIn(InternalSocketApi::class)
     override fun observe(

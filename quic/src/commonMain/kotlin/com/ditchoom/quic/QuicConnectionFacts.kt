@@ -104,7 +104,7 @@ data class CloseReceived
 
 /** The CONNECTION_CLOSE left the connection in [size] datagram bytes, for [path]. */
 @ConsistentCopyVisibility
-data class CloseSent
+data class CloseDatagramSent
     @InternalQuicApi
     constructor(
         override val at: Where.Link,

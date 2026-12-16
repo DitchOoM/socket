@@ -240,7 +240,8 @@ private class ObservedListener(
 
     private fun accepted(connection: QuicConnection) {
         if (connection !is ObservableQuicLink) return
-        val at = connection.link ?: LinkNames.next("quic")
+        val named = connection.name
+        val at = if (named is QuicName.Named) named.link else LinkNames.next("quic")
         watch.offer(QuicAccepted(connection.remotePort, at))
         connection.observe(watch, at, slowStep)
     }

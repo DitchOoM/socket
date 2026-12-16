@@ -5,6 +5,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicName
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -20,7 +21,7 @@ class Http3JoinedTests {
     /** A QUIC connection that was built watched and carries the name its own facts do. */
     private class Named(
         private val inner: QuicConnection,
-        override val link: Where.Link?,
+        override val name: QuicName,
     ) : QuicConnection by inner,
         ObservableQuicLink {
         override val remotePort: Int = 0
@@ -43,7 +44,7 @@ class Http3JoinedTests {
         recordedTest {
             val told = ToldFacts()
             val below = Where.Link("quic#7")
-            val link = QuicLink(Named(FakeQuicConnection(), below), told.config)
+            val link = QuicLink(Named(FakeQuicConnection(), QuicName.Named(below)), told.config)
             val joined = told.next<Joined>()
             assertEquals(below, joined.on)
             assertTrue(joined.at.toString().startsWith("h3#"), "its own name: ${joined.at}")
@@ -57,7 +58,7 @@ class Http3JoinedTests {
     fun aQuicConnectionBuiltUnwatchedIsNotJoined() =
         recordedTest {
             val told = ToldFacts()
-            QuicLink(Named(FakeQuicConnection(), null), told.config)
+            QuicLink(Named(FakeQuicConnection(), QuicName.Unnamed), told.config)
             QuicLink(FakeQuicConnection(), told.config)
             assertEquals(0, told.all().count { it is Joined })
         }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Published
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.core.stream.DrainSlot
@@ -18,6 +19,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * carries, whatever the number of connections. The [copies] are the first copy slots; [more] makes another slot's
  * memory the first time every earlier one is in use, up to [COPY_CAP], and [close] frees what it made.
  */
+@Confined
 internal class LoopMemory(
     copies: List<NativeBytes>,
     drains: List<NativeBytes>,

@@ -102,10 +102,13 @@ internal class ServerCounts(
     }
 
     /** Tells a drop of a datagram the server made without a connection, when its watch takes it. */
-    private fun dropped(
+    private fun dropped(why: DropReason) = facts.leveled(why.level) { at -> Dropped(at, why, null, null) }
+
+    /** Tells a drop of a datagram that came from [from]. */
+    private fun droppedFrom(
         why: DropReason,
-        from: PathKey? = null,
-    ) = facts.leveled(why.level) { at -> Dropped(at, why, null, from?.label()) }
+        from: PathKey,
+    ) = facts.leveled(why.level) { at -> Dropped(at, why, null, from.label()) }
 
     /** An accept that failed before quiche was asked: counted as an unknown datagram, told with its reason. */
     fun acceptRefused(
@@ -135,7 +138,7 @@ internal class ServerCounts(
 
     fun tokenDropped(from: PathKey) {
         token.increment()
-        dropped(DropReason.BadToken, from)
+        droppedFrom(DropReason.BadToken, from)
     }
 
     /** A Retry token the server minted came back valid: the address is proved, and no further round trip is owed. */

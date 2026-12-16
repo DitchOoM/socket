@@ -21,9 +21,9 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.PassCounter
 import com.ditchoom.sansio.Where
+import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -33,7 +33,6 @@ import kotlin.test.assertTrue
  * allocates what it did before the facts were there. Named `*AllocationTests`: `coreAllocationTest` runs it.
  */
 class QuicFactsOffAllocationTests {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val peer = PathKey(4, 4433, 0L, 0x7f000001L)
 
     /** Every place the core tells from, by name, against [facts] and [counts]. */
@@ -58,55 +57,52 @@ class QuicFactsOffAllocationTests {
             "retrySent" to { server.retrySent(peer) },
         )
 
-    /** The bytes each hook allocates per call, by name, those over the tolerance only. */
+    /** The bytes the smallest of several windows of each hook's calls allocated, by name, for those that allocated any. */
     private fun allocating(
         facts: ConnFacts,
         server: ServerCounts,
-    ): Map<String, Double> {
+    ): Map<String, Long> {
         val counts = ConnCounts(facts)
-        val id = Thread.currentThread().id
         return hooks(facts, counts, server)
             .mapValues { (_, hook) ->
                 repeat(WARM) { hook() }
-                val before = threads.getThreadAllocatedBytes(id)
-                repeat(ROUNDS) { hook() }
-                (threads.getThreadAllocatedBytes(id) - before).toDouble() / ROUNDS
-            }.filterValues { it >= TOLERANCE }
+                AllocationWindows.smallestOf { repeat(ROUNDS) { hook() } }
+            }.filterValues { it > 0L }
     }
 
     @Test
     fun withNothingObservingTheFactsAllocateNothing() {
         val over = allocating(ConnFacts.Off, ServerCounts())
-        assertTrue(over.isEmpty(), "bytes per call of the hooks that allocate, off: $over")
+        assertTrue(over.isEmpty(), "bytes allocated by ${AllocationWindows.WINDOWS}-window smallest, per hook, off: $over")
     }
 
     @Test
-    fun withAnObserverTakingOnlyWarningsTheDebugAndInfoFactsAllocateNothing() {
+    fun withAnObserverTakingOnlyProblemsTheDebugAndInfoFactsAllocateNothing() {
         val watch = TransportConfig.Default.observe(AllLayers.Problem, Observer { }).watch
         val facts = ConnFacts.of(watch, Where.Link("quic#1"), PassCounter())
         val server = ServerCounts(ServerFacts.of(watch, Where.Server(1), PassCounter()))
-        // Debug and Info hooks only: the drops tell at Debug and Warning, which this watch may take, so the round omits them.
         val counts = ConnCounts(facts)
-        repeat(WARM) { facts.received(0L, 1200, true) }
-        val id = Thread.currentThread().id
-        val before = threads.getThreadAllocatedBytes(id)
-        repeat(ROUNDS) {
-            facts.received(0L, 1200, true)
-            facts.delivered(0L, 1200, true)
-            facts.written(0L, 1200, 1200, true)
-            facts.lossesSeen(0L, 0L)
-            counts.lateDatagram()
-            server.retrySent(peer)
-        }
-        val perRound = (threads.getThreadAllocatedBytes(id) - before).toDouble() / ROUNDS
-        assertTrue(perRound < TOLERANCE, "$perRound B per round, a watch taking only problems")
+        // Only the hooks whose facts are all below Problem: a Warning or Problem fact is built, so it is rightly not here.
+        val below =
+            mapOf<String, () -> Unit>(
+                "received" to { facts.received(0L, 1200, true) },
+                "delivered" to { facts.delivered(0L, 1200, true) },
+                "written" to { facts.written(0L, 1200, 1200, true) },
+                "lossesSeen" to { facts.lossesSeen(0L, 0L) },
+                "lateDatagram" to { counts.lateDatagram() },
+                "retrySent" to { server.retrySent(peer) },
+            )
+        val over =
+            below
+                .mapValues { (_, hook) ->
+                    repeat(WARM) { hook() }
+                    AllocationWindows.smallestOf { repeat(ROUNDS) { hook() } }
+                }.filterValues { it > 0L }
+        assertTrue(over.isEmpty(), "bytes of the hooks that allocate under a watch taking only problems: $over")
     }
 
     private companion object {
         const val WARM = 200_000
-        const val ROUNDS = 1_000_000
-
-        /** A fraction of a byte per round: the JIT's own compile requests charge a few hundred bytes to the thread over a million rounds. */
-        const val TOLERANCE = 0.01
+        const val ROUNDS = 100_000
     }
 }

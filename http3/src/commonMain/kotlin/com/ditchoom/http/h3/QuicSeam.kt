@@ -28,6 +28,7 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
+import com.ditchoom.quic.QuicName
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
@@ -63,8 +64,10 @@ internal class QuicLink(
     internal val watch: H3Watch =
         H3Watch.of(config).also { watch ->
             // The QUIC connection says its own name when it was built watched: this connection joins it, once.
-            val below = (connection as? ObservableQuicLink)?.link
-            if (below != null) watch.tell { Joined(it, below) }
+            when (val below = (connection as? ObservableQuicLink)?.name) {
+                is QuicName.Named -> watch.tell { Joined(it, below.link) }
+                QuicName.Unnamed, null -> Unit
+            }
         }
 
     /** Every buffer HTTP/3 allocates for this connection; shared by its concurrent readers and writers. */
