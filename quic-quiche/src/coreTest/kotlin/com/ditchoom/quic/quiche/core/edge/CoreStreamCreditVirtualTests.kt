@@ -12,7 +12,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
@@ -211,7 +210,7 @@ class CoreStreamCreditVirtualTests {
                 val live = LiveProbe()
                 usCore.submit(live, CallerPlace.HandToLoop)
                 pair.runUntil(within = 2.seconds) { live.count != UNANSWERED }
-                extra = " [after round $round: ${live.count} entries; quiche: ${live.quiche}]"
+                extra = " [after round $round: ${live.count} entries]"
             }
             pair.runFor(pair.oneWay * 8)
             if (expectGone) {
@@ -273,23 +272,9 @@ class CoreStreamCreditVirtualTests {
 
     private class LiveProbe : ConnWork() {
         var count = UNANSWERED
-        var quiche = ""
 
         override fun run(inside: Inside) {
             count = inside.streams.liveStreams()
-            quiche =
-                (0L until 16L).joinToString(" ") { id ->
-                    val step = inside.streams.io.recv(QuicStreamId(id), 0L, 0)
-                    "$id=" +
-                        step.fold(
-                            more = { "more" },
-                            last = { "last" },
-                            nothingYet = { "held" },
-                            gone = { "gone" },
-                            reset = { "reset" },
-                            error = { "error" },
-                        )
-                }
         }
 
         override fun gone(end: ConnEnd) {
