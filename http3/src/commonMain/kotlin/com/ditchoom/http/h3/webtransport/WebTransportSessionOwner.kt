@@ -43,10 +43,15 @@ internal class WebTransportSessionControl internal constructor(
 
     /** Ends the session with [close]: WT_CLOSE_SESSION and the CONNECT stream's FIN. Answers once they were handed to QUIC. */
     suspend fun close(close: WebTransportClose = WebTransportClose.Clean): WebTransportCloseOutcome =
-        when (val settled = core.settle(WebTransportSessionEnd.ByLocal(close))) {
-            Settled.Won -> core.closeSent.await()
-            is Settled.Lost -> WebTransportCloseOutcome.EndedFirst(settled.end)
-        }.also { sweep() }
+        try {
+            when (val settled = core.settle(WebTransportSessionEnd.ByLocal(close))) {
+                Settled.Won -> core.closeSent.await()
+                is Settled.Lost -> WebTransportCloseOutcome.EndedFirst(settled.end)
+            }
+        } finally {
+            // Also when the caller is cancelled while it waits: the session has ended by then, so nothing more is read.
+            sweep()
+        }
 
     /** The app is done with the ended session: what its streams still hold that nobody read is stopped and given back. */
     fun sweep() = core.streams.sweep()
@@ -110,6 +115,23 @@ internal suspend fun WebTransportSessionCore.run(
         wireFinished()
     }
 }
+
+/**
+ * [run] for an app's block (the block forms of accept and connect): whatever ends the app's use of the session (the block
+ * returned or threw, or the caller was cancelled), what its streams held unread is stopped and given back. [run] ends the
+ * session on each of those paths, so the sweep comes after it.
+ */
+internal suspend fun WebTransportSessionCore.runApp(
+    connect: RawStream.Both,
+    pool: BufferPool,
+    config: TransportConfig,
+    block: suspend (WebTransportSessionControl) -> Unit,
+): WebTransportSessionEnd =
+    try {
+        run(connect, pool, config, block)
+    } finally {
+        streams.sweep()
+    }
 
 private suspend fun WebTransportSessionCore.readCapsules(reader: ConnectStreamReader) {
     try {

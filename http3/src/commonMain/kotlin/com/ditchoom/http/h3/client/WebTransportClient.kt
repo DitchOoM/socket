@@ -95,9 +95,12 @@ internal sealed interface WebTransportClient {
                 is Establish.NotEstablished -> opened.why
                 is Establish.Open -> {
                     val run = WebTransportBlockRun<R>()
-                    opened.run { session -> run.run { block(session) } }
-                    // The block returned: the app is done with the session, so what its streams held unread goes back.
-                    opened.session.sweepStreams()
+                    try {
+                        opened.run { session -> run.run { block(session) } }
+                    } finally {
+                        // The app is done with the session (the block returned or threw, or the caller was cancelled).
+                        opened.session.sweepStreams()
+                    }
                     run.after { WebTransportConnect.Established(it, opened.session.facts) }
                 }
             }

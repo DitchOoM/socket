@@ -157,6 +157,11 @@ internal class Handles(
     val handler: suspend (WebTransportIncomingStream) -> Unit,
 ) : StreamsHandler
 
+/** Runs [block] with the session's control, and the session ends as the block does. */
+internal class Runs(
+    val block: suspend (WebTransportSessionControl) -> Unit,
+) : StreamsHandler
+
 /** The block waits for the session's end, then until [release]: the app is not done with the session yet. */
 internal class HoldsAfterEnd(
     val release: CompletableDeferred<Unit>,
@@ -170,9 +175,18 @@ internal fun TestScope.open(
     val peer = ConnectStreamPeer()
     val control = CompletableDeferred<WebTransportSessionControl>()
     val stream = FakeStream(session.id.id, peer)
+    val raw = RawStream.Both(stream.send, stream.receive)
+    val pool = session.table.link.pool
+    // A block form (Runs) is run as accept and connect run theirs: the app's unread streams are swept when it is done.
+    val runner: suspend (suspend (WebTransportSessionControl) -> Unit) -> WebTransportSessionEnd =
+        if (handler is Runs) {
+            { block -> session.runApp(raw, pool, TransportConfig.Default, block) }
+        } else {
+            { block -> session.run(raw, pool, TransportConfig.Default, block) }
+        }
     val end =
         async {
-            session.run(RawStream.Both(stream.send, stream.receive), session.table.link.pool, TransportConfig.Default) {
+            runner {
                 control.complete(it)
                 when (handler) {
                     NoHandler -> it.awaitEnd()
@@ -181,6 +195,7 @@ internal fun TestScope.open(
                         handler.release.await()
                     }
                     is Handles -> it.handleStreams(handler.handler)
+                    is Runs -> handler.block(it)
                 }
             }
         }

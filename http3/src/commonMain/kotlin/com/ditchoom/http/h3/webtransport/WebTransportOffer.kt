@@ -226,8 +226,8 @@ internal class ServedConnect(
         reader.release()
         val raw = stream.handOverBoth()
         val session = WebTransportSession(WebTransportSessionControl(core), facts, datagrams)
-        // The block returned: the app is done with the session, so what its streams held unread goes back.
-        return core.run(raw, endpoint.link.pool, config) { block(session) }.also { core.streams.sweep() }
+        // The app is done with the session when this returns or throws: what its streams held unread goes back.
+        return core.runApp(raw, endpoint.link.pool, config) { block(session) }
     }
 }
 
