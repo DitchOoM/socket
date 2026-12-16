@@ -17,14 +17,17 @@ internal suspend fun abandonStalledStream(
     cause: Http3TransportException,
 ): Http3StreamException {
     val failure = Http3StreamException(Http3Violation.PeerStreamDeadlineExpired(stream.streamId.toHttp3StreamId(), deadline, cause))
-    stream.resetQuietly(failure.errorCode)
+    stream.resetQuietly(failure.errorCode, ResetWhy.PeerStalled(deadline))
     return failure
 }
 
-/** Resets this stream with [errorCode], ignoring a failure if the connection or stream is already gone. */
-internal suspend fun H3Stream.resetQuietly(errorCode: Long) {
+/** Resets this stream with [errorCode] for [why], ignoring a failure if the connection or stream is already gone. */
+internal suspend fun H3Stream.resetQuietly(
+    errorCode: Long,
+    why: ResetWhy,
+) {
     try {
-        reset(errorCode)
+        reset(errorCode, why)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

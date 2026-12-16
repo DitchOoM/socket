@@ -9,6 +9,11 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.StreamResetByPeer
+import com.ditchoom.http.h3.StreamResetByUs
+import com.ditchoom.http.h3.StreamStoppedByPeer
+import com.ditchoom.http.h3.StreamStoppedByUs
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.IoDsl
@@ -28,6 +33,9 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamSend
 import com.ditchoom.quic.StreamWrite
+import com.ditchoom.sansio.Disclosure
+import com.ditchoom.sansio.Fact
+import com.ditchoom.sansio.Where
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -115,17 +123,27 @@ internal class LiveStream(
         }
     }
 
-    /** The app is done with the session: what this stream still holds that nobody can read now is stopped with [code] and given back. */
-    fun stopUnread(code: Long) {
-        if (!isOpen(RECEIVE)) return
+    /**
+     * The app is done with the session: what this stream still holds that nobody can read now is stopped with [code] and given
+     * back. Answers whether it was: false for a stream whose receiving direction was already left.
+     */
+    fun stopUnread(code: Long): Boolean {
+        if (!isOpen(RECEIVE)) return false
         val quic = QuicAppErrorCode(code)
         when (raw) {
             is RawStream.Both -> raw.receive.seam.stop(quic)
             is RawStream.ReceiveOnly -> raw.receive.seam.stop(quic)
-            is RawStream.SendOnly -> return
+            is RawStream.SendOnly -> return false
         }
         left(RECEIVE)
+        return true
     }
+
+    /** The stream's id: the one both its directions share. */
+    val id: QuicStreamId get() = raw.id
+
+    /** Tells what [make] builds about this stream, as its connection's observer's disclosure decides; with no observer nothing is built. */
+    internal inline fun tell(make: Disclosure.(Where.Stream) -> Fact) = session.tell { make(Where.Stream(it.link, id.id)) }
 
     // 1 while a read of the receiving direction is out. A read sets it before it looks at the session's state, and the end sets
     // the state before it looks at this, so a read the end missed saw the end.
@@ -238,6 +256,7 @@ class WebTransportSendStream internal constructor(
 
     /** Abandons this direction with the application's [code] (RESET_STREAM). */
     fun reset(code: WebTransportAppErrorCode) {
+        if (live.isOpen(LiveStream.SEND)) live.tell { StreamResetByUs(it, code.toQuic().value, ResetWhy.ByApplication) }
         quic.reset(code.toQuic())
         live.left(LiveStream.SEND)
     }
@@ -321,6 +340,7 @@ class WebTransportSendStream internal constructor(
 
     /** The direction is over, as the core's [why] says: it leaves the session's live streams. */
     internal fun over(why: Gone.Over): WebTransportGone.Over {
+        if (why is Gone.PeerStopped && live.isOpen(LiveStream.SEND)) live.tell { StreamStoppedByPeer(it, why.code.value) }
         live.left(LiveStream.SEND)
         return when (val now = live.session.state()) {
             is SessionState.Ended -> WebTransportGone.SessionEnded(now.end)
@@ -485,6 +505,7 @@ data class WebTransportReceiveStream internal constructor(
 
     /** Reads no more and asks the peer to stop sending, with the application's [code] (STOP_SENDING). */
     fun stop(code: WebTransportAppErrorCode) {
+        if (live.isOpen(LiveStream.RECEIVE)) live.tell { StreamStoppedByUs(it, code.toQuic().value, ResetWhy.ByApplication) }
         quic.stop(code.toQuic())
         live.left(LiveStream.RECEIVE)
     }
@@ -500,6 +521,7 @@ data class WebTransportReceiveStream internal constructor(
         when (why) {
             ScopedRead.DeadlinePassed -> WebTransportRead.DeadlinePassed
             is ScopedRead.End -> {
+                if (why is ScopedRead.End.PeerReset && live.isOpen(LiveStream.RECEIVE)) live.tell { StreamResetByPeer(it, why.code.value) }
                 live.left(LiveStream.RECEIVE)
                 when (why) {
                     ScopedRead.End.PeerFinished -> WebTransportRead.End.PeerFinished

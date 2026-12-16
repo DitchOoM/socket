@@ -91,19 +91,29 @@ internal class WebTransportSessionStreams(
         }
     }
 
-    /** The session ended as [end] says: every live stream is reset and stopped with `WT_SESSION_GONE`. */
-    fun sessionGone(end: WebTransportSessionEnd) {
+    /**
+     * The session ended as [end] says: every live stream is reset and stopped with `WT_SESSION_GONE`. Answers how many streams
+     * it found open, and how many of those with a receiving direction open; none when an end was seen before.
+     */
+    fun sessionGone(end: WebTransportSessionEnd): StreamsAtEnd {
         while (true) {
             when (val was = live.load()) {
                 is Live.Open -> {
-                    if (!live.compareAndSet(was, Live.Closed(end, was.streams.filter { it.isOpen(LiveStream.RECEIVE) }))) continue
+                    val receiving = was.streams.filter { it.isOpen(LiveStream.RECEIVE) }
+                    if (!live.compareAndSet(was, Live.Closed(end, receiving))) continue
                     was.streams.forEach { it.sessionEnded(WebTransportWire.WT_SESSION_GONE) }
-                    return
+                    return StreamsAtEnd(was.streams.size, receiving.size)
                 }
-                is Live.Closed -> return
+                is Live.Closed -> return StreamsAtEnd(0, 0)
             }
         }
     }
+
+    /** What a session's end found among its streams: [streams] open, [receiving] of them with the receiving direction open. */
+    class StreamsAtEnd(
+        val streams: Int,
+        val receiving: Int,
+    )
 
     /**
      * The app is done with the session (its block returned): the streams that kept what QUIC held for them, for a read that
@@ -111,7 +121,9 @@ internal class WebTransportSessionStreams(
      */
     fun sweep() {
         val now = live.load()
-        if (now is Live.Closed) now.unread.forEach { it.stopUnread(WebTransportWire.WT_SESSION_GONE) }
+        if (now !is Live.Closed) return
+        val stopped = now.unread.filter { it.stopUnread(WebTransportWire.WT_SESSION_GONE) }
+        if (stopped.isNotEmpty()) session.tell { StreamsLeftUnread(it, stopped.size, stopped.map { stream -> stream.id.id }) }
     }
 
     /**

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -24,6 +25,8 @@ import kotlinx.coroutines.sync.withLock
 internal class QpackDecoderDriver(
     private val decoder: QpackDecoder,
     private val decoderStream: QpackDecoderStream,
+    // Told of each section that has to wait for the peer's insertions.
+    private val watch: H3Watch = H3Watch.Off,
     // Suspends until the connection ends and returns that failure, to end a section's wait with it.
     private val connectionEnded: suspend () -> Throwable = { awaitCancellation() },
 ) {
@@ -87,6 +90,7 @@ internal class QpackDecoderDriver(
         stream: BlockedSection,
     ): QpackSectionRead.Read {
         var section = buffer
+        watch.tell { HeadersBlocked(Where.Stream(it, streamId.id), blocked.requiredInsertCount.value) }
         try {
             val wait =
                 try {

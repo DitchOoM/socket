@@ -5,20 +5,27 @@ import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.Waiting
+import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.client.Http3Settings
 import com.ditchoom.http.h3.client.webTransport
 import com.ditchoom.http.h3.resetQuietly
+import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.webtransport.AvailableProtocols
 import com.ditchoom.http.h3.webtransport.PeerTransportSeen
 import com.ditchoom.http.h3.webtransport.ServedConnect
 import com.ditchoom.http.h3.webtransport.SessionAdmit
+import com.ditchoom.http.h3.webtransport.SessionRefusedByUs
 import com.ditchoom.http.h3.webtransport.SettingsSender
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
 import com.ditchoom.http.h3.webtransport.WebTransportEndpoint
 import com.ditchoom.http.h3.webtransport.WebTransportOffer
 import com.ditchoom.http.h3.webtransport.WebTransportOrigin
 import com.ditchoom.http.h3.webtransport.WebTransportPeerSupport
+import com.ditchoom.http.h3.webtransport.WebTransportServerRefusal
 import com.ditchoom.http.h3.webtransport.WebTransportSubprotocols
+import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
@@ -67,7 +74,8 @@ internal class WebTransportServing(
             when (val seen = awaitClientSettings()) {
                 is ClientSettingsSeen.Got -> seen.settings
                 ClientSettingsSeen.NotInTime -> {
-                    stream.resetQuietly(Http3ErrorCode.REQUEST_REJECTED)
+                    refused(stream, WebTransportServerRefusal.SettingsNotInTime)
+                    stream.resetQuietly(Http3ErrorCode.REQUEST_REJECTED, ResetWhy.SettingsNotInTime)
                     return ConnectServed.Served
                 }
             }
@@ -81,7 +89,8 @@ internal class WebTransportServing(
                 is WebTransportPeerSupport.Supported -> support.version
                 // The client asked for a session its own SETTINGS do not support: a malformed request (§3.2).
                 is WebTransportPeerSupport.Lacking, is WebTransportPeerSupport.Malformed -> {
-                    stream.resetQuietly(Http3ErrorCode.MESSAGE_ERROR)
+                    refused(stream, WebTransportServerRefusal.ClientLacksSupport)
+                    stream.resetQuietly(Http3ErrorCode.MESSAGE_ERROR, ResetWhy.PeerLacksWebTransport)
                     return ConnectServed.Served
                 }
             }
@@ -119,8 +128,18 @@ internal class WebTransportServing(
         return ConnectServed.Served
     }
 
+    private fun refused(
+        stream: H3Stream,
+        why: WebTransportServerRefusal,
+    ) = endpoint.link.watch.tell { SessionRefusedByUs(Where.Stream(it, stream.streamId.id), why) }
+
     // The client's SETTINGS, within the read deadline, unless the connection ends first.
-    private suspend fun awaitClientSettings(): ClientSettingsSeen =
+    private suspend fun awaitClientSettings(): ClientSettingsSeen {
+        if (!clientSettings.isCompleted) endpoint.link.watch.tell { Waiting(it, WaitingFor.PeerSettings, config.readPolicy.toDuration()) }
+        return clientSettingsSeen()
+    }
+
+    private suspend fun clientSettingsSeen(): ClientSettingsSeen =
         coroutineScope {
             val ended = async { endpoint.link.awaitEnd() }
             try {

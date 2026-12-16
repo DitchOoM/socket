@@ -2,11 +2,13 @@ package com.ditchoom.http.h3.server
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3DataPiece
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3StreamWriter
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.requestAnswered
 import com.ditchoom.quic.SendEnd
 
 /**
@@ -50,6 +52,7 @@ class Http3ServerResponse internal constructor(
             section.freeIfNeeded()
         }
         headersSent = true
+        stream.watch.requestAnswered(H3Role.Server, stream, status)
     }
 
     /**

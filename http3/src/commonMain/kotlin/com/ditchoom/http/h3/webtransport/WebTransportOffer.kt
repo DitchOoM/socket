@@ -4,6 +4,7 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3StreamException
@@ -151,6 +152,7 @@ class WebTransportOffer internal constructor(
             HeadWrite.Written -> Unit
             is HeadWrite.Refused -> return WebTransportAccept.ClientGone(written.failure)
         }
+        connect.core.tell { SessionOpened(it, H3Role.Server, connect.version, answer.subprotocol) }
         val facts = WebTransportFacts(WebTransportSessionId(connect.core.id), connect.version, answer.subprotocol)
         val run = WebTransportBlockRun<R>()
         val end = connect.run(facts, datagrams) { session -> run.run { session.block() } }
@@ -167,6 +169,7 @@ class WebTransportOffer internal constructor(
         }
         return when (val written = connect.write(section, SendEnd.Finish)) {
             HeadWrite.Written -> {
+                connect.core.tell { SessionRefusedByUs(it, WebTransportServerRefusal.Answered(status)) }
                 connect.notEstablished()
                 WebTransportReject.Rejected
             }

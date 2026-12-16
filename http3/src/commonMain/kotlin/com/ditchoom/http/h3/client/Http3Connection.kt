@@ -10,10 +10,13 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.BodyBound
+import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.DecoderStreamWrite
+import com.ditchoom.http.h3.GoAwayReceived
+import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3DataPiece
 import com.ditchoom.http.h3.Http3ErrorCode
@@ -43,7 +46,12 @@ import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.RequestNotSent
+import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.SettingsReceived
 import com.ditchoom.http.h3.StreamFrames
+import com.ditchoom.http.h3.Waiting
+import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.abandonIfStalled
 import com.ditchoom.http.h3.abandonStalledStream
 import com.ditchoom.http.h3.alreadyGone
@@ -52,10 +60,13 @@ import com.ditchoom.http.h3.endOnOurBug
 import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.loweringFrom
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
+import com.ditchoom.http.h3.requestAnswered
+import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
 import com.ditchoom.http.h3.server.Http3PromisedRequest
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerPush
+import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
 import com.ditchoom.http.h3.webtransport.PeerTransport
 import com.ditchoom.http.h3.webtransport.ReliableReset
@@ -308,6 +319,7 @@ class Http3Connection private constructor(
         QpackDecoderDriver(
             QpackDecoder(QPACK_MAX_TABLE_CAPACITY, DEFAULT_MAX_FIELD_SECTION_SIZE, QPACK_BLOCKED_STREAMS),
             decoderAcks,
+            link.watch,
         ) { Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd())) }
 
     // The peer's SETTINGS_MAX_FIELD_SECTION_SIZE (RFC 9114 §4.2.2) once its SETTINGS arrived; until then, or when it
@@ -420,7 +432,12 @@ class Http3Connection private constructor(
     internal val goingAway: Boolean get() = _goAway.value != null
 
     /** The server's SETTINGS within the read deadline, or why there are none. */
-    internal suspend fun awaitPeerSettings(): PeerSettingsSeen =
+    internal suspend fun awaitPeerSettings(): PeerSettingsSeen {
+        if (!peerSettingsDeferred.isCompleted) link.watch.tell { Waiting(it, WaitingFor.PeerSettings, config.readPolicy.toDuration()) }
+        return peerSettingsSeen()
+    }
+
+    private suspend fun peerSettingsSeen(): PeerSettingsSeen =
         try {
             withTimeoutOrNull(config.readPolicy.toDuration()) { PeerSettingsSeen.Got(peerSettings()) } ?: PeerSettingsSeen.DeadlinePassed
         } catch (_: Http3StreamException) {
@@ -433,15 +450,28 @@ class Http3Connection private constructor(
     /** Raises the violation that keeps [fields] from being sent as a request, if one does. */
     internal fun checkRequestSendable(fields: List<QpackHeaderField>) {
         refuseIfAborted()
-        Http3MessageRules.checkSendable(fields, request = true)
-        checkFieldSectionSendable(fields, peerFieldSectionLimit)
+        checkSendable(fields)
+    }
+
+    // A request the peer would refuse, for what it holds or for its size, is not sent; the observer is told why first.
+    private fun checkSendable(fields: List<QpackHeaderField>) {
+        try {
+            Http3MessageRules.checkSendable(fields, request = true)
+            checkFieldSectionSendable(fields, peerFieldSectionLimit)
+        } catch (refused: Http3StreamException) {
+            link.watch.tell { RequestNotSent(it, refused.violation) }
+            throw refused
+        }
     }
 
     /** Writes [fields] as the HEADERS of the request on [stream], which stays open for what follows. */
     internal suspend fun writeRequestHead(
         stream: H3Stream,
         fields: List<QpackHeaderField>,
-    ) = writeHeadersFrame(stream, fields, SendEnd.More)
+    ) {
+        writeHeadersFrame(stream, fields, SendEnd.More)
+        link.watch.requestStarted(H3Role.Client, stream, fields)
+    }
 
     /**
      * Reads the final response head of a CONNECT on [stream] with [reader]: its status and fields other than pseudo-headers.
@@ -459,6 +489,7 @@ class Http3Connection private constructor(
                     val status = parseStatus(decoded)
                     Http3MessageRules.response(decoded, status, "CONNECT")
                     if (status in 100..199) continue
+                    link.watch.requestAnswered(H3Role.Client, stream, status)
                     return ConnectHead(status, decoded.filterNot { it.name.startsWith(":") })
                 }
                 is Http3Frame.Unknown -> frame.rejectIfReservedHttp2Frame()
@@ -529,11 +560,11 @@ class Http3Connection private constructor(
                 add(QpackHeaderField(":path", path))
                 addAll(headers)
             }
-        // A request the peer would refuse, for what it holds or for its size, is not sent, and no stream is opened for it.
-        Http3MessageRules.checkSendable(fields, request = true)
-        checkFieldSectionSendable(fields, peerFieldSectionLimit)
+        // No stream is opened for a request the peer would refuse.
+        checkSendable(fields)
         val stream = link.openStream()
         writeHeadersFrame(stream, fields, end)
+        link.watch.requestStarted(H3Role.Client, stream, fields)
         return stream
     }
 
@@ -585,6 +616,7 @@ class Http3Connection private constructor(
                     val bound = boundOf(decoded, status)
                     if (status in 100..199) continue
                     val headers = decoded.filterNot { it.name.startsWith(":") }
+                    link.watch.requestAnswered(H3Role.Client, stream, status)
                     // Trailers (a later field section on this stream) decode through the same decoder.
                     return Http3Response(
                         status,
@@ -641,7 +673,7 @@ class Http3Connection private constructor(
             Http3ErrorCode.FRAME_ERROR,
             Http3ErrorCode.QPACK_DECOMPRESSION_FAILED,
             -> abortConnection(error)
-            Http3ErrorCode.MESSAGE_ERROR -> stream.resetQuietly(Http3ErrorCode.MESSAGE_ERROR)
+            Http3ErrorCode.MESSAGE_ERROR -> stream.resetQuietly(Http3ErrorCode.MESSAGE_ERROR, ResetWhy.MessageMalformed(error.violation))
         }
     }
 
@@ -1052,6 +1084,7 @@ class Http3Connection private constructor(
                     // exposing the settings; the throw is caught below and aborts the connection.
                     val peerSettings = validatePeerSettings(first.entries)
                     peerSettings.maxFieldSectionSize?.let { peerFieldSectionLimit = it }
+                    link.watch.tell { SettingsReceived(it, H3Role.Client, peerSettings) }
                     peerSettingsDeferred.complete(peerSettings)
                     readControlFrames(reader)
                 }
@@ -1093,7 +1126,9 @@ class Http3Connection private constructor(
                 // GOAWAY (RFC 9114 §7.2.6): the server is going away; surface the last processable
                 // stream id. Ids are non-increasing across repeated GOAWAYs — keep the lowest.
                 is Http3Frame.GoAway -> {
-                    _goAway.value = frame.loweringFrom(_goAway.value ?: Long.MAX_VALUE)
+                    val lowest = frame.loweringFrom(_goAway.value ?: Long.MAX_VALUE)
+                    _goAway.value = lowest
+                    link.watch.tell { GoAwayReceived(it, H3Role.Client, lowest) }
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> Unit
                         is WebTransportRouting.On -> wt.endpoint.connectionGoingAway()
@@ -1138,6 +1173,7 @@ class Http3Connection private constructor(
     private suspend fun abortConnection(error: Http3StreamException) {
         if (!connectionErrorDeferred.complete(error)) return
         connectionErrorOrNull = error
+        link.watch.tell { ConnectionAborted(it, H3Role.Client, error.violation) }
         if (!peerSettingsDeferred.isCompleted) peerSettingsDeferred.completeExceptionally(error)
         try {
             link.closeWithError(error.errorCode)
@@ -1276,7 +1312,7 @@ class Http3Connection private constructor(
             maybeExtendMaxPushId(pushId)
             entry = pushMutex.withLock { pushEntries.getOrPut(pushId) { PushEntry() }.also { it.pushStream = stream } }
             if (entry.cancelled) {
-                stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
+                stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
                 return
             }
             // A push stream carries a response message but never a PUSH_PROMISE (onPushPromise = null).
@@ -1385,7 +1421,7 @@ class Http3Connection private constructor(
             if (!alreadyGone(e)) throw e
             // Connection already gone — the local cancellation below still applies.
         }
-        entry.pushStream?.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
+        entry.pushStream?.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
         if (!entry.responseDeferred.isCompleted) {
             entry.responseDeferred.completeExceptionally(
                 Http3StreamException(Http3Violation.PushCancelledByClient(pushId)),
@@ -1402,7 +1438,7 @@ class Http3Connection private constructor(
                 Http3StreamException(Http3Violation.PushCancelledByServer(pushId)),
             )
         }
-        entry.pushStream?.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
+        entry.pushStream?.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
     }
 
     companion object {
