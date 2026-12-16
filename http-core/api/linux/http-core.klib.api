@@ -912,6 +912,7 @@ final object com.ditchoom.http/FieldNames { // com.ditchoom.http/FieldNames|null
 
 final object com.ditchoom.http/HttpCalls { // com.ditchoom.http/HttpCalls|null[0]
     final fun content(kotlin.collections/List<kotlin/String>, com.ditchoom.buffer/BufferFactory): com.ditchoom.http/RequestContent // com.ditchoom.http/HttpCalls.content|content(kotlin.collections.List<kotlin.String>;com.ditchoom.buffer.BufferFactory){}[0]
+    final fun contentParts(com.ditchoom.sansio/CallParts): kotlin.ranges/IntRange // com.ditchoom.http/HttpCalls.contentParts|contentParts(com.ditchoom.sansio.CallParts){}[0]
     final fun describe(com.ditchoom.sansio/CallBuilder, kotlin/String, com.ditchoom.http/RequestHead, kotlin.collections/List<kotlin/String> = ...) // com.ditchoom.http/HttpCalls.describe|describe(com.ditchoom.sansio.CallBuilder;kotlin.String;com.ditchoom.http.RequestHead;kotlin.collections.List<kotlin.String>){}[0]
     final fun read(com.ditchoom.sansio/CallParts, com.ditchoom.buffer/BufferFactory): com.ditchoom.http/RecordedRequest // com.ditchoom.http/HttpCalls.read|read(com.ditchoom.sansio.CallParts;com.ditchoom.buffer.BufferFactory){}[0]
 }

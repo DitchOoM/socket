@@ -8,6 +8,7 @@ import com.ditchoom.http.AnsweredBy
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpCalls
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Describes
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -48,6 +49,10 @@ public class HttpReplay(
     private val clients = HashMap<Session, H1Client>()
 
     override val machine: String get() = MACHINE
+
+    override val bytesEncoding: BytesEncoding get() = BytesEncoding.Plain
+
+    override fun contentParts(call: RecordedCall): IntRange = HttpCalls.contentParts(call.parts)
 
     override fun session(at: Where.Session): Session =
         Session(

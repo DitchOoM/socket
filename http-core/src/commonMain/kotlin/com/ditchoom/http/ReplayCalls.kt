@@ -40,6 +40,13 @@ public object HttpCalls {
         for (piece in pieces) into.text(piece)
     }
 
+    /** The byte parts of a [describe]d call that are its content pieces (the body), after the method, the target and the fields: what a scrub overwrites. */
+    public fun contentParts(parts: CallParts): IntRange {
+        if (parts.numberCount < 2) return IntRange.EMPTY
+        val first = 2 + 2 * parts.number(0).toInt()
+        return first until parts.partCount
+    }
+
     /** The request a [describe]d call asked, its fields copied into memory from [factory], and its content pieces. */
     public fun read(
         parts: CallParts,

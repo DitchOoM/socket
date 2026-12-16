@@ -44,6 +44,20 @@ public final class com/ditchoom/sansio/ByteCountOutOfRange : java/lang/IllegalAr
 	public final fun getBytes-6dmygjs ()J
 }
 
+public abstract interface class com/ditchoom/sansio/BytesEncoding {
+}
+
+public final class com/ditchoom/sansio/BytesEncoding$Layer : com/ditchoom/sansio/BytesEncoding {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/BytesEncoding$Plain : com/ditchoom/sansio/BytesEncoding {
+	public static final field INSTANCE Lcom/ditchoom/sansio/BytesEncoding$Plain;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/BytesIn : com/ditchoom/sansio/Fact, com/ditchoom/sansio/SessionObserved {
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Session;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
@@ -212,8 +226,10 @@ public final class com/ditchoom/sansio/Dropped : com/ditchoom/sansio/Fact {
 }
 
 public final class com/ditchoom/sansio/Edited {
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/sansio/Owner;JLcom/ditchoom/sansio/ScrubFindings;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getOverwritten-6dmygjs ()J
 	public final fun getRecording ()Lcom/ditchoom/sansio/Recording;
+	public final fun getScrub ()Lcom/ditchoom/sansio/ScrubFindings;
 	public final fun release ()V
 	public fun toString ()Ljava/lang/String;
 }
@@ -882,6 +898,7 @@ public abstract interface class com/ditchoom/sansio/Player {
 	public abstract fun again (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/RecordedCall;)Lcom/ditchoom/sansio/Op;
 	public fun answers ()Ljava/util/List;
 	public fun contentParts (Lcom/ditchoom/sansio/RecordedCall;)Lkotlin/ranges/IntRange;
+	public abstract fun getBytesEncoding ()Lcom/ditchoom/sansio/BytesEncoding;
 	public abstract fun getMachine ()Ljava/lang/String;
 	public abstract fun session (Lcom/ditchoom/sansio/Where$Session;)Lcom/ditchoom/sansio/Session;
 }
@@ -1343,6 +1360,13 @@ public final class com/ditchoom/sansio/ScrubContents$Overwrite : com/ditchoom/sa
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/ScrubFindings {
+	public final fun getFailureTexts ()Ljava/util/List;
+	public final fun getSearched ()Ljava/util/List;
+	public final fun getUnmatched ()Lcom/ditchoom/sansio/Secrets;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract class com/ditchoom/sansio/Secret : com/ditchoom/sansio/Part {
 	public fun toString ()Ljava/lang/String;
 }
@@ -1355,6 +1379,29 @@ public final class com/ditchoom/sansio/Secret$Revealed : com/ditchoom/sansio/Sec
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getText-Nlr9PEE ()Ljava/lang/String;
 	public fun hashCode ()I
+}
+
+public abstract interface class com/ditchoom/sansio/SecretForm {
+	public static final field Companion Lcom/ditchoom/sansio/SecretForm$Companion;
+}
+
+public final class com/ditchoom/sansio/SecretForm$Base64 : com/ditchoom/sansio/SecretForm {
+	public static final field INSTANCE Lcom/ditchoom/sansio/SecretForm$Base64;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/SecretForm$Companion {
+	public final fun getAll ()Ljava/util/List;
+}
+
+public final class com/ditchoom/sansio/SecretForm$PercentEncoded : com/ditchoom/sansio/SecretForm {
+	public static final field INSTANCE Lcom/ditchoom/sansio/SecretForm$PercentEncoded;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/SecretForm$Plain : com/ditchoom/sansio/SecretForm {
+	public static final field INSTANCE Lcom/ditchoom/sansio/SecretForm$Plain;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/SecretInvalid : java/lang/IllegalArgumentException {

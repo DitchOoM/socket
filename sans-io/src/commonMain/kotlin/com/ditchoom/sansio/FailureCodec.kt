@@ -51,6 +51,36 @@ internal object FailureCodec {
             is Rejected -> REJECTED
         }
 
+    /** The text a failure keeps in a file where a secret could be; empty for one that keeps none. */
+    fun textOf(failure: Failure): String =
+        when (failure) {
+            is End.PeerClosed ->
+                when (val reason = failure.reason) {
+                    PeerReason.None -> ""
+                    is PeerReason.Text -> reason.text
+                }
+            is End.Threw, is End.Violated, is Unavailable, is Rejected -> failure.toString()
+            else -> ""
+        }
+
+    /** Whether [textOf] is the failure's whole printed text, so that a failure with other text is a stand-in of its branch. */
+    fun isOwnClass(failure: Failure): Boolean =
+        failure is End.Threw || failure is End.Violated || failure is Unavailable || failure is Rejected
+
+    /** [failure] with [text] where [textOf] was: the same class for a peer's reason, a stand-in of its branch for the others. */
+    fun restated(
+        failure: Failure,
+        text: String,
+    ): Failure =
+        when (failure) {
+            is End.PeerClosed -> End.PeerClosed(failure.code, PeerReason.of(text))
+            is End.Threw -> End.Threw(RecordedCause(text))
+            is End.Violated -> RecordedViolation(text, failure.code, failure.spec, failure.path, failure.at)
+            is Unavailable -> RecordedUnavailable(text)
+            is Rejected -> RecordedRejected(text)
+            else -> failure
+        }
+
     fun write(
         sink: FileSink,
         failure: Failure,

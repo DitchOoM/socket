@@ -48,6 +48,8 @@ private class SinkPlayer :
     Player {
     override val machine: String get() = "sink/1"
 
+    override val bytesEncoding: com.ditchoom.sansio.BytesEncoding get() = com.ditchoom.sansio.BytesEncoding.Plain
+
     override fun machine(
         session: Session,
         link: LinkAttempt,
