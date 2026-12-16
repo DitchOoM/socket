@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.OpenWaitEnd
+import com.ditchoom.quic.QuicStreamDirection
+import com.ditchoom.quic.quiche.core.observe.openSettled
+import com.ditchoom.quic.quiche.core.observe.openWaits
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -63,6 +67,15 @@ internal class OpenOp(
     internal val mark: OpMark get() = id.of(OpKind.Open)
 
     private var lease: Lease = Lease.None
+
+    private val direction =
+        when (kind) {
+            StreamKind.Bidirectional -> QuicStreamDirection.Bidirectional
+            StreamKind.Unidirectional -> QuicStreamDirection.Unidirectional
+        }
+
+    /** Whether the open waited for the peer's limit: told once, when the wait ends. */
+    private var waited = false
 
     /** The id of the stream opened, written before [OpenAnswer.Opened] lands and read by the caller after. */
     private var opened = 0L
@@ -128,6 +141,8 @@ internal class OpenOp(
             }
             val lane = inside.streams.opens.lane(kind)
             if (lane.waits() > 0 || retry(inside.streams) == Retry.Again) {
+                waited = true
+                conn.counts.facts.openWaits(direction)
                 lane.wait(this)
                 lease = deadlines.arm(this, bound, inside)
                 conn.ops.parked(mark, 0L, bound)
@@ -149,6 +164,7 @@ internal class OpenOp(
             Opened.Opened -> {
                 opened = table.lastOpened().id
                 lease = deadlines.disarm(lease)
+                if (waited) conn.counts.facts.openSettled(direction, OpenWaitEnd.Granted)
                 when (hand.answer(OpenAnswer.Opened, conn.ops, mark, opened)) {
                     Landed.First -> Unit
                     // Cancelled first: nobody will take the stream, so it goes back now.
@@ -180,6 +196,15 @@ internal class OpenOp(
     /** Lands [answer], first one only, with the deadline given back. */
     private fun settle(answer: OpenAnswer) {
         lease = deadlines.disarm(lease)
+        if (waited && answer is OpenAnswer.Failed && hand.isOpen()) {
+            val how =
+                when (answer.failure) {
+                    is OpFailure.DeadlinePassed -> OpenWaitEnd.Withdrawn
+                    is Raised.ConnEnded -> OpenWaitEnd.ConnectionEnded
+                    else -> OpenWaitEnd.RefusedAtClose
+                }
+            conn.counts.facts.openSettled(direction, how)
+        }
         hand.answer(answer, conn.ops, mark, 0L)
     }
 
@@ -194,6 +219,7 @@ internal class OpenOp(
                 .lane(kind)
                 .withdraw(this@OpenOp)
             lease = deadlines.disarm(lease)
+            if (waited) conn.counts.facts.openSettled(direction, OpenWaitEnd.Withdrawn)
         }
 
         override fun gone(end: ConnEnd) = Unit

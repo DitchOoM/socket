@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.observe.stopSkipped
+import com.ditchoom.quic.StopSkippedWhy
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -216,7 +218,16 @@ internal class CoreReceiveStream(
         if (!half.isOpen()) return
         // Inside, once the stream was looked at: a stream that already gave its end keeps it (the app's next read gets the peer's end,
         // not ours), whatever order the session's end and that read came in.
-        connection.lookThenStop(id, Runnable { if (!endGiven()) stop(code) })
+        connection.lookThenStop(
+            id,
+            Runnable {
+                if (endGiven()) {
+                    connection.counts.facts.stopSkipped(id.id, StopSkippedWhy.EndAlreadyGiven)
+                } else {
+                    stop(code)
+                }
+            },
+        )
     }
 
     override fun receive(receiver: QuicStreamReceiver): StreamReceive {

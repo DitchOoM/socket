@@ -107,9 +107,6 @@ enum class AbortWhy(
     /** The app asked: `reset` or `stop` on the stream. */
     AppAsked(Level.Info),
 
-    /** A session's end stopped a stream that held nothing. */
-    AfterLooking(Level.Info),
-
     /** The app's receiver threw, so the stream was given up. */
     ReceiverThrew(Level.Warning),
 
@@ -128,7 +125,8 @@ data class StreamAborted
         override val at: Where.Stream,
         val kind: AbortKind,
         val by: Doer,
-        val code: QuicAppErrorCode,
+        /** The application error code; none when quiche no longer says (a peer's STOP_SENDING seen from a refused write). */
+        val code: QuicAppErrorCode?,
         val why: AbortWhy,
     ) : Fact(),
         QuicObserved {
@@ -137,7 +135,7 @@ data class StreamAborted
         override fun write(out: FactWriter) {
             out.put("kind", Shown(kind.name))
             out.put("by", Shown(by.name))
-            out.put("code", code.value)
+            if (code != null) out.put("code", code.value)
             out.put("why", Shown(why.name))
         }
     }
@@ -215,7 +213,7 @@ data class StreamOpenWaiting
     }
 
 /** How an open that waited for the peer's limit came out. */
-enum class OpenSettled(
+enum class OpenWaitEnd(
     val level: Level,
 ) {
     /** The peer raised its limit and the stream was opened. */
@@ -233,12 +231,12 @@ enum class OpenSettled(
 
 /** An open of a [direction] stream that waited for the peer's limit came out [how]. */
 @ConsistentCopyVisibility
-data class StreamOpenSettled
+data class StreamOpenWaitEnd
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
         val direction: QuicStreamDirection,
-        val how: OpenSettled,
+        val how: OpenWaitEnd,
     ) : Fact(),
         QuicObserved {
         override val level: Level get() = how.level

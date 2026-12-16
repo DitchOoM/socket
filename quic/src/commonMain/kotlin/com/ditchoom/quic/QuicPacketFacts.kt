@@ -89,6 +89,9 @@ enum class DropReason(
     /** It named no connection, and was no Initial that could start one. */
     UnknownConnection(Level.Debug),
 
+    /** A datagram that arrived while every receive slot was in use, and no memory could be had to hold a copy. */
+    NoMemoryForCopy(Level.Warning),
+
     /** An Initial under 1200 bytes, which RFC 9000 section 14.1 says to discard. */
     UnderMinimumInitial(Level.Warning),
 

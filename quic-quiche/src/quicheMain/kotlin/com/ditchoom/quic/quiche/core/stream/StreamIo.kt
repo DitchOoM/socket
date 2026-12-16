@@ -1,12 +1,19 @@
 package com.ditchoom.quic.quiche.core.stream
 
 import com.ditchoom.io.loop.Confined
+import com.ditchoom.quic.AbortKind
+import com.ditchoom.quic.AbortWhy
+import com.ditchoom.quic.Doer
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.StreamRecvStep
 import com.ditchoom.quic.quiche.StreamSendStep
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
+import com.ditchoom.quic.quiche.core.observe.ConnFacts
 import com.ditchoom.quic.quiche.core.observe.DriverActions
+import com.ditchoom.quic.quiche.core.observe.aborted
+import com.ditchoom.quic.quiche.core.observe.received
+import com.ditchoom.quic.quiche.core.observe.written
 import kotlinx.coroutines.Runnable
 
 /** Whether a write ends our side of the stream. */
@@ -26,6 +33,8 @@ internal class StreamIo(
     val cutCode: QuicAppErrorCode,
     /** Where each write handed to quiche is recorded. */
     val actions: DriverActions,
+    /** What the connection tells its observer of its streams; off, each place reads one flag. */
+    val facts: ConnFacts = ConnFacts.Off,
 ) {
     /** Monotonic: sends that gave quiche bytes or a FIN, and shutdowns, each something the peer will be sent. */
     var output = 0L
@@ -46,14 +55,38 @@ internal class StreamIo(
         stream: QuicStreamId,
         address: Long,
         length: Int,
-    ): StreamRecvStep = q.api.connStreamRecvStep(q.handle, stream, address, length)
+    ): StreamRecvStep {
+        val step = q.api.connStreamRecvStep(q.handle, stream, address, length)
+        if (facts.info) {
+            step.fold(
+                more = { read -> if (read > 0) facts.received(stream.id, read, false) },
+                last = { read -> facts.received(stream.id, read, true) },
+                nothingYet = {},
+                gone = {},
+                reset = { code -> facts.aborted(stream.id, AbortKind.Reset, Doer.Peer, code, AbortWhy.PeerAsked) },
+                error = {},
+            )
+        }
+        return step
+    }
 
     fun shutdown(
         stream: QuicStreamId,
         side: ShutdownSide,
         code: Long,
+        why: AbortWhy,
     ): Int {
         output++
+        facts.aborted(
+            stream.id,
+            when (side) {
+                ShutdownSide.Read -> AbortKind.Stop
+                ShutdownSide.Write -> AbortKind.Reset
+            },
+            Doer.Us,
+            QuicAppErrorCode(code),
+            why,
+        )
         return q.api.connStreamShutdown(
             q.handle,
             stream,
@@ -161,7 +194,10 @@ internal class StreamSend(
         )
         return sent.fold(
             took = { took ->
-                if (took > 0 || end == WriteEnd.Finish) io.counted()
+                if (took > 0 || end == WriteEnd.Finish) {
+                    io.counted()
+                    io.facts.written(stream.id, length, took, end == WriteEnd.Finish && took == length)
+                }
                 sent
             },
             full = {

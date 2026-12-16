@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
@@ -238,9 +239,10 @@ internal class CoreConnection(
     override fun stopReading(
         stream: QuicStreamId,
         code: QuicAppErrorCode,
+        why: AbortWhy,
     ) {
         edge.letGo(stream)
-        conn.submit(StopWork(stream, code), CallerPlace.HandToLoop)
+        conn.submit(StopWork(stream, code, why), CallerPlace.HandToLoop)
     }
 
     /** [StreamTable.looked] for [stream] inside the connection: [nothing] runs there when the stream held nothing for its parked read. */

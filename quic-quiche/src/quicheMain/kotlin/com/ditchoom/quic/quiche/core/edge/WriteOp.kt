@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.loop.Confined
@@ -282,7 +283,7 @@ internal class WriteOp(
     private fun cut(table: StreamTable) {
         val kept = carry
         if (kept !is WriteSource.Bytes || kept.end == WriteEnd.More || fin != Fin.Open || taken() == 0) return
-        table.io.shutdown(stream, ShutdownSide.Write, table.io.cutCode.value)
+        table.io.shutdown(stream, ShutdownSide.Write, table.io.cutCode.value, AbortWhy.WriteCut)
         table.sendEnded(stream, Side.Reset(table.io.cutCode))
         fin = Fin.Cut
     }

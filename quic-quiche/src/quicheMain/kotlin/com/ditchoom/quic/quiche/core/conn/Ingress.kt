@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.quic.DropReason
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Confined
@@ -155,7 +156,7 @@ internal class Ingress(
         from: PathKey,
         flight: ConnFlight,
     ) {
-        counts.datagramDropped()
+        counts.datagramDropped(DropReason.TooManyPeerAddresses)
         flight.dropped(clock.now(), DropWhy.TooManyPeerAddresses, length, from.family, from.port, from.hi, from.lo)
     }
 
@@ -198,7 +199,7 @@ internal class Ingress(
                 FreshRecv(fresh.bytes, length, from, on)
             }
             is Addressed.NotAddressable -> {
-                counts.datagramDropped()
+                counts.datagramDropped(DropReason.NoMemoryForCopy)
                 Copy.Dropped
             }
         }

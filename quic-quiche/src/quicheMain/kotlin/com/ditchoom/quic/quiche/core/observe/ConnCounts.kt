@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.observe
 
 import com.ditchoom.io.loop.Counter
+import com.ditchoom.quic.DropReason
+import com.ditchoom.quic.Dropped
 import com.ditchoom.quic.QuicConnectionStats
 import com.ditchoom.quic.QuicDatagramDrops
 import com.ditchoom.quic.QuicStatsRead
@@ -157,31 +159,65 @@ internal class ConnCounts(
 
     fun datagramCopied() = copied.increment()
 
-    fun datagramDropped() = dropped.increment()
+    /** A datagram was dropped without a connection answer; [why] says where, and the flight's own record names its path. */
+    fun datagramDropped(why: DropReason = DropReason.CopyRefusedAtEnd) {
+        dropped.increment()
+        if (why != DropReason.NoSocketForPath && why != DropReason.TooManyPeerAddresses) facts.told { Dropped(it, why, null, null) }
+    }
 
-    fun lateDatagram() = late.increment()
+    fun lateDatagram() {
+        late.increment()
+        facts.debug { Dropped(it, DropReason.AfterConnectionEnded, null, null) }
+    }
 
     fun closeResent() = resent.increment()
 
-    fun datagramsOverflowed(count: Long) = overflowed.add(count)
+    fun datagramsOverflowed(count: Long) {
+        overflowed.add(count)
+        facts.told { Dropped(it, DropReason.MessagesOverflowed, null, null) }
+    }
 
-    fun datagramRefusedQueueFull() = refused.increment()
+    fun datagramRefusedQueueFull() {
+        refused.increment()
+        facts.told { Dropped(it, DropReason.MessageQueueFull, null, null) }
+    }
 
     fun pacingClockMismatch() = mismatched.increment()
 
-    fun datagramEvicted() = evicted.increment()
+    fun datagramEvicted() {
+        evicted.increment()
+        facts.told { Dropped(it, DropReason.MessageEvicted, null, null) }
+    }
 
-    fun datagramExpiredOutgoing() = expiredOut.increment()
+    fun datagramExpiredOutgoing() {
+        expiredOut.increment()
+        facts.told { Dropped(it, DropReason.MessageExpiredOutgoing, null, null) }
+    }
 
-    fun datagramDroppedUnsendable() = unsendable.increment()
+    fun datagramDroppedUnsendable() {
+        unsendable.increment()
+        facts.told { Dropped(it, DropReason.MessageUnsendable, null, null) }
+    }
 
-    fun datagramExpiredIncoming() = expiredIn.increment()
+    fun datagramExpiredIncoming() {
+        expiredIn.increment()
+        facts.told { Dropped(it, DropReason.MessageExpiredIncoming, null, null) }
+    }
 
-    fun datagramDroppedAtClose() = droppedAtClose.increment()
+    fun datagramDroppedAtClose() {
+        droppedAtClose.increment()
+        facts.told { Dropped(it, DropReason.MessagesDroppedAtClose, null, null) }
+    }
 
-    fun datagramsDroppedAtClose(count: Int) = droppedAtClose.add(count)
+    fun datagramsDroppedAtClose(count: Int) {
+        droppedAtClose.add(count)
+        if (count > 0) facts.told { Dropped(it, DropReason.MessagesDroppedAtClose, null, null) }
+    }
 
-    fun datagramsUnheldAtEnd(count: Int) = unheld.add(count)
+    fun datagramsUnheldAtEnd(count: Int) {
+        unheld.add(count)
+        if (count > 0) facts.told { Dropped(it, DropReason.MessagesUnreadAtEnd, null, null) }
+    }
 
     /** Every count, read now. */
     fun seen(): CountsSeen =

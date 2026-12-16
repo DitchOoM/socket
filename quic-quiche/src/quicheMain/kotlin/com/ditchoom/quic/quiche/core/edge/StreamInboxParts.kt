@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
@@ -36,6 +37,7 @@ internal interface InboxHost {
     fun stopReading(
         stream: QuicStreamId,
         code: QuicAppErrorCode,
+        why: AbortWhy = AbortWhy.AppAsked,
     )
 
     /** The receiver is done with the connection's handler seat. */

@@ -229,7 +229,7 @@ private fun composed(
                     flight.actions,
                 ) { ConnEnd.IdleTimeout(port.localStall(clock.now())) },
             handshake = Handshake(q, rules.handshake, clock.now().value, memory.alpn, side.chainSource(), memory.factory),
-            streams = StreamTable(q, StreamIo(q, rules.writeCut, flight.actions), side.role(), memory.shared.drains, side.earlyCopy()),
+            streams = StreamTable(q, StreamIo(q, rules.writeCut, flight.actions, counts.facts), side.role(), memory.shared.drains, side.earlyCopy()),
             timer = ConnTimer(q, port, WakeSink(), counts.timer),
             ingress = Ingress(q, memory.shared, memory.factory, counts, turnClock),
             egress = Egress(q, counts, turnClock),
@@ -246,7 +246,7 @@ private fun composed(
                     is ConnSide.Client -> side.access
                     is ConnSide.Server -> SendsAccess.NeverDenied
                 },
-            endHold = EndHold(StreamIo(q, rules.writeCut, flight.actions), memory.factory),
+            endHold = EndHold(StreamIo(q, rules.writeCut, flight.actions, counts.facts), memory.factory),
         )
     return Conn(Turn(parts, turnClock, port), port, socket, turnClock, loopEntrant, counts)
 }

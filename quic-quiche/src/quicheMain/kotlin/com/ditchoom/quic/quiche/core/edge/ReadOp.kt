@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.observe.delivered
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
@@ -217,10 +218,10 @@ internal class ReadOp(
         val room = buffer.limit()
         val answer =
             table.io.recv(stream, address, room).fold(
-                more = { read -> if (read == 0) hold(into) else data(into, read) },
+                more = { read -> if (read == 0) hold(into) else data(table, into, read, false) },
                 last = { read ->
                     entry.finished()
-                    if (read == 0) discard(ReadAnswer.End) else data(into, read)
+                    if (read == 0) discard(table, ReadAnswer.End) else data(table, into, read, true)
                 },
                 nothingYet = { hold(into) },
                 gone = {
@@ -229,7 +230,7 @@ internal class ReadOp(
                 },
                 reset = { code ->
                     entry.receiveEnded(Side.Reset(code))
-                    discard(ReadAnswer.Reset(code))
+                    discard(table, ReadAnswer.Reset(code))
                 },
                 error = { code ->
                     buffer.freeNativeMemory()
@@ -241,9 +242,12 @@ internal class ReadOp(
 
     /** Hands [read] bytes to the caller; until the caller takes them, an end counts the stream as unread. */
     private fun data(
+        table: StreamTable,
         into: ReadAnswer.Data,
         read: Int,
+        fin: Boolean,
     ): Retry {
+        table.io.facts.delivered(stream.id, read, fin)
         into.buffer.position(0)
         into.buffer.setLimit(read)
         spare = Spare.None
@@ -262,7 +266,11 @@ internal class ReadOp(
     }
 
     /** Ends the read with [result], its buffer unused. */
-    private fun discard(result: ReadAnswer): Retry {
+    private fun discard(
+        table: StreamTable,
+        result: ReadAnswer,
+    ): Retry {
+        if (result is ReadAnswer.End) table.io.facts.delivered(stream.id, 0, true)
         release()
         return settle(result)
     }

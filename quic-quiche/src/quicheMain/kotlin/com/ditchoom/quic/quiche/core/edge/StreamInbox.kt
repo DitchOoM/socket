@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -287,7 +288,7 @@ internal class StreamInbox(
                     InboxReturned.Yes -> Unit
                     InboxReturned.No -> {
                         // A receiver that throws gives the stream up: the peer is told to stop, and nothing more is called.
-                        connection.stopReading(stream, failedCode)
+                        connection.stopReading(stream, failedCode, AbortWhy.ReceiverThrew)
                         letGo()
                     }
                 }
