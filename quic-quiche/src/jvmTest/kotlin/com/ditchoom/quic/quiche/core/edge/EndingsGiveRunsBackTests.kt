@@ -541,17 +541,19 @@ class EndingsGiveRunsBackTests {
                 job.cancelAndJoin()
             },
             onServer("connect refused (nobody listening)") { _, _ ->
-                val gone = DatagramChannel.open().bind(InetSocketAddress(LOOPBACK, 0))
-                val port = (gone.localAddress as InetSocketAddress).port
-                gone.close()
-                QuicConnection
-                    .connect(
-                        Quiche,
-                        LOOPBACK,
-                        port,
-                        ALPN,
-                        env.options { it.copy(handshakePolicy = HandshakePolicy.Bounded(300.milliseconds)) },
-                    ).fold({ fail("connected to nobody") }, { })
+                // A socket nobody reads, held for the round: a port freed first can be taken by another ending's listener (they run at
+                // once), and the connect would reach it.
+                DatagramChannel.open().bind(InetSocketAddress(LOOPBACK, 0)).use { silent ->
+                    val port = (silent.localAddress as InetSocketAddress).port
+                    QuicConnection
+                        .connect(
+                            Quiche,
+                            LOOPBACK,
+                            port,
+                            ALPN,
+                            env.options { it.copy(handshakePolicy = HandshakePolicy.Bounded(300.milliseconds)) },
+                        ).fold({ fail("connected to nobody") }, { })
+                }
             },
             onServer("certificate check fails") { port, _ ->
                 QuicConnection
