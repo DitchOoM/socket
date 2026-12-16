@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
@@ -127,7 +128,7 @@ class AppleServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (simulatorCannotEvaluateTrust()) return@runTestNoTimeSkipping
             val events = ServerEvents()
-            withTlsServer(AppleServerTlsTests::class, mutual(), TransportConfig.Default.withObserver(events.observer)) { port ->
+            withTlsServer(AppleServerTlsTests::class, mutual(), TransportConfig.Default.observe(AllLayers.Info, events.observer)) { port ->
                 assertFails { connectsWith(null, port) }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
@@ -141,7 +142,7 @@ class AppleServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (simulatorCannotEvaluateTrust()) return@runTestNoTimeSkipping
             val events = ServerEvents()
-            withTlsServer(AppleServerTlsTests::class, mutual(), TransportConfig.Default.withObserver(events.observer)) { port ->
+            withTlsServer(AppleServerTlsTests::class, mutual(), TransportConfig.Default.observe(AllLayers.Info, events.observer)) { port ->
                 assertFails { connectsWith(p12(MtlsTestMaterial.STRANGER_P12_BASE64), port) }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)

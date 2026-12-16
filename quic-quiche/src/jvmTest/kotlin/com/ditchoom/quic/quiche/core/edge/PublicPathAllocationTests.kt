@@ -32,6 +32,7 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
@@ -721,7 +722,7 @@ private suspend fun publicRoundTrip(
 
 /** [native] on the native stack; on the JDK stack (Windows) it also allows the selector's boxed handles. */
 @OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
-private val watch = TransportConfig.Default.withObserver(Observer { }).watch as Watch.On
+private val watch = TransportConfig.Default.observe(AllLayers.Info, Observer { }).watch as Watch.On
 
 private fun stackLoopGate(native: Double): Double = loopGateOfThisStack(native, native + JDK_BOXED_HANDLES_PER_OP)
 

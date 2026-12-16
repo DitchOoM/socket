@@ -1,0 +1,231 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+
+package com.ditchoom.tcp
+
+import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.bytes
+import com.ditchoom.io.Clocks
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
+import com.ditchoom.sansio.BytesIn
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Flushed
+import com.ditchoom.sansio.Joined
+import com.ditchoom.sansio.Pass
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.SessionChanged
+import com.ditchoom.sansio.Sessions
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.Accepted
+import com.ditchoom.transport.ConnectFailed
+import com.ditchoom.transport.Connected
+import com.ditchoom.transport.Defect
+import com.ditchoom.transport.DescriptorLimitLow
+import com.ditchoom.transport.Ended
+import com.ditchoom.transport.HalfClosed
+import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PhaseEnded
+import com.ditchoom.transport.PhaseStarted
+import com.ditchoom.transport.Received
+import com.ditchoom.transport.Sent
+import com.ditchoom.transport.SocketEvents
+import com.ditchoom.transport.SocketObserved
+import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.StepHeld
+import com.ditchoom.transport.StillWaiting
+import com.ditchoom.transport.Tcp
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.sansio.Frames
+import com.ditchoom.transport.sansio.body
+import com.ditchoom.transport.sansio.finish
+import com.ditchoom.transport.sansio.send
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+
+/** What a config's `observe` calls keep of a session over a real loopback socket, at which level, and what they never keep. */
+class TcpObserveTests {
+    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+
+    private val secretBody = "PAYLOAD-MARKER-4471"
+
+    private suspend fun CoroutineScope.roundTrip(config: TransportConfig) {
+        val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
+        try {
+            val serving = launch { server.serve { echoUntilEnd() } }
+            val frames = Frames()
+            val session = Session(frames, Limits.Default, Reconnect.Never)
+            val closed = async(Dispatchers.Default) { session.runOn(ClientSocket.transport("localhost", server.port, config)) }
+            session.send(frames, body(secretBody))
+            withTimeout(20.seconds) { frames.received.receive() }
+            session.finish(frames)
+            assertIs<End.PeerFinished>(withTimeout(10.seconds) { closed.await() }.last)
+            serving.cancel()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aDebugRecordingKeepsItsFactsInOrder_andNoneOfItsPayloadOrItsHost() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+            roundTrip(TransportConfig.Default.observe(Tcp.Debug + Sessions.Debug, recorder))
+            val kept = recorder.recording().all
+            val facts = kept.map { it.fact }
+            assertTrue(facts.any { it is Joined }, "$kept")
+            assertTrue(facts.any { it is Connected }, "$kept")
+            assertTrue(facts.any { it is SessionChanged }, "$kept")
+            assertTrue(facts.any { it is BytesIn }, "$kept")
+            assertTrue(facts.any { it is Flushed }, "$kept")
+            assertTrue(facts.any { it is HalfClosed }, "$kept")
+            assertTrue(facts.any { it is Ended }, "$kept")
+            val sent = facts.filterIsInstance<Sent>().sumOf { it.bytes.inWholeBytes }
+            val received = facts.filterIsInstance<Received>().sumOf { it.bytes.inWholeBytes }
+            assertTrue(sent >= 4 + secretBody.length, "the frame left: $sent B")
+            assertEquals(sent, received, "the server echoed every byte")
+            assertEquals(kept.map { it.seq }.sorted(), kept.map { it.seq }, "in the order recorded")
+            val text = kept.joinToString("\n")
+            for (hidden in listOf(secretBody, "localhost", "127.0.0.1", "::1")) assertFalse(text.contains(hidden), "$hidden is in:\n$text")
+        }
+
+    @Test
+    fun anInfoRecordingKeepsWhatHappenedAndNoChunk_andAWarningOneKeepsNoConnect() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val info = Recorder(1.MiB, WhenFull.DropOldest)
+            val warning = Recorder(1.MiB, WhenFull.DropOldest)
+            roundTrip(TransportConfig.Default.observe(Tcp.Info, info).observe(Tcp.Warning, warning))
+            val infoFacts = info.recording().of(Tcp).map { it.fact }
+            assertTrue(infoFacts.any { it is Connected }, "$infoFacts")
+            assertTrue(infoFacts.any { it is Ended }, "$infoFacts")
+            assertTrue(infoFacts.none { it is Received || it is Sent || it is HalfClosed }, "a Debug fact is not Info: $infoFacts")
+            assertTrue(warning.recording().all.none { it.fact.level < Level.Warning }, "${warning.recording().all}")
+        }
+
+    @Test
+    fun anObserverAndARecorderTogether_theObserverIsToldOnlyWhatItAskedFor() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val events = Channel<Observed>(Channel.UNLIMITED)
+            val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+            roundTrip(TransportConfig.Default.observe(Tcp.Debug, recorder).observe(Tcp.Info, Observer { events.trySend(it) }))
+            val seen = ArrayList<Observed>()
+            withTimeout(10.seconds) {
+                while (seen.none { it is Ended }) seen += events.receive()
+            }
+            assertTrue(seen.any { it is Connected }, "$seen")
+            assertTrue(seen.none { it.level == Level.Debug }, "$seen")
+            assertTrue(recorder.recording().all.any { it.fact is Received }, "the recorder kept what the observer was never told")
+            assertTrue(recorder.recording().all.any { it.fact is Connected }, "and what it was told")
+        }
+
+    @Test
+    fun readingTheTcpLayerBackIsTypedAndAWhenOverItIsExhaustive() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+            roundTrip(TransportConfig.Default.observe(Tcp.Debug, recorder))
+            val kept: List<com.ditchoom.sansio.Recorded<SocketObserved>> = recorder.recording().of(Tcp)
+            val words =
+                kept.map { r ->
+                    // no `else`: this stops compiling when the TCP layer gains a fact and nothing here names it
+                    when (val f = r.fact) {
+                        is Received -> "received ${f.bytes.inWholeBytes}"
+                        is Sent -> "sent ${f.bytes.inWholeBytes}"
+                        is HalfClosed -> "half closed"
+                        is PhaseStarted, is PhaseEnded -> "phase"
+                        is Connected -> "connected"
+                        is ConnectFailed -> "connect failed"
+                        is Accepted, is HandshakeRefused -> "server"
+                        is Ended -> "ended"
+                        is StillWaiting, is StepHeld, is Defect, is DescriptorLimitLow -> "report"
+                    }
+                }
+            assertTrue("connected" in words && "ended" in words && words.any { it.startsWith("received") }, "$words")
+        }
+
+    @Test
+    fun theFactsOfOnePassOfTheSessionLaneShareItsNumber_andTheSocketsSayElsewhere() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+            roundTrip(TransportConfig.Default.observe(Sessions.Debug + Tcp.Debug, recorder))
+            val kept = recorder.recording().all.map { it.fact }
+            val lane = kept.filter { it is BytesIn || it is Flushed || it is SessionChanged }
+            assertTrue(lane.isNotEmpty() && lane.all { it.pass is Pass.On }, "$lane")
+            val passes = lane.filter { it is BytesIn || it is Flushed }.map { (it.pass as Pass.On).number }
+            assertEquals(passes.sorted(), passes, "a pass number never goes back")
+            assertTrue(kept.filterIsInstance<Received>().all { it.pass === Pass.Elsewhere }, "a socket read says elsewhere by type")
+        }
+
+    @Test
+    fun aRecorderStampsOnTheConfigsClocks_inEitherOrder() {
+        val virtual = VirtualClock()
+        val clocks = Clocks(virtual, kotlin.time.Clock.System)
+        for (order in 0..1) {
+            val recorder = Recorder(1.MiB, WhenFull.Stop)
+            val config =
+                if (order == 0) {
+                    TransportConfig.Default.withClocks(clocks).observe(Tcp.Debug, recorder)
+                } else {
+                    TransportConfig.Default.observe(Tcp.Debug, recorder).withClocks(clocks)
+                }
+            virtual.advance(5_000_000_000L)
+            val on = config.watch as Watch.On
+            on.offer(SocketEvents.defect(IllegalStateException("x"), Where.Pool("test")))
+            assertEquals(5.seconds.inWholeNanoseconds, recorder.recording().all.single().at.raw, "order $order")
+        }
+    }
+
+    @Test
+    fun theDisclosureOfTheConfigIsTheRecordersDisclosure() {
+        val recorder = Recorder(1.MiB, WhenFull.Stop)
+        val production = TransportConfig.Default.observe(Tcp.Debug, recorder)
+        assertSame(production.disclosure, (production.watch as Watch.On).disclosure)
+        @OptIn(com.ditchoom.sansio.ShowsSecrets::class)
+        val everything = production.withSecretsShown()
+        assertSame(com.ditchoom.sansio.Disclosure.Everything, (everything.watch as Watch.On).disclosure)
+    }
+
+    @Test
+    fun withNothingObservingNoWatchIsOn_andANoneObserverChangesNothing() {
+        val config = TransportConfig.Default
+        assertSame(Watch.Off, config.watch)
+        assertSame(config, config.observe(AllLayers.Info, Observer.None))
+    }
+
+    @Test
+    fun severalCallsAddUp() {
+        val a = Recorder(1.MiB, WhenFull.Stop)
+        val b = Recorder(1.MiB, WhenFull.Stop)
+        val config = TransportConfig.Default.observe(Tcp.Debug, a).observe(Sessions.Info, b).observe(AllLayers.Problem, Observer { })
+        assertEquals(3, config.observing.size)
+        assertTrue(config.watch is Watch.On)
+    }
+}

@@ -8,6 +8,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ChainFault
@@ -124,7 +125,7 @@ class NodeServerTlsTests {
     fun aRequiredClientCertificateThatNeverComesRefusesThatConnectionOnly() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val events = ServerEvents()
-            withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.withObserver(events.observer)) { port ->
+            withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.observe(AllLayers.Info, events.observer)) { port ->
                 assertFails { ClientSocket.connect("127.0.0.1", port, client(null)) { echoOnce("x") }.orReturn { error("$it") } }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
@@ -138,7 +139,7 @@ class NodeServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val events = ServerEvents()
             val stranger = TlsIdentity.pem(pem(NodeTlsFixtures.STRANGER_CERT_PEM), pem(NodeTlsFixtures.STRANGER_KEY_PEM))
-            withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.withObserver(events.observer)) { port ->
+            withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.observe(AllLayers.Info, events.observer)) { port ->
                 assertFails { ClientSocket.connect("127.0.0.1", port, client(stranger)) { echoOnce("x") }.orReturn { error("$it") } }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
@@ -152,7 +153,7 @@ class NodeServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val events = ServerEvents()
             val expired = TlsIdentity.pem(pem(NodeTlsFixtures.EXPIRED_CLIENT_CERT_PEM), pem(NodeTlsFixtures.EXPIRED_CLIENT_KEY_PEM))
-            withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.withObserver(events.observer)) { port ->
+            withTlsServer(me, tls(trustingCa(true)), TransportConfig.Default.observe(AllLayers.Info, events.observer)) { port ->
                 assertFails { ClientSocket.connect("127.0.0.1", port, client(expired)) { echoOnce("x") }.orReturn { error("$it") } }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 assertEquals(ChainFault.Expired, assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection).verdict.fault)
@@ -164,7 +165,7 @@ class NodeServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val events = ServerEvents()
             val seen = ArrayList<PeerCertificates>()
-            withTlsServer(me, tls(trustingCa(false)), TransportConfig.Default.withObserver(events.observer), handler = {
+            withTlsServer(me, tls(trustingCa(false)), TransportConfig.Default.observe(AllLayers.Info, events.observer), handler = {
                 seen += (tls as Tls.Negotiated).peerCertificates
                 echoUntilEnd()
             }) { port ->
@@ -200,7 +201,7 @@ class NodeServerTlsTests {
             withTlsServer(
                 me,
                 tls().withMinimumVersion(MinimumTlsVersion.Tls13),
-                TransportConfig.Default.withObserver(events.observer),
+                TransportConfig.Default.observe(AllLayers.Info, events.observer),
             ) { port ->
                 val closed = CompletableDeferred<Unit>()
                 val old: dynamic =
@@ -220,7 +221,7 @@ class NodeServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val events = ServerEvents()
             val config = tls().withApplicationProtocols(ApplicationProtocol.Http2)
-            withTlsServer(me, config, TransportConfig.Default.withObserver(events.observer)) { port ->
+            withTlsServer(me, config, TransportConfig.Default.observe(AllLayers.Info, events.observer)) { port ->
                 val offering =
                     TransportConfig.Default
                         .withConnectTimeout(

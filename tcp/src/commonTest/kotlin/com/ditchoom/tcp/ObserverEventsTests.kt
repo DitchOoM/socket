@@ -10,6 +10,7 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
@@ -104,7 +105,7 @@ class ObserverEventsTests {
                         }
                     val end =
                         ClientSocket
-                            .connect("observed.test", port, named.withObserver(seen.observer)) { readEach { } }
+                            .connect("observed.test", port, named.observe(AllLayers.Info, seen.observer)) { readEach { } }
                             .orReturn { fail("not connected: $it") }
                     assertSame(End.PeerFinished, end)
                     serving.cancelAndJoin()
@@ -124,7 +125,7 @@ class ObserverEventsTests {
             assertSame(Tls.None, connected.tls)
             val ended = seen.expect<Ended>()
             assertSame(End.PeerFinished, ended.end)
-            assertEquals(LinkTotals(5, 0), ended.totals)
+            assertEquals(LinkTotals(5.bytes, 0.bytes), ended.totals)
             assertEquals(connected.at, ended.at, "one link, one name")
         }
 
@@ -139,7 +140,7 @@ class ObserverEventsTests {
                     .connect(
                         "observed.test",
                         closedPort,
-                        named.withObserver(seen.observer),
+                        named.observe(AllLayers.Info, seen.observer),
                     ) { }
                     .fold({ fail("connected") }, { it })
             val (steps, summary) = seen.connectEvents()
@@ -161,7 +162,7 @@ class ObserverEventsTests {
                 ServerSocket
                     .bindLoopback(
                         0,
-                        TransportConfig.Default.withObserver(seen.observer),
+                        TransportConfig.Default.observe(AllLayers.Info, seen.observer),
                     ).orReturn { fail("not bound: $it") }
             try {
                 coroutineScope {

@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
 class DescriptorRaiseNativeTests {
     private class Seen {
         val events = mutableListOf<Observed>()
-        val watch = Watch.On(ObserverLane(Observer { events += it }, DrainStart { it.drain() }))
+        val watch = Watch.of(Observer { events += it }, DrainStart { it.drain() }) as Watch.On
     }
 
     private val at = Where.Server(7000)

@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
@@ -24,7 +25,7 @@ internal class ToldFacts(
 
     /** A config whose observer is this. */
     val config: TransportConfig =
-        TransportConfig.Default.withObserver(Observer { channel.trySend(it) }).let {
+        TransportConfig.Default.observe(AllLayers.Info, Observer { channel.trySend(it) }).let {
             @OptIn(com.ditchoom.sansio.ShowsSecrets::class)
             if (everything) it.withSecretsShown() else it
         }

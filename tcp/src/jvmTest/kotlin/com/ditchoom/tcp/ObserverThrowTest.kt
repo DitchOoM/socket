@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.transport.ClientSocket
@@ -36,7 +37,7 @@ class ObserverThrowTest {
             runBlocking {
                 val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
                 try {
-                    val config = TransportConfig.Default.withObserver(throwing)
+                    val config = TransportConfig.Default.observe(AllLayers.Info, throwing)
                     val answer = ClientSocket.connect("127.0.0.1", server.port, config) { 42 }.orReturn { fail("not connected: $it") }
                     assertEquals(42, answer, "the connect is not touched by its observer's throw")
                 } finally {

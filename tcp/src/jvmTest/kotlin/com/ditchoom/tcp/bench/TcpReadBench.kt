@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.tcp.allocate
@@ -64,7 +65,7 @@ fun main(args: Array<String>) {
 /** With -Dbench.observe=true the client is told to an observer that keeps nothing: what observing costs. */
 @OptIn(ExperimentalSansIoApi::class)
 private fun observed(config: TransportConfig): TransportConfig =
-    if (System.getProperty("bench.observe") == "true") config.withObserver(Observer { }) else config
+    if (System.getProperty("bench.observe") == "true") config.observe(AllLayers.Info, Observer { }) else config
 
 private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 

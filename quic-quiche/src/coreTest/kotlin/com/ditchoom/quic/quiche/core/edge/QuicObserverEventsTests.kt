@@ -16,6 +16,7 @@ import com.ditchoom.quic.connect
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Where
@@ -71,7 +72,7 @@ class QuicObserverEventsTests {
                 .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
                     val serving = launch { serve { awaitEnd() } }
                     QuicConnection
-                        .connect(Quiche, LOOPBACK, port, ALPN, options, TransportConfig.Default.withObserver(seen.observer)) { }
+                        .connect(Quiche, LOOPBACK, port, ALPN, options, TransportConfig.Default.observe(AllLayers.Info, seen.observer)) { }
                         .orReturn { fail("not connected: $it") }
                     val started = seen.expect<PhaseStarted>()
                     assertIs<PhaseKind.Attempt>(started.phase, "an address literal has no resolve phase")
@@ -83,7 +84,7 @@ class QuicObserverEventsTests {
                     assertEquals(listOf(attempt, handshake), connected.timing.phases)
                     val ended = seen.expect<Ended>()
                     assertIs<End.WeClosed>(ended.end, "the block returned: we closed")
-                    assertTrue(ended.totals.bytesIn > 0 && ended.totals.bytesOut > 0, "the handshake alone moves bytes: ${ended.totals}")
+                    assertTrue(ended.totals.bytesIn.inWholeBytes > 0 && ended.totals.bytesOut.inWholeBytes > 0, "the handshake alone moves bytes: ${ended.totals}")
                     assertEquals(connected.at, ended.at)
                     serving.cancel()
                 }.orReturn { fail("not bound: $it") }
@@ -95,7 +96,7 @@ class QuicObserverEventsTests {
             val seen = Seen()
             val bug = IllegalStateException("handler bug")
             QuicListener
-                .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK, TransportConfig.Default.withObserver(seen.observer)) {
+                .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK, TransportConfig.Default.observe(AllLayers.Info, seen.observer)) {
                     val serving = launch { serve { throw bug } }
                     QuicConnection
                         .connect(
@@ -118,7 +119,7 @@ class QuicObserverEventsTests {
     fun aStreamHandlerStepThatHoldsItsThreadPastTheBound_isToldAsHeld() =
         recordedBlocking {
             val seen = Seen()
-            val config = TransportConfig.Default.withObserver(seen.observer).withSlowStep(SlowStep.Over(20.milliseconds))
+            val config = TransportConfig.Default.observe(AllLayers.Info, seen.observer).withSlowStep(SlowStep.Over(20.milliseconds))
             QuicListener
                 .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK, config) {
                     val serving =

@@ -2,10 +2,12 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.LocalStall
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.PeerReason
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
@@ -33,7 +35,7 @@ class FactPrivacyTests {
         val address = ResolvedAddress("203.0.113.7", IpFamily.V4)
         val attempt = ConnectPhase.Attempt(address, 443, lost, start, 5.milliseconds)
         val timing = ConnectTiming(start, 9.milliseconds, listOf(attempt))
-        val totals = LinkTotals(1, 2)
+        val totals = LinkTotals(1.bytes, 2.bytes)
         return listOf(
             PhaseStarted(PhaseKind.Resolve("api.example.com"), start, at),
             PhaseEnded(attempt, at),
@@ -94,19 +96,19 @@ class FactPrivacyTests {
             Disclosure.Everything,
             TransportConfig.Default
                 .withSecretsShown()
-                .withObserver(seen)
+                .observe(AllLayers.Info, seen)
                 .disclosure,
         )
         assertSame(
             Disclosure.Everything,
             TransportConfig.Default
-                .withObserver(seen)
+                .observe(AllLayers.Info, seen)
                 .withSecretsShown()
                 .disclosure,
         )
         val on =
             TransportConfig.Default
-                .withObserver(seen)
+                .observe(AllLayers.Info, seen)
                 .withSecretsShown()
                 .watch
         assertSame(Disclosure.Everything, (on as com.ditchoom.sansio.Watch.On).disclosure)
@@ -167,7 +169,7 @@ class FactPrivacyTests {
 
     @Test
     fun aHandlerThatThrewEndsTheLinkWithItsTypeInProductionAndItsMessageInATest() {
-        val fact = Ended(threw, LinkTotals(1, 2), 1.seconds, at)
+        val fact = Ended(threw, LinkTotals(1.bytes, 2.bytes), 1.seconds, at)
         assertEquals(
             "Problem tcp#1 Ended(end=Threw(cause=IllegalStateException(<21 B>)), totals=Totals(in=1, out=2), lifetime=1s)",
             Disclosure.Default.print(fact),
@@ -180,7 +182,7 @@ class FactPrivacyTests {
 
     @Test
     fun aPeersCloseReasonIsItsSizeInProductionAndItsTextInATest() {
-        val fact = Ended(closedWithText, LinkTotals(1, 2), 1.seconds, at)
+        val fact = Ended(closedWithText, LinkTotals(1.bytes, 2.bytes), 1.seconds, at)
         assertEquals(
             "Info tcp#1 Ended(end=PeerClosed(code=NONE, reason=<19 B>), totals=Totals(in=1, out=2), lifetime=1s)",
             Disclosure.Default.print(fact),

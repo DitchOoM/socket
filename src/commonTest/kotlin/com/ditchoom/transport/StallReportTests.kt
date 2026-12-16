@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
@@ -16,7 +17,7 @@ import kotlin.test.assertEquals
 class StallReportTests {
     private class Seen {
         val events = mutableListOf<Observed>()
-        val lane = ObserverLane(Observer { events += it }, DrainStart { it.drain() })
+        val lane = Watch.of(Observer { events += it }, DrainStart { it.drain() }) as Watch.On
         val recorder = ConnectRecorder(lane, LinkNames.next("tcp"), 7000, tlsFollows = false)
     }
 

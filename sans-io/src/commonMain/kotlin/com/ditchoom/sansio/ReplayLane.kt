@@ -121,7 +121,9 @@ internal class Keeping(
     private var leftover = 0
     private val inlet = KeepingInlet()
     private val outlet = KeepingOutlet()
-    private val credits = ArrayList<Credit>()
+
+    /** The number the next credit is known by: the lane holds no credit, so it holds none after the machine lets one go. */
+    private var credited = 0
 
     override fun opened(
         rung: RungName,
@@ -224,13 +226,26 @@ internal class Keeping(
         now: Nanos,
     ) = on.keep(DialAnswered(at, now, end))
 
-    /** The number [credit] is known by in this recording, in the order the machine made them; its releases are kept from now on. */
-    private fun numbered(credit: Credit): Int {
-        for (i in credits.indices) if (credits[i] === credit) return i
-        credits.add(credit)
-        val number = credits.size - 1
-        credit.tap = CreditTap { bytes -> on.keep(Released(at, number, bytes)) }
+    /**
+     * The number [credit] is known by in this recording, in the order the machine made them; its releases are kept from now on.
+     * The number lives in the credit's own tap, so finding it costs one type check however many credits a connection has
+     * made, and the lane holds nothing of a credit its machine has let go of.
+     */
+    internal fun numbered(credit: Credit): Int {
+        val known = credit.tap
+        if (known is Numbered && known.lane === this) return known.number
+        val number = credited++
+        credit.tap = Numbered(this, number)
         return number
+    }
+
+    private class Numbered(
+        val lane: Keeping,
+        val number: Int,
+    ) : CreditTap {
+        override fun released(bytes: Long) {
+            lane.on.keep(Released(lane.at, number, bytes))
+        }
     }
 
     private inner class KeepingInlet : Inlet {

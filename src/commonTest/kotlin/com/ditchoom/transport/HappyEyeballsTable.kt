@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
@@ -474,7 +475,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
         val closed = ArrayList<String>()
         var ended: RaceEnd = RaceEnd.Pending
 
-        val lane = ObserverLane(Observer { }, DrainStart { })
+        val lane = Watch.of(Observer { }, DrainStart { }) as Watch.On
         val recorder = ConnectRecorder(lane, LinkNames.next("tcp"), 443, tlsFollows = false)
 
         val resolver =

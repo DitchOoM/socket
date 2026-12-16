@@ -4,14 +4,14 @@ import kotlin.jvm.JvmInline
 
 /**
  * Sees what connections, servers and sessions did: one [Observed] fact at a time, in the order they happened. It comes
- * with a config (`TransportConfig.withObserver`), never attached to a live connection. It runs on its own delivery job:
+ * with a config (`TransportConfig.observe`), never attached to a live connection. It runs on its own delivery job:
  * never on a connection's loop, never on the caller, never on a main thread, and never concurrently with itself. It
  * cannot change or veto anything. What it throws is not caught: it reaches that thread's uncaught handler with its own
  * stack trace (on Android, a crash).
  *
  * ```
  * val log = Observer { e -> logger.log("$e") }
- * val config = TransportConfig.Default.withObserver(log + metrics)
+ * val config = TransportConfig.Default.observe(AllLayers.Info, log + metrics)
  * ```
  */
 @ExperimentalSansIoApi

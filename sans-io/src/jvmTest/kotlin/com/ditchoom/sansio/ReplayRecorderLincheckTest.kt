@@ -22,6 +22,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 import kotlin.coroutines.suspendCoroutine
 import kotlin.test.Test
+import kotlin.test.assertFails
 
 /** A fact of [size] bytes that counts how often they were given back. */
 class SizedFact(
@@ -112,7 +113,7 @@ class ReleaseRacesBytesModel : BytesModel() {
  * caller's program order); each offer's [Arrived] before its [Wanted] and each turn's [FlushBegan] before its [FlushEnded],
  * with no other lane fact between (the lane's order); and a submitted call the lane runs only after it was recorded.
  */
-class SessionOrderModel {
+open class SessionOrderModel {
     private class Parked(
         override val clock: Clock,
         private val replaying: Replaying,
@@ -182,7 +183,7 @@ class SessionOrderModel {
 
             override suspend fun sleepUntil(time: Nanos) = Unit
         }
-    private val recorder = Recorder((4096 * Recorder.ENTRY_BYTES).bytes, WhenFull.Stop)
+    protected val recorder = Recorder((4096 * Recorder.ENTRY_BYTES).bytes, WhenFull.Stop)
     private val transport = Parked(clock, Replaying.of(recorder, clock, BufferFactory.managed()))
     private lateinit var lent: Lent
     private val session =
@@ -319,6 +320,17 @@ class SessionOrderModel {
     }
 }
 
+/**
+ * The control: the same model with one caller that records a call as submitted that was never reserved, as a lane that
+ * lost the order would. The checks above must catch it; a model that passes this is not looking.
+ */
+class SessionOrderControl : SessionOrderModel() {
+    @Operation
+    fun submitWhatWasNeverReserved() {
+        recorder.add(Nanos(0), Submitted(Where.Session("session#1"), 999L, CallParts.None))
+    }
+}
+
 private fun sessionOptions(): ModelCheckingOptions =
     ModelCheckingOptions()
         .threads(2)
@@ -351,5 +363,11 @@ class ReplayRecorderLincheckTest {
     @Test
     fun aSessionsInputsAreRecordedInTheOrderTheyHappenedWhoeverFeedsIt() {
         sessionOptions().check(SessionOrderModel::class.java)
+    }
+
+    @Test
+    fun theSessionOrderModelFailsOnARecordingOutOfOrder() {
+        val failure = assertFails { sessionOptions().check(SessionOrderControl::class.java) }
+        check("submitted before reserved" in failure.toString()) { "it failed, but not on the order: $failure" }
     }
 }

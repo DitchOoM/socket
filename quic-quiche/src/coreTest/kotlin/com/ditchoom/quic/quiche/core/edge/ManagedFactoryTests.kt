@@ -28,6 +28,7 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
@@ -88,7 +89,7 @@ class ManagedFactoryTests {
                                 }
                             }
                         }
-                    val config = TransportConfig.Default.withBufferFactory(factory).withObserver(Observer { seen.trySend(it) })
+                    val config = TransportConfig.Default.withBufferFactory(factory).observe(AllLayers.Info, Observer { seen.trySend(it) })
                     // The connection stays open until the listener has drained what was sent: closing it first may drop bytes in flight.
                     result =
                         QuicConnection

@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.ClientSocket
@@ -76,7 +77,7 @@ class ClientIdentityJvmTests {
     fun aServerRequiringACertificateRefusesAClientThatPresentsNone() =
         runBlocking {
             val events = ServerEvents()
-            withTlsServer(ClientIdentityJvmTests::class, tls(), TransportConfig.Default.withObserver(events.observer)) { port ->
+            withTlsServer(ClientIdentityJvmTests::class, tls(), TransportConfig.Default.observe(AllLayers.Info, events.observer)) { port ->
                 // TLS 1.3 completes the client's handshake before the server's verdict arrives: the refusal reaches the client on
                 // its first read, and the server's observer hears it whatever the client saw.
                 assertFails {
