@@ -47,6 +47,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -68,7 +69,7 @@ class TcpTraceTests {
             session.send(frames, body(secretBody))
             withTimeout(20.seconds) { frames.received.receive() }
             session.finish(frames)
-            assertSame(End.PeerFinished::class, withTimeout(10.seconds) { closed.await() }.last::class)
+            assertIs<End.PeerFinished>(withTimeout(10.seconds) { closed.await() }.last)
             serving.cancel()
         } finally {
             server.close()
