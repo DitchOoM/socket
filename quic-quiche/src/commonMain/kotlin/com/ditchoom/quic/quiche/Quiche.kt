@@ -19,7 +19,7 @@ import kotlin.time.Duration
  * QUIC over Cloudflare quiche, on jvm, android, linux, macOS and iOS. Pass it where the contract asks for an engine:
  *
  * ```
- * val connection = QuicConnection.connect(Quiche, "example.com", 443, Alpn(ApplicationProtocol.Http3)).orReturn { return it }
+ * QuicConnection.connect(Quiche, "example.com", 443, Alpn(ApplicationProtocol.Http3)) { /* the connection is this */ }.orReturn { return it }
  * ```
  *
  * On js, wasmJs, tvOS and watchOS there is no quiche, and every call answers the typed refusal for the platform.
