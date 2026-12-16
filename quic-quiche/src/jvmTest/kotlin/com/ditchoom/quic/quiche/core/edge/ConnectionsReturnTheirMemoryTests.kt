@@ -177,5 +177,8 @@ internal object PoolRuns {
 
     fun out(): Int = classes().sumOf { it.second.out }
 
+    /** What each of the pool's classes has out, by the class's name. */
+    fun outByClass(): Map<String, Int> = classes().associate { (name, c) -> name to c.out }
+
     fun describe(): String = classes().joinToString { (name, c) -> "$name out=${c.out} slabs=${c.slabs} idle=${c.idle}" }
 }

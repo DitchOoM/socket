@@ -10167,6 +10167,39 @@ afterEvaluate {
         systemProperty("h3spec.cases", rootProject.file("http3/h3spec/cases.txt").absolutePath)
         systemProperty("h3spec.http3Tests", rootProject.file("http3/src/commonTest/kotlin").absolutePath)
 
+        // --- Pool-out gate -------------------------------------------------------
+        // PoolOutListener (src/jvmTest) reads the I/O pool's runs out at the start and end of every test class; a class that
+        // ends with more out than it began with is written to the violations file, and the run fails by class name and count
+        // when the tests are done. `-PpoolOutSites` also names the test methods that left runs out and the threads then alive.
+        val poolOutDir =
+            layout.buildDirectory
+                .dir("reports/pool-out")
+                .get()
+                .asFile
+        val poolOutReport = File(poolOutDir, "report.txt")
+        val poolOutViolations = File(poolOutDir, "violations.txt")
+        systemProperty("quiche.poolOut.report", poolOutReport.absolutePath)
+        systemProperty("quiche.poolOut.violations", poolOutViolations.absolutePath)
+        if (providers.gradleProperty("poolOutSites").isPresent) systemProperty("quiche.poolOut.sites", "true")
+        // `-PpoolOutSettleSeconds=N` lets a class wait up to N seconds for its runs to come back (6 by default), to tell a slow return from a hold.
+        providers.gradleProperty("poolOutSettleSeconds").orNull?.let { systemProperty("quiche.poolOut.settle.seconds", it) }
+        // `-PpoolOutPlant` makes PoolOutPlantedLeakTests leak one run: the proof the gate fails a leaking class by its name.
+        if (providers.gradleProperty("poolOutPlant").isPresent) systemProperty("quiche.poolOut.plant", "true")
+        doFirst {
+            poolOutDir.mkdirs()
+            poolOutReport.delete()
+            poolOutViolations.delete()
+        }
+        doLast {
+            if (poolOutViolations.exists()) {
+                val lines = poolOutViolations.readLines().filter { it.isNotBlank() }
+                throw GradleException(
+                    "${lines.size} test class(es) ended with more I/O pool runs out than they began with " +
+                        "(rerun with -PpoolOutSites for the methods):\n" + lines.joinToString("\n") { "  $it" },
+                )
+            }
+        }
+
         // --- Heap-corruption / UAF guard ---------------------------------------
         // `-PquicMallocCheck` runs the forked test workers under glibc's malloc
         // consistency checks. The worst QUIC bug class (the 3.2.12 JNI stream-
