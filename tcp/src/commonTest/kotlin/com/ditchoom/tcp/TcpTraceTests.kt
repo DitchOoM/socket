@@ -1,0 +1,156 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+
+package com.ditchoom.tcp
+
+import com.ditchoom.buffer.MiB
+import com.ditchoom.io.Clocks
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Limits
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.SessionChanged
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Sessions
+import com.ditchoom.sansio.Joined
+import com.ditchoom.sansio.BytesIn
+import com.ditchoom.sansio.Flushed
+import com.ditchoom.sansio.Trace
+import com.ditchoom.sansio.TraceFact
+import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.Connected
+import com.ditchoom.transport.Ended
+import com.ditchoom.transport.HalfClosed
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Received
+import com.ditchoom.transport.Sent
+import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.Tcp
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.sansio.Frames
+import com.ditchoom.transport.sansio.body
+import com.ditchoom.transport.sansio.finish
+import com.ditchoom.transport.sansio.send
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.seconds
+
+/** What a config's trace keeps of a session over a real loopback socket, and what it never keeps. */
+class TcpTraceTests {
+    private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
+
+    private val secretBody = "PAYLOAD-MARKER-4471"
+
+    private suspend fun CoroutineScope.roundTrip(config: TransportConfig) {
+        val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
+        try {
+            val serving = launch { server.serve { echoUntilEnd() } }
+            val frames = Frames()
+            val session = Session(frames, Limits.Default, Reconnect.Never)
+            val closed = async(Dispatchers.Default) { session.runOn(ClientSocket.transport("localhost", server.port, config)) }
+            session.send(frames, body(secretBody))
+            withTimeout(20.seconds) { frames.received.receive() }
+            session.finish(frames)
+            assertSame(End.PeerFinished::class, withTimeout(10.seconds) { closed.await() }.last::class)
+            serving.cancel()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aTracedSessionKeepsItsFactsInOrder_andNoneOfItsPayloadOrItsHost() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+            roundTrip(TransportConfig.Default.withTrace(Tcp.Everything + Sessions.Everything, recorder))
+            val kept = recorder.recording().all
+            val facts = kept.map { it.fact }
+            assertTrue(facts.any { it is Joined }, "$kept")
+            assertTrue(facts.any { it is Connected }, "$kept")
+            assertTrue(facts.any { it is SessionChanged }, "$kept")
+            assertTrue(facts.any { it is BytesIn }, "$kept")
+            assertTrue(facts.any { it is Flushed }, "$kept")
+            assertTrue(facts.any { it is HalfClosed }, "$kept")
+            assertTrue(facts.any { it is Ended }, "$kept")
+            val sent = facts.filterIsInstance<Sent>().sumOf { it.bytes }
+            val received = facts.filterIsInstance<Received>().sumOf { it.bytes }
+            assertTrue(sent >= 4 + secretBody.length, "the frame left: $sent B")
+            assertEquals(sent, received, "the server echoed every byte")
+            assertEquals(kept.map { it.seq }.sorted(), kept.map { it.seq }, "in the order recorded")
+            val text = kept.joinToString("\n")
+            for (hidden in listOf(secretBody, "localhost", "127.0.0.1", "::1")) assertFalse(text.contains(hidden), "$hidden is in:\n$text")
+        }
+
+    @Test
+    fun anObserverAndATraceTogether_theObserverNeverSeesATraceOnlyFact() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val told = ArrayList<Observed>()
+            val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+            // either order: the observer set after the trace keeps it
+            roundTrip(TransportConfig.Default.withTrace(Tcp.Everything, recorder).withObserver(Observer { synchronized(told) { told += it } }))
+            val seen = synchronized(told) { told.toList() }
+            assertTrue(seen.any { it is Connected }, "$seen")
+            assertTrue(seen.none { it is TraceFact }, "$seen")
+            assertTrue(recorder.recording().all.any { it.fact is Received }, "the trace kept what the observer was never told")
+            assertTrue(recorder.recording().all.any { it.fact is Connected }, "and what it was told")
+        }
+
+    @Test
+    fun aTraceStampsOnTheConfigsClocks_inEitherOrder() {
+        val virtual = VirtualClock()
+        val recorder = Recorder(1.MiB, WhenFull.Stop)
+        val clocks = Clocks(virtual, kotlin.time.Clock.System)
+        for (config in
+            listOf(
+                TransportConfig.Default.withClocks(clocks).withTrace(Tcp.Everything, recorder),
+                TransportConfig.Default.withTrace(Tcp.Everything, recorder).withClocks(clocks),
+            )) {
+            val on = config.trace as Trace.On
+            assertSame(virtual as Clock, on.clock)
+        }
+    }
+
+    @Test
+    fun theDisclosureOfTheConfigIsTheTracesDisclosure() {
+        val recorder = Recorder(1.MiB, WhenFull.Stop)
+        val production = TransportConfig.Default.withTrace(Tcp.Everything, recorder)
+        assertSame(production.disclosure, (production.trace as Trace.On).disclosure)
+        @OptIn(com.ditchoom.sansio.ShowsSecrets::class)
+        val everything = production.withSecretsShown()
+        assertSame(com.ditchoom.sansio.Disclosure.Everything, (everything.trace as Trace.On).disclosure)
+    }
+
+    @Test
+    fun withNoTraceNoTraceIsMadeAndNoWatchIsOn() {
+        val config = TransportConfig.Default
+        assertSame(Trace.Off, config.trace)
+        assertSame(Watch.Off, config.watch)
+        assertSame(Watch.Off, config.withObserver(Observer.None).watch)
+    }
+
+    @Test
+    fun aTraceAloneMakesAWatchThatTellsNoObserver() {
+        val config = TransportConfig.Default.withTrace(Tcp.Everything, Recorder(1.MiB, WhenFull.Stop))
+        val watch = config.watch as Watch.On
+        assertSame(Observer.None, watch.lane.observer)
+        assertSame(config.trace, watch.lane.trace)
+    }
+}
