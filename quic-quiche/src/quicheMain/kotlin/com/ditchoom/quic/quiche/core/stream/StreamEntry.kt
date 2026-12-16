@@ -96,7 +96,7 @@ internal class StreamEntry(
         reader = Nobody
         writer = Nobody
         holder = Nobody
-        lookThen = null
+        stopAfterLooking = NoStop
         received = shape.receiving()
         sent = shape.sending()
         return this
@@ -118,7 +118,18 @@ internal class StreamEntry(
     }
 
     /** What runs once a read that parks finds the stream empty: the stop a session's end asked, kept for a read not yet parked. */
-    var lookThen: Runnable? = null
+    var stopAfterLooking: Runnable = NoStop
+        private set
+
+    /** A session's end asks for [stop] once the stream is found empty. */
+    fun askStopAfterLooking(stop: Runnable) {
+        stopAfterLooking = stop
+    }
+
+    /** The stop asked for is run or no longer wanted. */
+    fun stopAfterLookingDone() {
+        stopAfterLooking = NoStop
+    }
 
     fun parkReader(waiter: Waiter) {
         reader = waiter
@@ -170,4 +181,9 @@ internal class StreamEntry(
         waitingWriter.connectionEnded(end)
         holding.connectionEnded(end)
     }
+}
+
+/** [StreamEntry.stopAfterLooking] when nothing was asked. */
+internal object NoStop : Runnable {
+    override fun run() = Unit
 }

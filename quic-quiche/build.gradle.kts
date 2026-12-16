@@ -561,6 +561,9 @@ fun downloadQuicheSource(
     // ever arrives on such a retransmission still ends the stream. Idempotent, fails loudly on drift OR
     // on an upstream fix. See the KDoc.
     patchQuicheDuplicateDataFinIsKept(sourceDir)
+    // Collect a stream whose receive side the application shut down once the peer's final size arrives, so its
+    // stream credit comes back. Idempotent, fails loudly on drift OR on an upstream fix. See the KDoc.
+    patchQuicheDrainedStreamIsCollected(sourceDir)
     // Arm the Application Data PTO only once the handshake is CONFIRMED (RFC 9002 §6.2.1), not once it is
     // complete, so a client whose Finished is lost re-sends it at every PTO instead of every other one.
     // Idempotent, fails loudly on drift OR on an upstream fix. See the KDoc.
@@ -1190,6 +1193,117 @@ fun patchQuicheDuplicateDataFinIsKept(sourceDir: File) {
         """.trimMargin()
 
     recvBuf.writeText(text.replaceFirst(anchor, replacement))
+}
+
+/**
+ * Collect a stream the application stopped reading (`stream_shutdown(Read)`) when the peer's final size arrives
+ * afterwards, so the stream's credit goes back to the peer.
+ *
+ * After the shutdown the receive buffer only counts bytes ("draining"): nothing is ever readable again, so the
+ * application's next `stream_recv` answers `Done` before it reaches the collection point, and the peer's FIN or
+ * RESET_STREAM (its answer to the STOP_SENDING) is applied without one. The receive side is then complete, the
+ * stream is not collected, MAX_STREAMS is never sent for it, and a long connection runs out of streams.
+ *
+ * The edit: the STREAM and RESET_STREAM receive arms collect the stream when the buffer was draining and the stream
+ * is now complete and unreadable, as the ACK arms already do for the send side. A bidirectional stream whose send
+ * side is still open stays until its acknowledgement collects it. Pinned by
+ * `CoreStreamCreditVirtualTests`.
+ *
+ * **Idempotent and loud in both directions** (the [patchQuicheForCallerClock] discipline).
+ */
+fun patchQuicheDrainedStreamIsCollected(sourceDir: File) {
+    val lib = sourceDir.resolve("quiche/src/lib.rs")
+    if (!lib.exists()) return
+
+    val text = lib.readText()
+    if (text.contains("socket-drained-stream-is-collected")) return // already patched
+
+    val resetCall =
+        """
+        |                } = stream.recv.reset(error_code, final_size)?;
+        """.trimMargin()
+    val resetEnd =
+        """
+        |                self.reset_stream_remote_count =
+        |                    self.reset_stream_remote_count.saturating_add(1);
+        |            },
+        """.trimMargin()
+    val writeCall =
+        """
+        |                let was_draining = stream.recv.is_draining();
+        |
+        |                stream.recv.write(data)?;
+        """.trimMargin()
+    val writeEnd =
+        """
+        |                    self.flow_control.add_consumed(max_off_delta);
+        |                }
+        """.trimMargin()
+
+    for (anchor in listOf(resetCall, resetEnd, writeCall, writeEnd)) {
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "socket-drained-stream-is-collected: the STREAM or RESET_STREAM receive arm of " +
+                    "Connection::process_frame was not found exactly once. A quiche bump moved or reshaped it " +
+                    "- possibly fixing this upstream, which is the outcome we want. If a stream the " +
+                    "application shut down for reading now leaves quiche when the peer's FIN or RESET_STREAM " +
+                    "arrives: DELETE this patch and its call site, and KEEP the regression guard " +
+                    "CoreStreamCreditVirtualTests. Otherwise re-fit the anchors and re-verify with that guard.",
+            )
+        }
+    }
+
+    val patched =
+        text
+            .replaceFirst(
+                resetCall,
+                """
+                |                } = stream.recv.reset(error_code, final_size)?;
+                |
+                |                // socket-drained-stream-is-collected: a reset that completes a stream the application
+                |                // stopped reading leaves nothing to read, so nothing else would collect it.
+                |                let drained_complete = stream.recv.is_draining() &&
+                |                    stream.is_complete() &&
+                |                    !stream.is_readable();
+                |                let drained_local = stream.local;
+                """.trimMargin(),
+            ).replaceFirst(
+                resetEnd,
+                """
+                |                self.reset_stream_remote_count =
+                |                    self.reset_stream_remote_count.saturating_add(1);
+                |
+                |                if drained_complete {
+                |                    self.streams.collect(stream_id, drained_local);
+                |                }
+                |            },
+                """.trimMargin(),
+            ).replaceFirst(
+                writeCall,
+                """
+                |                let was_draining = stream.recv.is_draining();
+                |
+                |                stream.recv.write(data)?;
+                |
+                |                // socket-drained-stream-is-collected: a FIN that completes a stream the application
+                |                // stopped reading leaves nothing to read, so nothing else would collect it.
+                |                let drained_complete = was_draining &&
+                |                    stream.is_complete() &&
+                |                    !stream.is_readable();
+                |                let drained_local = stream.local;
+                """.trimMargin(),
+            ).replaceFirst(
+                writeEnd,
+                """
+                |                    self.flow_control.add_consumed(max_off_delta);
+                |                }
+                |
+                |                if drained_complete {
+                |                    self.streams.collect(stream_id, drained_local);
+                |                }
+                """.trimMargin(),
+            )
+    lib.writeText(patched)
 }
 
 /**

@@ -120,11 +120,11 @@ internal class StreamTable(
     ) {
         val entry = entries.getOrDefault(id.id, absent)
         if (entry === absent || entry.received !is Side.Open) return nothing.run()
-        entry.lookThen = nothing
+        entry.askStopAfterLooking(nothing)
         if (entry.reader === Nobody) return
         entry.wakeReader(this)
         if (entry.reader !== Nobody) {
-            entry.lookThen = null
+            entry.stopAfterLookingDone()
             nothing.run()
         }
     }
