@@ -16,7 +16,6 @@ import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.SlowStep
-import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
@@ -129,6 +128,7 @@ private class QuicDial(
             },
             tlsFollows = false,
             clocks = config.clocks,
+            facts = QuicLinkFacts,
         )
 
     /** The handshake completed on [connection]: its phase and [QuicConnected]; its path changes and end from now on. */
@@ -186,7 +186,7 @@ private suspend fun Outcome<QuicListener>.observedBy(config: TransportConfig): O
 
 /** A bound listener: the process's descriptor limit is raised and checked ([DescriptorBudget]), then [config]'s watch applies. */
 private suspend fun QuicListener.observedBy(config: TransportConfig): QuicListener {
-    DescriptorBudget.Process.onServerBind(config.descriptorLimit, config.watch, Where.Server(port))
+    DescriptorBudget.Process.onServerBind(config.descriptorLimit, config.watch, Where.Server(port), QuicLinkFacts)
     return when (val watch = config.watch) {
         Watch.Off -> this
         is Watch.On -> ObservedListener(this, watch, config.slowStep)
@@ -228,7 +228,7 @@ private class ObservedListener(
     private fun accepted(connection: QuicConnection) {
         if (connection !is ObservableQuicLink) return
         val at = LinkNames.next("quic")
-        watch.offer(SocketEvents.accepted(connection.remotePort, at))
+        watch.offer(QuicAccepted(connection.remotePort, at))
         connection.observe(watch, at, slowStep)
     }
 

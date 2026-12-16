@@ -108,6 +108,8 @@ class ConnectRecorder(
     private val tlsFollows: Boolean,
     /** The clocks the connect's phases and summary are timed on. */
     clocks: Clocks = Clocks.System,
+    /** The facts of the layer this connect belongs to: [LinkFacts.OfTcp] unless a layer above says its own. */
+    private val facts: LinkFacts = LinkFacts.OfTcp,
 ) : AbstractCoroutineContextElement(Key),
     AttemptLog {
     companion object Key : CoroutineContext.Key<ConnectRecorder>
@@ -156,6 +158,9 @@ class ConnectRecorder(
 
     private fun instant(since: Duration): Instant = startedAt + since
 
+    /** The watch the connect tells, so a layer running on it tells its own facts to the same routes. */
+    val told: Watch.On get() = watch
+
     private fun tell(event: Fact) = watch.offer(event)
 
     private fun add(phase: ConnectPhase) {
@@ -163,13 +168,13 @@ class ConnectRecorder(
             val seen = phases.load()
             if (phases.compareAndSet(seen, seen + phase)) break
         }
-        tell(PhaseEnded(phase, at))
+        tell(facts.phaseEnded(phase, at))
     }
 
     /** Resolving [host] began; the answer goes to [resolved]. */
     fun resolving(host: String): Duration {
         val since = now()
-        tell(PhaseStarted(PhaseKind.Resolve(host), instant(since), at))
+        tell(facts.phaseStarted(PhaseKind.Resolve(host), instant(since), at))
         return since
     }
 
@@ -186,7 +191,7 @@ class ConnectRecorder(
             val seen = starts.load()
             if (starts.compareAndSet(seen, seen + Started(attempt, since))) break
         }
-        tell(PhaseStarted(PhaseKind.Attempt(attempt.address, attempt.port), instant(since), at))
+        tell(facts.phaseStarted(PhaseKind.Attempt(attempt.address, attempt.port), instant(since), at))
     }
 
     override fun ended(
@@ -198,7 +203,7 @@ class ConnectRecorder(
         val now = now()
         add(ConnectPhase.Attempt(attempt.address, attempt.port, result, instant(began), now - began))
         if (result is AttemptResult.Won && won.compareAndSet(Winner.None, Winner.At(began, now)) && tlsFollows) {
-            tell(PhaseStarted(PhaseKind.Tls, instant(now), at))
+            tell(facts.phaseStarted(PhaseKind.Tls, instant(now), at))
         }
     }
 
@@ -208,7 +213,7 @@ class ConnectRecorder(
             is Winner.At -> if (tls is Tls.Negotiated) add(ConnectPhase.Tls(tls, instant(winner.connected), now() - winner.connected))
             Winner.None -> Unit
         }
-        tell(Connected(timing(), tls, at))
+        tell(facts.connected(timing(), tls, at))
     }
 
     /** The QUIC handshake that won: its phase, the winning attempt's span. */
@@ -223,10 +228,10 @@ class ConnectRecorder(
     fun stillWaiting(
         what: WaitKind,
         after: Duration,
-    ) = tell(StillWaiting(what, after, at))
+    ) = tell(facts.stillWaiting(what, after, at))
 
     /** The connect failed with [failure]. */
-    fun failed(failure: Failure) = tell(ConnectFailed(failure, timing(), at))
+    fun failed(failure: Failure) = tell(facts.failed(failure, timing(), at))
 
     /** The timing so far: for a QUIC connect, whose summary event is its own. */
     fun timing(): ConnectTiming = ConnectTiming(startedAt, now(), phases.load())
@@ -243,6 +248,7 @@ fun CoroutineContext.attemptLog(): AttemptLog = this[ConnectRecorder] ?: Attempt
 @InternalSocketApi
 class LinkEnd(
     private val marks: TimeSource,
+    private val facts: LinkFacts = LinkFacts.OfTcp,
 ) {
     private val state = AtomicReference<State>(State.Unarmed)
 
@@ -274,7 +280,7 @@ class LinkEnd(
     ) {
         val armed = state.load()
         if (armed is State.Armed && state.compareAndSet(armed, State.Told)) {
-            armed.watch.offer(Ended(end, LinkTotals(bytesIn.bytes, bytesOut.bytes), armed.since.elapsedNow(), armed.at))
+            armed.watch.offer(facts.ended(end, LinkTotals(bytesIn.bytes, bytesOut.bytes), armed.since.elapsedNow(), armed.at))
         }
     }
 }
@@ -285,33 +291,14 @@ class LinkEnd(
  */
 internal fun isIpLiteral(host: String): Boolean = ':' in host || (host.any { it in '0'..'9' } && host.all { it in '0'..'9' || it == '.' })
 
-/** For modules above: the events whose constructors are this module's. */
+/** For modules above: the one value an event's constructor makes that is this module's. */
 @InternalSocketApi
 object SocketEvents {
     fun lost(failure: Failure): AttemptResult = AttemptResult.Lost(failure)
 
-    fun ended(
-        end: End,
-        bytesIn: Long,
-        bytesOut: Long,
-        lifetime: Duration,
-        at: Where,
-    ): Fact = Ended(end, LinkTotals(bytesIn.bytes, bytesOut.bytes), lifetime, at)
-
-    fun accepted(
-        remotePort: Int,
-        at: Where,
-    ): Fact = Accepted(remotePort, at)
-
-    fun stepHeld(
-        site: StepSite,
-        held: Duration,
-        bound: Duration,
-        at: Where,
-    ): Fact = StepHeld(site, held, bound, at)
-
     fun stream(id: Long): StepSite = StepSite.Stream(id)
 
+    /** A TCP connection's [Defect]: a QUIC one's is its own layer's. */
     fun defect(
         cause: Throwable,
         at: Where,

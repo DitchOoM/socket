@@ -12,7 +12,9 @@ import com.ditchoom.quic.QuicPeerViolated
 import com.ditchoom.quic.QuicViolation
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.SocketEvents
+import com.ditchoom.buffer.bytes
+import com.ditchoom.quic.QuicEnded
+import com.ditchoom.transport.LinkTotals
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.TimeMark
@@ -91,7 +93,7 @@ internal class EdgeWatch(
         sent: Long,
     ) {
         if (state.compareAndSet(now, Watched.Told)) {
-            now.watch.offer(SocketEvents.ended(end, received, sent, now.since.elapsedNow(), now.at))
+            now.watch.offer(QuicEnded(end, LinkTotals(received.bytes, sent.bytes), now.since.elapsedNow(), now.at))
         }
     }
 }

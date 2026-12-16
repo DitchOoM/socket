@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.outcome.End
+import com.ditchoom.quic.QuicDefect
+import com.ditchoom.quic.QuicStepHeld
 import com.ditchoom.quic.StreamEnded
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -46,7 +48,7 @@ internal sealed class StepWatch {
             when (val bound = slowStep) {
                 is SlowStep.Over ->
                     if (heldNanos > bound.bound.inWholeNanoseconds) {
-                        tells.offer(SocketEvents.stepHeld(site.public(), heldNanos.nanoseconds, bound.bound, where(site)))
+                        tells.offer(QuicStepHeld(site.public(), heldNanos.nanoseconds, bound.bound, where(site)))
                     }
                 SlowStep.Allowed -> Unit
             }
@@ -55,8 +57,8 @@ internal sealed class StepWatch {
         override fun reported(observation: HandlerObservation) {
             when (observation) {
                 is HandlerObservation.Failed -> tells.offer(StreamEnded(End.Threw(observation.thrown.throwable), where(observation.site)))
-                is HandlerObservation.StepThrew -> tells.offer(SocketEvents.defect(observation.thrown.throwable, at))
-                is HandlerObservation.AcceptFailed -> tells.offer(SocketEvents.defect(observation.thrown.throwable, at))
+                is HandlerObservation.StepThrew -> tells.offer(QuicDefect(observation.thrown.throwable, at))
+                is HandlerObservation.AcceptFailed -> tells.offer(QuicDefect(observation.thrown.throwable, at))
                 is HandlerObservation.Stalled, is HandlerObservation.ThreadNotStarted -> Unit
             }
         }
