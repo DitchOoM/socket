@@ -73,12 +73,33 @@ internal sealed interface OutboxSender {
         fun unwatched() = watch.dispose()
     }
 
-    /** [sender] holds it, and the calls of [line] get it next, the first one first. */
+    /**
+     * [sender] holds it, and the calls of [line] get it next, the first one first. A line holds the continuations of the
+     * calls that wait for their turn and the [Owed] calls that do not wait.
+     */
     class Lined(
         val sender: Held,
-        val line: List<CancellableContinuation<Unit>>,
+        val line: List<LineEntry>,
     ) : OutboxSender
 }
+
+/**
+ * A call a caller left in the sender's line instead of waiting: the gate runs it, holding the sender, when its turn comes,
+ * on the thread that gives the sender back. It must not suspend, block or throw.
+ */
+internal class Owed(
+    private val action: () -> Unit,
+) : LineEntry {
+    fun run() = action()
+}
+
+/** What stands in a sender's line: a call that waits for its turn, or a call owed. */
+internal sealed interface LineEntry
+
+/** A call that waits for its turn: [caller] is resumed holding the sender. */
+internal class Waiter(
+    val caller: CancellableContinuation<Unit>,
+) : LineEntry
 
 /** Whether a sending call took the stream's sender, or another call holds it. */
 internal enum class SenderClaim { Taken, Busy }
@@ -108,11 +129,42 @@ internal class SenderGate {
                             linedOrHeld(OutboxSender.Sending, now.line.drop(1)),
                         )
                     ) {
-                        return first.resume(Unit) { _, _, _ -> release() }
+                        when (first) {
+                            is Owed ->
+                                try {
+                                    first.run()
+                                } finally {
+                                    release()
+                                }
+                            is Waiter -> first.caller.resume(Unit) { _, _, _ -> release() }
+                        }
+                        return
                     }
                 }
                 is OutboxSender.Free, is OutboxSender.Held -> if (state.compareAndSet(now, OutboxSender.Free)) return
             }
+        }
+    }
+
+    /**
+     * Takes the sender for the caller, [SenderClaim.Taken], or leaves [owed] in the line after the calls already there and
+     * answers [SenderClaim.Busy]: [owed] then runs, holding the sender, when the sender is given back to it. Never waits.
+     */
+    fun claimOrOwe(owed: Owed): SenderClaim {
+        while (true) {
+            if (claim() == SenderClaim.Taken) return SenderClaim.Taken
+            val now = state.load()
+            val next =
+                when (now) {
+                    is OutboxSender.Free -> continue
+                    is OutboxSender.Held -> OutboxSender.Lined(now, listOf(owed))
+                    is OutboxSender.Lined ->
+                        OutboxSender.Lined(
+                            now.sender,
+                            now.line.filter { it !is Waiter || it.caller.isActive } + owed,
+                        )
+                }
+            if (state.compareAndSet(now, next)) return SenderClaim.Busy
         }
     }
 
@@ -148,8 +200,12 @@ internal class SenderGate {
                 val next =
                     when (now) {
                         is OutboxSender.Free -> OutboxSender.Sending
-                        is OutboxSender.Held -> OutboxSender.Lined(now, listOf(caller))
-                        is OutboxSender.Lined -> OutboxSender.Lined(now.sender, now.line.filter { it.isActive } + caller)
+                        is OutboxSender.Held -> OutboxSender.Lined(now, listOf(Waiter(caller)))
+                        is OutboxSender.Lined ->
+                            OutboxSender.Lined(
+                                now.sender,
+                                now.line.filter { it !is Waiter || it.caller.isActive } + Waiter(caller),
+                            )
                     }
                 if (!state.compareAndSet(now, next)) continue
                 if (next === OutboxSender.Sending) caller.resume(Unit) { _, _, _ -> release() }
@@ -298,7 +354,7 @@ internal class SenderGate {
 
 private fun linedOrHeld(
     sender: OutboxSender.Held,
-    line: List<CancellableContinuation<Unit>>,
+    line: List<LineEntry>,
 ): OutboxSender = if (line.isEmpty()) sender else OutboxSender.Lined(sender, line)
 
 /** As the sender: suspends until the queue has room, or its direction is over, or [policy]'s deadline passes. */
@@ -381,3 +437,31 @@ internal inline fun Queued.answer(full: () -> NotNow.WindowFull): StreamSend =
         is Queued.Part -> full()
         is Queued.Ended -> why()
     }
+
+/**
+ * [block], a sending call's non-suspending try, by the call that has just claimed the sender: it gives the sender back, and
+ * only then hands what [block] queued to the loop, so a reply the loop makes at once is not refused as busy for this call.
+ */
+internal inline fun <R> SendOutbox.sendingNow(block: () -> R): R {
+    deferHandOff()
+    try {
+        return block()
+    } finally {
+        val owed = endDeferral()
+        gate.release()
+        if (owed) handOff()
+    }
+}
+
+/**
+ * Asks for our FIN after the bytes of the sends before it, whoever sends now: at once when the sender is free, else it stands in
+ * the sender's line like a call, without suspending or waiting, and goes when it is given the sender, after the calls ahead of it.
+ */
+internal fun SendOutbox.finishOwed() {
+    if (gate.claim() == SenderClaim.Busy && gate.claimOrOwe(Owed { finishAsked() }) == SenderClaim.Busy) return
+    try {
+        finishAsked()
+    } finally {
+        gate.release()
+    }
+}
