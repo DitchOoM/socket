@@ -43,7 +43,7 @@ sealed interface ResetWhy {
     /** The peer ended or reset the stream inside its own header. */
     data object HeaderIncomplete : ResetWhy
 
-    /** A push's handler threw. */
+    /** The handler of a request or a push threw. */
     data object HandlerFailed : ResetWhy
 
     /** A WebTransport CONNECT came while the connection carries as many sessions as its limit. */

@@ -414,7 +414,7 @@ class Http3Connection private constructor(
         try {
             write()
         } catch (t: Throwable) {
-            withContext(NonCancellable) { stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED) }
+            withContext(NonCancellable) { stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled) }
             throw t
         }
     }

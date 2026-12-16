@@ -659,14 +659,14 @@ class Http3ServerConnection internal constructor(
             try {
                 exchange.onRequest()
             } catch (e: CancellationException) {
-                cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED)
+                cutShort(stream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
                 throw e
             } catch (e: Http3StreamException) {
                 // A violation the handler met reading the request: answered below as reactToRequestError says, which also
                 // ends the response by reset or by the connection's end.
                 throw e
             } catch (e: Throwable) {
-                cutShort(stream, Http3ErrorCode.INTERNAL_ERROR)
+                cutShort(stream, Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
                 throw e
             }
             // The handler returned: the response is complete. Draining an unread body can surface a connection-level
@@ -711,7 +711,8 @@ class Http3ServerConnection internal constructor(
     private suspend fun cutShort(
         stream: H3Stream,
         errorCode: Long,
-    ) = withContext(NonCancellable) { stream.resetQuietly(errorCode) }
+        why: ResetWhy,
+    ) = withContext(NonCancellable) { stream.resetQuietly(errorCode, why) }
 
     /**
      * Hold a request that arrived as 0-RTT until the handshake is confirmed (RFC 8470 §3); raises the
@@ -905,7 +906,7 @@ class Http3ServerConnection internal constructor(
                 pushResponse.respond()
                 pushResponse.finish()
             } catch (e: CancellationException) {
-                cutShort(pushStream, Http3ErrorCode.REQUEST_CANCELLED)
+                cutShort(pushStream, Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
                 throw e
             } catch (e: Throwable) {
                 // The client stopped the push or the connection is gone: nothing to report. Anything else (the app's
