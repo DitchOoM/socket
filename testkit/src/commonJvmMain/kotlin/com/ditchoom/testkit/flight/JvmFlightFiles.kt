@@ -1,5 +1,7 @@
 package com.ditchoom.testkit.flight
 
+import com.ditchoom.buffer.bytes
+
 internal fun jvmMakeDirectories(path: String): Boolean = java.io.File(path).let { it.isDirectory || it.mkdirs() }
 
 internal fun jvmWriteTextFile(
@@ -11,6 +13,41 @@ internal fun jvmWriteTextFile(
         true
     } catch (failed: java.io.IOException) {
         false
+    }
+
+/** [bytes] (from its position to its limit, not moved) as the file [path]. */
+internal fun jvmWriteBytesFile(
+    path: String,
+    bytes: com.ditchoom.buffer.ReadBuffer,
+): Boolean =
+    try {
+        val at = bytes.position()
+
+        // The file API of the platform takes an array: the boundary copy of a file that is written once, on failure.
+        @Suppress("NoByteArrayInProd")
+        val array = bytes.readByteArray(bytes.remaining())
+        bytes.position(at)
+        java.io.File(path).writeBytes(array)
+        true
+    } catch (failed: java.io.IOException) {
+        false
+    }
+
+/** The file [path] read into a buffer of [memory]. @throws RecordingFileUnreadable when it cannot be read. */
+internal fun jvmReadBytesFile(
+    path: String,
+    memory: com.ditchoom.buffer.BufferFactory,
+): com.ditchoom.buffer.PlatformBuffer =
+    try {
+        // The file API of the platform gives an array: the boundary copy of a file read once.
+        @Suppress("NoByteArrayInProd")
+        val array = java.io.File(path).readBytes()
+        val buffer = memory.allocate(maxOf(1, array.size).bytes)
+        buffer.writeBytes(array, 0, array.size)
+        buffer.resetForRead()
+        buffer
+    } catch (failed: java.io.IOException) {
+        throw RecordingFileUnreadable(path)
     }
 
 /** JUnit 4's and the JUnit Platform's skip exceptions, by name: this module does not depend on either. */

@@ -122,6 +122,11 @@ public final class com/ditchoom/sansio/CutWhy$BudgetSpent : com/ditchoom/sansio/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/CutWhy$CutDown : com/ditchoom/sansio/CutWhy {
+	public static final field INSTANCE Lcom/ditchoom/sansio/CutWhy$CutDown;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/CutWhy$ReadBack : com/ditchoom/sansio/CutWhy {
 	public final fun getText ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
@@ -204,6 +209,13 @@ public final class com/ditchoom/sansio/Dropped : com/ditchoom/sansio/Fact {
 	public fun getLevel-al5wPf0 ()I
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/sansio/Edited {
+	public final fun getOverwritten-6dmygjs ()J
+	public final fun getRecording ()Lcom/ditchoom/sansio/Recording;
+	public final fun release ()V
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/EndsKt {
@@ -869,12 +881,14 @@ public final class com/ditchoom/sansio/PlayedCall {
 public abstract interface class com/ditchoom/sansio/Player {
 	public abstract fun again (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/RecordedCall;)Lcom/ditchoom/sansio/Op;
 	public fun answers ()Ljava/util/List;
+	public fun contentParts (Lcom/ditchoom/sansio/RecordedCall;)Lkotlin/ranges/IntRange;
 	public abstract fun getMachine ()Ljava/lang/String;
 	public abstract fun session (Lcom/ditchoom/sansio/Where$Session;)Lcom/ditchoom/sansio/Session;
 }
 
 public final class com/ditchoom/sansio/Player$DefaultImpls {
 	public static fun answers (Lcom/ditchoom/sansio/Player;)Ljava/util/List;
+	public static fun contentParts (Lcom/ditchoom/sansio/Player;Lcom/ditchoom/sansio/RecordedCall;)Lkotlin/ranges/IntRange;
 }
 
 public abstract interface class com/ditchoom/sansio/Probe {
@@ -1106,6 +1120,64 @@ public final class com/ditchoom/sansio/Recording {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/sansio/RecordingEdit {
+}
+
+public final class com/ditchoom/sansio/RecordingEdit$AnsweredBy : com/ditchoom/sansio/RecordingEdit {
+	public fun <init> (Lcom/ditchoom/sansio/Recording;Lkotlin/jvm/functions/Function1;)V
+	public final fun getNamed ()Lkotlin/jvm/functions/Function1;
+	public final fun getReplayed ()Lcom/ditchoom/sansio/Recording;
+}
+
+public final class com/ditchoom/sansio/RecordingEdit$DropArrival : com/ditchoom/sansio/RecordingEdit {
+	public fun <init> (I)V
+	public final fun getIndex ()I
+}
+
+public final class com/ditchoom/sansio/RecordingEdit$DropCall : com/ditchoom/sansio/RecordingEdit {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Session;J)V
+	public final fun getSeq ()J
+	public final fun getSession ()Lcom/ditchoom/sansio/Where$Session;
+}
+
+public final class com/ditchoom/sansio/RecordingEdit$DropSession : com/ditchoom/sansio/RecordingEdit {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Session;)V
+	public final fun getSession ()Lcom/ditchoom/sansio/Where$Session;
+}
+
+public final class com/ditchoom/sansio/RecordingEdit$DropTurn : com/ditchoom/sansio/RecordingEdit {
+	public fun <init> (I)V
+	public final fun getIndex ()I
+}
+
+public final class com/ditchoom/sansio/RecordingEdit$JoinArrivals : com/ditchoom/sansio/RecordingEdit {
+	public fun <init> (I)V
+	public final fun getFirst ()I
+}
+
+public final class com/ditchoom/sansio/RecordingEdit$KeepFirst : com/ditchoom/sansio/RecordingEdit {
+	public fun <init> (I)V
+	public final fun getFacts ()I
+}
+
+public final class com/ditchoom/sansio/RecordingEdit$Scrub : com/ditchoom/sansio/RecordingEdit {
+	public fun <init> (Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/sansio/ScrubContents;)V
+	public final fun getContents ()Lcom/ditchoom/sansio/ScrubContents;
+	public final fun getSecrets ()Lcom/ditchoom/sansio/Secrets;
+}
+
+public final class com/ditchoom/sansio/RecordingEdit$ShortenGap : com/ditchoom/sansio/RecordingEdit {
+	public synthetic fun <init> (IJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBefore ()I
+	public final fun getTo-UwyO8pc ()J
+}
+
+public final class com/ditchoom/sansio/RecordingEditKt {
+	public static final fun edit (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/RecordingEdit;)Lcom/ditchoom/sansio/Edited;
+	public static final fun shape (Lcom/ditchoom/sansio/Recording;)Lcom/ditchoom/sansio/Shape;
+	public static final fun toReadBack-XDd3rp8 (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/sansio/ReadBack$Replayable;
+}
+
 public final class com/ditchoom/sansio/RecordingFile {
 	public static final field INSTANCE Lcom/ditchoom/sansio/RecordingFile;
 	public static final field MAX_LINE I
@@ -1115,6 +1187,8 @@ public final class com/ditchoom/sansio/RecordingFile {
 }
 
 public final class com/ditchoom/sansio/RecordingFileKt {
+	public static final fun encode-FQsx8Lk (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;I)Lcom/ditchoom/buffer/PlatformBuffer;
+	public static synthetic fun encode-FQsx8Lk$default (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/buffer/BufferFactory;IILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public static final fun encode-sT-d-bo (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Ljava/lang/String;I)Lcom/ditchoom/buffer/PlatformBuffer;
 	public static synthetic fun encode-sT-d-bo$default (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public static final fun encodeFacts (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/buffer/PlatformBuffer;
@@ -1255,6 +1329,20 @@ public final class com/ditchoom/sansio/RungName$Companion {
 	public final fun getSingle-cap_Ctk ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/sansio/ScrubContents {
+}
+
+public final class com/ditchoom/sansio/ScrubContents$Keep : com/ditchoom/sansio/ScrubContents {
+	public static final field INSTANCE Lcom/ditchoom/sansio/ScrubContents$Keep;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/ScrubContents$Overwrite : com/ditchoom/sansio/ScrubContents {
+	public fun <init> (Lcom/ditchoom/sansio/Player;)V
+	public final fun getPlayer ()Lcom/ditchoom/sansio/Player;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract class com/ditchoom/sansio/Secret : com/ditchoom/sansio/Part {
 	public fun toString ()Ljava/lang/String;
 }
@@ -1267,6 +1355,24 @@ public final class com/ditchoom/sansio/Secret$Revealed : com/ditchoom/sansio/Sec
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getText-Nlr9PEE ()Ljava/lang/String;
 	public fun hashCode ()I
+}
+
+public final class com/ditchoom/sansio/SecretInvalid : java/lang/IllegalArgumentException {
+	public fun <init> (I)V
+	public final fun getLength ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/Secrets {
+	public static final field Companion Lcom/ditchoom/sansio/Secrets$Companion;
+	public static final field MAX_LENGTH I
+	public final fun getSize ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/Secrets$Companion {
+	public final fun getNone ()Lcom/ditchoom/sansio/Secrets;
+	public final fun of ([Ljava/lang/String;)Lcom/ditchoom/sansio/Secrets;
 }
 
 public final class com/ditchoom/sansio/Selection {
@@ -1428,6 +1534,17 @@ public final class com/ditchoom/sansio/Settlement$Companion {
 	public final fun getAbandoned-IktfpuA ()I
 	public final fun getDone-IktfpuA ()I
 	public final fun getPending-IktfpuA ()I
+}
+
+public final class com/ditchoom/sansio/Shape {
+	public synthetic fun <init> (IIIJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFacts ()I
+	public final fun getHeld-6dmygjs ()J
+	public final fun getInputs ()I
+	public final fun getSessions ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/Shown : com/ditchoom/sansio/Part {

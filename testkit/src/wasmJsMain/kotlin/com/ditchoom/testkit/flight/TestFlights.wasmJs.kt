@@ -11,6 +11,16 @@ internal actual fun writeTextFile(
     text: String,
 ): Boolean = false
 
+internal actual fun writeBytesFile(
+    path: String,
+    bytes: com.ditchoom.buffer.ReadBuffer,
+): Boolean = false
+
+internal actual fun readBytesFile(
+    path: String,
+    memory: com.ditchoom.buffer.BufferFactory,
+): com.ditchoom.buffer.PlatformBuffer = throw RecordingFileUnreadable(path)
+
 internal actual fun appendText(
     path: String,
     text: String,

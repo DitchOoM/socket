@@ -63,6 +63,20 @@ internal actual fun writeTextFile(
         is FlightSink.Unwritable -> false
     }
 
+internal actual fun writeBytesFile(
+    path: String,
+    bytes: com.ditchoom.buffer.ReadBuffer,
+): Boolean =
+    when (sink) {
+        is FlightSink.HostFiles, is FlightSink.PulledFiles -> jvmWriteBytesFile(path, bytes)
+        is FlightSink.Unwritable -> false
+    }
+
+internal actual fun readBytesFile(
+    path: String,
+    memory: com.ditchoom.buffer.BufferFactory,
+): com.ditchoom.buffer.PlatformBuffer = jvmReadBytesFile(path, memory)
+
 /** Through `java.io`: the test apps run on API levels without `java.nio.file.Path.of`. */
 internal actual fun appendText(
     path: String,

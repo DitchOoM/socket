@@ -33,6 +33,12 @@ public interface Player {
         call: RecordedCall,
     ): Op
 
+    /**
+     * Which byte parts of [call] are its contents (a request's body), as indexes into [CallParts]: what a scrub overwrites when
+     * it is asked to scrub contents. None by default: a player that does not say keeps every part, so a scrub never guesses.
+     */
+    public fun contentParts(call: RecordedCall): IntRange = IntRange.EMPTY
+
     /** What the repeated calls were answered so far, in the order they were repeated; empty for a player that keeps none. */
     public fun answers(): List<PlayedCall> = emptyList()
 }

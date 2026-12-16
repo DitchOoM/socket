@@ -13,6 +13,16 @@ internal actual fun writeTextFile(
     text: String,
 ): Boolean = jvmWriteTextFile(path, text)
 
+internal actual fun writeBytesFile(
+    path: String,
+    bytes: com.ditchoom.buffer.ReadBuffer,
+): Boolean = jvmWriteBytesFile(path, bytes)
+
+internal actual fun readBytesFile(
+    path: String,
+    memory: com.ditchoom.buffer.BufferFactory,
+): com.ditchoom.buffer.PlatformBuffer = jvmReadBytesFile(path, memory)
+
 internal actual fun isTestAbort(failure: Throwable): Boolean = jvmIsTestAbort(failure)
 
 internal actual fun testNameOf(site: Throwable): SiteName = jvmTestNameOf(site)
