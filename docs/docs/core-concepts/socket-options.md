@@ -9,10 +9,10 @@ A `TransportConfig` carries everything a connect needs besides the host and port
 read and write deadlines, name resolution, and the TCP knobs. Start from `TransportConfig.Default`; each `with…`
 answers a new value.
 
-```kotlin
+```kotlin 
 // TLS with certificate validation, a 5 s connect bound, Nagle off
 val config = TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds).withNoDelay()
-ClientSocket.connect("example.com", 443, config) { … }
+ClientSocket.connect("example.com", 443, config) { /* the socket is this */ }
 
 // TLS with all validation disabled (development only)
 TransportConfig.Default.withTls(TlsConfig.Insecure)
@@ -29,11 +29,11 @@ val config =
         IoTuning.Default
             .withNoDelay()               // low-latency, disable batching
             .withKeepAlive()             // detect dead connections
-            .withReceiveBuffer(65536)    // 64KB receive buffer
-            .withSendBuffer(65536),      // 64KB send buffer
+            .withReceiveBuffer(64.KiB)   // 64 KiB receive buffer
+            .withSendBuffer(64.KiB),     // 64 KiB send buffer
     )
 
-ClientSocket.connect("example.com", 80, config) { /* the socket is this */ }.orReturn { return it }
+ClientSocket.connect("example.com", 80, config) { /* the socket is this */ }.orReturn { return Outcome.failed(it) }
 ```
 
 ## Option Details

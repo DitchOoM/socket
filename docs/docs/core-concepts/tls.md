@@ -10,11 +10,15 @@ Socket supports TLS/SSL encrypted connections on all platforms. TLS is enabled b
 ## Client TLS
 
 ```kotlin
-val response = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
-    readString()
-}.orReturn { return it }
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val response: Outcome<String> =
+    ClientSocket.connect("example.com", 443, config) {
+        write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
+            .fold({ read { readString() } }, { Outcome.failed(it) })
+    }.orReturn { return Outcome.failed(it) }  // Unreachable, Untrusted or NoCommonProtocol
 ```
+
+The socket closes when the block returns, throws or is cancelled.
 
 ## Platform Implementations
 
@@ -25,61 +29,29 @@ val response = ClientSocket.connect("example.com", 443, TransportConfig.Default.
 | Linux Native | OpenSSL 3.0 (statically linked for glibc compatibility) |
 | Node.js | Node.js `tls` module |
 
-## Lambda Variant
-
-```kotlin
-val response = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    writeString("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
-    readString()
-}.orReturn { return it }
-```
-
 ## Streaming over TLS
 
-TLS is a transparent layer — all streaming patterns work identically over encrypted connections:
+TLS is a transparent layer: all streaming patterns work identically over encrypted connections:
 
 ```kotlin
-ClientSocket.connect("broker.example.com", 8883, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    writeString("SUBSCRIBE events\n")
-    readFlowLines().collect { line ->
-        println(line)
-    }
-}.orReturn { return it }
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val ended: Failure =
+    ClientSocket.connect("broker.example.com", 8883, config) {
+        write { writeText("SUBSCRIBE events\n") }
+            .fold({ readEach { println(readString()) } }, { it })
+    }.orReturn { return Outcome.failed(it) }
 ```
 
-Streaming with decompression over TLS:
-
-```kotlin
-ClientSocket.connect("data.example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    readFlow()
-        .mapBuffer { decompress(it, Gzip).getOrThrow() }
-        .asStringFlow()
-        .lines()
-        .collect { line -> process(line) }
-}.orReturn { return it }
-```
-
-## SocketConnection with TLS
-
-For protocol implementations that need a buffer pool and stream processor with TLS:
-
-```kotlin
-SocketConnection.connect(
-    hostname = "example.com",
-    port = 443,
-    options = ConnectionOptions(
-        config = TransportConfig.Default.withTls(TlsConfig.Default),
-    ),
-) { conn ->
-    // conn.pool, conn.stream, and conn.socket are all available
-}
-```
+To decompress what arrives, copy each read out of its block and pass it to `decompress` from `buffer-compression`; see
+[Client Socket](./client-socket#compression).
 
 ## Manual Allocation
 
+The TLS settings are part of the config you allocate with. You close the socket yourself:
+
 ```kotlin
-val socket = ClientSocket.allocate()
-socket.open(port = 443, hostname = "example.com", config = TransportConfig.Default.withTls(TlsConfig.Default))
+val socket = ClientSocket.allocate(TransportConfig.Default.withTls(TlsConfig.Default))
+socket.open(port = 443, hostname = "example.com")
 // ... use socket ...
 socket.close()
 ```

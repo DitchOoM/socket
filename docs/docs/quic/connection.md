@@ -21,28 +21,20 @@ The block form runs your block with the connection as its receiver and closes it
 is cancelled:
 
 ```kotlin
-import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.use
-import com.ditchoom.socket.*
-import com.ditchoom.quic.quiche.*
-
 val connected = QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {  // this: QuicConnection
-    openStream {
-        // Write: the queue holds a copy, so you keep `out` and free it. Allocate from the connection's
-        // `bufferFactory` and let `use { }` free it on every exit path.
-        bufferFactory.allocate(11).use { out ->
-            out.writeString("hello quic!", Charset.UTF8)
-            out.resetForRead()
-            send.send(out, SendEnd.Finish) // the bytes and our FIN, in one packet when they fit
-        }
-
-        // Read the response: the block is lent the bytes, and those it leaves unread are the next read's.
-        receive.read { readString() }
-            .fold({ text -> text }, { why -> "no response: $why" })
+    openStream {                                                                       // this: QuicStream
+        // Write: the bytes are built in the stream's own memory, so there is nothing to free.
+        write { writeText("hello quic!") }
+            .fold({ finish() }, { Outcome.failed(it) })    // our FIN: the request is complete
+            .fold(
+                // Read the response: the block is lent the bytes, and those it leaves unread are the next read's.
+                { read { readString() } },
+                { Outcome.failed(it) },
+            )
     }
 }
 connected.fold(
-    { opened -> println(opened) },                                // the block's value: StreamOpen<String>
+    { opened -> println(opened) },                                // the block's value: StreamOpen<Outcome<String>>
     { why ->
         when (why) {
             is QuicRejected -> println("not opened: ${why.refusal}")
@@ -54,8 +46,7 @@ connected.fold(
 )
 ```
 
-Without a block, `QuicConnection.connect(host, port, alpn, options)` answers the `QuicConnection` itself; close it
-with `connection.close()`. `TransportConfig.connectTimeout` of the `config` argument bounds the whole connect.
+`TransportConfig.connectTimeout` of the `config` argument bounds the whole connect.
 
 ## Server
 
@@ -64,18 +55,19 @@ is served, `QuicRejected` or `NotBound(port, why)`. Pass port 0 for an OS-assign
 back from `port`). The block form runs with the listener as its receiver and closes it when the block returns.
 
 ```kotlin
-QuicListener.bind(Quiche, 4433, Alpn("myproto"), QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem")) {
+val tls = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem")
+QuicListener.bind(Quiche, 4433, Alpn("myproto"), tls) {
     // One handler per connection (this: QuicConnection), placed by the library; returns once the listener is closed.
     // A handler that throws ends only its own connection.
     serve {
         // One handler per peer-opened stream; returns how the connection ended.
         handleStreams {
             if (this is QuicStream) {
-                receive.readEach { copy().use { send.send(it) } }
+                readEach { write(this) }   // echo each read back, in place
             }
         }
     }
-}.orReturn { why -> return log("not serving: $why") }
+}.orReturn { return Outcome.failed(it) }   // NotBound(port, why) or QuicRejected
 ```
 
 `listener.accept()` is the other way to take connections, one at a time: use `accept()` or
@@ -95,14 +87,15 @@ A stream has independent send and receive sides, `QuicStream.send` and `QuicStre
 
 | Call | Effect |
 |------|--------|
-| `send.send(buffer)` | Send every remaining byte, in pieces as room appears, suspending while the send queue is full, and move `buffer` past them; you keep it. |
+| `write { … }` | Build a message in the stream's own memory and send it whole. The library frees it. The default choice. |
+| `send.write(buffer)` | Send every remaining byte, in pieces as room appears, suspending while the send queue is full, and move `buffer` past them; you keep it. |
 | `send.trySend(buffer)` | Queue all of `buffer` or none and return at once, never suspending; `buffer` is never moved. |
-| `send.send(value, encoder)` / `send.trySend(value, encoder)` | Encode a value on your thread and queue all of it or none: waiting for room, or at once. |
-| `send.send(buffer, SendEnd.Finish)` / `send.finish()` | Send, then half-close the **send** side only (FIN). The receive side stays open: the request/response pattern. |
+| `send.write(value, encoder)` / `send.trySend(value, encoder)` | Encode a value on your thread and queue all of it or none: waiting for room, or at once. |
+| `send.write(buffer, SendEnd.Finish)` / `send.finish()` | Send, then half-close the **send** side only (FIN). The receive side stays open: the request/response pattern. |
 | `send.reset(code)` | Abandon the send side (`RESET_STREAM`) with an application error code. |
 | `read { … }` | Inside `openStream { }` the stream is the receiver, so every verb is called as on a socket. Lend your block the next bytes (they are its receiver, `readInt()` and the rest); those it leaves unread are the next read's. `atLeast` waits for more in one piece. Answers an `Outcome`: your block's value, or the `Failure` why it did not run. |
 | `readEach { … }` | `read` again and again until the stream ends, and answer how it did. |
-| `receive(decoder, maxFrameBytes) { value -> … }` / `receiveEach(…)` | Wait for the next whole message, decode it in place, and run your block on the value; `receiveEach` until the stream ends. |
+| `read(decoder, maxFrameBytes) { value -> … }` / `readEach(decoder) { … }` | Wait for the next whole message, decode it in place, and run your block on the value; `readEach` until the stream ends. |
 | `stop(code)` | Stop reading and tell the peer to stop sending (`STOP_SENDING`). |
 
 These are TCP's verbs, answering TCP's `Outcome` and `Failure`. A stream's own ends are:
@@ -126,7 +119,7 @@ A message is held in one piece up to `maxFrameBytes`. One the decoder throws on 
 over the limit (`End.Overrun`), or whose size cannot be told, ends the reads and stops the stream; a stream finished
 inside a message answers `End.Truncated`.
 
-A send side has one sender at a time: `send` and `finish` from many coroutines take turns, in the order they came, and each is
+A send side has one sender at a time: `write` and `finish` from many coroutines take turns, in the order they came, and each is
 sent whole. `trySend` and `tryFinish` never wait: they answer `Busy(BusyKind.Sender)` while another call sends and
 `Busy(BusyKind.FlowWindow)` without room, which `awaitRoom` waits for.
 `reset` is never refused.
@@ -150,16 +143,24 @@ refused.
 val opts = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())
 
 QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto"), opts) {
-    val connection = this
     // Send: never suspends and never throws; the answer says whether it was queued.
-    connection.bufferFactory.allocate(4).use { dgram ->
-        dgram.writeString("ping", Charset.UTF8)
-        dgram.resetForRead()
-        connection.datagrams.send(dgram)
-    }
+    val sent: DatagramSend = datagrams.send(Ping(1), PingEncoder)
 
     // Receive: your block sees each datagram in place, valid only during the call.
-    connection.datagrams.receiveEach { println(readString(remaining, Charset.UTF8)) }
+    datagrams.receiveEach { println(readString()) }
+}
+```
+
+To send a buffer you own, free it yourself, and allocate it from the connection's `bufferFactory`:
+
+```kotlin given="connection: QuicConnection"
+val datagram = connection.bufferFactory.allocate(4.bytes)
+try {
+    datagram.writeInt(1)
+    datagram.resetForRead()
+    connection.datagrams.send(datagram)
+} finally {
+    datagram.freeNativeMemory()
 }
 ```
 
@@ -175,7 +176,7 @@ a stream read's bytes are: it is valid only inside its `forEach { }` (or `at(ind
 
 Closing a stream is about *promptness*: a connection's open streams are reset or completed when its
 block ends (see [the overview](./intro#who-closes-what)). The thing you must not drop is a **buffer**:
-it isn't owned by the connection. Allocate it inside `use { }`.
+it isn't owned by the connection. Free it in a `finally`.
 
 Allocate from the connection's `bufferFactory`, not a global. Every QUIC backend hands buffer
 addresses straight to native code (quiche over FFM/JNI on JVM/Android, quiche cinterop on Linux and
@@ -190,7 +191,7 @@ val factory = BufferPool.io
 ```
 
 To override, pass `TransportConfig.Default.withBufferFactory(…)` as the `config` of `QuicConnection.connect`. Whatever the connection ends
-up with is what `connection.bufferFactory` reports, so `connection.bufferFactory.allocate(n).use { }`
+up with is what `connection.bufferFactory` reports, so `connection.bufferFactory.allocate(n)`
 always matches the connection.
 
 A buffer without native memory fails **by type**, before anything is enqueued, with a
@@ -214,15 +215,22 @@ For a rule of your own, such as pinning a key or requiring an intermediate, add 
 to `serverCertVerifiers`. Each receives the server's **whole** chain (DER, leaf first) once the
 handshake completes and before your block runs, and answers with a typed verdict:
 
-```kotlin
-val options = QuicOptions.Default.withServerCertVerifiers(
-    listOf(
-        ServerCertVerifier { chain ->
-            if (spkiOf(chain.leaf) in myPins) ServerCertVerdict.Trusted
-            else ServerCertVerdict.Rejected("leaf key not pinned")
-        },
-    ),
-)
+```kotlin given="myPins: Set<String>"
+import com.ditchoom.quic.trust.ServerCertVerdict
+import com.ditchoom.quic.trust.ServerCertVerifier
+
+val options =
+    QuicOptions.Default.withServerCertVerifiers(
+        listOf(
+            ServerCertVerifier { chain ->
+                if (spkiOf(chain.leaf) in myPins) {
+                    ServerCertVerdict.Trusted
+                } else {
+                    ServerCertVerdict.Rejected("leaf key not pinned")
+                }
+            },
+        ),
+    )
 ```
 
 Verifiers are **additive**. With `PeerVerification.Required` (the default), they are consulted only for a chain the platform
@@ -252,18 +260,18 @@ Exceptions are for a call-site bug or a failure the library did not name:
   had ended. `end` is how it ended and `circumstance` what this side was doing.
 - **`QuicNativeMemoryRequiredException`** (an `IllegalArgumentException`): **your** write handed the
   connection a buffer without native memory. Not a peer event: nothing was sent, the stream is
-  untouched; fix the allocation (see [Buffers](#buffers-bufferfactorynetwork)). `target` says whether
+  untouched; fix the allocation (see [Buffers](#buffers-bufferpoolio)). `target` says whether
   it was a stream write or a datagram send.
 - **`QuicStreamClosedException`**: a read on a stream a `QuicStreamReceiver` took.
 
-```kotlin
-stream.send.send(buf).orReturn { why ->
+```kotlin given="stream: QuicStream, buffer: ReadBuffer"
+stream.send.write(buffer).orReturn { why ->
     when (why) {
         is End.PeerReset -> println("the peer wants no more: ${why.code}")
         is End -> println("the stream is over: $why")
         else -> println("not sent: $why")
     }
-    return
+    return Outcome.failed(why)
 }
 ```
 

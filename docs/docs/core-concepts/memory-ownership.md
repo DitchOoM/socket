@@ -16,7 +16,7 @@ the library or you. If you only use the first three rows of the table, you free 
 | `write(segments)` | The library; it takes them over at the call | Send bytes you already hold as `ByteSegments`, such as bytes you kept from a read. |
 | `write(value, encoder)` | The library | Send a typed value. |
 | `write(buffer)` | You | Send a buffer you own and want to reuse or keep. The library only borrows it until the call returns. |
-| `read { … }`, `readEach { … }`, `receive(decoder) { … }` | The library | Read bytes in place. They are valid only inside the block. |
+| `read { … }`, `readEach { … }`, `read(decoder) { … }` | The library | Read bytes in place. They are valid only inside the block. |
 | `Lent.copy()` | You | Keep read bytes after the block. |
 | `BufferPool.io.allocate(…)` | You | A buffer from the library's I/O pool. Free it, or the pool never gets it back. |
 

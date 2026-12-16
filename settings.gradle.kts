@@ -117,6 +117,9 @@ include(":io-testkit")
 include(":quic-trace-tools")
 include(":hprof-suspended")
 project(":hprof-suspended").projectDir = file("tools/hprof-suspended")
+// Compiles every Kotlin sample in the guide and the READMEs against the public modules. Never published.
+include(":docs-samples")
+project(":docs-samples").projectDir = file("tools/docs-samples")
 // Hand-driven iOS handoff probe (not published, not in CI). See ios-probe/build.gradle.kts.
 include(":ios-probe")
 // Benchmarks: never published, never on a production or test classpath. Each module's build file says what it measures.

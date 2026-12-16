@@ -9,7 +9,7 @@ title: HTTP/3
 push (§4.6), and the WebTransport extension (RFC 9220) — on top of `quic`. It's a separate
 artifact:
 
-```kotlin
+```kotlin skip="Gradle build script"
 dependencies {
     implementation("com.ditchoom:http3:<latest-version>")
 }
@@ -30,7 +30,9 @@ Linux native, and Apple; JS/wasmJs throw `UnsupportedOperationException`.
 and QPACK streams, and hands you an `Http3Connection`:
 
 ```kotlin
+import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.request
+import com.ditchoom.http.h3.client.withHttp3Connection
 
 val (status, text) = withHttp3Connection(Quiche, "example.com", port = 443) {
     request(Http3Request(method = "GET", authority = "example.com", path = "/")) {
@@ -39,7 +41,7 @@ val (status, text) = withHttp3Connection(Quiche, "example.com", port = 443) {
         body.readEach { text.append(readString()) } // `body` is a ByteIn: every read verb works on it
         status to text.toString()
     }
-}.orReturn { why -> return log("no connection: $why") }   // QuicRejected, Untrusted, NoCommonProtocol, Unreachable
+}.orReturn { return Outcome.failed(it) }   // QuicRejected, Untrusted, NoCommonProtocol, Unreachable
 ```
 
 For large or streamed responses, read the DATA frames as they arrive with `body.readEach { readInto(out) }` (the bytes are lent, so
@@ -52,8 +54,10 @@ the end is `End.PeerFinished` and a use after the block throws `LentAfterScope`)
 To send a body incrementally instead of buffering it, use the lambda form — it hands you an
 `Http3RequestBody` you write DATA frames into:
 
-```kotlin
-val response = request(
+```kotlin given="connection: Http3Connection, part1: ReadBuffer, part2: ReadBuffer"
+import com.ditchoom.http.h3.client.Http3Connection
+
+val response = connection.request(
     method = "POST",
     authority = "example.com",
     path = "/upload",
@@ -72,10 +76,8 @@ response.close() // the response's reader holds buffers until you close it
 receives an `Http3ServerExchange` (its `request` and `response`):
 
 ```kotlin
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
-import com.ditchoom.buffer.use
-import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.server.withHttp3Server
 
 withHttp3Server(
     Quiche,
@@ -84,16 +86,19 @@ withHttp3Server(
     onRequest = {
         when (request.path) {
             "/hello" -> {
-                // `send` writes the body but doesn't take ownership — `use { }` frees it after.
+                // `send` writes the body but doesn't take ownership: free it in `finally`.
                 // QUIC buffers must be native memory; `BufferPool.io` guarantees that.
-                BufferPool.io.allocate(64).use { body ->
-                    body.writeString("hello from h3", Charset.UTF8)
+                val body = BufferPool.io.allocate(64.bytes)
+                try {
+                    body.writeText("hello from h3")
                     body.resetForRead()
                     response.send(
                         status = 200,
                         headers = listOf(QpackHeaderField("content-type", "text/plain")),
                         body = body,
                     )
+                } finally {
+                    body.freeNativeMemory()
                 }
             }
             else -> response.send(404)
@@ -115,8 +120,10 @@ responses, call `sendHeaders(status, headers)`, then `writeBody(chunk)` per DATA
 From inside a handler, `push(...)` promises and sends an extra response the client didn't ask for
 (enable it client-side with `maxPushId >= 0` on `withHttp3Connection`, and collect `connection.pushes`):
 
-```kotlin
-onRequest = {
+```kotlin given="indexHtml: ReadBuffer, css: ReadBuffer"
+import com.ditchoom.http.h3.server.Http3ServerExchange
+
+val onRequest: suspend Http3ServerExchange.() -> Unit = {
     response.send(200, body = indexHtml)
     push(path = "/style.css") {
         send(200, body = css) // `this` is the pushed Http3ServerResponse

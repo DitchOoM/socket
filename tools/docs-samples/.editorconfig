@@ -1,0 +1,3 @@
+# The samples are the guide's own text, in its own style; lint reads the build script and Fixtures.kt only.
+[build/generated/**.kt]
+ktlint = disabled

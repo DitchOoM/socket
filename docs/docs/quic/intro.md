@@ -6,10 +6,10 @@ title: QUIC Overview
 # QUIC
 
 `quic-quiche` is a sister artifact (the engine; the `quic` contract it implements comes with it) that adds a QUIC (RFC 9000) client and server with the same
-suspend-based shape as the core `socket` module — and the same zero-copy buffer
+suspend-based shape as the `tcp` module, and the same buffer
 discipline. It lives in a separate dependency so TCP-only consumers don't pay for it.
 
-```kotlin
+```kotlin skip="Gradle build script"
 dependencies {
     implementation("com.ditchoom:quic-quiche:<latest-version>")
 }
@@ -29,7 +29,7 @@ the hosts it runs on. Android, Linux native and Apple need nothing more: their a
 | Windows x64 | `com.ditchoom:quic-quiche-natives-windows-x64` |
 | All of them | `com.ditchoom:quic-quiche-natives-all` |
 
-```kotlin
+```kotlin skip="Gradle build script"
 dependencies {
     implementation("com.ditchoom:quic-quiche:<latest-version>")
     runtimeOnly("com.ditchoom:quic-quiche-natives-linux-x64:<latest-version>")   // the server
@@ -87,23 +87,32 @@ stream opened on it — is torn down, so a stream you forget to finish is reclai
 still call `send.finish()` to send the peer a prompt FIN, and to release streams as you finish them
 in a **long-lived** connection that opens many.
 
-**Buffers are the exception** — they aren't owned by the connection, so always pair an allocation with
-`use { }` (it frees even if the body throws). Allocate from the connection's own `bufferFactory`
-rather than a global, so your buffers match the connection's allocation strategy:
+**Buffers are the exception** if you allocate them yourself: the connection does not own them. Prefer `write { }`, which builds
+the bytes in the stream's own memory, so there is nothing to free. When you do allocate, allocate from the connection's own
+`bufferFactory` rather than a global, so your buffers match the connection's allocation strategy, and free the buffer in a
+`finally`:
 
 ```kotlin
 QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
+    val connection = this
     openStream {
-        bufferFactory.allocate(11).use { out ->  // `bufferFactory` is a QuicConnection member
-            out.writeString("hello quic!", Charset.UTF8)
+        // Build in place: the library frees it.
+        write { writeText("hello quic!") }
+
+        // Or send a buffer you own: the stream only borrows it, so you free it.
+        val out = connection.bufferFactory.allocate(5.bytes)
+        try {
+            out.writeText("again")
             out.resetForRead()
-            send.send(out)
+            send.write(out, SendEnd.Finish)
+        } finally {
+            out.freeNativeMemory()
         }
     }
 }
 ```
 
-`bufferFactory` defaults to [`BufferPool.io`](./connection#buffers-bufferfactorynetwork) —
+`bufferFactory` defaults to [`BufferPool.io`](./connection#buffers-bufferpoolio) —
 the native-memory factory QUIC needs — unless you override `TransportConfig.bufferFactory`.
 
 ## Next Steps

@@ -5,17 +5,35 @@ sidebar_label: Testing with a fake socket
 ---
 
 `FakeClientSocket` (in `com.ditchoom:testkit`) is a `ClientSocket` whose peer is your test. Queue the bytes the
-code under test should receive, then check what it sent.
+code under test should receive, then check what it sent. Add `testkit` to your test source set:
+
+```kotlin skip="Gradle build script"
+// commonTest
+dependencies {
+    implementation("com.ditchoom:testkit:<version>")
+}
+```
+
+The code under test takes a `ClientSocket`:
 
 ```kotlin
-// commonTest: implementation("com.ditchoom:testkit:<version>")
+suspend fun greet(socket: ClientSocket, name: String): Outcome<String> =
+    socket.write { writeText("hello $name\n") }
+        .fold({ socket.read { readString() } }, { Outcome.failed(it) })
+```
+
+The test:
+
+```kotlin
+import com.ditchoom.testkit.FakeClientSocket
+
 @Test
 fun greetsAndReadsTheAnswer() = runTest {
     val socket = FakeClientSocket()
     socket.enqueue("hi!")          // one enqueue = one chunk the code reads
     socket.finish()                // after it, the peer finishes (or reset(), or lose(LossKind.NetworkGone))
 
-    val answer = greet(socket, "ada")   // your code: send(...), read { }, receive(codec) { } ...
+    val answer = greet(socket, "ada")
 
     assertEquals("hi!", answer.fold({ it }, { error(it) }))
     assertEquals("hello ada\n", socket.sentText())   // socket.sent is a new buffer each time: read it again if you like
@@ -24,11 +42,13 @@ fun greetsAndReadsTheAnswer() = runTest {
 
 Interruptions are scripted in order, each a line:
 
-```kotlin
+```kotlin given="socket: FakeClientSocket"
+import com.ditchoom.testkit.FakeClientSocket
+
 socket.enqueue("par"); socket.lose(LossKind.NetworkGone)   // the network drops mid-message (any LossKind)
 socket.enqueue("a"); socket.stallReads(); socket.enqueue("b")  // nothing arrives until resumeReads(); "b" still comes
-socket.stallSends(afterBytes = 2)   // a slow peer: sends wait for resumeSends() or their deadline, 2 bytes having gone
-socket.finish() / socket.reset() / socket.close()   // the peer finishes or resets; our close ends a pending read or send
+socket.stallSends(afterBytes = 2.bytes)   // a slow peer: sends wait for resumeSends() or their deadline, 2 bytes having gone
+// socket.finish() and socket.reset(): the peer finishes or resets; our close() ends a pending read or send
 ```
 
 It is the real read and send code over bytes held in memory, so guards, unread bytes, closing and deadlines behave as on a
