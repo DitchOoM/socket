@@ -37,8 +37,8 @@ internal class Scrubbing(
                         out += r.at to cloner.clone(f)
                     }
                     is Arrived -> {
-                        val (copy, buffer) = cloner.arrived(f)
-                        if (buffer != null) runs.getOrPut(f.at.name) { ArrayList() }.add(buffer)
+                        val (copy, buffers) = cloner.arrived(f)
+                        runs.getOrPut(f.at.name) { ArrayList() }.addAll(buffers)
                         out += r.at to copy
                     }
                     is Submitted -> {
@@ -91,7 +91,8 @@ internal class Scrubbing(
         original: Submitted,
         buffers: List<PlatformBuffer>,
     ): Long {
-        val rule = contents as? ScrubContents.Overwrite ?: return 0
+        val rule = contents
+        if (rule !is ScrubContents.Overwrite) return 0
         if (original.call === CallParts.None) return 0
         val parts = rule.player.contentParts(RecordedCall(original.at, Seq(original.seq), original.call))
         var changed = 0L

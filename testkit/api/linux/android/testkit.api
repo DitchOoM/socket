@@ -450,6 +450,75 @@ public final class com/ditchoom/testkit/flight/RecordedFailure : java/lang/Asser
 	public final fun getEvidence ()Lcom/ditchoom/testkit/flight/EvidenceWritten;
 }
 
+public final class com/ditchoom/testkit/flight/RecordingFileUnreadable : java/lang/IllegalStateException {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getPath ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/ReplayEvidence {
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/Player;Lcom/ditchoom/buffer/BufferFactory;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/Player;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getRecorder ()Lcom/ditchoom/sansio/Recorder;
+}
+
+public final class com/ditchoom/testkit/flight/ReplayEvidenceKt {
+	public static final fun recordingFile (Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/sansio/testkit/RecordingSource;
+	public static synthetic fun recordingFile$default (Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/RecordingSource;
+}
+
+public final class com/ditchoom/testkit/flight/ReplayRecorded : java/lang/AssertionError {
+	public final fun getSaved ()Lcom/ditchoom/testkit/flight/ReplaySaved;
+}
+
+public abstract interface class com/ditchoom/testkit/flight/ReplaySaved {
+	public fun getNote ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/ReplaySaved$DefaultImpls {
+	public static fun getNote (Lcom/ditchoom/testkit/flight/ReplaySaved;)Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/ReplaySaved$NothingRecorded : com/ditchoom/testkit/flight/ReplaySaved {
+	public static final field INSTANCE Lcom/ditchoom/testkit/flight/ReplaySaved$NothingRecorded;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getNote ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/ReplaySaved$RealBytesOnCi : com/ditchoom/testkit/flight/ReplaySaved {
+	public static final field INSTANCE Lcom/ditchoom/testkit/flight/ReplaySaved$RealBytesOnCi;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getNote ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/ReplaySaved$Saved : com/ditchoom/testkit/flight/ReplaySaved {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/testkit/flight/ReplaySaved$Saved;
+	public static synthetic fun copy$default (Lcom/ditchoom/testkit/flight/ReplaySaved$Saved;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/testkit/flight/ReplaySaved$Saved;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLine ()Ljava/lang/String;
+	public fun getNote ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/flight/ReplaySaved$Unwritable : com/ditchoom/testkit/flight/ReplaySaved {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/testkit/flight/ReplaySaved$Unwritable;
+	public static synthetic fun copy$default (Lcom/ditchoom/testkit/flight/ReplaySaved$Unwritable;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/testkit/flight/ReplaySaved$Unwritable;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDirectory ()Ljava/lang/String;
+	public fun getNote ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/testkit/flight/ResumeTrailEvents : kotlin/coroutines/AbstractCoroutineContextElement {
 	public static final field Key Lcom/ditchoom/testkit/flight/ResumeTrailEvents$Key;
 	public fun <init> (I)V
@@ -477,10 +546,14 @@ public final class com/ditchoom/testkit/flight/TestFlights {
 }
 
 public final class com/ditchoom/testkit/flight/TestFlightsKt {
+	public static final fun recordedTest (Lcom/ditchoom/testkit/flight/ReplayEvidence;Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;)V
 	public static final fun recordedTest (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun recordedTest$default (Lcom/ditchoom/testkit/flight/ReplayEvidence;Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 	public static synthetic fun recordedTest$default (Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 	public static final fun recordedTest-8Mi8wO0 (Lkotlin/coroutines/CoroutineContext;JLkotlin/jvm/functions/Function2;)V
 	public static synthetic fun recordedTest-8Mi8wO0$default (Lkotlin/coroutines/CoroutineContext;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static final fun recordedTest-exY8QGI (Lcom/ditchoom/testkit/flight/ReplayEvidence;Lkotlin/coroutines/CoroutineContext;JLkotlin/jvm/functions/Function2;)V
+	public static synthetic fun recordedTest-exY8QGI$default (Lcom/ditchoom/testkit/flight/ReplayEvidence;Lkotlin/coroutines/CoroutineContext;JLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 }
 
 public final class com/ditchoom/testkit/flight/TestName {

@@ -271,6 +271,48 @@ sealed interface com.ditchoom.testkit.flight/EvidenceWritten { // com.ditchoom.t
     }
 }
 
+sealed interface com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved|null[0]
+    open val note // com.ditchoom.testkit.flight/ReplaySaved.note|{}note[0]
+        open fun <get-note>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.note.<get-note>|<get-note>(){}[0]
+
+    final class Saved : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.Saved|null[0]
+        final val line // com.ditchoom.testkit.flight/ReplaySaved.Saved.line|{}line[0]
+            final fun <get-line>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.line.<get-line>|<get-line>(){}[0]
+        final val path // com.ditchoom.testkit.flight/ReplaySaved.Saved.path|{}path[0]
+            final fun <get-path>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ...): com.ditchoom.testkit.flight/ReplaySaved.Saved // com.ditchoom.testkit.flight/ReplaySaved.Saved.copy|copy(kotlin.String;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.Saved.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.Saved.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Saved.toString|toString(){}[0]
+    }
+
+    final class Unwritable : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.Unwritable|null[0]
+        final val directory // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.directory|{}directory[0]
+            final fun <get-directory>(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.directory.<get-directory>|<get-directory>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.testkit.flight/ReplaySaved.Unwritable // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.Unwritable.toString|toString(){}[0]
+    }
+
+    final object NothingRecorded : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.NothingRecorded.toString|toString(){}[0]
+    }
+
+    final object RealBytesOnCi : com.ditchoom.testkit.flight/ReplaySaved { // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/ReplaySaved.RealBytesOnCi.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.testkit.migration/ConnectionVerdict { // com.ditchoom.testkit.migration/ConnectionVerdict|null[0]
     abstract val line // com.ditchoom.testkit.migration/ConnectionVerdict.line|{}line[0]
         abstract fun <get-line>(): kotlin/String // com.ditchoom.testkit.migration/ConnectionVerdict.line.<get-line>|<get-line>(){}[0]
@@ -1275,6 +1317,27 @@ final class com.ditchoom.testkit.flight/RecordedFailure : kotlin/AssertionError 
         final fun <get-evidence>(): com.ditchoom.testkit.flight/EvidenceWritten // com.ditchoom.testkit.flight/RecordedFailure.evidence.<get-evidence>|<get-evidence>(){}[0]
 }
 
+final class com.ditchoom.testkit.flight/RecordingFileUnreadable : kotlin/IllegalStateException { // com.ditchoom.testkit.flight/RecordingFileUnreadable|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.testkit.flight/RecordingFileUnreadable.<init>|<init>(kotlin.String){}[0]
+
+    final val path // com.ditchoom.testkit.flight/RecordingFileUnreadable.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.testkit.flight/RecordingFileUnreadable.path.<get-path>|<get-path>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.testkit.flight/RecordingFileUnreadable.toString|toString(){}[0]
+}
+
+final class com.ditchoom.testkit.flight/ReplayEvidence { // com.ditchoom.testkit.flight/ReplayEvidence|null[0]
+    constructor <init>(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/Player, com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/RealBytesOnCi = ...) // com.ditchoom.testkit.flight/ReplayEvidence.<init>|<init>(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.Player;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RealBytesOnCi){}[0]
+
+    final val recorder // com.ditchoom.testkit.flight/ReplayEvidence.recorder|{}recorder[0]
+        final fun <get-recorder>(): com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable> // com.ditchoom.testkit.flight/ReplayEvidence.recorder.<get-recorder>|<get-recorder>(){}[0]
+}
+
+final class com.ditchoom.testkit.flight/ReplayRecorded : kotlin/AssertionError { // com.ditchoom.testkit.flight/ReplayRecorded|null[0]
+    final val saved // com.ditchoom.testkit.flight/ReplayRecorded.saved|{}saved[0]
+        final fun <get-saved>(): com.ditchoom.testkit.flight/ReplaySaved // com.ditchoom.testkit.flight/ReplayRecorded.saved.<get-saved>|<get-saved>(){}[0]
+}
+
 final class com.ditchoom.testkit.flight/ResumeTrailEvents : kotlin.coroutines/AbstractCoroutineContextElement { // com.ditchoom.testkit.flight/ResumeTrailEvents|null[0]
     constructor <init>(kotlin/Int) // com.ditchoom.testkit.flight/ResumeTrailEvents.<init>|<init>(kotlin.Int){}[0]
 
@@ -1821,6 +1884,7 @@ final fun (kotlinx.coroutines.test/TestCoroutineScheduler).com.ditchoom.testkit/
 final fun <#A: com.ditchoom.sansio/Violation> (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/violatingServer(kotlin/String, kotlin/Int, com.ditchoom.transport/TransportConfig, com.ditchoom.sansio/Conformance<#A>, #A, kotlin.collections/List<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>> = ...) // com.ditchoom.testkit.net/violatingServer|violatingServer@com.ditchoom.testkit.net.FakeNetwork(kotlin.String;kotlin.Int;com.ditchoom.transport.TransportConfig;com.ditchoom.sansio.Conformance<0:0>;0:0;kotlin.collections.List<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>>){0§<com.ditchoom.sansio.Violation>}[0]
 final fun com.ditchoom.testkit.flight/captureNow(kotlin/String): com.ditchoom.testkit.flight/Captured // com.ditchoom.testkit.flight/captureNow|captureNow(kotlin.String){}[0]
 final fun com.ditchoom.testkit.flight/noteCase(com.ditchoom.sansio.testkit.conformance/CaseId, kotlin/Long) // com.ditchoom.testkit.flight/noteCase|noteCase(com.ditchoom.sansio.testkit.conformance.CaseId;kotlin.Long){}[0]
+final fun com.ditchoom.testkit.flight/recordingFile(kotlin/String, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.sansio.testkit/RecordingSource // com.ditchoom.testkit.flight/recordingFile|recordingFile(kotlin.String;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.testkit.skip/recordSkip(kotlin.reflect/KClass<*>, com.ditchoom.testkit.skip/SkipReason, com.ditchoom.testkit.skip/SkipGate = ...) // com.ditchoom.testkit.skip/recordSkip|recordSkip(kotlin.reflect.KClass<*>;com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]
 final fun com.ditchoom.testkit.skip/recordSkip(kotlin/String, com.ditchoom.testkit.skip/SkipReason, com.ditchoom.testkit.skip/SkipGate = ...) // com.ditchoom.testkit.skip/recordSkip|recordSkip(kotlin.String;com.ditchoom.testkit.skip.SkipReason;com.ditchoom.testkit.skip.SkipGate){}[0]
 final fun com.ditchoom.testkit/networkMonitorScriptFromTrace(kotlin.collections/List<com.ditchoom.transport.trace/TraceEvent>): com.ditchoom.network/NetworkMonitorScript // com.ditchoom.testkit/networkMonitorScriptFromTrace|networkMonitorScriptFromTrace(kotlin.collections.List<com.ditchoom.transport.trace.TraceEvent>){}[0]
@@ -1875,6 +1939,12 @@ final fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/recordedBlocking(kotlin.
 final fun com.ditchoom.testkit.fixtures/locateTestCerts(kotlin/String): com.ditchoom.testkit.fixtures/TestCerts // com.ditchoom.testkit.fixtures/locateTestCerts|locateTestCerts(kotlin.String){}[0]
 
 // Targets: [apple]
+final fun com.ditchoom.testkit.flight/recordedTest(com.ditchoom.testkit.flight/ReplayEvidence, kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>) // com.ditchoom.testkit.flight/recordedTest|recordedTest(com.ditchoom.testkit.flight.ReplayEvidence;kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
+
+// Targets: [apple]
+final fun com.ditchoom.testkit.flight/recordedTest(com.ditchoom.testkit.flight/ReplayEvidence, kotlin.coroutines/CoroutineContext = ..., kotlin.time/Duration, kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>) // com.ditchoom.testkit.flight/recordedTest|recordedTest(com.ditchoom.testkit.flight.ReplayEvidence;kotlin.coroutines.CoroutineContext;kotlin.time.Duration;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
+
+// Targets: [apple]
 final fun com.ditchoom.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>) // com.ditchoom.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
 
 // Targets: [apple]
@@ -1882,6 +1952,12 @@ final fun com.ditchoom.testkit.flight/recordedTest(kotlin.coroutines/CoroutineCo
 
 // Targets: [apple]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.testkit/atDescriptorLimit(kotlin/Int, kotlin.coroutines/SuspendFunction1<kotlin/Long, #A>): #A // com.ditchoom.testkit/atDescriptorLimit|atDescriptorLimit(kotlin.Int;kotlin.coroutines.SuspendFunction1<kotlin.Long,0:0>){0§<kotlin.Any?>}[0]
+
+// Targets: [js, wasmJs]
+final fun com.ditchoom.testkit.flight/recordedTest(com.ditchoom.testkit.flight/ReplayEvidence, kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.testkit.flight/recordedTest|recordedTest(com.ditchoom.testkit.flight.ReplayEvidence;kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
+
+// Targets: [js, wasmJs]
+final fun com.ditchoom.testkit.flight/recordedTest(com.ditchoom.testkit.flight/ReplayEvidence, kotlin.coroutines/CoroutineContext = ..., kotlin.time/Duration, kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.testkit.flight/recordedTest|recordedTest(com.ditchoom.testkit.flight.ReplayEvidence;kotlin.coroutines.CoroutineContext;kotlin.time.Duration;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]
 
 // Targets: [js, wasmJs]
 final fun com.ditchoom.testkit.flight/recordedTest(kotlin.coroutines/CoroutineContext = ..., kotlin.coroutines/SuspendFunction1<kotlinx.coroutines.test/TestScope, kotlin/Unit>): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.testkit.flight/recordedTest|recordedTest(kotlin.coroutines.CoroutineContext;kotlin.coroutines.SuspendFunction1<kotlinx.coroutines.test.TestScope,kotlin.Unit>){}[0]

@@ -230,7 +230,7 @@ private class Cutting<F : Any>(
         return true
     }
 
-    private fun facts(): List<ReplayFact> = current.all.mapNotNull { it.fact as? ReplayFact }
+    private fun facts(): List<ReplayFact> = current.all.map { it.fact }.filterIsInstance<ReplayFact>()
 
     private fun round(): Boolean {
         var progressed = false
@@ -322,7 +322,8 @@ private class Cutting<F : Any>(
     /** Whether the arrival at [i] has a next arrival of its session with nothing else of that session between. */
     private fun joinable(i: Int): Boolean {
         val all = facts()
-        val a = all[i] as? Arrived ?: return false
+        val a = all[i]
+        if (a !is Arrived) return false
         for (j in i + 1 until all.size) {
             val f = all[j]
             if (f.at != a.at) continue

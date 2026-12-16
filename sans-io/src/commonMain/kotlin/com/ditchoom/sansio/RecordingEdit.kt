@@ -158,7 +158,8 @@ public fun Recording<out Replayable>.shape(): Shape {
     var held = 0L
     val sessions = HashSet<String>()
     for (r in all) {
-        val f = r.fact as? ReplayFact ?: continue
+        val f = r.fact
+        if (f !is ReplayFact) continue
         facts++
         if (f is ReplayInput) inputs++
         if (f is HoldsBytes) held += f.held.inWholeBytes
@@ -176,16 +177,30 @@ public fun Recording<out Replayable>.shape(): Shape {
 public class Edited internal constructor(
     /** The edited recording. */
     public val recording: Recording<out Replayable>,
-    internal val owner: Recorder<FromStart>?,
+    private val owner: Owner,
     /** How many bytes a scrub overwrote; zero for the other edits. */
     public val overwritten: ByteCount,
 ) {
     /** Gives back what the edit copied. Once and for all; any number of times. */
     public fun release() {
-        owner?.release()
+        when (val o = owner) {
+            Owner.Shared -> Unit
+            is Owner.Owns -> o.recorder.release()
+        }
     }
 
     override fun toString(): String = "Edited($recording)"
+}
+
+/** Whether an edit made copies of its own to give back. */
+internal sealed interface Owner {
+    /** The facts are the source's: nothing to give back. */
+    object Shared : Owner
+
+    /** The facts are copies kept by [recorder]. */
+    class Owns(
+        val recorder: Recorder<FromStart>,
+    ) : Owner
 }
 
 /**

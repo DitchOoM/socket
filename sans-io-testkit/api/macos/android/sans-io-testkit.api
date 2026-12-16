@@ -88,6 +88,45 @@ public final class com/ditchoom/sansio/testkit/Course$Stuck : com/ditchoom/sansi
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/sansio/testkit/CutDown {
+}
+
+public final class com/ditchoom/sansio/testkit/CutDown$Cut : com/ditchoom/sansio/testkit/CutDown {
+	public final fun getAfter ()Lcom/ditchoom/sansio/Shape;
+	public final fun getBefore ()Lcom/ditchoom/sansio/Shape;
+	public final fun getRecording ()Lcom/ditchoom/sansio/ReadBack$Replayable;
+	public final fun getStopped ()Lcom/ditchoom/sansio/testkit/Stopped;
+	public final fun getTries ()I
+	public final fun getWhy ()Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/CutDown$NotFailing : com/ditchoom/sansio/testkit/CutDown {
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/CutDownKt {
+	public static final fun cutDown-myKFqkg (Lcom/ditchoom/sansio/ReadBack$Replayable;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/testkit/CutLimits;JLkotlin/jvm/functions/Function1;)Lcom/ditchoom/sansio/testkit/CutDown;
+	public static synthetic fun cutDown-myKFqkg$default (Lcom/ditchoom/sansio/ReadBack$Replayable;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/testkit/CutLimits;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/CutDown;
+}
+
+public final class com/ditchoom/sansio/testkit/CutLimitOutOfRange : java/lang/IllegalArgumentException {
+	public fun <init> (I)V
+	public final fun getMaxTries ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/CutLimits {
+	public static final field Companion Lcom/ditchoom/sansio/testkit/CutLimits$Companion;
+	public fun <init> (I)V
+	public final fun getMaxTries ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/CutLimits$Companion {
+	public final fun getDefault ()Lcom/ditchoom/sansio/testkit/CutLimits;
+}
+
 public final class com/ditchoom/sansio/testkit/EventLog {
 	public fun <init> ()V
 	public final fun ended (Lcom/ditchoom/outcome/Failure;)V
@@ -218,12 +257,67 @@ public final class com/ditchoom/sansio/testkit/ReplayTestKt {
 	public static synthetic fun replayTest-zkXUZaI$default (Lcom/ditchoom/sansio/testkit/RecordingSource;Lcom/ditchoom/sansio/Player;Lcom/ditchoom/buffer/BufferFactory;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
+public abstract interface class com/ditchoom/sansio/testkit/Scrubbed {
+}
+
+public final class com/ditchoom/sansio/testkit/Scrubbed$Changed : com/ditchoom/sansio/testkit/Scrubbed {
+	public final fun getNow ()Lcom/ditchoom/sansio/testkit/Verdict;
+	public final fun getWas ()Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/Scrubbed$Done : com/ditchoom/sansio/testkit/Scrubbed {
+	public final fun getOverwritten-6dmygjs ()J
+	public final fun getRecording ()Lcom/ditchoom/sansio/ReadBack$Replayable;
+	public final fun getWhy ()Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/Scrubbed$NotFailing : com/ditchoom/sansio/testkit/Scrubbed {
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/ScrubbedKt {
+	public static final fun scrubbed-x2RqbK4 (Lcom/ditchoom/sansio/ReadBack$Replayable;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/sansio/ScrubContents;Lcom/ditchoom/buffer/BufferFactory;JLkotlin/jvm/functions/Function1;)Lcom/ditchoom/sansio/testkit/Scrubbed;
+	public static synthetic fun scrubbed-x2RqbK4$default (Lcom/ditchoom/sansio/ReadBack$Replayable;Lkotlin/jvm/functions/Function0;Lcom/ditchoom/sansio/Secrets;Lcom/ditchoom/sansio/ScrubContents;Lcom/ditchoom/buffer/BufferFactory;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/Scrubbed;
+}
+
 public final class com/ditchoom/sansio/testkit/SessionStillRunning : java/lang/IllegalStateException {
 	public fun <init> ()V
 }
 
+public abstract interface class com/ditchoom/sansio/testkit/Stopped {
+}
+
+public final class com/ditchoom/sansio/testkit/Stopped$AtLimit : com/ditchoom/sansio/testkit/Stopped {
+	public fun <init> (I)V
+	public final fun getTries ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/Stopped$Finished : com/ditchoom/sansio/testkit/Stopped {
+	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/Stopped$Finished;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/testkit/TestSegmentsKt {
 	public static final fun view-XKxGLLw (J)Lcom/ditchoom/buffer/ReadBuffer;
+}
+
+public abstract interface class com/ditchoom/sansio/testkit/Verdict {
+}
+
+public final class com/ditchoom/sansio/testkit/Verdict$Fails : com/ditchoom/sansio/testkit/Verdict {
+	public fun <init> (Ljava/lang/Object;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWhy ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/Verdict$Passes : com/ditchoom/sansio/testkit/Verdict {
+	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/Verdict$Passes;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/sansio/testkit/VirtualClock : com/ditchoom/sansio/Clock {

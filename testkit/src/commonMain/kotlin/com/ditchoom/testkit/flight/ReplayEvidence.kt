@@ -89,7 +89,7 @@ class ReplayEvidence(
 /** What became of the replay recording of a failed test. */
 sealed interface ReplaySaved {
     /** Written to [path]; [line] plays it. */
-    class Saved internal constructor(
+    data class Saved internal constructor(
         val path: String,
         val line: String,
     ) : ReplaySaved
@@ -101,7 +101,7 @@ sealed interface ReplaySaved {
     data object RealBytesOnCi : ReplaySaved
 
     /** [directory] could not be written to (or this platform has no files). */
-    class Unwritable internal constructor(
+    data class Unwritable internal constructor(
         val directory: String,
     ) : ReplaySaved
 

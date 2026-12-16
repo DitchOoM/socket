@@ -45,7 +45,7 @@ internal class Editing(
     private fun view(
         kept: List<Recorded<Observed>>,
         handed: Handed,
-    ): Edited = Edited(Recording(kept, 0, handed), null, 0.bytes)
+    ): Edited = Edited(Recording(kept, 0, handed), Owner.Shared, 0.bytes)
 
     private fun keepFirst(count: Int): Edited {
         val n = count.coerceIn(0, facts.size)
@@ -71,7 +71,9 @@ internal class Editing(
     }
 
     private fun dropArrival(index: Int): Edited {
-        val a = facts.getOrNull(index)?.fact as? Arrived ?: return view(facts, source.handed)
+        if (index !in facts.indices) return view(facts, source.handed)
+        val a = facts[index].fact
+        if (a !is Arrived) return view(facts, source.handed)
         var answer = -1
         for (j in index + 1 until facts.size) {
             val f = facts[j].fact as ReplayFact
@@ -83,7 +85,9 @@ internal class Editing(
     }
 
     private fun dropTurn(index: Int): Edited {
-        val begun = facts.getOrNull(index)?.fact as? FlushBegan ?: return view(facts, source.handed)
+        if (index !in facts.indices) return view(facts, source.handed)
+        val begun = facts[index].fact
+        if (begun !is FlushBegan) return view(facts, source.handed)
         val gone = HashSet<Int>()
         gone += index
         for (j in index + 1 until facts.size) {
@@ -133,7 +137,9 @@ internal class Editing(
     private fun copyOwned(): Edited = owned(copyAll(), 0)
 
     private fun joinArrivals(first: Int): Edited {
-        val a = facts.getOrNull(first)?.fact as? Arrived ?: return copyOwned()
+        if (first !in facts.indices) return copyOwned()
+        val a = facts[first].fact
+        if (a !is Arrived) return copyOwned()
         var second = -1
         for (j in first + 1 until facts.size) {
             val f = facts[j].fact as ReplayFact
@@ -182,7 +188,8 @@ internal class Editing(
         val out = ArrayList<Pair<Nanos, ReplayFact>>()
         try {
             for (r in replayed.all) {
-                val f = r.fact as? ReplayFact ?: continue
+                val f = r.fact
+                if (f !is ReplayFact) continue
                 if (f is Submitted) {
                     val mine = calls[named(f.at).name]?.removeFirstOrNull()
                     val use = mine ?: f
@@ -201,7 +208,7 @@ internal class Editing(
     private fun owned(
         recorder: Recorder<FromStart>,
         overwritten: Long,
-    ): Edited = Edited(recorder.recording(), recorder, overwritten.bytes)
+    ): Edited = Edited(recorder.recording(), Owner.Owns(recorder), overwritten.bytes)
 
     /** The recorder that holds [out]: its budget is what the facts and their copies cost, whole entries. */
     fun build(
@@ -273,15 +280,15 @@ internal class Cloner(
         }
     }
 
-    /** A copy of the arrival, and the buffer that holds its new bytes (none for an arrival of no bytes). */
-    fun arrived(f: Arrived): Pair<Arrived, PlatformBuffer?> {
-        if (f.size == 0) return Arrived(place(f.at), time(f.now), f.mark, f.kept, byteSegmentsOf(0L), 0).also { made += it } to null
+    /** A copy of the arrival, and the buffer that holds its new bytes (none listed for an arrival of no bytes). */
+    fun arrived(f: Arrived): Pair<Arrived, List<PlatformBuffer>> {
+        if (f.size == 0) return Arrived(place(f.at), time(f.now), f.mark, f.kept, byteSegmentsOf(0L), 0).also { made += it } to emptyList()
         val buffer = memory.allocate(f.size.bytes)
         f.writeTo(buffer)
         buffer.resetForRead()
         val copy = Arrived(place(f.at), time(f.now), f.mark, f.kept, byteSegmentsOfChunk(buffer), f.size)
         made += copy
-        return copy to buffer
+        return copy to listOf(buffer)
     }
 
     /** A copy of the call, and the buffers that hold its parts' new bytes, in order. */
