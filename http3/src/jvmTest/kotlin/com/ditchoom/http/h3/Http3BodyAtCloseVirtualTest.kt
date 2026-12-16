@@ -1,0 +1,212 @@
+package com.ditchoom.http.h3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Utf8
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
+import com.ditchoom.http.h3.client.withHttp3
+import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicCloseChoice
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.core.edge.End
+import com.ditchoom.quic.quiche.core.edge.VirtualPair
+import com.ditchoom.quic.quiche.core.edge.public
+import com.ditchoom.transport.ApplicationProtocol
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * HTTP/3 over real quiche on a virtual clock, with the link holding what one end sends so the other end receives the last bytes
+ * of a body, the stream's FIN and the connection's close together, in one receive batch. A reader of that body gets all of it
+ * and its end, whether it was already waiting when the batch came or began to read once the connection had ended.
+ */
+class Http3BodyAtCloseVirtualTest {
+    private val options =
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol.Http3),
+            peerVerification = PeerVerification.Skipped,
+            idleTimeout = IdleTimeout.After(120.seconds),
+            pmtuDiscovery = PmtuDiscovery.Off,
+            incomingStreams = IncomingStreams.Accept(),
+        )
+
+    private val text = "the last bytes of the body"
+
+    private fun chunk() =
+        BufferFactory.deterministic().allocate(text.length.bytes).also {
+            it.writeText(text, Utf8.Strict)
+            it.resetForRead()
+        }
+
+    @Test
+    fun aRequestBodyAndFinInTheClosesBatchReachAReaderThatWasWaiting() = requestBody(parked = true)
+
+    @Test
+    fun aRequestBodyAndFinInTheClosesBatchReachAReaderThatBeginsAfterTheClose() = requestBody(parked = false)
+
+    @Test
+    fun aResponseBodyAndFinInTheClosesBatchReachAReaderThatWasWaiting() = responseBody(parked = true)
+
+    @Test
+    fun aResponseBodyAndFinInTheClosesBatchReachAReaderThatBeginsAfterTheClose() = responseBody(parked = false)
+
+    // The client sends the body and its FIN and then closes the connection, all held at the link and released as one batch.
+    private fun requestBody(parked: Boolean) =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            val accepted = async { pair.accept() }
+            pair.runUntil(within = 60.seconds) { accepted.isCompleted }
+            val server = accepted.await().public()
+            val client = pair.client.connection.public()
+            var handlerStarted = false
+            var got: String? = null
+            val bodyGate = CompletableDeferred<Unit>()
+            val lateGate = CompletableDeferred<Unit>()
+            var serverEnded = false
+            val serving =
+                launch {
+                    server.serveHttp3 {
+                        handlerStarted = true
+                        if (!parked) lateGate.await()
+                        val body = request.readFullBody()
+                        got = body.readText(body.remaining())
+                        body.freeIfNeeded()
+                        runCatching { response.send(200) }
+                    }
+                }
+            val watching =
+                launch {
+                    server.awaitEnd()
+                    serverEnded = true
+                }
+            val requesting =
+                launch {
+                    runCatching {
+                        client.withHttp3 {
+                            request(
+                                "POST",
+                                "localhost",
+                                "/up",
+                                headers = emptyList(),
+                                body = {
+                                    bodyGate.await()
+                                    val bytes = chunk()
+                                    write(bytes)
+                                    bytes.freeIfNeeded()
+                                },
+                            )
+                        }
+                    }
+                }
+            try {
+                pair.runUntil(within = 30.seconds) { handlerStarted }
+                pair.hold(End.Client)
+                bodyGate.complete(Unit)
+                // The body's DATA and the FIN are held at the link; then the connection's close joins them.
+                pair.runUntil(within = 5.seconds) { pair.heldFrom(End.Client) >= 1 }
+                pair.runFor(5.milliseconds)
+                val closing = launch { client.close(QuicCloseChoice.Immediate()) }
+                pair.runFor(5.milliseconds)
+                pair.release(End.Client)
+                if (parked) {
+                    pair.runUntil(within = 30.seconds) { got != null }
+                } else {
+                    pair.runUntil(within = 30.seconds) { serverEnded }
+                    assertEquals(null, got, "no read was made before the connection ended")
+                    lateGate.complete(Unit)
+                    pair.runUntil(within = 30.seconds) { got != null }
+                }
+                assertEquals(text, got)
+                closing.cancel()
+            } finally {
+                requesting.cancel()
+                watching.cancel()
+                serving.cancel()
+            }
+        }
+
+    // The server sends the body and its FIN and then closes the connection, all held at the link and released as one batch.
+    private fun responseBody(parked: Boolean) =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            val accepted = async { pair.accept() }
+            pair.runUntil(within = 60.seconds) { accepted.isCompleted }
+            val server = accepted.await().public()
+            val client = pair.client.connection.public()
+            var headSent = false
+            var finished = false
+            var got: String? = null
+            val bodyGate = CompletableDeferred<Unit>()
+            val lateGate = CompletableDeferred<Unit>()
+            var clientEnded = false
+            val serving =
+                launch {
+                    server.serveHttp3 {
+                        response.sendHeaders(200)
+                        headSent = true
+                        bodyGate.await()
+                        val bytes = chunk()
+                        response.writeBody(bytes)
+                        bytes.freeIfNeeded()
+                        finished = true
+                    }
+                }
+            val watching =
+                launch {
+                    client.awaitEnd()
+                    clientEnded = true
+                }
+            val requesting =
+                launch {
+                    runCatching {
+                        client.withHttp3 {
+                            val response =
+                                request(
+                                    com.ditchoom.http.h3.client
+                                        .Http3Request("GET", "localhost", "/dl"),
+                                )
+                            if (!parked) lateGate.await()
+                            val body = response.readFullBody()
+                            got = body.readText(body.remaining())
+                            body.freeIfNeeded()
+                        }
+                    }
+                }
+            try {
+                pair.runUntil(within = 30.seconds) { headSent }
+                // The client's head read is done; its body read is made (parked) or held back until the connection ended.
+                pair.runFor(50.milliseconds)
+                pair.hold(End.Server)
+                bodyGate.complete(Unit)
+                pair.runUntil(within = 5.seconds) { finished && pair.heldFrom(End.Server) >= 1 }
+                pair.runFor(5.milliseconds)
+                val closing = launch { server.close(QuicCloseChoice.Immediate()) }
+                pair.runFor(5.milliseconds)
+                pair.release(End.Server)
+                if (parked) {
+                    pair.runUntil(within = 30.seconds) { got != null }
+                } else {
+                    pair.runUntil(within = 30.seconds) { clientEnded }
+                    assertEquals(null, got, "no read was made before the connection ended")
+                    lateGate.complete(Unit)
+                    pair.runUntil(within = 30.seconds) { got != null }
+                }
+                assertEquals(text, got)
+                closing.cancel()
+            } finally {
+                requesting.cancel()
+                watching.cancel()
+                serving.cancel()
+            }
+        }
+}

@@ -94,7 +94,9 @@ class WebTransportSweepTests {
             val (rig, client) = clientRig(bidi = listOf(connect, FakeStream(4, unread)), datagrams = datagrams)
             settingsArrive(rig)
             val established =
-                assertIs<WebTransportConnect.Established<WebTransportSession>>(client.connectWebTransport(WebTransportRequest("h.test", "/")))
+                assertIs<WebTransportConnect.Established<WebTransportSession>>(
+                    client.connectWebTransport(WebTransportRequest("h.test", "/")),
+                )
             val session = established.value
             assertIs<WebTransportStreamOpen.Opened<WebTransportStream>>(session.openStream())
             // The close capsule is held on its way out: the close waits for QUIC to take it.
