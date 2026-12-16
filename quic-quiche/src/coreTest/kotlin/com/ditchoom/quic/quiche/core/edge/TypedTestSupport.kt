@@ -38,6 +38,8 @@ import com.ditchoom.quic.quiche.core.sched.sendRuleOfThisRuntime
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.quiche.core.time.LoopClock
+import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -224,6 +226,7 @@ internal suspend fun withCoreServer(
     sends: SendRule = sendRuleOfThisRuntime,
     factory: BufferFactory = BufferPool.io,
     stack: NetStack = testNetStack,
+    clock: LoopClock = MonotonicClock,
     onConnection: suspend CoroutineScope.(CoreConnection) -> Unit,
     body: suspend CoroutineScope.(CoreServer) -> Unit,
 ) {
@@ -241,6 +244,7 @@ internal suspend fun withCoreServer(
             wrapIo = wrapIo,
             sends = sends,
             stack = stack,
+            clock = clock,
         )
     val accepted = AtomicReference<List<CoreConnection>>(emptyList())
     try {

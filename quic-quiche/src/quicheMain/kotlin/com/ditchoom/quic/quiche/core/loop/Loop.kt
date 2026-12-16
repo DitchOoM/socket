@@ -81,7 +81,7 @@ internal class Loop(
     val life = LoopLifeCell().also { listForFailures(this) }
 
     /** The lanes of handler pools whose steps a pass resumed, made ready together at its end, and the lanes run here. */
-    val handlers = LoopHandlers(Runnable { port.poke() }, name, handlerStallBound, counts)
+    val handlers = LoopHandlers(Runnable { port.poke() }, name, handlerStallBound, counts, clock)
 
     /** Connections placed here, counted when placed and not when they end: what placement balances. */
     val connections = Counter()
