@@ -67,7 +67,6 @@ class TicketMachine(
                 if (end >= 0) {
                     end - b.position()
                 } else if (bug) {
-                    broken()
                     b.remaining()
                 } else {
                     break
@@ -75,6 +74,7 @@ class TicketMachine(
             val line = b.readText(length)
             if (end >= 0) b.position(b.position() + 1)
             val value = line.substringAfter("TICKET ").trim().toLongOrNull() ?: continue
+            if (end < 0) broken()
             sum += value
             owed++
         }
@@ -142,6 +142,8 @@ class Tickets(
     inner class Total(
         private val session: Session,
         private val place: Seq,
+        private val note: String = "",
+        private val body: List<String> = emptyList(),
     ) : Op(),
         Describes {
         override fun run(now: Nanos) = machines.getValue(session).ask(place)
@@ -156,6 +158,8 @@ class Tickets(
 
         override fun describe(into: CallBuilder) {
             into.kind("total")
+            if (note.isNotEmpty()) into.text(note)
+            for (piece in body) into.text(piece)
         }
     }
 
@@ -169,6 +173,9 @@ class Tickets(
         session: Session,
         call: RecordedCall,
     ): Op = Total(session, call.seq)
+
+    /** A recorded call's byte parts after the first (its note) are its body. */
+    override fun contentParts(call: RecordedCall): IntRange = 1 until call.parts.partCount
 
     override fun answers(): List<PlayedCall> = told
 }

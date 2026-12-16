@@ -256,3 +256,25 @@ public fun Recording<out Replayable>.encode(
  */
 @ExperimentalSansIoApi
 public fun Recording<*>.encodeFacts(memory: BufferFactory): PlatformBuffer = RecordingWriter.facts(this, memory)
+
+/**
+ * The file of a recording read back or made by [cutDown][ReadBack.Replayable] and `scrubbed`: written with the machine and the
+ * label it has ([RecordingLabel.RealBytes] or [RecordingLabel.Scrubbed]). A scrubbed file may be written on a CI machine; a file
+ * of real bytes is refused there unless [onCi] says [RealBytesOnCi.Allow]. Give the buffer back with `freeNativeMemory()`.
+ *
+ * ```
+ * @OptIn(RecordsRealBytes::class)
+ * val file = scrubbedRecording.encode(BufferFactory.Default)
+ * ```
+ *
+ * @throws RealBytesRefusedOnCi on CI for a file of real bytes without [RealBytesOnCi.Allow].
+ */
+@ExperimentalSansIoApi
+@RecordsRealBytes
+public fun ReadBack.Replayable.encode(
+    memory: BufferFactory,
+    onCi: RealBytesOnCi = RealBytesOnCi.Refuse,
+): PlatformBuffer {
+    if (label == RecordingLabel.RealBytes && onCi.refuses && runsOnCi()) throw RealBytesRefusedOnCi()
+    return RecordingWriter.real(recorder.recording(), memory, machine, label)
+}
