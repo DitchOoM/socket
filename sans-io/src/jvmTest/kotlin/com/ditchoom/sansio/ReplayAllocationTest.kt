@@ -195,8 +195,9 @@ class ReplayAllocationTest {
         val inputs = 2L * ROUNDS
         println(
             "REPLAY-COST off ${offNs / 2} ns/input; on ${windows[0] / inputs} B/input (median ${windows[windows.size / 2] / inputs}), " +
-                "${times[0] / inputs} ns/input fastest (median ${times[times.size / 2] / inputs}), ${facts.toDouble() / ROUNDS / 2} facts/input, " +
-                "${OFFER_BYTES} B copied per offer, over ${AllocationWindows.WINDOWS} windows of $ROUNDS rounds ($vm, $machine)",
+                "${times[0] / inputs} ns/input fastest (median ${times[times.size / 2] / inputs}), " +
+                "${facts.toDouble() / ROUNDS / 2} facts/input, " +
+                "$OFFER_BYTES B copied per offer, over ${AllocationWindows.WINDOWS} windows of $ROUNDS rounds ($vm, $machine)",
         )
     }
 
