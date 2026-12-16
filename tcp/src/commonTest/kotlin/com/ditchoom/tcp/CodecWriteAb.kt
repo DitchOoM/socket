@@ -23,6 +23,7 @@ import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
@@ -107,7 +108,11 @@ class CodecWriteAb {
         val factory = RunCounting(SendBudget.RUN_BYTES)
 
         fun config(): TransportConfig {
-            val base = TransportConfig.Default.withBufferFactory(factory).withNoDelay()
+            val base =
+                TransportConfig.Default
+                    .leaked()
+                    .withBufferFactory(factory)
+                    .withNoDelay()
             return if (mode == "old") {
                 base
             } else {
@@ -166,7 +171,7 @@ class CodecWriteAb {
             dialPort = port
         } else {
             host = "127.0.0.1"
-            val server = ServerSocket.allocate(TransportConfig.Default.withNoDelay())
+            val server = ServerSocket.allocate(TransportConfig.Default.leaked().withNoDelay())
             val flow = server.bind(-1, host, 0)
             dialPort = server.port()
             scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, localAcks) } } }
@@ -380,7 +385,7 @@ class CodecWriteAb {
         seconds: Int,
     ) {
         val scope = CoroutineScope(Dispatchers.Default)
-        val server = ServerSocket.allocate(TransportConfig.Default.withNoDelay())
+        val server = ServerSocket.allocate(TransportConfig.Default.leaked().withNoDelay())
         val flow = server.bind(port, bind, 0)
         println("AB\tserving ${server.port()}")
         scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, null) } } }

@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
@@ -56,11 +58,14 @@ class CoreServerCertificateRefusalTests {
 
     /** Connects to a core server with [options] and answers the refusal the connect failed with. */
     private suspend fun kotlinx.coroutines.CoroutineScope.refusalOf(options: QuicOptions): TrustFailure {
-        val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)).value
+        val listener =
+            assertIs<QuicServe.Serving<QuicListener>>(
+                serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions, memory = leakedMemory()),
+            ).value
         val serving = launch { listener.serve { awaitEnd() } }
         try {
             val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
-            val connect = connectQuicOnCore(peer, options, TransportConfig.Default, WAIT) { }
+            val connect = connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT) { }
             val failed = assertIs<QuicConnect.Failed>(connect, "a refused server does not connect")
             return assertIs<QuicConnectionEnd.Refused.ServerCertificate>(failed.end, "a refused server is answered with why").refusal
         } finally {

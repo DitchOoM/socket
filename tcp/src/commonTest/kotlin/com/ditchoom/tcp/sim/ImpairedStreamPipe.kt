@@ -4,6 +4,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
@@ -61,7 +62,7 @@ class ImpairedStreamPipe(
     clientToServer: FaultSchedule,
     serverToClient: FaultSchedule = FaultSchedule.CLEAN,
     private val scope: CoroutineScope,
-    private val config: TransportConfig = TransportConfig.Default,
+    private val config: TransportConfig = TransportConfig.Default.leaked(),
 ) {
     init {
         requireStreamExpressible(clientToServer, "clientToServer")

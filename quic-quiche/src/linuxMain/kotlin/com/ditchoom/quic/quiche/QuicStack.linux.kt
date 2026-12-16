@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
@@ -36,7 +37,7 @@ internal actual suspend fun coreServe(
     host: String,
     tls: QuicTlsConfig,
     options: QuicOptions,
-): QuicServe<QuicListener> = serveQuicOnCore(port, host, tls, options)
+): QuicServe<QuicListener> = serveQuicOnCore(port, host, tls, options, memory = leakedMemory())
 
 internal actual suspend fun <R> coreServe(
     port: Int,
@@ -44,7 +45,7 @@ internal actual suspend fun <R> coreServe(
     tls: QuicTlsConfig,
     options: QuicOptions,
     block: suspend (QuicListener) -> R,
-): QuicServe<R> = serveQuicOnCore(port, host, tls, options, block = block)
+): QuicServe<R> = serveQuicOnCore(port, host, tls, options, block = block, memory = leakedMemory())
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreConnectOver(
@@ -53,13 +54,13 @@ internal actual suspend fun coreConnectOver(
     serverName: String,
     options: QuicOptions,
     timeout: Duration,
-): QuicConnect<QuicConnection> = connectQuicOnCore(channel, peer, serverName, options, timeout)
+): QuicConnect<QuicConnection> = connectQuicOnCore(channel, peer, serverName, options, timeout, memory = leakedMemory())
 
 @OptIn(ExperimentalDatagramApi::class)
 internal actual suspend fun coreServeOver(
     channel: AddressedDatagramChannel,
     tls: QuicTlsConfig,
     options: QuicOptions,
-): QuicServe<QuicListener> = serveQuicOnCore(channel, tls, options)
+): QuicServe<QuicListener> = serveQuicOnCore(channel, tls, options, memory = leakedMemory())
 
 internal actual val stackPeerCertificates: PeerCertificateSupport get() = corePeerCertificates

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
@@ -32,11 +33,11 @@ class AcceptedSocketOptionsTest {
 
     @Test
     fun anAcceptedConnectionHasNoDelayWhenTheConfigAsksForIt() {
-        assertEquals(true, noDelayOfAccepted(TransportConfig.Default.withNoDelay()))
+        assertEquals(true, noDelayOfAccepted(TransportConfig.Default.leaked().withNoDelay()))
     }
 
     @Test
     fun anAcceptedConnectionKeepsTheDefaultWhenTheConfigDoesNotAsk() {
-        assertEquals(false, noDelayOfAccepted(TransportConfig.Default))
+        assertEquals(false, noDelayOfAccepted(TransportConfig.Default.leaked()))
     }
 }

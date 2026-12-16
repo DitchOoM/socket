@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -78,7 +78,7 @@ internal suspend fun connectMoving(
     options: QuicOptions = coreTestOptions,
     host: String = RouteMover.LOOPBACK,
     api: QuicheApi = platformQuicheApi(),
-    factory: BufferFactory = BufferPool.io,
+    factory: BufferFactory = leakedMemory(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     flight: FlightSize = MOVE_FLIGHT,
 ): CoreClient =

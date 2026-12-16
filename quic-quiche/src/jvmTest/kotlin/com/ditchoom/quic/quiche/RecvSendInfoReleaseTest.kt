@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,7 +85,7 @@ class RecvSendInfoReleaseTest {
     fun aFreedRecvInfoIsMemoryTheAllocatorCanHandOutAgain() {
         val api = concreteApi()
         val counts = RecvSendInfoCallCounts(api)
-        val bufferFactory = BufferPool.io
+        val bufferFactory = leakedMemory()
 
         val addresses = mutableListOf<Long>()
         repeat(CYCLES) { i ->

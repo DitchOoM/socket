@@ -11,6 +11,7 @@ import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Fields
@@ -312,7 +313,7 @@ class NettyInteropTest {
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val closed =
             kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async {
-                session.runOn(ClientSocket.transport("127.0.0.1", port, TransportConfig.Default))
+                session.runOn(ClientSocket.transport("127.0.0.1", port, TransportConfig.Default.leaked()))
             }
 
         fun exchange(

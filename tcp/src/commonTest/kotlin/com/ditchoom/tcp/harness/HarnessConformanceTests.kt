@@ -3,6 +3,7 @@ package com.ditchoom.tcp.harness
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
@@ -40,7 +41,7 @@ class HarnessConformanceTests {
             val payload = "harness-echo-roundtrip"
             val echoed =
                 ClientSocket
-                    .connect(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.withConnectTimeout(5.seconds)) {
+                    .connect(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                         val socket = this
                         socket.writeString(payload, Charset.UTF8, 2.seconds)
                         val buf = socket.readBuffer(2.seconds)
@@ -65,7 +66,7 @@ class HarnessConformanceTests {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val prefix =
                 ClientSocket
-                    .connect(harnessHost(), HarnessConfig.httpPort, TransportConfig.Default.withConnectTimeout(5.seconds)) {
+                    .connect(harnessHost(), HarnessConfig.httpPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                         val socket = this
                         val request =
                             "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
@@ -198,7 +199,7 @@ private fun runServer(
         val serving =
             async {
                 val served =
-                    serveQuicOnCore(port, DUAL_STACK, tls, options) { listener ->
+                    serveQuicOnCore(port, DUAL_STACK, tls, options, memory = leakedMemory()) { listener ->
                         println("READY port=${listener.port} test=$test streams=$streams")
                         System.out.flush()
                         listener.serve {
@@ -261,7 +262,7 @@ private fun warmUp(
         val outcome =
             recordedBlocking(Dispatchers.IO) {
                 withTimeoutOrNull(WARMUP_BUDGET) {
-                    serveQuicOnCore(0, LOOPBACK, tls, traced) { listener ->
+                    serveQuicOnCore(0, LOOPBACK, tls, traced, memory = leakedMemory()) { listener ->
                         val serving =
                             launch {
                                 listener.serve {

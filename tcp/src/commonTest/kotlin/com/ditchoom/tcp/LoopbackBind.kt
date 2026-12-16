@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.io.IoDsl
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
@@ -27,14 +28,14 @@ internal suspend fun ServerSocket.bindLoopback(
 /** [ServerSocket.Companion.bind] on [LOOPBACK_V4]. */
 internal suspend fun ServerSocket.Companion.bindLoopback(
     port: Int,
-    config: TransportConfig = TransportConfig.Default,
+    config: TransportConfig = TransportConfig.Default.leaked(),
     backlog: Int = 0,
 ): Outcome<BoundServer> = bind(port, config, LOOPBACK_V4, backlog)
 
 /** [ServerSocket.Companion.bind]'s block form, on [LOOPBACK_V4]. */
 internal suspend fun <R> ServerSocket.Companion.bindLoopback(
     port: Int,
-    config: TransportConfig = TransportConfig.Default,
+    config: TransportConfig = TransportConfig.Default.leaked(),
     backlog: Int = 0,
     block: @IoDsl suspend BoundServer.() -> R,
 ): Outcome<R> = bind(port, config, LOOPBACK_V4, backlog, block)

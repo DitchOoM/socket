@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
@@ -38,7 +38,7 @@ class CoreLentReleaseTests {
     fun aConnectRightAfterTheCloseOfTheLastOneOnTheSameChannelSucceeds() =
         recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
             try {
                 repeat(ROUNDS) { round ->
                     val connection = dial(shared.quic, listener.port)
@@ -56,13 +56,13 @@ class CoreLentReleaseTests {
     @Test
     fun aServeRightAfterTheCloseOfTheLastListenerOnTheSameChannelSucceeds() =
         recordedBlocking {
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
             // The listener's last sends, its CONNECTION_CLOSEs, never return: its pump lets go only at its drain bound.
             val hanging = AtomicInt(0)
             val faulty = FaultyChannel(shared.quic) { _, _ -> if (hanging.load() == 1) SendFault.Hangs else SendFault.Passes }
             try {
                 repeat(ROUNDS) { round ->
-                    val served = serveQuicOnCore(faulty, platformTlsConfig(), coreTestOptions)
+                    val served = serveQuicOnCore(faulty, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
                     val listener = assertIs<QuicServe.Serving<QuicListener>>(served, "round $round").value
                     val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
                     val client = connectCore(shared.localAddress.port)
@@ -84,7 +84,7 @@ class CoreLentReleaseTests {
     ): QuicConnection {
         val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), port)
         return assertIs<QuicConnect.Connected<QuicConnection>>(
-            connectQuicOnCore(channel, at, "localhost", coreTestOptions, LENT_WAIT),
+            connectQuicOnCore(channel, at, "localhost", coreTestOptions, LENT_WAIT, memory = leakedMemory()),
         ).value
     }
 

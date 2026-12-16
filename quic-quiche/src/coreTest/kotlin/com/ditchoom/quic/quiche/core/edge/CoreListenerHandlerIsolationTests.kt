@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
@@ -55,7 +57,10 @@ class CoreListenerHandlerIsolationTests {
     fun aHandlerThatThrowsEndsOnlyItsOwnConnection() =
         recordedBlocking {
             withTimeout(60.seconds) {
-                val listener = assertIs<QuicServe.Serving<*>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options)).value
+                val listener =
+                    assertIs<QuicServe.Serving<*>>(
+                        serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, memory = leakedMemory()),
+                    ).value
                 listener as com.ditchoom.quic.QuicListener
                 val handled = AtomicInt(0)
                 // Outside the test's scope, so a failure of serve is read here rather than failing the test.
@@ -78,7 +83,7 @@ class CoreListenerHandlerIsolationTests {
                     // The listener still serves, and a second connection is answered.
                     val echoed =
                         withTimeout(BOUND) {
-                            connectQuicOnCore(peer(listener.port), options, TransportConfig.Default, WAIT) { connection ->
+                            connectQuicOnCore(peer(listener.port), options, TransportConfig.Default.leaked(), WAIT) { connection ->
                                 connection
                                     .openStream {
                                         val out = BufferPool.io.allocate(4.bytes)
@@ -100,7 +105,7 @@ class CoreListenerHandlerIsolationTests {
             }
         }
 
-    private suspend fun connect(port: Int) = connectQuicOnCore(peer(port), options, TransportConfig.Default, WAIT)
+    private suspend fun connect(port: Int) = connectQuicOnCore(peer(port), options, TransportConfig.Default.leaked(), WAIT)
 
     private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
 

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.retained
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
@@ -97,7 +98,14 @@ internal val retainedClientOptions =
 internal suspend fun connectEchoed(
     port: Int,
     echoed: Boolean = true,
-): QuicConnection = connectEchoedWith(port, com.ditchoom.transport.TransportConfig.Default, {}, echoed)
+): QuicConnection =
+    connectEchoedWith(
+        port,
+        com.ditchoom.transport.TransportConfig.Default
+            .leaked(),
+        {},
+        echoed,
+    )
 
 internal suspend fun connectEchoedWith(
     port: Int,

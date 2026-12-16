@@ -12,6 +12,7 @@ import com.ditchoom.http.h3.FakeQuicConnection
 import com.ditchoom.http.h3.FakeStream
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
@@ -36,7 +37,7 @@ class WebTransportDatagramSendTests {
     private val datagrams = FakeDatagrams()
     private val demux =
         WebTransportDatagramDemux(
-            QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig.Default),
+            QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig.Default.leaked()),
             FixtureBuffers,
         )
 
@@ -126,7 +127,7 @@ class WebTransportDatagramSendTests {
 
             val refused = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session
             val refusedSend = demux.registerQueued(refused)
-            refused.notEstablished(H3Stream.both(FakeStream(4, ConnectStreamPeer()), FixtureBuffers, TransportConfig.Default))
+            refused.notEstablished(H3Stream.both(FakeStream(4, ConnectStreamPeer()), FixtureBuffers, TransportConfig.Default.leaked()))
             assertSame(WebTransportGone.SessionNotEstablished, refusedSend.send(payload(1)))
             assertEquals(emptyList(), datagrams.sent)
         }

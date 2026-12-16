@@ -4,11 +4,11 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
@@ -123,7 +123,7 @@ class CoreListenerEarlyOfferTests {
             bind = loopbackV4(),
             tls = platformTlsConfig(),
             options = clientOptions.copy(earlyData = ServerEarlyData.Accepted),
-            factory = BufferPool.io,
+            factory = leakedMemory(),
             api = hold,
             stack = testNetStack,
             readPolicy = Deadline.Within(STEP),

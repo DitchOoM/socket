@@ -9,11 +9,12 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DecodeContext
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.http.h3.client.H3
 import com.ditchoom.http.h3.client.forHttp3Client
 import com.ditchoom.http.h3.client.forHttp3Server
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
@@ -151,7 +152,7 @@ class JvmHttp3EarlyDataTest {
         withTimeout(60.seconds) {
             val socket =
                 try {
-                    UdpSocket.bind("127.0.0.1", 0, receiveBufferSize = 1500.bytes, bufferFactory = BufferPool.io)
+                    UdpSocket.bind("127.0.0.1", 0, receiveBufferSize = 1500.bytes, bufferFactory = leakedMemory())
                 } catch (e: UnsatisfiedLinkError) {
                     assumeTrue("Native lib not available: ${e.message}", false)
                     error("unreachable")
@@ -199,7 +200,7 @@ class JvmHttp3EarlyDataTest {
         val options = clientOptions.forHttp3Client().withSessionStore(QuicSessionStore.Supplied(kept))
         val status =
             QuicConnection
-                .connect(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.withConnectTimeout(STEP)) {
+                .connect(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.leaked().withConnectTimeout(STEP)) {
                     val connection = this
                     connection
                         .openStream {
@@ -239,7 +240,7 @@ class JvmHttp3EarlyDataTest {
                 },
             )
         return QuicConnection
-            .connect(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.withConnectTimeout(STEP)) {
+            .connect(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.leaked().withConnectTimeout(STEP)) {
                 val connection = this
                 assertEquals(
                     QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),

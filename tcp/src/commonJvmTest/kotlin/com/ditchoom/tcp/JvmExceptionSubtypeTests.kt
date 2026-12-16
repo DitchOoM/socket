@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
@@ -32,7 +33,7 @@ class JvmExceptionSubtypeTests {
             val ex =
                 try {
                     // Windows retries a refused SYN before it reports the refusal (about 2 s), so the bound sits well past it.
-                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(15.seconds))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(15.seconds))
                     socket.open(port = port, hostname = "127.0.0.1")
                     socket.close()
                     fail("Should have thrown for connection refused")
@@ -58,7 +59,7 @@ class JvmExceptionSubtypeTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -85,7 +86,7 @@ class JvmExceptionSubtypeTests {
         runTestNoTimeSkipping {
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                     socket.open(
                         port = 80,
                         hostname = "nonexistent.jvm.test.invalid",

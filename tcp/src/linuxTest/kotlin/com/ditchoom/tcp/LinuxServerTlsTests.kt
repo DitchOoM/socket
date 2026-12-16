@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.orReturn
@@ -59,7 +60,7 @@ class LinuxServerTlsTests {
     }
 
     private fun connecting(identity: TlsIdentity?) =
-        TransportConfig.Default.withConnectTimeout(10.seconds).withTls(
+        TransportConfig.Default.leaked().withConnectTimeout(10.seconds).withTls(
             TlsConfig.Insecure.let { if (identity != null) it.withClientIdentity(identity) else it },
         )
 
@@ -117,7 +118,7 @@ class LinuxServerTlsTests {
             withTlsServer(
                 LinuxServerTlsTests::class,
                 testServerTls().withClientAuth(requiring()),
-                TransportConfig.Default.withObserver(events.observer),
+                TransportConfig.Default.leaked().withObserver(events.observer),
             ) { port ->
                 // TLS 1.3 completes the client's handshake before the server's verdict: the client sees it on its first read.
                 assertFails { dial(port, connecting(null)) { roundTrip("x") } }
@@ -135,7 +136,7 @@ class LinuxServerTlsTests {
             withTlsServer(
                 LinuxServerTlsTests::class,
                 testServerTls().withClientAuth(requiring()),
-                TransportConfig.Default.withObserver(events.observer),
+                TransportConfig.Default.leaked().withObserver(events.observer),
             ) { port ->
                 assertFails { dial(port, connecting(strangerPem)) { roundTrip("x") } }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
@@ -165,7 +166,7 @@ class LinuxServerTlsTests {
             withTlsServer(
                 LinuxServerTlsTests::class,
                 testServerTls().withApplicationProtocols(listOf(ApplicationProtocol.Http2)),
-                TransportConfig.Default.withObserver(events.observer),
+                TransportConfig.Default.leaked().withObserver(events.observer),
             ) { port ->
                 val config = connecting(null).withTls(TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http1)))
                 assertFails { dial(port, config) { roundTrip("x") } }
@@ -177,7 +178,7 @@ class LinuxServerTlsTests {
     fun anIdentityThatCannotBeUsedDoesNotBind() =
         runBlocking {
             suspend fun fault(identity: TlsIdentity): TlsIdentityFault {
-                val bound = ServerSocket.bindLoopback(0, TransportConfig.Default.withServerTls(identity))
+                val bound = ServerSocket.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(identity))
                 val why = assertIs<NotBound>(bound.fold({ error("bound") }, { it })).why
                 return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(why).fault
             }

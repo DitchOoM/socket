@@ -7,6 +7,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
@@ -119,7 +120,7 @@ class MainThreadCancelledReadTests {
                         .connect(
                             "127.0.0.1",
                             server.port,
-                            (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                            (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                         ).orReturn {
                             error("no connection: $it")
                         }
@@ -145,7 +146,7 @@ class MainThreadCancelledReadTests {
                     .connect(
                         "127.0.0.1",
                         server.port,
-                        (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                        (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                     ).orReturn {
                         error("no connection: $it")
                     }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -76,7 +77,7 @@ class AppleServerTlsTests {
         testServerTls().withClientAuth(auth)
 
     private fun client(identity: TlsIdentity?) =
-        TransportConfig.Default
+        TransportConfig.Default.leaked()
             .withConnectTimeout(10.seconds)
             .withTls(TlsConfig.Insecure.let { if (identity == null) it else it.withClientIdentity(identity) })
 
@@ -127,7 +128,7 @@ class AppleServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (simulatorCannotEvaluateTrust()) return@runTestNoTimeSkipping
             val events = ServerEvents()
-            withTlsServer(AppleServerTlsTests::class, mutual(), TransportConfig.Default.withObserver(events.observer)) { port ->
+            withTlsServer(AppleServerTlsTests::class, mutual(), TransportConfig.Default.leaked().withObserver(events.observer)) { port ->
                 assertFails { connectsWith(null, port) }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
@@ -141,7 +142,7 @@ class AppleServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (simulatorCannotEvaluateTrust()) return@runTestNoTimeSkipping
             val events = ServerEvents()
-            withTlsServer(AppleServerTlsTests::class, mutual(), TransportConfig.Default.withObserver(events.observer)) { port ->
+            withTlsServer(AppleServerTlsTests::class, mutual(), TransportConfig.Default.leaked().withObserver(events.observer)) { port ->
                 assertFails { connectsWith(p12(MtlsTestMaterial.STRANGER_P12_BASE64), port) }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
@@ -155,7 +156,7 @@ class AppleServerTlsTests {
             val bound =
                 ServerSocket.bindLoopback(
                     0,
-                    TransportConfig.Default.withServerTls(
+                    TransportConfig.Default.leaked().withServerTls(
                         mutual(ClientAuth.Optional(ClientTrust.Anchors(buffer(MtlsTestMaterial.CA_CERT)))),
                     ),
                 )
@@ -167,7 +168,7 @@ class AppleServerTlsTests {
     fun aServerIdentityThatCannotBeUsedFailsTheBindWithATypedFault() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             suspend fun faultOf(identity: TlsIdentity): TlsIdentityFault {
-                val bound = ServerSocket.bindLoopback(0, TransportConfig.Default.withServerTls(identity))
+                val bound = ServerSocket.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(identity))
                 val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
                 return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(why).fault
             }
@@ -182,7 +183,7 @@ class AppleServerTlsTests {
             val bound =
                 ServerSocket.bindLoopback(
                     0,
-                    TransportConfig.Default.withServerTls(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)),
+                    TransportConfig.Default.leaked().withServerTls(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)),
                 )
             val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
             assertEquals(ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform), why)

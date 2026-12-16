@@ -5,6 +5,7 @@ package com.ditchoom.tcp.harness
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TransportKind
 import com.ditchoom.tcp.connect
@@ -53,7 +54,11 @@ class ReadTimeoutContractTests {
 
     private fun tcpAvailable(): Boolean = networkCapabilities().transports.contains(TransportKind.TCP)
 
-    private fun boundedConfig() = TransportConfig.Default.withReadPolicy(Deadline.Within(deadline)).withConnectTimeout(5.seconds)
+    private fun boundedConfig() =
+        TransportConfig.Default
+            .leaked()
+            .withReadPolicy(Deadline.Within(deadline))
+            .withConnectTimeout(5.seconds)
 
     /**
      * Axis 1 (enforcement): a `Bounded(d)` read of a peer that sends nothing terminates by throwing
@@ -135,7 +140,10 @@ class ReadTimeoutContractTests {
                     .connect(
                         "localhost",
                         peer.port,
-                        TransportConfig.Default.withReadPolicy(Deadline.UntilClosed).withConnectTimeout(5.seconds),
+                        TransportConfig.Default
+                            .leaked()
+                            .withReadPolicy(Deadline.UntilClosed)
+                            .withConnectTimeout(5.seconds),
                     ).orReturn {
                         error("no connection: $it")
                     }

@@ -646,6 +646,108 @@ allprojects {
     }
 }
 
+// The leak kit (test-shared/leak-kit): every config a test opens connections with gets its own tracked buffer factory, and at the
+// end of each test what a factory still holds is named by where it was taken. OFF unless `-PleakKit` is given together with
+// `-PbufferVersion=<a buffer 7.0 built after buffer #471, publishToMavenLocal>`: its test kit (buffer-testkit) is not on Maven
+// Central yet, and it needs the buffer built with it (the pool's reference counts it reads are not in 7.0.0-alpha06). Off, the
+// tests compile `leaked()` as the identity and nothing else changes. On: JVM tests (and macOS, for the common part).
+// `-PleakKitReport=<file>` also sets where the report goes (default: build/reports/leakkit/report.txt).
+val leakKitOn = providers.gradleProperty("leakKit").isPresent
+if (leakKitOn) {
+    check(providers.gradleProperty("bufferVersion").isPresent) {
+        "-PleakKit needs -PbufferVersion=<buffer with buffer-testkit, from publishToMavenLocal>"
+    }
+}
+allprojects {
+    if (this != rootProject && name !in setOf("tcp", "udp", "quic-quiche", "http", "http1", "http2", "http3")) return@allprojects
+    pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+        extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
+            val kit = rootProject.layout.projectDirectory.dir("test-shared/leak-kit/${if (leakKitOn) "withKit" else "noKit"}")
+            sourceSets.matching { it.name == "commonTest" }.configureEach {
+                kotlin.srcDir(kit.dir("commonTest/kotlin"))
+                if (leakKitOn) {
+                    dependencies {
+                        implementation("com.ditchoom:buffer-testkit:${providers.gradleProperty("bufferVersion").get()}")
+                    }
+                }
+            }
+            if (leakKitOn) {
+                sourceSets.matching { it.name == "jvmTest" }.configureEach {
+                    kotlin.srcDir(kit.dir("jvmTest/kotlin"))
+                    dependencies {
+                        implementation("org.junit.platform:junit-platform-launcher:1.11.4")
+                        // The listener runs only on the JUnit Platform; JUnit 4 tests (the default for a jvm test task) run on it through the vintage engine.
+                        runtimeOnly("org.junit.vintage:junit-vintage-engine:5.11.4")
+                        // Named so that kotlin.test keeps its JUnit 4 flavour on the Platform: the tests keep JUnit 4's annotations and rules.
+                        implementation(kotlin("test-junit"))
+                    }
+                    project.configurations.matching { it.name.startsWith("jvmTest") }.configureEach {
+                        resolutionStrategy.capabilitiesResolution.withCapability("org.jetbrains.kotlin:kotlin-test-framework-impl") {
+                            candidates
+                                .firstOrNull {
+                                    (it.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier)?.module ==
+                                        "kotlin-test-junit"
+                                }?.let { select(it) }
+                        }
+                    }
+                    // A module with a listener list of its own gets the kit's added in the processed copy (below): two files of
+                    // one name in one resources directory would replace each other.
+                    if (!file("src/jvmTest/resources/META-INF/services/org.junit.platform.launcher.TestExecutionListener").exists()) {
+                        resources.srcDir(kit.dir("jvmTest/resources"))
+                    }
+                }
+            }
+        }
+    }
+    if (leakKitOn) {
+        // The listener is added to the module's own listener list in the processed copy of its test resources, never in the
+        // checked-in file: a module that already lists listeners has a file of this name, and a second one would replace it.
+        tasks.matching { it.name == "jvmTestProcessResources" }.configureEach {
+            doLast {
+                val list =
+                    File(
+                        layout.buildDirectory.get().asFile,
+                        "processedResources/jvm/test/META-INF/services/org.junit.platform.launcher.TestExecutionListener",
+                    )
+                list.parentFile.mkdirs()
+                val have = if (list.exists()) list.readLines().filter { it.isNotBlank() } else emptyList()
+                if ("com.ditchoom.leakkit.LeakKitListener" !in
+                    have
+                ) {
+                    list.writeText((have + "com.ditchoom.leakkit.LeakKitListener").joinToString("\n") + "\n")
+                }
+            }
+        }
+        tasks.withType<Test>().matching { it.name == "jvmTest" }.configureEach {
+            useJUnitPlatform()
+            val dir =
+                layout.buildDirectory
+                    .dir("reports/leakkit")
+                    .get()
+                    .asFile
+            val report = providers.gradleProperty("leakKitReport").map(::File).getOrElse(File(dir, "report.txt"))
+            val violations = File(dir, "violations.txt")
+            systemProperty("leakkit.report", report.absolutePath)
+            systemProperty("leakkit.violations", violations.absolutePath)
+            providers.gradleProperty("leakKitGuardSeconds").orNull?.let { systemProperty("leakkit.guard.seconds", it) }
+            doFirst {
+                dir.mkdirs()
+                report.parentFile.mkdirs()
+                report.delete()
+                violations.delete()
+            }
+            doLast {
+                if (violations.exists()) {
+                    val lines = violations.readLines().filter { it.isNotBlank() }
+                    throw GradleException(
+                        "${lines.size} connection(s) ended still holding buffers:\n" + lines.joinToString("\n") { "  $it" },
+                    )
+                }
+            }
+        }
+    }
+}
+
 ktlint {
     verbose.set(true)
     outputToConsole.set(true)

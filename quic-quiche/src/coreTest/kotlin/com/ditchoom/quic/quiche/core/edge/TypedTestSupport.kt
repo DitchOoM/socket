@@ -24,6 +24,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
@@ -222,7 +223,7 @@ internal suspend fun withCoreServer(
     tls: QuicTlsConfig = platformTlsConfig(),
     wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
     sends: SendRule = sendRuleOfThisRuntime,
-    factory: BufferFactory = BufferPool.io,
+    factory: BufferFactory = leakedMemory(),
     stack: NetStack = testNetStack,
     onConnection: suspend CoroutineScope.(CoreConnection) -> Unit,
     body: suspend CoroutineScope.(CoreServer) -> Unit,

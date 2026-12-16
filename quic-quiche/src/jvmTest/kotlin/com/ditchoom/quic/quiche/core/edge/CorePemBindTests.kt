@@ -6,6 +6,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.quiche.assertOwnerOnly
@@ -67,7 +68,7 @@ class CorePemBindTests {
                         bind = loopbackV4(),
                         tls = files,
                         options = coreTestOptions,
-                        factory = BufferPool.io,
+                        factory = leakedMemory(),
                         api = platformQuicheApi(),
                         readPolicy = Deadline.Within(10.seconds),
                         writePolicy = Deadline.Within(10.seconds),

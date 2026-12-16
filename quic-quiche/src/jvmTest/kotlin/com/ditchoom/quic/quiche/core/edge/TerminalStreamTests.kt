@@ -8,6 +8,7 @@ import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -147,7 +148,7 @@ class TerminalStreamTests {
     ) = recordedBlocking {
         skipOnMissingNativeLib(TerminalStreamTests::class) {
             withCoreStreamServer(onStream = { stream -> runCatching { handle(stream) } }) { server ->
-                val client = connectCore(server.port, factory = BufferPool.io)
+                val client = connectCore(server.port, factory = leakedMemory())
                 body(client)
                 client.connection.close(QuicError.NoError)
             }

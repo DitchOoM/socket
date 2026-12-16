@@ -4,6 +4,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
@@ -31,8 +32,8 @@ class CoreLentPeerTests {
     fun aClientAndAServerOnDualStackWildcardChannelsEchoOverIpv4() =
         recordedBlocking {
             // The wildcard bind of each platform: dual-stack `::` where the platform has it, so IPv4 arrives mapped.
-            val server = UdpSocket.bind(bufferFactory = BufferPool.io).demultiplex(this)
-            val client = UdpSocket.bind(bufferFactory = BufferPool.io).demultiplex(this)
+            val server = UdpSocket.bind(bufferFactory = leakedMemory()).demultiplex(this)
+            val client = UdpSocket.bind(bufferFactory = leakedMemory()).demultiplex(this)
             val (listener, handlers) = echoingListener(server.quic)
             val loops = LoopSet(1, stack = testNetStack)
             try {
@@ -53,8 +54,8 @@ class CoreLentPeerTests {
     fun aStrangersDatagramIsDroppedAndCountedAndAMoveIsRefusedTyped() =
         recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
-            val stranger = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+            val stranger = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory())
             val loops = LoopSet(1, stack = testNetStack)
             try {
                 val lent = lentClient(shared.quic, listener.port, loops)

@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.server.Http3ServerResponse
 import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
@@ -163,7 +164,7 @@ class Http3BodySendTests {
             H3Stream.both(
                 FakeStream(0, wire),
                 BufferPool(maxPoolSize = 0, defaultBufferSize = 1.bytes, factory = memory),
-                TransportConfig.Default,
+                TransportConfig.Default.leaked(),
             ),
         ) { fields ->
             val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min

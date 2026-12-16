@@ -7,6 +7,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -145,7 +146,7 @@ class StreamHandlersTests {
                         bind = loopbackV4(),
                         tls = platformTlsConfig(),
                         options = coreTestOptions,
-                        factory = BufferPool.io,
+                        factory = leakedMemory(),
                         api = platformQuicheApi(),
                         readPolicy = Deadline.Within(10.seconds),
                         writePolicy = Deadline.Within(10.seconds),
@@ -262,7 +263,7 @@ class StreamHandlersTests {
             bind = loopbackV4(),
             tls = platformTlsConfig(),
             options = coreTestOptions,
-            factory = BufferPool.io,
+            factory = leakedMemory(),
             api = platformQuicheApi(),
             readPolicy = Deadline.Within(10.seconds),
             writePolicy = Deadline.Within(10.seconds),

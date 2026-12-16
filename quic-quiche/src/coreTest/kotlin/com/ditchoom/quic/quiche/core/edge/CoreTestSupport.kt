@@ -10,6 +10,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -98,7 +99,7 @@ internal suspend fun connectCore(
     host: String = "127.0.0.1",
     serverName: String = "localhost",
     loops: Loops = Loops.Shared,
-    factory: BufferFactory = BufferPool.io,
+    factory: BufferFactory = leakedMemory(),
     api: com.ditchoom.quic.quiche.QuicheApi = platformQuicheApi(),
     options: QuicOptions = coreTestOptions,
     tokens: ClientTokens = ClientTokens.NotKept,

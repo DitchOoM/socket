@@ -3,7 +3,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -31,7 +31,7 @@ class CoreLentSendFaultTests {
     @Test
     fun aLentServerWhoseSendsToOnePeerAreRefusedKeepsEchoingWithTheOthers() =
         recordedBlocking {
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
             // The first peer the server answers is served; every other is unreachable, as after an ICMP port unreachable.
             val served = AtomicReference<SocketAddress>(shared.localAddress)
             val faulty =
@@ -59,7 +59,7 @@ class CoreLentSendFaultTests {
     fun aLentClientWhoseSendsAreSometimesRefusedAsTooLargeKeepsItsConnection() =
         recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
             val faulty =
                 FaultyChannel(shared.quic) { n, _ ->
                     if (n > HANDSHAKE_SENDS &&
@@ -88,7 +88,7 @@ class CoreLentSendFaultTests {
     fun aSendThatNeverReturnsHoldsTheChannelOnlyForTheDrainBoundAfterTheClose() =
         recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
             val hangFrom = AtomicInt(Int.MAX_VALUE)
             val faulty = FaultyChannel(shared.quic) { n, _ -> if (n >= hangFrom.load()) SendFault.Hangs else SendFault.Passes }
             val loops = LoopSet(1, stack = testNetStack)

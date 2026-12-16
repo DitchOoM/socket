@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.SendEnd
@@ -32,7 +33,7 @@ class StreamPerRequestSettleTests {
         recordedBlocking {
             skipOnMissingNativeLib(StreamPerRequestSettleTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferPool.io)
+                    val client = connectCore(port, factory = leakedMemory())
                     val connection = client.connection.public()
                     val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     val inboxes = ArrayList<ReadInbox>()

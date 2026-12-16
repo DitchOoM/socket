@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ClientSocket
@@ -89,7 +90,7 @@ class TlsAlpnTests {
                 }.orReturn { error("no connection: $it") }
         }
 
-    private fun config() = TransportConfig.Default.withConnectTimeout(10.seconds)
+    private fun config() = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
 
     private fun alpnTest(
         alpn: ServerAlpn,

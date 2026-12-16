@@ -3,6 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -47,7 +48,7 @@ class Http3SendableFieldTests {
             val peer = ScriptedPeer(listOf(H3Wire.headers(":status" to "200")))
             coroutineScope {
                 val scope = FakeQuicConnection(uniSinks(*clientUniIds), bidi = ArrayDeque(listOf(FakeStream(0, peer))))
-                val connection = bootstrapClient(this, scope, TransportConfig.Default)
+                val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
                 for ((field, expected) in bad) {
                     val e =
                         assertFailsWith<Http3StreamException>(
@@ -71,7 +72,7 @@ class Http3SendableFieldTests {
             val done = CompletableDeferred<Unit>()
             val peer = ScriptedPeer(listOf(H3Wire.headers(requestHead)))
             coroutineScope {
-                val config = TransportConfig.Default
+                val config = TransportConfig.Default.leaked()
                 val connection =
                     FakeQuicConnection(
                         uniSinks(*serverUniIds),

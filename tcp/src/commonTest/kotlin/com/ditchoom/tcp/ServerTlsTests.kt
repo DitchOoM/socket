@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.skip.SkipGate
@@ -38,7 +39,10 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ServerTlsTests {
     private fun client(offer: List<ApplicationProtocol> = emptyList()) =
-        TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Insecure.withApplicationProtocols(offer))
+        TransportConfig.Default
+            .leaked()
+            .withConnectTimeout(10.seconds)
+            .withTls(TlsConfig.Insecure.withApplicationProtocols(offer))
 
     @Test
     fun anAcceptedConnectionCarriesBytesOverTls13AndReportsWhatItNegotiated() =
@@ -180,7 +184,7 @@ class ServerTlsTests {
     fun aPlaintextClientIsRefusedAndTheListenerKeepsAccepting() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val events = ServerEvents()
-            withTlsServer(ServerTlsTests::class, config = TransportConfig.Default.withObserver(events.observer)) { port ->
+            withTlsServer(ServerTlsTests::class, config = TransportConfig.Default.leaked().withObserver(events.observer)) { port ->
                 // Bytes that are not a ClientHello.
                 val plain = ClientSocket.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
                 plain.writeString("GET / HTTP/1.0\r\n\r\n")
@@ -217,7 +221,11 @@ class ServerTlsTests {
             val events = ServerEvents()
             withTlsServer(
                 ServerTlsTests::class,
-                config = TransportConfig.Default.withConnectTimeout(1.seconds).withObserver(events.observer),
+                config =
+                    TransportConfig.Default
+                        .leaked()
+                        .withConnectTimeout(1.seconds)
+                        .withObserver(events.observer),
             ) { port ->
                 val silent = ClientSocket.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
                 assertIs<SSLSocketException>(events.next<HandshakeRefused>().failure)

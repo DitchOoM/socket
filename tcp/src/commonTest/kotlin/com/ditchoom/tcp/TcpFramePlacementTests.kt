@@ -24,6 +24,7 @@ import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.decode.DecodeDemotions
 import com.ditchoom.io.read
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
@@ -122,7 +123,7 @@ class TcpFramePlacementTests {
         placed: Placed,
         times: DecodeTimes,
     ): List<Int> {
-        val config = TransportConfig.Default.withClocks(Clocks(times, kotlin.time.Clock.System))
+        val config = TransportConfig.Default.leaked().withClocks(Clocks(times, kotlin.time.Clock.System))
         val server = ServerSocket.allocate(config)
         val accepted = CompletableDeferred<ClientSocket>()
         val flow = server.bindLoopback()

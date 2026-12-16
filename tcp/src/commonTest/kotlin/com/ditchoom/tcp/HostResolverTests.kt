@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
@@ -120,7 +121,7 @@ class HostResolverTests {
             // a connect that waited out the first address (rather than racing the second after one attempt delay,
             // RFC 8305: 250 ms) would not return, and the guard fails it. Nothing reads how long the connect took.
             val config =
-                TransportConfig.Default.withConnectTimeout(10.minutes).withNameResolution(
+                TransportConfig.Default.leaked().withConnectTimeout(10.minutes).withNameResolution(
                     NameResolution.Via {
                         Resolution.Resolved(listOf(unreachable, loopback))
                     },
@@ -143,6 +144,7 @@ class HostResolverTests {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val config =
                 TransportConfig.Default
+                    .leaked()
                     .withConnectTimeout(
                         1.seconds,
                     ).withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(unreachable)) })
@@ -154,7 +156,7 @@ class HostResolverTests {
     fun aResolverThatAnswersNoAddressIsAnUnknownHost() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            val config = TransportConfig.Default.withNameResolution(NameResolution.Via { Resolution.NoAddress(it) })
+            val config = TransportConfig.Default.leaked().withNameResolution(NameResolution.Via { Resolution.NoAddress(it) })
             assertEquals(ConnectionFailureReason.UnknownHost, assertIs<Unreachable>(dialFailure("nowhere.example", 9, config)).why)
         }
 }

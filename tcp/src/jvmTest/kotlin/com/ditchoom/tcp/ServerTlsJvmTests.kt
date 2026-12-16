@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.Default
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ApplicationProtocol
@@ -106,7 +107,7 @@ class ServerTlsJvmTests {
         block: suspend (port: Int, events: ServerEvents) -> R,
     ): R {
         var result: R? = null
-        withTlsServer(ServerTlsJvmTests::class, tls, TransportConfig.Default.withObserver(events.observer), handler) { port ->
+        withTlsServer(ServerTlsJvmTests::class, tls, TransportConfig.Default.leaked().withObserver(events.observer), handler) { port ->
             result = block(port, events)
         }
         @Suppress("UNCHECKED_CAST")
@@ -361,7 +362,11 @@ class ServerTlsJvmTests {
                 resumptions += (tls as Tls.Negotiated).resumption
                 echoUntilEnd()
             }) { port, _ ->
-                val client = TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Insecure)
+                val client =
+                    TransportConfig.Default
+                        .leaked()
+                        .withConnectTimeout(10.seconds)
+                        .withTls(TlsConfig.Insecure)
                 repeat(2) {
                     ClientSocket
                         .connect("127.0.0.1", port, client) {
@@ -376,7 +381,7 @@ class ServerTlsJvmTests {
 
     private suspend fun unbindable(tls: TlsServerConfig): TlsIdentityFault {
         val why =
-            ServerSocket.bindLoopback(0, TransportConfig.Default.withServerTls(tls)).fold({
+            ServerSocket.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(tls)).fold({
                 it.close()
                 error("bound")
             }, { it })

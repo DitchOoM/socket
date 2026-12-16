@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
@@ -35,7 +37,7 @@ class CoreConnectionIdentityTests {
     fun concurrentConnectionsHaveDistinctStableSessionIds() =
         recordedBlocking {
             val served =
-                serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options) { listener ->
+                serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, memory = leakedMemory()) { listener ->
                     val first = connect(listener.port)
                     val named = first.identity.session
                     val second = connect(listener.port)
@@ -58,7 +60,9 @@ class CoreConnectionIdentityTests {
 
     private suspend fun connect(port: Int): QuicConnection {
         val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
-        return assertIs<QuicConnect.Connected<QuicConnection>>(connectQuicOnCore(peer, options, TransportConfig.Default, WAIT)).value
+        return assertIs<QuicConnect.Connected<QuicConnection>>(
+            connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT),
+        ).value
     }
 
     private companion object {

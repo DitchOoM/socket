@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
@@ -182,7 +183,7 @@ class QuicConnectRaceTests {
         return engine.connectRacing(
             peer,
             options,
-            TransportConfig.Default.withConnectPacing(pacing),
+            TransportConfig.Default.leaked().withConnectPacing(pacing),
             30.seconds,
         ) to engine
     }
@@ -334,7 +335,7 @@ class QuicConnectRaceTests {
                     engine.connectRacing(
                         QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                         options,
-                        TransportConfig.Default.withConnectPacing(ConnectPacing.Staggered(250.milliseconds)),
+                        TransportConfig.Default.leaked().withConnectPacing(ConnectPacing.Staggered(250.milliseconds)),
                         30.seconds,
                     )
                 }
@@ -361,7 +362,7 @@ class QuicConnectRaceTests {
                 engine.connectRacing(
                     QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                     options,
-                    TransportConfig.Default,
+                    TransportConfig.Default.leaked(),
                     30.seconds,
                 )
             }
@@ -385,7 +386,7 @@ class QuicConnectRaceTests {
                 engine.connectRacing(
                     QuicPeer.Candidates(listOf(only), "peer.example"),
                     options,
-                    TransportConfig.Default,
+                    TransportConfig.Default.leaked(),
                     30.seconds,
                 )
 
@@ -406,7 +407,7 @@ class QuicConnectRaceTests {
                     engine.connectRacing(
                         QuicPeer.Candidates(listOf(v6(1), v4(2)), "peer.example"),
                         options,
-                        TransportConfig.Default,
+                        TransportConfig.Default.leaked(),
                         30.seconds,
                     )
                 }
@@ -434,7 +435,7 @@ class QuicConnectRaceTests {
 
             val aliceEngine = ScriptedEngine(this, scriptFor(bob))
             val bobEngine = ScriptedEngine(this, scriptFor(alice))
-            val config = TransportConfig.Default.withConnectPacing(ConnectPacing.Simultaneous)
+            val config = TransportConfig.Default.leaked().withConnectPacing(ConnectPacing.Simultaneous)
 
             val a =
                 async {

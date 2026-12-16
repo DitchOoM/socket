@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
@@ -95,7 +97,7 @@ class CoreServerClosesAfterHandshakeTests {
     ) {
         val outcome =
             served.withPemFiles { tls ->
-                serveQuicOnCore(0, LOOPBACK, tls, options) { listener ->
+                serveQuicOnCore(0, LOOPBACK, tls, options, memory = leakedMemory()) { listener ->
                     coroutineScope {
                         val serving = launch { listener.serve { } }
                         try {
@@ -116,7 +118,7 @@ class CoreServerClosesAfterHandshakeTests {
         connectQuicOnCore(
             QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost"),
             options,
-            TransportConfig.Default,
+            TransportConfig.Default.leaked(),
             WAIT,
         )
 

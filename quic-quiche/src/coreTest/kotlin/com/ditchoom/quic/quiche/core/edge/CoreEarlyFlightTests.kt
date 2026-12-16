@@ -1,8 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
@@ -68,7 +69,7 @@ class CoreEarlyFlightTests {
                         bind = loopbackV4(),
                         tls = platformTlsConfig(),
                         options = serverOptions,
-                        factory = BufferPool.io,
+                        factory = leakedMemory(),
                         api = hold,
                         readPolicy = resolveStreamReadPolicy(serverOptions),
                         writePolicy = resolveStreamWritePolicy(serverOptions),
@@ -95,7 +96,12 @@ class CoreEarlyFlightTests {
             try {
                 val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
                 val cache = FirstTicket()
-                connectQuicOnCore(peer, options.copy(sessionStore = QuicSessionStore.Supplied(cache)), TransportConfig.Default, WAIT) {
+                connectQuicOnCore(
+                    peer,
+                    options.copy(sessionStore = QuicSessionStore.Supplied(cache)),
+                    TransportConfig.Default.leaked(),
+                    WAIT,
+                ) {
                     withTimeout(WAIT) { cache.issued.await() }
                 }.getOrElse { throw AssertionError("first connect: $it") }
 
@@ -112,7 +118,7 @@ class CoreEarlyFlightTests {
                         }
                     }
                 val resumed =
-                    connectQuicOnCore(peer, options.copy(resumption = early), TransportConfig.Default, WAIT) { connection ->
+                    connectQuicOnCore(peer, options.copy(resumption = early), TransportConfig.Default.leaked(), WAIT) { connection ->
                         val seen = ArrayList<QuicStreamOrigin>(STREAMS)
                         withTimeoutOrNull(WAIT) { repeat(STREAMS) { seen += origins.receive() } }
                         assertTrue(hold.holding, "the server's handshake was held while the streams arrived")

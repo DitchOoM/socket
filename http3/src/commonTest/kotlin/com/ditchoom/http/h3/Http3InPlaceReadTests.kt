@@ -14,6 +14,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.FrameSlot
@@ -144,7 +145,7 @@ class Http3InPlaceReadTests {
     @Test
     fun aPeerResetOfAQpackStreamReachesTheCallerWithThePeersCode() =
         recordedTest {
-            val stream = H3Stream.incoming(FakeReceive(2, ResetPeer(emptyList(), PEER_CODE)), pool, TransportConfig.Default)
+            val stream = H3Stream.incoming(FakeReceive(2, ResetPeer(emptyList(), PEER_CODE)), pool, TransportConfig.Default.leaked())
             val reader = QpackInstructionReader.encoder(stream, pool)
             val reset = assertFailsWith<Http3StreamException> { reader.next() }
             assertEquals(Http3Violation.QpackStreamReset(PEER_CODE), reset.violation)
@@ -323,7 +324,7 @@ class Http3InPlaceReadTests {
         fun readerOver(peer: ByteStream): Http3StreamReader = readerOver(FakeReceive(3, peer))
 
         fun readerOver(receive: QuicReceiveStream): Http3StreamReader =
-            frameReaderOf(H3Stream.incoming(receive, pool, TransportConfig.Default))
+            frameReaderOf(H3Stream.incoming(receive, pool, TransportConfig.Default.leaked()))
 
         fun frameReaderOf(stream: H3Stream): Http3StreamReader = Http3StreamReader(stream)
 

@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -34,7 +35,7 @@ import kotlin.time.TimeSource
  */
 class AppleBackgroundCloseTests {
     private fun config(policy: Deadline) =
-        TransportConfig.Default
+        TransportConfig.Default.leaked()
             .withWritePolicy(policy)
             .withConnectTimeout(5.seconds)
             .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes))

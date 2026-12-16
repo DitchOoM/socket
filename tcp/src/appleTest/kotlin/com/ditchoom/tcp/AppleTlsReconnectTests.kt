@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
@@ -24,7 +25,7 @@ class AppleTlsReconnectTests {
                 // Every second connect resumes: an odd number leaves a session to find.
                 val seen = List(3) { handshakeWith(server.port, TlsConfig.Insecure).first }
                 assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Full), seen)
-                val checked = TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Default)
+                val checked = TransportConfig.Default.leaked().withConnectTimeout(10.seconds).withTls(TlsConfig.Default)
                 val refused = assertIs<Untrusted>(dialFailure("127.0.0.1", server.port, checked))
                 assertIs<TrustFailure.Chain>(refused.why, "$refused")
             } finally {

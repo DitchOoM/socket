@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
@@ -60,7 +61,9 @@ class CoreBusyLaneTests {
         recordedBlocking {
             withLaneHeld {
                 val connect =
-                    withTimeout(HANG_GUARD) { connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig.Default, TIMEOUT) }
+                    withTimeout(
+                        HANG_GUARD,
+                    ) { connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig.Default.leaked(), TIMEOUT) }
                 val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
                 assertIs<QuicPreSendHold.SetupQueued>(neverSent.held, "the lane never took the connect: $neverSent")
                 assertTrue(neverSent.waited >= TIMEOUT, "it ended after ${neverSent.waited}, before its own bound of $TIMEOUT")
@@ -88,7 +91,7 @@ class CoreBusyLaneTests {
                 // Undispatched: by the time launch returns, the connect waits for the lane.
                 val connect =
                     launch(start = CoroutineStart.UNDISPATCHED) {
-                        connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig.Default, LANE_HOLD * 2)
+                        connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig.Default.leaked(), LANE_HOLD * 2)
                     }
                 withTimeout(HANG_GUARD) { connect.cancelAndJoin() }
             }

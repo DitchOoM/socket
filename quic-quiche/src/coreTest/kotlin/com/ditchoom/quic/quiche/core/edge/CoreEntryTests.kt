@@ -5,6 +5,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.Gone
@@ -109,7 +111,7 @@ class CoreEntryTests {
                         connectQuicOnCore(
                             QuicPeer.Candidates(listOf(dead, live), "localhost"),
                             clientOptions,
-                            TransportConfig.Default,
+                            TransportConfig.Default.leaked(),
                             30.seconds,
                         )
                     val race = assertIs<QuicCandidateRace.Raced>(assertIs<QuicConnect.Connected<QuicConnection>>(connected).race)
@@ -151,10 +153,15 @@ class CoreEntryTests {
             val held = clientOptions.copy(standbyLink = StandbyLink.KeepCellularReady, migration = MigrationPolicy.Forbidden)
             var ran = 0
             val connect =
-                connectQuicOnCore(QuicPeer.Candidates(listOf(local(1)), "localhost"), held, TransportConfig.Default, WAIT) { ran++ }
+                connectQuicOnCore(
+                    QuicPeer.Candidates(listOf(local(1)), "localhost"),
+                    held,
+                    TransportConfig.Default.leaked(),
+                    WAIT,
+                ) { ran++ }
             assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<QuicConnect.Refused>(connect).refusal)
             assertEquals(0, ran, "the block of a refused connect does not run")
-            val serve = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), held) { ran++ }
+            val serve = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), held, memory = leakedMemory()) { ran++ }
             assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<QuicServe.Refused>(serve).refusal)
             assertEquals(0, ran)
         }
@@ -262,7 +269,7 @@ class CoreEntryTests {
                     connectQuicOnCore(
                         QuicPeer.Candidates(listOf(local(listener.port)), "localhost"),
                         clientOptions.copy(abortCodes = codes),
-                        TransportConfig.Default,
+                        TransportConfig.Default.leaked(),
                         WAIT,
                     ) { client ->
                         val (open, _) = client.openStream().orFail()
@@ -303,7 +310,7 @@ class CoreEntryTests {
                         connectQuicOnCore(
                             QuicPeer.Candidates(listOf(local(listener.port)), "localhost"),
                             clientOptions,
-                            TransportConfig.Default,
+                            TransportConfig.Default.leaked(),
                             WAIT,
                         ) { client ->
                             val (open, _) = client.openStream().orFail()
@@ -401,7 +408,7 @@ class CoreEntryTests {
     fun aListenerWhosePortIsTakenIsAFailedValue() =
         recordedBlocking {
             serving(serverOptions) { listener ->
-                val taken = serveQuicOnCore(listener.port, LOOPBACK, platformTlsConfig(), serverOptions)
+                val taken = serveQuicOnCore(listener.port, LOOPBACK, platformTlsConfig(), serverOptions, memory = leakedMemory())
                 val failed = assertIs<QuicServe.Failed>(taken)
                 assertIs<QuicSocketFault.OpenRefused>(failed.fault)
             }
@@ -411,7 +418,7 @@ class CoreEntryTests {
     fun aListenerOnTheDualStackWildcardIsReachedOverBothFamilies() =
         recordedBlocking {
             val served =
-                serveQuicOnCore(0, "::", platformTlsConfig(), serverOptions) { listener ->
+                serveQuicOnCore(0, "::", platformTlsConfig(), serverOptions, memory = leakedMemory()) { listener ->
                     val serving = launch { listener.serve { handleStreams(::echo) } }
                     for (address in listOf(ResolvedAddress(LOOPBACK, IpFamily.V4), ResolvedAddress("::1", IpFamily.V6))) {
                         val endpoint = QuicCandidate(address, listener.port)
@@ -419,7 +426,7 @@ class CoreEntryTests {
                             connectQuicOnCore(
                                 QuicPeer.Candidates(listOf(endpoint), "localhost"),
                                 clientOptions,
-                                TransportConfig.Default,
+                                TransportConfig.Default.leaked(),
                                 WAIT,
                             ).getOrElse { throw AssertionError("$address did not reach the dual-stack listener: $it") }
                         val reply =
@@ -446,7 +453,7 @@ class CoreEntryTests {
         block: suspend (QuicListener) -> Unit,
     ) {
         val served =
-            serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options) { listener ->
+            serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, memory = leakedMemory()) { listener ->
                 lastListener = listener
                 block(listener)
             }
@@ -457,7 +464,7 @@ class CoreEntryTests {
         port: Int,
         options: QuicOptions,
     ): QuicConnect<QuicConnection> =
-        connectQuicOnCore(QuicPeer.Candidates(listOf(local(port)), "localhost"), options, TransportConfig.Default, WAIT)
+        connectQuicOnCore(QuicPeer.Candidates(listOf(local(port)), "localhost"), options, TransportConfig.Default.leaked(), WAIT)
 
     private fun local(port: Int) = QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)
 

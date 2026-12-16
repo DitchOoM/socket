@@ -16,6 +16,7 @@ import com.ditchoom.io.LinkWrites
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.drive
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -120,7 +121,9 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
+                async(
+                    Dispatchers.Default,
+                ) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
             sizes.forEachIndexed { i, size -> session.send(frames, pattern(size, i)) }
             sizes.forEachIndexed { i, size ->
                 val got = withTimeout(20.seconds) { frames.received.receive() }
@@ -136,7 +139,7 @@ class SocketTransportTests {
         runTestNoTimeSkipping {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
-            val closed = session.runOn(ClientSocket.transport("127.0.0.1", REFUSED_PORT, TransportConfig.Default))
+            val closed = session.runOn(ClientSocket.transport("127.0.0.1", REFUSED_PORT, TransportConfig.Default.leaked()))
             assertSame(ConnectionFailureReason.Refused, assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
             assertEquals(0, frames.built.load(), "the machine is never built for a link that never opened")
         }
@@ -152,7 +155,7 @@ class SocketTransportTests {
                 }
             val session = Session(frames, Limits.Default, Reconnect.with(plan))
             val started = TimeSource.Monotonic.markNow()
-            val closed = session.runOn(ClientSocket.transport("127.0.0.1", REFUSED_PORT, TransportConfig.Default))
+            val closed = session.runOn(ClientSocket.transport("127.0.0.1", REFUSED_PORT, TransportConfig.Default.leaked()))
             val took = started.elapsedNow()
             assertEquals(3, ends, "dialled again after each wait until the plan gave up")
             assertIs<Unreachable>(closed.last, "was ${closed.last}")
@@ -177,7 +180,10 @@ class SocketTransportTests {
                 }
             val session = Session(frames, Limits.Default, Reconnect.with(plan))
             // The two 60 s waits, if slept, would outlast this test's 60 s guard: nothing reads how long the run took.
-            val closed = session.runOn(ClientSocket.transport("127.0.0.1", REFUSED_PORT, TransportConfig.Default.withRedialHints(hints)))
+            val closed =
+                session.runOn(
+                    ClientSocket.transport("127.0.0.1", REFUSED_PORT, TransportConfig.Default.leaked().withRedialHints(hints)),
+                )
             assertTrue(waits >= 2, "each wait between the three dials went to the config's hints: $waits")
             assertIs<Unreachable>(closed.last, "was ${closed.last}")
         }
@@ -264,7 +270,9 @@ class SocketTransportTests {
                 }
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
+                async(
+                    Dispatchers.Default,
+                ) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
             var expected = 0L
             var stalled = false
             val inFlight = ArrayDeque<Send>()
@@ -298,7 +306,9 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
+                async(
+                    Dispatchers.Default,
+                ) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
             session.send(frames, body("abort"))
             val linkEnd = withTimeout(10.seconds) { frames.ends.await() }
             assertIs<End.WeReset>(linkEnd)
@@ -322,7 +332,9 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
+                async(
+                    Dispatchers.Default,
+                ) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
             session.send(frames, body("abort"))
             val last = withTimeoutOrNull(10.seconds) { closed.await() }?.last
             assertIs<End.WeReset>(last, "the session ended with $last")
@@ -339,7 +351,9 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
+                async(
+                    Dispatchers.Default,
+                ) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
             session.send(frames, body("hello"))
             session.finish(frames)
             val saw = withTimeout(10.seconds) { peerSaw.await() }
@@ -356,7 +370,7 @@ class SocketTransportTests {
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
                 async(Dispatchers.Default) {
-                    runCatching { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
+                    runCatching { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
                 }
             session.send(frames, body("throw"))
             val linkEnd = assertIs<End.Threw>(withTimeout(10.seconds) { frames.ends.await() }, "a bug is never a clean end")
@@ -400,7 +414,9 @@ class SocketTransportTests {
                 }
             val session = Session(frames, Limits.Default, Reconnect.with(again))
             val closed =
-                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
+                async(
+                    Dispatchers.Default,
+                ) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
             while (true) {
                 val e = withTimeout(10.seconds) { frames.events.receive() }
                 if (e.startsWith("built LinkAttempt.After(2")) break
@@ -419,7 +435,9 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
+                async(
+                    Dispatchers.Default,
+                ) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
             val start = TimeSource.Monotonic.markNow()
             session.send(frames, body("wake"))
             while (withTimeout(10.seconds) { frames.events.receive() } != "woke") Unit
@@ -440,7 +458,9 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
-                async(Dispatchers.Default) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default)) }
+                async(
+                    Dispatchers.Default,
+                ) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
             assertEquals("got a1", nextEvent(frames, "got"))
             assertEquals("stop", nextEvent(frames, "stop"))
             session.finish(frames)
@@ -574,7 +594,7 @@ internal class BoundedTransport(
     override val clock: Clock get() = MonotonicClock
 
     override suspend fun run(session: Driven): Failure {
-        val socket = ClientSocket.allocate(TransportConfig.Default)
+        val socket = ClientSocket.allocate(TransportConfig.Default.leaked())
         try {
             socket.open(port, "127.0.0.1")
         } catch (e: CancellationException) {

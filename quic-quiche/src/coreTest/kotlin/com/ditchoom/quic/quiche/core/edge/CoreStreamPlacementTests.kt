@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
@@ -85,7 +86,7 @@ class CoreStreamPlacementTests {
             },
         ) { server ->
             withTimeout(60.seconds) {
-                val connection = connectCore(server.port, loops = loops, factory = BufferPool.io).connection.public()
+                val connection = connectCore(server.port, loops = loops, factory = leakedMemory()).connection.public()
                 warmUp(connection)
                 body(connection)
             }

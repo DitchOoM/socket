@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
@@ -37,13 +39,14 @@ class CoreConnectDeadlineTests {
     @Test
     fun aServerCheckThatOutlastsTheTimeoutEndsAsAHandshakePastItsDeadline() =
         recordedBlocking {
-            val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)
+            val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             // The server holds each connection, so nothing but the client's own check can end it.
             val serving = launch { listener.serve { awaitEnd() } }
             try {
                 val silent = coreTestOptions.copy(serverCertVerifiers = listOf(ServerCertVerifier { awaitCancellation() }))
-                val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(peerAt(listener.port), silent, TransportConfig.Default, TIMEOUT) }
+                val connect =
+                    withTimeout(HANG_GUARD) { connectQuicOnCore(peerAt(listener.port), silent, TransportConfig.Default.leaked(), TIMEOUT) }
                 val timedOut = assertIs<QuicConnectionEnd.TimedOut.Handshake>(assertIs<QuicConnect.Failed>(connect).end)
                 assertEquals(QuicHandshakeReached.PeerAnswered, timedOut.progress.reached, "the handshake itself completed")
             } finally {
@@ -56,7 +59,7 @@ class CoreConnectDeadlineTests {
     fun aNameThatNeverResolvesEndsTheConnectAtItsTimeout() =
         recordedBlocking {
             // A resolver that never answers: the connect's timeout bounds the whole connect, its name resolution included.
-            val silent = TransportConfig.Default.withNameResolution(NameResolution.Via(HostResolver { awaitCancellation() }))
+            val silent = TransportConfig.Default.leaked().withNameResolution(NameResolution.Via(HostResolver { awaitCancellation() }))
             val started = TimeSource.Monotonic.markNow()
             val connect =
                 withTimeout(HANG_GUARD) { connectQuicOnCore(QuicPeer.Named("never.invalid", 443), coreTestOptions, silent, TIMEOUT) }

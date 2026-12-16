@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
@@ -29,7 +30,7 @@ class QuicIntegrationTests {
                 // within its timeout, and the block never runs.
                 var ran = false
                 val connect =
-                    connectQuicOnCore(QuicPeer.Named("192.0.2.1", 443), quicOptions, TransportConfig.Default, 2.seconds) {
+                    connectQuicOnCore(QuicPeer.Named("192.0.2.1", 443), quicOptions, TransportConfig.Default.leaked(), 2.seconds) {
                         ran =
                             true
                     }

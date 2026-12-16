@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
@@ -32,11 +32,11 @@ class CoreSharedPortLoopTests {
     @Test
     fun aLentClientReceivesOnALoopWhoseOwnedSocketHoldsItsReceiveBuffers() =
         recordedBlocking {
-            val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)
+            val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
             val loops = LoopSet(1, stack = testNetStack)
-            val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
+            val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
             try {
                 // An owned socket first: its reads arm the loop's receive buffers.
                 val owned = connectCore(listener.port, loops = loops)
@@ -47,7 +47,7 @@ class CoreSharedPortLoopTests {
                         port = listener.port,
                         serverName = "localhost",
                         options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
-                        factory = BufferPool.io,
+                        factory = leakedMemory(),
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(WAIT),
                         readPolicy = Deadline.Within(WAIT),

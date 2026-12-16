@@ -10,6 +10,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.Gone
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
@@ -34,7 +35,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 /** A connection as a send queue sees it, for tests: native pool memory, never ended, and a loop the test plays. */
 internal class TestOutboxHost(
-    override val bufferFactory: BufferFactory = BufferPool.io,
+    override val bufferFactory: BufferFactory = leakedMemory(),
     override val firstCopyChunk: Int = OUTBOX_FIRST_COPY_CHUNK,
 ) : OutboxHost {
     val handed = ArrayList<ConnWork>()

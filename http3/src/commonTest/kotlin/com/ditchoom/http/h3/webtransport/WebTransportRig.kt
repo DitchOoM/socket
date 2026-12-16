@@ -21,6 +21,7 @@ import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.varint
 import com.ditchoom.io.Lent
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicDatagrams
 import com.ditchoom.quic.QuicIncomingStream
@@ -45,7 +46,7 @@ import kotlinx.coroutines.test.TestScope
 internal fun testSessions(
     connection: QuicConnection = FakeQuicConnection(),
     limit: WebTransportSessionLimit = WebTransportSessionLimit.WithoutFlowControl,
-    config: TransportConfig = TransportConfig.Default,
+    config: TransportConfig = TransportConfig.Default.leaked(),
 ): WebTransportSessions = WebTransportSessions(limit, QuicLink(connection, config))
 
 /** The wire bytes of [frame]. */
@@ -105,7 +106,7 @@ internal class WebTransportRig(
 
 /** A server with WebTransport routing over a fake connection; [WebTransportRig.end] ends it. */
 internal fun TestScope.serverRig(
-    config: TransportConfig = TransportConfig.Default,
+    config: TransportConfig = TransportConfig.Default.leaked(),
     holds: WebTransportStreamHolds = WebTransportStreamHolds.Default,
     onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
     bidi: List<QuicStream> = emptyList(),
@@ -123,7 +124,7 @@ internal fun TestScope.serverRig(
 
 /** A client with WebTransport routing over a fake connection, whose bidirectional opens take [bidi]. */
 internal suspend fun TestScope.clientRig(
-    config: TransportConfig = TransportConfig.Default,
+    config: TransportConfig = TransportConfig.Default.leaked(),
     holds: WebTransportStreamHolds = WebTransportStreamHolds.Default,
     bidi: List<QuicStream> = emptyList(),
     datagrams: QuicDatagrams = NoDatagrams,
@@ -180,9 +181,9 @@ internal fun TestScope.open(
     // A block form (Runs) is run as accept and connect run theirs: the app's unread streams are swept when it is done.
     val runner: suspend (suspend (WebTransportSessionControl) -> Unit) -> WebTransportSessionEnd =
         if (handler is Runs) {
-            { block -> session.runApp(raw, pool, TransportConfig.Default, block) }
+            { block -> session.runApp(raw, pool, TransportConfig.Default.leaked(), block) }
         } else {
-            { block -> session.run(raw, pool, TransportConfig.Default, block) }
+            { block -> session.run(raw, pool, TransportConfig.Default.leaked(), block) }
         }
     val end =
         async {

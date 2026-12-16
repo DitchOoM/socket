@@ -4,10 +4,10 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.buffer.writeText
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QuicError
@@ -120,7 +120,7 @@ internal class QuichePairByHand private constructor(
     }
 
     private val api = env.api
-    private val bufferFactory = BufferPool.io
+    private val bufferFactory = leakedMemory()
     private val clientAddrs = clientEndpoints.map { env.codec.encodeToNative(it, bufferFactory) }
     private val serverAddr = env.codec.encodeToNative(serverSocket, bufferFactory)
     private val clientCfg = api.configNew(QUICHE_V1)

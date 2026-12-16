@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamReceiver
@@ -94,8 +95,8 @@ class ReceiverBackpressureTests {
                         upload.end.await()
                     }
                 }) { server ->
-                    val slow = connectCore(server.port, loops = loops, factory = BufferPool.io).connection.public()
-                    val fast = connectCore(server.port, loops = loops, factory = BufferPool.io).connection.public()
+                    val slow = connectCore(server.port, loops = loops, factory = leakedMemory()).connection.public()
+                    val fast = connectCore(server.port, loops = loops, factory = leakedMemory()).connection.public()
                     val slowStream = slow.openStream().getOrElse { fail("not opened: $it") }
                     val fastStream = fast.openStream().getOrElse { fail("not opened: $it") }
                     val slowQueued = AtomicLong()

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
@@ -73,6 +74,7 @@ class HappyEyeballsDualStackTests {
     ): kotlin.time.Duration {
         val config =
             TransportConfig.Default
+                .leaked()
                 .withConnectTimeout(5.seconds)
                 .withNameResolution(NameResolution.Via { Resolution.Resolved(order) })
         val started = TimeSource.Monotonic.markNow()

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.NotNow
@@ -41,7 +42,7 @@ internal object DatagramFloodChild {
         val port = args.single().toInt()
         recordedBlocking {
             val loops = LoopSet(1, stack = testNetStack)
-            val client = connectCore(port, loops = loops, factory = BufferPool.io, options = OPTIONS)
+            val client = connectCore(port, loops = loops, factory = leakedMemory(), options = OPTIONS)
             val payload =
                 BufferPool.io.allocate(FLOOD_BYTES.bytes).apply {
                     repeat(FLOOD_BYTES) { writeByte(it.toByte()) }

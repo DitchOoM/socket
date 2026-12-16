@@ -4,6 +4,7 @@ import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
@@ -56,7 +57,7 @@ internal suspend fun <R> withEchoListener(
     options: QuicOptions,
     block: suspend (Int) -> R,
 ): R =
-    serveQuicOnCore(0, host, tls, options) { listener ->
+    serveQuicOnCore(0, host, tls, options, memory = leakedMemory()) { listener ->
         coroutineScope {
             val serving = launch { listener.serve { echoConnection(this) } }
             try {

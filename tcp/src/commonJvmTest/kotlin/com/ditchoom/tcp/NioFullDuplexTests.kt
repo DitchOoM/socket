@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
 import com.ditchoom.transport.TransportConfig
@@ -87,7 +88,7 @@ class NioFullDuplexTests {
         }.use { peer ->
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             try {
-                val socket = SeatClientToServerSocket(TransportConfig.Default)
+                val socket = SeatClientToServerSocket(TransportConfig.Default.leaked())
                 runBlocking { socket.connectTo(peer.port) }
                 // Undispatched: the read runs here until it parks on OP_READ, so it is parked before the write starts.
                 val read = scope.async(start = CoroutineStart.UNDISPATCHED) { socket.read(Deadline.Within(30.seconds)) { consume() } }
@@ -122,7 +123,7 @@ class NioFullDuplexTests {
         }.use { peer ->
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             try {
-                val socket = SeatClientToServerSocket(TransportConfig.Default)
+                val socket = SeatClientToServerSocket(TransportConfig.Default.leaked())
                 runBlocking { socket.connectTo(peer.port) }
                 val total = messages.toLong() * size
                 val received =
@@ -164,7 +165,7 @@ class NioFullDuplexTests {
             }.use { peer ->
                 val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
                 try {
-                    val socket = SeatClientToServerSocket(TransportConfig.Default)
+                    val socket = SeatClientToServerSocket(TransportConfig.Default.leaked())
                     runBlocking { socket.connectTo(peer.port) }
                     val read = scope.async { socket.read(Deadline.Within(30.seconds)) { consume() } }
                     Thread.sleep(20.milliseconds.inWholeMilliseconds)

@@ -11,6 +11,7 @@ import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
@@ -77,7 +78,7 @@ class Http3BufferReturnTests {
                 bidi = ArrayDeque(listOf(FakeStream(0, peer(tracker)))),
                 bufferFactory = tracker,
             )
-        val config = TransportConfig.Default
+        val config = TransportConfig.Default.leaked()
         val role: suspend () -> Unit = {
             runHttp3Client(QuicLink(connection, config), config, -1) {
                 try {
@@ -108,7 +109,7 @@ class Http3BufferReturnTests {
                 incoming = flow { listOf(control, peerStream(0, peer(tracker))).forEach { emit(it) } },
                 bufferFactory = tracker,
             )
-        val config = TransportConfig.Default
+        val config = TransportConfig.Default.leaked()
         withTimeoutOrNull(500.milliseconds) {
             serveHttp3(QuicLink(connection, config), config, 0.bytes, Http3ReplaySafety.SafeMethods) {
                 try {

@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -287,7 +288,7 @@ class AppleDescriptorReleaseTests {
                         openOrThrow(
                             "127.0.0.1",
                             port,
-                            (TransportConfig.Default.withConnectTimeout(1.seconds)).withTls(TlsConfig.Default),
+                            (TransportConfig.Default.leaked().withConnectTimeout(1.seconds)).withTls(TlsConfig.Default),
                         ).close()
                     } catch (_: SocketException) {
                     }
@@ -304,7 +305,7 @@ class AppleDescriptorReleaseTests {
                         openOrThrow(
                             "127.0.0.1",
                             port,
-                            (TransportConfig.Default.withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
+                            (TransportConfig.Default.leaked().withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
                         ).close()
                     } catch (_: SocketException) {
                     }
@@ -423,7 +424,7 @@ class AppleDescriptorReleaseTests {
                     }
                 assertReleased("connect racer, staggered") {
                     val config =
-                        TransportConfig.Default
+                        TransportConfig.Default.leaked()
                             .withNameResolution(
                                 NameResolution.Via(both),
                             ).withConnectPacing(ConnectPacing.Staggered(ConnectPacing.Staggered.MIN))

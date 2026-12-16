@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.ClientSocket
@@ -63,6 +64,7 @@ class NodeCancelledWriteAliasingTests {
                         "localhost",
                         port,
                         TransportConfig.Default
+                            .leaked()
                             .withWritePolicy(
                                 Deadline.UntilClosed,
                             ).withConnectTimeout(5.seconds)

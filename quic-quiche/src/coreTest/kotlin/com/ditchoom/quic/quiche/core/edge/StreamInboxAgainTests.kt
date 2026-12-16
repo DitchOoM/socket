@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.WorkInbox
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
@@ -76,7 +77,7 @@ class StreamInboxAgainTests {
     private class LoopInboxHost :
         OutboxHost,
         InboxHost {
-        override val bufferFactory: BufferFactory = BufferPool.io
+        override val bufferFactory: BufferFactory = leakedMemory()
         override val clocks: com.ditchoom.io.Clocks = com.ditchoom.io.Clocks.System
         override var decodePolicy: com.ditchoom.io.decode.DecodePolicy = com.ditchoom.io.decode.DecodePolicy.Measured
         override val decodePlacement: com.ditchoom.io.decode.DecodeDemotions =

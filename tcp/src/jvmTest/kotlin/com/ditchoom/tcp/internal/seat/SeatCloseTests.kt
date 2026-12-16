@@ -11,6 +11,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -55,7 +56,7 @@ class SeatCloseTests {
     private class Probe(
         channel: SocketChannel,
         chunks: ChunkSource,
-    ) : SeatClientSocket(TransportConfig.Default) {
+    ) : SeatClientSocket(TransportConfig.Default.leaked()) {
         init {
             channel.configureBlocking(false)
             seated(TcpSeat(channel, TcpSeat.loops.next(), chunks))

@@ -7,6 +7,7 @@ import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
@@ -49,7 +50,7 @@ class TlsTruncationTests {
                             .connect(
                                 "127.0.0.1",
                                 proxy.port(),
-                                (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                                (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                             ).orReturn {
                                 error(
                                     "no connection: $it after ${began.elapsedNow()}; ${proxy.report()}" +

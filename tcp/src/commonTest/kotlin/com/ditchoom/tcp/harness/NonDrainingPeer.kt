@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.testkit.wroteBytes
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.transport.ClientSocket
@@ -96,7 +97,8 @@ class NonDrainingPeer private constructor(
         }
 
         /** Server-side config: a small receive buffer so the peer's window closes quickly. */
-        fun peerConfig(): TransportConfig = TransportConfig.Default.withIo(IoTuning.Default.withReceiveBuffer(SMALL_SOCKET_BUFFER.bytes))
+        fun peerConfig(): TransportConfig =
+            TransportConfig.Default.leaked().withIo(IoTuning.Default.withReceiveBuffer(SMALL_SOCKET_BUFFER.bytes))
     }
 }
 

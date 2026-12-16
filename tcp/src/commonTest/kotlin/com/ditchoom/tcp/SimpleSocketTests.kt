@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.HarnessConfig
 import com.ditchoom.testkit.scaled
@@ -77,7 +78,7 @@ class SimpleSocketTests {
                 dialFailure(
                     HarnessConfig.netemBlackholeHost,
                     HarnessConfig.netemBlackholePort,
-                    TransportConfig.Default.withConnectTimeout(1.seconds),
+                    TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
                 )
             assertEquals(ConnectionFailureReason.Timeout, assertIs<Unreachable>(why).why)
         }
@@ -87,7 +88,7 @@ class SimpleSocketTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             // The .invalid TLD is reserved (RFC 2606) and never resolves.
-            assertIs<Unreachable>(dialFailure("nonexistent.invalid", 80, TransportConfig.Default.withConnectTimeout(1.seconds)))
+            assertIs<Unreachable>(dialFailure("nonexistent.invalid", 80, TransportConfig.Default.leaked().withConnectTimeout(1.seconds)))
         }
 
     /**
@@ -106,7 +107,7 @@ class SimpleSocketTests {
                 dialFailure(
                     HarnessConfig.netemBlackholeHost,
                     HarnessConfig.netemBlackholePort,
-                    TransportConfig.Default.withConnectTimeout(1.seconds),
+                    TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
                 )
             assertEquals(ConnectionFailureReason.Timeout, assertIs<Unreachable>(why).why)
         }
@@ -180,7 +181,7 @@ class SimpleSocketTests {
             }
             val serverPort = server.port()
             assertTrue(serverPort > 0, "No port ($serverPort) number from server")
-            val clientToServer = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val clientToServer = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             clientToServer.open(serverPort)
             accepts.client(clientToServer)
             clientToServer.writeAvailable(text.toReadBuffer(), 1.seconds)

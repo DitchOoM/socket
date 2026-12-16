@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.network.InternetAccess
@@ -67,7 +68,7 @@ class AppleCoreMigrationTests {
                                 networkMonitor = NetworkMonitorSource.Supplied(monitor),
                                 migration = MigrationPolicy.Automatic,
                             ),
-                        factory = BufferPool.io,
+                        factory = leakedMemory(),
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(10.seconds),
                         readPolicy = Deadline.Within(10.seconds),

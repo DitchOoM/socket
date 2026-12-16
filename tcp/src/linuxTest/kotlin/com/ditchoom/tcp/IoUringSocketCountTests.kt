@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
@@ -40,7 +41,7 @@ class IoUringSocketCountTests {
                         openOrThrow(
                             "127.0.0.1",
                             server.port(),
-                            (TransportConfig.Default.withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
+                            (TransportConfig.Default.leaked().withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
                         )
                     }
                 opened.getOrNull()?.close()

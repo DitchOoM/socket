@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
@@ -39,7 +40,7 @@ class RefusedPortTests {
             if (isWindowsJvm()) return@runTestNoTimeSkipping // NIO2 holds a refused connect past the budget
             val outcome =
                 runCatching {
-                    ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(2.seconds)).also {
+                    ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds)).also {
                         it.open(port = REFUSED_PORT, hostname = "127.0.0.1")
                     }
                 }

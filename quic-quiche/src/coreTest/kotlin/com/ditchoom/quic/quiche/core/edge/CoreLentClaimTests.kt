@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
@@ -37,13 +38,13 @@ class CoreLentClaimTests {
     @Test
     fun aSecondConnectOrServeOnAHeldChannelIsRefusedTypedUntilTheFirstHasLetGo() =
         recordedBlocking {
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
             try {
                 val (listener, handlers) = echoingListener(shared.quic)
                 val at = QuicCandidate(ResolvedAddress(LENT_LOOPBACK, IpFamily.V4), 1)
-                val connect = connectQuicOnCore(shared.quic, at, "localhost", coreTestOptions, LENT_WAIT)
+                val connect = connectQuicOnCore(shared.quic, at, "localhost", coreTestOptions, LENT_WAIT, memory = leakedMemory())
                 assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicConnect.Refused>(connect).refusal)
-                val serve = serveQuicOnCore(shared.quic, platformTlsConfig(), coreTestOptions)
+                val serve = serveQuicOnCore(shared.quic, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
                 assertEquals<QuicRefusal>(QuicRefusal.InUse.Channel, assertIs<QuicServe.Refused>(serve).refusal)
                 handlers.cancel()
                 listener.close()
@@ -63,8 +64,8 @@ class CoreLentClaimTests {
     @Test
     fun anIoThatNeverReachedItsLoopNeitherReadsTheChannelNorKeepsIt() =
         recordedBlocking {
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
-            val sender = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io)
+            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+            val sender = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory())
             val loops = LoopSet(1, stack = testNetStack)
             try {
                 val lent = lentChannelOf(shared.quic)

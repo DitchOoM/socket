@@ -1,6 +1,7 @@
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.Charset
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
@@ -82,7 +83,7 @@ internal object Toxiproxy {
                 .connect(
                     harnessHost(),
                     HarnessConfig.toxiproxyApiPort,
-                    TransportConfig.Default.withConnectTimeout(500.milliseconds),
+                    TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds),
                 ) {
                     // immediate close — we just needed to know the API is alive
                 }.orReturn { error("no connection: $it") }
@@ -278,7 +279,7 @@ internal object Toxiproxy {
             }
         return try {
             ClientSocket
-                .connect(host, HarnessConfig.toxiproxyApiPort, TransportConfig.Default.withConnectTimeout(5.seconds)) {
+                .connect(host, HarnessConfig.toxiproxyApiPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                     val socket = this
                     socket.writeString(request, Charset.UTF8, 5.seconds)
                     // Drain the response until the peer closes. `Connection: close`

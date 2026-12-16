@@ -16,6 +16,7 @@ import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.IoDsl
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
@@ -597,6 +598,6 @@ internal object NoDatagrams : QuicDatagrams {
 internal suspend fun bootstrapClient(
     scope: CoroutineScope,
     connection: QuicConnection,
-    config: TransportConfig = TransportConfig.Default,
+    config: TransportConfig = TransportConfig.Default.leaked(),
     maxPushId: Long = -1,
 ): Http3Connection = Http3Connection.bootstrap(scope, QuicLink(connection, config), config, maxPushId)

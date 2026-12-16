@@ -7,6 +7,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
@@ -30,7 +31,7 @@ class CoreSharedPortDatagramTests {
         recordedBlocking {
             val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(), sessionStore = QuicSessionStore.NotKept)
             withCoreServer(options = on, onConnection = { echoAll(it.datagramChannel()) }) { server ->
-                val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
+                val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
                 try {
                     val client =
                         coreConnect(
@@ -38,7 +39,7 @@ class CoreSharedPortDatagramTests {
                             port = server.port,
                             serverName = "localhost",
                             options = on,
-                            factory = BufferPool.io,
+                            factory = leakedMemory(),
                             api = platformQuicheApi(),
                             deadline = ConnectDeadline.after(WAIT),
                             readPolicy = Deadline.Within(WAIT),

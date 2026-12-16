@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.forEach
@@ -90,7 +91,7 @@ class QuicInteropEndpointPairTests {
                 )
             val printed = ByteArrayOutputStream()
             val served =
-                serveQuicOnCore(0, "127.0.0.1", platformTlsConfig(), options) { listener ->
+                serveQuicOnCore(0, "127.0.0.1", platformTlsConfig(), options, memory = leakedMemory()) { listener ->
                     val serving =
                         launch {
                             listener.serve {

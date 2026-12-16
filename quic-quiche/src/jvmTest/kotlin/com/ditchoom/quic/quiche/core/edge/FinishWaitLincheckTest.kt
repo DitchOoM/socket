@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.StreamRoom
 import com.ditchoom.quic.quiche.LincheckBudget
@@ -72,7 +72,7 @@ abstract class FinishWaitModel(
         val released = AtomicInteger()
         val pending = AtomicInteger()
         val armedFor = AtomicReference<OutboxSender?>(null)
-        override val bufferFactory: BufferFactory = BufferPool.io
+        override val bufferFactory: BufferFactory = leakedMemory()
 
         override fun end(): EdgeEnd = EdgeEnd.Open
 

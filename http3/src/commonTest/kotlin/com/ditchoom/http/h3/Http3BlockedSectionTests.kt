@@ -7,6 +7,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -89,7 +90,7 @@ class Http3BlockedSectionTests {
                     delay(liveFor)
                 }
             val scope = FakeQuicConnection(sinks, incoming = peers, bidi = ArrayDeque(listOf(FakeStream(0, response))))
-            block(bootstrapClient(this, scope, TransportConfig.Default))
+            block(bootstrapClient(this, scope, TransportConfig.Default.leaked()))
         }
 
     @Test
@@ -134,7 +135,7 @@ class Http3BlockedSectionTests {
                         )
                     val peers = flow<QuicIncomingStream> { delay(2.seconds) }
                     val scope = FakeQuicConnection(sinks, incoming = peers, bidi = ArrayDeque(listOf(FakeStream(0, response))))
-                    val c = bootstrapClient(this, scope, TransportConfig.Default)
+                    val c = bootstrapClient(this, scope, TransportConfig.Default.leaked())
                     assertFailsWith<Http3TransportException> { c.request(get) }
                 }
             assertIs<Http3TransportFailure.Gone.ConnectionEnded>(failure.failure)
@@ -164,7 +165,7 @@ class Http3BlockedSectionTests {
             var reached = false
             val request = ScriptedPeer(listOf(blockedHeaders()), PeerEnd.Reset(0x10c))
             coroutineScope {
-                val config = TransportConfig.Default
+                val config = TransportConfig.Default.leaked()
                 val control =
                     H3Wire.control(
                         2,

@@ -15,6 +15,7 @@ import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.TransportConfig
@@ -34,7 +35,7 @@ import kotlin.test.assertTrue
 /** Codec writes over a real loopback connection on the owned loop: one operating-system call a burst, order kept, backpressure held. */
 class CodecWriteBurstTest {
     private fun withLink(
-        config: TransportConfig = TransportConfig.Default,
+        config: TransportConfig = TransportConfig.Default.leaked(),
         test: suspend (ClientSocket, SocketChannel) -> Unit,
     ) = runBlocking {
         WriteCounting.enable()
@@ -102,7 +103,9 @@ class CodecWriteBurstTest {
     fun aBurstOfOneThousandSmallWritesIsOneOsCall() =
         // The default lets a turn's first run leave early (two calls, EarlyRuns.FirstRun); every run in one gather is EarlyRuns.Never.
         withLink(
-            TransportConfig.Default.withSendBudget(SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = EarlyRuns.Never)),
+            TransportConfig.Default.leaked().withSendBudget(
+                SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = EarlyRuns.Never),
+            ),
         ) { link, peer ->
             val codec = Message(64)
             val before = osCalls()

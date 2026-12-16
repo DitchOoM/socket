@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
@@ -88,7 +88,7 @@ class LoopThreadStartTests {
                                 bind = loopbackV4(),
                                 tls = platformTlsConfig(),
                                 options = coreTestOptions,
-                                factory = BufferPool.io,
+                                factory = leakedMemory(),
                                 api = platformQuicheApi(),
                                 readPolicy = Deadline.Within(10.seconds),
                                 writePolicy = Deadline.Within(10.seconds),
@@ -105,7 +105,7 @@ class LoopThreadStartTests {
                         bind = loopbackV4(),
                         tls = platformTlsConfig(),
                         options = coreTestOptions,
-                        factory = BufferPool.io,
+                        factory = leakedMemory(),
                         api = platformQuicheApi(),
                         readPolicy = Deadline.Within(10.seconds),
                         writePolicy = Deadline.Within(10.seconds),

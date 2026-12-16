@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ClientSocket
@@ -111,7 +112,14 @@ class TlsReconnectTests {
         sessionTest(version, checksTheChain = true) { server ->
             handshakeWith(server.port, TlsConfig.Insecure)
             assertTlsRefused(
-                dialFailure("127.0.0.1", server.port, TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Default)),
+                dialFailure(
+                    "127.0.0.1",
+                    server.port,
+                    TransportConfig.Default
+                        .leaked()
+                        .withConnectTimeout(10.seconds)
+                        .withTls(TlsConfig.Default),
+                ),
             )
         }
 
@@ -143,7 +151,7 @@ internal suspend fun handshakeWith(
     tls: TlsConfig,
 ): Pair<HandshakeSeen, ProtocolNegotiation> =
     ClientSocket
-        .connect("127.0.0.1", port, (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(tls)) {
+        .connect("127.0.0.1", port, (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)) {
             val socket = this
             socket.writeString("hi")
             HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.negotiated.alpn
@@ -152,7 +160,14 @@ internal suspend fun handshakeWith(
 /** What the server saw of a connection to [port], and what the client says of it. */
 private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption> =
     ClientSocket
-        .connect("127.0.0.1", port, TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Insecure)) {
+        .connect(
+            "127.0.0.1",
+            port,
+            TransportConfig.Default
+                .leaked()
+                .withConnectTimeout(10.seconds)
+                .withTls(TlsConfig.Insecure),
+        ) {
             writeString("hi")
             HandshakeSeen.valueOf(readString(deadline = 10.seconds)) to negotiated.resumption
         }.orReturn { error("no connection: $it") }
@@ -171,7 +186,7 @@ internal suspend fun ClientToServerSocket.handshakeAs(
     }
 
 internal fun anyNameIsLoopback(tls: TlsConfig) =
-    TransportConfig.Default.withConnectTimeout(10.seconds).withTls(tls).withNameResolution(
+    TransportConfig.Default.leaked().withConnectTimeout(10.seconds).withTls(tls).withNameResolution(
         NameResolution.Via {
             Resolution.Resolved(listOf(ResolvedAddress("127.0.0.1", IpFamily.V4)))
         },
