@@ -5,14 +5,13 @@ package com.ditchoom.sansio
 import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /**
  * The strict check, the tolerated check without an observer, and the tolerated check with an observer for a rule that
  * has no per-occurrence detail allocate nothing: the smallest of the measured rounds must be 0 B, so a JIT compile
  * request's one-off charge does not count. A tolerated check with a `detail` and an observer builds exactly the fact
  * (the observer was promised it), no more: that bound is pinned too.
+ * Inside a measured round only `check`: kotlin.test's assertTrue and assertFalse allocate 40 B a call unless C2 removes it.
  */
 class ToleranceAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
@@ -35,21 +34,21 @@ class ToleranceAllocationTest {
     }
 
     @Test
-    fun theStrictCheckAllocatesNothing() = gate { assertFalse(strict.tolerated(ToyViolation.Soft)) }
+    fun theStrictCheckAllocatesNothing() = gate { check(!strict.tolerated(ToyViolation.Soft)) }
 
     @Test
     fun theStrictCheckAllocatesNothingWithAnObserver() =
         gate {
-            assertFalse(strictObserved.tolerated(ToyViolation.Soft) { Shown("id ${id++}") })
+            check(!strictObserved.tolerated(ToyViolation.Soft) { Shown("id ${id++}") })
         }
 
     @Test
-    fun theToleratedCheckAllocatesNothingWithoutAnObserver() = gate { assertTrue(quiet.tolerated(ToyViolation.Soft)) }
+    fun theToleratedCheckAllocatesNothingWithoutAnObserver() = gate { check(quiet.tolerated(ToyViolation.Soft)) }
 
     @Test
     fun theToleratedCheckWithDetailAllocatesNothingWithoutAnObserver() =
         gate {
-            assertTrue(quiet.tolerated(ToyViolation.Soft) { Shown("id ${id++}") })
+            check(quiet.tolerated(ToyViolation.Soft) { Shown("id ${id++}") })
         }
 
     @Test

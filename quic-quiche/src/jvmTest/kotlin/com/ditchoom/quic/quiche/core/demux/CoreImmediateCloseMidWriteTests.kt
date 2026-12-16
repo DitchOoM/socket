@@ -29,7 +29,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
 
@@ -85,7 +85,17 @@ class CoreImmediateCloseMidWriteTests {
                         }
                         val s = c.openStream().getOrElse { fail("no stream: $it") }
                         val heard = CompletableDeferred<Unit>()
-                        val reader = launch { while (true) s.read { remaining.also { skip() } }.orReturn { return@launch } }
+                        // The server offers a connection to its handler only once it has seen the handshake complete ahead of
+                        // anything that ends it: a client that closes in the flight that completes the handshake is never offered
+                        // (ServerOfferAtEndVirtualTests). The first echo is the server's handler running, so the close comes after it.
+                        val echoed = CompletableDeferred<Unit>()
+                        val reader =
+                            launch {
+                                while (true) {
+                                    s.read { remaining.also { skip() } }.orReturn { return@launch }
+                                    echoed.complete(Unit)
+                                }
+                            }
                         val writer =
                             launch {
                                 repeat(16) {
@@ -94,12 +104,17 @@ class CoreImmediateCloseMidWriteTests {
                                 }
                             }
                         heard.await()
+                        echoed.await()
                         c.close(QuicCloseChoice.Immediate())
                         writer.cancelAndJoin()
                         reader.cancelAndJoin()
                     }
                 }.awaitAll()
-            withTimeout(10.seconds) { ended.forEach { it.await() } }
+            withTimeoutOrNull(10.seconds) { ended.forEach { it.await() } }
+                ?: fail(
+                    "${arrived.get()} of $clients connections were offered to the server's handler; " +
+                        "${ended.count { it.isCompleted }} ended",
+                )
         }
     }
 

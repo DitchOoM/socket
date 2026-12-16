@@ -124,7 +124,8 @@ class EndingsGiveRunsBackTests {
             if (together == null && bad.isEmpty()) return@recordedBlocking
             fail(
                 "endings that kept more runs after ${4 * N} connections than after $N, or threw. Together: ${together?.line()}; " +
-                    "the ones that did not throw, together: ${restTogether?.line()}; one at a time: ${bad.map { it.line() }}",
+                    "the ones that did not throw, together: ${restTogether?.line()}; one at a time: ${bad.map { it.line() }}; " +
+                    "the pool now: ${PoolRuns.describe()}",
             )
         }
 
@@ -317,12 +318,11 @@ class EndingsGiveRunsBackTests {
             options: QuicOptions,
             handler: suspend QuicConnection.() -> Unit,
             host: String = LOOPBACK,
-            port: Int = 0,
             tls: QuicTlsConfig = platformTlsConfig(),
             block: suspend (QuicListener) -> R,
         ): R =
             QuicListener
-                .bind(Quiche, port, ALPN, tls, options, host) {
+                .bind(Quiche, 0, ALPN, tls, options, host) {
                     val listener = this
                     coroutineScope {
                         val serving =
@@ -670,29 +670,30 @@ class EndingsGiveRunsBackTests {
                 retried(env, AddressValidation.Retry(), FutureTokens.NotIssued, serverDatagrams = false, clientDatagrams = true)
             },
             Ending.Alone("a server that lost its state answers with a stateless reset", env) { _ ->
+                // Behind a relay: the server that comes back has a port of its own. Binding the freed port again would race every
+                // other ending's bind of port 0.
                 val first = CompletableDeferred<Int>()
-                var serverPort = 0
                 val gone = CompletableDeferred<Unit>()
-                val c =
-                    coroutineScope {
-                        val restarted =
-                            launch {
-                                env.serving(env.options(), env.echo) { listener ->
-                                    first.complete(listener.port)
-                                    gone.await()
-                                }
+                coroutineScope {
+                    val restarted =
+                        launch {
+                            env.serving(env.options(), env.echo) { listener ->
+                                first.complete(listener.port)
+                                gone.await()
                             }
-                        serverPort = first.await()
-                        val c = env.dial(serverPort, env.options(idle = 5.seconds))
+                        }
+                    UdpProxy(first.await()).use { proxy ->
+                        val c = env.dial(proxy.port, env.options(idle = 5.seconds))
                         env.unread(c)
                         c.echoOnce()
                         gone.complete(Unit)
                         restarted.join()
-                        c
+                        env.serving(env.options(), env.echo) { back ->
+                            proxy.serverIs(back.port)
+                            c.openStream { sayAnyway(PAYLOAD) }.let { }
+                            c.endsAndCloses()
+                        }
                     }
-                env.serving(env.options(), env.echo, port = serverPort) { _ ->
-                    c.openStream { sayAnyway(PAYLOAD) }.let { }
-                    c.endsAndCloses()
                 }
             },
             Ending.Alone("server over its admission limit", env) { _ ->
@@ -855,7 +856,9 @@ class EndingsGiveRunsBackTests {
         serverPort: Int,
     ) : AutoCloseable {
         private val down = DatagramChannel.open().bind(InetSocketAddress(LOOPBACK, 0))
-        private val up = DatagramChannel.open().bind(InetSocketAddress(LOOPBACK, 0)).connect(InetSocketAddress(LOOPBACK, serverPort))
+        private val up = DatagramChannel.open().bind(InetSocketAddress(LOOPBACK, 0))
+
+        @Volatile private var server = InetSocketAddress(LOOPBACK, serverPort)
 
         @Volatile private var silent = false
 
@@ -869,11 +872,11 @@ class EndingsGiveRunsBackTests {
                 val from = down.receive(buffer)
                 client = from
                 buffer.flip()
-                if (!silent) up.write(buffer)
+                if (!silent) up.send(buffer, server)
             }
             relay("endings-proxy-up") {
                 val buffer = ByteBuffer.allocate(PACKET)
-                up.read(buffer)
+                up.receive(buffer)
                 buffer.flip()
                 val to = client
                 if (!silent && to != null) down.send(buffer, to)
@@ -895,6 +898,11 @@ class EndingsGiveRunsBackTests {
                 this.name = name
                 start()
             }
+        }
+
+        /** The server behind the relay is now the one on [port]. */
+        fun serverIs(port: Int) {
+            server = InetSocketAddress(LOOPBACK, port)
         }
 
         fun silence() {
