@@ -2406,10 +2406,15 @@ public abstract interface class com/ditchoom/quic/QuicReadSeam {
 	public abstract fun receiveDone ()V
 	public abstract fun receiveNext-0iRKGT8 (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stop-OqLjwTk (J)V
+	public fun stopAfterLooking-OqLjwTk (J)V
 }
 
 public final class com/ditchoom/quic/QuicReadSeam$Companion {
 	public static final field MAX_FRAME_BYTES I
+}
+
+public final class com/ditchoom/quic/QuicReadSeam$DefaultImpls {
+	public static fun stopAfterLooking-OqLjwTk (Lcom/ditchoom/quic/QuicReadSeam;J)V
 }
 
 public abstract interface class com/ditchoom/quic/QuicReceiveStream : com/ditchoom/io/ByteIn, com/ditchoom/quic/QuicIncomingStream {

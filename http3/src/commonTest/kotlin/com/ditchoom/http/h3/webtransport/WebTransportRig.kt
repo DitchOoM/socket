@@ -157,6 +157,11 @@ internal class Handles(
     val handler: suspend (WebTransportIncomingStream) -> Unit,
 ) : StreamsHandler
 
+/** The block waits for the session's end, then until [release]: the app is not done with the session yet. */
+internal class HoldsAfterEnd(
+    val release: CompletableDeferred<Unit>,
+) : StreamsHandler
+
 /** Answers [session]'s CONNECT and runs it, its block handling the peer's streams as [handler] says. */
 internal fun TestScope.open(
     session: WebTransportSessionCore,
@@ -171,6 +176,10 @@ internal fun TestScope.open(
                 control.complete(it)
                 when (handler) {
                     NoHandler -> it.awaitEnd()
+                    is HoldsAfterEnd -> {
+                        it.awaitEnd()
+                        handler.release.await()
+                    }
                     is Handles -> it.handleStreams(handler.handler)
                 }
             }

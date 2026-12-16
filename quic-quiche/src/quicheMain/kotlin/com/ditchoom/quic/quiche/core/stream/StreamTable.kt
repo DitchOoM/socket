@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheStreamIter
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
+import kotlinx.coroutines.Runnable
 
 /**
  * A connection's streams: entries by id, operations waiting to write, opens waiting for the peer's stream credit, and
@@ -106,6 +107,26 @@ internal class StreamTable(
             }
         }
         collect(entry)
+    }
+
+    /**
+     * Inside: the stream's parked read is woken to look at what quiche holds, as an arrival would wake it, and takes it. Only
+     * when it found nothing is [nothing] run (the stop). A read that has begun and not parked yet looks when it parks: [nothing]
+     * is kept for it. No stop comes before the stream was found empty.
+     */
+    fun looked(
+        id: QuicStreamId,
+        nothing: Runnable,
+    ) {
+        val entry = entries.getOrDefault(id.id, absent)
+        if (entry === absent || entry.received !is Side.Open) return nothing.run()
+        entry.lookThen = nothing
+        if (entry.reader === Nobody) return
+        entry.wakeReader(this)
+        if (entry.reader !== Nobody) {
+            entry.lookThen = null
+            nothing.run()
+        }
     }
 
     fun forEachEntry(each: (StreamEntry) -> Unit) = entries.forEachValue(each)

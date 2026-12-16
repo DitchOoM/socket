@@ -111,6 +111,9 @@ class WebTransportSession internal constructor(
      */
     suspend fun close(close: WebTransportClose = WebTransportClose.Clean): WebTransportCloseOutcome = control.close(close)
 
+    /** The app is done with the session: see [WebTransportSessionControl.sweep]. */
+    internal fun sweepStreams() = control.sweep()
+
     override fun toString(): String = "WebTransportSession($facts, ${life()})"
 
     // Runs [block] on a stream this side opened, then leaves it as QUIC's block forms do.

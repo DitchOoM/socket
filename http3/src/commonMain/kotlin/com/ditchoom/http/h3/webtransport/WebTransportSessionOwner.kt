@@ -46,7 +46,10 @@ internal class WebTransportSessionControl internal constructor(
         when (val settled = core.settle(WebTransportSessionEnd.ByLocal(close))) {
             Settled.Won -> core.closeSent.await()
             is Settled.Lost -> WebTransportCloseOutcome.EndedFirst(settled.end)
-        }
+        }.also { sweep() }
+
+    /** The app is done with the ended session: what its streams still hold that nobody read is stopped and given back. */
+    fun sweep() = core.streams.sweep()
 
     /** Opens a bidirectional stream in the session; its header is its first bytes, so the peer learns of it at once. */
     suspend fun openStream(): WebTransportStreamOpen<WebTransportStream> = core.streams.openBidi()

@@ -4,6 +4,7 @@ import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import kotlinx.coroutines.Runnable
 
 /** Whether a write or an open waits for room the peer gives. */
 internal enum class Backlog { None, Waiting }
@@ -95,6 +96,7 @@ internal class StreamEntry(
         reader = Nobody
         writer = Nobody
         holder = Nobody
+        lookThen = null
         received = shape.receiving()
         sent = shape.sending()
         return this
@@ -114,6 +116,9 @@ internal class StreamEntry(
     fun abandonReceive() {
         if (received is Side.Open) received = Side.Abandoned
     }
+
+    /** What runs once a read that parks finds the stream empty: the stop a session's end asked, kept for a read not yet parked. */
+    var lookThen: Runnable? = null
 
     fun parkReader(waiter: Waiter) {
         reader = waiter

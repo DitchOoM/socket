@@ -2790,6 +2790,7 @@ final class com.ditchoom.http.h3.webtransport/LiveStream { // com.ditchoom.http.
     final fun readBegan() // com.ditchoom.http.h3.webtransport/LiveStream.readBegan|readBegan(){}[0]
     final fun readEnded() // com.ditchoom.http.h3.webtransport/LiveStream.readEnded|readEnded(){}[0]
     final fun sessionEnded(kotlin/Long) // com.ditchoom.http.h3.webtransport/LiveStream.sessionEnded|sessionEnded(kotlin.Long){}[0]
+    final fun stopUnread(kotlin/Long) // com.ditchoom.http.h3.webtransport/LiveStream.stopUnread|stopUnread(kotlin.Long){}[0]
 
     final object Companion { // com.ditchoom.http.h3.webtransport/LiveStream.Companion|null[0]
         final const val RECEIVE // com.ditchoom.http.h3.webtransport/LiveStream.Companion.RECEIVE|{}RECEIVE[0]

@@ -101,17 +101,30 @@ internal class LiveStream(
     fun sessionEnded(code: Long) {
         val quic = QuicAppErrorCode(code)
         val send = isOpen(SEND)
-        // A read waiting now is woken by the stop (nothing it waits for can come: the session is over). A stream nobody is
-        // reading keeps what QUIC holds for it: the next read takes that, and stops the stream once it holds no more.
-        val receive = isOpen(RECEIVE) && reading.load() != 0
+        // A read out now is woken to look once at what QUIC holds for the stream and answers it; only a stream found empty is stopped
+        // (a stop drops what QUIC holds). A stream nobody is reading keeps what QUIC holds: the next read takes it, and stops the
+        // stream once it holds no more (or the stream's owner leaves).
+        val readOut = isOpen(RECEIVE) && reading.load() != 0
         when (raw) {
             is RawStream.Both -> {
                 if (send) raw.send.reset(quic)
-                if (receive) raw.receive.stop(quic)
+                if (readOut) raw.receive.seam.stopAfterLooking(quic)
             }
-            is RawStream.ReceiveOnly -> if (receive) raw.receive.stop(quic)
+            is RawStream.ReceiveOnly -> if (readOut) raw.receive.seam.stopAfterLooking(quic)
             is RawStream.SendOnly -> if (send) raw.send.reset(quic)
         }
+    }
+
+    /** The app is done with the session: what this stream still holds that nobody can read now is stopped with [code] and given back. */
+    fun stopUnread(code: Long) {
+        if (!isOpen(RECEIVE)) return
+        val quic = QuicAppErrorCode(code)
+        when (raw) {
+            is RawStream.Both -> raw.receive.seam.stop(quic)
+            is RawStream.ReceiveOnly -> raw.receive.seam.stop(quic)
+            is RawStream.SendOnly -> return
+        }
+        left(RECEIVE)
     }
 
     // 1 while a read of the receiving direction is out. A read sets it before it looks at the session's state, and the end sets
@@ -435,6 +448,7 @@ data class WebTransportReceiveStream internal constructor(
                 try {
                     quic.readNext(if (ended == null) policy else NOW)
                 } catch (closed: QuicStreamClosedException) {
+                    live.left(LiveStream.RECEIVE)
                     return WebTransportRead.End.SessionEnded(live.session.endOr { throw closed })
                 }
             if (got is ReadBuffer) return got
@@ -563,6 +577,7 @@ suspend inline fun <T, R> WebTransportReceiveStream.read(
             try {
                 quic.receiveNext(decoder, framing, maxFrameBytes, if (ended == null) policy else WebTransportReceiveStream.NOW)
             } catch (stopped: QuicStreamClosedException) {
+                live.left(LiveStream.RECEIVE)
                 return WebTransportRead.noData(closed(stopped))
             }
         when (got) {

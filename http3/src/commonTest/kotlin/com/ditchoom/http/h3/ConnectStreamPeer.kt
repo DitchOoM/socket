@@ -88,12 +88,33 @@ internal class ConnectStreamPeer :
     var reads = 0
         private set
 
+    /** When set, QUIC holds what the peer sends: the read waiting is not woken until [turn], and a stop drops what is held. */
+    private var held: ArrayDeque<Step>? = null
+
+    /** From now on what the peer sends is held by QUIC until [turn], the loop's pass that wakes the reader. */
+    fun holdUntilTurn() {
+        held = ArrayDeque()
+    }
+
+    /** The loop's pass: what QUIC holds goes to the reader. Whether there was any. */
+    fun turn(): Boolean {
+        val now = held ?: return false
+        val any = now.isNotEmpty()
+        while (now.isNotEmpty()) script.trySend(now.removeFirst())
+        return any
+    }
+
+    private fun step(step: Step) {
+        val now = held
+        if (now != null) now.addLast(step) else script.trySend(step)
+    }
+
     fun send(bytes: List<Int>) {
-        script.trySend(Step.Bytes(bytes))
+        step(Step.Bytes(bytes))
     }
 
     fun fin() {
-        script.trySend(Step.Fin)
+        step(Step.Fin)
     }
 
     /** RESET_STREAM; the fake core reports it with `H3_REQUEST_CANCELLED`. */
@@ -156,6 +177,12 @@ internal class ConnectStreamPeer :
 
     override fun stopped(code: Long) {
         did += EndpointDid.Stopped(code)
+        // QUIC drops what it holds for a stream that is stopped, and the read waiting meets the stop.
+        val now = held
+        if (now != null) {
+            now.clear()
+            script.close()
+        }
     }
 
     private fun buffer(bytes: List<Int>): ReadBuffer {

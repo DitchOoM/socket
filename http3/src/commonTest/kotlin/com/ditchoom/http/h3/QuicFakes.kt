@@ -204,6 +204,9 @@ internal class FakeReceive(
                 // A parent's deadline cancels this reader with its own timeout: that stays a cancellation.
                 currentCoroutineContext().ensureActive()
                 return ScopedRead.DeadlinePassed
+            } catch (closed: kotlinx.coroutines.channels.ClosedReceiveChannelException) {
+                // The stream was stopped while this read waited: the core answers it as closed.
+                throw QuicStreamClosedException(id.id, QuicStreamSide.Read)
             } catch (gone: PeerConnectionGone) {
                 return ScopedRead.End.ConnectionEnded(gone.end)
             } catch (reset: PeerStreamReset) {
@@ -316,6 +319,12 @@ internal class FakeReceive(
         stopped = Stopped.Yes
         dropKept()
         (double as? PeerSees)?.stopped(code.value)
+    }
+
+    /** A read waiting looks once at what QUIC holds before the stream is stopped: the peer's held bytes go to it, and only an empty stream is stopped. */
+    override fun stopAfterLooking(code: QuicAppErrorCode) {
+        if ((double as? ConnectStreamPeer)?.turn() == true) return
+        stop(code)
     }
 
     /** As the core does at a stop, or once the handler that owned the stream returned: kept bytes are dropped. */
