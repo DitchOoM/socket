@@ -204,7 +204,7 @@ internal class SenderGate {
                         is OutboxSender.Lined ->
                             OutboxSender.Lined(
                                 now.sender,
-                                now.line.filter { it !is Waiter || it.caller.isActive } + caller,
+                                now.line.filter { it !is Waiter || it.caller.isActive } + Waiter(caller),
                             )
                     }
                 if (!state.compareAndSet(now, next)) continue
