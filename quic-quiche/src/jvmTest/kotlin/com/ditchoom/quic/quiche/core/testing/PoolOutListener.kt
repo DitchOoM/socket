@@ -218,7 +218,7 @@ class PoolOutListener : TestExecutionListener {
                 "$name began with $classBefore runs out and ended with $after (+$grewBy, over $CLASS_LIMIT) by size class: $grew$detail\n",
             )
         } else if (grewBy > 0) {
-            report("LEFT $name +$grewBy by size class: $grew")
+            report("LEFT $name +$grewBy by size class: $grew${if (sites) "; methods: ${methodLeaks.joinToString()}" else ""}")
         }
     }
 
