@@ -175,6 +175,7 @@ private class Playing(
             recording.handed,
             player.answers(),
             replayed,
+            lanes.values.associate { it.played to it.at },
         )
     }
 

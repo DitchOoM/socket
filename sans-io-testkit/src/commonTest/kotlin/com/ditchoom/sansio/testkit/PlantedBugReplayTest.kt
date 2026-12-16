@@ -41,7 +41,7 @@ class PlantedBugReplayTest {
         val session = tickets.session()
         val run = session.startOn(transport)
         val link = transport.open()
-        val total = tickets.Total(session.driven.at, com.ditchoom.sansio.Seq(0))
+        val total = tickets.Total(session, com.ditchoom.sansio.Seq(0))
         session.reserve(total, { error("full") }, { error("ended") }) { place ->
             assertEquals(0L, place.raw)
             val _ = session.submit(place)

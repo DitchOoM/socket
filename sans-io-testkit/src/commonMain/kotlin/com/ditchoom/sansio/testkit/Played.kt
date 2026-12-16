@@ -4,6 +4,7 @@ import com.ditchoom.sansio.Handed
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.PlayedCall
 import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.Recording
 import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.Where
 import kotlin.time.Duration
@@ -70,9 +71,16 @@ public class Played internal constructor(
     /** What the new code answered each repeated call, in the order they were repeated. */
     public val calls: List<PlayedCall>,
     private val replayed: Recorder<out Replayable>,
+    private val recordedAs: Map<String, Where.Session>,
 ) {
+    /** The session of the recording that [played], a session of this replay, played. */
+    internal fun recordedSession(played: Where.Session): Where.Session = recordedAs[played.name] ?: played
+
     /** The [index]th repeated call. */
     public fun call(index: Int): PlayedCall = calls[index]
+
+    /** What the new code did, recorded as the replay went: the answers a recording that follows itself holds. */
+    internal fun replayedRecording(): Recording<out Replayable> = replayed.recording()
 
     /** Fails with the report when the new code did not follow the recording. */
     public fun assertFollowed() {

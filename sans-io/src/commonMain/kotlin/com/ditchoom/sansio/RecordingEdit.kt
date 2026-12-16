@@ -1,0 +1,211 @@
+@file:OptIn(InternalBufferApi::class)
+
+package com.ditchoom.sansio
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.bytes
+import kotlin.time.Duration
+
+/**
+ * One change to a recording of real bytes, applied by [edit]: what [cutDown][RecordingEdit] and a scrub are made of. Every
+ * index counts the recording's replay facts (the facts of [Recording.all] that are [ReplayFact]s), from zero, in order.
+ *
+ * ```
+ * val shorter = recording.edit(memory, RecordingEdit.KeepFirst(40))      // a view: nothing is copied
+ * ... play shorter.recording ...
+ * shorter.release()
+ * ```
+ */
+@ExperimentalSansIoApi
+public sealed interface RecordingEdit {
+    /** Only the first [facts] facts, and the recording says it was cut there ([CutWhy.CutDown]). A view: nothing is copied. */
+    public class KeepFirst(
+        public val facts: Int,
+    ) : RecordingEdit
+
+    /** Everything but the facts of [session]. A view: nothing is copied. */
+    public class DropSession(
+        public val session: Where.Session,
+    ) : RecordingEdit
+
+    /** The call at place [seq] of [session] (its place, its call and its abandon) is gone, and the later places move up one. */
+    public class DropCall(
+        public val session: Where.Session,
+        public val seq: Long,
+    ) : RecordingEdit
+
+    /** The quiet before fact [before] (the time since the fact before it) lasts [to] instead, and everything after it comes sooner. */
+    public class ShortenGap(
+        public val before: Int,
+        public val to: Duration,
+    ) : RecordingEdit
+
+    /** The arrival at index [first] and the next arrival of its session (nothing else of that session between) are one arrival. */
+    public class JoinArrivals(
+        public val first: Int,
+    ) : RecordingEdit
+
+    /** The arrival at index [index] and the answer the machine gave it (the [Wanted] that follows): the bytes never came. A view. */
+    public class DropArrival(
+        public val index: Int,
+    ) : RecordingEdit
+
+    /** The turn of output that starts at index [index] ([FlushBegan]): its room, its linked bodies and its end are gone. A view. */
+    public class DropTurn(
+        public val index: Int,
+    ) : RecordingEdit
+
+    /** Known [secrets] (and, if [contents] says so, the contents of calls) overwritten with `x`s of the same length. */
+    public class Scrub(
+        public val secrets: Secrets,
+        public val contents: ScrubContents,
+    ) : RecordingEdit
+
+    /**
+     * What [replayed] holds instead of the answers of this recording, and the calls of this recording where [replayed] has
+     * none: a recording whose answers are the ones the new code gave, so it follows itself when played. [replayed] is what
+     * playing this recording recorded, and [AnsweredBy.named] says which recorded session each of its sessions played.
+     */
+    public class AnsweredBy(
+        public val replayed: Recording<out Replayable>,
+        /** The session of this recording that a session of [replayed] played (a replay makes new sessions, with names of their own). */
+        public val named: (Where.Session) -> Where.Session,
+    ) : RecordingEdit
+}
+
+/**
+ * Which contents a scrub overwrites besides the known secrets: [Keep] none, or [Overwrite] the parts of every call that
+ * [Player.contentParts] names. What the peer sent is never "contents": name its secrets as [Secrets].
+ */
+@ExperimentalSansIoApi
+public sealed interface ScrubContents {
+    /** No contents are overwritten; only known secrets are. */
+    public object Keep : ScrubContents {
+        override fun toString(): String = "ScrubContents.Keep"
+    }
+
+    /** The byte parts of each call that [player] says are its contents. */
+    public class Overwrite(
+        public val player: Player,
+    ) : ScrubContents {
+        override fun toString(): String = "ScrubContents.Overwrite(${player.machine})"
+    }
+}
+
+/**
+ * Secrets known to the person who scrubs, as the text they appear as in the bytes (UTF-8): an authorization header's value, a
+ * cookie, a token in a path. It prints only how many there are.
+ *
+ * ```
+ * Secrets.of("Bearer 3f9c2a", "session=88f1", "reset=Zk3P")
+ * ```
+ */
+@ExperimentalSansIoApi
+public class Secrets private constructor(
+    internal val texts: List<String>,
+) {
+    /** How many secrets. */
+    public val size: Int get() = texts.size
+
+    override fun toString(): String = "Secrets($size)"
+
+    public companion object {
+        /** The longest secret: 1 KiB. */
+        public const val MAX_LENGTH: Int = 1024
+
+        /** No secrets. */
+        public val None: Secrets = Secrets(emptyList())
+
+        /** [texts], each 1 to [MAX_LENGTH] characters. @throws SecretInvalid otherwise. */
+        public fun of(vararg texts: String): Secrets {
+            for (t in texts) if (t.isEmpty() || t.length > MAX_LENGTH) throw SecretInvalid(t.length)
+            return Secrets(texts.toList())
+        }
+    }
+}
+
+/** A secret of [length] characters is empty or longer than [Secrets.MAX_LENGTH]. */
+@ExperimentalSansIoApi
+public class SecretInvalid(
+    public val length: Int,
+) : IllegalArgumentException() {
+    override fun toString(): String = "SecretInvalid($length characters)"
+}
+
+/** What a recording holds, in numbers: its [facts], how many of them are [inputs], its [sessions], and the [held] bytes of copies. */
+@ExperimentalSansIoApi
+public class Shape(
+    public val facts: Int,
+    public val inputs: Int,
+    public val sessions: Int,
+    public val held: ByteCount,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is Shape && other.facts == facts && other.inputs == inputs && other.sessions == sessions && other.held == held
+
+    override fun hashCode(): Int = ((facts * 31 + inputs) * 31 + sessions) * 31 + held.inWholeBytes.hashCode()
+
+    override fun toString(): String = "Shape($facts facts, $inputs inputs, $sessions sessions, ${held.inWholeBytes} B)"
+}
+
+/** The shape of this recording's replay facts. */
+@ExperimentalSansIoApi
+public fun Recording<out Replayable>.shape(): Shape {
+    var facts = 0
+    var inputs = 0
+    var held = 0L
+    val sessions = HashSet<String>()
+    for (r in all) {
+        val f = r.fact as? ReplayFact ?: continue
+        facts++
+        if (f is ReplayInput) inputs++
+        if (f is HoldsBytes) held += f.held.inWholeBytes
+        sessions.add(f.at.name)
+    }
+    return Shape(facts, inputs, sessions.size, held.bytes)
+}
+
+/**
+ * A recording that an edit made: [recording] is to play, and [release] gives back every copy the edit made. An edit that
+ * only leaves facts out ([RecordingEdit.KeepFirst], [RecordingEdit.DropSession]) shares the facts of the recording it came from,
+ * which must not be released before this is.
+ */
+@ExperimentalSansIoApi
+public class Edited internal constructor(
+    /** The edited recording. */
+    public val recording: Recording<out Replayable>,
+    internal val owner: Recorder<FromStart>?,
+    /** How many bytes a scrub overwrote; zero for the other edits. */
+    public val overwritten: ByteCount,
+) {
+    /** Gives back what the edit copied. Once and for all; any number of times. */
+    public fun release() {
+        owner?.release()
+    }
+
+    override fun toString(): String = "Edited($recording)"
+}
+
+/**
+ * This recording changed by [edit], the copies it makes in [memory].
+ *
+ * @throws RecordingMiscounted when an edit's own count of facts is wrong (a bug of the library).
+ */
+@ExperimentalSansIoApi
+public fun Recording<out Replayable>.edit(
+    memory: BufferFactory,
+    edit: RecordingEdit,
+): Edited = Editing(this, memory).apply(edit)
+
+/**
+ * A copy of this recording as what a file read gives ([ReadBack.Replayable]): its copies are made in [memory], and
+ * [ReadBack.Replayable.release] gives them back. [machine] is the player that can play it.
+ */
+@ExperimentalSansIoApi
+public fun Recording<out Replayable>.toReadBack(
+    memory: BufferFactory,
+    machine: String,
+    label: RecordingLabel,
+): ReadBack.Replayable = ReadBack.Replayable(machine, label, Editing(this, memory).copyAll())

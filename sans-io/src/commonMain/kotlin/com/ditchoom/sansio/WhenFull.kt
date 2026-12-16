@@ -87,6 +87,11 @@ public sealed interface CutWhy {
         override fun toString(): String = "Released"
     }
 
+    /** A recording cut on purpose to its first facts, to make it smaller ([RecordingEdit.KeepFirst]). */
+    public object CutDown : CutWhy {
+        override fun toString(): String = "CutDown"
+    }
+
     /** A recording read back from a file that said it was cut, for [text]. */
     public class ReadBack internal constructor(
         public val text: String,

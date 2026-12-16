@@ -38,15 +38,15 @@ import com.ditchoom.sansio.Where
 class TicketMachine(
     private val session: Session,
     private val bug: Boolean,
+    private val broken: () -> Unit = {},
 ) : Machine {
     private var sum = 0L
     private var owed = 0
-    private var asked: Seq? = null
+    private val asked = ArrayList<Seq>()
     private var peerFinished = false
-    private var answered = false
 
     fun ask(seq: Seq) {
-        asked = seq
+        asked += seq
     }
 
     override fun onBytes(
@@ -67,6 +67,7 @@ class TicketMachine(
                 if (end >= 0) {
                     end - b.position()
                 } else if (bug) {
+                    broken()
                     b.remaining()
                 } else {
                     break
@@ -90,10 +91,11 @@ class TicketMachine(
             out.cut(Mark.EndOfMessage)
             owed--
         }
-        val seq = asked
-        if (peerFinished && owed == 0 && !answered && seq != null) {
-            answered = true
-            val _ = session.settle(seq, OpResult(sum))
+        if (peerFinished && owed == 0) {
+            for (seq in asked) {
+                val _ = session.settle(seq, OpResult(sum))
+            }
+            asked.clear()
         }
         if (peerFinished && owed == 0) out.cut(Mark.Finished)
         return Next.Idle
@@ -116,12 +118,21 @@ class Tickets(
     Player {
     lateinit var current: TicketMachine
         private set
+    private val machines = HashMap<Session, TicketMachine>()
     private val told = ArrayList<PlayedCall>()
+
+    /** How many lines a machine counted as they stood, cut in two by a read: what the planted bug does. Zero for the fixed machine. */
+    var broken: Int = 0
+        private set
 
     override fun machine(
         session: Session,
         link: LinkAttempt,
-    ): Machine = TicketMachine(session, bug).also { current = it }
+    ): Machine =
+        TicketMachine(session, bug) { broken++ }.also {
+            current = it
+            machines[session] = it
+        }
 
     override fun verdict(end: Failure): Failure = end
 
@@ -129,18 +140,18 @@ class Tickets(
 
     /** The app's one call: what the peer's tickets add up to. */
     inner class Total(
-        private val session: Where.Session,
+        private val session: Session,
         private val place: Seq,
     ) : Op(),
         Describes {
-        override fun run(now: Nanos) = current.ask(place)
+        override fun run(now: Nanos) = machines.getValue(session).ask(place)
 
         override fun settled(outcome: OpResult) {
-            told += PlayedCall(session, place.raw, outcome.raw)
+            told += PlayedCall(session.driven.at, place.raw, outcome.raw)
         }
 
         override fun ended(end: Failure) {
-            told += PlayedCall(session, place.raw, "Failed($end)")
+            told += PlayedCall(session.driven.at, place.raw, "Failed($end)")
         }
 
         override fun describe(into: CallBuilder) {
@@ -157,7 +168,7 @@ class Tickets(
     override fun again(
         session: Session,
         call: RecordedCall,
-    ): Op = Total(session.driven.at, call.seq)
+    ): Op = Total(session, call.seq)
 
     override fun answers(): List<PlayedCall> = told
 }
