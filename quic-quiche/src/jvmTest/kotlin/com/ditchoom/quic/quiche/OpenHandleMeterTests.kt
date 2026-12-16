@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -15,9 +16,10 @@ class OpenHandleMeterTests {
     fun aMeterCommandThatDoesNotFinishFailsWithinItsBudgetInsteadOfHoldingTheTest() {
         val failure =
             failIfStuck(STUCK_AFTER, "a meter command that never finishes") {
-                assertFailsWith<MeterCommandTimedOutException> { runMeterCommand(NEVER_FINISHES) }
+                assertFailsWith<MeterCommandTimedOutException> { runMeterCommand(NEVER_FINISHES, BUDGET) }
             }
         assertTrue(failure.command == NEVER_FINISHES, "the failure names the command it gave up on: ${failure.message}")
+        assertTrue(failure.budget == BUDGET, "the failure names the budget it gave up at: ${failure.message}")
     }
 
     @Test
@@ -28,6 +30,9 @@ class OpenHandleMeterTests {
 
     private companion object {
         val STUCK_AFTER = 30.seconds
+
+        /** The budget the command is given: the command ignores it for two minutes, so what ends the wait is the budget. */
+        val BUDGET = 500.milliseconds
         val isWindows = System.getProperty("os.name").startsWith("Windows")
 
         /** Runs for well past [STUCK_AFTER] on its own. */

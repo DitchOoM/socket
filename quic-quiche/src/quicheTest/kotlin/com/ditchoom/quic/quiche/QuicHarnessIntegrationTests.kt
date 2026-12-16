@@ -14,6 +14,7 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
@@ -223,7 +224,11 @@ class QuicHarnessIntegrationTests {
             QuicHarnessAvailability.Available -> Unit
         }
         val peer = QuicPeer.Named(harnessHost, QuicHarnessConfig.quicEchoPort)
-        when (val run = connectQuicOnCore(peer, options, connOptions, connectTimeout, block)) {
+        // A peer that answered nothing in a whole handshake does not answer the next test's either: it is one peer at
+        // one port. The first test learns it; the rest skip as the first did, without waiting out the handshake again.
+        val run = unansweredHarness ?: connectQuicOnCore(peer, options, connOptions, connectTimeout, block)
+        if (run is QuicConnect.Failed && run.end is QuicConnectionEnd.TimedOut.Handshake) unansweredHarness = run
+        when (run) {
             is QuicConnect.Connected -> println("[QuicHarnessIntegrationTests] harness OK")
             is QuicConnect.NotConnected -> {
                 println("[QuicHarnessIntegrationTests] harness SKIP: $run")
@@ -323,3 +328,7 @@ class QuicHarnessIntegrationTests {
         return text.toString()
     }
 }
+
+/** How a connect to the harness's peer ended when its handshake timed out; null while no test has seen that. */
+@kotlin.concurrent.Volatile
+private var unansweredHarness: QuicConnect.Failed? = null
