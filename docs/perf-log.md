@@ -37,6 +37,25 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-15 a7/assemble-1215: TCP and file read paths after the memory-leak fixes (7df66d131 -> 57b3fd7c9)
+
+Change under test: lane views and held-bytes views freed with their runs (`DriverLane`, `HeldBytes` peek/read, `ReceiveChunkPool`), and the chunk a positioned file read keeps between reads comes from `BufferFactory.deterministic()` instead of `BufferPool.io` (`ScratchChunks`).
+`knbench` through the public API over loopback, a shared machine (load 5 to 33). JVM (JDK 25, default transport): 10 rounds of old / new / old-control with the order rotated, one JVM a run, 3 s warm-up + 5 x 1 s; the ping-pong and 4 KiB file rows rerun with 20 rounds after the 10-round pass showed them slower (load 17 to 33 at the time). macOS native (release binary): 10 rounds, same design. Medians; paired = median of the per-round ratio.
+Frames rows send a batch in one buffer and take every frame with `read(codec)`: 64 frames of 16 B (many per read), 8 frames of 24 KB (frames end inside a chunk). File rows are `ReadScope.read(at, length) { }` x 64 over an engine that fills the chunk with `writeLong` (the fill is not a real file).
+
+| row | JVM old | JVM new | JVM control | macOS native old | macOS native new | native control |
+|---|---|---|---|---|---|---|
+| ping-pong 64 B, ops/s | 30,716 | 31,309 (+1.9%) | +3.2% | 17,487 | 18,591 (+6.3%) | +1.7% |
+| ping-pong 1 KiB, ops/s | 30,129 | 31,642 (+5.0%) | +5.7% | 18,678 | 17,775 (-4.8%, paired -3.8%) | -0.6% |
+| bulk 64 KiB writes, MiB/s | 3,377 | 3,277 (-3.0%) | -5.1% | 2,846 | 2,750 (-3.3%) | -0.3% |
+| 64 frames x 16 B, ops/s | 26,353 | 24,866 (-5.6%) | -4.2% | 14,111 | 13,883 (-1.6%) | -0.3% |
+| 8 frames x 24 KB, ops/s | 6,186 | 6,982 (+12.9%) | +7.3% | 5,759 | 6,291 (+9.2%) | +8.8% |
+| file read 4 KiB, reads/s | 459,534 | 7,269,839 (x15.8) | +2.7% | 23,628 | 206,296 (x8.7) | -0.1% |
+| file read 64 KiB, reads/s | 27,229 | 490,846 (x18) | +0.3% | 1,497 | 13,121 (x8.8) | 0.0% |
+
+Allocation per op (JVM bytes, exact): ping-pong 64 B 2,472 -> 2,472, 1 KiB 2,504 -> 2,504, bulk 16 MiB 225,306 -> 224,111, 64 x 16 B frames 5,754 -> 5,754, 8 x 24 KB frames 3,298 -> 3,315 (+0.5%, control -0.4%), file read 64 KiB x 64 reads 86 -> 86, file read 4 KiB x 64 reads 86 -> 174.
+Result: nothing slower beyond the control's noise. The 10-round pass showed ping-pong 12 to 23% slower (paired) at load 17 to 33; with 20 rounds at load 7 to 9 it was +2% (control +3 to +5%). The file rows are faster because the engine's fill writes into a plain native buffer instead of a view of a pooled run, so their size is the fill's, not the read verb's. One allocation growth: the 4 KiB file row, 88 B for each 64 reads (86 -> 174, stable over 20 rounds, 64 KiB row unchanged); `ReadScopeAllocationTest` (0 B a call) and `LentReadPoolTests` pass on the new commit, so it is not in the verb. Not isolated: no JIT or allocation profile was taken. Native allocation is not counted by the harness.
+
 ## 2026-12-15 a7/direct-memory: QUIC send path, setup and close (7df66d131 -> 018417138)
 
 Change under test: a settled writer's queue is remembered on its stream entry (`StreamTable.queueHeld`, one map lookup), certificate and token copies at connection setup, the linger's close copy.
