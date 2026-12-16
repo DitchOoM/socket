@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicFullHandshakeReason
@@ -62,11 +63,8 @@ class QuicSessionTicket private constructor(
             serialized: ReadBuffer,
             protocol: ApplicationProtocol,
         ): QuicSessionTicket {
-            // Copied in place and put back: a slice of a pooled buffer keeps its run out of the pool until the slice is freed.
-            val at = serialized.position()
             val copy = BufferFactory.managed().allocate(serialized.remaining().bytes)
-            copy.write(serialized)
-            serialized.position(at)
+            serialized.copyRemainingTo(copy)
             copy.resetForRead()
             return QuicSessionTicket(protocol, copy)
         }

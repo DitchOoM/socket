@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.MAX_CERT_CAPACITY
@@ -134,13 +135,10 @@ private fun copyCertificate(
     der: PlatformBuffer,
     capacity: Int,
 ): Int {
-    // Read in place and put back: a slice of a pooled certificate holds the certificate's run until the slice is freed.
     val length = certificate.remaining()
     if (length <= capacity) {
-        val at = certificate.position()
         der.position(0)
-        der.write(certificate)
-        certificate.position(at)
+        certificate.copyRemainingTo(der)
         der.position(0)
     }
     return length

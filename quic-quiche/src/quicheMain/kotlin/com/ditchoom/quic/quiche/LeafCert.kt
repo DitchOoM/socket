@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicPeerLeaf
 import com.ditchoom.quic.trust.CertificateHash
 
@@ -24,11 +25,8 @@ internal sealed interface LeafCert {
 
 /** A copy of [der]'s remaining bytes; [der] is read in place and not moved. */
 internal fun copiedLeaf(der: ReadBuffer): LeafCert {
-    // Read in place and put back: a slice of a pooled DER holds its run until the slice is freed.
-    val at = der.position()
     val copy = BufferFactory.managed().allocate(der.remaining().bytes)
-    copy.write(der)
-    der.position(at)
+    der.copyRemainingTo(copy)
     copy.resetForRead()
     return LeafCert.Copied(copy)
 }

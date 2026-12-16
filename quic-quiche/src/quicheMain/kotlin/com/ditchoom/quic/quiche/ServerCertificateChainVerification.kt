@@ -9,6 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.PeerCertificateChain
@@ -215,10 +216,8 @@ private suspend fun readChain(
  * pool until the slice is freed, and a verifier is never asked to free what it was lent.
  */
 private fun PlatformBuffer.managedCopy(): PlatformBuffer {
-    val at = position()
     val copy = BufferFactory.managed().allocate(remaining().bytes)
-    copy.write(this)
-    position(at)
+    copyRemainingTo(copy)
     copy.resetForRead()
     return copy
 }

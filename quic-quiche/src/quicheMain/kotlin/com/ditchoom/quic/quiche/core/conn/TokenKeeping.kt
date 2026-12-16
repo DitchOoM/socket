@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.AddressTokenMemory
 import com.ditchoom.quic.quiche.QUICHE_ERR_INVALID_STATE
@@ -64,13 +65,10 @@ internal fun QuicheConnRef.setToken(
     token: ReadBuffer,
     factory: BufferFactory,
 ): TokenOffer {
-    // Read in place and put back: a slice of a pooled token holds its run until the slice is freed.
-    val at = token.position()
     val length = token.remaining()
     val buffer = factory.allocate(length.bytes)
     try {
-        buffer.write(token)
-        token.position(at)
+        token.copyRemainingTo(buffer)
         return when (val addressed = NativeBytes.of(buffer)) {
             is Addressed.NotAddressable -> TokenOffer.Refused(QUICHE_ERR_INVALID_STATE)
             is Addressed.Native -> {
