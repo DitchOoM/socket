@@ -89,3 +89,12 @@ internal fun ConnFacts.openSettled(
     direction: QuicStreamDirection,
     how: OpenWaitEnd,
 ) = told { StreamOpenWaitEnd(it, direction, how) }
+
+/** [bytes] of the stream went to the app on a handler lane, with the peer's FIN when [fin]: no pass, that lane is not the loop. */
+internal fun ConnFacts.deliveredOnLane(
+    stream: Long,
+    bytes: Int,
+    fin: Boolean,
+) {
+    if (debug) tellElsewhere(com.ditchoom.sansio.Level.Debug) { StreamDelivered(at(stream), bytes.bytes, fin) }
+}

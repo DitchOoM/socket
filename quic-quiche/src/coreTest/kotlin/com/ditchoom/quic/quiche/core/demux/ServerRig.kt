@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.quic.quiche.core.observe.ServerFacts
+import com.ditchoom.sansio.PassCounter
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
@@ -152,6 +156,8 @@ internal class ServerRig(
     unencodable: Set<PathKey> = emptySet(),
     /** The key the server derives its stateless reset tokens from. */
     key: ResetKey = ResetKey.PerServer,
+    /** Who the server's facts are told to: nobody unless a test watches. */
+    observe: Watch = Watch.Off,
 ) {
     private val resets = ResetTokens(key, SystemEntropy.shared)
 
@@ -159,7 +165,7 @@ internal class ServerRig(
     val io = BoundedIo(kernelBuffer)
     val poller = FakePoller()
     val loop = loopOver(poller, clock)
-    val counts = ServerCounts()
+    val counts = ServerCounts(ServerFacts.of(observe, Where.Server(LOCAL.port), PassCounter()))
     val sinks = ArrayList<RecordingSink>()
 
     /** Every connection accepted, in order. */

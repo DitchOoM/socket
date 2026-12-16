@@ -5,7 +5,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectRecorder
-import kotlinx.coroutines.currentCoroutineContext
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
@@ -84,10 +83,10 @@ internal suspend fun OnSetupLane.connectOnLane(
     radios: RadioSource,
     handlers: HandlerChoice,
     maxFrameBytes: ByteCount,
+    /** Who the connection tells its facts to, and the name they carry: the observed connect's, read where its context is. */
+    recorder: ConnectRecorder?,
 ): UnstartedClient {
     val memory = EdgeMemory(factory)
-    // An observed connect names its connection and says who watches it: the recorder rides the coroutine context.
-    val recorder = currentCoroutineContext()[ConnectRecorder]
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
     try {
         val keyLogDirectory = keyLogDirectory()

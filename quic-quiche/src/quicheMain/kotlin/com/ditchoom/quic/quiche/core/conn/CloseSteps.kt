@@ -330,7 +330,16 @@ internal fun ConnParts.writeClose(
     // Nothing more is served: a refused write leaves no close to keep, which is all a refusal changes here.
     egress.write(out, paths, flight, Datagrams.Off)
     return keepClose(now, out).also {
-        if (it == CloseSent.No && (life.quicheClosed() || closeCannotLeave())) life.linger.done()
+        if (it == CloseSent.No) {
+            // The close quiche holds never left, and never will: told, with why, before the linger lets go of it.
+            if (closeCannotLeave()) {
+                flight.facts.warning { CloseNotSent(it, CloseNotSentWhy.AmplificationLimit) }
+                life.linger.done()
+            } else if (life.quicheClosed()) {
+                flight.facts.warning { CloseNotSent(it, CloseNotSentWhy.AlreadyClosed) }
+                life.linger.done()
+            }
+        }
     }
 }
 

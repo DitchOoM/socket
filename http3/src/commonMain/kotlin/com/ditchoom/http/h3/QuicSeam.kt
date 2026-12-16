@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
@@ -59,7 +60,12 @@ internal class QuicLink(
     private val config: TransportConfig,
 ) {
     /** What this connection tells its config's observer: nothing, or facts about [watch]'s link. */
-    internal val watch: H3Watch = H3Watch.of(config)
+    internal val watch: H3Watch =
+        H3Watch.of(config).also { watch ->
+            // The QUIC connection says its own name when it was built watched: this connection joins it, once.
+            val below = (connection as? ObservableQuicLink)?.link
+            if (below != null) watch.tell { Joined(it, below) }
+        }
 
     /** Every buffer HTTP/3 allocates for this connection; shared by its concurrent readers and writers. */
     val pool: BufferPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = connection.bufferFactory)

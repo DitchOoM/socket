@@ -66,8 +66,7 @@ internal class EdgeMemory(
             List(LoopMemory.COPY_SLOTS) { native(datagrams.bytes) },
             List(LoopMemory.DRAIN_SLOTS) { native(LoopMemory.DRAIN_BYTES) },
             FlightArena(native(arenaBytes)),
-            passes,
-        ) { factory.nativeBytes(datagrams.bytes) }.also { shared -> alsoReleases(shared::close) }
+        ) { factory.nativeBytes(datagrams.bytes) }.countedBy(passes).also { shared -> alsoReleases(shared::close) }
 
     fun freeAll() {
         for (bytes in owned) bytes.free()

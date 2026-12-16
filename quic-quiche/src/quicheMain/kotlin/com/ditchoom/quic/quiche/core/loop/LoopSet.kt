@@ -201,7 +201,7 @@ internal class LoopSet(
         // The receive buffers are the loop's alone, freed when it stops; the rest is shared with its connections.
         val sharedBytes = memory.all().filter { bytes -> bytes !== sendBytes && receiveBytes.none { it === bytes } }
         val passes = PassCounter()
-        val shared = LoopMemory(copies, drains, FlightArena(arena), passes) { factory.nativeBytes(datagrams.bytes) }
+        val shared = LoopMemory(copies, drains, FlightArena(arena)) { factory.nativeBytes(datagrams.bytes) }.countedBy(passes)
         val hold =
             MemoryHold<LoopEnd>(
                 Runnable {

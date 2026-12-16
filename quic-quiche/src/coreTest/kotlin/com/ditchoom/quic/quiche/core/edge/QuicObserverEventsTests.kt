@@ -21,16 +21,16 @@ import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.transport.Accepted
+import com.ditchoom.quic.QuicAccepted
 import com.ditchoom.transport.AttemptResult
 import com.ditchoom.transport.ConnectPhase
-import com.ditchoom.transport.Ended
+import com.ditchoom.quic.QuicEnded
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.PhaseEnded
+import com.ditchoom.quic.QuicPhaseEnded
 import com.ditchoom.transport.PhaseKind
-import com.ditchoom.transport.PhaseStarted
+import com.ditchoom.quic.QuicPhaseStarted
 import com.ditchoom.transport.SlowStep
-import com.ditchoom.transport.StepHeld
+import com.ditchoom.quic.QuicStepHeld
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -74,15 +74,15 @@ class QuicObserverEventsTests {
                     QuicConnection
                         .connect(Quiche, LOOPBACK, port, ALPN, options, TransportConfig.Default.observe(AllLayers.Info, seen.observer)) { }
                         .orReturn { fail("not connected: $it") }
-                    val started = seen.expect<PhaseStarted>()
+                    val started = seen.firstOf<QuicPhaseStarted>()
                     assertIs<PhaseKind.Attempt>(started.phase, "an address literal has no resolve phase")
-                    val attempt = assertIs<ConnectPhase.Attempt>(seen.expect<PhaseEnded>().phase)
+                    val attempt = assertIs<ConnectPhase.Attempt>(seen.firstOf<QuicPhaseEnded>().phase)
                     assertSame(AttemptResult.Won, attempt.result)
                     // The handshake is the winning attempt's own: no start of its own, its end as the attempt won.
-                    val handshake = assertIs<ConnectPhase.QuicHandshake>(seen.expect<PhaseEnded>().phase)
-                    val connected = seen.expect<QuicConnected>()
+                    val handshake = assertIs<ConnectPhase.QuicHandshake>(seen.firstOf<QuicPhaseEnded>().phase)
+                    val connected = seen.firstOf<QuicConnected>()
                     assertEquals(listOf(attempt, handshake), connected.timing.phases)
-                    val ended = seen.expect<Ended>()
+                    val ended = seen.firstOf<QuicEnded>()
                     assertIs<End.WeClosed>(ended.end, "the block returned: we closed")
                     assertTrue(
                         ended.totals.bytesIn.inWholeBytes > 0 && ended.totals.bytesOut.inWholeBytes > 0,
@@ -118,8 +118,8 @@ class QuicObserverEventsTests {
                             options,
                         ) { withTimeout(WAIT) { awaitEnd() } }
                         .orReturn { fail("not connected: $it") }
-                    val accepted = seen.expect<Accepted>()
-                    val ended = seen.expect<Ended>()
+                    val accepted = seen.firstOf<QuicAccepted>()
+                    val ended = seen.firstOf<QuicEnded>()
                     assertSame(bug, assertIs<End.Threw>(ended.end).cause)
                     assertEquals(accepted.at, ended.at)
                     serving.cancel()
@@ -148,9 +148,9 @@ class QuicObserverEventsTests {
                             openStream().orFail().send.finishOrFail()
                             awaitEnd()
                         }.orReturn { fail("not connected: $it") }
-                    val accepted = seen.expect<Accepted>()
+                    val accepted = seen.firstOf<QuicAccepted>()
                     // The stream's step and the connection's end race: the held step is told before or after the end.
-                    val held = seen.firstOf<StepHeld>()
+                    val held = seen.firstOf<QuicStepHeld>()
                     assertEquals(20.milliseconds, held.bound)
                     assertTrue(held.held >= 60.milliseconds, "held ${held.held}")
                     assertEquals(accepted.at, assertIs<Where.Stream>(held.at).link)

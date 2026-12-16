@@ -165,6 +165,7 @@ internal class Conn(
                 when (owner.tryEnter(loopEntrant)) {
                     Entry.Entered -> {
                         hold = LoopHold.In
+                        counts.facts.onLoop = true
                         finishAsLoop()
                     }
                     Entry.Busy -> Unit
@@ -198,7 +199,7 @@ internal class Conn(
         if (hold != LoopHold.Out) return hold
         hold =
             when (owner.tryEnter(loopEntrant)) {
-                Entry.Entered -> LoopHold.In
+                Entry.Entered -> LoopHold.In.also { counts.facts.onLoop = true }
                 Entry.Busy -> LoopHold.Out
             }
         return hold
@@ -237,7 +238,10 @@ internal class Conn(
             }
         when (owner.tryEnter(callerEntrant)) {
             Entry.Busy -> socket.returnLane(lane)
-            Entry.Entered -> return OpPlace.InPlace.also { serveAsCaller(lane) }
+            Entry.Entered -> return OpPlace.InPlace.also {
+                counts.facts.onLoop = false
+                serveAsCaller(lane)
+            }
         }
         counts.leftForHolder()
         return OpPlace.LeftForHolder

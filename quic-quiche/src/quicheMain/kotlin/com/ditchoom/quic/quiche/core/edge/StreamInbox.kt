@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.observe.deliveredOnLane
 import com.ditchoom.quic.AbortWhy
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -294,6 +295,7 @@ internal class StreamInbox(
                 }
             }
             val taken = (lent.position() - start).coerceIn(0, length)
+            connection.counts.facts.deliveredOnLane(stream.id, taken, false)
             held = length - taken
             start = if (held == 0) 0 else start + taken
             // Room made during a call that took nothing turned InCall into RoomInCall: the held bytes move.
@@ -302,6 +304,7 @@ internal class StreamInbox(
         when (val now = ending) {
             is InboxEnding.With ->
                 if (held == 0) {
+                    if (now.end == ScopedRead.End.PeerFinished) connection.counts.facts.deliveredOnLane(stream.id, 0, true)
                     receiver.onEnd(now.end.asEnd())
                     return letGo()
                 }

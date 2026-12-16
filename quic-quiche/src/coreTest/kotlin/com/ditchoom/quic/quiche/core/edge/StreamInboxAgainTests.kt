@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -104,6 +105,7 @@ class StreamInboxAgainTests {
         override fun stopReading(
             stream: QuicStreamId,
             code: QuicAppErrorCode,
+            why: AbortWhy,
         ) = Unit
 
         override fun receiverLeft() = Unit

@@ -82,6 +82,15 @@ internal class ConnFacts private constructor(
         }
     }
 
+    /** Tells a fact made by a thread that is not the loop's (a handler lane): it carries no pass. */
+    inline fun tellElsewhere(
+        level: Level,
+        make: Disclosure.(Where.Link) -> Fact,
+    ) {
+        val on = on() ?: return
+        on.tell(Quic, level) { make(at) }
+    }
+
     @PublishedApi
     internal fun on(): Watch.On? = watch as? Watch.On
 

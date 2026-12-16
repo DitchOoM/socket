@@ -22,10 +22,15 @@ internal class LoopMemory(
     copies: List<NativeBytes>,
     drains: List<NativeBytes>,
     val arena: FlightArena,
-    /** The count of the passes of the loop this memory belongs to: what a fact made on the loop carries. */
-    val passes: PassCounter = PassCounter(),
     more: () -> MadeMemory,
 ) {
+    /** The count of the passes of the loop this memory belongs to: what a fact made on the loop carries. */
+    var passes: PassCounter = PassCounter()
+        private set
+
+    /** This memory belongs to the loop that counts its passes in [counter]. */
+    fun countedBy(counter: PassCounter): LoopMemory = also { passes = counter }
+
     val slots = CopySlots(copies, COPY_CAP, more)
 
     val drains = FixedPool(drains.size) { DrainSlot(it, drains[it].address, drains[it].capacity) }

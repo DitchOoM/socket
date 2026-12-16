@@ -93,8 +93,8 @@ internal class ServerParts(
     /** The clocks the server's connections read: their ages, traces and notes. */
     val clocks: Clocks,
     /** Who the server's connections tell their facts to, and the loop's pass count those facts carry. */
-    val observe: Watch,
-    val passes: PassCounter,
+    val observe: Watch = Watch.Off,
+    val passes: PassCounter = PassCounter(),
 )
 
 /**
