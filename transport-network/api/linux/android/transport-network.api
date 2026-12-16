@@ -27,14 +27,14 @@ public final class com/ditchoom/transport/network/NetworkBindingsKt {
 	public static final fun bindingOn (Lcom/ditchoom/network/NetworkId;Lcom/ditchoom/transport/BindingPlatform;)Lcom/ditchoom/transport/network/Bindable;
 }
 
-public final class com/ditchoom/transport/network/NetworkChanged : com/ditchoom/transport/network/NetworkObserved {
+public final class com/ditchoom/transport/network/NetworkChanged : com/ditchoom/sansio/Fact, com/ditchoom/transport/network/NetworkObserved {
 	public final fun component1 ()Lcom/ditchoom/network/NetworkState;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
 	public final fun getState ()Lcom/ditchoom/network/NetworkState;
 	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public abstract interface class com/ditchoom/transport/network/NetworkObserved : com/ditchoom/sansio/Observed {

@@ -4,6 +4,8 @@ package com.ditchoom.transport.network
 
 import com.ditchoom.network.NetworkState
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fact
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Where
@@ -20,9 +22,10 @@ public sealed interface NetworkObserved : Observed
 @ConsistentCopyVisibility
 public data class NetworkChanged internal constructor(
     val state: NetworkState,
-) : NetworkObserved {
+) : Fact(),
+    NetworkObserved {
     override val level: Level get() = if (state == NetworkState.Offline) Level.Warning else Level.Info
     override val at: Where get() = Where.Network
 
-    override fun toString(): String = "$level NetworkChanged($state)"
+    override fun write(out: FactWriter): Unit = out.put("state", state)
 }

@@ -54,7 +54,7 @@ class ToleranceTests {
         val at = Where.Link("toy#1")
         val strict = PeerRules<ToyViolation>(Tolerance.none(), watch, at)
         assertFalse(strict.tolerated(ToyViolation.Soft))
-        assertFalse(strict.tolerated(ToyViolation.Soft) { "never built" })
+        assertFalse(strict.tolerated(ToyViolation.Soft) { Shown("never built") })
         assertEquals(0, seen.size)
 
         val lenient = PeerRules(Tolerance.none<ToyViolation>().tolerate(ToyViolation.Soft), watch, at)
@@ -63,18 +63,18 @@ class ToleranceTests {
         assertSame(ToyViolation.Soft, bare.rule)
         assertEquals(at, bare.at)
         assertEquals(Level.Warning, bare.level)
-        assertEquals("", bare.detail)
+        assertEquals(Shown(""), bare.detail)
 
         seen.clear()
-        assertTrue(lenient.tolerated(ToyViolation.Soft) { "id 7" })
-        assertEquals("id 7", (seen.single() as PeerRuleTolerated).detail)
+        assertTrue(lenient.tolerated(ToyViolation.Soft) { Shown("id 7") })
+        assertEquals(Shown("id 7"), (seen.single() as PeerRuleTolerated).detail)
     }
 
     @Test
     fun theDetailIsBuiltOnlyWhenSomeoneWatches() {
         var built = 0
         val quiet = PeerRules(Tolerance.none<ToyViolation>().tolerate(ToyViolation.Soft), Watch.Off, Where.Delivery)
-        assertTrue(quiet.tolerated(ToyViolation.Soft) { built++.toString() })
+        assertTrue(quiet.tolerated(ToyViolation.Soft) { Shown(built++.toString()) })
         assertEquals(0, built)
     }
 
@@ -85,7 +85,7 @@ class ToleranceTests {
         val policy = PeerPolicy.strict<ToyViolation>().tolerate(ToyViolation.Soft).withObserver(first)
         assertTrue(policy.tolerance.allows(ToyViolation.Soft))
         val rules = policy.rules(Where.Link("toy#2")) { lane -> lane.drain() }
-        assertTrue(rules.tolerated(ToyViolation.Soft) { "x" })
+        assertTrue(rules.tolerated(ToyViolation.Soft) { Shown("x") })
         assertEquals(1, seen.size)
         assertSame(first, PeerPolicy.strict<ToyViolation>().withObserver(first).observer)
     }

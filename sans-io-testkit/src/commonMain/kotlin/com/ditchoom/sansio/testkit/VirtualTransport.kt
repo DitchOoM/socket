@@ -3,6 +3,7 @@ package com.ditchoom.sansio.testkit
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
@@ -48,6 +49,8 @@ public class VirtualTransport(
 
     /** A transport of [LinkInfo.ByteStream] links with a 64 KiB bound, whose bytes are made in [memory]. */
     public constructor(clock: VirtualClock, memory: BufferFactory) : this(clock, LinkInfo.ByteStream, DEFAULT_BOUND, memory)
+
+    override fun disclosure(chosen: Disclosure): Disclosure = Disclosure.Everything
 
     private val dialling = ArrayDeque<Dial>()
     private var opened: Opened = Opened.Never

@@ -21,6 +21,7 @@ import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
 import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.outcome.LossKind
+import com.ditchoom.sansio.Disclosure
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.ClientToServerSocket
@@ -220,6 +221,8 @@ class FakeNetwork(
     }
 
     override fun allocateClient(config: TransportConfig): ClientToServerSocket = NetSocket(config, this)
+
+    override fun disclosure(chosen: Disclosure): Disclosure = Disclosure.Everything
 
     override fun allocateServer(config: TransportConfig): ServerSocket = NetServer(config, this)
 

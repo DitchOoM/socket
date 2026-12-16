@@ -1,7 +1,12 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.LocalStall
+import com.ditchoom.sansio.Described
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -38,7 +43,10 @@ import kotlin.time.Instant
 sealed class SocketException(
     override val message: String,
     override val cause: Throwable? = null,
-) : PlatformIOException(message, cause)
+) : PlatformIOException(message, cause),
+    Described {
+    final override fun describe(out: FactWriter) = describeTo(out)
+}
 
 // ──────────────────────────────────────────────────────────────────────
 // Connection closed / lost

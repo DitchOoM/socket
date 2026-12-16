@@ -6,9 +6,13 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fact
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.put
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 import kotlin.time.Instant
@@ -48,11 +52,12 @@ data class PhaseStarted internal constructor(
     val phase: PhaseKind,
     val startedAt: Instant,
     override val at: Where,
-) : SocketObserved,
+) : Fact(),
+    SocketObserved,
     ConnectStep {
     override val level: Level get() = Level.Info
 
-    override fun toString(): String = "$level $at PhaseStarted($phase)"
+    override fun write(out: FactWriter) = out.put("phase", phase)
 }
 
 /** A connect phase ended as [phase] says. A lost attempt is a [Level.Warning]. */
@@ -60,12 +65,13 @@ data class PhaseStarted internal constructor(
 data class PhaseEnded internal constructor(
     val phase: ConnectPhase,
     override val at: Where,
-) : SocketObserved,
+) : Fact(),
+    SocketObserved,
     ConnectStep {
     override val level: Level
         get() = if (phase is ConnectPhase.Attempt && phase.result is AttemptResult.Lost) Level.Warning else Level.Info
 
-    override fun toString(): String = "$level $at PhaseEnded($phase)"
+    override fun write(out: FactWriter) = out.put("phase", phase)
 }
 
 /** The connect completed after [timing], carrying [tls]. */
@@ -74,24 +80,38 @@ data class Connected internal constructor(
     override val timing: ConnectTiming,
     val tls: Tls,
     override val at: Where,
-) : SocketObserved,
+) : Fact(),
+    SocketObserved,
     ConnectSummary {
     override val level: Level get() = Level.Info
 
-    override fun toString(): String = "$level $at Connected($timing, $tls)"
+    override fun write(out: FactWriter) {
+        out.put("timing", timing)
+        out.put("tls", tls)
+    }
 }
 
-/** The connect answered [failure] after [timing]: a [Level.Warning] when it may work later, else a [Level.Problem]. */
+/** The connect answered [failure] after [timing]: a [Level.Warning] when it may work later, else a [Level.Problem]; our own end of it ([End.ByUs]) is [Level.Info]. */
 @ConsistentCopyVisibility
 data class ConnectFailed internal constructor(
     val failure: Failure,
     override val timing: ConnectTiming,
     override val at: Where,
-) : SocketObserved,
+) : Fact(),
+    SocketObserved,
     ConnectSummary {
-    override val level: Level get() = if (failure is Unavailable) Level.Warning else Level.Problem
+    override val level: Level
+        get() =
+            when (failure) {
+                is End.ByUs -> Level.Info
+                is Unavailable -> Level.Warning
+                else -> Level.Problem
+            }
 
-    override fun toString(): String = "$level $at ConnectFailed($failure, $timing)"
+    override fun write(out: FactWriter) {
+        out.put("failure", failure)
+        out.put("timing", timing)
+    }
 }
 
 /** A server accepted the connection [at], from the peer's [remotePort]. */
@@ -101,10 +121,11 @@ data class Accepted
     constructor(
         val remotePort: Int,
         override val at: Where,
-    ) : SocketObserved {
+    ) : Fact(),
+        SocketObserved {
         override val level: Level get() = Level.Info
 
-        override fun toString(): String = "$level $at Accepted(remotePort=$remotePort)"
+        override fun write(out: FactWriter) = out.put("remotePort", remotePort)
     }
 
 /**
@@ -119,10 +140,14 @@ data class HandshakeRefused
         val remotePort: Int,
         val failure: SSLSocketException,
         override val at: Where,
-    ) : SocketObserved {
+    ) : Fact(),
+        SocketObserved {
         override val level: Level get() = Level.Warning
 
-        override fun toString(): String = "$level $at HandshakeRefused(remotePort=$remotePort, $failure)"
+        override fun write(out: FactWriter) {
+            out.put("remotePort", remotePort)
+            out.put("failure", failure)
+        }
     }
 
 /**
@@ -136,10 +161,15 @@ data class Ended internal constructor(
     val totals: LinkTotals,
     val lifetime: Duration,
     override val at: Where,
-) : SocketObserved {
+) : Fact(),
+    SocketObserved {
     override val level: Level get() = levelOf(end)
 
-    override fun toString(): String = "$level $at Ended($end, $totals, $lifetime)"
+    override fun write(out: FactWriter) {
+        out.put("end", end)
+        out.put("totals", totals)
+        out.put("lifetime", lifetime)
+    }
 }
 
 /** Something has been waited on for [after] and still is: [what] names it. Nothing is interrupted. */
@@ -148,10 +178,14 @@ data class StillWaiting internal constructor(
     val what: WaitKind,
     val after: Duration,
     override val at: Where,
-) : SocketObserved {
+) : Fact(),
+    SocketObserved {
     override val level: Level get() = Level.Warning
 
-    override fun toString(): String = "$level $at StillWaiting($what, after=$after)"
+    override fun write(out: FactWriter) {
+        out.put("what", Shown(what.toString()))
+        out.put("after", after)
+    }
 }
 
 /**
@@ -164,10 +198,15 @@ data class StepHeld internal constructor(
     val held: Duration,
     val bound: Duration,
     override val at: Where,
-) : SocketObserved {
+) : Fact(),
+    SocketObserved {
     override val level: Level get() = Level.Warning
 
-    override fun toString(): String = "$level $at StepHeld($site, held=$held, bound=$bound)"
+    override fun write(out: FactWriter) {
+        out.put("site", Shown(site.toString()))
+        out.put("held", held)
+        out.put("bound", bound)
+    }
 }
 
 /** The library's own machinery threw [cause] and went on: a bug of ours, never the app's. */
@@ -175,10 +214,11 @@ data class StepHeld internal constructor(
 data class Defect internal constructor(
     val cause: Throwable,
     override val at: Where,
-) : SocketObserved {
+) : Fact(),
+    SocketObserved {
     override val level: Level get() = Level.Problem
 
-    override fun toString(): String = "$level $at Defect($cause)"
+    override fun write(out: FactWriter) = out.put("cause", cause)
 }
 
 /** What one connect took: from [startedAt], [total] in all, and each phase that ran, in the order they started. */

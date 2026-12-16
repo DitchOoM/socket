@@ -38,7 +38,7 @@ sealed interface com.ditchoom.transport.network/Bindable { // com.ditchoom.trans
 
 sealed interface com.ditchoom.transport.network/NetworkObserved : com.ditchoom.sansio/Observed // com.ditchoom.transport.network/NetworkObserved|null[0]
 
-final class com.ditchoom.transport.network/NetworkChanged : com.ditchoom.transport.network/NetworkObserved { // com.ditchoom.transport.network/NetworkChanged|null[0]
+final class com.ditchoom.transport.network/NetworkChanged : com.ditchoom.sansio/Fact, com.ditchoom.transport.network/NetworkObserved { // com.ditchoom.transport.network/NetworkChanged|null[0]
     final val at // com.ditchoom.transport.network/NetworkChanged.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport.network/NetworkChanged.at.<get-at>|<get-at>(){}[0]
     final val level // com.ditchoom.transport.network/NetworkChanged.level|{}level[0]
@@ -49,7 +49,7 @@ final class com.ditchoom.transport.network/NetworkChanged : com.ditchoom.transpo
     final fun component1(): com.ditchoom.network/NetworkState // com.ditchoom.transport.network/NetworkChanged.component1|component1(){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.network/NetworkChanged.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport.network/NetworkChanged.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.transport.network/NetworkChanged.toString|toString(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport.network/NetworkChanged.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final fun (com.ditchoom.network/BlockReason).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedBlockReason // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.BlockReason(){}[0]

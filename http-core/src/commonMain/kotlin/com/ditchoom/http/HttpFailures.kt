@@ -106,7 +106,7 @@ public class Undecodable(
     override val evidence: Evidence,
 ) : HttpRejected,
     Evidenced {
-    override fun toString(): String = "Failure/Rejected/Http/Undecodable(cause=$cause, content=$evidence)"
+    override fun toString(): String = "Failure/Rejected/Http/Undecodable(cause=${cause::class.simpleName}, content=$evidence)"
 }
 
 /** The connection's version cannot carry the request (a trailer to an HTTP/1.0 peer, CONNECT-UDP over HTTP/1.1). */

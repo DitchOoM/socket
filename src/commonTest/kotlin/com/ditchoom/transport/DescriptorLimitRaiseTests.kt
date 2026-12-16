@@ -43,7 +43,7 @@ class DescriptorLimitRaiseTests {
         assertEquals(LOW_DESCRIPTOR_LIMIT, told.threshold)
         assertEquals(at, told.at)
         assertEquals(Level.Warning, told.level)
-        assertTrue("ulimit -n" in told.toString() && "LimitNOFILE" in told.toString() && "launchctl" in told.toString(), "$told")
+        assertTrue("threshold=$LOW_DESCRIPTOR_LIMIT" in told.toString() && "AtCeiling" in told.toString(), "$told")
     }
 
     @Test

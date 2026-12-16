@@ -19,12 +19,15 @@ import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkInfo
+import com.ditchoom.sansio.LinkTurn
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
 import com.ditchoom.tcp.sansio.onOnePumpThread
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.LinkCounts
+import com.ditchoom.transport.SocketLinkTurn
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
@@ -78,8 +81,18 @@ private class SocketTransport(
             socket.close()
             return dialEnd(e)
         }
-        return onOnePumpThread { drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize) }
+        val turn = session.turn
+        val counts =
+            if (turn is SocketLinkTurn) {
+                turn.negotiated(socket.tls)
+                turn
+            } else {
+                LinkCounts.Off
+            }
+        return onOnePumpThread { drive(ByteStreamLink(socket, counts), session, clock, config.sessionLimits(), config.io.readBufferSize) }
     }
+
+    override fun link(session: Driven): LinkTurn = SocketLinkTurn.of(this, config.watch, config.clocks, "tcp", session)
 
     override suspend fun idle(
         until: Nanos,
@@ -99,6 +112,7 @@ internal fun TransportConfig.sessionLimits(): Limits = Limits.Default.withMaxHel
  */
 internal class ByteStreamLink(
     private val stream: ClientSocket,
+    private val counts: LinkCounts = LinkCounts.Off,
 ) : ByteLink {
     override val info: LinkInfo get() = LinkInfo.ByteStream
 
@@ -114,15 +128,28 @@ internal class ByteStreamLink(
             } catch (e: Throwable) {
                 return to.ended(linkEnd(e))
             }
-        copied.fold({ to.bytes(it) }, { why -> if (why === End.PeerFinished) to.finished() else to.ended(endOf(why)) })
+        copied.fold({
+            counts.received(it.toLong())
+            to.bytes(it)
+        }, { why ->
+            if (why ===
+                End.PeerFinished
+            ) {
+                to.finished()
+            } else {
+                to.ended(endOf(why))
+            }
+        })
     }
 
     override suspend fun write(
         segments: List<ReadBuffer>,
         to: LinkWrites,
     ) {
+        val size = if (counts === LinkCounts.Off) 0L else segments.sumOf { it.remaining().toLong() }
         try {
             stream.writeGathered(segments, Duration.INFINITE)
+            counts.sent(size)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

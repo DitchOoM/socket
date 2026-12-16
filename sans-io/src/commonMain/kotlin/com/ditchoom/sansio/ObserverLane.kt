@@ -37,7 +37,7 @@ public class ObserverLane(
     private val made = AtomicReference<RingState>(RingState.Unmade)
 
     /** Any thread, never blocks: queues [event] for [observer], or counts it dropped when the ring is full. */
-    public fun offer(event: Observed) {
+    public fun offer(event: Fact) {
         val ring = ring()
         if (!ring.put(event)) ring.dropped.incrementAndFetch()
         wake(ring)
@@ -116,7 +116,7 @@ private class Ring(
     val draining = AtomicBoolean(false)
 
     /** Publishes [event]; false when the ring is full. */
-    fun put(event: Observed): Boolean {
+    fun put(event: Fact): Boolean {
         while (true) {
             val ticket = tail.load()
             val at = (ticket and mask).toInt()
@@ -152,7 +152,9 @@ private class Ring(
 
 /** What a free slot holds, so a delivered event is not kept alive by the ring. Never delivered: a slot's sequence says. */
 @ExperimentalSansIoApi
-private object Vacant : Observed {
+private object Vacant : Fact() {
     override val level: Level get() = Level.Info
     override val at: Where get() = Where.Delivery
+
+    override fun write(out: FactWriter) = Unit
 }

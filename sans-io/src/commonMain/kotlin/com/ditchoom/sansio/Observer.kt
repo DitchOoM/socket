@@ -10,7 +10,7 @@ import kotlin.jvm.JvmInline
  * stack trace (on Android, a crash).
  *
  * ```
- * val log = Observer { e -> logger.log("${e.level} ${e.at} $e") }
+ * val log = Observer { e -> logger.log("$e") }
  * val config = TransportConfig.Default.withObserver(log + metrics)
  * ```
  */
@@ -51,7 +51,8 @@ private class Both(
 }
 
 /**
- * One fact an [Observer] sees. Open: each layer adds one sealed parent of its own (`SocketObserved`, `QuicObserved`,
+ * One fact an [Observer] sees; every implementation is a [Fact] (the build checks it), whose text goes through a
+ * [FactWriter]. Open: each layer adds one sealed parent of its own (`SocketObserved`, `QuicObserved`,
  * `NetworkObserved`, [SessionObserved]), so an app's `when` matches the layer it cares about.
  */
 @ExperimentalSansIoApi
@@ -162,15 +163,15 @@ public sealed interface Where {
 @ExperimentalSansIoApi
 public class Dropped internal constructor(
     public val count: Long,
-) : Observed {
+) : Fact() {
     override val level: Level get() = Level.Warning
     override val at: Where get() = Where.Delivery
+
+    override fun write(out: FactWriter): Unit = out.put("count", count)
 
     override fun equals(other: Any?): Boolean = other is Dropped && other.count == count
 
     override fun hashCode(): Int = count.hashCode()
-
-    override fun toString(): String = "Dropped($count)"
 }
 
 /** What a session's observer sees. */
@@ -182,7 +183,8 @@ public sealed interface SessionObserved : Observed
 public class SessionChanged internal constructor(
     public val state: SessionState,
     override val at: Where,
-) : SessionObserved {
+) : Fact(),
+    SessionObserved {
     override val level: Level
         get() =
             when (state) {
@@ -192,7 +194,7 @@ public class SessionChanged internal constructor(
                 -> Level.Info
             }
 
-    override fun toString(): String = "$level $at SessionChanged($state)"
+    override fun write(out: FactWriter): Unit = out.put("state", state)
 }
 
 /**
@@ -206,24 +208,40 @@ public sealed class Watch {
         override fun toString(): String = "Watch.Off"
     }
 
-    /** Events go to [lane]. */
+    /** Events go to [lane], made as [disclosure] says. */
     public class On(
         public val lane: ObserverLane,
+        public val disclosure: Disclosure = Disclosure.Default,
     ) : Watch() {
         override fun toString(): String = "Watch.On(${lane.observer})"
     }
+
+    /** This watch with its facts made as [disclosure] says; [Off] stays [Off]. */
+    public fun disclosing(disclosure: Disclosure): Watch =
+        when (this) {
+            is Off -> this
+            is On -> On(lane, disclosure)
+        }
 
     public companion object {
         /** [observer]'s watch: [Off] for [Observer.None], else a new lane started by [drains]. */
         public fun of(
             observer: Observer,
             drains: DrainStart,
-        ): Watch = if (observer === Observer.None) Off else On(ObserverLane(observer, drains))
+            disclosure: Disclosure = Disclosure.Default,
+        ): Watch = if (observer === Observer.None) Off else On(ObserverLane(observer, drains), disclosure)
     }
 }
 
-/** Tells this watch's observer what [make] builds; with [Watch.Off] nothing is built. */
+/**
+ * Tells this watch's observer what [make] builds, a fact made through the watch's [Disclosure]; with [Watch.Off] nothing
+ * is built.
+ */
 @ExperimentalSansIoApi
-public inline fun Watch.tell(make: () -> Observed) {
-    if (this is Watch.On) lane.offer(make())
+public inline fun Watch.tell(make: Disclosure.() -> Fact) {
+    if (this is Watch.On) {
+        val fact = disclosure.make()
+        fact.disclosedBy(disclosure)
+        lane.offer(fact)
+    }
 }

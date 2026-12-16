@@ -11,7 +11,10 @@ import com.ditchoom.io.raiseDescriptorLimit
 import com.ditchoom.io.readDescriptorCeiling
 import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fact
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
@@ -49,12 +52,16 @@ data class DescriptorLimitLow internal constructor(
     val raise: DescriptorRaise,
     val threshold: Long,
     override val at: Where,
-) : SocketObserved {
+) : Fact(),
+    SocketObserved {
     override val level: Level get() = Level.Warning
 
-    override fun toString(): String =
-        "$level $at DescriptorLimitLow(${limits.soft}, hard=${limits.hard}, raise=$raise, threshold=$threshold; " +
-            "raise it with ulimit -n, systemd LimitNOFILE or launchctl limit maxfiles)"
+    override fun write(out: FactWriter) {
+        out.put("soft", Shown(limits.soft.toString()))
+        out.put("hard", Shown(limits.hard.toString()))
+        out.put("raise", Shown(raise.toString()))
+        out.put("threshold", threshold)
+    }
 }
 
 /**

@@ -7,7 +7,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -149,7 +149,7 @@ class ConnectRecorder(
 
     private fun instant(since: Duration): Instant = startedAt + since
 
-    private fun tell(event: Observed) = lane.offer(event)
+    private fun tell(event: Fact) = lane.offer(event)
 
     private fun add(phase: ConnectPhase) {
         while (true) {
@@ -289,24 +289,24 @@ object SocketEvents {
         bytesOut: Long,
         lifetime: Duration,
         at: Where,
-    ): Observed = Ended(end, LinkTotals(bytesIn, bytesOut), lifetime, at)
+    ): Fact = Ended(end, LinkTotals(bytesIn, bytesOut), lifetime, at)
 
     fun accepted(
         remotePort: Int,
         at: Where,
-    ): Observed = Accepted(remotePort, at)
+    ): Fact = Accepted(remotePort, at)
 
     fun stepHeld(
         site: StepSite,
         held: Duration,
         bound: Duration,
         at: Where,
-    ): Observed = StepHeld(site, held, bound, at)
+    ): Fact = StepHeld(site, held, bound, at)
 
     fun stream(id: Long): StepSite = StepSite.Stream(id)
 
     fun defect(
         cause: Throwable,
         at: Where,
-    ): Observed = Defect(cause, at)
+    ): Fact = Defect(cause, at)
 }
