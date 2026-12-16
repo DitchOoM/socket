@@ -41,6 +41,7 @@ import com.ditchoom.transport.sansio.send
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -102,13 +103,14 @@ class TcpTraceTests {
     fun anObserverAndATraceTogether_theObserverNeverSeesATraceOnlyFact() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
-            val told = ArrayList<Observed>()
+            val events = Channel<Observed>(Channel.UNLIMITED)
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
             // either order: the observer set after the trace keeps it
-            roundTrip(
-                TransportConfig.Default.withTrace(Tcp.Everything, recorder).withObserver(Observer { synchronized(told) { told += it } }),
-            )
-            val seen = synchronized(told) { told.toList() }
+            roundTrip(TransportConfig.Default.withTrace(Tcp.Everything, recorder).withObserver(Observer { events.trySend(it) }))
+            val seen = ArrayList<Observed>()
+            withTimeout(10.seconds) {
+                while (seen.none { it is Ended }) seen += events.receive()
+            }
             assertTrue(seen.any { it is Connected }, "$seen")
             assertTrue(seen.none { it is TraceFact }, "$seen")
             assertTrue(recorder.recording().all.any { it.fact is Received }, "the trace kept what the observer was never told")
