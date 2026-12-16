@@ -4,14 +4,19 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.ContentLengthMismatch
+import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.Method
+import com.ditchoom.http.RequestContent
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.MachineHarness
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The client connection over a scripted link: the happy paths of RFC 9113, one rule per test. */
@@ -145,10 +150,52 @@ class ClientTest {
     }
 
     @Test
-    fun contentPastItsContentLengthIsRefusedAtTheOutlet() {
+    fun contentPastItsContentLengthIsRefusedAtTheOutletAndEndsOnlyItsStream() {
         val rig = Rig()
-        rig.open(request(Method.Post, "/", "host" to "h", "content-length" to "1"), Scripted(listOf("too long")))
-        assertFailsWith<ContentLengthMismatch> { rig.frames() }
+        rig.frames()
+        val (_, events) = rig.open(request(Method.Post, "/", "host" to "h", "content-length" to "1"), Scripted(listOf("too long")))
+        val frames = rig.frames()
+        assertEquals(H2Code.Cancel.wire.toLong(), rig.resetCode(frames, 1), "the peer sees this stream reset: $frames")
+        assertEquals(-1L, rig.goAwayCode(frames), "the connection is not ended: $frames")
+        val threw = assertIs<End.Threw>(events.end)
+        assertIs<ContentLengthMismatch>(threw.cause)
+    }
+
+    @Test
+    fun aContentSourceThatThrowsAfterPartOfTheBodyResetsItsStreamAndNotTheConnection() {
+        val rig = Rig()
+        rig.frames()
+        val bug = IllegalStateException("the upload source failed")
+        val (_, cut) = rig.open(request(Method.Post, "/up", "host" to "h"), ThrowsAfter("half", bug), name = "cut")
+        val (_, other) =
+            rig.open(
+                request(Method.Post, "/ok", "host" to "h", "content-length" to "2"),
+                Scripted(listOf("ok")),
+                name = "other",
+            )
+        val frames = rig.frames() + rig.frames()
+        assertEquals(H2Code.Cancel.wire.toLong(), rig.resetCode(frames, 1), "the peer sees the cut stream reset, never ended: $frames")
+        assertTrue(frames.none { it.stream == 1 && it.type == DATA && it.flags and END_STREAM != 0 }, "no END_STREAM follows the cut body")
+        assertEquals(-1L, rig.goAwayCode(frames), "the connection is not ended: $frames")
+        assertTrue(frames.any { it.stream == 3 && it.type == DATA && it.flags and END_STREAM != 0 }, "the other request goes on: $frames")
+        assertSame(bug, assertIs<End.Threw>(cut.end).cause, "the caller gets its own exception")
+        assertEquals(1, cut.ended)
+        assertEquals(0, other.ended, "the other request has not ended")
+    }
+
+    /** Content that offers [piece] once and throws [bug] when asked again. */
+    private class ThrowsAfter(
+        piece: String,
+        private val bug: Throwable,
+    ) : RequestContent {
+        private val body = ConstantBody(buffer(ascii(piece)))
+        private var offered = false
+
+        override fun writeTo(out: ContentOutlet) {
+            if (offered) throw bug
+            val segments = body.segments()
+            if (out.piece(segments) == Put.Taken) offered = true else segments.close()
+        }
     }
 
     @Test

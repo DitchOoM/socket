@@ -820,12 +820,7 @@ public class H2Client(
         for (slot in slots) {
             if (slot.id == 0) continue
             if (slot.reset == Owed.Yes) {
-                val w = out.buffer()
-                if (w.remaining() < FRAME_HEADER + 4) return false
-                frameHeader(w, 4, RST_STREAM, 0, slot.id)
-                w.writeInt(slot.resetCode.wire.toInt())
-                slot.reset = Owed.No
-                release(slot)
+                if (!writeReset(out, slot)) return false
                 continue
             }
             if (slot.receive == Receive.Body && slot.consumed >= settings.streamWindow.inWholeBytes / 2) {
@@ -858,12 +853,37 @@ public class H2Client(
             if (slot.id == 0 || slot.reset == Owed.Yes) continue
             if (slot.send == Send.Content) {
                 writing = slot
-                if (slot.hasPending == Owed.No || drainPending(slot)) slot.content.writeTo(contentOutlet)
+                if (slot.hasPending == Owed.No || drainPending(slot)) writeContent(slot)
                 writing = NoSlot
             }
             if (slot.send == Send.Done && slot.receive == Receive.Done) release(slot)
         }
         this.out = NoOutlet
+    }
+
+    // The RST_STREAM [slot] owes, and the slot with it; false when [out] has no room yet.
+    private fun writeReset(
+        out: Outlet,
+        slot: Slot,
+    ): Boolean {
+        val w = out.buffer()
+        if (w.remaining() < FRAME_HEADER + 4) return false
+        frameHeader(w, 4, RST_STREAM, 0, slot.id)
+        w.writeInt(slot.resetCode.wire.toInt())
+        slot.reset = Owed.No
+        release(slot)
+        return true
+    }
+
+    // A source that throws (or a piece past the request's Content-Length) ends its own stream: RST_STREAM(CANCEL) goes out,
+    // so the server never reads the cut content as complete, and the stream's events end with the throw. Nothing else ends.
+    private fun writeContent(slot: Slot) {
+        try {
+            slot.content.writeTo(contentOutlet)
+        } catch (e: Exception) {
+            resetStream(slot, H2Code.Cancel, End.Threw(e))
+            writeReset(out, slot) // else the next flush sends it
+        }
     }
 
     private fun writeRequestHead(
