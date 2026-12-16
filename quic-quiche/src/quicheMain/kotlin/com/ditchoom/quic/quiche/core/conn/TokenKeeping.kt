@@ -64,11 +64,13 @@ internal fun QuicheConnRef.setToken(
     token: ReadBuffer,
     factory: BufferFactory,
 ): TokenOffer {
-    val bytes = token.slice()
-    val length = bytes.remaining()
+    // Read in place and put back: a slice of a pooled token holds its run until the slice is freed.
+    val at = token.position()
+    val length = token.remaining()
     val buffer = factory.allocate(length.bytes)
     try {
-        buffer.write(bytes)
+        buffer.write(token)
+        token.position(at)
         return when (val addressed = NativeBytes.of(buffer)) {
             is Addressed.NotAddressable -> TokenOffer.Refused(QUICHE_ERR_INVALID_STATE)
             is Addressed.Native -> {

@@ -52,7 +52,13 @@ internal class OutboxFeed(
     internal fun drainAndPark(table: StreamTable) {
         when (drain(table)) {
             Retry.Again -> table.entry(stream).parkWriter(this)
-            Retry.Settled -> table.writerSettled(stream, this)
+            Retry.Settled -> {
+                table.writerSettled(stream, this)
+                // Settled while the queue is still open: its last chunk stays out of the pool until the queue closes, and
+                // a connection that ends first is the only thing left to close it.
+                val open = outbox.stateNow().let { it is OutboxState.Open || it is OutboxState.FinishAsked }
+                table.queueHeld(stream, this, open)
+            }
         }
     }
 

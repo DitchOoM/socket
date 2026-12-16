@@ -24,9 +24,11 @@ internal sealed interface LeafCert {
 
 /** A copy of [der]'s remaining bytes; [der] is read in place and not moved. */
 internal fun copiedLeaf(der: ReadBuffer): LeafCert {
-    val view = der.slice()
-    val copy = BufferFactory.managed().allocate(view.remaining().bytes)
-    copy.write(view)
+    // Read in place and put back: a slice of a pooled DER holds its run until the slice is freed.
+    val at = der.position()
+    val copy = BufferFactory.managed().allocate(der.remaining().bytes)
+    copy.write(der)
+    der.position(at)
     copy.resetForRead()
     return LeafCert.Copied(copy)
 }

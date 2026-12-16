@@ -62,9 +62,11 @@ class QuicSessionTicket private constructor(
             serialized: ReadBuffer,
             protocol: ApplicationProtocol,
         ): QuicSessionTicket {
-            val source = serialized.slice()
-            val copy = BufferFactory.managed().allocate(source.remaining().bytes)
-            copy.write(source)
+            // Copied in place and put back: a slice of a pooled buffer keeps its run out of the pool until the slice is freed.
+            val at = serialized.position()
+            val copy = BufferFactory.managed().allocate(serialized.remaining().bytes)
+            copy.write(serialized)
+            serialized.position(at)
             copy.resetForRead()
             return QuicSessionTicket(protocol, copy)
         }

@@ -134,11 +134,13 @@ private fun copyCertificate(
     der: PlatformBuffer,
     capacity: Int,
 ): Int {
-    val view = certificate.slice()
-    val length = view.remaining()
+    // Read in place and put back: a slice of a pooled certificate holds the certificate's run until the slice is freed.
+    val length = certificate.remaining()
     if (length <= capacity) {
+        val at = certificate.position()
         der.position(0)
-        der.write(view)
+        der.write(certificate)
+        certificate.position(at)
         der.position(0)
     }
     return length
