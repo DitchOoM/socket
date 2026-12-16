@@ -47,10 +47,10 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ListenerGivesBuffersBackTests {
     /** The address the kernel picks as this host's source towards a documentation-prefix destination; `connect` sends nothing. */
-    private fun hostInterfaceAddress(): String? =
+    private fun hostInterfaceAddress(target: String = "192.0.2.1"): String? =
         runCatching {
             java.net.DatagramSocket().use { socket ->
-                socket.connect(java.net.InetSocketAddress(java.net.InetAddress.getByName("192.0.2.1"), 9))
+                socket.connect(java.net.InetSocketAddress(java.net.InetAddress.getByName(target), 9))
                 socket.localAddress.takeUnless { it.isAnyLocalAddress }?.hostAddress?.substringBefore('%')
             }
         }.getOrNull()
@@ -106,7 +106,7 @@ class ListenerGivesBuffersBackTests {
         timeout: Duration,
     ) = Quiche.connectOver(
         socket,
-        QuicCandidate(ResolvedAddress(dialled, IpFamily.V4), port),
+        QuicCandidate(ResolvedAddress(dialled, if (':' in dialled) IpFamily.V6 else IpFamily.V4), port),
         "localhost",
         options(),
         timeout,
@@ -136,27 +136,49 @@ class ListenerGivesBuffersBackTests {
     @Test
     fun loopbackPairGivesBack() = scenario("loopback") { step -> pair("127.0.0.1", "127.0.0.1", step) }
 
-    @Test
-    fun interfacePairGivesBack() {
-        val host = hostInterfaceAddress() ?: return
-        scenario("interface") { step -> pair("127.0.0.1", host, step) }
+    /** The pairing's client address on its family's loopback and the address it dials, when the host carries a plain datagram between them. */
+    private suspend fun carried(v6: Boolean): Pair<String, String>? {
+        val dialled = hostInterfaceAddress(if (v6) "2001:db8::1" else "192.0.2.1") ?: return null
+        val client = if (v6) "::1" else "127.0.0.1"
+        val server = UdpSocket.bind(localHost = dialled)
+        val sender = UdpSocket.bind(localHost = client)
+        try {
+            sender.send(probe(), UdpSocket.resolve(dialled, server.localAddress.port))
+            val got = withTimeoutOrNull(2.seconds) { server.receive() }
+            (got as? DatagramReadResult.Received)?.datagram?.payload?.freeIfNeeded() ?: return null
+            return client to dialled
+        } finally {
+            server.close()
+            sender.close()
+        }
     }
 
     @Test
-    fun interfacePairThroughConnectGivesBack() {
-        val host = hostInterfaceAddress() ?: return
-        scenario("interface-plain-connect") { step ->
+    fun interfacePairV4GivesBack() = interfacePair(false)
+
+    @Test
+    fun interfacePairV6GivesBack() = interfacePair(true)
+
+    private fun interfacePair(v6: Boolean) =
+        scenario("interface-${if (v6) "v6" else "v4"}") { step ->
+            val (client, dialled) = carried(v6) ?: return@scenario
+            pair(client, dialled, step)
+        }
+
+    @Test
+    fun interfacePairV6ThroughConnectGivesBack() =
+        scenario("interface-v6-plain-connect") { step ->
+            val (_, dialled) = carried(true) ?: return@scenario
             listening { listener ->
                 step("listening")
                 val connection =
-                    QuicConnection.connect(Quiche, host, listener.port, ALPN, options()).orReturn { fail("no connection: $it") }
+                    QuicConnection.connect(Quiche, dialled, listener.port, ALPN, options()).orReturn { fail("no connection: $it") }
                 step("connected")
                 connection.close().let { }
                 step("connectionClosed")
             }
             step("listenerClosed")
         }
-    }
 
     @Test
     fun plainProbeGivesBack() {
