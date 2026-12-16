@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.observe
 
+import com.ditchoom.quic.LossDetected
+import com.ditchoom.quic.ProbeTimeout
 import com.ditchoom.quic.PathLabel
 import com.ditchoom.quic.Quic
 import com.ditchoom.quic.quiche.PathKey
@@ -38,6 +40,26 @@ internal class ConnFacts private constructor(
     /** Whether some route takes a fact of any level: one whose level depends on its content is built, and each route filters. */
     @JvmField
     val any: Boolean = watch is Watch.On && watch.wants(Quic, Level.Problem)
+
+    private var probesTold = 0L
+    private var lostTold = 0L
+
+    /** Inside: the path's losses and probe expiries as of now; what grew since the last look is told once. */
+    fun lossesSeen(
+        lost: Long,
+        probes: Long,
+    ) {
+        if (probes > probesTold) {
+            val grew = probes - probesTold
+            probesTold = probes
+            info { ProbeTimeout(it, grew, probes) }
+        }
+        if (lost > lostTold) {
+            val grew = lost - lostTold
+            lostTold = lost
+            info { LossDetected(it, grew, lost) }
+        }
+    }
 
     /** The name this connection's facts carry, or none when it tells nothing. */
     val link: Where.Link? get() = if (watch is Watch.On) at else null

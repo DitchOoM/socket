@@ -71,10 +71,12 @@ internal class ConnFlight(
     private val originNanos: Long,
     clock: LoopClock,
     /** What the connection tells its observer of what it records here; off, each place below reads one flag. */
-    private val facts: ConnFacts = ConnFacts.Off,
+    val facts: ConnFacts = ConnFacts.Off,
 ) {
     /** The peer's address as a fact names it, made on first use: a connection nobody watches never makes it. */
-    private val peerLabel: PathLabel by lazy(LazyThreadSafetyMode.NONE) { pathLabel(peer.family, peer.port, peer.hi, peer.lo) }
+    private val peerLabelLazy: PathLabel by lazy(LazyThreadSafetyMode.NONE) { pathLabel(peer.family, peer.port, peer.hi, peer.lo) }
+
+    fun peerLabel(): PathLabel = peerLabelLazy
 
     /** Any thread: the stages of the operations callers hand the connection, which this writes among its records. */
     val ops = OpLog(OpTrail(size.ops), clock)
@@ -109,7 +111,7 @@ internal class ConnFlight(
         offset: Int,
         length: Int,
     ) {
-        facts.debug { DatagramReceived(it, length.bytes, peerLabel) }
+        facts.debug { DatagramReceived(it, length.bytes, peerLabelLazy) }
         datagram(FlightKind.DatagramIn, now, bytes, offset, length)
     }
 
@@ -120,7 +122,7 @@ internal class ConnFlight(
         length: Int,
     ) {
         passOut++
-        facts.debug { DatagramSent(it, length.bytes, peerLabel) }
+        facts.debug { DatagramSent(it, length.bytes, peerLabelLazy) }
         datagram(FlightKind.DatagramOut, now, bytes, offset, length)
     }
 

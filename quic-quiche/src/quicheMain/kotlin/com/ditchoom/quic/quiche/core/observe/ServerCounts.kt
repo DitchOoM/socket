@@ -138,6 +138,11 @@ internal class ServerCounts(
         dropped(DropReason.BadToken, from)
     }
 
+    /** A Retry token the server minted came back valid: the address is proved, and no further round trip is owed. */
+    fun tokenRedeemed(from: PathKey) {
+        facts.debug { at -> AddressProven(at, AddressProof.RetryToken, from.label()) }
+    }
+
     fun tokenProven(from: PathKey) {
         proven.increment()
         facts.debug { at -> AddressProven(at, AddressProof.NewToken, from.label()) }

@@ -1,5 +1,11 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.quic.quiche.core.observe.warning
+import com.ditchoom.quic.quiche.core.observe.info
+import com.ditchoom.quic.quiche.core.observe.ConnFacts
+import com.ditchoom.quic.HandshakeWait
+import com.ditchoom.quic.HandshakeStepTaken
+import com.ditchoom.quic.HandshakeMilestone
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.loop.Confined
@@ -66,6 +72,8 @@ internal class Handshake(
     private val chain: ChainSource,
     /** The memory the peer's leaf certificate is read into, to be hashed. */
     private val factory: BufferFactory,
+    /** What the handshake tells its observer: each milestone once. */
+    private val facts: ConnFacts = ConnFacts.Off,
 ) {
     private val pending = Phase.Pending()
     private var phase: Phase = pending
@@ -123,15 +131,18 @@ internal class Handshake(
         if (was == Progress.Handshaking && q.api.connIsEstablished(q.handle)) {
             pending.progress = Progress.Established
             told = Told.Due
+            facts.info { HandshakeStepTaken(it, HandshakeMilestone.Established, HandshakeWait.PeerConfirmation) }
         }
         val reached = pending.progress
         val just = if (was == Progress.Handshaking) HandshakeStep.JustEstablished else HandshakeStep.Established
         if (reached == Progress.Established && q.api.connIsHandshakeConfirmed(q.handle)) {
             phase = Phase.Confirmed
+            facts.info { HandshakeStepTaken(it, HandshakeMilestone.Confirmed, HandshakeWait.Nothing) }
             return just
         }
         if (reached == Progress.Handshaking && passed(now)) {
             phase = Phase.TimedOut
+            facts.warning { HandshakeStepTaken(it, HandshakeMilestone.DeadlinePassed, HandshakeWait.PeerFlight) }
             return HandshakeStep.DeadlinePassed
         }
         return when (reached) {

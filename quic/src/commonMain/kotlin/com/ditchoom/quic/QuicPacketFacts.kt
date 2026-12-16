@@ -113,9 +113,6 @@ enum class DropReason(
     /** A reply (Retry, version negotiation, stateless reset) the server could not write. */
     ReplyUnsendable(Level.Warning),
 
-    /** Larger than a receive slot: dropped before quiche, whose decryption would fail on the cut bytes. */
-    LargerThanSlot(Level.Warning),
-
     /** A DATAGRAM-frame message refused because the queue of messages to send was full. */
     MessageQueueFull(Level.Warning),
 
@@ -174,14 +171,13 @@ data class TimerFired
         override fun write(out: FactWriter) = Unit
     }
 
-/** quiche declared [packets] more packets lost on the active path, [bytes] of them, after a timer fired; [total] so far. */
+/** quiche declared [packets] more packets lost on the active path since the last time the timer was looked at; [total] so far. */
 @ConsistentCopyVisibility
 data class LossDetected
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
         val packets: Long,
-        val bytes: ByteCount,
         val total: Long,
     ) : Fact(),
         QuicObserved {
@@ -189,7 +185,6 @@ data class LossDetected
 
         override fun write(out: FactWriter) {
             out.put("packets", packets)
-            out.put("bytes", bytes)
             out.put("total", total)
         }
     }

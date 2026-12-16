@@ -18,25 +18,13 @@ import com.ditchoom.sansio.put
 
 /** Where a handshake got to. */
 enum class HandshakeMilestone {
-    /** The client's first flight is held until an operation inside waits on the peer, so a 0-RTT write can join it. */
-    FirstFlightHeld,
-
-    /** The held first flight may leave. */
-    FirstFlightReleased,
-
-    /** A server accepted the client's 0-RTT before the handshake completed. */
-    EarlyDataAccepted,
-
     /** The handshake completed: quiche has the keys, and the connection is handed to the app. */
     Established,
 
     /** The peer's HANDSHAKE_DONE came, or the server confirmed: the handshake is confirmed. */
     Confirmed,
 
-    /** A client's check of its server (certificate, pin) passed, and the output held for it leaves. */
-    ServerChecked,
-
-    /** The handshake's own deadline passed. */
+    /** The handshake's own deadline passed before it completed. */
     DeadlinePassed,
 }
 
@@ -47,12 +35,6 @@ enum class HandshakeWait {
 
     /** The peer's confirmation (HANDSHAKE_DONE, RFC 9001 section 4.1.2). */
     PeerConfirmation,
-
-    /** The check of the server's certificate. */
-    ServerCheck,
-
-    /** An operation that waits on the peer, which releases the held first flight. */
-    AnOperationOnThePeer,
 
     /** Nothing: the handshake is over. */
     Nothing,
@@ -97,20 +79,25 @@ data class CloseAsked
         }
     }
 
-/** The peer closed the connection with [error] and [reason], its own words: CONNECTION_CLOSE came in. */
+/** Which kind of CONNECTION_CLOSE the peer sent: a transport error (frame 0x1c) or an application's (0x1d). */
+enum class PeerCloseKind { Transport, Application }
+
+/** The peer closed the connection: a [kind] CONNECTION_CLOSE came in with [code] and [reason], the peer's own words. */
 @ConsistentCopyVisibility
 data class CloseReceived
     @InternalQuicApi
     constructor(
         override val at: Where.Link,
-        val error: QuicError,
+        val kind: PeerCloseKind,
+        val code: Long,
         val reason: Foreign,
     ) : Fact(),
         QuicObserved {
-        override val level: Level get() = if (error == QuicError.NoError) Level.Info else Level.Warning
+        override val level: Level get() = if (code == 0L) Level.Info else Level.Warning
 
         override fun write(out: FactWriter) {
-            out.put("error", Shown(error.describe()))
+            out.put("kind", Shown(kind.name))
+            out.put("code", code)
             out.put("reason", reason)
         }
     }

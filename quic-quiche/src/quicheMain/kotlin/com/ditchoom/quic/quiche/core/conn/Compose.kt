@@ -228,7 +228,7 @@ private fun composed(
                     memory.factory,
                     flight.actions,
                 ) { ConnEnd.IdleTimeout(port.localStall(clock.now())) },
-            handshake = Handshake(q, rules.handshake, clock.now().value, memory.alpn, side.chainSource(), memory.factory),
+            handshake = Handshake(q, rules.handshake, clock.now().value, memory.alpn, side.chainSource(), memory.factory, counts.facts),
             streams = StreamTable(q, StreamIo(q, rules.writeCut, flight.actions, counts.facts), side.role(), memory.shared.drains, side.earlyCopy()),
             timer = ConnTimer(q, port, WakeSink(), counts.timer),
             ingress = Ingress(q, memory.shared, memory.factory, counts, turnClock),

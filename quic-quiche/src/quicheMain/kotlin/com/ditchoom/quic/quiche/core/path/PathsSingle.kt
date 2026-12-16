@@ -29,7 +29,7 @@ internal class SinglePath(
     fun read(): PathRead {
         val stats = q.api.connPathStats(q.handle, 0L) ?: return PathRead.Unread
         val sample = if (stats.minRtt == Duration.ZERO) RttSample.None else RttSample.Sampled(stats.rtt)
-        return PathRead.Read(stats.recv, stats.totalPtoCount, sample)
+        return PathRead.Read(stats.recv, stats.totalPtoCount, sample, stats.lost)
     }
 
     /** The connection's statistics and its active path's, whichever path that is now. Allocates: read on request only. */
@@ -47,5 +47,7 @@ internal sealed interface PathRead {
         /** PTO expiries on the path. */
         val probes: Long,
         val rtt: RttSample,
+        /** Packets quiche declared lost on the path. */
+        val lost: Long = 0L,
     ) : PathRead
 }

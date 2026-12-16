@@ -67,6 +67,9 @@ internal class Egress(
     /** What became of the last datagram quiche wrote in the last write. */
     fun last(): LastOut = last
 
+    /** The size of the datagram the last write left, for the close's fact. */
+    fun lastSize(): Int = lastLength
+
     /**
      * The datagrams of the close the last write ended with, while [last] is [LastOut.Kept]: its last, and before the
      * handshake is [confirmation], the long-header datagram before a 1-RTT last, which carries the Handshake packet's copy.

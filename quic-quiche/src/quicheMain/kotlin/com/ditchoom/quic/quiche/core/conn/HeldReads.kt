@@ -104,6 +104,13 @@ internal class HeldStream(
         }
     }
 
+    /** How many bytes the chunks no read took hold, read once the connection ended. */
+    fun remaining(): Long {
+        var total = 0L
+        for (index in next.load().coerceAtLeast(0) until chunks.size) total += chunks[index].remaining()
+        return total
+    }
+
     /** The caller let the stream go: the chunks no read took are freed, and what comes [back] after is too. */
     fun free() {
         when (val first = front.exchange(HeldFront.Freed)) {
@@ -132,6 +139,20 @@ internal class HeldReads(
     private val live: Map<Long, HeldTake>,
     val datagrams: HeldDatagrams = HeldDatagrams.None,
 ) {
+    /** How many streams still owe their reader something, and how many bytes they hold for it: for the end's fact. */
+    fun unread(): Unread {
+        var bytes = 0L
+        var streams = 0L
+        for (one in held.values) {
+            if (one.owed() == Owed.Yes) {
+                streams++
+                bytes += one.remaining()
+            }
+        }
+        return Unread(streams, bytes, datagrams.left().toLong())
+    }
+
+
     /** The streams that still owe their reader something. */
     fun owing(): Set<QuicStreamId> = held.filterValues { it.owed() == Owed.Yes }.keys.mapTo(HashSet()) { QuicStreamId(it) }
 
@@ -156,3 +177,10 @@ internal class HeldReads(
         datagrams.freeAll()
     }
 }
+
+/** What an ended connection still held for reads that had not come: [streams] streams with [bytes] bytes, and [messages] messages. */
+internal class Unread(
+    val streams: Long,
+    val bytes: Long,
+    val messages: Long,
+)

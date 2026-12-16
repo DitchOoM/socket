@@ -239,7 +239,8 @@ internal class Stateless(
         if (tokens !is Tokens.Of) return
         when (how) {
             is Admit.Proven -> if (api.connSetPeerAddressValidated(handle) == 0) counts.tokenProven(from)
-            is Admit.Fresh, is Admit.Redeemed -> Unit
+            is Admit.Redeemed -> counts.tokenRedeemed(from)
+            is Admit.Fresh -> Unit
         }
         when (tokens.future) {
             is FutureTokens.NotIssued -> Unit
