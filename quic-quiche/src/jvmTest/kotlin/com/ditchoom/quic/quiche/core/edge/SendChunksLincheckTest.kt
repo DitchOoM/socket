@@ -9,9 +9,11 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.quic.quiche.LincheckBudget
 import org.jetbrains.lincheck.LincheckAssertionError
+import org.jetbrains.lincheck.LincheckSettings.MemoryModel
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Validate
+import org.jetbrains.lincheck.datastructures.forClasses
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -25,25 +27,30 @@ import kotlin.test.assertFailsWith
 @OptIn(InternalBufferApi::class)
 class Piece(
     val id: Long,
-    position: Int,
-    limit: Int,
     private val violations: AtomicInteger,
-    private val inner: PlatformBuffer = BufferFactory.managed().allocate(limit.bytes),
+    private val inner: PlatformBuffer,
+    val frees: AtomicInteger,
 ) : PlatformBuffer by inner,
     BufferWrapper {
     override fun wrapped(): PlatformBuffer = inner
-
-    val frees = AtomicInteger()
-
-    init {
-        inner.position(position)
-    }
 
     override fun setLimit(limit: Int) {
         if (frees.get() != 0) violations.incrementAndGet()
         inner.setLimit(limit)
     }
 }
+
+/**
+ * The model checker for the send queue. Relaxed, the Java memory model's reorderings are explored, so a plain write the loop
+ * reads as published is found. The audit that runs after the threads have finished reads the chunks' free counts without a
+ * happens-before edge from a thread that freed them (Lincheck 4.0 shows it a stale count), so a model whose loop thread
+ * frees chunks and ends with that audit runs sequentially consistent.
+ */
+internal fun sendChunksOptions(memory: MemoryModel = MemoryModel.RelaxedJava): ModelCheckingOptions =
+    ModelCheckingOptions()
+        .memoryModel(memory)
+        // The buffer library's fields are the model's chunk memory, not what is checked.
+        .addGuarantee(forClasses { it.startsWith("com.ditchoom.buffer.") }.allMethods().ignore())
 
 /** How a model's loop records the bytes it hands quiche. */
 enum class LoopRecords { EveryByte, SkipsAnOwnChunkByte }
@@ -63,12 +70,22 @@ abstract class SendChunksModel(
     private val closeIgnoringTheGate: Boolean,
     private val records: LoopRecords = LoopRecords.EveryByte,
     private val sizes: CopySizes = CopySizes.Varied,
+    protected val memory: MemoryModel = MemoryModel.RelaxedJava,
 ) {
     private val ids = AtomicInteger()
-    private val pieces = ConcurrentHashMap<Long, Piece>()
+    private val violations = AtomicInteger()
+
+    /**
+     * Every chunk the model can queue, made before any thread runs: by capacity, [POOL] each, and handed out in order. The
+     * memory model's replay cannot follow a buffer allocated while it checks.
+     */
+    private val pieces: Array<Piece> =
+        Array(MAX_CAPACITY * POOL) { at ->
+            Piece((at + 1).toLong(), violations, BufferFactory.managed().allocate((at / POOL + 1).bytes), AtomicInteger())
+        }
+    private val handedOut = Array(MAX_CAPACITY + 1) { AtomicInteger() }
     private val queued = ConcurrentLinkedQueue<Piece>()
     private val refused = ConcurrentLinkedQueue<Piece>()
-    private val violations = AtomicInteger()
     private val q = Pieces()
 
     /** Each byte as its chunk's id and its index in that chunk: as queued, and as the loop handed it to quiche. */
@@ -132,7 +149,7 @@ abstract class SendChunksModel(
         val waiting = q.waiting()
         if (waiting == 0) return false
         val address = q.headAddress()
-        val piece = pieces.getValue(address shr SHIFT)
+        val piece = pieces[(address shr SHIFT).toInt() - 1]
         if (piece.frees.get() != 0) violations.incrementAndGet()
         val from = (address and OFFSET).toInt()
         for (at in from until from + waiting) {
@@ -182,10 +199,15 @@ abstract class SendChunksModel(
     private fun piece(
         position: Int,
         limit: Int,
-    ): Piece = Piece(ids.incrementAndGet().toLong(), position, limit, violations).also { pieces[it.id] = it }
+    ): Piece {
+        ids.incrementAndGet()
+        val next = handedOut[limit].getAndIncrement()
+        check(next < POOL) { "the model ran out of chunks of capacity $limit" }
+        return pieces[(limit - 1) * POOL + next].also { it.position(position) }
+    }
 
     protected fun options(): ModelCheckingOptions =
-        ModelCheckingOptions()
+        sendChunksOptions(memory)
             .sequentialSpecification(SendChunksSpec::class.java)
             .threads(2)
             .actorsPerThread(3)
@@ -203,10 +225,12 @@ abstract class SendChunksModel(
         const val SHIFT = 16
         const val OFFSET = (1L shl SHIFT) - 1
         const val COPY_CAPACITY = 2
+        const val MAX_CAPACITY = 4
+        const val POOL = 10
     }
 }
 
-class SendChunksLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
+class SendChunksLincheckTest : SendChunksModel(closeIgnoringTheGate = false, memory = MemoryModel.SequentialConsistency) {
     @Test
     fun everyQueuedChunkGoesBackOnceAndNobodyTouchesItAfter() {
         options().check(this::class)
@@ -221,7 +245,7 @@ class SendChunksLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
 class SendChunksOwnChunkLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
     @Test
     fun aValuesOwnChunkSeenBeforeItsBytesAreCountedIsSentWholeBeforeItGoesBack() {
-        ModelCheckingOptions()
+        sendChunksOptions()
             .sequentialSpecification(SendChunksSpec::class.java)
             .addCustomScenario {
                 initial {
@@ -250,7 +274,7 @@ class SendChunksOwnChunkLincheckTest : SendChunksModel(closeIgnoringTheGate = fa
 class SendChunksSealLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
     @Test
     fun aChunkSealedWhileTheLoopLooksIsSentWholeBeforeItGoesBack() {
-        ModelCheckingOptions()
+        sendChunksOptions()
             .sequentialSpecification(SendChunksSpec::class.java)
             .addCustomScenario {
                 initial {
@@ -281,7 +305,7 @@ class SendChunksSealLincheckTest : SendChunksModel(closeIgnoringTheGate = false)
 class SendChunksSmallerNextLincheckTest : SendChunksModel(closeIgnoringTheGate = false, sizes = CopySizes.Shrinking) {
     @Test
     fun aChunkIsBoundedByItsOwnMemoryWhileASmallerOneIsQueued() {
-        ModelCheckingOptions()
+        sendChunksOptions()
             .sequentialSpecification(SendChunksSpec::class.java)
             .addCustomScenario {
                 initial {
@@ -306,7 +330,7 @@ class SendChunksSmallerNextLincheckTest : SendChunksModel(closeIgnoringTheGate =
 class SendChunksWrapAroundLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
     @Test
     fun aChunkQueuedIntoAFreedPlaceWhileTheLoopDrainsOverwritesNothingItReads() {
-        ModelCheckingOptions()
+        sendChunksOptions()
             .sequentialSpecification(SendChunksSpec::class.java)
             .addCustomScenario {
                 initial {
@@ -333,10 +357,10 @@ class SendChunksWrapAroundLincheckTest : SendChunksModel(closeIgnoringTheGate = 
  * The queue closes while the sender is inside, joining bytes to the open chunk or queuing the next one: the sender's leave
  * frees the chunks, the chunk it joined included, once, and nothing is joined after it went back.
  */
-class SendChunksShutDuringAJoinLincheckTest : SendChunksModel(closeIgnoringTheGate = false) {
+class SendChunksShutDuringAJoinLincheckTest : SendChunksModel(closeIgnoringTheGate = false, memory = MemoryModel.SequentialConsistency) {
     @Test
     fun aCloseWhileTheSenderJoinsFreesEveryChunkOnceAfterTheSenderLeaves() {
-        ModelCheckingOptions()
+        sendChunksOptions(memory)
             .sequentialSpecification(SendChunksSpec::class.java)
             .addCustomScenario {
                 initial { actor(SendChunksShutDuringAJoinLincheckTest::copy) }
