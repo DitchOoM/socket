@@ -11,11 +11,12 @@ import com.ditchoom.quic.quiche.core.edge.withCoreServer
 import com.ditchoom.quic.quiche.echoAcrossAMove
 import com.ditchoom.quic.quiche.wildcardOf
 import com.ditchoom.quic.quiche.withEchoListener
+import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runBlocking
+
 import org.junit.platform.engine.TestExecutionResult
 import org.junit.platform.engine.support.descriptor.ClassSource
 import org.junit.platform.launcher.TestExecutionListener
@@ -102,7 +103,7 @@ class PoolOutListener : TestExecutionListener {
                 idleTimeout = IdleTimeout.After(10.seconds),
             )
         try {
-            runBlocking {
+            recordedBlocking {
                 withEchoListener("127.0.0.1", platformTlsConfig(), options) { port ->
                     // Together, so the shared client loops, which a connection takes the least busy of, are each started.
                     coroutineScope {
@@ -111,7 +112,7 @@ class PoolOutListener : TestExecutionListener {
                 }
             }
             // The core's own client loops, which the connections of the core's tests share.
-            runBlocking {
+            recordedBlocking {
                 withCoreServer(options = coreTestOptions, onConnection = { }) { server ->
                     coroutineScope {
                         List(WARM_UP_CONNECTIONS) { async { connectCore(server.port).connection.close(QuicError.NoError) } }.awaitAll()
