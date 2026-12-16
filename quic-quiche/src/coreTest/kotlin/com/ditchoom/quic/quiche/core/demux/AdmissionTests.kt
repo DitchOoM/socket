@@ -22,6 +22,33 @@ class AdmissionTests {
             .StubQuicheApi()
             .apply { established = false }
 
+    /** quiche that answers NULL to every accept, as it does for transport parameters it cannot encode. */
+    private class RefusingAccept(
+        private val inner: com.ditchoom.quic.quiche.QuicheApi,
+    ) : com.ditchoom.quic.quiche.QuicheApi by inner {
+        override fun accept(
+            scidAddr: Long,
+            scidLen: Int,
+            odcidAddr: Long,
+            odcidLen: Int,
+            localAddr: Long,
+            localAddrLen: Int,
+            peerAddr: Long,
+            peerAddrLen: Int,
+            config: com.ditchoom.quic.quiche.QuicheConfig,
+        ) = com.ditchoom.quic.quiche.QuicheAccept.Refused
+    }
+
+    @Test
+    fun anInitialQuicheRefusesIsCountedAsRefusedAndStartsNoConnection() {
+        val rig = ServerRig(RefusingAccept(StubQuicheApi()))
+        burst(rig, 3)
+        rig.pass(0)
+        assertEquals(3L, rig.counts.quicheRefusals, "each refused Initial is reported, not dropped without a trace")
+        assertEquals(0L, rig.counts.accepted)
+        assertEquals(0L, rig.counts.droppedUnknown)
+    }
+
     @Test
     fun aBurstOverThePassBoundIsHeldAndStartedOverTheNextPassesWithNothingDropped() {
         val rig = ServerRig(bounds = AdmissionBounds(perPass = 4, inProgress = 1_000), backlog = 64)
@@ -57,12 +84,12 @@ class AdmissionTests {
                     peerAddr: Long,
                     peerAddrLen: Int,
                     config: com.ditchoom.quic.quiche.QuicheConfig,
-                ): com.ditchoom.quic.quiche.QuicheConn {
+                ): com.ditchoom.quic.quiche.QuicheAccept {
                     rig.clock.at =
                         com.ditchoom.io.loop
                             .Nanos(rig.clock.at.value + 1_000_000L)
-                    return com.ditchoom.quic.quiche
-                        .QuicheConn(1L)
+                    return com.ditchoom.quic.quiche.QuicheAccept
+                        .of(1L)
                 }
             }
         rig = ServerRig(slow, bounds = AdmissionBounds(perPass = 256, inProgress = 1_000), backlog = 256)

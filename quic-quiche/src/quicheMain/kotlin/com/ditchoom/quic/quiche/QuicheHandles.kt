@@ -27,6 +27,20 @@ internal value class QuicheConn(
     }
 }
 
+/** What `quiche_accept` answered: a connection, or NULL when quiche could not build one from the Initial and the config. */
+internal sealed interface QuicheAccept {
+    class Made(
+        val conn: QuicheConn,
+    ) : QuicheAccept
+
+    data object Refused : QuicheAccept
+
+    companion object {
+        /** The answer for the handle `quiche_accept` returned, 0 for NULL. */
+        fun of(handle: Long): QuicheAccept = if (handle == 0L) Refused else Made(QuicheConn(handle))
+    }
+}
+
 /** Opaque handle to a `quiche_recv_info*` struct. */
 @JvmInline
 internal value class QuicheRecvInfo(

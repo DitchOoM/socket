@@ -1299,7 +1299,7 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
         peerAddr: Long,
         peerAddrLen: Int,
         config: QuicheConfig,
-    ): QuicheConn {
+    ): QuicheAccept {
         val conn =
             quiche_accept(
                 scidAddr.toCPointer<UByteVar>()!!,
@@ -1311,8 +1311,8 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
                 peerAddr.toCPointer()!!,
                 peerAddrLen.convert(),
                 config.handle.toCPointer()!!,
-            ) ?: error("quiche_accept returned null")
-        return QuicheConn(conn.rawValue.toLong())
+            ) ?: return QuicheAccept.Refused
+        return QuicheAccept.of(conn.rawValue.toLong())
     }
 
     override fun retry(

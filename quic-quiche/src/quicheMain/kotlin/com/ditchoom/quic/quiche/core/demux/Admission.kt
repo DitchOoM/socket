@@ -6,6 +6,7 @@ import com.ditchoom.io.loop.pool.Hold
 import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.QuicheAccept
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.ReplySource
@@ -247,7 +248,7 @@ internal class Admission(
         // quiche advertises the config's token for the connection's first id, and copies it at the accept.
         resets.write(newCid.c0, newCid.c1, scratch.tokenOut, 0)
         api.configSetStatelessResetToken(parts.config, scratch.tokenOut.address)
-        val handle =
+        val made =
             api.accept(
                 scidAddress,
                 QUIC_ISSUED_CONN_ID_LEN,
@@ -259,13 +260,18 @@ internal class Admission(
                 peerAddress.length,
                 parts.config,
             )
-        if (handle.handle == 0L) {
-            memory.free()
-            peerAddress.free()
-            local.free()
-            claim.release()
-            return refused()
-        }
+        val handle =
+            when (made) {
+                is QuicheAccept.Made -> made.conn
+                is QuicheAccept.Refused -> {
+                    memory.free()
+                    peerAddress.free()
+                    local.free()
+                    claim.release()
+                    counts.quicheRefused()
+                    return Accepted.Refused
+                }
+            }
         inProgress.increment()
         counts.acceptedOne()
         counts.recvInfoBuilt()

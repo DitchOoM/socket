@@ -644,6 +644,10 @@ fun downloadQuicheSource(
     // socket the OS hands a port the connection had before can be migrated to. Applied after
     // patchQuicheProbePathWithFfi, whose function it edits. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheProbeReplacesLeftPath(sourceDir)
+    // A server's transport parameters are encoded into a buffer that holds every parameter a server can send, so a server
+    // that sends the retry and datagram parameters beside long ones still accepts a connection. Idempotent, fails loudly on
+    // drift OR on an upstream fix. See the KDoc.
+    patchQuicheTransportParamsFitTheirBuffer(sourceDir)
     // NEW_TOKEN on both sides (RFC 9000 §8.1.3): a client keeps and sends tokens, a server sends them and lifts the
     // anti-amplification limit for a client that presented a valid one. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheNewTokenFfi(sourceDir)
@@ -8852,6 +8856,38 @@ fun patchQuicheForCallerClock(sourceDir: File) {
         """.trimMargin()
     libRs.appendText("\n" + clockModule + "\n")
     logger.lifecycle("Patched quiche source: caller-clock (crate::now() over $rewrittenSites sites + virtual-time FFI)")
+}
+
+/**
+ * `Handshake::set_quic_transport_params` encodes the local transport parameters into a 128-byte array and fails with
+ * `BufferTooShort` when they do not fit, which makes `quiche_accept` answer NULL. A server answering a Retry sends the
+ * original and retry source connection ids, its own id, a stateless reset token and every limit; with datagrams and a 30 s
+ * idle timeout that is more than 128 bytes, so no connection that redeemed a Retry token could be accepted. The array
+ * is 512 bytes, above the most the encoder can write.
+ */
+fun patchQuicheTransportParamsFitTheirBuffer(sourceDir: File) {
+    val marker = "socket-transport-params-fit-their-buffer"
+    val tlsRs = sourceDir.resolve("quiche/src/tls/mod.rs")
+    if (!tlsRs.exists()) return
+    val text = tlsRs.readText()
+    if (text.contains(marker)) return // already patched
+
+    val anchor = "        let mut raw_params = [0; 128];\n"
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: `let mut raw_params = [0; 128];` was not found exactly once in quiche's tls/mod.rs. A quiche bump " +
+                "moved the transport parameter buffer, or upstream enlarged it: delete patchQuicheTransportParamsFitTheirBuffer " +
+                "and its call site, and keep CoreRetryDatagramsPublicTests, which proves a server with datagrams accepts a connection " +
+                "that redeemed a Retry token.",
+        )
+    }
+    tlsRs.writeText(
+        text.replace(
+            anchor,
+            "        // $marker: every parameter at its widest is about 250 bytes.\n        let mut raw_params = [0; 512];\n",
+        ),
+    )
+    logger.lifecycle("Patched quiche source: transport parameters are encoded into a 512-byte buffer")
 }
 
 /**
