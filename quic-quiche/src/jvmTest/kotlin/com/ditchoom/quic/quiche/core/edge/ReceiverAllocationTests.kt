@@ -98,8 +98,8 @@ class ReceiverAllocationTests {
                 val done = Ended()
                 stream.receive.receive(done)
                 payload.position(0)
-                stream.send.trySend(payload)
-                stream.send.tryFinish()
+                stream.send.trySend(payload).fold({}, { fail("the echo's send was not queued: $it") })
+                stream.send.tryFinish().fold({}, { fail("the echo's finish was not queued: $it") })
                 done.end.await()
             }
             repeat(NEW_WARM_UP) { one() }

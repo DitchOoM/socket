@@ -42,6 +42,8 @@ fun interface QuicFrameCallback<T> {
  * ```
  * stream.receiveFrames(PingCodec) { ping, reply -> reply.trySend(Pong(ping.n), PongCodec) }
  * ```
+ *
+ * A reply refused as [com.ditchoom.outcome.BusyKind.Sender] means another thread of the app is sending on this stream at that moment; the reply was not queued.
  */
 @OptIn(InternalIoApi::class)
 fun <T, C> QuicStream.receiveFrames(
@@ -51,7 +53,7 @@ fun <T, C> QuicStream.receiveFrames(
 ): StreamReceive where C : Decoder<T>, C : FrameDetector = receive.receive(FrameReceiver(codec, codec, maxFrameBytes, send, callback))
 
 /** The receiver [receiveFrames] registers. */
-@OptIn(InternalIoApi::class, InternalBufferApi::class)
+@OptIn(InternalIoApi::class, InternalBufferApi::class, InternalQuicApi::class)
 internal class FrameReceiver<T>(
     private val decoder: Decoder<T>,
     private val framing: FrameDetector,
@@ -105,6 +107,7 @@ internal class FrameReceiver<T>(
     }
 
     override fun onEnd(end: End) {
-        reply.tryFinish()
+        // Owed after the peer's end, even while a send of the app holds the stream's sender: never dropped as Busy.
+        reply.finishOwed()
     }
 }

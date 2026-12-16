@@ -3333,6 +3333,7 @@ public abstract interface class com/ditchoom/quic/QuicSendStream : com/ditchoom/
 	public abstract fun awaitRoom-ogkYw7w (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun awaitRoom-ogkYw7w$default (Lcom/ditchoom/quic/QuicSendStream;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun finish-ijl6eEc (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun finishOwed ()V
 	public abstract fun getId-_eCsS1Y ()J
 	public synthetic fun getScopedSends ()Lcom/ditchoom/io/ScopedSends;
 	public abstract fun getScopedSends ()Lcom/ditchoom/quic/QuicSends;
@@ -3345,6 +3346,7 @@ public abstract interface class com/ditchoom/quic/QuicSendStream : com/ditchoom/
 
 public final class com/ditchoom/quic/QuicSendStream$DefaultImpls {
 	public static synthetic fun awaitRoom-ogkYw7w$default (Lcom/ditchoom/quic/QuicSendStream;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun finishOwed (Lcom/ditchoom/quic/QuicSendStream;)V
 	public static fun getMemory (Lcom/ditchoom/quic/QuicSendStream;)Lcom/ditchoom/buffer/BufferFactory;
 	public static synthetic fun trySend-lPfEYJk$default (Lcom/ditchoom/quic/QuicSendStream;Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/quic/SendEnd;ILjava/lang/Object;)Ljava/lang/Object;
 }

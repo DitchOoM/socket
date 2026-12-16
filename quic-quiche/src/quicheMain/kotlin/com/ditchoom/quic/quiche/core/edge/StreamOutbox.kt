@@ -243,9 +243,28 @@ internal class StreamOutbox(
         )
 
     /** A bounded wait parked, or was answered off the loop: the feed runs to arm its deadline or let it go. */
-    override fun waitMoved() = schedule()
+    override fun waitMoved() = handNow()
 
-    private fun schedule() =
+    // Written by the sender alone, which the gate hands from one holder to the next: 0 hands at once, 1 defers, 2 defers and owes a hand-off.
+    private var deferral = 0
+
+    override fun deferHandOff() {
+        deferral = 1
+    }
+
+    override fun endDeferral(): Boolean {
+        val owed = deferral == 2
+        deferral = 0
+        return owed
+    }
+
+    override fun handOff() = handNow()
+
+    private fun schedule() {
+        if (deferral == 0) handNow() else deferral = 2
+    }
+
+    private fun handNow() =
         when (scheduleFeed()) {
             StateMove.Moved -> host.handToLoop(feed)
             StateMove.Stayed -> Unit
