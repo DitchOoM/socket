@@ -2,9 +2,9 @@ package com.ditchoom.quic.quiche.core.observe
 
 import com.ditchoom.io.loop.Counter
 import com.ditchoom.quic.AcceptRefusal
+import com.ditchoom.quic.AcceptRefused
 import com.ditchoom.quic.AddressProof
 import com.ditchoom.quic.AddressProven
-import com.ditchoom.quic.AcceptRefused
 import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.Dropped
 import com.ditchoom.quic.StatelessAnswer
@@ -105,7 +105,7 @@ internal class ServerCounts(
     private fun dropped(
         why: DropReason,
         from: PathKey? = null,
-    ) = facts.told { at -> Dropped(at, why, null, from?.label()) }
+    ) = facts.leveled(why.level) { at -> Dropped(at, why, null, from?.label()) }
 
     /** An accept that failed before quiche was asked: counted as an unknown datagram, told with its reason. */
     fun acceptRefused(
@@ -162,17 +162,17 @@ internal class ServerCounts(
 
     fun retrySent(from: PathKey) {
         retries.increment()
-        facts.told { at -> StatelessReplied(at, StatelessAnswer.Retry, from.label()) }
+        facts.info { at -> StatelessReplied(at, StatelessAnswer.Retry, from.label()) }
     }
 
     fun negotiationSent(from: PathKey) {
         negotiations.increment()
-        facts.told { at -> StatelessReplied(at, StatelessAnswer.VersionNegotiation, from.label()) }
+        facts.info { at -> StatelessReplied(at, StatelessAnswer.VersionNegotiation, from.label()) }
     }
 
     fun resetSent(from: PathKey) {
         resets.increment()
-        facts.told { at -> StatelessReplied(at, StatelessAnswer.StatelessReset, from.label()) }
+        facts.info { at -> StatelessReplied(at, StatelessAnswer.StatelessReset, from.label()) }
     }
 
     fun recvInfoBuilt() = recvInfos.increment()

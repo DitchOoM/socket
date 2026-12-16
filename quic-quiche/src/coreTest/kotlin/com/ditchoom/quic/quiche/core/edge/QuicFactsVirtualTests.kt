@@ -40,7 +40,6 @@ import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -49,7 +48,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -101,7 +99,11 @@ class QuicFactsVirtualTests {
             var sent = false
             launch {
                 val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
-                val bytes = BufferPool.io.allocate(600.bytes).apply { repeat(600) { writeByte(it.toByte()) }; resetForRead() }
+                val bytes =
+                    BufferPool.io.allocate(600.bytes).apply {
+                        repeat(600) { writeByte(it.toByte()) }
+                        resetForRead()
+                    }
                 assertIs<StreamWrite.Written>(stream.send.seam.write(bytes, SendEnd.Finish))
                 sent = true
             }
@@ -145,7 +147,11 @@ class QuicFactsVirtualTests {
     @Test
     fun aCloseThatCouldNotLeaveAServerWhoseHandshakeNeverConfirmedIsToldWithWhy() {
         VirtualPair.with(
-            options.copy(keepAlive = com.ditchoom.quic.KeepAlivePolicy.Every(2.seconds)),
+            options.copy(
+                keepAlive =
+                    com.ditchoom.quic.KeepAlivePolicy
+                        .Every(2.seconds),
+            ),
             serverConfig = ServerConfig(observe = watch()),
             start = PairStart.Started,
         ) { pair ->

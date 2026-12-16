@@ -63,9 +63,17 @@ internal fun ConnFacts.aborted(
     stream: Long,
     kind: AbortKind,
     by: Doer,
-    code: QuicAppErrorCode?,
+    code: QuicAppErrorCode,
     why: AbortWhy,
-) = told { StreamAborted(at(stream), kind, by, code, why) }
+) = leveled(why.level) { StreamAborted(at(stream), kind, by, code, why) }
+
+/** [by] cut the stream with a [kind], and quiche no longer says with which code. */
+internal fun ConnFacts.abortedWithoutCode(
+    stream: Long,
+    kind: AbortKind,
+    by: Doer,
+    why: AbortWhy,
+) = leveled(why.level) { StreamAborted(at(stream), kind, by, null, why) }
 
 /** A stop asked for was not sent. */
 internal fun ConnFacts.stopSkipped(
@@ -88,7 +96,7 @@ internal fun ConnFacts.openWaits(direction: QuicStreamDirection) = info { Stream
 internal fun ConnFacts.openSettled(
     direction: QuicStreamDirection,
     how: OpenWaitEnd,
-) = told { StreamOpenWaitEnd(it, direction, how) }
+) = leveled(how.level) { StreamOpenWaitEnd(it, direction, how) }
 
 /** [bytes] of the stream went to the app on a handler lane, with the peer's FIN when [fin]: no pass, that lane is not the loop. */
 internal fun ConnFacts.deliveredOnLane(

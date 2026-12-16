@@ -2,18 +2,18 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.PathChanged
 import com.ditchoom.quic.PathFailed
 import com.ditchoom.quic.PathFailure
+import com.ditchoom.quic.QuicEnded
 import com.ditchoom.quic.QuicPeerViolated
 import com.ditchoom.quic.QuicViolation
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
-import com.ditchoom.buffer.bytes
-import com.ditchoom.quic.QuicEnded
 import com.ditchoom.transport.LinkTotals
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

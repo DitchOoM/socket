@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.observe
 
 import com.ditchoom.quic.LossDetected
-import com.ditchoom.quic.ProbeTimeout
 import com.ditchoom.quic.PathLabel
+import com.ditchoom.quic.ProbeTimeout
 import com.ditchoom.quic.Quic
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.sansio.Disclosure
@@ -60,6 +60,15 @@ internal class ConnFacts private constructor(
             info { LossDetected(it, grew, lost) }
         }
     }
+
+    /** Whether some route takes a fact of [level]. */
+    fun takes(level: Level): Boolean =
+        when {
+            level <= Level.Debug -> debug
+            level <= Level.Info -> info
+            level <= Level.Warning -> warning
+            else -> any
+        }
 
     /** The name this connection's facts carry, or none when it tells nothing. */
     val link: Where.Link? get() = if (watch is Watch.On) at else null
@@ -123,6 +132,14 @@ internal inline fun ConnFacts.info(make: Disclosure.(Where.Link) -> Fact) {
     if (info) tell(Level.Info, make)
 }
 
+/** Tells a fact of the connection whose level is [level], built only if a route takes that level. */
+internal inline fun ConnFacts.leveled(
+    level: Level,
+    make: Disclosure.(Where.Link) -> Fact,
+) {
+    if (takes(level)) tell(level, make)
+}
+
 /** Tells a [Level.Warning] fact of the connection, built only if a route takes it. */
 internal inline fun ConnFacts.warning(make: Disclosure.(Where.Link) -> Fact) {
     if (warning) tell(Level.Warning, make)
@@ -154,6 +171,14 @@ internal class ServerFacts private constructor(
     @JvmField
     val any: Boolean = watch is Watch.On && watch.wants(Quic, Level.Problem)
 
+    fun takes(level: Level): Boolean =
+        when {
+            level <= Level.Debug -> debug
+            level <= Level.Info -> info
+            level <= Level.Warning -> warning
+            else -> any
+        }
+
     /** The server's loop makes every fact: each carries its pass. */
     inline fun tell(
         level: Level,
@@ -180,6 +205,13 @@ internal class ServerFacts private constructor(
                 is Watch.On -> ServerFacts(watch, at, passes)
             }
     }
+}
+
+internal inline fun ServerFacts.leveled(
+    level: Level,
+    make: Disclosure.(Where.Server) -> Fact,
+) {
+    if (takes(level)) tell(level, make)
 }
 
 internal inline fun ServerFacts.debug(make: Disclosure.(Where.Server) -> Fact) {

@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.sansio.Watch
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.quiche.core.conn.AckRule
 import com.ditchoom.quic.quiche.core.conn.FlightSize
@@ -9,6 +8,7 @@ import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
 import com.ditchoom.quic.quiche.core.udp.SocketBounds
 import com.ditchoom.quic.quiche.core.udp.SocketChoice
+import com.ditchoom.sansio.Watch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds

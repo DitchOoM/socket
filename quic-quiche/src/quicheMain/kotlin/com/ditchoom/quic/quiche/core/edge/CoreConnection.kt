@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.AbortWhy
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
@@ -11,6 +10,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.chunk.Staging
 import com.ditchoom.io.decode.DecodePolicy
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicAbortCodes
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance

@@ -1,24 +1,18 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.quic.quiche.core.stream.Nobody
-import com.ditchoom.quic.quiche.core.observe.warning
-import com.ditchoom.quic.quiche.core.observe.info
-import com.ditchoom.sansio.Where
-import com.ditchoom.sansio.Foreign
-import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.PeerCloseKind
-import com.ditchoom.quic.PathLabel
-import com.ditchoom.quic.ConnectionOver
-import com.ditchoom.quic.CloseWent
-import com.ditchoom.quic.CloseSent as CloseSentFact
-import com.ditchoom.quic.CloseReceived
-import com.ditchoom.quic.CloseNotSentWhy
-import com.ditchoom.quic.CloseNotSent
-import com.ditchoom.quic.CloseHow
-import com.ditchoom.quic.CloseAsked
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.CloseAsked
+import com.ditchoom.quic.CloseHow
+import com.ditchoom.quic.CloseNotSent
+import com.ditchoom.quic.CloseNotSentWhy
+import com.ditchoom.quic.CloseReceived
+import com.ditchoom.quic.CloseWent
+import com.ditchoom.quic.ConnectionOver
+import com.ditchoom.quic.PathLabel
+import com.ditchoom.quic.PeerCloseKind
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.CloseChoice
@@ -32,11 +26,18 @@ import com.ditchoom.quic.quiche.core.life.LifeStep
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.Refusal
 import com.ditchoom.quic.quiche.core.life.refusalOf
+import com.ditchoom.quic.quiche.core.observe.info
+import com.ditchoom.quic.quiche.core.observe.leveled
+import com.ditchoom.quic.quiche.core.observe.warning
 import com.ditchoom.quic.quiche.core.path.Outgoing
+import com.ditchoom.quic.quiche.core.stream.Nobody
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.sansio.Foreign
+import com.ditchoom.sansio.Level
 import kotlinx.coroutines.Runnable
+import com.ditchoom.quic.CloseSent as CloseSentFact
 
 /** Retries the streams quiche lets go on, and hands up the ones the peer opened, as [arrival]. */
 internal fun ConnParts.wakeStreams(arrival: Arrival) {
@@ -88,9 +89,25 @@ internal fun ConnParts.ending(
             timer.disarm()
             when (end) {
                 is ConnEnd.ByPeerTransport ->
-                    flight.facts.warning { CloseReceived(it, PeerCloseKind.Transport, end.error.code, Foreign(end.reason)) }
+                    flight.facts.leveled(
+                        if (end.error.code ==
+                            0L
+                        ) {
+                            Level.Info
+                        } else {
+                            Level.Warning
+                        },
+                    ) { CloseReceived(it, PeerCloseKind.Transport, end.error.code, Foreign(end.reason)) }
                 is ConnEnd.ByPeerApplication ->
-                    flight.facts.warning { CloseReceived(it, PeerCloseKind.Application, end.code.value, Foreign(end.reason)) }
+                    flight.facts.leveled(
+                        if (end.code.value ==
+                            0L
+                        ) {
+                            Level.Info
+                        } else {
+                            Level.Warning
+                        },
+                    ) { CloseReceived(it, PeerCloseKind.Application, end.code.value, Foreign(end.reason)) }
                 else -> Unit
             }
             recordEnd(now, end)

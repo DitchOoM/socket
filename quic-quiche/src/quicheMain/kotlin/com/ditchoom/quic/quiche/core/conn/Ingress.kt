@@ -2,11 +2,11 @@
 
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.quic.DropReason
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Published
+import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.life.ConnEnd

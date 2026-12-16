@@ -3,8 +3,6 @@
 
 package com.ditchoom.quic
 
-import kotlin.coroutines.EmptyCoroutineContext
-import kotlin.coroutines.CoroutineContext
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -23,6 +21,8 @@ import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -182,7 +182,9 @@ suspend fun <R> QuicListener.Companion.bind(
     config: TransportConfig = TransportConfig.Default,
     block: @IoDsl suspend QuicListener.() -> R,
 ): Outcome<R> =
-    withContext(config.serveContext()) { engine.serve(port, host, tls, options.offering(alpn)) { it.observedBy(config).block() } }.answer(port)
+    withContext(
+        config.serveContext(),
+    ) { engine.serve(port, host, tls, options.offering(alpn)) { it.observedBy(config).block() } }.answer(port)
 
 /** The context a serve runs in: it carries the watch, when there is one, so the server's connections tell their facts to it. */
 private fun TransportConfig.serveContext(): CoroutineContext =

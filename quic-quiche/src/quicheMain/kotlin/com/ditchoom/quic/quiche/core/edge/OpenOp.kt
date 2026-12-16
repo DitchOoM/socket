@@ -1,12 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.OpenWaitEnd
-import com.ditchoom.quic.QuicStreamDirection
-import com.ditchoom.quic.quiche.core.observe.openSettled
-import com.ditchoom.quic.quiche.core.observe.openWaits
 import com.ditchoom.io.loop.Confined
+import com.ditchoom.quic.OpenWaitEnd
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseCircumstance
+import com.ditchoom.quic.QuicStreamDirection
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.Conn
@@ -16,6 +14,8 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.observe.OpKind
 import com.ditchoom.quic.quiche.core.observe.OpMark
+import com.ditchoom.quic.quiche.core.observe.openSettled
+import com.ditchoom.quic.quiche.core.observe.openWaits
 import com.ditchoom.quic.quiche.core.stream.Opened
 import com.ditchoom.quic.quiche.core.stream.Retry
 import com.ditchoom.quic.quiche.core.stream.SendRefusal

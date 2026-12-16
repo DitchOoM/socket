@@ -1,22 +1,22 @@
 package com.ditchoom.quic.quiche.core.stream
 
-import com.ditchoom.quic.AbortKind
-import com.ditchoom.quic.AbortWhy
-import com.ditchoom.quic.DiscardWhy
-import com.ditchoom.quic.Doer
-import com.ditchoom.quic.quiche.core.observe.aborted
-import com.ditchoom.quic.quiche.core.observe.opened
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.LongObjectMap
 import com.ditchoom.io.loop.pool.LongQueue
 import com.ditchoom.io.loop.pool.LongSet
+import com.ditchoom.quic.AbortKind
+import com.ditchoom.quic.AbortWhy
+import com.ditchoom.quic.DiscardWhy
+import com.ditchoom.quic.Doer
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheStreamIter
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
+import com.ditchoom.quic.quiche.core.observe.abortedWithoutCode
+import com.ditchoom.quic.quiche.core.observe.opened
 import kotlinx.coroutines.Runnable
 
 /**
@@ -98,7 +98,7 @@ internal class StreamTable(
      */
     fun stopped(id: QuicStreamId) {
         if (entries.getOrDefault(id.id, absent).sent is Side.Open) {
-            io.facts.aborted(id.id, AbortKind.Stop, Doer.Peer, null, AbortWhy.PeerAsked)
+            io.facts.abortedWithoutCode(id.id, AbortKind.Stop, Doer.Peer, AbortWhy.PeerAsked)
         }
         sendEnded(id, Side.Stopped)
     }

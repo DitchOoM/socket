@@ -2,8 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.observe.stopSkipped
-import com.ditchoom.quic.StopSkippedWhy
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -25,11 +23,13 @@ import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.QuicStreamReceiver
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.StopSkippedWhy
 import com.ditchoom.quic.StreamReceive
 import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.observe.stopSkipped
 import com.ditchoom.sansio.Clock
 import com.ditchoom.transport.ScopedReads
 import kotlinx.coroutines.Runnable

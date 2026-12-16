@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.sansio.PassCounter
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.pool.MemoryHold
@@ -11,6 +10,7 @@ import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
+import com.ditchoom.sansio.PassCounter
 
 /**
  * Every piece of native memory one client connection, or one server, holds from the caller's factory, freed together

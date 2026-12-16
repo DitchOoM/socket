@@ -6,8 +6,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.transport.ConnectRecorder
-import kotlinx.coroutines.currentCoroutineContext
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
@@ -29,7 +27,9 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.resolveNetworkMonitor
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.certificateHost
+import kotlinx.coroutines.currentCoroutineContext
 
 /**
  * Connects to [host]:[port] (an address literal) on the run-to-completion core and returns once the handshake

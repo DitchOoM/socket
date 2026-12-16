@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
@@ -22,6 +21,7 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.NotNow
+import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection

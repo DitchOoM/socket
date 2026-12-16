@@ -152,7 +152,6 @@ internal class HeldReads(
         return Unread(streams, bytes, datagrams.left().toLong())
     }
 
-
     /** The streams that still owe their reader something. */
     fun owing(): Set<QuicStreamId> = held.filterValues { it.owed() == Owed.Yes }.keys.mapTo(HashSet()) { QuicStreamId(it) }
 

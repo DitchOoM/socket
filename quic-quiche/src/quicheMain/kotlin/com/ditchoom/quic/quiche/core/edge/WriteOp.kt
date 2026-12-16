@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.AbortWhy
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.loop.Confined
+import com.ditchoom.quic.AbortWhy
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.core.conn.CallerPlace

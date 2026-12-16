@@ -238,6 +238,17 @@ enum class PathMoveStep {
     RebindHeld,
     RebindForbidden,
     RebindGaveUp,
+    ;
+
+    /** How much the step matters: a refusal, a failed probe and a silent path are warnings; the rest is told as it happens. */
+    val level: Level
+        get() =
+            when (this) {
+                Refused, OpenRefused, LentRefused, NoSecond, Unpinnable, PinnedRefused, ProbeFailed, Abandoned, SecondLost, Silent,
+                PushRefused, RebindForbidden, RebindGaveUp,
+                -> Level.Warning
+                else -> Level.Info
+            }
 }
 
 /** The connection's path changed a step: a probe, a move, a refusal to move, silence or an answer. [at] is the connection. */
@@ -249,16 +260,7 @@ data class PathStepTaken
         val step: PathMoveStep,
     ) : Fact(),
         QuicObserved {
-        override val level: Level
-            get() =
-                when (step) {
-                    PathMoveStep.Refused, PathMoveStep.OpenRefused, PathMoveStep.LentRefused, PathMoveStep.NoSecond,
-                    PathMoveStep.Unpinnable, PathMoveStep.PinnedRefused, PathMoveStep.ProbeFailed, PathMoveStep.Abandoned,
-                    PathMoveStep.SecondLost, PathMoveStep.Silent, PathMoveStep.PushRefused, PathMoveStep.RebindForbidden,
-                    PathMoveStep.RebindGaveUp,
-                    -> Level.Warning
-                    else -> Level.Info
-                }
+        override val level: Level get() = step.level
 
         override fun write(out: FactWriter) = out.put("step", Shown(step.name))
     }
@@ -282,6 +284,10 @@ enum class NetworkChangeKind {
 
     /** A move's second socket was reopened on the network up now. */
     SecondRehomed,
+    ;
+
+    /** A network with nothing to carry the connection is a warning. */
+    val level: Level get() = if (this == Gone || this == PinnedLost) Level.Warning else Level.Info
 }
 
 /** The device's network changed under the connection: it was told [change]. */
@@ -293,12 +299,7 @@ data class NetworkTold
         val change: NetworkChangeKind,
     ) : Fact(),
         QuicObserved {
-        override val level: Level
-            get() =
-                when (change) {
-                    NetworkChangeKind.Gone, NetworkChangeKind.PinnedLost -> Level.Warning
-                    else -> Level.Info
-                }
+        override val level: Level get() = change.level
 
         override fun write(out: FactWriter) = out.put("change", Shown(change.name))
     }

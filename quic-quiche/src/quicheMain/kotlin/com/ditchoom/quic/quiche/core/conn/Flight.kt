@@ -13,20 +13,19 @@ import com.ditchoom.quic.PathMoveStep
 import com.ditchoom.quic.PathStepTaken
 import com.ditchoom.quic.TimerFired
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.observe.ConnFacts
-import com.ditchoom.quic.quiche.core.observe.debug
-import com.ditchoom.quic.quiche.core.observe.info
-import com.ditchoom.quic.quiche.core.observe.pathLabel
-import com.ditchoom.quic.quiche.core.observe.told
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.errorCode
 import com.ditchoom.quic.quiche.core.life.flightCode
+import com.ditchoom.quic.quiche.core.observe.ConnFacts
 import com.ditchoom.quic.quiche.core.observe.DriverActions
 import com.ditchoom.quic.quiche.core.observe.FlightKind
 import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.OpRecord
 import com.ditchoom.quic.quiche.core.observe.OpTrail
+import com.ditchoom.quic.quiche.core.observe.debug
+import com.ditchoom.quic.quiche.core.observe.leveled
+import com.ditchoom.quic.quiche.core.observe.pathLabel
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.trace.TraceCapture
@@ -131,7 +130,7 @@ internal class ConnFlight(
         now: Nanos,
         code: Int,
     ) {
-        facts.info { NetworkTold(it, NetworkChangeKind.entries[code]) }
+        facts.leveled(NetworkChangeKind.entries[code].level) { NetworkTold(it, NetworkChangeKind.entries[code]) }
         ring.event(FlightKind.NetworkEvent, now.value, code, 0, peerId, 0L, 0L)
     }
 
@@ -145,7 +144,7 @@ internal class ConnFlight(
         hi: Long,
         lo: Long,
     ) {
-        facts.told { Dropped(it, why.reason, length.bytes, pathLabel(family, port, hi, lo)) }
+        facts.leveled(why.reason.level) { Dropped(it, why.reason, length.bytes, pathLabel(family, port, hi, lo)) }
         ring.put(FlightKind.DatagramDropped, now.value, why.ordinal, ring.bindAddress(family, port, hi, lo), peerId, length, 0L, 0L)
     }
 
@@ -183,7 +182,7 @@ internal class ConnFlight(
         now: Nanos,
         mark: PathMark,
     ) {
-        facts.told { PathStepTaken(it, PathMoveStep.entries[mark.ordinal]) }
+        facts.leveled(PathMoveStep.entries[mark.ordinal].level) { PathStepTaken(it, PathMoveStep.entries[mark.ordinal]) }
         ring.event(FlightKind.QuichePathEvent, now.value, mark.ordinal, 0, peerId, 0L, 0L)
     }
 

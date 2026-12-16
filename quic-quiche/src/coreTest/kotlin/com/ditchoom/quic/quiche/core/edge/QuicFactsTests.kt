@@ -2,8 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.ConnectionOver
 import com.ditchoom.quic.DatagramReceived
 import com.ditchoom.quic.DatagramSent
 import com.ditchoom.quic.Doer
@@ -12,17 +14,16 @@ import com.ditchoom.quic.HandshakeStepTaken
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.Quic
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnected
+import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicEnded
-import com.ditchoom.quic.QuicPhaseEnded
-import com.ditchoom.quic.QuicPhaseStarted
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicPhaseEnded
+import com.ditchoom.quic.QuicPhaseStarted
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.ConnectionOver
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamDelivered
 import com.ditchoom.quic.StreamOpened
@@ -37,7 +38,6 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write
-import com.ditchoom.io.read
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
@@ -180,7 +180,10 @@ class QuicFactsTests {
         val datagrams = server.filter { it is DatagramReceived || it is DatagramSent }
         assertTrue(datagrams.isNotEmpty())
         // A fact made by the loop says which of its passes: the data, the FIN and the close of one pass share a number.
-        assertTrue(datagrams.all { it.pass is Pass.On }, "every datagram fact was made on a pass: ${datagrams.filter { it.pass !is Pass.On }}")
+        assertTrue(
+            datagrams.all { it.pass is Pass.On },
+            "every datagram fact was made on a pass: ${datagrams.filter { it.pass !is Pass.On }}",
+        )
         val established = server.filterIsInstance<HandshakeStepTaken>().single { it.milestone == HandshakeMilestone.Established }
         assertIs<Pass.On>(established.pass)
     }
