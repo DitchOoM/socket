@@ -246,7 +246,9 @@ class PoolOutListener : TestExecutionListener {
         val detail =
             if (sites) "; methods: ${methodLeaks.joinToString()}; threads before: $threadsBefore; after: ${aliveThreads()}" else ""
         if (grewBy > CLASS_LIMIT) {
-            System.err.println("POOL-OUT VIOLATION $name began with $classBefore runs out and ended with $after$detail")
+            System.err.println(
+                "POOL-OUT VIOLATION $name began with $classBefore runs out and ended with $after by size class: $grew$detail",
+            )
             violationsFile?.appendText(
                 "$name began with $classBefore runs out and ended with $after (+$grewBy, over $CLASS_LIMIT) by size class: $grew$detail\n",
             )
