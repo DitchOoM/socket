@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicError
@@ -10,7 +11,10 @@ import com.ditchoom.quic.quiche.core.edge.PoolRuns
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.withCoreServer
+import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.loop.LoopPlacing
+import com.ditchoom.quic.quiche.core.loop.Loops
+import com.ditchoom.quic.quiche.core.loop.Placement
 import com.ditchoom.quic.quiche.echoAcrossAMove
 import com.ditchoom.quic.quiche.wildcardOf
 import com.ditchoom.quic.quiche.withEchoListener
@@ -131,9 +135,35 @@ class PoolOutListener : TestExecutionListener {
                     }
                 }
             }
+            // A connection starts the loops of the set its path's datagram class names: loopback the jumbo set, a path of an
+            // Ethernet frame the standard one. A class whose set the warm-up did not start is started by the first test to
+            // dial such a path, and its loops stay parked on their buffers for the process's life: that class would be charged
+            // for them. Each class's loops are placed on and given back, so every set's loops are running and idle.
+            recordedBlocking { startEveryClassOfShared() }
             untilQuiet()
         } catch (e: Throwable) {
             report("WARM-UP failed, the first class that opens a connection is charged for what the process keeps: $e")
+        }
+    }
+
+    /** Starts every loop of the process's shared set of each datagram class: placed on [SHARED_LOOP_FILL] times, then given back. */
+    private suspend fun startEveryClassOfShared() {
+        for (datagrams in DatagramClass.entries) {
+            OnSetupLane.run {
+                val set = loopsFor(Loops.Shared, datagrams)
+                val placed = List(SHARED_LOOP_FILL) { set.place(BufferPool.io, quicheApi) }
+                placed.forEach { (it as? Placement.Placed)?.running?.loop?.seatGivenBack() }
+                val notStarted = set.size - set.countsOfStarted().size
+                if (notStarted >
+                    0
+                ) {
+                    report(
+                        "WARM-UP left $notStarted loops of the $datagrams shared set not started: ${placed.map {
+                            it::class.simpleName
+                        }}",
+                    )
+                }
+            }
         }
     }
 

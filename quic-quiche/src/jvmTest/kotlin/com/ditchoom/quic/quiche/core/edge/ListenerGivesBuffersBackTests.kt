@@ -51,7 +51,10 @@ class ListenerGivesBuffersBackTests {
         runCatching {
             java.net.DatagramSocket().use { socket ->
                 socket.connect(java.net.InetSocketAddress(java.net.InetAddress.getByName(target), 9))
-                socket.localAddress.takeUnless { it.isAnyLocalAddress }?.hostAddress?.substringBefore('%')
+                socket.localAddress
+                    .takeUnless { it.isAnyLocalAddress }
+                    ?.hostAddress
+                    ?.substringBefore('%')
             }
         }.getOrNull()
 
@@ -94,8 +97,7 @@ class ListenerGivesBuffersBackTests {
         }
     }
 
-    private fun options(timeout: Duration = 10.seconds) =
-        coreTestOptions.copy(peerVerification = PeerVerification.Skipped)
+    private fun options(timeout: Duration = 10.seconds) = coreTestOptions.copy(peerVerification = PeerVerification.Skipped)
 
     private suspend fun <R> listening(block: suspend CoroutineScope.(QuicListener) -> R): R =
         coroutineScope {
