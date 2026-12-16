@@ -115,8 +115,8 @@ public class Recorder<K : Kept> private constructor(
          */
         internal fun readBack(
             budget: ByteCount,
-            cut: Handed.CutAt?,
-        ): Recorder<FromStart> = Recorder(budget, WhenFull.Stop, if (cut == null) CutWhy.BudgetSpent else cut.why)
+            cut: Handed,
+        ): Recorder<FromStart> = Recorder(budget, WhenFull.Stop, if (cut is Handed.CutAt) cut.why else CutWhy.BudgetSpent)
 
         /** What the budget counts for each fact: its record, its slot, its stamp and a small fact. */
         public const val ENTRY_BYTES: Int = 64

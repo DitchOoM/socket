@@ -18,8 +18,8 @@ import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Outlet
-import com.ditchoom.sansio.Player
 import com.ditchoom.sansio.PlayedCall
+import com.ditchoom.sansio.Player
 import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.RecordedCall
 import com.ditchoom.sansio.Seq
@@ -63,7 +63,14 @@ class TicketMachine(
                     break
                 }
             }
-            val length = if (end >= 0) end - b.position() else if (bug) b.remaining() else break
+            val length =
+                if (end >= 0) {
+                    end - b.position()
+                } else if (bug) {
+                    b.remaining()
+                } else {
+                    break
+                }
             val line = b.readText(length)
             if (end >= 0) b.position(b.position() + 1)
             val value = line.substringAfter("TICKET ").trim().toLongOrNull() ?: continue

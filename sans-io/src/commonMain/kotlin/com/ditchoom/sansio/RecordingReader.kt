@@ -125,38 +125,67 @@ internal class RecordingReader(
         }
 
     private fun readFile(): ReadBack {
-        val first = line(RecordingFile.MAX_LINE) ?: return notOrCut(start)
+        val first =
+            when (val l = line(RecordingFile.MAX_LINE)) {
+                is Line.Found -> l.text
+                Line.Absent -> return notOrCut(start)
+            }
         if (!first.startsWith(RecordingFile.PREFIX)) return ReadBack.Unreadable(0, ReadFailure.NotARecording)
         val rest = first.removePrefix(RecordingFile.PREFIX)
         val version = rest.substringBefore(' ')
-        if (version != RecordingFile.VERSION.toString()) return ReadBack.Unreadable(0, ReadFailure.UnknownVersion(version.take(MAX_VERSION)))
-        val label = rest.substringAfter(' ', "")
-        val known = RecordingLabel.entries.firstOrNull { it.line == label } ?: throw Damage("the first line names no label")
-        return when (known) {
-            RecordingLabel.Facts -> facts()
-            RecordingLabel.RealBytes, RecordingLabel.Scrubbed -> real(known)
+        if (version !=
+            RecordingFile.VERSION.toString()
+        ) {
+            return ReadBack.Unreadable(0, ReadFailure.UnknownVersion(version.take(MAX_VERSION)))
         }
+        val label = rest.substringAfter(' ', "")
+        val known = RecordingLabel.named(label)
+        return if (known == RecordingLabel.Facts) facts() else real(known)
     }
 
     /** No end of the first line: a cut file if what is there is the start of a recording's, else not one. */
     private fun notOrCut(from: Int): ReadBack {
         val have = minOf(end - from, RecordingFile.PREFIX.length)
-        for (i in 0 until have) if (bytes[from + i].toInt().toChar() != RecordingFile.PREFIX[i]) return ReadBack.Unreadable(0, ReadFailure.NotARecording)
-        return if (end - from < RecordingFile.MAX_LINE) ReadBack.Unreadable(0, ReadFailure.CutShort) else ReadBack.Unreadable(0, ReadFailure.NotARecording)
+        for (i in 0 until have) {
+            if (bytes[from + i].toInt().toChar() !=
+                RecordingFile.PREFIX[i]
+            ) {
+                return ReadBack.Unreadable(0, ReadFailure.NotARecording)
+            }
+        }
+        return if (end - from <
+            RecordingFile.MAX_LINE
+        ) {
+            ReadBack.Unreadable(0, ReadFailure.CutShort)
+        } else {
+            ReadBack.Unreadable(0, ReadFailure.NotARecording)
+        }
     }
 
-    /** The text up to a newline within [max] bytes, moving past it; null when there is none. */
-    private fun line(max: Int): String? {
+    /** The text up to a newline within [max] bytes, moving past it; [Line.Absent] when there is none. */
+    private fun line(max: Int): Line {
         val limit = minOf(end, at + max + 1)
         var i = at
         while (i < limit && bytes[i] != NEWLINE) i++
-        if (i >= limit) return null
+        if (i >= limit) return Line.Absent
         val text = if (i == at) "" else bytes.slice(at, i - at).readText(i - at)
         at = i + 1
-        return text
+        return Line.Found(text)
     }
 
-    private fun mustLine(): String = line(RecordingFile.MAX_LINE) ?: throw Cut()
+    private sealed interface Line {
+        class Found(
+            val text: String,
+        ) : Line
+
+        object Absent : Line
+    }
+
+    private fun mustLine(): String =
+        when (val l = line(RecordingFile.MAX_LINE)) {
+            is Line.Found -> l.text
+            Line.Absent -> throw Cut()
+        }
 
     private class Cut : RuntimeException()
 
@@ -165,7 +194,16 @@ internal class RecordingReader(
     private fun facts(): ReadBack {
         val lines = ArrayList<String>()
         while (true) {
-            val text = line(MAX_FACT_LINE) ?: return if (end - at >= MAX_FACT_LINE) throw TooBig("a line of ${end - at} bytes") else ReadBack.Unreadable((at - start).toLong(), ReadFailure.CutShort)
+            val text =
+                when (val l = line(MAX_FACT_LINE)) {
+                    is Line.Found -> l.text
+                    Line.Absent ->
+                        return if (end - at >= MAX_FACT_LINE) {
+                            throw TooBig("a line of ${end - at} bytes")
+                        } else {
+                            ReadBack.Unreadable((at - start).toLong(), ReadFailure.CutShort)
+                        }
+                }
             if (text.startsWith("end ") && text.length < END_LINE_MAX) {
                 val n = text.substring(4).toLongOrNull() ?: throw Damage("the end line")
                 if (n != lines.size.toLong()) throw Damage("the end line counts $n lines, there are ${lines.size}")
@@ -217,7 +255,11 @@ internal class RecordingReader(
         if (end - at < tail) return ReadBack.Unreadable((end - start).toLong(), ReadFailure.CutShort)
         val mark = end - RecordingWriter.END_MARK.length
         for (i in RecordingWriter.END_MARK.indices) {
-            if (bytes[mark + i].toInt().toChar() != RecordingWriter.END_MARK[i]) return ReadBack.Unreadable((end - start).toLong(), ReadFailure.CutShort)
+            if (bytes[mark + i].toInt().toChar() !=
+                RecordingWriter.END_MARK[i]
+            ) {
+                return ReadBack.Unreadable((end - start).toLong(), ReadFailure.CutShort)
+            }
         }
         val bodyEnd = end - tail
         var hash = RecordingWriter.FNV_BASIS
@@ -232,7 +274,11 @@ internal class RecordingReader(
         if (header.sessions > header.facts) throw Damage("more sessions than facts")
         val budget = header.facts.toLong() * Recorder.ENTRY_BYTES + header.held
         // A recorder's budget is a whole number of entries: rounded up, so the last fact has room.
-        val recorder = Recorder.readBack(((budget + Recorder.ENTRY_BYTES - 1) / Recorder.ENTRY_BYTES * Recorder.ENTRY_BYTES).bytes, header.cut)
+        val recorder =
+            Recorder.readBack(
+                ((budget + Recorder.ENTRY_BYTES - 1) / Recorder.ENTRY_BYTES * Recorder.ENTRY_BYTES).bytes,
+                header.cut,
+            )
         try {
             val c = Cursor(bytes, at, bodyEnd)
             val names = ArrayList<Where.Session>()
@@ -244,8 +290,15 @@ internal class RecordingReader(
             if (c.at != bodyEnd) throw Damage("${bodyEnd - c.at} bytes after the last fact")
             if (names.size != header.sessions) throw Damage("${names.size} sessions, the header says ${header.sessions}")
             val kept = recorder.recording()
-            if (kept.all.size != header.facts || recorder.used.inWholeBytes != budget) throw Damage("the facts do not add up to the header: ${kept.all.size} of ${header.facts}, ${recorder.used.inWholeBytes} of $budget bytes")
-            if (header.cut != null) recorder.refuse(header.cut.time)
+            if (kept.all.size != header.facts ||
+                recorder.used.inWholeBytes != budget
+            ) {
+                throw Damage(
+                    "the facts do not add up to the header: ${kept.all.size} of ${header.facts}, ${recorder.used.inWholeBytes} of $budget bytes",
+                )
+            }
+            val cut = header.cut
+            if (cut is Handed.CutAt) recorder.refuse(cut.time)
             return ReadBack.Replayable(machine, label, recorder)
         } catch (e: Throwable) {
             recorder.release()
@@ -257,7 +310,7 @@ internal class RecordingReader(
         val facts: Int,
         val held: Long,
         val sessions: Int,
-        val cut: Handed.CutAt?,
+        val cut: Handed,
     ) {
         companion object {
             fun of(
@@ -269,7 +322,7 @@ internal class RecordingReader(
                 val facts = p[1].toIntOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of facts")
                 val held = p[3].toLongOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of bytes")
                 val sessions = p[5].toIntOrNull()?.takeIf { it >= 0 } ?: throw Damage("a count of sessions")
-                if (cut == "cut none") return Header(facts, held, sessions, null)
+                if (cut == "cut none") return Header(facts, held, sessions, Handed.Whole)
                 val c = cut.split(' ', limit = 3)
                 if (c.size != 3 || c[0] != "cut") throw Damage("the cut line")
                 val time = c[1].toLongOrNull()?.takeIf { it >= 0 } ?: throw Damage("the time of the cut")

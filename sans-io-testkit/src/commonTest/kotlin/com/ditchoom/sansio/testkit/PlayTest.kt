@@ -47,7 +47,8 @@ class PlayTest {
     private val clock = VirtualClock()
     private val recorder = Recorder(2.MiB, WhenFull.Stop)
 
-    private fun transport(): VirtualTransport = VirtualTransport(clock, memory).also { it.replaying = Replaying.of(recorder, clock, memory) }
+    private fun transport(): VirtualTransport =
+        VirtualTransport(clock, memory).also { it.replaying = Replaying.of(recorder, clock, memory) }
 
     private fun text(s: String) = s.toReadBuffer()
 
@@ -85,7 +86,13 @@ class PlayTest {
         assertEquals(old.log.toString(), fresh.log.toString(), "the machine ended in the same state")
         assertTrue(played.inputs > 10, "$played")
         assertTrue(played.covered.inWholeNanoseconds >= 180, "the recorded time passed on the virtual clock: ${played.covered}")
-        assertEquals(old.answers().map { "${it.seq}:${it.answer}" }, fresh.answers().map { "${it.seq}:${it.answer}" }, "the call was answered the same")
+        assertEquals(
+            old.answers().map {
+                "${it.seq}:${it.answer}"
+            },
+            fresh.answers().map { "${it.seq}:${it.answer}" },
+            "the call was answered the same",
+        )
         played.close()
         recorder.release()
         memory.assertNoneLive()
@@ -221,7 +228,7 @@ class PlayTest {
         assertTrue(run.isOver)
         assertIs<Handed.CutAt>(small.recording().handed)
         val played = play(small.recording(), Echoes(), memory)
-        assertTrue(!played.whole)
+        assertIs<Handed.CutAt>(played.handed)
         assertTrue("to its cut" in "$played" || played.course != Course.Followed, "$played")
         played.close()
         small.release()

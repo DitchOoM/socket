@@ -6,5 +6,5 @@ package com.ditchoom.sansio
  */
 internal expect fun runsOnCi(): Boolean
 
-/** The value of `CI` as a platform read it: [value] is null when unset. */
-internal fun ciValueMeansCi(value: String?): Boolean = !value.isNullOrEmpty() && !value.equals("false", ignoreCase = true) && value != "0"
+/** The value of `CI` as a platform read it: [value] is empty when unset. */
+internal fun ciValueMeansCi(value: String): Boolean = value.isNotEmpty() && !value.equals("false", ignoreCase = true) && value != "0"

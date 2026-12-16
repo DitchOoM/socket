@@ -135,7 +135,12 @@ class RecordingFileTests {
     fun theFirstLineSaysWhatTheFileHoldsAndWhoMadeIt() {
         scenario()
         val file = saved()
-        val first = file.readText(minOf(file.remaining(), 90)).lineSequence().take(2).toList()
+        val first =
+            file
+                .readText(minOf(file.remaining(), 90))
+                .lineSequence()
+                .take(2)
+                .toList()
         assertEquals("socket-recording v2 REAL-BYTES do not share", first[0])
         assertEquals("machine echo/1", first[1])
         file.freeNativeMemory()
@@ -176,7 +181,10 @@ class RecordingFileTests {
             val cut = copyOf(file, memory, length = length) { _, b -> b }
             val answer = readBack(cut)
             val unreadable = assertIs<ReadBack.Unreadable>(answer, "a file cut at $length of $size bytes was read")
-            assertTrue(unreadable.failure is ReadFailure.CutShort || unreadable.failure is ReadFailure.NotARecording, "$length: ${unreadable.failure}")
+            assertTrue(
+                unreadable.failure is ReadFailure.CutShort || unreadable.failure is ReadFailure.NotARecording,
+                "$length: ${unreadable.failure}",
+            )
             cut.freeNativeMemory()
         }
         file.freeNativeMemory()
@@ -269,7 +277,7 @@ class RecordingFileTests {
         }
         recorder.recording().encode(memory, "echo/1", RealBytesOnCi.Allow).freeNativeMemory()
         assertTrue(ciValueMeansCi("true") && ciValueMeansCi("1") && ciValueMeansCi("yes"))
-        assertFalse(ciValueMeansCi(null) || ciValueMeansCi("") || ciValueMeansCi("false") || ciValueMeansCi("0"))
+        assertFalse(ciValueMeansCi("") || ciValueMeansCi("false") || ciValueMeansCi("0"))
         recorder.release()
         memory.assertNoneLive()
     }

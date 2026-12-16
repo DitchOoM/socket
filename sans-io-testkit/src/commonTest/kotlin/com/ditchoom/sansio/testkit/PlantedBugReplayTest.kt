@@ -5,13 +5,13 @@ package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.pool.openSegmentCount
-import com.ditchoom.sansio.Recorder
-import com.ditchoom.sansio.RealBytesOnCi
 import com.ditchoom.sansio.ReadBack
+import com.ditchoom.sansio.RealBytesOnCi
+import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordingFile
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replaying
@@ -111,7 +111,7 @@ class PlantedBugReplayTest {
     }
 
     @Test
-    fun aRecordingMadeByAnotherMachineIsRefusedBeforeItsBytesAreRead()  {
+    fun aRecordingMadeByAnotherMachineIsRefusedBeforeItsBytesAreRead() {
         val file = failingRunSavedToAFile()
         val other =
             object : com.ditchoom.sansio.Player by Tickets(bug = false) {

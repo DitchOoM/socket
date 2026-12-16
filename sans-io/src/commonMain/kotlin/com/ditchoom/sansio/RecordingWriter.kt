@@ -61,12 +61,14 @@ internal object RecordingWriter {
                 Handed.Whole -> "cut none"
                 is Handed.CutAt -> "cut ${h.time.raw} ${h.why.toString().replace('\n', ' ').replace('\r', ' ')}"
             }
-        val head = "${RecordingFile.PREFIX}${RecordingFile.VERSION} ${label.line}\nmachine $machine\nfacts ${facts.size} bytes $held sessions ${sessions.size}\n$cut\n$SEPARATOR\n"
+        val head =
+            "${RecordingFile.PREFIX}${RecordingFile.VERSION} ${label.line}\nmachine $machine\n" +
+                "facts ${facts.size} bytes $held sessions ${sessions.size}\n$cut\n$SEPARATOR\n"
         val counter = FileCounter()
         Body(counter).facts(facts)
         val bodySize = counter.size
         val total = head.utf8Size().toLong() + bodySize + CHECKSUM_BYTES + END_MARK.length
-        require(total < Int.MAX_VALUE) { "a recording of $total bytes does not fit one buffer" }
+        if (total >= Int.MAX_VALUE) throw RecordingTooLarge(total)
         val out = memory.allocate(total.toInt().bytes)
         try {
             out.writeText(head)
@@ -88,12 +90,19 @@ internal object RecordingWriter {
         recording: Recording<*>,
         memory: BufferFactory,
     ): PlatformBuffer {
-        val lines = recording.all.map { it.toString().replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r") }
+        val lines =
+            recording.all.map {
+                it
+                    .toString()
+                    .replace("\\", "\\\\")
+                    .replace("\n", "\\n")
+                    .replace("\r", "\\r")
+            }
         val head = "${RecordingFile.PREFIX}${RecordingFile.VERSION} ${RecordingLabel.Facts.line}\n"
         val tail = "end ${lines.size}\n"
         var total = head.utf8Size().toLong() + tail.utf8Size()
         for (l in lines) total += l.utf8Size() + 1
-        require(total < Int.MAX_VALUE) { "a recording of $total bytes does not fit one buffer" }
+        if (total >= Int.MAX_VALUE) throw RecordingTooLarge(total)
         val out = memory.allocate(total.toInt().bytes)
         try {
             out.writeText(head)
@@ -184,6 +193,6 @@ internal class FileInto(
     ) {
         val before = out.position()
         fill(out)
-        check(out.position() - before == size) { "wrote ${out.position() - before} of the $size bytes it counted" }
+        if (out.position() - before != size) throw RecordingMiscounted(out.position() - before, size)
     }
 }

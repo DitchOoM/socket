@@ -1,5 +1,6 @@
 package com.ditchoom.sansio.testkit
 
+import com.ditchoom.sansio.Handed
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.PlayedCall
 import com.ditchoom.sansio.Recorder
@@ -64,8 +65,8 @@ public class Played internal constructor(
     public val delivered: Int,
     /** The recorded time the replay covered, on its virtual clock: nothing waited for it. */
     public val covered: Duration,
-    /** Whether the recording was whole; a cut one is followed only up to its cut. */
-    public val whole: Boolean,
+    /** Whether the recording was handed whole; a cut one is followed only up to its cut. */
+    public val handed: Handed,
     /** What the new code answered each repeated call, in the order they were repeated. */
     public val calls: List<PlayedCall>,
     private val replayed: Recorder<out Replayable>,
@@ -85,7 +86,7 @@ public class Played internal constructor(
         when (course) {
             Course.Followed ->
                 "played ${seconds(Nanos(covered.inWholeNanoseconds))} of recorded time: followed the recording " +
-                    (if (whole) "to its end" else "to its cut") + ", $delivered of $inputs inputs"
+                    (if (handed == Handed.Whole) "to its end" else "to its cut") + ", $delivered of $inputs inputs"
             else -> "$course"
         }
 }
@@ -120,4 +121,3 @@ internal fun plural(
     n: Int,
     word: String,
 ): String = if (n == 1) "$n $word" else "$n ${word}s"
-

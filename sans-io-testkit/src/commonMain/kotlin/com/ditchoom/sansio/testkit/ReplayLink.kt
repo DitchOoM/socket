@@ -37,7 +37,9 @@ internal class ReplayLink(
     private val memory: BufferFactory,
     private val done: Continuation<Failure>,
 ) {
-    private var unread: PlatformBuffer? = null
+    // At most one: what the machine left unread of the last offer.
+    private val left = ArrayList<PlatformBuffer>(1)
+    private val unread get() = left.firstOrNull()
 
     /** Every credit a machine passed to `keep`, in the order it did: what a recording numbers them by. */
     private val credits = ArrayList<Credit>()
@@ -88,7 +90,8 @@ internal class ReplayLink(
         joined.write(fresh)
         joined.resetForRead()
         before?.freeNativeMemory()
-        unread = joined
+        left.clear()
+        left.add(joined)
         return driven.onBytes(inlet, mark, clock.now())
     }
 
@@ -123,12 +126,14 @@ internal class ReplayLink(
     }
 
     /** How the link ended, once it has: told to the machine, as a pump does. */
-    var ended: Failure? = null
-        private set
+    private val endings = ArrayList<Failure>(1)
+
+    val ended get() = endings.firstOrNull()
 
     /** The pump tells the machine its link ended with [end]. */
     fun end(end: Failure) {
-        ended = end
+        endings.clear()
+        endings.add(end)
         driven.onEnd(end, clock.now())
     }
 
@@ -151,6 +156,6 @@ internal class ReplayLink(
     /** Gives back what the machine did not read. */
     fun dispose() {
         unread?.freeNativeMemory()
-        unread = null
+        left.clear()
     }
 }

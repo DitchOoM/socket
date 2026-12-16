@@ -9,6 +9,8 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Abandoned
 import com.ditchoom.sansio.Arrived
 import com.ditchoom.sansio.CallParts
@@ -46,10 +48,8 @@ import com.ditchoom.sansio.Submitted
 import com.ditchoom.sansio.Wanted
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
-import kotlin.time.Duration.Companion.nanoseconds
-import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 
 /** The most room a replayed turn of output is given: a recorded room past it (a file may say anything) is played as this. */
 private const val MAX_ROOM = 8 * 1024 * 1024
@@ -104,6 +104,8 @@ private class Playing(
     /** Which input a fact is: the number of the inputs up to and including it, per fact. */
     private val numbered = IntArray(facts.size)
 
+    private enum class Kind { Differs, Stuck }
+
     private class Difference(
         val order: Int,
         val at: Nanos,
@@ -112,7 +114,7 @@ private class Playing(
         val session: Where.Session,
         val recorded: String,
         val played: String,
-        val stuck: Boolean,
+        val kind: Kind,
     )
 
     private inner class Lane(
@@ -122,7 +124,16 @@ private class Playing(
         val transport = VirtualTransport(clock, memory).also { it.replaying = replaying }
         val run = session.startOn(transport)
         val played: String = session.driven.at.name
-        var link: ReplayLink? = null
+        private val open = ArrayList<ReplayLink>(1)
+        val link get() = open.firstOrNull()
+
+        fun hold(next: ReplayLink) {
+            open.clear()
+            open.add(next)
+        }
+
+        fun drop() = open.clear()
+
         val places = HashMap<Long, Forwarding>()
         val answers = ArrayList<Pair<Int, ReplayAnswer>>()
     }
@@ -161,7 +172,7 @@ private class Playing(
             numbered.lastOrNull() ?: 0,
             deliveredInputs.size,
             (last.raw - first.raw).nanoseconds,
-            recording.handed == Handed.Whole,
+            recording.handed,
             player.answers(),
             replayed,
         )
@@ -179,8 +190,9 @@ private class Playing(
             }
             is Arrived -> {
                 val end = interior(i + 1)
-                for (k in i + 1 until end) step(k) { execute(k) }
                 step(i) { arrive(i, f) }
+                // What the app did while the bytes were being read comes after them: a piece it let go of was kept by that read.
+                for (k in i + 1 until end) step(k) { execute(k) }
                 end
             }
             is FlushBegan -> flush(i, f)
@@ -247,7 +259,7 @@ private class Playing(
                 clock.advanceTo(f.now)
                 if (lane.link != null) return refuse(index, "link opened", "the last link is not over")
                 if (lane.transport.waiting == 0) return refuse(index, "link opened", "no dial is waiting")
-                lane.link = lane.transport.takeReplayLink().also { it.open() }
+                lane.hold(lane.transport.takeReplayLink().also { it.open() })
             }
             is LinkEnded -> {
                 clock.advanceTo(f.now)
@@ -256,7 +268,10 @@ private class Playing(
                 when {
                     // The end the pump makes of a machine's abort: the replay made it already, when the new code aborted.
                     ours != null -> if ("$ours" != "${f.end}") differ(index, "link ended with ${f.end}", "link ended with $ours")
-                    f.end is End.WeReset && abortedBefore(index) -> refuse(index, "link ended with ${f.end}: the machine aborted", "the machine did not abort")
+                    f.end is End.WeReset &&
+                        abortedBefore(
+                            index,
+                        ) -> refuse(index, "link ended with ${f.end}: the machine aborted", "the machine did not abort")
                     else -> link.end(f.end)
                 }
             }
@@ -268,7 +283,7 @@ private class Playing(
                     refuse(index, "dial answered with ${f.end}", "the link is still up")
                 } else if (link != null) {
                     link.answer(f.end)
-                    lane.link = null
+                    lane.drop()
                 } else if (lane.transport.waiting > 0) {
                     lane.transport.refuse(f.end)
                 } else {
@@ -292,7 +307,11 @@ private class Playing(
             is Submitted -> {
                 clock.advanceTo(r.at)
                 val place = lane.places[f.seq] ?: return refuse(index, "call at place ${f.seq}", "no place was reserved")
-                if (f.call === CallParts.None) return stuck(index, "the call at place ${f.seq} did not say what it was: no player can repeat it")
+                if (f.call ===
+                    CallParts.None
+                ) {
+                    return stuck(index, "the call at place ${f.seq} did not say what it was: no player can repeat it")
+                }
                 place.to = player.again(lane.session, RecordedCall(f.at, Seq(f.seq), f.call))
                 val _ = lane.session.submit(Seq(f.seq))
             }
@@ -308,7 +327,13 @@ private class Playing(
             is Released -> {
                 clock.advanceTo(r.at)
                 val link = lane.link ?: return refuse(index, "${f.bytes} B released", "no link is open")
-                if (!link.release(f.credit, f.bytes)) refuse(index, "${f.bytes} B released of credit ${f.credit}", "the machine kept no such credit")
+                if (!link.release(
+                        f.credit,
+                        f.bytes,
+                    )
+                ) {
+                    refuse(index, "${f.bytes} B released of credit ${f.credit}", "the machine kept no such credit")
+                }
             }
             is Arrived, is FlushBegan, is RoomGiven, is LinkAnswered, is ReplayAnswer -> Unit
         }
@@ -378,18 +403,18 @@ private class Playing(
         why: String,
     ) {
         refused = true
-        differ(index, "", why, stuck = true)
+        differ(index, "", why, kind = Kind.Stuck)
     }
 
     private fun differ(
         index: Int,
         recorded: String,
         played: String,
-        stuck: Boolean = false,
+        kind: Kind = Kind.Differs,
     ) {
         val r = facts[index]
         val f = r.fact as ReplayFact
-        differences += Difference(index, r.at, numbered[index], describe(f), f.at, recorded, played, stuck)
+        differences += Difference(index, r.at, numbered[index], describe(f), f.at, recorded, played, kind)
     }
 
     /** The answers the machines gave, in order, per session, against the recording's. */
@@ -414,7 +439,7 @@ private class Playing(
                         lane.at,
                         recordedText ?: "no further answer",
                         playedText ?: "no answer",
-                        false,
+                        Kind.Differs,
                     )
                 break
             }
@@ -459,7 +484,7 @@ private class Playing(
                         lane.at,
                         "no dial after this",
                         "the session dialled again; the recording has no answer for it",
-                        true,
+                        Kind.Stuck,
                     )
             }
         }
@@ -467,7 +492,7 @@ private class Playing(
 
     private fun course(): Course {
         val first = differences.minByOrNull { it.order } ?: return Course.Followed
-        if (first.stuck) return Course.Stuck(first.at, "${first.session}: ${first.played}")
+        if (first.kind == Kind.Stuck) return Course.Stuck(first.at, "${first.session}: ${first.played}")
         return Course.Left(
             first.at,
             first.input,

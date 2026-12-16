@@ -6,23 +6,38 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import kotlin.jvm.JvmInline
 
 /**
  * What the first line of a recording file says it holds. The label is the first thing a person or a repository check
  * sees, so it never depends on reading the rest.
  */
 @ExperimentalSansIoApi
-public enum class RecordingLabel(
+@JvmInline
+public value class RecordingLabel internal constructor(
     internal val line: String,
 ) {
-    /** The facts of layers, as text: for reading, never for replay. Same rules as a log. */
-    Facts("FACTS"),
+    override fun toString(): String = line
 
-    /** Real bytes: real passwords and messages. Never share it; a place you chose keeps it. */
-    RealBytes("REAL-BYTES do not share"),
+    public companion object {
+        /** The facts of layers, as text: for reading, never for replay. Same rules as a log. */
+        public val Facts: RecordingLabel = RecordingLabel("FACTS")
 
-    /** Real bytes with known secrets overwritten; a person should still look before it is shared. */
-    Scrubbed("SCRUBBED check before sharing"),
+        /** Real bytes: real passwords and messages. Never share it; a place you chose keeps it. */
+        public val RealBytes: RecordingLabel = RecordingLabel("REAL-BYTES do not share")
+
+        /** Real bytes with known secrets overwritten; a person should still look before it is shared. */
+        public val Scrubbed: RecordingLabel = RecordingLabel("SCRUBBED check before sharing")
+
+        /** The label whose first-line text is [line]; a file whose first line names none is damaged. */
+        internal fun named(line: String): RecordingLabel =
+            when (line) {
+                Facts.line -> Facts
+                RealBytes.line -> RealBytes
+                Scrubbed.line -> Scrubbed
+                else -> throw Damage("the first line names no label")
+            }
+    }
 }
 
 /**
@@ -30,17 +45,60 @@ public enum class RecordingLabel(
  * default refuses: a real recording on a shared runner ends up in logs and artifacts. Say [Allow] by name where that is meant.
  */
 @ExperimentalSansIoApi
-public enum class RealBytesOnCi { Refuse, Allow }
+@JvmInline
+public value class RealBytesOnCi private constructor(
+    private val allowed: Int,
+) {
+    internal val refuses: Boolean get() = allowed == 0
+
+    override fun toString(): String = if (allowed == 0) "RealBytesOnCi.Refuse" else "RealBytesOnCi.Allow"
+
+    public companion object {
+        public val Refuse: RealBytesOnCi = RealBytesOnCi(0)
+        public val Allow: RealBytesOnCi = RealBytesOnCi(1)
+    }
+}
 
 /** A recording of real bytes was asked to be written on a CI machine, and [RealBytesOnCi.Allow] was not said. */
 @ExperimentalSansIoApi
-public class RealBytesRefusedOnCi : IllegalStateException("a recording of real bytes is not written on CI unless RealBytesOnCi.Allow is said")
+public class RealBytesRefusedOnCi : IllegalStateException() {
+    override fun toString(): String =
+        "RealBytesRefusedOnCi: a recording of real bytes is not written on CI unless RealBytesOnCi.Allow is said"
+}
 
-/** The machine name of a file is one short line. */
+/** The machine name of a file is one line of 1 to [RecordingFile.MAX_LINE] characters. */
 @ExperimentalSansIoApi
 public class MachineNameInvalid(
     public val name: String,
-) : IllegalArgumentException("a machine name is one line of 1 to ${RecordingFile.MAX_LINE} characters")
+) : IllegalArgumentException() {
+    override fun toString(): String = "MachineNameInvalid(${name.length} characters)"
+}
+
+/** [ReadLimits] was given [maxFacts] or [maxLines] outside 1 to 16 777 216. */
+@ExperimentalSansIoApi
+public class ReadLimitsOutOfRange(
+    public val maxFacts: Int,
+    public val maxLines: Int,
+) : IllegalArgumentException() {
+    override fun toString(): String = "ReadLimitsOutOfRange(maxFacts=$maxFacts, maxLines=$maxLines)"
+}
+
+/** A recording of [bytes] bytes does not fit one buffer. */
+@ExperimentalSansIoApi
+public class RecordingTooLarge(
+    public val bytes: Long,
+) : IllegalStateException() {
+    override fun toString(): String = "RecordingTooLarge($bytes bytes)"
+}
+
+/** The writer counted [expected] bytes for a piece and wrote [wrote]: a bug of the writer. */
+@ExperimentalSansIoApi
+public class RecordingMiscounted(
+    public val wrote: Int,
+    public val expected: Int,
+) : IllegalStateException() {
+    override fun toString(): String = "RecordingMiscounted(wrote=$wrote, expected=$expected)"
+}
 
 /**
  * The `v2` recording file: written from a recording the app saves, read back into a recording a test replays.
@@ -90,7 +148,7 @@ public class ReadLimits(
     public val maxLines: Int,
 ) {
     init {
-        require(maxFacts in 1..MAX_FACTS && maxLines in 1..MAX_FACTS) { "limits outside 1..$MAX_FACTS" }
+        if (maxFacts !in 1..MAX_FACTS || maxLines !in 1..MAX_FACTS) throw ReadLimitsOutOfRange(maxFacts, maxLines)
     }
 
     public companion object {
@@ -188,7 +246,7 @@ public fun Recording<out Replayable>.encode(
     machine: String,
     onCi: RealBytesOnCi = RealBytesOnCi.Refuse,
 ): PlatformBuffer {
-    if (onCi == RealBytesOnCi.Refuse && runsOnCi()) throw RealBytesRefusedOnCi()
+    if (onCi.refuses && runsOnCi()) throw RealBytesRefusedOnCi()
     return RecordingWriter.real(this, memory, machine, RecordingLabel.RealBytes)
 }
 

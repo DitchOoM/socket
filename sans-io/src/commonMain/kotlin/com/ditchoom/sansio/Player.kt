@@ -52,7 +52,7 @@ public class RecordedCall(
 public class PlayedCall(
     public val session: Where.Session,
     public val seq: Long,
-    public val answer: Any?,
+    public val answer: Any,
 ) {
     override fun toString(): String = "PlayedCall($session #$seq: $answer)"
 }
