@@ -127,7 +127,7 @@ The rules that matter:
 
 A Gradle task implementing exactly that:
 
-```kotlin
+```kotlin skip="Gradle build script"
 @CacheableTask
 abstract class FlattenMultiReleaseJars : DefaultTask() {
     @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY)

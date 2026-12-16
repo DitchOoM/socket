@@ -27,9 +27,10 @@ TLS is a setting of the `TransportConfig`, `withTls(TlsConfig)`; the connected s
 `tls` (`Tls.Negotiated(alpn, version, resumption)` or `Tls.None`):
 
 ```kotlin
-val negotiated = ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val negotiated = ClientSocket.connect("example.com", 443, config) {
     tls as Tls.Negotiated
-}.orReturn { return it }
+}.orReturn { return Outcome.failed(it) }
 ```
 
 `resumption` says whether the handshake resumed an earlier session, and from what:
@@ -135,16 +136,17 @@ The library includes comprehensive TLS tests against public endpoints:
 
 ```kotlin
 // Test against well-known HTTPS sites
-ClientSocket.connect("www.google.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    writeString("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n")
-    val response = readString()
-    assertTrue(response.startsWith("HTTP/"))
-}.orReturn { return it }
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val response =
+    ClientSocket.connect("www.google.com", 443, config) {
+        write { writeText("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n") }
+            .fold({ read { readString() } }, { Outcome.failed(it) })
+    }.orReturn { return Outcome.failed(it) }
+check(response.fold({ it.startsWith("HTTP/") }, { false }))
 
-// Test certificate validation with badssl.com (should throw with default options)
-ClientSocket.connect("expired.badssl.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) {
-    // Should throw SSLHandshakeFailedException with default options
-}.orReturn { return it }
+// Test certificate validation with badssl.com: the default config refuses it
+val expired = ClientSocket.connect("expired.badssl.com", 443, config) { }
+check(expired.fold({ false }, { it is Untrusted }))
 ```
 
 ### Tested Endpoints

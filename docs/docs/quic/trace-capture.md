@@ -24,7 +24,7 @@ A trace is useful for three things:
 Capture is driven by a `TraceSink` — a functional interface that receives a typed
 [`TraceEvent`](#event-types), not a string:
 
-```kotlin
+```kotlin skip="the library's own declaration, shown for its shape"
 fun interface TraceSink {
     fun emit(event: TraceEvent)
 }
@@ -41,7 +41,6 @@ Set `QuicOptions.trace` to `Tracing.Captured(capture)` (it is `Tracing.Off` by d
 in a recording decorator and mirrors state/error/stats transitions onto your sink.
 
 ```kotlin
-import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
 import com.ditchoom.quic.trace.QuicTraceCapture
@@ -50,15 +49,14 @@ import com.ditchoom.transport.trace.TraceSink
 import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
-// A sink may be invoked from several coroutines (the driver loop, per-path readers, the monitor
-// collectors) — treat it like a log sink and guard shared state.
+// Events reach the sink one at a time, in the order they were recorded. Write each as one whole line.
 val out = File("captured.trace").bufferedWriter()
 val capture = QuicTraceCapture(
-    sink = TraceSink { event -> synchronized(out) { out.appendLine(event.toString()) } },
-    // Optional: also fold connectivity into the SAME trace — the monitor's capability once
-    // (NET_CAP), then every NetworkState emission (NET): the airplane-mode toggle /
-    // Wi-Fi↔cellular handoff, not just QUIC traffic. Client-only.
-    networkMonitor = NetworkMonitor.open(),
+    sink = TraceSink { event -> out.write(event.toString() + "\n") },
+    // Optional: also fold connectivity into the SAME trace: the connection's network monitor's capability once
+    // (NET_CAP), then every NetworkState emission (NET), such as the airplane-mode toggle or a
+    // Wi-Fi to cellular handoff, not just QUIC traffic. Client-only.
+    recordNetworkObservations = true,
 )
 
 QuicConnection.connect(
@@ -78,12 +76,15 @@ out.flush()
 
 ### Consuming typed events instead of lines
 
-```kotlin
+```kotlin given="out: java.io.BufferedWriter"
+import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
+
 TraceSink { event ->
     when (event) {
-        is TraceEvent.State -> println("state → ${event.name} ${event.detail ?: ""}")
+        is TraceEvent.State -> println("state → ${event.name} ${event.detail}")
         is TraceEvent.Error -> println("error → ${event.type}: ${event.message}")
-        else -> out.appendLine(event.toString())
+        else -> out.write(event.toString() + "\n")
     }
 }
 ```
@@ -95,17 +96,23 @@ connection records against its own clock origin. So for replayable per-connectio
 `sinkFor` **factory** constructor — it's invoked **once per accepted connection**, and returning a
 *fresh* sink each time keeps the connections isolated:
 
-```kotlin
+```kotlin given="tlsConfig: QuicTlsConfig, quicOptions: QuicOptions"
+import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.transport.trace.TraceSink
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+
+val connections = AtomicInteger(0)
 val capture = QuicTraceCapture(
     sinkFor = {
-        val writer = newTraceFileForThisConnection().bufferedWriter()
-        TraceSink { event -> synchronized(writer) { writer.appendLine(event.toString()) } }
+        val writer = File("connection-${connections.incrementAndGet()}.trace").bufferedWriter()
+        TraceSink { event -> writer.write(event.toString() + "\n") }
     },
 )
 
 QuicListener.bind(Quiche, 4433, Alpn("myproto"), tlsConfig, quicOptions.withTrace(Tracing.Captured(capture))) {
     serve { /* this: QuicConnection */ }
-}
+}.orReturn { return Outcome.failed(it) }
 ```
 
 The single-`TraceSink` convenience constructor (`QuicTraceCapture(sink = …)`) is the opposite choice
@@ -118,16 +125,26 @@ quiche can write its own frame-level record of a connection (a `.sqlog`) beside 
 The `captureFor` factory mints both for a connection in one call, so one sequence number the
 consumer owns names the two records together:
 
-```kotlin
+```kotlin given="dir: String"
+import com.ditchoom.quic.trace.QlogDeclaration
+import com.ditchoom.quic.trace.QlogTarget
+import com.ditchoom.quic.trace.QuicConnectionCapture
+import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.transport.trace.TraceSink
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+
 val connections = AtomicInteger(0)
 val capture = QuicTraceCapture(
     captureFor = {
         val name = "conn-%04d".format(connections.incrementAndGet())
+        val writer = File("$dir/$name.trace").bufferedWriter()
         QuicConnectionCapture(
-            sink = fileSink("$dir/$name.trace"),
+            sink = TraceSink { event -> writer.write(event.toString() + "\n") },
             qlog = QlogTarget.File("$dir/$name.sqlog"),
         )
     },
+    qlog = QlogDeclaration.NotBudgeted,
 )
 ```
 
@@ -141,9 +158,14 @@ every connection in it to a `QlogBudget` — per-connection segments, directory 
 records — keeping each connection's head and latest segment and reporting every segment it drops or
 connection it refuses as a `QlogEvent`:
 
-```kotlin
-val qlog = QlogDirectory(dir, QlogBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1)) { event -> log(event.line) }
-// ...then per connection: qlog = QlogTarget.Budgeted(qlog, name)
+```kotlin given="dir: String"
+import com.ditchoom.quic.trace.QlogBudget
+import com.ditchoom.quic.trace.QlogDirectory
+import com.ditchoom.quic.trace.QlogTarget
+
+val qlogs = QlogDirectory(dir, QlogBudget.forWalk(minutes = 4500, echoInterval = 250.milliseconds, lanes = 1)) { event -> println(event) }
+// ...then per connection, and declare it: QuicTraceCapture(captureFor = ..., qlog = QlogDeclaration.Budgeted)
+val target = QlogTarget.Budgeted(qlogs, "conn-0001")
 ```
 
 `QUIC_QLOG_DIR` (or the `quic.qlog.dir` system property on the JVM) is the door for a capture that
@@ -201,7 +223,7 @@ stack trace. You just need to keep the build's `mapping.txt`.
 The retrace tool is a separate, JVM-only artifact (it pulls `com.android.tools:r8`, so add Google's
 Maven repo):
 
-```kotlin
+```kotlin skip="Gradle build script"
 repositories {
     google()        // com.android.tools:r8 (runtime-transitive)
     mavenCentral()
