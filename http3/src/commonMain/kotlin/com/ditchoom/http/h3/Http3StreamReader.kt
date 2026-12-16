@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.http.h3.Http3FrameCodec
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.quic.QuicFrameFailure
@@ -108,7 +109,9 @@ internal class Http3StreamReader(
                                 }
                         }
                     val piece = minOf(at.left, bytes.remaining().toLong()).toInt()
-                    val payload = bytes.readBytes(piece)
+                    // What the stream lent is read through a counted view, freed when the borrow ends; what the connection held
+                    // for the stream is the reader's own, and a view of it is a slice of the storage that needs no freeing.
+                    val payload = if (source === Source.Stream) bytes.readBytes(piece) else shareFree(bytes, piece)
                     framing = if (piece.toLong() == at.left) Framing.AwaitingHeader else Framing.InData(at.left - piece, at.seen + piece)
                     if (source === Source.Stream) borrow = Borrow.Piece(bytes, payload)
                     return Http3Frame.Data(payload)
@@ -247,6 +250,16 @@ internal class Http3StreamReader(
         source = Source.Stream
         framing = Framing.AwaitingHeader
         over = Over.Finished
+    }
+
+    private fun shareFree(
+        bytes: ReadBuffer,
+        size: Int,
+    ): ReadBuffer {
+        val at = bytes.position()
+        val view = bytes.unwrapFully().slice(at, size)
+        bytes.position(at + size)
+        return view
     }
 
     // A frame whose payload is a view of the stream's bytes keeps them until the borrow ends; every other is done with.
