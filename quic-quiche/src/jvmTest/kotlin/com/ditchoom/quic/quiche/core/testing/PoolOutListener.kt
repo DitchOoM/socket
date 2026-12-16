@@ -4,10 +4,13 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.core.edge.IdleReadBank
+import com.ditchoom.quic.quiche.core.edge.OnSetupLane
 import com.ditchoom.quic.quiche.core.edge.PoolRuns
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.withCoreServer
+import com.ditchoom.quic.quiche.core.loop.LoopPlacing
 import com.ditchoom.quic.quiche.echoAcrossAMove
 import com.ditchoom.quic.quiche.wildcardOf
 import com.ditchoom.quic.quiche.withEchoListener
@@ -16,7 +19,6 @@ import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-
 import org.junit.platform.engine.TestExecutionResult
 import org.junit.platform.engine.support.descriptor.ClassSource
 import org.junit.platform.launcher.TestExecutionListener
@@ -111,11 +113,15 @@ class PoolOutListener : TestExecutionListener {
                     }
                 }
             }
-            // The core's own client loops, which the connections of the core's tests share.
+            // The core's own client loops, which the connections of the core's tests share. Held open together, one more than
+            // a dense placement puts on one loop, so every loop of the set starts, whichever placement the host uses.
             recordedBlocking {
                 withCoreServer(options = coreTestOptions, onConnection = { }) { server ->
                     coroutineScope {
-                        List(WARM_UP_CONNECTIONS) { async { connectCore(server.port).connection.close(QuicError.NoError) } }.awaitAll()
+                        val connections = List(SHARED_LOOP_FILL) { async { connectCore(server.port).connection } }.awaitAll()
+                        connections.forEach { it.close(QuicError.NoError) }
+                        val notStarted = OnSetupLane.run { sharedSets() }.count { it.countsOfStarted().size < it.size }
+                        if (notStarted > 0) report("WARM-UP left $notStarted shared loop sets with a loop not started")
                     }
                 }
             }
@@ -163,7 +169,7 @@ class PoolOutListener : TestExecutionListener {
     private fun started(testIdentifier: TestIdentifier) {
         if (classId == null && testIdentifier.isContainer && testIdentifier.source.orElse(null) is ClassSource) {
             classId = testIdentifier.uniqueId
-            classBefore = PoolRuns.out()
+            classBefore = outWithoutTheBank()
             classBeforeByClass = PoolRuns.outByClass()
             methodLeaks.clear()
         } else if (sites && testIdentifier.isTest) {
@@ -217,6 +223,15 @@ class PoolOutListener : TestExecutionListener {
         }
     }
 
+    /**
+     * The runs out, less the process's bank of idle read buffers ([IdleReadBank]): at most its slot count of buffers the library
+     * keeps on purpose for the next stream's first read, whoever's connection parked them, which is a bound and not a hold.
+     */
+    private fun outWithoutTheBank(): Int {
+        IdleReadBank.process.drain()
+        return PoolRuns.out()
+    }
+
     /** Waits, to a bound, until the count stops changing: the warm-up's loops that are still stopping have given their runs back. */
     private fun untilQuiet() {
         val bound = System.nanoTime() + settleNanos
@@ -234,12 +249,12 @@ class PoolOutListener : TestExecutionListener {
      * out: a listed class within its allowance is not waited for, so only a class that fails waits out the bound.
      */
     private fun settle(allowed: Int): Int {
-        var now = PoolRuns.out()
+        var now = outWithoutTheBank()
         if (now <= allowed) return now
         val bound = System.nanoTime() + settleNanos
         while (now > allowed && System.nanoTime() < bound) {
             Thread.sleep(2)
-            now = PoolRuns.out()
+            now = outWithoutTheBank()
         }
         return now
     }
@@ -264,6 +279,9 @@ class PoolOutListener : TestExecutionListener {
     private companion object {
         /** The connections the warm-up opens together. */
         const val WARM_UP_CONNECTIONS = 4
+
+        /** The connections held together to start every shared client loop: one more than a loop takes in a dense placement. */
+        val SHARED_LOOP_FILL: Int = LoopPlacing.DENSE_CAP.toInt() + 1
 
         /**
          * Seconds a class that is still stopping its loops is waited for, unless the run says otherwise. Wide, because only a

@@ -83,15 +83,14 @@ class CloseEdgeVirtualTests {
             pair.runFor(10.milliseconds)
             var refusal: QuicCloseCircumstance = QuicCloseCircumstance.Unstated
             launch {
-                refusal =
-                    assertFailsWith<QuicCloseException> {
-                        channel.send(
-                            BufferPool.io
-                                .allocate(8.bytes)
-                                .apply { writeLong(1L) }
-                                .also { it.resetForRead() },
-                        )
-                    }.circumstance
+                // A refused send leaves the datagram the caller's: it frees it.
+                val datagram =
+                    BufferPool.io
+                        .allocate(8.bytes)
+                        .apply { writeLong(1L) }
+                        .also { it.resetForRead() }
+                refusal = assertFailsWith<QuicCloseException> { channel.send(datagram) }.circumstance
+                datagram.freeNativeMemory()
             }
             pair.runUntil { refusal != QuicCloseCircumstance.Unstated }
             assertEquals<QuicCloseCircumstance>(QuicCloseCircumstance.Ended, refusal)

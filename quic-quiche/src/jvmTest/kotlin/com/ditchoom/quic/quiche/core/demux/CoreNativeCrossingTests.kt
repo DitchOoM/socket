@@ -101,7 +101,9 @@ class CoreNativeCrossingTests {
                     )
                 val stream = client.connection.openStream()
                 // The echo has the handshake established, so the watch's baseline read lands before counting starts.
-                roundTrip(stream, payload())
+                val first = payload()
+                roundTrip(stream, first)
+                first.freeNativeMemory()
                 count.start()
                 withTimeout(10.seconds) { client.connection.public().awaitEnd() }
                 count.stop()
@@ -224,6 +226,7 @@ class CoreNativeCrossingTests {
                 val report = count.report(echoes)
                 println("[core native crossings] %d connection(s), per 1 KiB echo:\n%s".format(connections, report))
                 clients.forEach { it.connection.close(QuicError.NoError) }
+                payloads.forEach { it.freeNativeMemory() }
                 val broken =
                     Laws.broken(
                         count.byFunction().toMap(),

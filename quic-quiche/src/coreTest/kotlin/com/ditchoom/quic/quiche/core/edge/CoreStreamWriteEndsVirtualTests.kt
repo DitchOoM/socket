@@ -47,7 +47,11 @@ class CoreStreamWriteEndsVirtualTests {
             val stream = pair.client.connection.openStream()
             var wrote: WriteResult? = null
             val asked = pair.now()
-            launch { wrote = stream.writeAvailable(BufferPool.io.allocate(0.bytes).also { it.resetForRead() }, 1.hours) }
+            launch {
+                val empty = BufferPool.io.allocate(0.bytes).also { it.resetForRead() }
+                wrote = stream.writeAvailable(empty, 1.hours)
+                empty.freeNativeMemory()
+            }
             pair.runUntil { wrote != null }
             assertSame(WriteResult.NothingToWrite, wrote)
             assertTrue(pair.now() == asked, "an empty write took no virtual time: ${pair.now() - asked} ns")

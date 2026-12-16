@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.replay.conditions
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.use
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.pool.FixedPool
@@ -218,7 +219,7 @@ internal fun replayClient(
         )
     val local = socket.local()
     val config = api.configNew(QUIC_V1)
-    encodeAlpnList(offeredAlpn(options), factory).let { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
+    encodeAlpnList(offeredAlpn(options), factory).use { api.configSetApplicationProtos(config, addressOf(it), it.remaining()) }
     applyQuicOptions(options, ApiQuicConfigCalls(api, config), QuicRole.Client, ceiling)
     val handshake = clientHandshakeRule(options, link, Duration.INFINITE)
     handshake.applyTo(api, config)

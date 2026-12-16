@@ -258,12 +258,9 @@ internal class ServerRig(
         FixtureGiveBack.register { close() }
     }
 
-    /** Ends every connection the rig accepted, so what each holds goes back. */
+    /** Stops the server as a serve's stop does: every connection it still lists ends and is let go, so what each holds goes back. */
     fun close() {
-        conns.forEach {
-            it.endWithLoop(com.ditchoom.quic.quiche.core.life.ConnEnd.ServerClosed)
-            it.release(Runnable { })
-        }
+        demux.endAll(com.ditchoom.quic.quiche.core.life.ConnEnd.ServerClosed)
     }
 
     fun pass(at: Long = clock.at.value): com.ditchoom.io.loop.NextDue {
