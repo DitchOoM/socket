@@ -1807,9 +1807,12 @@ public class CoreDefaultsCheck {
 
     /**
      * Tests the module :http3 had before :socket-http3 merged into it: they drive QPACK's pure state machines under
-     * kotlinx's virtual time, with no QUIC connection and no clock to record.
+     * kotlinx's virtual time, with no QUIC connection and no clock to record. And QPACK's Lincheck models: the checker runs
+     * each interleaving itself, with no connection either, and a recorder inside it would be part of what it explores.
      */
-    static final Set<String> RECORDED_EXEMPT = Set.of("http3/src/commonTest/kotlin/com/ditchoom/http/h3/QpackReferenceTests.kt");
+    static final Set<String> RECORDED_EXEMPT = Set.of(
+        "http3/src/commonTest/kotlin/com/ditchoom/http/h3/QpackReferenceTests.kt",
+        "http3/src/jvmTest/kotlin/com/ditchoom/http/h3/QpackDriverLincheckTest.kt");
 
     /**
      * Whether [path] (relative to the repository root) is QUIC test code: any source set of a QUIC module that is not a
