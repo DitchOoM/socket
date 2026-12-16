@@ -161,12 +161,12 @@ internal object ScratchChunks {
     }
 
     /**
-     * Where the kept chunk comes from. A run of the shared pool that is never given back holds the whole slab it came from for
-     * good (a megabyte for these 64 KiB) and keeps the pool from ever shrinking past it, so the chunk that outlives its read is
-     * not one of the shared pool's; any other [memory] is the caller's own. Native memory, as the pool's is: on Linux native the
-     * default factory answers a heap array, which the system cannot read a file into.
+     * Where the kept chunk comes from. A pool's run that is never given back holds the whole slab it came from for good (a
+     * megabyte for these 64 KiB of the shared pool) and keeps the pool from ever shrinking past it, so the chunk that outlives
+     * its read is never a pool's; any other [memory] is the caller's own. Native memory, as the shared pool's is: on Linux
+     * native the default factory answers a heap array, which the system cannot read a file into.
      */
-    private fun resident(memory: BufferFactory): BufferFactory = if (memory === BufferPool.io) BufferFactory.deterministic() else memory
+    private fun resident(memory: BufferFactory): BufferFactory = if (memory is BufferPool) BufferFactory.deterministic() else memory
 
     /** Keeps [chunk] for the next read if it is the reusable size and none is kept; frees it otherwise. */
     fun giveBack(chunk: PlatformBuffer) {
