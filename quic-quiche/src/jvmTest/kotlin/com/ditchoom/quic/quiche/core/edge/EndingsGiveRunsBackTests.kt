@@ -255,8 +255,7 @@ class EndingsGiveRunsBackTests {
                                 withTimeout(ROUND_BOUND) { coroutineScope { round(i) } }
                             }
                         }
-                    }
-                    .awaitAll()
+                    }.awaitAll()
             }
         }
     }
