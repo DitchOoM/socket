@@ -55,6 +55,10 @@ class ListenerGivesBuffersBackTests {
             }
         }.getOrNull()
 
+    /** Each shared client loop set's datagram class and how many of its loops have started: a started loop stays parked and keeps its buffers. */
+    private fun startedLoops(): String =
+        OnSetupLane.run { sharedSets() }.joinToString { "${it.datagrams}:${it.countsOfStarted().size}/${it.size}" }
+
     private fun out(): Int {
         IdleReadBank.process.drain()
         return PoolRuns.out()
@@ -76,11 +80,18 @@ class ListenerGivesBuffersBackTests {
         body: suspend CoroutineScope.(step: (String) -> Unit) -> Unit,
     ) = recordedBlocking(Dispatchers.IO) {
         val before = settled(out())
+        val setsBefore = startedLoops()
         val steps = ArrayList<String>()
         coroutineScope { body { steps += "$it=${out() - before}" } }
         val after = settled(before) - before
-        println("KEEPS $name: after=$after steps=$steps")
-        if (after > 0) fail("$name left $after runs out after everything closed; out above the start, by step: $steps; ${PoolRuns.describe()}")
+        val setsAfter = startedLoops()
+        println("KEEPS $name: after=$after steps=$steps shared loops started before=$setsBefore after=$setsAfter")
+        if (after > 0) {
+            fail(
+                "$name left $after runs out after everything closed; out above the start, by step: $steps; shared loops started " +
+                    "before=$setsBefore after=$setsAfter; ${PoolRuns.describe()}",
+            )
+        }
     }
 
     private fun options(timeout: Duration = 10.seconds) =
