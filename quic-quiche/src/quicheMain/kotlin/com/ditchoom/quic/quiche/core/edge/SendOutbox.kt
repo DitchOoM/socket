@@ -82,6 +82,18 @@ internal interface SendOutbox : RoomSource {
     /** Any thread: a wait that holds a deadline on the loop parked or was answered, so the loop arms or lets go the deadline. */
     fun waitMoved()
 
+    /**
+     * As the sender, before a try that does not suspend: what the try queues is handed to the loop by [handOff], which the
+     * sender calls after it gave the sender back, so a reply the loop makes at once finds the sender free. The default hands over as it queues.
+     */
+    fun deferHandOff() {}
+
+    /** As the sender, before it gives the sender back: ends the deferral; whether a [handOff] is owed. */
+    fun endDeferral(): Boolean = false
+
+    /** Hands the feed to the loop, which [endDeferral] said is owed. Any thread. */
+    fun handOff() {}
+
     /** Asks for our FIN after the bytes queued so far. */
     fun finishAsked(): Queued.Settled
 

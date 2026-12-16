@@ -75,6 +75,16 @@ interface QuicSendStream : ByteOut {
     /** Queues our FIN after the bytes queued before it, and returns at once, as [trySend] does. */
     fun tryFinish(): Outcome<Unit>
 
+    /**
+     * Our FIN is owed after the bytes sent before it, whoever sends now: where [tryFinish] would answer
+     * [com.ditchoom.outcome.BusyKind.Sender], the finish waits its turn in the sender's line, without suspending, and goes after
+     * the sends before it. For a receiver that saw the peer's end. The default is [tryFinish], answer ignored.
+     */
+    @InternalQuicApi
+    fun finishOwed() {
+        tryFinish()
+    }
+
     /** What the library's own protocols write through. */
     @InternalQuicApi
     val seam: QuicSendSeam

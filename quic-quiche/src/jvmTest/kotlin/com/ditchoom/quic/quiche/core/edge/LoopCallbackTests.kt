@@ -11,6 +11,7 @@ import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.ViewCodec
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SizedEncoder
@@ -102,6 +103,9 @@ class LoopCallbackTests {
 
     @Volatile private var finished = false
 
+    /** Set by a callback whose reply was not queued: the test fails at once with that, not after its wait. */
+    @Volatile private var refused: Any? = null
+
     @AfterTest
     fun closeLoops() = loops.close()
 
@@ -144,12 +148,13 @@ class LoopCallbackTests {
                             finished = true
                             return@receiveFrames
                         }
-                        reply.trySend(ping, codec)
+                        reply.trySend(ping, codec).fold<Unit>({}, { refused = "a reply was not queued: $it" })
                     },
                 )
-                stream.send.trySend(PingView(), codec)
+                queued(stream.send.trySend(PingView(), codec), "the first send")
                 // Warm-up outside the strict mode: classes load and C2 compiles the path (WARM_UP calls); the measured rounds then allocate nothing.
-                while (remaining > 0) kotlinx.coroutines.delay(10)
+                while (remaining > 0 && refused == null) kotlinx.coroutines.delay(10)
+                check(refused == null) { "$refused" }
                 // Held to zero: receive, decode, callback and the reply's trySend. The 16 B a call that this saw was not trySend's:
                 // ThreadMXBean on the loop thread measured trySend at 0 B (its gate, place and submit each 0 B) when called as a
                 // statement, and 16 B when its discarded Outcome was the value of an if-branch (the test's own boxing, fixed in the
@@ -161,9 +166,10 @@ class LoopCallbackTests {
                         index = 0
                         if (window > 0) {
                             finished = false
-                            stream.send.trySend(PingView(), codec)
+                            queued(stream.send.trySend(PingView(), codec), "a measured round's send")
                         }
-                        withTimeout(120.seconds) { while (!finished) kotlinx.coroutines.delay(5) }
+                        withTimeout(120.seconds) { while (!finished && refused == null) kotlinx.coroutines.delay(5) }
+                        check(refused == null) { "$refused" }
                     }
                 }
                 client.connection.close(com.ditchoom.quic.QuicError.NoError)
@@ -198,7 +204,7 @@ class LoopCallbackTests {
 
                 suspend fun roundOf(count: Int) {
                     val target = seen.get() + count
-                    repeat(count) { stream.send.trySend(ping, codec) }
+                    repeat(count) { queued(stream.send.trySend(ping, codec), "a round's send") }
                     withTimeout(60.seconds) { while (seen.get() < target) kotlinx.coroutines.delay(5) }
                 }
                 repeat(15) { roundOf(100) }
@@ -223,7 +229,7 @@ class LoopCallbackTests {
                 loopName = client.loop.name
                 val codec = PingCodec()
                 stream.receiveFrames(codec) { _: PingView, _: QuicSendStream -> thread.complete(Thread.currentThread().name) }
-                stream.send.trySend(PingView(), codec)
+                queued(stream.send.trySend(PingView(), codec), "the send")
                 val name = withTimeout(30.seconds) { thread.await() }
                 assertTrue(name != loopName, "a non-view codec ran on $name, the loop is $loopName")
                 client.connection.close(com.ditchoom.quic.QuicError.NoError)
@@ -246,12 +252,20 @@ class LoopCallbackTests {
                 val codec = PingViewCodec()
                 stream.receiveFrames(codec) { ping: PingView, reply: QuicSendStream ->
                     kept.add(ByteArray(4096))
-                    if (++calls < 4) reply.trySend(ping, codec) else done.complete(Unit)
+                    if (++calls < 4) {
+                        reply
+                            .trySend(
+                                ping,
+                                codec,
+                            ).fold<Unit>({}, { done.completeExceptionally(IllegalStateException("reply $calls refused: $it")) })
+                    } else {
+                        done.complete(Unit)
+                    }
                 }
                 val before = LoopCallbackWatch.set(budgetBytes = 1024, sampleEvery = 1)
                 val kept0 = FlightEvidence.keep()
                 try {
-                    stream.send.trySend(PingView(), codec)
+                    queued(stream.send.trySend(PingView(), codec), "the send")
                     withTimeout(30.seconds) { done.await() }
                     // The count is bumped after the callback returned: wait for the count, which is what is asserted.
                     withTimeout(30.seconds) {
@@ -278,12 +292,20 @@ class LoopCallbackTests {
                 strictStream.receiveFrames(codec) { ping: PingView, reply: QuicSendStream ->
                     ranOn += Thread.currentThread().name
                     kept.add(ByteArray(4096))
-                    if (++calls < 2) reply.trySend(ping, codec) else again.complete(Unit)
+                    if (++calls < 2) {
+                        reply
+                            .trySend(
+                                ping,
+                                codec,
+                            ).fold<Unit>({}, { again.completeExceptionally(IllegalStateException("reply refused: $it")) })
+                    } else {
+                        again.complete(Unit)
+                    }
                 }
                 val failed =
                     assertFailsWith<LoopAllocationError> {
                         failOnLoopAllocation {
-                            strictStream.send.trySend(PingView(), codec)
+                            queued(strictStream.send.trySend(PingView(), codec), "the strict send")
                             // A callback that never ran and one whose reply never left look the same from here: say which.
                             withTimeoutOrNull(30.seconds) { again.await() }
                                 ?: error(
@@ -296,6 +318,11 @@ class LoopCallbackTests {
                 client.connection.close(com.ditchoom.quic.QuicError.NoError)
             }
         }
+
+    private fun queued(
+        outcome: Outcome<Unit>,
+        what: String,
+    ) = outcome.fold({}, { error("$what was not queued: $it") })
 
     private suspend fun echoBytes(stream: QuicStream) {
         stream.receive.seam.readEach { stream.send.seam.write(it) }

@@ -107,15 +107,13 @@ internal class CoreSendStream(
     ): Boolean {
         val length = bytes.remaining()
         if (length == 0 || gate.claim() == SenderClaim.Busy) return false
-        try {
-            if (verdict.load() is Verdict.Failed) return false
+        return outbox.sendingNow {
+            if (verdict.load() is Verdict.Failed) return@sendingNow false
             // The slice holds the run's memory out of its pool and answers the run's own native address and size.
             val kept = segmentsRunSlice(handleOf(segments), run, 0, length)
-            if (outbox.adopt(kept) === Queued.All) return true
+            if (outbox.adopt(kept) === Queued.All) return@sendingNow true
             kept.freeIfNeeded()
-            return false
-        } finally {
-            gate.release()
+            false
         }
     }
 
@@ -134,8 +132,19 @@ internal class CoreSendStream(
         }
         val start = outbox.queuedEver()
         when (end) {
-            SendEnd.More ->
-                when (val tried = gate.firstTry({ it === Queued.Part }) { outbox.queue(bytes, bytes.position(), WriteEnd.More) }) {
+            SendEnd.More -> {
+                var owed = false
+                outbox.deferHandOff()
+                val tried =
+                    gate.firstTry({ it === Queued.Part }) {
+                        try {
+                            outbox.queue(bytes, bytes.position(), WriteEnd.More)
+                        } finally {
+                            owed = outbox.endDeferral()
+                        }
+                    }
+                if (owed) outbox.handOff()
+                when (tried) {
                     is Queued.All -> {
                         bytes.position(bytes.limit())
                         return Unit
@@ -143,6 +152,7 @@ internal class CoreSendStream(
                     is Queued.Ended -> return failureOf(tried.why())
                     is Queued.Part -> Unit
                 }
+            }
             SendEnd.Finish -> return Waits.HeldWhole
         }
         return Waits.Held(start)
@@ -192,8 +202,8 @@ internal class CoreSendStream(
         end: SendEnd,
     ): Any {
         if (end == SendEnd.Finish || gate.claim() == SenderClaim.Busy) return Waits.Turn
-        try {
-            return when (val now = verdict.load()) {
+        return outbox.sendingNow {
+            when (val now = verdict.load()) {
                 is Verdict.Failed -> failureOf(now.why)
                 is Verdict.Writing, is Verdict.Reset ->
                     when (val placed = outbox.place(value, encoder, WriteEnd.More)) {
@@ -203,8 +213,6 @@ internal class CoreSendStream(
                         is Placed.TooLarge -> tooLarge(placed.needed)
                     }
             }
-        } finally {
-            gate.release()
         }
     }
 
@@ -241,14 +249,14 @@ internal class CoreSendStream(
 
     override fun tryFinish(): Outcome<Unit> = tried { outbox.finishAsked() }
 
+    override fun finishOwed() {
+        outbox.finishOwed()
+    }
+
     private inline fun tried(place: () -> Placed): Outcome<Unit> {
         if (gate.claim() == SenderClaim.Busy) return Outcome.failed(SENDER_IN_USE)
-        val placed =
-            try {
-                place()
-            } finally {
-                gate.release()
-            }
+        // The loop gets the feed after the sender is given back, so a reply it makes at once is not refused for this send.
+        val placed = outbox.sendingNow(place)
         return when (placed) {
             is Queued.All -> Outcome.Ok
             is Queued.Part -> Outcome.failed(NO_ROOM)
