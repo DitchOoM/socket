@@ -56,7 +56,7 @@ class ListenerGivesBuffersBackTests {
         }.getOrNull()
 
     /** Each shared client loop set's datagram class and how many of its loops have started: a started loop stays parked and keeps its buffers. */
-    private fun startedLoops(): String =
+    private suspend fun startedLoops(): String =
         OnSetupLane.run { sharedSets() }.joinToString { "${it.datagrams}:${it.countsOfStarted().size}/${it.size}" }
 
     private fun out(): Int {
