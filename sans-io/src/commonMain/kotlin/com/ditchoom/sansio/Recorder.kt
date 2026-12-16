@@ -30,10 +30,14 @@ public class Recorded<out F : Observed> internal constructor(
  * ```
  */
 @ExperimentalSansIoApi
-public class Recorder<K : Kept>(
+public class Recorder<K : Kept> private constructor(
     budget: ByteCount,
     private val whenFull: WhenFull<K>,
+    stopWhy: CutWhy,
 ) {
+    /** A recorder of [budget] bytes that does what [whenFull] says when it is spent. */
+    public constructor(budget: ByteCount, whenFull: WhenFull<K>) : this(budget, whenFull, CutWhy.BudgetSpent)
+
     /** How many facts the budget holds: at least 2. */
     public val capacity: Int = (budget.inWholeBytes / ENTRY_BYTES).coerceIn(2L, MAX_CAPACITY.toLong()).toInt()
 
@@ -44,7 +48,7 @@ public class Recorder<K : Kept>(
 
     private val slots: Slots =
         when (whenFull) {
-            is WhenFull.Stop -> Ordered(capacity, budgetBytes, capacity, RecordingSink.None, CutWhy.BudgetSpent)
+            is WhenFull.Stop -> Ordered(capacity, budgetBytes, capacity, RecordingSink.None, stopWhy)
             is WhenFull.DropOldest -> LatestSlots(capacity)
             is WhenFull.HandOver ->
                 Ordered(capacity, budgetBytes, maxOf(1, capacity / PARTS), whenFull.to, CutWhy.SinkTooSlow) { worker.load() }
@@ -105,6 +109,15 @@ public class Recorder<K : Kept>(
     override fun toString(): String = "Recorder($capacity facts, $whenFull)"
 
     public companion object {
+        /**
+         * A recorder that holds a recording read back from a file ([RecordingFile.read]): [budget] bytes, closed for good at once when
+         * the file said it was cut ([cut]), so it never reads as whole.
+         */
+        internal fun readBack(
+            budget: ByteCount,
+            cut: Handed,
+        ): Recorder<FromStart> = Recorder(budget, WhenFull.Stop, if (cut is Handed.CutAt) cut.why else CutWhy.BudgetSpent)
+
         /** What the budget counts for each fact: its record, its slot, its stamp and a small fact. */
         public const val ENTRY_BYTES: Int = 64
 

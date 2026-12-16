@@ -87,6 +87,13 @@ public sealed interface CutWhy {
         override fun toString(): String = "Released"
     }
 
+    /** A recording read back from a file that said it was cut, for [text]. */
+    public class ReadBack internal constructor(
+        public val text: String,
+    ) : CutWhy {
+        override fun toString(): String = text
+    }
+
     /** The sink threw [cause]. */
     public class SinkFailed(
         public val cause: Throwable,

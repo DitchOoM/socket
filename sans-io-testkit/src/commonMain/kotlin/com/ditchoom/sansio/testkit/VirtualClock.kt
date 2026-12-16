@@ -10,10 +10,16 @@ import kotlin.coroutines.suspendCoroutine
 
 /**
  * A [Clock] that moves only when the test moves it. One clock moves a machine's timers, a reconnect backoff and every
- * deadline together. Starts at zero. Confined to the test's thread.
+ * deadline together. Starts at zero, or at [start]: a replay starts at the recorded time, because a reconnect's jitter is
+ * computed from it. Confined to the test's thread.
  */
-public class VirtualClock : Clock {
-    private var time: Long = 0
+public class VirtualClock(
+    start: Nanos,
+) : Clock {
+    /** A clock that starts at zero. */
+    public constructor() : this(Nanos(0))
+
+    private var time: Long = start.raw
     private val sleepers = ArrayList<Sleeper>()
 
     private class Sleeper(

@@ -1,0 +1,116 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalBufferApi::class)
+
+package com.ditchoom.http
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
+import com.ditchoom.buffer.readText
+import com.ditchoom.buffer.writeText
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.CallBuilder
+import com.ditchoom.sansio.CallParts
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FieldName
+import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Put
+
+/**
+ * How an HTTP request call is written into a recording and read back, the same for every version: the method, the target,
+ * the version, the fields, then the content's pieces as text. A client's operation says what it asked with [describe]; a replay
+ * player rebuilds it with [read].
+ */
+@ExperimentalHttpApi
+public object HttpCalls {
+    /** Writes [head] and the content [pieces] into [into] as a call of [kind]. */
+    public fun describe(
+        into: CallBuilder,
+        kind: String,
+        head: RequestHead,
+        pieces: List<String> = emptyList(),
+    ) {
+        into.kind(kind).text(head.method.token).text(head.target.text)
+        into.number(head.fields.size.toLong()).number(pieces.size.toLong()).number(head.version.major * 10L + head.version.minor)
+        for (i in 0 until head.fields.size) {
+            val value = head.fields.value(i)
+            into.text(head.fields.name(i).text).text(value.readText(value.remaining()))
+        }
+        for (piece in pieces) into.text(piece)
+    }
+
+    /** The request a [describe]d call asked, its fields copied into memory from [factory], and its content pieces. */
+    public fun read(
+        parts: CallParts,
+        factory: BufferFactory,
+    ): RecordedRequest {
+        val fields = parts.number(0).toInt()
+        val pieces = parts.number(1).toInt()
+        val version = HttpVersion.of(parts.number(2).toInt() / 10, parts.number(2).toInt() % 10)
+        val list = FieldList(factory)
+        for (i in 0 until fields) list.add(FieldName(parts.textOf(2 + 2 * i)), parts.textOf(3 + 2 * i))
+        val head = RequestHead(Method(parts.textOf(0)), RequestTarget(parts.textOf(1)), version, list)
+        return RecordedRequest(head, List(pieces) { parts.textOf(2 + 2 * fields + it) })
+    }
+
+    /** The content of a [read] request: its [pieces] as text, each from [factory], then the end. [RequestContent.None] for none. */
+    public fun content(
+        pieces: List<String>,
+        factory: BufferFactory,
+    ): RequestContent {
+        if (pieces.isEmpty()) return RequestContent.None
+        var next = 0
+        var finished = false
+        return RequestContent { out ->
+            while (next < pieces.size) {
+                val text = pieces[next]
+                val buffer = factory.allocate(maxOf(1, text.length * 3).bytes)
+                buffer.writeText(text)
+                buffer.resetForRead()
+                val segments = byteSegmentsOfChunk(buffer)
+                if (out.piece(segments) != Put.Taken) {
+                    segments.close()
+                    return@RequestContent
+                }
+                next++
+            }
+            if (!finished && out.finish(Fields.Empty) == Put.Taken) finished = true
+        }
+    }
+}
+
+/** A request read back from a recording: its head and the content pieces it sent. */
+@ExperimentalHttpApi
+public class RecordedRequest(
+    public val head: RequestHead,
+    public val pieces: List<String>,
+)
+
+/**
+ * Takes a response as a replay's answer: its status, how many fields, how many content bytes, and how it ended. It keeps
+ * nothing of the content, and gives each piece back.
+ */
+@ExperimentalHttpApi
+public class AnsweredBy<H : ReceivedHead>(
+    private val finished: (String) -> Unit,
+) : ResponseEvents<H> {
+    private val heads = ArrayList<String>()
+    private var bytes = 0L
+
+    override fun head(response: H) {
+        heads += "${response.status.code} with ${response.fields.size} fields"
+    }
+
+    override fun piece(content: ByteSegments) {
+        bytes += content.size.inWholeBytes
+        content.close()
+    }
+
+    override fun ended(
+        end: End,
+        trailers: Fields,
+    ) {
+        finished("${heads.joinToString(", ")}, $bytes content bytes, ended $end")
+    }
+}

@@ -256,6 +256,13 @@ public class MachineHarness(
         if (due) turn()
     }
 
+    /** Runs [Machine.onFlush] once when the machine's wake time has come on the clock as it stands (the clock is moved by someone else). */
+    internal fun wakeIfDue() {
+        if (ended || !opened) return
+        val due = asked.fold({ false }, { it.raw <= clock.now().raw }, { false }, { false })
+        if (due) turn()
+    }
+
     /** Ends the link with [end]; [Machine.onEnd] runs unless the link already ended. */
     public fun end(end: Failure) {
         openOnce()
