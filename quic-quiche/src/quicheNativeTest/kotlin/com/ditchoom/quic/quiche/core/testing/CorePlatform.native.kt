@@ -60,6 +60,15 @@ internal fun scratchDirectory(tag: String): String = NativeTestFiles.newDirector
 /** Every regular file directly in [dir], by name, with its text. */
 internal fun filesByName(dir: String): Map<String, String> = NativeTestFiles.filesIn(dir)
 
+/** The text of the file at [path]. */
+internal fun readTestText(path: String): String = NativeTestFiles.readText(path)
+
+/** Writes [text] to the file at [path]. */
+internal fun writeTestText(
+    path: String,
+    text: String,
+) = NativeTestFiles.writeText(path, text)
+
 /** Runs [block] on a new worker named [name] and returns once it ended. */
 internal fun runOnANewThread(
     name: String,
