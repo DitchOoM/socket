@@ -76,9 +76,10 @@ internal fun FactWriter.put(
     why: ResetWhy,
 ) {
     when (why) {
-        ResetWhy.Cancelled, ResetWhy.ByApplication, ResetWhy.LeftUnread, ResetWhy.HeaderIncomplete, ResetWhy.HandlerFailed,
-        ResetWhy.OverSessionLimit, ResetWhy.SettingsNotInTime, ResetWhy.PeerLacksWebTransport,
-        ResetWhy.ConnectNotEstablished, ResetWhy.SubprotocolMismatch, ResetWhy.HoldsFull, ResetWhy.SessionGone, ResetWhy.SessionNotEstablished,
+        ResetWhy.Cancelled, ResetWhy.ByApplication, ResetWhy.LeftUnread, ResetWhy.HeaderIncomplete,
+        ResetWhy.HandlerFailed, ResetWhy.OverSessionLimit, ResetWhy.SettingsNotInTime, ResetWhy.PeerLacksWebTransport,
+        ResetWhy.ConnectNotEstablished, ResetWhy.SubprotocolMismatch, ResetWhy.HoldsFull, ResetWhy.SessionGone,
+        ResetWhy.SessionNotEstablished,
         -> put(name, Shown(why::class.simpleName ?: "ResetWhy"))
         is ResetWhy.PeerStalled -> group(name, Shown("PeerStalled")) { put("deadline", why.deadline) }
         is ResetWhy.MessageMalformed -> group(name, Shown("MessageMalformed")) { put("violation", why.violation) }
