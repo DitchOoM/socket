@@ -105,6 +105,9 @@ internal interface InteropHost {
 
     /** A fresh replay trace for the next connection. */
     fun connectionCapture(): InteropConnectionCapture = InteropConnectionCapture.None
+
+    /** What every connection of the run is configured with: a host that watches its memory gives its own. */
+    fun transport(): TransportConfig = TransportConfig.Default
 }
 
 /**
@@ -322,7 +325,7 @@ private suspend fun <T> InteropHost.connection(
     val capture = connectionCapture()
     val connect =
         try {
-            connectQuicOnCore(peer, capture.options(options), TransportConfig.Default, CONNECT_TIMEOUT) { connection ->
+            connectQuicOnCore(peer, capture.options(options), transport(), CONNECT_TIMEOUT) { connection ->
                 try {
                     block(connection)
                 } catch (failure: Exception) {

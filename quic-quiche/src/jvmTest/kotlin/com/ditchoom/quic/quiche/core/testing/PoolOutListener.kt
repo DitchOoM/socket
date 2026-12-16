@@ -210,6 +210,7 @@ class PoolOutListener : TestExecutionListener {
     private fun started(testIdentifier: TestIdentifier) {
         if (classId == null && testIdentifier.isContainer && testIdentifier.source.orElse(null) is ClassSource) {
             classId = testIdentifier.uniqueId
+            PoolOutTrace.currentClass = (testIdentifier.source.orElse(null) as ClassSource).className
             classBefore = outWithoutTheBank()
             classBeforeByClass = PoolRuns.outByClass()
             if (sites) threadsBefore = aliveThreads()
@@ -230,7 +231,9 @@ class PoolOutListener : TestExecutionListener {
         classId = null
         val name = (testIdentifier.source.orElse(null) as ClassSource).className
         val settleStart = System.nanoTime()
-        val after = settle(classBefore + CLASS_LIMIT)
+        var after = settle(classBefore + CLASS_LIMIT)
+        // A traced run names the holders of what a class leaves: wait a short bound for the runs that are only closing, so what is named is held.
+        if (PoolOutTrace.enabled && after > classBefore) after = settleTo(classBefore, TRACE_SETTLE_NANOS)
         val settledMs = (System.nanoTime() - settleStart) / 1_000_000
         // A class that never settles waited out the whole bound: that wait is its failing, not the cost of the check.
         if (settledMs * 1_000_000 >= settleNanos) waitedOnViolators += settledMs
@@ -243,8 +246,11 @@ class PoolOutListener : TestExecutionListener {
                 "settled in ${settledMs}ms"
         report(line)
         val grewBy = after - classBefore
-        val detail =
+        val sitesDetail =
             if (sites) "; methods: ${methodLeaks.joinToString()}; threads before: $threadsBefore; after: ${aliveThreads()}" else ""
+        // The holders of the runs out, by the stack that took each, when the run traces (-PpoolOutTrace); a class that left none says nothing.
+        val holders = if (PoolRuns.out() > 0 && PoolOutTrace.enabled && grewBy > 0) "\n" + PoolOutTrace.holders(name, PoolRuns.out()) else ""
+        val detail = sitesDetail + holders
         if (grewBy > CLASS_LIMIT) {
             System.err.println(
                 "POOL-OUT VIOLATION $name began with $classBefore runs out and ended with $after by size class: $grew$detail",
@@ -293,6 +299,20 @@ class PoolOutListener : TestExecutionListener {
         return now
     }
 
+    /** Waits, to [boundNanos], until no more than [allowed] runs are out; answers the count then. */
+    private fun settleTo(
+        allowed: Int,
+        boundNanos: Long,
+    ): Int {
+        val bound = System.nanoTime() + boundNanos
+        var now = outWithoutTheBank()
+        while (now > allowed && System.nanoTime() < bound) {
+            Thread.sleep(25)
+            now = outWithoutTheBank()
+        }
+        return now
+    }
+
     private fun aliveThreads(): String =
         Thread
             .getAllStackTraces()
@@ -322,6 +342,9 @@ class PoolOutListener : TestExecutionListener {
          * failing class waits it out: a slow machine must not turn a late return into a red.
          */
         const val DEFAULT_SETTLE_SECONDS = 60L
+
+        /** How long a traced class is waited for to give its runs back before the holders of the rest are named. */
+        const val TRACE_SETTLE_NANOS = 5_000_000_000L
 
         /** The most runs a class may leave out, whichever class: the kind of leftover that ran a JDK 21 test JVM out of direct memory. */
         const val CLASS_LIMIT = 256

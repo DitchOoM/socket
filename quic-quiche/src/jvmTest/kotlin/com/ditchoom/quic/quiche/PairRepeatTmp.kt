@@ -1,0 +1,13 @@
+package com.ditchoom.quic.quiche
+class PairRepeat01 : QuicInteropEndpointPairTests()
+class PairRepeat02 : QuicInteropEndpointPairTests()
+class PairRepeat03 : QuicInteropEndpointPairTests()
+class PairRepeat04 : QuicInteropEndpointPairTests()
+class PairRepeat05 : QuicInteropEndpointPairTests()
+class PairRepeat06 : QuicInteropEndpointPairTests()
+class PairRepeat07 : QuicInteropEndpointPairTests()
+class PairRepeat08 : QuicInteropEndpointPairTests()
+class PairRepeat09 : QuicInteropEndpointPairTests()
+class PairRepeat10 : QuicInteropEndpointPairTests()
+class PairRepeat11 : QuicInteropEndpointPairTests()
+class PairRepeat12 : QuicInteropEndpointPairTests()

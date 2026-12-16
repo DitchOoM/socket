@@ -10383,6 +10383,8 @@ afterEvaluate {
         if (providers.gradleProperty("poolOutSites").isPresent) systemProperty("quiche.poolOut.sites", "true")
         // `-PpoolOutSettleSeconds=N` lets a class wait up to N seconds for its runs to come back (60 by default), to tell a slow return from a hold.
         providers.gradleProperty("poolOutSettleSeconds").orNull?.let { systemProperty("quiche.poolOut.settle.seconds", it) }
+        // `-PpoolOutTrace` records the stack and thread that took each run through a traced factory, and names the holders of the runs a class leaves out.
+        if (providers.gradleProperty("poolOutTrace").isPresent) systemProperty("quiche.poolOut.trace", "true")
         // `-PpoolOutPlant` makes PoolOutPlantedLeakTests leak more runs than the class limit: the proof the gate fails a leaking class by its name.
         if (providers.gradleProperty("poolOutPlant").isPresent) systemProperty("quiche.poolOut.plant", "true")
         doFirst {
