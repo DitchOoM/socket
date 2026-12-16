@@ -36,11 +36,11 @@ public class Recorder<K : Kept>(
     /** How many facts the budget holds: at least 2. */
     public val capacity: Int = (budget.inWholeBytes / ENTRY_BYTES).coerceIn(2L, MAX_CAPACITY.toLong()).toInt()
 
-    private val worker = AtomicReference<RecorderWorker?>(null)
+    private val worker = AtomicReference(RecorderWorker.None)
 
     private val slots: Slots =
         when (whenFull) {
-            is WhenFull.Stop -> Ordered(capacity, capacity, null, CutWhy.BudgetSpent)
+            is WhenFull.Stop -> Ordered(capacity, capacity, RecordingSink.None, CutWhy.BudgetSpent)
             is WhenFull.DropOldest -> LatestSlots(capacity)
             is WhenFull.HandOver -> Ordered(capacity, maxOf(1, capacity / PARTS), whenFull.to, CutWhy.SinkTooSlow) { worker.load() }
         }
@@ -63,7 +63,7 @@ public class Recorder<K : Kept>(
      * library's. A recorder with none keeps parts until its budget is spent.
      */
     public fun runsOn(worker: RecorderWorker) {
-        this.worker.compareAndSet(null, worker)
+        this.worker.compareAndSet(RecorderWorker.None, worker)
     }
 
     /** Nothing more is kept; what a sink has not taken is handed (here, or by the worker already handing). */
@@ -91,13 +91,13 @@ public class Recording<K : Kept> internal constructor(
     public val all: List<Recorded>,
     /** How many facts the budget pushed out, oldest first ([WhenFull.DropOldest]); zero for the others. */
     public val droppedOldest: Long,
-    /** Where a [Replayable] recording stopped, or null while it is whole. */
-    public val cut: Handed.CutAt?,
+    /** Where a [Replayable] recording stopped, or [Handed.Whole] while nothing was cut. */
+    public val handed: Handed,
 ) {
     /** The kept facts [layers] cover, in the order recorded. */
     public fun of(layers: TraceLayers): List<Recorded> = all.filter { layers.covers(it.fact) }
 
-    override fun toString(): String = "Recording(${all.size} facts, dropped=$droppedOldest, cut=$cut)"
+    override fun toString(): String = "Recording(${all.size} facts, dropped=$droppedOldest, handed=$handed)"
 }
 
 /** The ring a [Recorder] writes into. */

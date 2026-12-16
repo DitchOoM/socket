@@ -59,7 +59,7 @@ class RecorderTests {
         for (n in 1..7) recorder.put(n)
         val recording = recorder.recording()
         assertEquals(listOf(1, 2, 3), recording.numbers())
-        val cut = recording.cut
+        val cut = recording.handed
         assertIs<Handed.CutAt>(cut)
         assertEquals(Nanos(40), cut.time, "the time of fact 4, the first that did not fit")
         assertSame(CutWhy.BudgetSpent, cut.why)
@@ -71,7 +71,7 @@ class RecorderTests {
     fun stopThatNeverFilledIsWhole() {
         val recorder = Recorder(three, WhenFull.Stop)
         recorder.put(1)
-        assertEquals(null, recorder.recording().cut)
+        assertSame(Handed.Whole, recorder.recording().handed)
         assertSame(Handed.Whole, recorder.finish())
     }
 
@@ -82,7 +82,7 @@ class RecorderTests {
         val recording = recorder.recording()
         assertEquals(listOf(6, 7, 8), recording.numbers())
         assertEquals(5L, recording.droppedOldest)
-        assertEquals(null, recording.cut)
+        assertSame(Handed.Whole, recording.handed)
     }
 
     @Test
@@ -126,7 +126,7 @@ class RecorderTests {
         for (n in 1..9) recorder.put(n)
         val recording = recorder.recording()
         assertEquals(listOf(1, 2, 3, 4), recording.numbers())
-        val cut = recording.cut
+        val cut = recording.handed
         assertIs<Handed.CutAt>(cut)
         assertEquals(Nanos(50), cut.time)
         assertSame(CutWhy.SinkTooSlow, cut.why)

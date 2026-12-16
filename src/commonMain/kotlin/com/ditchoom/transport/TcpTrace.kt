@@ -22,7 +22,8 @@ object Tcp {
 }
 
 /** [bytes] arrived on the link [at] and went to its session. Their content is never in a fact. */
-class Received internal constructor(
+@ConsistentCopyVisibility
+data class Received internal constructor(
     override val at: Where.Link,
     val bytes: Long,
 ) : TraceFact(),
@@ -31,7 +32,8 @@ class Received internal constructor(
 }
 
 /** [bytes] were written to the link [at]; the write returned. */
-class Sent internal constructor(
+@ConsistentCopyVisibility
+data class Sent internal constructor(
     override val at: Where.Link,
     val bytes: Long,
 ) : TraceFact(),
@@ -40,7 +42,8 @@ class Sent internal constructor(
 }
 
 /** Our direction of the link [at] ended (a FIN); reads go on. */
-class HalfClosed internal constructor(
+@ConsistentCopyVisibility
+data class HalfClosed internal constructor(
     override val at: Where.Link,
 ) : TraceFact(),
     TcpTraced {

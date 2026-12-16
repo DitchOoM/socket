@@ -77,7 +77,7 @@ class StopRecorderModel : RecorderModel() {
         val count = told.get()
         val seqs = kept()
         check(seqs == (0 until minOf(count, CAPACITY)).map { it.toLong() }) { "told $count, kept $seqs" }
-        check((recorder.recording().cut != null) == (count > CAPACITY)) { "told $count, cut ${recorder.recording().cut}" }
+        check((recorder.recording().handed !== Handed.Whole) == (count > CAPACITY)) { "told $count, cut ${recorder.recording().handed}" }
     }
 }
 

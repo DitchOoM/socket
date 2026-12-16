@@ -15,7 +15,7 @@ internal class LatestSlots(
     private val size: Int,
 ) : Slots {
     private val tail = AtomicLong(0L)
-    private val slots = AtomicArray(arrayOfNulls<Recorded>(size))
+    private val slots = AtomicArray(Array(size) { NothingRecorded })
 
     override fun add(
         at: Nanos,
@@ -26,16 +26,16 @@ internal class LatestSlots(
         val slot = (ticket % size).toInt()
         while (true) {
             val seen = slots.loadAt(slot)
-            if (seen != null && seen.seq > ticket) return
+            if (seen.seq > ticket) return
             if (slots.compareAndSetAt(slot, seen, mine)) return
         }
     }
 
     override fun <K : Kept> recording(): Recording<K> {
         val kept = ArrayList<Recorded>(size)
-        for (i in 0 until size) slots.loadAt(i)?.let { kept.add(it) }
+        for (i in 0 until size) slots.loadAt(i).let { if (it !== NothingRecorded) kept.add(it) }
         kept.sortBy { it.seq }
-        return Recording(kept, maxOf(0L, tail.load() - size), null)
+        return Recording(kept, maxOf(0L, tail.load() - size), Handed.Whole)
     }
 
     override fun end(): Handed = Handed.Whole
@@ -50,22 +50,25 @@ internal class LatestSlots(
 internal class Ordered(
     private val size: Int,
     private val partSize: Int,
-    private val sink: RecordingSink?,
+    private val sink: RecordingSink,
     private val fullWhy: CutWhy,
-    private val worker: () -> RecorderWorker? = { null },
+    private val worker: () -> RecorderWorker = { RecorderWorker.None },
 ) : Slots {
     private val sequences = AtomicLongArray(size).also { for (i in 0 until size) it.storeAt(i, i.toLong()) }
-    private val slots = AtomicArray(arrayOfNulls<Recorded>(size))
+    private val slots = AtomicArray(Array(size) { NothingRecorded })
     private val tail = AtomicLong(0L)
     private val taken = AtomicLong(0L)
     private val draining = AtomicBoolean(false)
     private val failed = AtomicBoolean(false)
-    private val closed = AtomicReference<Closed?>(null)
+    private val closed = AtomicReference<Closed>(Closed.Open)
+    private val hands = sink !== RecordingSink.None
 
     /** The next ticket to hand on; only the drain that holds [draining] writes it. */
     private var head = 0L
 
     private sealed interface Closed {
+        object Open : Closed
+
         object Finished : Closed
 
         class Cut(
@@ -77,7 +80,7 @@ internal class Ordered(
         at: Nanos,
         fact: Traced,
     ) {
-        if (closed.load() != null) return
+        if (closed.load() !== Closed.Open) return
         while (true) {
             val ticket = tail.load()
             val slot = (ticket % size).toInt()
@@ -87,11 +90,11 @@ internal class Ordered(
                     if (tail.compareAndSet(ticket, ticket + 1)) {
                         slots.storeAt(slot, Recorded(ticket, at, fact))
                         sequences.storeAt(slot, ticket + 1)
-                        if (sink != null && (ticket + 1) % partSize == 0L) wake()
+                        if (hands && (ticket + 1) % partSize == 0L) wake()
                         return
                     }
                 sequence < ticket -> {
-                    closed.compareAndSet(null, Closed.Cut(Handed.CutAt(at, fullWhy)))
+                    closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(at, fullWhy)))
                     return
                 }
                 else -> Unit
@@ -101,55 +104,58 @@ internal class Ordered(
 
     override fun <K : Kept> recording(): Recording<K> {
         val kept = ArrayList<Recorded>()
-        val first = if (sink == null) 0L else taken.load()
+        val first = if (hands) taken.load() else 0L
         var ticket = first
         while (ticket < first + size) {
             val slot = (ticket % size).toInt()
             if (sequences.loadAt(slot) != ticket + 1) break
-            val fact = slots.loadAt(slot) ?: break
+            val fact = slots.loadAt(slot)
             if (fact.seq != ticket) break
             kept.add(fact)
             ticket++
         }
-        return Recording(kept, 0L, (closed.load() as? Closed.Cut)?.at)
+        return Recording(kept, 0L, handed())
     }
 
     override fun end(): Handed {
-        closed.compareAndSet(null, Closed.Finished)
-        if (sink != null) wake()
-        return when (val now = closed.load()) {
-            is Closed.Cut -> now.at
-            else -> Handed.Whole
-        }
+        closed.compareAndSet(Closed.Open, Closed.Finished)
+        if (hands) wake()
+        return handed()
     }
+
+    private fun handed(): Handed =
+        when (val now = closed.load()) {
+            is Closed.Cut -> now.at
+            Closed.Open, Closed.Finished -> Handed.Whole
+        }
 
     /** Starts the hand-over when a worker is set and none runs. */
     private fun wake() {
-        val start = worker() ?: return
+        val start = worker()
+        if (start === RecorderWorker.None) return
         if (draining.load() || !draining.compareAndSet(false, true)) return
         start.run { drain() }
     }
 
     /** Hands on what is published, in order, until nothing is. Only the job [wake] started runs it; one at a time. */
     private fun drain() {
-        val to = sink ?: return
         try {
             while (!sinkFailed()) {
                 val part = ArrayList<Recorded>()
                 while (part.size < size && published()) part.add(take())
                 if (part.isEmpty()) break
                 try {
-                    to.take(part)
+                    sink.take(part)
                 } catch (e: Throwable) {
                     failed.store(true)
-                    closed.compareAndSet(null, Closed.Cut(Handed.CutAt(part.first().at, CutWhy.SinkFailed(e))))
+                    closed.compareAndSet(Closed.Open, Closed.Cut(Handed.CutAt(part.first().at, CutWhy.SinkFailed(e))))
                     break
                 }
             }
         } finally {
             draining.store(false)
             // A fact published after the last look but before the store above, or the end asked for while this ran.
-            if (!sinkFailed() && published() && (closed.load() != null || fullPart())) wake()
+            if (!sinkFailed() && published() && (closed.load() !== Closed.Open || fullPart())) wake()
         }
     }
 
@@ -161,10 +167,19 @@ internal class Ordered(
 
     private fun take(): Recorded {
         val slot = (head % size).toInt()
-        val fact = slots.exchangeAt(slot, null) ?: error("a published slot was empty")
+        val fact = slots.exchangeAt(slot, NothingRecorded)
         sequences.storeAt(slot, head + size)
         head++
         taken.store(head)
         return fact
     }
+}
+
+/** What a free slot holds. Its ticket is below every real one, so a store never mistakes it for a newer fact. */
+private val NothingRecorded: Recorded = Recorded(-1L, Nanos(0L), NothingFact)
+
+private object NothingFact : TraceFact() {
+    override val at: Where get() = Where.Delivery
+
+    override fun write(out: FactWriter) = Unit
 }

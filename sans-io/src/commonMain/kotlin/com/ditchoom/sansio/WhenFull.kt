@@ -51,12 +51,22 @@ public sealed interface WhenFull<K : Kept> {
 @ExperimentalSansIoApi
 public fun interface RecordingSink {
     public fun take(part: List<Recorded>)
+
+    public companion object {
+        /** Takes nothing: what a recorder with no sink (`WhenFull.Stop`) has. */
+        public val None: RecordingSink = RecordingSink { }
+    }
 }
 
 /** Starts the job that hands a [Recorder]'s parts to its sink: never on the thread that recorded. */
 @ExperimentalSansIoApi
 public fun interface RecorderWorker {
     public fun run(job: () -> Unit)
+
+    public companion object {
+        /** Runs nothing: what a recorder has until a config's `withTrace` sets its worker. */
+        public val None: RecorderWorker = RecorderWorker { }
+    }
 }
 
 /** Why a recording of [Replayable] kind ended before its last fact. */
@@ -81,7 +91,7 @@ public sealed interface CutWhy {
     }
 }
 
-/** How a [Replayable] recording ended. */
+/** How a [Replayable] recording ended; a [Latest] one promises only its last facts and is always [Whole]. */
 @ExperimentalSansIoApi
 public sealed interface Handed {
     /** Every fact told is in it. */
