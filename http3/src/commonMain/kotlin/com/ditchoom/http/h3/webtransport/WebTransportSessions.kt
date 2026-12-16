@@ -6,7 +6,10 @@ import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.tell
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -128,7 +131,13 @@ internal class WebTransportSessions(
         when (val admitted = admit(connect.streamId)) {
             is SessionAdmit.Admitted -> admitted
             SessionAdmit.OverLimit -> {
-                connect.reset(Http3ErrorCode.REQUEST_REJECTED)
+                link.watch.tell {
+                    SessionRefusedByUs(
+                        Where.Stream(it, connect.streamId.id),
+                        WebTransportServerRefusal.OverSessionLimit(limit.sessions),
+                    )
+                }
+                connect.reset(Http3ErrorCode.REQUEST_REJECTED, ResetWhy.OverSessionLimit)
                 admitted
             }
         }

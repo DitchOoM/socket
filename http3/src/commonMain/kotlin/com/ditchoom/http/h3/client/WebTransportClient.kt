@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3StreamException
@@ -8,11 +9,18 @@ import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3TransportFailure
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QpackHeaderField
+import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.StreamFrames
+import com.ditchoom.http.h3.Waiting
+import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.resetQuietly
+import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.webtransport.PeerTransportSeen
 import com.ditchoom.http.h3.webtransport.SessionAdmit
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
+import com.ditchoom.http.h3.webtransport.SessionNotSent
+import com.ditchoom.http.h3.webtransport.SessionOpened
+import com.ditchoom.http.h3.webtransport.SessionRejected
 import com.ditchoom.http.h3.webtransport.SettingsSender
 import com.ditchoom.http.h3.webtransport.SubprotocolEncoding
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
@@ -34,6 +42,8 @@ import com.ditchoom.http.h3.webtransport.WebTransportVersion
 import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.webtransport.handOverBoth
 import com.ditchoom.http.h3.webtransport.run
+import com.ditchoom.http.h3.webtransport.tell
+import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -41,6 +51,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration
 
 /** What waiting for the server's SETTINGS came to. */
 internal sealed interface PeerSettingsSeen {
@@ -127,7 +138,14 @@ internal sealed interface WebTransportClient {
                 val answered = attempt(request)
                 if (!answered.wasRequestRejected()) return answered
                 rejected++
-                if (rejected > MAX_REJECTED_RETRIES) return failed(WebTransportConnectFailure.PeerSessionLimit(rejected))
+                if (rejected > MAX_REJECTED_RETRIES) {
+                    val limit = WebTransportConnectFailure.PeerSessionLimit(rejected)
+                    connection.link.watch.tell { SessionRejected(it, limit) }
+                    return failed(limit)
+                }
+                if (endpoint.sessions.finishingCount != 0) {
+                    connection.link.watch.tell { Waiting(it, WaitingFor.EarlierSessionsEnding, Duration.INFINITE) }
+                }
                 endpoint.sessions.awaitNoneFinishing()
             }
         }
@@ -137,44 +155,44 @@ internal sealed interface WebTransportClient {
             val settings =
                 when (val seen = connection.awaitPeerSettings()) {
                     is PeerSettingsSeen.Got -> seen.settings
-                    PeerSettingsSeen.DeadlinePassed -> return refused(WebTransportRefusal.SettingsDeadlinePassed)
-                    PeerSettingsSeen.ConnectionEnded -> return refused(ended())
+                    PeerSettingsSeen.DeadlinePassed -> return refuse(WebTransportRefusal.SettingsDeadlinePassed)
+                    PeerSettingsSeen.ConnectionEnded -> return refuse(ended())
                 }
-            if (connection.goingAway) return refused(WebTransportRefusal.ConnectionGoingAway)
+            if (connection.goingAway) return refuse(WebTransportRefusal.ConnectionGoingAway)
             val transport =
                 when (val seen = endpoint.peerTransport()) {
                     is PeerTransportSeen.Seen -> seen.transport
-                    is PeerTransportSeen.ConnectionEnded -> return refused(WebTransportRefusal.ConnectionEnded(seen.room.end))
+                    is PeerTransportSeen.ConnectionEnded -> return refuse(WebTransportRefusal.ConnectionEnded(seen.room.end))
                 }
             val version =
                 when (val support = settings.webTransport(SettingsSender.Server, WebTransportEndpoint.LocalReliableReset, transport)) {
                     is WebTransportPeerSupport.Supported -> support.version
-                    is WebTransportPeerSupport.Lacking -> return refused(WebTransportRefusal.PeerLacks(support.missing))
+                    is WebTransportPeerSupport.Lacking -> return refuse(WebTransportRefusal.PeerLacks(support.missing))
                     is WebTransportPeerSupport.Malformed -> {
                         connection.abortFor(support.violation)
-                        return refused(ended())
+                        return refuse(ended())
                     }
                 }
             val open = endpoint.sessions.size.toUInt()
-            if (open >= sessionLimit(settings)) return refused(WebTransportRefusal.SessionLimit(open))
+            if (open >= sessionLimit(settings)) return refuse(WebTransportRefusal.SessionLimit(open))
             val fields =
                 when (val built = requestFields(request, version)) {
                     is RequestFields.Built -> built.fields
-                    is RequestFields.Unencodable -> return refused(WebTransportRefusal.SubprotocolUnencodable(built.name))
+                    is RequestFields.Unencodable -> return refuse(WebTransportRefusal.SubprotocolUnencodable(built.name))
                 }
             connection.checkRequestSendable(fields)
             val stream =
                 try {
                     connection.link.openStream()
                 } catch (gone: Http3TransportException) {
-                    return refused(endedBy(gone.failure))
+                    return refuse(endedBy(gone.failure))
                 }
             val core =
                 when (val admitted = endpoint.sessions.admit(stream.streamId)) {
                     is SessionAdmit.Admitted -> admitted.session
                     SessionAdmit.OverLimit -> {
-                        stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
-                        return refused(WebTransportRefusal.SessionLimit(endpoint.sessions.size.toUInt()))
+                        stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.OverSessionLimit)
+                        return refuse(WebTransportRefusal.SessionLimit(endpoint.sessions.size.toUInt()))
                     }
                 }
             // Registered before the CONNECT goes out: a datagram the server sends on answering it is already routed.
@@ -183,7 +201,7 @@ internal sealed interface WebTransportClient {
                 answer(request, version, stream, core, datagrams, fields)
             } catch (cancelled: CancellationException) {
                 withContext(NonCancellable) {
-                    stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
+                    stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
                     core.notEstablished(stream)
                 }
                 throw cancelled
@@ -208,7 +226,8 @@ internal sealed interface WebTransportClient {
                     reader.release()
                     connection.reactToConnectError(stream, violated)
                     core.notEstablished(stream)
-                    return failed(
+                    return fail(
+                        stream,
                         when (val violation = violated.violation) {
                             is Http3Violation.StreamResetByPeer -> WebTransportConnectFailure.StreamReset(violation.resetCode)
                             else -> WebTransportConnectFailure.MalformedResponse(violation)
@@ -217,34 +236,50 @@ internal sealed interface WebTransportClient {
                 } catch (gone: Http3TransportException) {
                     reader.release()
                     core.notEstablished(stream)
-                    return failed(failureOf(gone.failure, stream))
+                    return fail(stream, failureOf(gone.failure, stream))
                 } catch (late: TimeoutCancellationException) {
                     reader.release()
-                    stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
+                    stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.PeerStalled(connection.config.readPolicy.toDuration()))
                     core.notEstablished(stream)
-                    return failed(WebTransportConnectFailure.DeadlinePassed)
+                    return fail(stream, WebTransportConnectFailure.DeadlinePassed)
                 }
             if (head.status !in 200..299) {
                 reader.release()
-                stream.resetQuietly(Http3ErrorCode.NO_ERROR)
+                stream.resetQuietly(Http3ErrorCode.NO_ERROR, ResetWhy.ConnectNotEstablished)
                 core.notEstablished(stream)
-                return failed(WebTransportConnectFailure.Rejected(head.status, head.headers))
+                return fail(stream, WebTransportConnectFailure.Rejected(head.status, head.headers))
             }
             val subprotocol =
                 when (val resolved = WebTransportSubprotocols.resolve(request.subprotocols, head.headers)) {
                     is WebTransportSubprotocolResolution.Agreed -> resolved.subprotocol
                     is WebTransportSubprotocolResolution.Mismatch -> {
                         reader.release()
-                        stream.resetQuietly(WebTransportWire.WT_ALPN_ERROR)
+                        stream.resetQuietly(WebTransportWire.WT_ALPN_ERROR, ResetWhy.SubprotocolMismatch)
                         core.notEstablished(stream)
-                        return failed(WebTransportConnectFailure.SubprotocolMismatch(resolved.answered))
+                        return fail(stream, WebTransportConnectFailure.SubprotocolMismatch(resolved.answered))
                     }
                 }
             reader.release()
             val raw = stream.handOverBoth()
+            core.tell { SessionOpened(it, H3Role.Client, version, subprotocol) }
             val facts = WebTransportFacts(WebTransportSessionId(stream.streamId), version, subprotocol)
             val session = WebTransportSession(WebTransportSessionControl(core), facts, datagrams)
             return Establish.Open(session) { block -> core.run(raw, endpoint.link.pool, connection.config) { block(session) } }
+        }
+
+        // Sends nothing for [refusal], and tells the observer first.
+        private fun refuse(refusal: WebTransportRefusal): Establish {
+            connection.link.watch.tell { SessionNotSent(it, refusal) }
+            return refused(refusal)
+        }
+
+        // The CONNECT on [stream] made no session, for [failure]; the observer is told first.
+        private fun fail(
+            stream: H3Stream,
+            failure: WebTransportConnectFailure,
+        ): Establish {
+            connection.link.watch.tell { SessionRejected(Where.Stream(it, stream.streamId.id), failure) }
+            return failed(failure)
         }
 
         // The fewer of this end's limit and the server's; a server that enabled sessions without stating a limit allows one.
@@ -267,7 +302,7 @@ internal sealed interface WebTransportClient {
                 is Http3TransportFailure.Gone.ConnectionEnded -> WebTransportConnectFailure.ConnectionEnded(failure.end)
                 is Http3TransportFailure.Gone.PeerStopped -> WebTransportConnectFailure.StreamReset(failure.code.value)
                 is Http3TransportFailure.NotNow.ReadDeadlinePassed -> {
-                    stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
+                    stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.PeerStalled(failure.deadline))
                     WebTransportConnectFailure.DeadlinePassed
                 }
                 else -> WebTransportConnectFailure.ConnectionEnded(connection.link.awaitEnd())

@@ -76,7 +76,8 @@ internal class WebTransportSessionCore internal constructor(
                     if (state.compareAndSet(now, SessionState.Ended(end))) {
                         if (now.isRunning() && wire.compareAndSet(WireEnd.Idle, WireEnd.Owed)) table.finishingBegan()
                         // draft-17 §6: every stream of the session is reset and stopped with WT_SESSION_GONE.
-                        streams.sessionGone(end)
+                        val open = streams.sessionGone(end)
+                        tell { SessionEnded(it, end, open.streams, open.receiving) }
                         ended.complete(end)
                         leaveTable()
                         return Settled.Won
@@ -90,7 +91,7 @@ internal class WebTransportSessionCore internal constructor(
      * caller that saw [awaitDrain] answer sees the drain there too. A pending session takes it when it opens.
      */
     internal fun drained(by: DrainBy) {
-        firstDrain.compareAndSet(DrainAsk.NotYet, DrainAsk.By(by))
+        if (firstDrain.compareAndSet(DrainAsk.NotYet, DrainAsk.By(by))) tell { SessionDraining(it, by) }
         drainOpen()
         val first = firstDrain.load()
         if (first is DrainAsk.By) drainSeen.complete(first.by)

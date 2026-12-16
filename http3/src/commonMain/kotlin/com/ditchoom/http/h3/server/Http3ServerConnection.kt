@@ -5,10 +5,13 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.h3.ConnectionAborted
 import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.DecoderStreamWrite
+import com.ditchoom.http.h3.GoAwayReceived
+import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3Fault
@@ -37,7 +40,11 @@ import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.ResetWhy
+import com.ditchoom.http.h3.SettingsReceived
 import com.ditchoom.http.h3.StreamFrames
+import com.ditchoom.http.h3.Waiting
+import com.ditchoom.http.h3.WaitingFor
 import com.ditchoom.http.h3.abandonIfStalled
 import com.ditchoom.http.h3.abandonStalledStream
 import com.ditchoom.http.h3.alreadyGone
@@ -49,7 +56,10 @@ import com.ditchoom.http.h3.endOnOurBug
 import com.ditchoom.http.h3.isMalformedInput
 import com.ditchoom.http.h3.loweringFrom
 import com.ditchoom.http.h3.rejectIfReservedHttp2Frame
+import com.ditchoom.http.h3.requestAnswered
+import com.ditchoom.http.h3.requestStarted
 import com.ditchoom.http.h3.resetQuietly
+import com.ditchoom.http.h3.tell
 import com.ditchoom.http.h3.toHttp3StreamId
 import com.ditchoom.http.h3.webtransport.StreamRouted
 import com.ditchoom.http.h3.webtransport.WebTransportAdvertisement
@@ -64,6 +74,7 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamOrigin
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -120,7 +131,11 @@ class Http3ServerConnection internal constructor(
 
     private val serverDecoder: QpackDecoderDriver? =
         if (qpackCapacity > ByteCount.ZERO) {
-            QpackDecoderDriver(QpackDecoder(qpackCapacity.inWholeBytes, DEFAULT_MAX_FIELD_SECTION_SIZE, BLOCKED_STREAMS), decoderAcks) {
+            QpackDecoderDriver(
+                QpackDecoder(qpackCapacity.inWholeBytes, DEFAULT_MAX_FIELD_SECTION_SIZE, BLOCKED_STREAMS),
+                decoderAcks,
+                link.watch,
+            ) {
                 Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(link.awaitEnd()))
             }
         } else {
@@ -214,7 +229,7 @@ class Http3ServerConnection internal constructor(
             // table then blocks on a Required Insert Count nothing will ever raise, and the client
             // waits for a response that cannot come. Answer with the connection's own code
             // instead, so the failure the client sees is the one that actually happened.
-            connectionError?.let { return stream.resetQuietly(it.errorCode) }
+            connectionError?.let { return stream.resetQuietly(it.errorCode, ResetWhy.AfterAbort(it.errorCode)) }
             if (stream.streamId.isUnidirectional) {
                 handleUniStream(stream)
             } else {
@@ -458,6 +473,7 @@ class Http3ServerConnection internal constructor(
                     // Reject duplicate / reserved-HTTP2 setting ids (H3_SETTINGS_ERROR) before using them.
                     val clientSettings = validatePeerSettings(first.entries)
                     clientSettings.maxFieldSectionSize?.let { clientFieldSectionLimit = it }
+                    link.watch.tell { SettingsReceived(it, H3Role.Server, clientSettings) }
                     this.clientSettings.complete(clientSettings)
                     if (qpackCapacity > ByteCount.ZERO) {
                         val clientMax = clientSettings.qpackMaxTableCapacity
@@ -511,6 +527,7 @@ class Http3ServerConnection internal constructor(
                 // A client's GOAWAY (§5.2) names a push id and never raises it.
                 is Http3Frame.GoAway -> {
                     clientGoawayId = frame.loweringFrom(clientGoawayId)
+                    link.watch.tell { GoAwayReceived(it, H3Role.Server, clientGoawayId) }
                 }
                 // CANCEL_PUSH (§7.2.3) withdraws a push this server has promised: one it never mentioned is the client's error.
                 is Http3Frame.CancelPush -> {
@@ -586,6 +603,7 @@ class Http3ServerConnection internal constructor(
             if (connectionError != null) return
             connectionError = error
         }
+        link.watch.tell { ConnectionAborted(it, H3Role.Server, error.violation) }
         try {
             link.closeWithError(error.errorCode)
         } catch (e: CancellationException) {
@@ -607,6 +625,7 @@ class Http3ServerConnection internal constructor(
             val streamId = stream.streamId.toHttp3StreamId()
             val fields = decodeSection(first.encodedFieldSection, streamId, reader)
             val bound = Http3MessageRules.request(fields)
+            link.watch.requestStarted(H3Role.Server, stream, fields)
             // CONNECT, plain (RFC 9114 §4.4) or extended (RFC 9220): this server is no proxy, advertises no
             // SETTINGS_ENABLE_CONNECT_PROTOCOL and serves no protocol over CONNECT, WebTransport included. A CONNECT
             // names its target in :authority, else it is malformed; either way it is answered 501, the stream ended.
@@ -676,7 +695,16 @@ class Http3ServerConnection internal constructor(
     private suspend fun awaitHandshakeConfirmed(stream: H3Stream) {
         when (val origin = stream.origin) {
             QuicStreamOrigin.Confirmed -> Unit
-            is QuicStreamOrigin.Early -> origin.awaitConfirmation()
+            is QuicStreamOrigin.Early -> {
+                link.watch.tell {
+                    Waiting(
+                        Where.Stream(it, stream.streamId.id),
+                        WaitingFor.HandshakeConfirmation,
+                        config.readPolicy.toDuration(),
+                    )
+                }
+                origin.awaitConfirmation()
+            }
         }
     }
 
@@ -722,6 +750,7 @@ class Http3ServerConnection internal constructor(
         } finally {
             section.freeIfNeeded()
         }
+        stream.watch.requestAnswered(H3Role.Server, stream, 501)
     }
 
     /**
@@ -744,7 +773,7 @@ class Http3ServerConnection internal constructor(
                 Http3ErrorCode.FRAME_ERROR,
                 Http3ErrorCode.QPACK_DECOMPRESSION_FAILED,
                 -> abortConnection(error)
-                else -> stream.reset(error.errorCode)
+                else -> stream.reset(error.errorCode, ResetWhy.MessageMalformed(error.violation))
             }
         } catch (e: CancellationException) {
             throw e
@@ -858,7 +887,7 @@ class Http3ServerConnection internal constructor(
                 // its stream alone: the push stream is reset with H3_INTERNAL_ERROR, the push is reported as End.Threw,
                 // and the connection and the request that pushed it go on.
                 if (alreadyGone(e)) return@launch
-                pushStream.reset(Http3ErrorCode.INTERNAL_ERROR)
+                pushStream.reset(Http3ErrorCode.INTERNAL_ERROR, ResetWhy.HandlerFailed)
                 pushThrew(pushId, End.Threw(e))
             }
         }

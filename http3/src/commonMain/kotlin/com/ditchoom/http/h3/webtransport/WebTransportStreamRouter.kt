@@ -8,10 +8,13 @@ import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.Http3Violation
+import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.abandonIfStalled
 import com.ditchoom.http.h3.resetQuietly
+import com.ditchoom.http.h3.tell
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
+import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -95,6 +98,7 @@ private sealed interface Route {
     /** Back to the peer, reset and stopped with [code]. */
     class Reject(
         val code: Long,
+        val why: ResetWhy,
     ) : Settled
 
     /** Nowhere yet: its session is not known, not answered, or not handling streams. */
@@ -130,7 +134,7 @@ internal class WebTransportStreamRouter(
                 return StreamRouted.Done
             } catch (_: Http3StreamException) {
                 // The peer ended or reset the stream inside its header: our half goes too.
-                stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED)
+                stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.HeaderIncomplete)
                 return StreamRouted.Done
             }
         // draft-17 §4: a session id is a client-initiated bidirectional stream id; ids of closed sessions are valid.
@@ -147,9 +151,10 @@ internal class WebTransportStreamRouter(
         id: QuicStreamId,
     ) {
         when (holds.take()) {
-            HoldTake.Full -> return stream.resetQuietly(WebTransportWire.WT_BUFFERED_STREAM_REJECTED)
+            HoldTake.Full -> return stream.resetQuietly(WebTransportWire.WT_BUFFERED_STREAM_REJECTED, ResetWhy.HoldsFull)
             HoldTake.Taken -> Unit
         }
+        table.link.watch.tell { StreamHeld(Where.Stream(it, stream.streamId.id), id.id, config.readPolicy.toDuration()) }
         val route =
             try {
                 coroutineScope {
@@ -196,7 +201,7 @@ internal class WebTransportStreamRouter(
     ) {
         when (route) {
             is Route.Deliver -> deliver(stream, route)
-            is Route.Reject -> stream.resetQuietly(route.code)
+            is Route.Reject -> stream.resetQuietly(route.code, route.why)
         }
     }
 
@@ -206,13 +211,13 @@ internal class WebTransportStreamRouter(
             is SessionLookup.Gone ->
                 when (found.left) {
                     SessionLeft.NeverEstablished -> REJECTED_BUFFERED
-                    SessionLeft.Ended -> Route.Reject(WebTransportWire.WT_SESSION_GONE)
+                    SessionLeft.Ended -> Route.Reject(WebTransportWire.WT_SESSION_GONE, ResetWhy.SessionGone)
                 }
             is SessionLookup.Found ->
                 when (found.session.state()) {
                     SessionState.Pending -> Route.Wait
                     SessionState.NotEstablished -> REJECTED_BUFFERED
-                    is SessionState.Ended -> Route.Reject(WebTransportWire.WT_SESSION_GONE)
+                    is SessionState.Ended -> Route.Reject(WebTransportWire.WT_SESSION_GONE, ResetWhy.SessionGone)
                     SessionState.Open, is SessionState.Draining ->
                         when (val handling = found.session.streams.handling()) {
                             StreamHandling.NotYet -> Route.Wait
@@ -249,6 +254,6 @@ internal class WebTransportStreamRouter(
 
     private companion object {
         /** `WT_BUFFERED_STREAM_REJECTED` (draft-17 §4.6): the stream was not held, or not for long enough. */
-        val REJECTED_BUFFERED = Route.Reject(WebTransportWire.WT_BUFFERED_STREAM_REJECTED)
+        val REJECTED_BUFFERED = Route.Reject(WebTransportWire.WT_BUFFERED_STREAM_REJECTED, ResetWhy.SessionNotEstablished)
     }
 }

@@ -41,6 +41,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -57,6 +58,9 @@ internal class QuicLink(
     internal val connection: QuicConnection, // QuicSeamWebTransport.kt, the seam's second file, reaches the datagrams through it
     private val config: TransportConfig,
 ) {
+    /** What this connection tells its config's observer: nothing, or facts about [watch]'s link. */
+    internal val watch: H3Watch = H3Watch.of(config)
+
     /** Every buffer HTTP/3 allocates for this connection; shared by its concurrent readers and writers. */
     val pool: BufferPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded, factory = connection.bufferFactory)
 
@@ -73,11 +77,15 @@ internal class QuicLink(
     val bufferFactory: BufferFactory get() = connection.bufferFactory
 
     /** Opens a bidirectional stream, or raises the connection's end or the open's passed deadline. */
-    suspend fun openStream(): H3Stream = connection.openStream().fold({ H3Stream.both(it, pool, config) }, { throw notOpened(it) })
+    suspend fun openStream(): H3Stream =
+        connection.openStream().fold({ H3Stream.both(it, pool, config, watch) }, { throw notOpened(it, StreamDirection.Bidirectional) })
 
     /** Opens a stream this side only sends on, as [openStream] does. */
     suspend fun openUniStream(): H3Stream =
-        connection.openSendStream().fold({ H3Stream.sendOnly(it, pool, config) }, { throw notOpened(it) })
+        connection.openSendStream().fold(
+            { H3Stream.sendOnly(it, pool, config, watch) },
+            { throw notOpened(it, StreamDirection.Unidirectional) },
+        )
 
     /**
      * Runs [handler] for every stream the peer opens, and returns how the connection ended once it has and every
@@ -85,7 +93,7 @@ internal class QuicLink(
      * the same time, so state they share must be synchronized (see [QuicConnection.handleStreams]).
      */
     suspend fun handleStreams(handler: suspend (H3Stream) -> Unit): QuicConnectionEnd =
-        connection.handleStreams { handler(H3Stream.incoming(this, pool, config)) }
+        connection.handleStreams { handler(H3Stream.incoming(this, pool, config, watch)) }
 
     /** Suspends until the connection has ended, and returns how. */
     suspend fun awaitEnd(): QuicConnectionEnd = connection.awaitEnd()
@@ -103,13 +111,34 @@ internal class QuicLink(
         }
     }
 
-    private fun notOpened(why: StreamOpen.NotOpened): Http3TransportException =
-        Http3TransportException(
+    /** The failure a stream that could not be opened raises, told to the observer first. */
+    internal fun notOpened(
+        why: StreamOpen.NotOpened,
+        direction: StreamDirection,
+    ): Http3TransportException {
+        openFailed(why, direction)
+        return Http3TransportException(
             when (why) {
                 is StreamOpen.NotOpened.ConnectionEnded -> Http3TransportFailure.Gone.ConnectionEnded(why.end)
                 StreamOpen.NotOpened.DeadlinePassed -> Http3TransportFailure.NotNow.OpenDeadlinePassed
             },
         )
+    }
+
+    /** Tells the observer that a [direction] stream could not be opened, for [why]. */
+    internal fun openFailed(
+        why: StreamOpen.NotOpened,
+        direction: StreamDirection,
+    ) = watch.tell {
+        StreamOpenFailed(
+            it,
+            direction,
+            when (why) {
+                is StreamOpen.NotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(why.end)
+                StreamOpen.NotOpened.DeadlinePassed -> StreamNotOpened.PeerLimitReached
+            },
+        )
+    }
 }
 
 /** How an HTTP/3 block over a connection ended: what the connection's close is after it. */
@@ -134,6 +163,7 @@ internal class H3Stream private constructor(
     private val buffers: BufferFactory,
     private val readPolicy: Deadline,
     private val writePolicy: Deadline,
+    internal val watch: H3Watch,
 ) : Resettable {
     private val sendSide = AtomicInt(OPEN)
     private val receiveSide = AtomicInt(OPEN)
@@ -262,7 +292,13 @@ internal class H3Stream private constructor(
     /** A read answered [got]: an end other than the connection's leaves the receiving direction. */
     fun readMet(got: Any) {
         when (got) {
-            ScopedRead.End.PeerFinished, is ScopedRead.End.PeerReset, is ScopedRead.Broken -> receiveSide.store(LEFT)
+            ScopedRead.End.PeerFinished, is ScopedRead.Broken -> receiveSide.store(LEFT)
+            is ScopedRead.End.PeerReset ->
+                if (receiveSide.exchange(LEFT) ==
+                    OPEN
+                ) {
+                    watch.tell { StreamResetByPeer(Where.Stream(it, streamId.id), got.code.value) }
+                }
             else -> Unit
         }
     }
@@ -333,22 +369,39 @@ internal class H3Stream private constructor(
     /** Finishes the sending direction and stops a receiving one not read to its end with `H3_NO_ERROR`. */
     suspend fun close() {
         finish()
-        stopReading(Http3ErrorCode.NO_ERROR)
+        stopReading(Http3ErrorCode.NO_ERROR, ResetWhy.LeftUnread)
     }
 
-    /** Resets the sending direction and stops the receiving one, each with [errorCode], when not already left. */
-    override suspend fun reset(errorCode: Long) {
+    /** Resets the sending direction and stops the receiving one, each with [errorCode], when not already left: the caller gave up. */
+    override suspend fun reset(errorCode: Long) = reset(errorCode, ResetWhy.Cancelled)
+
+    /** Resets the sending direction and stops the receiving one, each with [errorCode], when not already left, because of [why]. */
+    suspend fun reset(
+        errorCode: Long,
+        why: ResetWhy,
+    ) {
         val code = QuicAppErrorCode(errorCode)
         when (sending) {
-            is Sending.To -> if (sendSide.compareAndSet(OPEN, LEFT)) sending.stream.reset(code)
+            is Sending.To ->
+                if (sendSide.compareAndSet(OPEN, LEFT)) {
+                    sending.stream.reset(code)
+                    watch.tell { StreamResetByUs(Where.Stream(it, streamId.id), errorCode, why) }
+                }
             Sending.Absent -> Unit
         }
-        stopReading(errorCode)
+        stopReading(errorCode, why)
     }
 
-    private fun stopReading(errorCode: Long) {
+    private fun stopReading(
+        errorCode: Long,
+        why: ResetWhy,
+    ) {
         when (receiving) {
-            is Receiving.From -> if (receiveSide.compareAndSet(OPEN, LEFT)) receiving.stream.stop(QuicAppErrorCode(errorCode))
+            is Receiving.From ->
+                if (receiveSide.compareAndSet(OPEN, LEFT)) {
+                    receiving.stream.stop(QuicAppErrorCode(errorCode))
+                    watch.tell { StreamStoppedByUs(Where.Stream(it, streamId.id), errorCode, why) }
+                }
             Receiving.Absent -> Unit
         }
     }
@@ -371,8 +424,10 @@ internal class H3Stream private constructor(
                 throw Http3TransportException(
                     Http3TransportFailure.NeverThis.TooLarge(streamId.toHttp3StreamId(), outcome.neededBytes, outcome.maxBytes),
                 )
-            is Gone.PeerStopped ->
+            is Gone.PeerStopped -> {
+                if (sendSide.exchange(GONE) != GONE) watch.tell { StreamStoppedByPeer(Where.Stream(it, streamId.id), outcome.code.value) }
                 throw Http3TransportException(Http3TransportFailure.Gone.PeerStopped(streamId.toHttp3StreamId(), outcome.code))
+            }
             is Gone.ConnectionEnded ->
                 throw Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(outcome.end))
             is Gone.DeadlinePassed ->
@@ -410,28 +465,42 @@ internal class H3Stream private constructor(
         private const val OPEN = 0
         private const val LEFT = 1
 
+        // The peer stopped the sending direction and it was told: a direction the peer stopped is also left.
+        private const val GONE = 2
+
         fun both(
             stream: QuicStream,
             buffers: BufferFactory,
             config: TransportConfig,
+            watch: H3Watch = H3Watch.Off,
         ): H3Stream =
-            H3Stream(stream.id, Sending.To(stream.send), Receiving.From(stream.receive), buffers, config.readPolicy, config.writePolicy)
+            H3Stream(
+                stream.id,
+                Sending.To(stream.send),
+                Receiving.From(stream.receive),
+                buffers,
+                config.readPolicy,
+                config.writePolicy,
+                watch,
+            )
 
         fun sendOnly(
             stream: QuicSendStream,
             buffers: BufferFactory,
             config: TransportConfig,
-        ): H3Stream = H3Stream(stream.id, Sending.To(stream), Receiving.Absent, buffers, config.readPolicy, config.writePolicy)
+            watch: H3Watch = H3Watch.Off,
+        ): H3Stream = H3Stream(stream.id, Sending.To(stream), Receiving.Absent, buffers, config.readPolicy, config.writePolicy, watch)
 
         fun incoming(
             stream: QuicIncomingStream,
             buffers: BufferFactory,
             config: TransportConfig,
+            watch: H3Watch = H3Watch.Off,
         ): H3Stream =
             when (stream) {
-                is QuicStream -> both(stream, buffers, config)
+                is QuicStream -> both(stream, buffers, config, watch)
                 is QuicReceiveStream ->
-                    H3Stream(stream.id, Sending.Absent, Receiving.From(stream), buffers, config.readPolicy, config.writePolicy)
+                    H3Stream(stream.id, Sending.Absent, Receiving.From(stream), buffers, config.readPolicy, config.writePolicy, watch)
             }
     }
 }
