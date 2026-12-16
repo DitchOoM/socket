@@ -42,13 +42,13 @@ public abstract class Layer<T : Observed> protected constructor(
 /** Every layer there is, at one level: `AllLayers.Info`. A layer named beside it with a more detailed level still shows more. */
 @ExperimentalSansIoApi
 public object AllLayers {
-    public val Debug: Selection = Selection.of(null, Level.Debug)
-    public val Info: Selection = Selection.of(null, Level.Info)
-    public val Warning: Selection = Selection.of(null, Level.Warning)
-    public val Problem: Selection = Selection.of(null, Level.Problem)
+    public val Debug: Selection = Selection.of(EveryLayer, Level.Debug)
+    public val Info: Selection = Selection.of(EveryLayer, Level.Info)
+    public val Warning: Selection = Selection.of(EveryLayer, Level.Warning)
+    public val Problem: Selection = Selection.of(EveryLayer, Level.Problem)
 
     /** Every layer at [level]. */
-    public fun at(level: Level): Selection = Selection.of(null, level)
+    public fun at(level: Level): Selection = Selection.of(EveryLayer, level)
 
     override fun toString(): String = "AllLayers"
 }
@@ -60,12 +60,12 @@ public object AllLayers {
  */
 @ExperimentalSansIoApi
 public class Selection private constructor(
-    private val layers: Array<Layer<*>?>,
+    private val layers: Array<Layer<*>>,
     private val levels: Array<Level>,
 ) {
     /** These layers and [other]'s, a layer named in both at the more detailed level. */
     public operator fun plus(other: Selection): Selection {
-        val ls = ArrayList<Layer<*>?>(layers.size + other.layers.size)
+        val ls = ArrayList<Layer<*>>(layers.size + other.layers.size)
         val vs = ArrayList<Level>(layers.size + other.layers.size)
         for (i in layers.indices) {
             ls.add(layers[i])
@@ -87,7 +87,7 @@ public class Selection private constructor(
     public fun admits(fact: Observed): Boolean {
         for (i in layers.indices) {
             val layer = layers[i]
-            if ((layer == null || layer.covers(fact)) && fact.level >= levels[i]) return true
+            if ((layer === EveryLayer || layer.covers(fact)) && fact.level >= levels[i]) return true
         }
         return false
     }
@@ -99,27 +99,38 @@ public class Selection private constructor(
     ): Boolean {
         for (i in layers.indices) {
             val named = layers[i]
-            if ((named == null || named === layer) && level >= levels[i]) return true
+            if ((named === EveryLayer || named === layer) && level >= levels[i]) return true
         }
         return false
     }
 
-    /** The level this selection names [layer] at, the more detailed of its own and [AllLayers]', or null when it is not named. */
-    public fun levelOf(layer: Layer<*>): Level? {
-        var best: Level? = null
+    /** The level this selection names [layer] at, the more detailed of its own and [AllLayers]', or [whenNotNamed] when it is not named. */
+    public fun levelOf(
+        layer: Layer<*>,
+        whenNotNamed: Level,
+    ): Level {
+        var best = whenNotNamed
+        var named = false
         for (i in layers.indices) {
-            val named = layers[i]
-            if ((named == null || named === layer) && (best == null || levels[i] < best)) best = levels[i]
+            val at = layers[i]
+            if ((at === EveryLayer || at === layer) && (!named || levels[i] < best)) {
+                best = levels[i]
+                named = true
+            }
         }
         return best
     }
 
-    override fun toString(): String = layers.indices.joinToString(" + ") { i -> "${layers[i] ?: "AllLayers"}.${levels[i]}" }
+    override fun toString(): String = layers.indices.joinToString(" + ") { i -> "${layers[i]}.${levels[i]}" }
 
     internal companion object {
         fun of(
-            layer: Layer<*>?,
+            layer: Layer<*>,
             level: Level,
         ): Selection = Selection(arrayOf(layer), arrayOf(level))
     }
 }
+
+/** The layer [AllLayers] names: it covers every fact. */
+@OptIn(ExperimentalSansIoApi::class)
+internal object EveryLayer : Layer<Observed>("AllLayers", { true })

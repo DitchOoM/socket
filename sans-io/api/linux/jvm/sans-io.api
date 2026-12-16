@@ -1096,7 +1096,7 @@ public final class com/ditchoom/sansio/Secret$Revealed : com/ditchoom/sansio/Sec
 
 public final class com/ditchoom/sansio/Selection {
 	public final fun admits (Lcom/ditchoom/sansio/Observed;)Z
-	public final fun levelOf-1Voxn4o (Lcom/ditchoom/sansio/Layer;)Lcom/ditchoom/sansio/Level;
+	public final fun levelOf-NOrMXuM (Lcom/ditchoom/sansio/Layer;I)I
 	public final fun plus (Lcom/ditchoom/sansio/Selection;)Lcom/ditchoom/sansio/Selection;
 	public fun toString ()Ljava/lang/String;
 	public final fun wants-B59WAY0 (Lcom/ditchoom/sansio/Layer;I)Z

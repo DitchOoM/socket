@@ -111,11 +111,11 @@ class ObserveTests {
             ToyLayer.Debug + ToyLayer.Info,
             ToyLayer.Debug + ToyLayer.Debug + ToyLayer.Warning,
         )) {
-            assertEquals(Level.Debug, selection.levelOf(ToyLayer), "$selection")
+            assertEquals(Level.Debug, selection.levelOf(ToyLayer, Level.Problem), "$selection")
             assertTrue(selection.admits(Tick(1)), "$selection")
             assertEquals("Toy.Debug", selection.toString(), "named once, as the more detailed")
         }
-        assertEquals(Level.Warning, (ToyLayer.Problem + ToyLayer.Warning).levelOf(ToyLayer))
+        assertEquals(Level.Warning, (ToyLayer.Problem + ToyLayer.Warning).levelOf(ToyLayer, Level.Problem))
     }
 
     @Test

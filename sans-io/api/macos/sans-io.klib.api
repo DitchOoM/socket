@@ -1065,7 +1065,7 @@ final class com.ditchoom.sansio/RoomGiven : com.ditchoom.sansio/ReplayInput { //
 
 final class com.ditchoom.sansio/Selection { // com.ditchoom.sansio/Selection|null[0]
     final fun admits(com.ditchoom.sansio/Observed): kotlin/Boolean // com.ditchoom.sansio/Selection.admits|admits(com.ditchoom.sansio.Observed){}[0]
-    final fun levelOf(com.ditchoom.sansio/Layer<*>): com.ditchoom.sansio/Level? // com.ditchoom.sansio/Selection.levelOf|levelOf(com.ditchoom.sansio.Layer<*>){}[0]
+    final fun levelOf(com.ditchoom.sansio/Layer<*>, com.ditchoom.sansio/Level): com.ditchoom.sansio/Level // com.ditchoom.sansio/Selection.levelOf|levelOf(com.ditchoom.sansio.Layer<*>;com.ditchoom.sansio.Level){}[0]
     final fun plus(com.ditchoom.sansio/Selection): com.ditchoom.sansio/Selection // com.ditchoom.sansio/Selection.plus|plus(com.ditchoom.sansio.Selection){}[0]
     final fun toString(): kotlin/String // com.ditchoom.sansio/Selection.toString|toString(){}[0]
     final fun wants(com.ditchoom.sansio/Layer<*>, com.ditchoom.sansio/Level): kotlin/Boolean // com.ditchoom.sansio/Selection.wants|wants(com.ditchoom.sansio.Layer<*>;com.ditchoom.sansio.Level){}[0]
