@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -75,13 +76,11 @@ class CoreImmediateCloseMidWriteTests {
                                 ).orReturn { fail("not connected: $it") }
                         if (datagrams) {
                             repeat(5) {
-                                c.datagrams
-                                    .send(
-                                        c.bufferFactory.allocate(64.bytes).apply {
-                                            repeat(64) { writeByte(1) }
-                                            resetForRead()
-                                        },
-                                    ).let { }
+                                val payload = c.bufferFactory.allocate(64.bytes)
+                                repeat(64) { payload.writeByte(1) }
+                                payload.resetForRead()
+                                c.datagrams.send(payload).let { }
+                                payload.freeIfNeeded()
                             }
                         }
                         val s = c.openStream().getOrElse { fail("no stream: $it") }
