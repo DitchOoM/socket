@@ -131,6 +131,17 @@ internal class StreamTable(
         collect(entry)
     }
 
+    /** [waiter]'s queue for [id] holds memory while it is parked nowhere ([holding]), or holds none; a stream with no entry holds none. */
+    fun queueHeld(
+        id: QuicStreamId,
+        waiter: Waiter,
+        holding: Boolean,
+    ) {
+        val entry = entries.getOrDefault(id.id, absent)
+        if (entry === absent) return
+        if (holding) entry.holdQueue(waiter) else entry.releaseQueue(waiter)
+    }
+
     /** [collect] for [id]'s entry, if the stream still has one. */
     fun collect(id: QuicStreamId) = collect(entries.getOrDefault(id.id, absent))
 

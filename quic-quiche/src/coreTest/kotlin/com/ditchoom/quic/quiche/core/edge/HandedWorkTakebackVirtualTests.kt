@@ -5,7 +5,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.WriteResult
-import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -312,7 +311,7 @@ class HandedWorkTakebackVirtualTests {
             var done = false
             scope.launch {
                 repeat(count) {
-                    stream.writeFully(
+                    stream.writeFullyFreeing(
                         BufferPool.io.allocate(1.bytes).apply {
                             writeByte(2)
                             resetForRead()

@@ -675,6 +675,11 @@ public abstract class com/ditchoom/io/ScopedSends {
 	public abstract fun valueWaiting (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/io/SharedReadsKt {
+	public static final fun copyRemainingTo (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/WriteBuffer;)V
+	public static final fun readView (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+}
+
 public abstract class com/ditchoom/io/Spin : com/ditchoom/outcome/End$Violated {
 	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getAt-Sj986dQ ()I

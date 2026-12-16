@@ -106,7 +106,12 @@ class WakeSweepVirtualTests {
                             val out = BufferPool.io.allocate(64_000.bytes)
                             out.writeBytes(ByteArray(64_000), 0, 64_000)
                             out.resetForRead()
-                            stream.writeAvailable(out, 100.seconds)
+                            // The write copies what it is given: the buffer stays the caller's, and a pooled one goes back.
+                            try {
+                                stream.writeAvailable(out, 100.seconds)
+                            } finally {
+                                out.freeNativeMemory()
+                            }
                         }
                     }
                 }

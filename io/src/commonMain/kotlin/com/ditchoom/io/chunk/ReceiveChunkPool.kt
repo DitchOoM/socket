@@ -53,7 +53,14 @@ internal class FactoryChunkMemory(
         BufferWrapper {
         override fun wrapped(): PlatformBuffer = view
 
-        override fun freeNativeMemory() = whole.freeNativeMemory()
+        // The view holds a share of a pooled run of its own: both go back, or the run never does.
+        override fun freeNativeMemory() {
+            try {
+                view.freeNativeMemory()
+            } finally {
+                whole.freeNativeMemory()
+            }
+        }
     }
 }
 
@@ -190,6 +197,7 @@ internal class ReceiveChunkPool(
 
     private fun free(chunk: ReceiveChunk) {
         chunk.markFreed()
+        chunk.freeSpareViews()
         memory.free(chunk.buffer)
         freed.incrementAndFetch()
     }
@@ -228,6 +236,17 @@ internal class ReceiveChunk internal constructor(
     }
 
     internal fun markFreed() = holders.store(FREED)
+
+    /** Gives back the share of the buffer's run each spare slice's view holds. Only after [markFreed]: every slice is spare then. */
+    internal fun freeSpareViews() {
+        while (true) {
+            val top = spareSlices.load() ?: return
+            if (spareSlices.compareAndSet(top, top.nextSpare)) {
+                top.nextSpare = null
+                top.freeView()
+            }
+        }
+    }
 
     /** Adds a holder. Only someone who holds the chunk may add one. */
     fun retain() {
@@ -344,6 +363,9 @@ internal class KeptSlice(
     }
 
     override fun freeNativeMemory() = release()
+
+    /** The view's own share of the chunk's run goes back; the slice is never opened again. */
+    internal fun freeView() = view.freeNativeMemory()
 
     fun release() {
         if (!open.compareAndSet(1, 0)) throw ReleasedTwice(chunk.index)

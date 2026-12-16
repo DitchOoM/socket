@@ -90,18 +90,23 @@ class CoreLoopWritesTests {
         val reply = BufferPool.io.allocate((64 * 1024).bytes)
         var total = 0
         var echoes = true
-        while (true) {
-            val more =
-                stream.receive.seam
-                    .read(READ) {
-                        if (total == 0) echoes = it.get(it.position()) == ECHO
-                        total += it.remaining()
-                        reply.resetForWrite()
-                        if (echoes) reply.write(it) else it.position(it.limit())
-                    }.fold({ true }, { false })
-            if (!more) break
-            reply.resetForRead()
-            if (echoes) stream.send.seam.write(reply, policy = WRITE)
+        try {
+            while (true) {
+                val more =
+                    stream.receive.seam
+                        .read(READ) {
+                            if (total == 0) echoes = it.get(it.position()) == ECHO
+                            total += it.remaining()
+                            reply.resetForWrite()
+                            if (echoes) reply.write(it) else it.position(it.limit())
+                        }.fold({ true }, { false })
+                if (!more) break
+                reply.resetForRead()
+                if (echoes) stream.send.seam.write(reply, policy = WRITE)
+            }
+        } finally {
+            // The write copies what it is given: the buffer stays the handler's, and goes back to its pool.
+            reply.freeNativeMemory()
         }
         if (!echoes) counted.complete(total)
     }

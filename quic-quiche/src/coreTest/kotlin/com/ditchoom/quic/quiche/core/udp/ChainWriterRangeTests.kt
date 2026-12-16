@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import kotlin.test.Test
@@ -20,6 +21,15 @@ class ChainWriterRangeTests {
 
     private fun landsAcrossLinks(sourceMemory: BufferFactory) {
         val source = sourceOf(sourceMemory)
+        try {
+            landsAcrossLinks(source)
+        } finally {
+            // A pooled source goes back to its pool; nothing else holds it.
+            source.freeIfNeeded()
+        }
+    }
+
+    private fun landsAcrossLinks(source: ReadBuffer) {
         val writer = ChainWriter(ROOM, { BufferFactory.Default.allocate(it.bytes) }, {})
         writer.begun().links.beginFresh(FIRST_LINK)
         writer.writeByte(HEAD)

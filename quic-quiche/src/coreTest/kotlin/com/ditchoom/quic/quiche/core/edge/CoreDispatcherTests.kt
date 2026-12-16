@@ -72,19 +72,24 @@ class CoreDispatcherTests {
 
     private suspend fun echo(stream: QuicStream) {
         val buffer = BufferPool.io.allocate((64 * 1024).bytes)
-        while (true) {
-            val more =
-                stream.receive.seam
-                    .read(READ) {
-                        buffer.resetForWrite()
-                        buffer.write(it)
-                    }.fold({ true }, { false })
-            handledOn.store(if (onTheServersLoop()) 1L else -1L)
-            if (!more) break
-            buffer.resetForRead()
-            stream.send.seam.write(buffer, policy = WRITE)
+        try {
+            while (true) {
+                val more =
+                    stream.receive.seam
+                        .read(READ) {
+                            buffer.resetForWrite()
+                            buffer.write(it)
+                        }.fold({ true }, { false })
+                handledOn.store(if (onTheServersLoop()) 1L else -1L)
+                if (!more) break
+                buffer.resetForRead()
+                stream.send.seam.write(buffer, policy = WRITE)
+            }
+            stream.send.finish()
+        } finally {
+            // The write copies what it is given: the buffer stays the handler's, and goes back to its pool.
+            buffer.freeNativeMemory()
         }
-        stream.send.finish()
     }
 
     private suspend fun connect(

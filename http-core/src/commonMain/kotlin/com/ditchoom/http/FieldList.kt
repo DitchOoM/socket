@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.sansio.FieldIndexOutOfRange
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
@@ -69,7 +70,13 @@ public class FieldList(
         val bad = invalidValueAt(value.remaining()) { value[from + it].toInt() and 0xFF }
         if (bad >= 0) throw InvalidSyntax(SyntaxKind.FieldValue, bad)
         val start = reserve(value.remaining())
-        arena.write(value.slice())
+        // A view of the caller's value holds a share of its run if it is pooled: given back once copied.
+        val view = value.slice()
+        try {
+            arena.write(view)
+        } finally {
+            view.freeIfNeeded()
+        }
         append(name, start)
     }
 

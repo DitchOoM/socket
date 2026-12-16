@@ -75,6 +75,12 @@ internal class StreamEntry(
         }
     var writer: Waiter = Nobody
         private set
+
+    /**
+     * The send queue of a stream that is not parked as the writer but still holds memory (bytes queued and taken, the
+     * queue's open chunk not yet back in the pool): told when the connection ends, which gives that memory back.
+     */
+    private var holder: Waiter = Nobody
     var received: Side = shape.receiving()
         private set
     var sent: Side = shape.sending()
@@ -88,6 +94,7 @@ internal class StreamEntry(
         id = stream
         reader = Nobody
         writer = Nobody
+        holder = Nobody
         received = shape.receiving()
         sent = shape.sending()
         return this
@@ -116,6 +123,16 @@ internal class StreamEntry(
         writer = waiter
     }
 
+    /** [waiter]'s queue still holds memory while it is not parked: the end of the connection tells it. */
+    fun holdQueue(waiter: Waiter) {
+        holder = waiter
+    }
+
+    /** [waiter]'s queue holds nothing more. */
+    fun releaseQueue(waiter: Waiter) {
+        if (holder === waiter) holder = Nobody
+    }
+
     /** Clears [waiter] from whichever slot holds it. */
     fun unpark(waiter: Waiter) {
         if (reader === waiter) reader = Nobody
@@ -140,9 +157,12 @@ internal class StreamEntry(
     fun endWaiters(end: ConnEnd) {
         val waitingReader = reader
         val waitingWriter = writer
+        val holding = holder
         reader = Nobody
         writer = Nobody
+        holder = Nobody
         waitingReader.connectionEnded(end)
         waitingWriter.connectionEnded(end)
+        holding.connectionEnded(end)
     }
 }

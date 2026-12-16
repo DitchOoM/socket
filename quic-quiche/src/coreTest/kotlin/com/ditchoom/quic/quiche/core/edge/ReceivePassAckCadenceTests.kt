@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
-import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -110,7 +109,7 @@ class ReceivePassAckCadenceTests {
                 try {
                     val chunk = ByteArray(STREAM_BYTES) { (it % 251).toByte() }
                     repeat(STREAMS) {
-                        client.connection.openStream().writeFully(
+                        client.connection.openStream().writeFullyFreeing(
                             BufferPool.io.allocate(chunk.size.bytes).apply {
                                 writeBytes(chunk)
                                 resetForRead()

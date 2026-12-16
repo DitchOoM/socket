@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.quiche.LeafCert
 import com.ditchoom.quic.quiche.MAX_CERT_CAPACITY
@@ -134,11 +135,10 @@ private fun copyCertificate(
     der: PlatformBuffer,
     capacity: Int,
 ): Int {
-    val view = certificate.slice()
-    val length = view.remaining()
+    val length = certificate.remaining()
     if (length <= capacity) {
         der.position(0)
-        der.write(view)
+        certificate.copyRemainingTo(der)
         der.position(0)
     }
     return length

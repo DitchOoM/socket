@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.QuicRole
@@ -137,12 +138,19 @@ internal fun ConnParts.heldAtEnd(
     val held = HashMap<Long, HeldStream>()
     val live = HashMap<Long, HeldTake>()
     val readOut = how == HoldAtEnd.ReadOut && handshake.reached() == Progress.Established
-    streams.forEachEntry { entry ->
-        live[entry.id.id] = afterTheEnd(entry.received)
-        if (readOut && entry.received is Side.Open) {
-            val one = endHold.stream(entry.id)
-            if (one.owed() == Owed.Yes) held[entry.id.id] = one
+    var readAll = false
+    try {
+        streams.forEachEntry { entry ->
+            live[entry.id.id] = afterTheEnd(entry.received)
+            if (readOut && entry.received is Side.Open) {
+                val one = endHold.stream(entry.id)
+                if (one.owed() == Owed.Yes) held[entry.id.id] = one
+            }
         }
+        readAll = true
+    } finally {
+        // The streams read out before the one that threw have no owner now.
+        if (!readAll) held.values.forEach { it.free() }
     }
     val datagrams =
         when (how) {
@@ -299,3 +307,30 @@ private fun ConnParts.closeCannotLeave(): Boolean =
             }
         QuicRole.Client -> false
     }
+
+/**
+ * Delivers the end of one connection once: [around] delivers what its read-out answered. A read-out that cannot allocate
+ * and throws an Error does not leave the end undelivered: the end goes out typed to every waiter without the held bytes,
+ * and the Error then goes on to the loop tier, which reports it.
+ */
+@Confined
+internal class EndDelivery(
+    private val parts: ConnParts,
+    private val end: ConnEnd,
+    private val outcome: CloseOutcome,
+    private val now: Nanos,
+) {
+    private var read = ReadOut.Pending
+
+    fun around(readOut: () -> HeldReads) {
+        try {
+            val held = readOut()
+            read = ReadOut.Done
+            parts.ended(end, held, outcome)
+        } finally {
+            if (read == ReadOut.Pending) parts.ended(end, parts.heldAtEnd(HoldAtEnd.LiveOnly, now), outcome)
+        }
+    }
+}
+
+private enum class ReadOut { Pending, Done }

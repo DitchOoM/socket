@@ -203,7 +203,12 @@ class HandshakeRebindVirtualTests {
         val out = BufferPool.io.allocate(PAYLOAD.bytes)
         repeat(PAYLOAD) { out.writeByte(it.toByte()) }
         out.resetForRead()
-        stream.writeAvailable(out, 1.seconds)
+        // The write copies what it is given: the buffer stays the caller's, and a pooled one goes back.
+        try {
+            stream.writeAvailable(out, 1.seconds)
+        } finally {
+            out.freeNativeMemory()
+        }
         (stream as HalfCloseable).finishWriting()
         var got = 0
         while (true) {

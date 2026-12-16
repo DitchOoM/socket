@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.io.copyRemainingTo
 import com.ditchoom.quic.InvalidSessionTicketKeyException
 
 /**
@@ -42,11 +43,11 @@ sealed interface QuicSessionTicketKeys {
 
             /** A key holding a private copy of [material], which is left unconsumed. */
             operator fun invoke(material: ReadBuffer): Shared {
-                val source = material.slice()
-                if (source.remaining() != KEY_BYTES) throw InvalidSessionTicketKeyException(source.remaining().bytes)
+                val length = material.remaining()
+                if (length != KEY_BYTES) throw InvalidSessionTicketKeyException(length.bytes)
                 return Shared(
                     BufferFactory.managed().allocate(KEY_BYTES.bytes).also {
-                        it.write(source)
+                        material.copyRemainingTo(it)
                         it.resetForRead()
                     },
                 )
