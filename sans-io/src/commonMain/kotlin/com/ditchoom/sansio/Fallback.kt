@@ -38,7 +38,7 @@ public class Fallback private constructor(
     }
 
     /** The first rung's: the rungs share one config. */
-    override fun trace(): Trace = rungs[0].trace()
+    override fun watch(): Watch = rungs[0].watch()
 
     /** The first rung's: the rungs share one config. */
     override fun replay(): Replaying = rungs[0].replay()

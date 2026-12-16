@@ -21,6 +21,7 @@ import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Next
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Put

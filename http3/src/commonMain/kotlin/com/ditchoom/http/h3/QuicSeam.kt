@@ -135,7 +135,7 @@ internal class QuicLink(
             direction,
             when (why) {
                 is StreamOpen.NotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(why.end)
-                StreamOpen.NotOpened.DeadlinePassed -> StreamNotOpened.PeerLimitReached
+                StreamOpen.NotOpened.DeadlinePassed -> StreamNotOpened.OpenDeadlinePassed
             },
         )
     }
@@ -297,7 +297,7 @@ internal class H3Stream private constructor(
                 if (receiveSide.exchange(LEFT) ==
                     OPEN
                 ) {
-                    watch.tell { StreamResetByPeer(Where.Stream(it, streamId.id), got.code.value) }
+                    watch.tell { StreamResetByPeer(Where.Stream(it, streamId.id), got.code) }
                 }
             else -> Unit
         }
@@ -385,7 +385,7 @@ internal class H3Stream private constructor(
             is Sending.To ->
                 if (sendSide.compareAndSet(OPEN, LEFT)) {
                     sending.stream.reset(code)
-                    watch.tell { StreamResetByUs(Where.Stream(it, streamId.id), errorCode, why) }
+                    watch.tell { StreamResetByUs(Where.Stream(it, streamId.id), code, why) }
                 }
             Sending.Absent -> Unit
         }
@@ -400,7 +400,7 @@ internal class H3Stream private constructor(
             is Receiving.From ->
                 if (receiveSide.compareAndSet(OPEN, LEFT)) {
                     receiving.stream.stop(QuicAppErrorCode(errorCode))
-                    watch.tell { StreamStoppedByUs(Where.Stream(it, streamId.id), errorCode, why) }
+                    watch.tell { StreamStoppedByUs(Where.Stream(it, streamId.id), QuicAppErrorCode(errorCode), why) }
                 }
             Receiving.Absent -> Unit
         }
@@ -425,7 +425,7 @@ internal class H3Stream private constructor(
                     Http3TransportFailure.NeverThis.TooLarge(streamId.toHttp3StreamId(), outcome.neededBytes, outcome.maxBytes),
                 )
             is Gone.PeerStopped -> {
-                if (sendSide.exchange(GONE) != GONE) watch.tell { StreamStoppedByPeer(Where.Stream(it, streamId.id), outcome.code.value) }
+                if (sendSide.exchange(GONE) != GONE) watch.tell { StreamStoppedByPeer(Where.Stream(it, streamId.id), outcome.code) }
                 throw Http3TransportException(Http3TransportFailure.Gone.PeerStopped(streamId.toHttp3StreamId(), outcome.code))
             }
             is Gone.ConnectionEnded ->

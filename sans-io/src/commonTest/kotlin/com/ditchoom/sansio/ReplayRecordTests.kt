@@ -138,7 +138,7 @@ class ReplayRecordTests {
         val log = echo.machines.log.toString()
         for (
         (name, without) in
-        listOf<Pair<String, (Recorded) -> Boolean>>(
+        listOf<Pair<String, (Recorded<Observed>) -> Boolean>>(
             "the bytes" to { it.fact is Arrived && (it.fact as Arrived).size > 0 },
             "a call" to { it.fact is Submitted },
             "a release" to { it.fact is Released },

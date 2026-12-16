@@ -13,11 +13,12 @@ import kotlin.test.assertTrue
 internal class HeldFact(
     val n: Int,
     private val size: Int,
-) : TraceFact(),
+) : Fact(),
     ToyTraced,
     HoldsBytes {
     private val gave = AtomicInt(0)
     override val at: Where get() = Where.Delivery
+    override val level: Level get() = Level.Debug
     override val held: ByteCount get() = size.bytes
 
     val givenBack: Int get() = gave.load()

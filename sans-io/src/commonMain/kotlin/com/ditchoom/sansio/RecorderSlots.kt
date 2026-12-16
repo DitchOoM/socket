@@ -21,7 +21,7 @@ internal class LatestSlots(
 
     override fun add(
         at: Nanos,
-        fact: Traced,
+        fact: Observed,
     ) {
         // The last facts are for reading, never for replay: a fact that holds bytes is not kept, and gives them back at once.
         if (fact is HoldsBytes || dropped.load()) {
@@ -50,7 +50,7 @@ internal class LatestSlots(
     }
 
     override fun <K : Kept> recording(): Recording<K> {
-        val kept = ArrayList<Recorded>(size)
+        val kept = ArrayList<Recorded<Observed>>(size)
         for (i in 0 until size) slots.loadAt(i).let { if (it !== NothingRecorded) kept.add(it) }
         kept.sortBy { it.seq }
         return Recording(kept, maxOf(0L, tail.load() - size), handed())
@@ -105,7 +105,7 @@ internal class Ordered(
 
     override fun add(
         at: Nanos,
-        fact: Traced,
+        fact: Observed,
     ) {
         if (closed.load() !== Closed.Open) {
             giveBack(fact)
@@ -173,7 +173,7 @@ internal class Ordered(
     }
 
     override fun <K : Kept> recording(): Recording<K> {
-        val kept = ArrayList<Recorded>()
+        val kept = ArrayList<Recorded<Observed>>()
         val first = if (hands) taken.load() else 0L
         var ticket = first
         while (ticket < first + size) {
@@ -212,7 +212,7 @@ internal class Ordered(
     private fun drain() {
         try {
             while (!sinkFailed()) {
-                val part = ArrayList<Recorded>()
+                val part = ArrayList<Recorded<Observed>>()
                 while (part.size < size && published()) part.add(take())
                 if (part.isEmpty()) break
                 try {
@@ -242,7 +242,7 @@ internal class Ordered(
 
     private fun fullPart(): Boolean = sequences.loadAt(((head + partSize - 1) % size).toInt()) == head + partSize
 
-    private fun take(): Recorded {
+    private fun take(): Recorded<Observed> {
         val slot = (head % size).toInt()
         val fact = slots.exchangeAt(slot, NothingRecorded)
         sequences.storeAt(slot, head + size)
@@ -253,18 +253,19 @@ internal class Ordered(
 }
 
 /** What a free slot holds. Its ticket is below every real one, so a store never mistakes it for a newer fact. */
-private val NothingRecorded: Recorded = Recorded(-1L, Nanos(0L), NothingFact)
+private val NothingRecorded: Recorded<Observed> = Recorded(-1L, Nanos(0L), NothingFact)
 
-private object NothingFact : TraceFact() {
+private object NothingFact : Fact() {
     override val at: Where get() = Where.Delivery
+    override val level: Level get() = Level.Debug
 
     override fun write(out: FactWriter) = Unit
 }
 
 /** What a fact costs in the budget: its entry, and the bytes it holds. */
-private fun costOf(fact: Traced): Long = Recorder.ENTRY_BYTES + if (fact is HoldsBytes) fact.held.inWholeBytes else 0L
+private fun costOf(fact: Observed): Long = Recorder.ENTRY_BYTES + if (fact is HoldsBytes) fact.held.inWholeBytes else 0L
 
 /** A fact that is not kept gives its bytes back. */
-private fun giveBack(fact: Traced) {
+private fun giveBack(fact: Observed) {
     if (fact is HoldsBytes) fact.release()
 }

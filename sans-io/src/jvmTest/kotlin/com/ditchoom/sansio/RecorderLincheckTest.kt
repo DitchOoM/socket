@@ -84,11 +84,11 @@ class StopRecorderModel : RecorderModel() {
 /** The control: no look at the slot before storing. */
 class UnguardedLatestModel : RecorderModel() {
     private val tail = AtomicInteger()
-    private val slots = AtomicReferenceArray<Recorded?>(CAPACITY)
+    private val slots = AtomicReferenceArray<Recorded<Observed>?>(CAPACITY)
 
     override fun add(n: Int) {
         val ticket = tail.getAndIncrement()
-        slots.set(ticket % CAPACITY, Recorded(ticket.toLong(), Nanos(n.toLong()), Tick(n)))
+        slots.set(ticket % CAPACITY, Recorded<Observed>(ticket.toLong(), Nanos(n.toLong()), Tick(n)))
     }
 
     override fun kept(): List<Long> = (0 until CAPACITY).mapNotNull { slots.get(it)?.seq }.sorted()

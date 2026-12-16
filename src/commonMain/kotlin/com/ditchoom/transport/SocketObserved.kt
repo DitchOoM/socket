@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Unavailable
@@ -18,7 +19,7 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
- * What a connection or a server tells the observer of its config ([TransportConfig.withObserver]). Connect timing comes
+ * What a connection or a server tells the observer of its config ([TransportConfig.observe] with [Tcp]). Connect timing comes
  * at two grains in one tree: [ConnectStep] as each phase starts and ends, and one [ConnectSummary] per connect with
  * every phase in it; `is ConnectStep` or `is ConnectSummary` takes only the grain wanted.
  *
@@ -33,9 +34,7 @@ import kotlin.time.Instant
  * }
  * ```
  */
-sealed interface SocketObserved :
-    Observed,
-    TcpTraced
+sealed interface SocketObserved : Observed
 
 /** One phase of a TCP or QUIC connect as it happens: [PhaseStarted], then its [PhaseEnded]. */
 interface ConnectStep : Observed
@@ -335,14 +334,14 @@ sealed interface AttemptResult {
 class LinkTotals
     @InternalSocketApi
     constructor(
-        val bytesIn: Long,
-        val bytesOut: Long,
+        val bytesIn: ByteCount,
+        val bytesOut: ByteCount,
     ) {
         override fun equals(other: Any?): Boolean = other is LinkTotals && other.bytesIn == bytesIn && other.bytesOut == bytesOut
 
         override fun hashCode(): Int = 31 * bytesIn.hashCode() + bytesOut.hashCode()
 
-        override fun toString(): String = "in=$bytesIn out=$bytesOut"
+        override fun toString(): String = "in=${bytesIn.inWholeBytes} B out=${bytesOut.inWholeBytes} B"
     }
 
 /** What a [StillWaiting] waits on. An open set: later releases may add kinds. */

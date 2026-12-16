@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.DecoderStreamWrite
+import com.ditchoom.http.h3.GoAwayId
 import com.ditchoom.http.h3.GoAwayReceived
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
@@ -1128,7 +1129,7 @@ class Http3Connection private constructor(
                 is Http3Frame.GoAway -> {
                     val lowest = frame.loweringFrom(_goAway.value ?: Long.MAX_VALUE)
                     _goAway.value = lowest
-                    link.watch.tell { GoAwayReceived(it, H3Role.Client, lowest) }
+                    link.watch.tell { GoAwayReceived(it, H3Role.Client, GoAwayId(lowest)) }
                     when (val wt = webTransport) {
                         WebTransportRouting.Off -> Unit
                         is WebTransportRouting.On -> wt.endpoint.connectionGoingAway()

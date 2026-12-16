@@ -17,7 +17,30 @@ import kotlin.time.Duration
  */
 @ExperimentalSansIoApi
 public abstract class Fact : Observed {
-    private var disclosure: Disclosure = Disclosure.Default
+    /**
+     * What this fact prints as: the [Disclosure] it was made under, or, for a fact made on a loop's or lane's pass, that and
+     * the pass number together. One field, so a fact made elsewhere is no larger for being able to say where it was made.
+     */
+    private var made: Any = Disclosure.Default
+
+    final override val pass: Pass
+        get() =
+            when (val now = made) {
+                is OnAPass -> Pass.On(PassNumber(now.number))
+                else -> Pass.Elsewhere
+            }
+
+    /** Made on the pass numbered [number] of the loop or lane that made it. Set once, before anyone can see the fact. */
+    @PublishedApi
+    internal fun madeOnPass(number: Long) {
+        made = OnAPass(disclosure(), number)
+    }
+
+    private fun disclosure(): Disclosure =
+        when (val now = made) {
+            is OnAPass -> now.disclosure
+            else -> now as Disclosure
+        }
 
     /** Hands each part of this fact to [out], in the order they read. */
     public abstract fun write(out: FactWriter)
@@ -28,7 +51,11 @@ public abstract class Fact : Observed {
      */
     @PublishedApi
     internal fun disclosedBy(by: Disclosure) {
-        disclosure = by
+        made =
+            when (val now = made) {
+                is OnAPass -> OnAPass(by, now.number)
+                else -> by
+            }
     }
 
     internal fun printedAs(by: Disclosure): String {
@@ -41,11 +68,20 @@ public abstract class Fact : Observed {
                 .append(this::class.simpleName ?: "Fact")
                 .append('(')
         write(LineWriter(line, by))
-        return line.append(')').toString()
+        line.append(')')
+        val now = made
+        if (now is OnAPass) line.append(" pass ").append(now.number)
+        return line.toString()
     }
 
-    final override fun toString(): String = printedAs(disclosure)
+    final override fun toString(): String = printedAs(disclosure())
 }
+
+/** A fact's [disclosure] and the [number] of the pass that made it. */
+private class OnAPass(
+    val disclosure: Disclosure,
+    val number: Long,
+)
 
 /**
  * Where a [Fact] puts its parts. A part with an empty name is printed without one. Nothing here takes a `String`: a

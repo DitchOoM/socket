@@ -119,7 +119,7 @@ private class QuicDial(
 ) {
     val recorder =
         ConnectRecorder(
-            watch.lane,
+            watch,
             LinkNames.next("quic"),
             when (peer) {
                 is QuicPeer.Named -> peer.port
@@ -132,7 +132,7 @@ private class QuicDial(
     /** The handshake completed on [connection]: its phase and [QuicConnected]; its path changes and end from now on. */
     fun connected(connection: QuicConnection) {
         recorder.handshook()
-        watch.lane.offer(QuicConnected(connection.handshake, recorder.timing(), recorder.at))
+        watch.offer(QuicConnected(connection.handshake, recorder.timing(), recorder.at))
         if (connection is ObservableQuicLink) connection.observe(watch, recorder.at, config.slowStep)
     }
 
@@ -226,7 +226,7 @@ private class ObservedListener(
     private fun accepted(connection: QuicConnection) {
         if (connection !is ObservableQuicLink) return
         val at = LinkNames.next("quic")
-        watch.lane.offer(SocketEvents.accepted(connection.remotePort, at))
+        watch.offer(SocketEvents.accepted(connection.remotePort, at))
         connection.observe(watch, at, slowStep)
     }
 

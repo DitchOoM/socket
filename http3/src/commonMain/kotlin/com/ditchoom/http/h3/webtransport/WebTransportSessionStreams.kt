@@ -123,7 +123,7 @@ internal class WebTransportSessionStreams(
         val now = live.load()
         if (now !is Live.Closed) return
         val stopped = now.unread.filter { it.stopUnread(WebTransportWire.WT_SESSION_GONE) }
-        if (stopped.isNotEmpty()) session.tell { StreamsLeftUnread(it, stopped.size, stopped.map { stream -> stream.id.id }) }
+        if (stopped.isNotEmpty()) session.tell { StreamsLeftUnread(it, stopped.size, stopped.map { stream -> stream.id }) }
     }
 
     /**

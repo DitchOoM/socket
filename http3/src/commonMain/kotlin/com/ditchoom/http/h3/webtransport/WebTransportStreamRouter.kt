@@ -154,7 +154,7 @@ internal class WebTransportStreamRouter(
             HoldTake.Full -> return stream.resetQuietly(WebTransportWire.WT_BUFFERED_STREAM_REJECTED, ResetWhy.HoldsFull)
             HoldTake.Taken -> Unit
         }
-        table.link.watch.tell { StreamHeld(Where.Stream(it, stream.streamId.id), id.id, config.readPolicy.toDuration()) }
+        table.link.watch.tell { StreamHeld(Where.Stream(it, stream.streamId.id), WebTransportSessionId(id), config.readPolicy.toDuration()) }
         val route =
             try {
                 coroutineScope {

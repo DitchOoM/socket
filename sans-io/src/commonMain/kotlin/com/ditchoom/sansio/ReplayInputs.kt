@@ -18,21 +18,24 @@ import kotlin.time.Duration
  * what the machine answered, to compare. Real data: the bytes and the calls are kept as they were, and no fact prints them.
  */
 @ExperimentalSansIoApi
-public sealed interface ReplayTraced : Traced
+public sealed interface ReplayTraced : Observed
 
-/** The layer of a session's replay inputs: `Replaying.of(recorder, clock, memory)` keeps this layer's facts. */
+/**
+ * The layer of a session's replay inputs: `Replaying.of(recorder, clock, memory)` keeps this layer's facts. It is not a level
+ * of `observe`: the bytes are real and may have no gaps, so a recording of them is made by `withReplay` alone and a
+ * recording read with `of(Replay)`.
+ */
 @ExperimentalSansIoApi
-public object Replay {
-    /** Every input of every session run on the config, and the answers to compare. */
-    public val Inputs: TraceOf<ReplayTraced> = traceOf()
-}
+public object Replay : Layer<ReplayTraced>("Replay", { it is ReplayTraced })
 
 /** Everything in a replay recording: an [ReplayInput] a replay feeds back, or a [ReplayAnswer] it compares. */
 @ExperimentalSansIoApi
 public sealed class ReplayFact(
     final override val at: Where.Session,
-) : TraceFact(),
-    ReplayTraced
+) : Fact(),
+    ReplayTraced {
+    final override val level: Level get() = Level.Debug
+}
 
 /**
  * Something the machine of [at] was given, or the app did to its session. A replay feeds it back, in the order recorded;

@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.sched
 
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.StreamEnded
-import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.SlowStep
@@ -35,7 +34,7 @@ internal sealed class StepWatch {
     }
 
     class On(
-        private val lane: ObserverLane,
+        private val tells: Watch.On,
         private val at: Where.Link,
         /** A step held over its bound is told as held; none is when steps may hold their thread. */
         private val slowStep: SlowStep,
@@ -47,7 +46,7 @@ internal sealed class StepWatch {
             when (val bound = slowStep) {
                 is SlowStep.Over ->
                     if (heldNanos > bound.bound.inWholeNanoseconds) {
-                        lane.offer(SocketEvents.stepHeld(site.public(), heldNanos.nanoseconds, bound.bound, where(site)))
+                        tells.offer(SocketEvents.stepHeld(site.public(), heldNanos.nanoseconds, bound.bound, where(site)))
                     }
                 SlowStep.Allowed -> Unit
             }
@@ -55,9 +54,9 @@ internal sealed class StepWatch {
 
         override fun reported(observation: HandlerObservation) {
             when (observation) {
-                is HandlerObservation.Failed -> lane.offer(StreamEnded(End.Threw(observation.thrown.throwable), where(observation.site)))
-                is HandlerObservation.StepThrew -> lane.offer(SocketEvents.defect(observation.thrown.throwable, at))
-                is HandlerObservation.AcceptFailed -> lane.offer(SocketEvents.defect(observation.thrown.throwable, at))
+                is HandlerObservation.Failed -> tells.offer(StreamEnded(End.Threw(observation.thrown.throwable), where(observation.site)))
+                is HandlerObservation.StepThrew -> tells.offer(SocketEvents.defect(observation.thrown.throwable, at))
+                is HandlerObservation.AcceptFailed -> tells.offer(SocketEvents.defect(observation.thrown.throwable, at))
                 is HandlerObservation.Stalled, is HandlerObservation.ThreadNotStarted -> Unit
             }
         }
@@ -78,7 +77,7 @@ internal sealed class StepWatch {
         ): StepWatch =
             when (watch) {
                 Watch.Off -> Off
-                is Watch.On -> On(watch.lane, at, slowStep)
+                is Watch.On -> On(watch, at, slowStep)
             }
     }
 }

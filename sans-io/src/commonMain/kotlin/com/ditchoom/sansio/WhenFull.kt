@@ -50,7 +50,7 @@ public sealed interface WhenFull<K : Kept> {
 /** Where a [WhenFull.HandOver] recorder gives its parts, on a worker, in order. What it throws ends the recording. */
 @ExperimentalSansIoApi
 public fun interface RecordingSink {
-    public fun take(part: List<Recorded>)
+    public fun take(part: List<Recorded<Observed>>)
 
     public companion object {
         /** Takes nothing: what a recorder with no sink (`WhenFull.Stop`) has. */
@@ -64,7 +64,7 @@ public fun interface RecorderWorker {
     public fun run(job: () -> Unit)
 
     public companion object {
-        /** Runs nothing: what a recorder has until a config's `withTrace` sets its worker. */
+        /** Runs nothing: what a recorder has until a config's `observe` sets its worker. */
         public val None: RecorderWorker = RecorderWorker { }
     }
 }

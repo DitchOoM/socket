@@ -7,6 +7,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Layer
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
@@ -23,6 +24,9 @@ import kotlin.jvm.JvmInline
  * `when` names each once for TCP and QUIC.
  */
 sealed interface QuicObserved : Observed
+
+/** The layer of a QUIC connection's own facts: `config.observe(Quic.Warning, logger)`. The connect phases and the end are [com.ditchoom.transport.Tcp]'s. */
+object Quic : Layer<QuicObserved>("Quic", { it is QuicObserved })
 
 /** The QUIC connect completed after [timing]; its handshake settled [facts]. */
 @ConsistentCopyVisibility

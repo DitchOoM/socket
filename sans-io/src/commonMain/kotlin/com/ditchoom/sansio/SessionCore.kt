@@ -1,5 +1,6 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -116,8 +117,11 @@ public class Session internal constructor(
     /** Where this session's facts go; made as the transport it runs on says ([Transport.disclosure]). */
     private val watching = AtomicReference<Watch>(watch)
 
-    /** What keeps this session's facts: the trace of the transport it runs on ([Transport.trace]), [Trace.Off] until then. */
-    private val tracing = AtomicReference<Trace>(Trace.Off)
+    /** Where the facts of the transport's config go ([Transport.watch]): what `observe` asked for, [Watch.Off] until [runOn]. */
+    private val observing = AtomicReference<Watch>(Watch.Off)
+
+    /** The passes of this session's lane: its facts carry the number of the pass that made them. */
+    internal val passes = PassCounter()
 
     /** What keeps this session's replay inputs: [ReplayLane.Off] until [runOn] finds its transport replays. */
     private val replay = AtomicReference<ReplayLane>(ReplayLane.Off)
@@ -156,8 +160,8 @@ public class Session internal constructor(
     /** Tells the state sink, then the observer when one watches, that the session is now [state]. Lane only. */
     private fun changed(state: SessionState) {
         states.entered(state)
-        watching.load().tell { SessionChanged(state, Where.Session("session#$serial")) }
-        tracing.load().tell(Sessions.Everything) { SessionChanged(state, Where.Session("session#$serial")) }
+        watching.load().tell(Sessions, Level.Warning, passes) { SessionChanged(state, Where.Session("session#$serial")) }
+        observing.load().tell(Sessions, Level.Warning, passes) { SessionChanged(state, Where.Session("session#$serial")) }
     }
 
     // ── callers, any thread ─────────────────────────────────────────────────────────────────────────────────────────
@@ -312,7 +316,7 @@ public class Session internal constructor(
         if (!runs.compareAndSet(0, 1)) throw SessionAlreadyRunning()
         val held = watching.load()
         if (held is Watch.On) watching.store(held.disclosing(transport.disclosure(held.disclosure)))
-        tracing.store(transport.trace())
+        observing.store(transport.watch())
         replay.store(
             when (val kept = transport.replay()) {
                 is Replaying.Off -> ReplayLane.Off
@@ -510,7 +514,7 @@ public class Session internal constructor(
         mark: Mark,
         now: Nanos,
     ): Want {
-        tracing.load().tell(Sessions.Everything) { BytesIn(Where.Session("session#$serial"), input.bytes.remaining(), mark) }
+        observing.load().tell(Sessions, Level.Debug, passes) { BytesIn(Where.Session("session#$serial"), input.bytes.remaining().bytes, mark) }
         return machine(now).onBytes(input, mark, now)
     }
 
@@ -529,7 +533,7 @@ public class Session internal constructor(
             if (now.raw >= closeAt) return Next.abort(l.code)
         }
         val next = m.onFlush(out, now)
-        tracing.load().tell(Sessions.Everything) { Flushed(Where.Session("session#$serial"), next) }
+        observing.load().tell(Sessions, Level.Debug, passes) { Flushed(Where.Session("session#$serial"), next) }
         if (closeAt == Long.MAX_VALUE) return next
         // A re-offer is always followed by another flush, which comes back here for the deadline.
         return next.fold({ Next.wakeAt(Nanos(closeAt)) }, { Next.wakeAt(Nanos(minOf(it.raw, closeAt))) }, { next }, { next })
@@ -637,6 +641,8 @@ private class Stack(
     }
 
     override val at: Where.Session get() = Where.Session("session#${session.serial}")
+
+    override fun passBegan() = session.passes.began()
 
     override val turn: LinkTurn get() = session.turnNow()
 

@@ -27,11 +27,12 @@ import kotlin.test.Test
 class SizedFact(
     val id: Int,
     private val size: Int,
-) : TraceFact(),
+) : Fact(),
     ToyTraced,
     HoldsBytes {
     private val gave = AtomicInteger()
     override val at: Where get() = Where.Delivery
+    override val level: Level get() = Level.Debug
     override val held: ByteCount get() = size.bytes
     val givenBack: Int get() = gave.get()
 
