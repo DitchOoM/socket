@@ -19,7 +19,6 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -224,7 +223,7 @@ internal object PoolRuns {
         val now = known
         if (now.size >= DatagramClass.entries.size) return now
         return try {
-            runBlocking { OnSetupLane.run { sharedSets() } }.also { known = it }
+            recordedBlocking { OnSetupLane.run { sharedSets() } }.also { known = it }
         } catch (e: Exception) {
             now
         }
