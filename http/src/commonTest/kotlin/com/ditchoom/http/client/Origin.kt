@@ -7,6 +7,7 @@ import com.ditchoom.http.Method
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
@@ -26,18 +27,22 @@ internal class Origin(
     pause: (Int) -> Unit = Pool.NoPause,
     limits: PoolLimits = PoolLimits.Default,
     startAt: Long = 0,
+    settings: (HttpSettings) -> HttpSettings = { it },
+    watching: Watch = Watch.Off,
 ) {
     val clock = VirtualClock().also { it.advance(startAt) }
-    val net = VirtualTransport(clock)
+    val net = VirtualTransport(clock).also { it.watching = watching }
     val http =
         httpForTest(
             net,
             Authority("example.test"),
             BufferFactory.managed(),
-            HttpSettings.Default
-                .withMaxContentBytes(maxContentBytes.bytes)
-                .withDispatcher(Dispatchers.Unconfined)
-                .withPool(limits.withMaxConnections(maxConnections).withWait(wait)),
+            settings(
+                HttpSettings.Default
+                    .withMaxContentBytes(maxContentBytes.bytes)
+                    .withDispatcher(Dispatchers.Unconfined)
+                    .withPool(limits.withMaxConnections(maxConnections).withWait(wait)),
+            ),
             pause,
         )
     val pool: Pool get() = http.core.pool

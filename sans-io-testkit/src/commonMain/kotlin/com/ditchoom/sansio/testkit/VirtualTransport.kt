@@ -13,6 +13,7 @@ import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.SessionClosed
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.Watch
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
@@ -60,6 +61,14 @@ public class VirtualTransport(
     public var replaying: Replaying = Replaying.Off
 
     override fun replay(): Replaying = replaying
+
+    /**
+     * Where the facts of the sessions run here go: a test sets what a config's `observe` made (`config.watch`) before it starts the
+     * session, to see the observer and the replay recording of one run side by side. [Watch.Off] by default.
+     */
+    public var watching: Watch = Watch.Off
+
+    override fun watch(): Watch = watching
 
     private val dialling = ArrayDeque<Dial>()
     private var opened: Opened = Opened.Never

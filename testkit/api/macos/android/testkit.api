@@ -457,8 +457,8 @@ public final class com/ditchoom/testkit/flight/RecordingFileUnreadable : java/la
 }
 
 public final class com/ditchoom/testkit/flight/ReplayEvidence {
-	public synthetic fun <init> (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/Player;Lcom/ditchoom/buffer/BufferFactory;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/Player;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/Protocol;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getRecorder ()Lcom/ditchoom/sansio/Recorder;
 }
 

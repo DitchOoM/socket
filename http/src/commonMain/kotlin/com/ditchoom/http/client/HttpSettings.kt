@@ -9,6 +9,10 @@ import com.ditchoom.http.h1.H1Settings
 import com.ditchoom.http.isHostValue
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.EvidenceLimits
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.RecordsRealBytes
+import com.ditchoom.sansio.Replayable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
@@ -128,6 +132,15 @@ public class PoolLimitOutOfRange(
     override fun toString(): String = "PoolLimitOutOfRange($setting)"
 }
 
+/** Whether a client keeps the inputs of its connections, to replay them: nothing, or everything in a recorder. */
+internal sealed interface ReplayKept {
+    object Off : ReplayKept
+
+    class In(
+        val recorder: Recorder<out Replayable>,
+    ) : ReplayKept
+}
+
 /**
  * The federal settings of one [Http]: what every call through it shares. Built from [Default] with one `with…` per
  * field.
@@ -150,20 +163,43 @@ public class HttpSettings private constructor(
     public val dispatcher: CoroutineDispatcher,
     /** How much of an error body a failure keeps, and all of a client's failures not yet handled keep together. */
     public val evidence: EvidenceLimits,
+    internal val replay: ReplayKept,
 ) {
-    public fun withPool(limits: PoolLimits): HttpSettings = HttpSettings(limits, h1, maxContentBytes, dispatcher, evidence)
+    public fun withPool(limits: PoolLimits): HttpSettings = HttpSettings(limits, h1, maxContentBytes, dispatcher, evidence, replay)
 
-    public fun withH1(settings: H1Settings): HttpSettings = HttpSettings(pool, settings, maxContentBytes, dispatcher, evidence)
+    public fun withH1(settings: H1Settings): HttpSettings = HttpSettings(pool, settings, maxContentBytes, dispatcher, evidence, replay)
 
-    public fun withEvidence(limits: EvidenceLimits): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, limits)
+    public fun withEvidence(limits: EvidenceLimits): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, limits, replay)
+
+    /**
+     * These settings keeping every input of every connection (HTTP/1.1 or HTTP/2, whichever the connection speaks) in
+     * [recorder], to replay them with `Http1Protocol` or `Http2Protocol` on the test kit: the bytes each connection is offered, the
+     * requests sent on it, the room it is given, the time of every turn and how each link ends. The bytes are REAL
+     * (passwords, tokens, bodies), copied into the transport's memory and counted exactly in [recorder]'s budget; given back with
+     * [Recorder.release]. Nothing is written or sent anywhere by itself; the recording is yours to save or drop. Only this
+     * protocol's input is kept, not the other layers' facts: those are `observe`'s, and one recorder may serve both. A recorder
+     * that does not keep the start cannot replay, so it does not compile here. With no replay set (the default) a call does one
+     * check at each input and nothing else.
+     *
+     * ```
+     * val recorder = Recorder(16.MiB, WhenFull.Stop)
+     * @OptIn(RecordsRealBytes::class)
+     * val settings = HttpSettings.Default.withReplay(recorder)
+     * ```
+     */
+    @RecordsRealBytes
+    @ExperimentalSansIoApi
+    public fun withReplay(recorder: Recorder<out Replayable>): HttpSettings =
+        HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, ReplayKept.In(recorder))
 
     /** @throws ContentBoundOutOfRange when [bytes] is below 0 or above `Int.MAX_VALUE`. */
     public fun withMaxContentBytes(bytes: ByteCount): HttpSettings {
         if (bytes < ByteCount.ZERO || bytes > Int.MAX_VALUE.bytes) throw ContentBoundOutOfRange(bytes.inWholeBytes)
-        return HttpSettings(pool, h1, bytes, dispatcher, evidence)
+        return HttpSettings(pool, h1, bytes, dispatcher, evidence, replay)
     }
 
-    public fun withDispatcher(dispatcher: CoroutineDispatcher): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence)
+    public fun withDispatcher(dispatcher: CoroutineDispatcher): HttpSettings =
+        HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, replay)
 
     override fun toString(): String = "HttpSettings($pool, $h1, maxContentBytes=$maxContentBytes)"
 
@@ -179,6 +215,7 @@ public class HttpSettings private constructor(
                 (8L * 1024 * 1024).bytes,
                 defaultPump(),
                 EvidenceLimits.Default.withPerFailureBytes(64 * 1024).withTotalBytes(1024L * 1024),
+                ReplayKept.Off,
             )
     }
 }

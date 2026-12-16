@@ -166,10 +166,6 @@ public abstract interface class com/ditchoom/sansio/Described {
 	public abstract fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
-public abstract interface class com/ditchoom/sansio/Describes {
-	public abstract fun describe (Lcom/ditchoom/sansio/CallBuilder;)V
-}
-
 public final class com/ditchoom/sansio/DialAnswered : com/ditchoom/sansio/ReplayInput {
 	public final fun getEnd ()Lcom/ditchoom/outcome/Failure;
 	public final fun getNow-KZdvzcA ()J
@@ -721,6 +717,7 @@ public abstract class com/ditchoom/sansio/Op {
 	public abstract fun ended (Lcom/ditchoom/outcome/Failure;)V
 	public fun reached-MN6cuvs (J)V
 	public abstract fun run-H1eA7l0 (J)V
+	public abstract fun save (Lcom/ditchoom/sansio/CallBuilder;)V
 	public abstract fun settled-MN6cuvs (J)V
 }
 
@@ -894,22 +891,27 @@ public final class com/ditchoom/sansio/PlayedCall {
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/sansio/Player {
-	public abstract fun again (Lcom/ditchoom/sansio/Session;Lcom/ditchoom/sansio/RecordedCall;)Lcom/ditchoom/sansio/Op;
-	public fun answers ()Ljava/util/List;
-	public fun contentParts (Lcom/ditchoom/sansio/RecordedCall;)Lkotlin/ranges/IntRange;
-	public abstract fun getBytesEncoding ()Lcom/ditchoom/sansio/BytesEncoding;
-	public abstract fun getMachine ()Ljava/lang/String;
-	public abstract fun session (Lcom/ditchoom/sansio/Where$Session;)Lcom/ditchoom/sansio/Session;
-}
-
-public final class com/ditchoom/sansio/Player$DefaultImpls {
-	public static fun answers (Lcom/ditchoom/sansio/Player;)Ljava/util/List;
-	public static fun contentParts (Lcom/ditchoom/sansio/Player;Lcom/ditchoom/sansio/RecordedCall;)Lkotlin/ranges/IntRange;
-}
-
 public abstract interface class com/ditchoom/sansio/Probe {
 	public abstract fun probe-H1eA7l0 (J)V
+}
+
+public abstract class com/ditchoom/sansio/Protocol {
+	public fun <init> (Ljava/lang/String;)V
+	public fun contentParts (Lcom/ditchoom/sansio/CallParts;)Lkotlin/ranges/IntRange;
+	public abstract fun getBytesEncoding ()Lcom/ditchoom/sansio/BytesEncoding;
+	public final fun getName ()Ljava/lang/String;
+	public abstract fun newSession (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/sansio/ProtocolSession;
+}
+
+public abstract interface class com/ditchoom/sansio/ProtocolSession : com/ditchoom/sansio/MachineFactory {
+	public fun getLimits ()Lcom/ditchoom/sansio/Limits;
+	public fun getReconnect ()Lcom/ditchoom/sansio/Reconnect;
+	public abstract fun replay (Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/sansio/Reply;)Lcom/ditchoom/sansio/Op;
+}
+
+public final class com/ditchoom/sansio/ProtocolSession$DefaultImpls {
+	public static fun getLimits (Lcom/ditchoom/sansio/ProtocolSession;)Lcom/ditchoom/sansio/Limits;
+	public static fun getReconnect (Lcom/ditchoom/sansio/ProtocolSession;)Lcom/ditchoom/sansio/Reconnect;
 }
 
 public abstract interface class com/ditchoom/sansio/Provocation {
@@ -1086,14 +1088,6 @@ public final class com/ditchoom/sansio/Recorded {
 	public final fun getAt-KZdvzcA ()J
 	public final fun getFact ()Lcom/ditchoom/sansio/Observed;
 	public final fun getSeq ()J
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/sansio/RecordedCall {
-	public synthetic fun <init> (Lcom/ditchoom/sansio/Where$Session;JLcom/ditchoom/sansio/CallParts;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getParts ()Lcom/ditchoom/sansio/CallParts;
-	public final fun getSeq-0BWygUw ()J
-	public final fun getSession ()Lcom/ditchoom/sansio/Where$Session;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1317,6 +1311,11 @@ public final class com/ditchoom/sansio/Replaying$On : com/ditchoom/sansio/Replay
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/sansio/Reply {
+	public abstract fun failed-WyIFSIQ (Lcom/ditchoom/outcome/Failure;)I
+	public abstract fun ok-WyIFSIQ (Ljava/lang/Object;)I
+}
+
 public final class com/ditchoom/sansio/Reserved : com/ditchoom/sansio/ReplayInput {
 	public final fun getSeq ()J
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
@@ -1355,8 +1354,8 @@ public final class com/ditchoom/sansio/ScrubContents$Keep : com/ditchoom/sansio/
 }
 
 public final class com/ditchoom/sansio/ScrubContents$Overwrite : com/ditchoom/sansio/ScrubContents {
-	public fun <init> (Lcom/ditchoom/sansio/Player;)V
-	public final fun getPlayer ()Lcom/ditchoom/sansio/Player;
+	public fun <init> (Lcom/ditchoom/sansio/Protocol;)V
+	public final fun getProtocol ()Lcom/ditchoom/sansio/Protocol;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1448,6 +1447,7 @@ public final class com/ditchoom/sansio/Session {
 	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;)V
 	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/Observer;Lcom/ditchoom/sansio/DrainStart;)V
 	public fun <init> (Lcom/ditchoom/sansio/MachineFactory;Lcom/ditchoom/sansio/Limits;Lcom/ditchoom/sansio/Reconnect;Lcom/ditchoom/sansio/Observer;Lcom/ditchoom/sansio/DrainStart;Lcom/ditchoom/sansio/SessionStateSink;)V
+	public fun <init> (Lcom/ditchoom/sansio/ProtocolSession;Lcom/ditchoom/sansio/Replaying;)V
 	public final fun abandon-ZAfn7t0 (J)I
 	public final fun close-VtjQ1oo (JLcom/ditchoom/outcome/EndCode;)V
 	public final fun endedWith ()Lcom/ditchoom/outcome/Failure;

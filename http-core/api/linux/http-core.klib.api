@@ -257,6 +257,15 @@ final class <#A: com.ditchoom.http/ReceivedHead> com.ditchoom.http/AnsweredBy : 
     final fun piece(com.ditchoom.buffer.pool/ByteSegments) // com.ditchoom.http/AnsweredBy.piece|piece(com.ditchoom.buffer.pool.ByteSegments){}[0]
 }
 
+final class <#A: com.ditchoom.http/ReceivedHead> com.ditchoom.http/HttpCall : com.ditchoom.sansio/Op { // com.ditchoom.http/HttpCall|null[0]
+    constructor <init>(kotlin/String, com.ditchoom.http/RequestHead, kotlin.collections/List<kotlin/String>, com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Reply<kotlin/Any>, kotlin/Function3<com.ditchoom.http/RequestHead, com.ditchoom.http/RequestContent, com.ditchoom.http/ResponseEvents<#A>, kotlin/Any>) // com.ditchoom.http/HttpCall.<init>|<init>(kotlin.String;com.ditchoom.http.RequestHead;kotlin.collections.List<kotlin.String>;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Reply<kotlin.Any>;kotlin.Function3<com.ditchoom.http.RequestHead,com.ditchoom.http.RequestContent,com.ditchoom.http.ResponseEvents<1:0>,kotlin.Any>){}[0]
+
+    final fun ended(com.ditchoom.outcome/Failure) // com.ditchoom.http/HttpCall.ended|ended(com.ditchoom.outcome.Failure){}[0]
+    final fun run(com.ditchoom.sansio/Nanos) // com.ditchoom.http/HttpCall.run|run(com.ditchoom.sansio.Nanos){}[0]
+    final fun save(com.ditchoom.sansio/CallBuilder) // com.ditchoom.http/HttpCall.save|save(com.ditchoom.sansio.CallBuilder){}[0]
+    final fun settled(com.ditchoom.sansio/OpResult) // com.ditchoom.http/HttpCall.settled|settled(com.ditchoom.sansio.OpResult){}[0]
+}
+
 final class com.ditchoom.http/ContentLengthMismatch : kotlin/IllegalStateException { // com.ditchoom.http/ContentLengthMismatch|null[0]
     constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.http/ContentLengthMismatch.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
 
@@ -913,6 +922,7 @@ final object com.ditchoom.http/FieldNames { // com.ditchoom.http/FieldNames|null
 final object com.ditchoom.http/HttpCalls { // com.ditchoom.http/HttpCalls|null[0]
     final fun content(kotlin.collections/List<kotlin/String>, com.ditchoom.buffer/BufferFactory): com.ditchoom.http/RequestContent // com.ditchoom.http/HttpCalls.content|content(kotlin.collections.List<kotlin.String>;com.ditchoom.buffer.BufferFactory){}[0]
     final fun contentParts(com.ditchoom.sansio/CallParts): kotlin.ranges/IntRange // com.ditchoom.http/HttpCalls.contentParts|contentParts(com.ditchoom.sansio.CallParts){}[0]
+    final fun describe(com.ditchoom.sansio/CallBuilder, kotlin/String, com.ditchoom.http/RequestHead, com.ditchoom.buffer/ReadBuffer, kotlin/Int) // com.ditchoom.http/HttpCalls.describe|describe(com.ditchoom.sansio.CallBuilder;kotlin.String;com.ditchoom.http.RequestHead;com.ditchoom.buffer.ReadBuffer;kotlin.Int){}[0]
     final fun describe(com.ditchoom.sansio/CallBuilder, kotlin/String, com.ditchoom.http/RequestHead, kotlin.collections/List<kotlin/String> = ...) // com.ditchoom.http/HttpCalls.describe|describe(com.ditchoom.sansio.CallBuilder;kotlin.String;com.ditchoom.http.RequestHead;kotlin.collections.List<kotlin.String>){}[0]
     final fun read(com.ditchoom.sansio/CallParts, com.ditchoom.buffer/BufferFactory): com.ditchoom.http/RecordedRequest // com.ditchoom.http/HttpCalls.read|read(com.ditchoom.sansio.CallParts;com.ditchoom.buffer.BufferFactory){}[0]
 }

@@ -16,7 +16,7 @@ final class com.ditchoom.testkit.flight/RecordingFileUnreadable : kotlin/Illegal
 }
 
 final class com.ditchoom.testkit.flight/ReplayEvidence { // com.ditchoom.testkit.flight/ReplayEvidence|null[0]
-    constructor <init>(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/Player, com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/RealBytesOnCi = ...) // com.ditchoom.testkit.flight/ReplayEvidence.<init>|<init>(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.Player;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RealBytesOnCi){}[0]
+    constructor <init>(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/Protocol, com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/RealBytesOnCi = ...) // com.ditchoom.testkit.flight/ReplayEvidence.<init>|<init>(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.Protocol;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.RealBytesOnCi){}[0]
 
     final val recorder // com.ditchoom.testkit.flight/ReplayEvidence.recorder|{}recorder[0]
         final fun <get-recorder>(): com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable> // com.ditchoom.testkit.flight/ReplayEvidence.recorder.<get-recorder>|<get-recorder>(){}[0]

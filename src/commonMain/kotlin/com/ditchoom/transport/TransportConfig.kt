@@ -21,10 +21,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observation
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Recorder
-import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Redial
-import com.ditchoom.sansio.Replayable
-import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Selection
 import com.ditchoom.sansio.ShowsSecrets
 import com.ditchoom.sansio.Watch
@@ -82,9 +79,6 @@ class TransportConfig private constructor(
     /** What each [observe] call asked for, in the order called; empty by default. */
     @property:ExperimentalSansIoApi
     val observing: List<Observation>,
-    /** What keeps this config's sessions' replay inputs, real bytes included ([withReplay]); [Replaying.Off] by default. */
-    @property:ExperimentalSansIoApi
-    val replay: Replaying,
     /** The routes of [observing], made once per [observe]: what connections offer their facts to. */
     @property:InternalSocketApi
     val watch: Watch,
@@ -141,7 +135,6 @@ class TransportConfig private constructor(
         redialHints: RedialHints = this.redialHints,
         maxFrameBytes: ByteCount = this.maxFrameBytes,
         observing: List<Observation> = this.observing,
-        replay: Replaying = this.replay,
         watch: Watch = this.watch,
         disclosure: Disclosure = this.disclosure,
         slowStep: SlowStep = this.slowStep,
@@ -163,7 +156,6 @@ class TransportConfig private constructor(
             redialHints,
             maxFrameBytes,
             observing,
-            replay,
             watch,
             disclosure,
             slowStep,
@@ -173,7 +165,7 @@ class TransportConfig private constructor(
             sendBudget,
         )
 
-    fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory, replay = replay.copyingInto(factory))
+    fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
 
     fun withReadPolicy(policy: Deadline): TransportConfig = with(readPolicy = policy)
 
@@ -271,28 +263,6 @@ class TransportConfig private constructor(
         with(observing = next, watch = Watch.of(next, ObserverDrains, clocks.monotonic, disclosure))
 
     /**
-     * This configuration keeping every input of its sessions in [recorder], to replay them: the bytes each machine is
-     * offered, what the app asks of it (calls, cancels, closes), the room it is given, the time of every turn and how each
-     * link ends. The bytes are REAL (passwords, tokens, messages) and are copied into this config's [bufferFactory] at the
-     * moment of this call (a later [withBufferFactory] moves them), counted exactly in [recorder]'s budget, and given back
-     * with [Recorder.release]. A recorder that does not keep the start cannot replay, so it does not compile here. Nothing is
-     * written or sent anywhere by itself; the recording is yours to save or drop. With no replay set (the default) a session
-     * does one check at each input and nothing else.
-     *
-     * ```
-     * val recorder = Recorder(16.MiB, WhenFull.Stop)
-     * @OptIn(RecordsRealBytes::class)
-     * val config = TransportConfig.Default.withReplay(recorder)
-     * ```
-     */
-    @RecordsRealBytes
-    @ExperimentalSansIoApi
-    fun withReplay(recorder: Recorder<out Replayable>): TransportConfig {
-        recorder.runsOn(ObserverDrains)
-        return with(replay = Replaying.of(recorder, clocks.monotonic, bufferFactory))
-    }
-
-    /**
      * This configuration whose facts show the values of the query parameters [names] (`?page=2`); every other query value
      * is told by its size, and credentials (`token`, `password`, ...) are never shown. Where everything is already shown
      * ([withSecretsShown], a simulated network) it changes nothing.
@@ -375,7 +345,6 @@ class TransportConfig private constructor(
     fun withClocks(clocks: Clocks): TransportConfig =
         with(
             clocks = clocks,
-            replay = replay.timedBy(clocks.monotonic),
             watch = Watch.of(observing, ObserverDrains, clocks.monotonic, disclosure),
         )
 
@@ -487,7 +456,6 @@ class TransportConfig private constructor(
                 redialHints = RedialHints.None,
                 maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
                 observing = emptyList(),
-                replay = Replaying.Off,
                 watch = Watch.Off,
                 disclosure = Disclosure.Default,
                 slowStep = SlowStep.Over(100.milliseconds),

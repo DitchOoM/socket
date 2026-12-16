@@ -5,6 +5,7 @@ package com.ditchoom.http
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
@@ -37,13 +38,37 @@ public object HttpCalls {
         head: RequestHead,
         pieces: List<String> = emptyList(),
     ) {
+        writeHead(into, kind, head, pieces.size)
+        for (piece in pieces) into.text(piece)
+    }
+
+    /**
+     * Writes [head] and one content piece, [content] from its position to its limit (copied, so any bytes), as a call of
+     * [kind]; no piece when [pieces] is 0.
+     */
+    public fun describe(
+        into: CallBuilder,
+        kind: String,
+        head: RequestHead,
+        content: ReadBuffer,
+        pieces: Int,
+    ) {
+        writeHead(into, kind, head, pieces)
+        if (pieces > 0) into.content(content)
+    }
+
+    private fun writeHead(
+        into: CallBuilder,
+        kind: String,
+        head: RequestHead,
+        pieces: Int,
+    ) {
         into.kind(kind).text(head.method.token).text(head.target.text)
-        into.number(head.fields.size.toLong()).number(pieces.size.toLong()).number(head.version.major * 10L + head.version.minor)
+        into.number(head.fields.size.toLong()).number(pieces.toLong()).number(head.version.major * 10L + head.version.minor)
         for (i in 0 until head.fields.size) {
             val value = head.fields.value(i)
             into.text(head.fields.name(i).text).text(value.readText(value.remaining()))
         }
-        for (piece in pieces) into.text(piece)
     }
 
     /** The byte parts of a [describe]d call that are its content pieces (the body), after the method, the target and the fields: what a scrub overwrites. */

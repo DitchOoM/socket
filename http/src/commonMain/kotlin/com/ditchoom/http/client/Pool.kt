@@ -1,16 +1,14 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.h1.H1Client
+import com.ditchoom.http.h1.Http1Session
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.EndCode
-import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
-import com.ditchoom.sansio.Limits
-import com.ditchoom.sansio.LinkAttempt
-import com.ditchoom.sansio.Machine
-import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.sansio.Reconnect
+import com.ditchoom.sansio.RecordsRealBytes
+import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.after
@@ -41,25 +39,22 @@ internal sealed interface Slot {
 internal class Conn(
     pool: Pool,
     settings: HttpSettings,
+    memory: BufferFactory,
+    replaying: Replaying,
     /** When it was dialled, on the transport's clock. */
     val born: Long,
-) : Slot,
-    MachineFactory {
-    val machine: H1Client = H1Client(settings.h1)
-    val session: Session = Session(this, Limits.Default.withMaxInFlightOps(1), Reconnect.Never)
+) : Slot {
+    private val protocol = Http1Session(settings.h1, memory)
+    val machine: H1Client = protocol.client
+
+    /** Made with its recorder, when it has one, so a call made before the link is up is kept too. */
+    val session: Session = Session(protocol, replaying)
     val lease = AtomicLong(FIRST_LEASE)
     val line = Line(this, pool)
 
     /** When it last went idle, and when it must be retired if still idle: written before the lease is given back. */
     var idleSince = 0L
     var retireAt = 0L
-
-    override fun machine(
-        session: Session,
-        link: LinkAttempt,
-    ): Machine = machine
-
-    override fun verdict(end: Failure): Failure = machine.verdict(end)
 
     /** Ends the link now: an idle connection retired, or one whose exchange the caller left. */
     fun abort() = session.close(Duration.ZERO, EndCode.None)
@@ -90,6 +85,14 @@ internal class Pool(
 ) {
     private val limits = settings.pool
     val clock: Clock = transport.clock
+
+    /** What keeps each connection's inputs: its settings' recorder, stamped on the transport's clock, copying into its memory. */
+    @OptIn(RecordsRealBytes::class)
+    private val replaying: Replaying =
+        when (val kept = settings.replay) {
+            ReplayKept.Off -> Replaying.Off
+            is ReplayKept.In -> Replaying.of(kept.recorder, transport.clock, transport.memory)
+        }
     private val permits = Permits(limits.maxConnections)
     private val slots = Array(limits.maxConnections) { AtomicReference<Slot>(Slot.Vacant) }
     private val life = AtomicInt(OPEN)
@@ -207,7 +210,7 @@ internal class Pool(
                 val conn =
                     when (val d = dial) {
                         is Conn -> d
-                        Slot.Vacant -> Conn(this, settings, now).also { dial = it }
+                        Slot.Vacant -> Conn(this, settings, transport.memory, replaying, now).also { dial = it }
                     }
                 if (slot.compareAndSet(current, conn)) {
                     dialled.incrementAndFetch()

@@ -135,6 +135,9 @@ internal class Reception(
         this.hasContent = hasContent
     }
 
+    /** The request's content as the caller made it, from where it starts to its end. */
+    fun requestContent(): ReadBuffer = content
+
     /** The next attempt, on [conn] lent under [lease], its response to [handler] ([onLane] for one on the lane). */
     fun begin(
         conn: Conn,

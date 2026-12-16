@@ -2,9 +2,11 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.h1.Begun
+import com.ditchoom.http.h1.Http1Protocol
 import com.ditchoom.http.h1.ReceivedResponse
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -58,7 +60,11 @@ internal class Line(
 
     // ── Op ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    override fun save(into: CallBuilder) = Unit
+    /** Says what the attempt that has the place asks, as a recording keeps it: the request, so a replay sends it again. */
+    override fun save(into: CallBuilder) {
+        val r = placed
+        if (r is Reception) HttpCalls.describe(into, Http1Protocol.SEND, r.head, r.requestContent(), r.hasContent)
+    }
 
     override fun run(now: Nanos) {
         val r = placed
