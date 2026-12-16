@@ -9,7 +9,6 @@ import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.outcome.End
 import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
-import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -19,9 +18,6 @@ import kotlin.test.assertEquals
  */
 @OptIn(InternalSocketApi::class)
 class ScopedReadsModelTests {
-    @AfterTest
-    fun theIdleRunsOfTheSharedPoolGoBack() = releaseIdlePoolRuns()
-
     @Test
     fun everyByteIsSeenOnceAndInOrder() = model(Take.entries) { HandedOver(ScriptedRig()) }
 

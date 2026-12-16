@@ -605,6 +605,9 @@ internal class DriverLane(
         rxReadView = wholeView(chunk.buffer)
         viewsLoose = !pooled
         if (pooled) {
+            // Views of another chunk of this index (none today: the pool makes one chunk for each) go back before they are lost.
+            laneViews[i]?.freeNativeMemory()
+            readViews[i]?.freeNativeMemory()
             laneViews[i] = rxView
             readViews[i] = rxReadView
             viewOwners[i] = chunk

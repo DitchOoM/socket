@@ -42,10 +42,7 @@ internal abstract class ScopedReceiveTests(
     private val link = rig.link
 
     @AfterTest
-    fun theLinkIsClosedAndTheSharedPoolsIdleRunsGoBack() {
-        rig.close()
-        releaseIdlePoolRuns()
-    }
+    fun theLinkIsClosed() = rig.close()
 
     private fun <R> Outcome<R>.value(): R = fold({ it }, { error("failed: $it") })
 

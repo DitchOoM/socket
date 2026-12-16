@@ -88,8 +88,18 @@ internal class TlsAlpnTable : ConformanceTable<AlpnVerdict>("tls-alpn") {
             ),
             offer("3.1", "a two-octet character is two octets", listOf("é"), AlpnVerdict.Offered(listOf(2))),
             offer("3.1", "an astral character is four octets", listOf("😀"), AlpnVerdict.Offered(listOf(4))),
-            offer("3.1", "an unpaired high surrogate is refused", listOf("a\uD83D"), AlpnVerdict.Refused("UnpairedSurrogate(index=1)")),
-            offer("3.1", "an unpaired low surrogate is refused", listOf("\uDE00"), AlpnVerdict.Refused("UnpairedSurrogate(index=0)")),
+            offer(
+                "3.1",
+                "an unpaired high surrogate is refused",
+                listOf(unpaired('a', Char(0xD83D))),
+                AlpnVerdict.Refused("UnpairedSurrogate(index=1)"),
+            ),
+            offer(
+                "3.1",
+                "an unpaired low surrogate is refused",
+                listOf(unpaired(Char(0xDE00))),
+                AlpnVerdict.Refused("UnpairedSurrogate(index=0)"),
+            ),
             offer("3.1", "no names is an empty offer", emptyList(), AlpnVerdict.Offered(emptyList())),
             offer(
                 "3.1",
@@ -147,3 +157,6 @@ internal class TlsAlpnTable : ConformanceTable<AlpnVerdict>("tls-alpn") {
             }
         }
 }
+
+/** Joined at run time: folded into a constant, Kotlin/JS can write an unpaired surrogate out as "?". */
+private fun unpaired(vararg chars: Char): String = chars.concatToString()

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.unwrapFully
 
 /** The bytes a receive holds, as the [StreamProcessor] a [com.ditchoom.buffer.codec.FrameDetector] peeks; reads move [bytes]. */
 internal class HeldBytes(
@@ -34,7 +35,7 @@ internal class HeldBytes(
         maxBytes: Int,
     ): ReadBuffer {
         val at = offset.coerceIn(0, bytes.remaining())
-        return bytes.slice(bytes.position() + at, minOf(maxBytes, bytes.remaining() - at))
+        return storage().slice(bytes.position() + at, minOf(maxBytes, bytes.remaining() - at))
     }
 
     override fun peekMismatch(pattern: ReadBuffer): Int {
@@ -56,7 +57,18 @@ internal class HeldBytes(
 
     override fun readLong(): Long = bytes.readLong()
 
-    override fun readBuffer(size: Int): ReadBuffer = bytes.readBytes(size)
+    // A slice of the storage itself, as the lent view's: a pool's own slice holds the run out of its pool until freed, and
+    // nothing frees what a detector peeked or what this answers, which the framework never gives back to the pool.
+    override fun readBuffer(size: Int): ReadBuffer = taken(size)
+
+    private fun storage(): ReadBuffer = bytes.unwrapFully()
+
+    private fun taken(size: Int): ReadBuffer {
+        val at = bytes.position()
+        val view = storage().slice(at, size)
+        bytes.position(at + size)
+        return view
+    }
 
     // A run over the held bytes themselves, no copy; its close frees the slice (a no-op unless the bytes are pooled).
     @OptIn(InternalBufferApi::class)
@@ -65,7 +77,7 @@ internal class HeldBytes(
     override fun <T> readBufferScoped(
         size: Int,
         block: ReadBuffer.() -> T,
-    ): T = bytes.readBytes(size).block()
+    ): T = taken(size).block()
 
     override fun skip(count: Int) = bytes.position(bytes.position() + count)
 
