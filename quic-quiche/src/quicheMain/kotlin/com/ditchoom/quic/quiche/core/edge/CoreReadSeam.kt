@@ -161,4 +161,6 @@ internal class CoreReadSeam(
     }
 
     override fun stop(code: QuicAppErrorCode) = stream.stop(code)
+
+    override fun stopAfterLooking(code: QuicAppErrorCode) = stream.stopAfterLooking(code)
 }

@@ -30,6 +30,7 @@ import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.sansio.Clock
 import com.ditchoom.transport.ScopedReads
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlin.concurrent.atomics.AtomicReference
@@ -202,6 +203,12 @@ internal class CoreReceiveStream(
             is ReadInbox -> now.letGo()
             is Reading.Gated, is Reading.Open, is Reading.AtEnd, is Reading.Receiver, is Reading.Received -> Unit
         }
+    }
+
+    /** See [com.ditchoom.quic.QuicReadSeam.stopAfterLooking]: inside the connection, the read parked is answered what is held, else stopped. */
+    fun stopAfterLooking(code: QuicAppErrorCode) {
+        if (!half.isOpen()) return
+        connection.lookThenStop(id, Runnable { stop(code) })
     }
 
     override fun receive(receiver: QuicStreamReceiver): StreamReceive {

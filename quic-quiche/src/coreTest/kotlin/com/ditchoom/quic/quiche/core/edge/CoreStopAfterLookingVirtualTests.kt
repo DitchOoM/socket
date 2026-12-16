@@ -1,0 +1,152 @@
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicCloseChoice
+import com.ditchoom.quic.QuicConnectionLife
+import com.ditchoom.quic.QuicIncomingStream
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicReceiveStream
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicStreamClosedException
+import com.ditchoom.quic.ScopedRead
+import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.StreamWrite
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.read
+import com.ditchoom.quic.read
+import com.ditchoom.transport.ApplicationProtocol
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A session's end stops a stream only after the stream was found empty (`stopAfterLooking`): what quiche holds for it (bytes
+ * and the FIN) is read by the read that is out or comes next, and a read parked on a stream that holds nothing is stopped.
+ */
+class CoreStopAfterLookingVirtualTests {
+    private val options =
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol("test")),
+            peerVerification = PeerVerification.Skipped,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            pmtuDiscovery = PmtuDiscovery.Off,
+            incomingStreams = IncomingStreams.Accept(),
+        )
+
+    @Test
+    fun aStreamWhoseBytesAndFinQuicHoldsAnswersThemAfterTheStopWasAskedLooking() =
+        VirtualPair.with(options) { pair ->
+            val server = pair.accept().public()
+            val client = pair.client.connection.public()
+            val incoming = CompletableDeferred<QuicIncomingStream>()
+            val release = CompletableDeferred<Unit>()
+            launch {
+                server.handleStreams {
+                    incoming.complete(this)
+                    release.await()
+                }
+            }
+            var finished = false
+            launch {
+                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                assertIs<StreamWrite.Written>(stream.send.seam.write(bytes(), SendEnd.Finish))
+                finished = true
+            }
+            pair.runUntil { finished && incoming.isCompleted }
+            pair.runFor(pair.oneWay * 4)
+            val receive = receiveOf(incoming.await())
+            // Nobody has read: quiche holds the bytes and the FIN. The end asks to stop, looking first.
+            receive.seam.stopAfterLooking(QuicAppErrorCode(9))
+            pair.runFor(pair.oneWay)
+            val after = ArrayList<String>()
+            var done = false
+            launch {
+                while (!done) {
+                    receive.seam.read { it.remaining() }.fold({ after += "data $it" }, {
+                        after += it.toString()
+                        done = true
+                    })
+                }
+            }
+            pair.runUntil { done }
+            release.complete(Unit)
+            closeBoth(pair, client, server)
+            assertEquals(listOf("data $PAYLOAD", ScopedRead.End.PeerFinished.toString()), after)
+        }
+
+    @Test
+    fun aReadParkedOnAStreamThatHoldsNothingIsStoppedAndMeetsTheClose() =
+        VirtualPair.with(options) { pair ->
+            val server = pair.accept().public()
+            val client = pair.client.connection.public()
+            val incoming = CompletableDeferred<QuicIncomingStream>()
+            val release = CompletableDeferred<Unit>()
+            launch {
+                server.handleStreams {
+                    incoming.complete(this)
+                    release.await()
+                }
+            }
+            var opened = false
+            launch {
+                val stream = client.openStream().getOrElse { throw AssertionError("no stream: $it") }
+                assertIs<StreamWrite.Written>(stream.send.seam.write(bytes()))
+                opened = true
+            }
+            pair.runUntil { opened && incoming.isCompleted }
+            val receive = receiveOf(incoming.await())
+            var first = 0
+            launch { receive.seam.read { first = it.remaining() } }
+            pair.runUntil { first > 0 }
+            var failure: Throwable? = null
+            launch { failure = runCatching { receive.seam.read { it.remaining() } }.exceptionOrNull() }
+            pair.runFor(pair.oneWay * 4)
+            assertEquals(null, failure, "the second read is parked: nothing more came")
+            receive.seam.stopAfterLooking(QuicAppErrorCode(9))
+            pair.runUntil { failure != null }
+            assertIs<QuicStreamClosedException>(failure)
+            release.complete(Unit)
+            closeBoth(pair, client, server)
+        }
+
+    /** The client closes gracefully so the server's handleStreams returns and the test's coroutines end. */
+    private suspend fun CoroutineScope.closeBoth(
+        pair: VirtualPair,
+        client: com.ditchoom.quic.QuicConnection,
+        server: com.ditchoom.quic.QuicConnection,
+    ) {
+        var closed = false
+        launch {
+            client.close(QuicCloseChoice.Graceful())
+            closed = true
+        }
+        pair.runUntil { closed && server.life() !is QuicConnectionLife.Open }
+    }
+
+    private fun receiveOf(incoming: QuicIncomingStream): QuicReceiveStream =
+        when (incoming) {
+            is QuicStream -> incoming.receive
+            is QuicReceiveStream -> incoming
+        }
+
+    private fun bytes() =
+        BufferPool.io.allocate(PAYLOAD.bytes).apply {
+            repeat(PAYLOAD) { writeByte(it.toByte()) }
+            resetForRead()
+        }
+
+    private companion object {
+        const val PAYLOAD = 600
+    }
+}

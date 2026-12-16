@@ -9,6 +9,7 @@ import com.ditchoom.quic.quiche.core.stream.Retry
 import com.ditchoom.quic.quiche.core.stream.ShutdownSide
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamTable
+import kotlinx.coroutines.Runnable
 
 /** Resets a stream both ways with [code], inside the connection: the peer stops sending and its sends are refused. */
 internal class ResetWork(
@@ -67,6 +68,17 @@ internal class StopWork(
 ) : ConnWork() {
     override fun run(inside: Inside) = inside.streams.stopReading(stream, code)
 
+    override fun gone(end: ConnEnd) = Unit
+}
+
+/** Inside: wakes [stream]'s parked read to look at what is held, and runs [nothing] when it held nothing: see [StreamTable.looked]. */
+internal class LookWork(
+    private val stream: QuicStreamId,
+    private val nothing: Runnable,
+) : ConnWork() {
+    override fun run(inside: Inside) = inside.streams.looked(stream, nothing)
+
+    // The connection ended: its end answers the parked read with what it held.
     override fun gone(end: ConnEnd) = Unit
 }
 

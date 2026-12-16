@@ -25,7 +25,10 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -57,6 +60,10 @@ class NativeWebTransportStreamCutTest {
     private suspend fun <R> server(
         end: SendEnd,
         closesWith: UInt?,
+        /** When set, the stream's handler holds the stream open (no FIN, no reset) until this completes. */
+        holdUntil: CompletableDeferred<Unit>? = null,
+        /** When set, the handler answers only once this completes. */
+        holdBefore: CompletableDeferred<Unit>? = null,
         block: suspend (port: Int) -> R,
     ): R =
         withHttp3Server(
@@ -70,12 +77,14 @@ class NativeWebTransportStreamCutTest {
                     handleStreams {
                         val stream = this as WebTransportStream
                         stream.receive.read { readString() }
+                        holdBefore?.await()
                         val reply = text("part")
                         try {
                             stream.send.write(reply, end)
                         } finally {
                             reply.freeIfNeeded()
                         }
+                        holdUntil?.await()
                         if (closesWith != null) {
                             val made = WebTransportClose.of(closesWith, "cut") as WebTransportCloseOf.Made
                             session.close(made.close)
@@ -120,13 +129,16 @@ class NativeWebTransportStreamCutTest {
     @Test
     fun aStreamOurCloseCutAnswersOurClose() =
         recordedBlocking {
-            server(SendEnd.More, closesWith = null) { port ->
+            val held = CompletableDeferred<Unit>()
+            server(SendEnd.More, closesWith = null, holdUntil = held) { port ->
                 val session = webTransportSupport().connect("https://localhost:$port/wt", client)
                 val stream = session.openBidiStream()
                 stream.sendHi()
                 val first = withTimeout(10.seconds) { stream.read() }.fold({ it }, { fail("expected bytes, got $it") })
                 assertEquals("part", first.readText(first.remaining()))
                 session.close(3u, "ours")
+                // Only now may the server's handler return: until then the stream has no FIN, so it is cut by our close.
+                held.complete(Unit)
                 val (_, end) = stream.readToEnd()
                 assertIs<End.WeClosed>(end)
                 assertEquals(3L, (end.code as WireCode).wire)
@@ -136,11 +148,35 @@ class NativeWebTransportStreamCutTest {
     @Test
     fun aStreamWhoseFinArrivedBeforeTheCloseStillEndsFinished() =
         recordedBlocking {
+            // The order is forced: the server's write with its FIN is answered before it closes, and this side reads nothing
+            // until the session's end has been seen, so the bytes and the FIN are in QUIC when the close is processed.
             server(SendEnd.Finish, closesWith = 9u) { port ->
                 val session = webTransportSupport().connect("https://localhost:$port/wt", client)
                 val stream = session.openBidiStream()
                 stream.sendHi()
+                val closed = withTimeout(10.seconds) { session.awaitClosed() }
+                assertTrue(session.isClosed, "the close was processed before the first read: $closed")
                 val (text, end) = stream.readToEnd()
+                assertEquals("part", text)
+                assertIs<End.PeerFinished>(end)
+                Unit
+            }
+        }
+
+    @Test
+    fun aReadParkedWhenTheBytesFinAndCloseCameInOnePassStillEndsFinished() =
+        recordedBlocking {
+            // The server answers only once the client's read is out, so the read is parked (or about to be) when the bytes, the FIN
+            // and the close arrive together; the answer is the bytes and the FIN whichever way the two ends are processed.
+            val go = CompletableDeferred<Unit>()
+            server(SendEnd.Finish, closesWith = 9u, holdBefore = go) { port ->
+                val session = webTransportSupport().connect("https://localhost:$port/wt", client)
+                val stream = session.openBidiStream()
+                stream.sendHi()
+                val read = async { stream.readToEnd() }
+                yield()
+                go.complete(Unit)
+                val (text, end) = read.await()
                 assertEquals("part", text)
                 assertIs<End.PeerFinished>(end)
                 Unit

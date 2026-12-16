@@ -177,6 +177,12 @@ internal class ReadInbox(
                         is ReadHold.SpentLent,
                         -> Unit
                     }
+                    // A session's end asked for a stop once the stream was found empty: this read just found it so.
+                    val stopAsked = entry.lookThen
+                    if (stopAsked != null && buffer.now() is ReadHold.Waiting) {
+                        entry.lookThen = null
+                        stopAsked.run()
+                    }
                 }
                 // A read parked on an earlier run is still the entry's reader: it leaves, so the spent entry goes.
                 Retry.Settled -> inside.streams.unpark(stream, this)

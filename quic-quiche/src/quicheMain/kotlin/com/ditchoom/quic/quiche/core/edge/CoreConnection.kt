@@ -46,6 +46,7 @@ import com.ditchoom.udp.ConnectedDatagramChannel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -232,6 +233,12 @@ internal class CoreConnection(
         edge.letGo(stream)
         conn.submit(StopWork(stream, code), CallerPlace.HandToLoop)
     }
+
+    /** [StreamTable.looked] for [stream] inside the connection: [nothing] runs there when the stream held nothing for its parked read. */
+    internal fun lookThenStop(
+        stream: QuicStreamId,
+        nothing: Runnable,
+    ) = conn.submit(LookWork(stream, nothing), CallerPlace.HandToLoop)
 
     /** Opens the next stream of [kind] under the connection's open policy; the id of the stream it made. */
     internal suspend fun open(kind: StreamKind): QuicStreamId {

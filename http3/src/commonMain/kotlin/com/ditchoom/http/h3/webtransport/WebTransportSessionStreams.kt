@@ -50,8 +50,10 @@ internal class WebTransportSessionStreams(
             val streams: List<LiveStream>,
         ) : Live
 
+        /** [unread]: the streams whose receiving direction was open at the end, which keep what QUIC holds until read or [sweep]. */
         class Closed(
             val end: WebTransportSessionEnd,
+            val unread: List<LiveStream>,
         ) : Live
     }
 
@@ -91,10 +93,25 @@ internal class WebTransportSessionStreams(
 
     /** The session ended as [end] says: every live stream is reset and stopped with `WT_SESSION_GONE`. */
     fun sessionGone(end: WebTransportSessionEnd) {
-        when (val was = live.exchange(Live.Closed(end))) {
-            is Live.Open -> was.streams.forEach { it.abandon(WebTransportWire.WT_SESSION_GONE) }
-            is Live.Closed -> Unit
+        while (true) {
+            when (val was = live.load()) {
+                is Live.Open -> {
+                    if (!live.compareAndSet(was, Live.Closed(end, was.streams.filter { it.isOpen(LiveStream.RECEIVE) }))) continue
+                    was.streams.forEach { it.sessionEnded(WebTransportWire.WT_SESSION_GONE) }
+                    return
+                }
+                is Live.Closed -> return
+            }
         }
+    }
+
+    /**
+     * The app is done with the session (its block returned): the streams that kept what QUIC held for them, for a read that
+     * never came, are stopped with `WT_SESSION_GONE`, so their memory and their share of the connection's flow-control window go back.
+     */
+    fun sweep() {
+        val now = live.load()
+        if (now is Live.Closed) now.unread.forEach { it.stopUnread(WebTransportWire.WT_SESSION_GONE) }
     }
 
     /**

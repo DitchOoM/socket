@@ -79,6 +79,14 @@ interface QuicReadSeam {
     /** Reads no more and tells the peer to stop sending, with [code]. */
     fun stop(code: QuicAppErrorCode)
 
+    /**
+     * [stop], but not before the stream was found empty: a read waiting now is woken to look once at what the stream holds,
+     * and takes it (bytes, the peer's FIN or reset) when there is something; only a stream that held nothing is stopped.
+     * A read that has begun but not yet waited does the same when it waits. A stop drops what the stream holds; this keeps
+     * what arrived for the read that is out. The default is [stop], for a stream that holds nothing apart from its reader.
+     */
+    fun stopAfterLooking(code: QuicAppErrorCode) = stop(code)
+
     companion object {
         /** The most bytes a stream holds for one frame a receive takes: a bound over it is [QuicFrameFailure.BoundOutOfRange]. */
         const val MAX_FRAME_BYTES: Int = (1 shl 24) - 1
