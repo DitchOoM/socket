@@ -10362,6 +10362,11 @@ afterEvaluate {
         // Put staged natives on the test runtime classpath so NativeLibLoader
         // can extract them as classloader resources.
         classpath += files(stagedNativeResourcesDir)
+        // `-PpoolTapJar=<jar>`: buffer-pool's jar as scripts/PoolTapPatch.java wrote it, first on the classpath, so each pool run's take is recorded with its stack.
+        providers.gradleProperty("poolTapJar").orNull?.let {
+            classpath = files(it) + classpath
+            systemProperty("quiche.poolOut.tap", "true")
+        }
         // The h3spec files H3SpecFilesTests holds the Kotlin case list, ledger and rows to: the pinned case list, the cases our server is known to fail, and the http3 tests the ledger names.
         systemProperty("h3spec.expectedFailures", rootProject.file("http3/h3spec/expected-failures.txt").absolutePath)
         systemProperty("h3spec.cases", rootProject.file("http3/h3spec/cases.txt").absolutePath)
@@ -10383,6 +10388,8 @@ afterEvaluate {
         if (providers.gradleProperty("poolOutSites").isPresent) systemProperty("quiche.poolOut.sites", "true")
         // `-PpoolOutSettleSeconds=N` lets a class wait up to N seconds for its runs to come back (60 by default), to tell a slow return from a hold.
         providers.gradleProperty("poolOutSettleSeconds").orNull?.let { systemProperty("quiche.poolOut.settle.seconds", it) }
+        // `-PpoolOutSitesSeconds=N`: with `-PpoolOutSites` or `-PpoolTapJar`, how long a class that left runs is waited for to give them back (5 by default).
+        providers.gradleProperty("poolOutSitesSeconds").orNull?.let { systemProperty("quiche.poolOut.sites.seconds", it) }
         // `-PpoolOutPlant` makes PoolOutPlantedLeakTests leak more runs than the class limit: the proof the gate fails a leaking class by its name.
         if (providers.gradleProperty("poolOutPlant").isPresent) systemProperty("quiche.poolOut.plant", "true")
         doFirst {
