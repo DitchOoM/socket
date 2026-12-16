@@ -60,6 +60,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
 import java.net.InetSocketAddress
 import java.net.SocketAddress
@@ -218,22 +220,42 @@ class EndingsGiveRunsBackTests {
     ) {
         when (this) {
             is Ending.OnServer ->
-                env.serving(serverOptions, handler) { listener ->
-                    batches(count, width) { round(this, listener.port, from + it) }
+                // The permit is taken before the bound of any round starts, so waiting for it is never a round's time.
+                listeners.withPermit {
+                    env.serving(serverOptions, handler) { listener ->
+                        batches(count, width, listenerPerRound = false) { round(this, listener.port, from + it) }
+                    }
                 }
-            is Ending.Alone -> batches(count, width) { round(this, from + it) }
+            is Ending.Alone -> batches(count, width, listenerPerRound = true) { round(this, from + it) }
         }
     }
+
+    /**
+     * Every listener costs the process about 3 MB of direct memory for its loop's buffers (measured, the same on both
+     * backends), and a JDK 21 test JVM's direct memory is capped: the endings together hold at most [LISTENERS_AT_ONCE]
+     * listeners, whichever of them are running, so the peak is a number of listeners and not of endings. A listener's permit
+     * is taken before the round's own time bound starts and held for the listener's life.
+     */
+    private val listeners = Semaphore(LISTENERS_AT_ONCE)
 
     private suspend fun batches(
         count: Int,
         width: Int,
+        listenerPerRound: Boolean,
         round: suspend CoroutineScope.(Int) -> Unit,
     ) {
         for (from in 0 until count step width) {
             coroutineScope {
                 (from until minOf(count, from + width))
-                    .map { i -> async { withTimeout(ROUND_BOUND) { coroutineScope { round(i) } } } }
+                    .map { i ->
+                        async {
+                            if (listenerPerRound) {
+                                listeners.withPermit { withTimeout(ROUND_BOUND) { coroutineScope { round(i) } } }
+                            } else {
+                                withTimeout(ROUND_BOUND) { coroutineScope { round(i) } }
+                            }
+                        }
+                    }
                     .awaitAll()
             }
         }
@@ -898,6 +920,9 @@ class EndingsGiveRunsBackTests {
     private companion object {
         const val LOOPBACK = "127.0.0.1"
         val ALPN = Alpn("test")
+
+        /** Listeners the endings hold at once, whichever endings they are: about 3 MB of direct memory each. */
+        const val LISTENERS_AT_ONCE = 16
         val N = System.getenv("ENDINGS_N")?.toIntOrNull() ?: 2
         const val WARM_UP = 3
         const val WIDTH = 8
