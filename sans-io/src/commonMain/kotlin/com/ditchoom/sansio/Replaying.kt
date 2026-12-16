@@ -14,10 +14,7 @@ import com.ditchoom.buffer.pool.byteSegmentsOfChunk
  * they were, passwords and messages included. The compiler asks for the opt-in so it shows in review. Nothing is written
  * or sent by itself: only a sink you chose takes them.
  */
-@RequiresOptIn(
-    message = "This records the real bytes of the session: passwords, tokens and messages. Keep the recording where you would keep them.",
-    level = RequiresOptIn.Level.ERROR,
-)
+@RequiresOptIn(level = RequiresOptIn.Level.ERROR)
 @Retention(AnnotationRetention.BINARY)
 @kotlin.annotation.Target(AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY, AnnotationTarget.CLASS)
 public annotation class RecordsRealBytes

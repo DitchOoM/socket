@@ -20,6 +20,7 @@ import com.ditchoom.sansio.LinkOpened
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
+import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Recorded
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordsRealBytes
@@ -163,7 +164,7 @@ fun replayCheck(
                     while (j < original.size && original[j].fact !is FlushEnded && original[j].fact !is FlushBegan) {
                         when (val g = original[j].fact) {
                             is RoomGiven -> room = g.room
-                            is LinkAnswered -> puts += g.taken
+                            is LinkAnswered -> puts += g.answer == Put.Taken
                             else -> execute(original[j])
                         }
                         j++

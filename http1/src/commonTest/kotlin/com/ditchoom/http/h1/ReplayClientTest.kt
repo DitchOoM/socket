@@ -29,7 +29,6 @@ import com.ditchoom.sansio.Reconnect
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replaying
-import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.replaycheck.ReplayRig

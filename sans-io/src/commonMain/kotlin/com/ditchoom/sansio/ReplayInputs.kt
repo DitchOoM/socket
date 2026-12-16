@@ -118,16 +118,16 @@ public class RoomGiven internal constructor(
     override fun write(out: FactWriter): Unit = out.put("room", room)
 }
 
-/** The machine offered a body of [size] bytes to link behind its output, and the link [taken] it or was full. */
+/** The machine offered a body of [size] bytes to link behind its output, and the link took it ([answer]). */
 @ExperimentalSansIoApi
 public class LinkAnswered internal constructor(
     at: Where.Session,
     public val size: Long,
-    public val taken: Boolean,
+    public val answer: Put,
 ) : ReplayInput(at) {
     override fun write(out: FactWriter) {
         out.put("size", size.bytes)
-        out.put("taken", Shown(taken.toString()))
+        out.put("answer", Shown(answer.toString()))
     }
 }
 

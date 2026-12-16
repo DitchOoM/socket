@@ -93,18 +93,20 @@ class ReplayLengthPrefixedTest {
 
     @Test
     fun aFrameCutByTheEndAndAHeaderTooLargeReplayTheSame() {
-        for (script in
-            listOf<(VirtualTransport, MachineHarness) -> Unit>(
-                { _, link ->
-                    link.feed("\u0000\u0009abc")
-                    link.finish()
-                },
-                { _, link -> link.feed("翿\u0001") },
-                { _, link ->
-                    link.feed("\u0000\u0001z")
-                    link.finish()
-                },
-            )) {
+        for (
+        script in
+        listOf<(VirtualTransport, MachineHarness) -> Unit>(
+            { _, link ->
+                link.feed("\u0000\u0009abc")
+                link.finish()
+            },
+            { _, link -> link.feed("翿\u0001") },
+            { _, link ->
+                link.feed("\u0000\u0001z")
+                link.finish()
+            },
+        )
+        ) {
             val (recorder, digest) = run(script)
             assertSame(recorder, digest)
         }

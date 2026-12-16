@@ -252,18 +252,18 @@ internal class Keeping(
     private object Unset : Inlet {
         override val bytes: ReadBuffer get() = ReadBuffer.EMPTY_BUFFER
 
-        override fun keep(length: Int): ByteSegments = throw IllegalStateException("no offer")
+        override fun keep(length: Int): ByteSegments = throw NoOfferToKeep()
 
         override fun keep(
             length: Int,
             credit: Credit,
-        ): ByteSegments = throw IllegalStateException("no offer")
+        ): ByteSegments = throw NoOfferToKeep()
     }
 
     /** The machine's outlet: the pump's, with what the machine asked and what it wrote summed up. */
     private inner class KeepingOutlet : Outlet {
         private var over: Outlet = NoOutlet
-        private var written: WriteBuffer? = null
+        private val written = ArrayList<WriteBuffer>(1)
         private var from = 0
         private var cuts = 0
         private var links = 0
@@ -271,7 +271,7 @@ internal class Keeping(
 
         fun begin(out: Outlet) {
             over = out
-            written = null
+            written.clear()
             cuts = 0
             links = 0
             cutHash = 0L
@@ -279,8 +279,8 @@ internal class Keeping(
 
         override fun buffer(): WriteBuffer {
             val buffer = over.buffer()
-            if (written == null) {
-                written = buffer
+            if (written.isEmpty()) {
+                written.add(buffer)
                 from = buffer.position()
                 on.keep(RoomGiven(at, buffer.remaining()))
             }
@@ -288,7 +288,7 @@ internal class Keeping(
         }
 
         override fun cut(mark: Mark) {
-            val place = written?.position() ?: from
+            val place = if (written.isEmpty()) from else written[0].position()
             cutHash = mix(mix(cutHash, (place - from).toLong()), mark.raw.toLong())
             cuts++
             over.cut(mark)
@@ -303,7 +303,7 @@ internal class Keeping(
             val taken = put == Put.Taken
             links++
             if (taken) cutHash = mix(mix(cutHash, size), mark.raw.toLong())
-            on.keep(LinkAnswered(at, size, taken))
+            on.keep(LinkAnswered(at, size, put))
             return put
         }
 
@@ -311,10 +311,10 @@ internal class Keeping(
             at: Where.Session,
             next: Next,
         ): FlushEnded {
-            val buffer = written
             var wrote = 0
             var hash = cutHash
-            if (buffer != null) {
+            if (written.isNotEmpty()) {
+                val buffer = written[0]
                 val to = buffer.position()
                 wrote = to - from
                 // Only a buffer that can be read back is summed; the length and the cuts are kept for any.
@@ -325,14 +325,14 @@ internal class Keeping(
     }
 
     private object NoOutlet : Outlet {
-        override fun buffer(): WriteBuffer = throw IllegalStateException("no turn")
+        override fun buffer(): WriteBuffer = throw NoTurnToWrite()
 
-        override fun cut(mark: Mark) = throw IllegalStateException("no turn")
+        override fun cut(mark: Mark) = throw NoTurnToWrite()
 
         override fun link(
             body: ByteSegments,
             mark: Mark,
-        ): Put = throw IllegalStateException("no turn")
+        ): Put = throw NoTurnToWrite()
     }
 
     private companion object {
@@ -355,3 +355,9 @@ internal fun interface CreditTap {
         val None: CreditTap = CreditTap { }
     }
 }
+
+/** The recording lane's offer has no bytes to keep outside an offer. */
+internal class NoOfferToKeep : IllegalStateException()
+
+/** The recording lane's outlet is asked for room outside a turn. */
+internal class NoTurnToWrite : IllegalStateException()

@@ -78,7 +78,11 @@ class ReplayClientTest {
             override fun ended(end: Failure) = Unit
 
             override fun describe(into: CallBuilder) {
-                into.kind("h2.send").text(head.method.token).text(head.target.text).number(head.fields.size.toLong())
+                into
+                    .kind("h2.send")
+                    .text(head.method.token)
+                    .text(head.target.text)
+                    .number(head.fields.size.toLong())
                 for (i in 0 until head.fields.size) {
                     val value = head.fields.value(i)
                     into.text(head.fields.name(i).text).text(value.readText(value.remaining()))

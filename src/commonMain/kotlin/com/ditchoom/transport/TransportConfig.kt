@@ -20,8 +20,8 @@ import com.ditchoom.sansio.LimitOutOfRange
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Recorder
-import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.RecordsRealBytes
+import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.ShowsSecrets
