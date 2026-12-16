@@ -4,10 +4,10 @@ package com.ditchoom.file
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ByteIn
@@ -163,9 +163,10 @@ internal object ScratchChunks {
     /**
      * Where the kept chunk comes from. A run of the shared pool that is never given back holds the whole slab it came from for
      * good (a megabyte for these 64 KiB) and keeps the pool from ever shrinking past it, so the chunk that outlives its read is
-     * not one of the shared pool's; any other [memory] is the caller's own.
+     * not one of the shared pool's; any other [memory] is the caller's own. Native memory, as the pool's is: on Linux native the
+     * default factory answers a heap array, which the system cannot read a file into.
      */
-    private fun resident(memory: BufferFactory): BufferFactory = if (memory === BufferPool.io) BufferFactory.Default else memory
+    private fun resident(memory: BufferFactory): BufferFactory = if (memory === BufferPool.io) BufferFactory.deterministic() else memory
 
     /** Keeps [chunk] for the next read if it is the reusable size and none is kept; frees it otherwise. */
     fun giveBack(chunk: PlatformBuffer) {
