@@ -2,6 +2,8 @@
 
 package com.ditchoom.testkit.flight
 
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.trace.BuffersRead
 import com.ditchoom.trace.EndedFlight
 import com.ditchoom.trace.EndedLoop
@@ -993,7 +995,7 @@ object TestFlights {
         }
     }
 
-    private fun nameOf(site: Throwable): TestName =
+    internal fun nameOf(site: Throwable): TestName =
         when (val read = testNameOf(site)) {
             is SiteName.Found -> read.name
             is SiteName.Unread -> TestName("unnamed", "test-${unnamed.fetchAndIncrement()}")
@@ -1050,6 +1052,52 @@ fun recordedTest(
     }
 }
 
+/**
+ * [recordedTest] for a body that runs on virtual time and records its inputs in [replay]: when it fails, the recording is
+ * written with the other evidence and the failure names the file and the line that plays it ([ReplayRecorded]).
+ */
+@ExperimentalSansIoApi
+@RecordsRealBytes
+fun recordedTest(
+    replay: ReplayEvidence,
+    context: CoroutineContext = EmptyCoroutineContext,
+    body: suspend TestScope.() -> Unit,
+): TestResult {
+    installCoroutineProbes()
+    val site = Throwable()
+    val trail = startResumeTrail(trailEventsOf(context))
+    val watch = WatchHold()
+    try {
+        return runTest(context + trail.element) {
+            TestFlights.around(site, coroutineContext.job, trail, watch) { aroundReplay(replay, site) { body() } }
+        }
+    } finally {
+        watch.end()
+    }
+}
+
+/** [recordedTest] with a [replay] recording, and runTest's [timeout]. */
+@ExperimentalSansIoApi
+@RecordsRealBytes
+fun recordedTest(
+    replay: ReplayEvidence,
+    context: CoroutineContext = EmptyCoroutineContext,
+    timeout: Duration,
+    body: suspend TestScope.() -> Unit,
+): TestResult {
+    installCoroutineProbes()
+    val site = Throwable()
+    val trail = startResumeTrail(trailEventsOf(context))
+    val watch = WatchHold()
+    try {
+        return runTest(context + trail.element, timeout) {
+            TestFlights.around(site, coroutineContext.job, trail, watch) { aroundReplay(replay, site) { body() } }
+        }
+    } finally {
+        watch.end()
+    }
+}
+
 /** Every thread's stack, where the platform lists them. */
 internal sealed interface ThreadsDump {
     class Taken(
@@ -1078,6 +1126,18 @@ internal expect fun writeTextFile(
     path: String,
     text: String,
 ): Boolean
+
+/** Writes [bytes] (from position to limit, not moved) to [path]; false when it could not be written. */
+internal expect fun writeBytesFile(
+    path: String,
+    bytes: com.ditchoom.buffer.ReadBuffer,
+): Boolean
+
+/** The file [path] in a buffer of [memory]. @throws RecordingFileUnreadable when it cannot be read. */
+internal expect fun readBytesFile(
+    path: String,
+    memory: com.ditchoom.buffer.BufferFactory,
+): com.ditchoom.buffer.PlatformBuffer
 
 /** Appends [text] to [path] in one write; false when it could not be written. */
 internal expect fun appendText(

@@ -2,6 +2,7 @@
 
 package com.ditchoom.testkit.flight
 
+import com.ditchoom.buffer.bytes
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
@@ -12,12 +13,18 @@ import platform.posix.EEXIST
 import platform.posix.O_APPEND
 import platform.posix.O_CREAT
 import platform.posix.O_WRONLY
+import platform.posix.SEEK_END
+import platform.posix.SEEK_SET
 import platform.posix.close
 import platform.posix.closedir
 import platform.posix.errno
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fputs
+import platform.posix.fread
+import platform.posix.fseek
+import platform.posix.ftell
+import platform.posix.fwrite
 import platform.posix.getcwd
 import platform.posix.getenv
 import platform.posix.mkdir
@@ -48,6 +55,44 @@ internal actual fun writeTextFile(
     val file = fopen(path, "w") ?: return false
     val ok = fputs(text, file) >= 0
     return fclose(file) == 0 && ok
+}
+
+internal actual fun writeBytesFile(
+    path: String,
+    bytes: com.ditchoom.buffer.ReadBuffer,
+): Boolean {
+    val at = bytes.position()
+
+    // The C file API takes an array: the boundary copy of a file that is written once, on failure.
+    @Suppress("NoByteArrayInProd")
+    val array = bytes.readByteArray(bytes.remaining())
+    bytes.position(at)
+    val file = fopen(path, "wb") ?: return false
+    val wrote = if (array.isEmpty()) 0uL else array.usePinned { fwrite(it.addressOf(0), 1.convert(), array.size.convert(), file) }
+    return fclose(file) == 0 && wrote.toLong() == array.size.toLong()
+}
+
+internal actual fun readBytesFile(
+    path: String,
+    memory: com.ditchoom.buffer.BufferFactory,
+): com.ditchoom.buffer.PlatformBuffer {
+    val file = fopen(path, "rb") ?: throw RecordingFileUnreadable(path)
+    try {
+        if (fseek(file, 0, SEEK_END) != 0) throw RecordingFileUnreadable(path)
+        val size = ftell(file)
+        if (size < 0 || size > Int.MAX_VALUE || fseek(file, 0, SEEK_SET) != 0) throw RecordingFileUnreadable(path)
+        // The C file API fills an array: the boundary copy of a file read once.
+        @Suppress("NoByteArrayInProd")
+        val array = ByteArray(size.toInt())
+        val read = if (array.isEmpty()) 0 else array.usePinned { fread(it.addressOf(0), 1.convert(), array.size.convert(), file) }.toInt()
+        if (read != array.size) throw RecordingFileUnreadable(path)
+        val buffer = memory.allocate(maxOf(1, array.size).bytes)
+        buffer.writeBytes(array, 0, array.size)
+        buffer.resetForRead()
+        return buffer
+    } finally {
+        fclose(file)
+    }
 }
 
 internal actual fun appendText(
