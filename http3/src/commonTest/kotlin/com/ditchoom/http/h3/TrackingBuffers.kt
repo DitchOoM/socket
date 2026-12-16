@@ -28,13 +28,16 @@ internal class TrackingBuffers(
         val size: Int,
         val site: Throwable,
     ) {
-        /** The buffer this entry counts, so [releaseAll] can give back what a test left out. */
+        /** The buffer this entry counts while it is out, so [releaseAll] can give back what a test left out; a freed buffer is not kept. */
         var buffer: PlatformBuffer? = null
 
         private val freedFlag = AtomicInt(0)
         val freed: Boolean get() = freedFlag.load() != 0
 
-        fun free(): Boolean = freedFlag.compareAndSet(0, 1)
+        fun free(): Boolean =
+            freedFlag.compareAndSet(0, 1).also { first ->
+                if (first) buffer = null
+            }
     }
 
     val allocations: Int get() = entries.size

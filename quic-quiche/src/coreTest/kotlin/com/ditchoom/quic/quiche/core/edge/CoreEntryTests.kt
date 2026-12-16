@@ -56,6 +56,7 @@ import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
+import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -99,21 +100,27 @@ class CoreEntryTests {
     fun aDeadFirstCandidateCostsOneAttemptAndTheLiveOneWins() =
         recordedBlocking {
             serving(serverOptions) { listener ->
-                val dead = QuicCandidate(ResolvedAddress("2001:db8::1", IpFamily.V6), listener.port)
-                val live = local(listener.port)
-                val connected =
-                    connectQuicOnCore(
-                        QuicPeer.Candidates(listOf(dead, live), "localhost"),
-                        clientOptions,
-                        TransportConfig.Default,
-                        30.seconds,
-                    )
-                val race = assertIs<QuicCandidateRace.Raced>(assertIs<QuicConnect.Connected<QuicConnection>>(connected).race)
-                assertEquals(live, race.winner, "the documentation address routes nowhere; lost: ${race.lost}")
-                assertEquals(listOf(dead), race.lost.map { it.endpoint })
-                // Still handshaking when the live one won: it cost one attempt, not the budget (which would end it as HandshakeFailed).
-                assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "lost: ${race.lost}")
-                connected.value.close(QuicCloseChoice.Immediate())
+                // A bound socket nothing reads: it takes every datagram and answers none, on every host whatever its routes.
+                val silent = UdpSocket.bind(LOOPBACK, 0)
+                try {
+                    val dead = local(silent.localAddress.port)
+                    val live = local(listener.port)
+                    val connected =
+                        connectQuicOnCore(
+                            QuicPeer.Candidates(listOf(dead, live), "localhost"),
+                            clientOptions,
+                            TransportConfig.Default,
+                            30.seconds,
+                        )
+                    val race = assertIs<QuicCandidateRace.Raced>(assertIs<QuicConnect.Connected<QuicConnection>>(connected).race)
+                    assertEquals(live, race.winner, "the silent candidate never answers; lost: ${race.lost}")
+                    assertEquals(listOf(dead), race.lost.map { it.endpoint })
+                    // Still handshaking when the live one won: it cost one attempt, not the budget (which would end it as HandshakeFailed).
+                    assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "lost: ${race.lost}")
+                    connected.value.close(QuicCloseChoice.Immediate())
+                } finally {
+                    silent.close()
+                }
             }
         }
 

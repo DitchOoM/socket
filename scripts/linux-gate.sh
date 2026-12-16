@@ -216,7 +216,8 @@ for m in ${mods[@]+"${mods[@]}"}; do
         mount=(-v "$stage_dir/$m:/work")
     fi
     args=()
-    [ -n "$ktest_filter" ] && args+=("--ktest_filter=$ktest_filter")
+    # Not the measurement tests unless a filter was asked for: they print tables and assert nothing (quic-quiche/build.gradle.kts).
+    args+=("--ktest_filter=${ktest_filter:-$("$script_dir/measure-test-filter.sh")}")
     printf '%-18s ' "$name"
     start=$SECONDS
     rc=0

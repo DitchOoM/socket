@@ -1,8 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.PeerVerification
@@ -104,7 +103,7 @@ class WakeSweepVirtualTests {
                 launch {
                     runCatching {
                         repeat(64) {
-                            val out = BufferFactory.Default.allocate(64_000.bytes)
+                            val out = BufferPool.io.allocate(64_000.bytes)
                             out.writeBytes(ByteArray(64_000), 0, 64_000)
                             out.resetForRead()
                             stream.writeAvailable(out, 100.seconds)

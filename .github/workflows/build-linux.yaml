@@ -2821,7 +2821,8 @@ jobs:
           chmod +x "$BIN"
           # cwd = repo root (harness reached over the network; CA trusted via /etc/ssl/certs).
           # tee stdout so the audit step below can grep harness OK/SKIP markers without re-running.
-          "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 720 "$BIN" 2>&1 | tee /tmp/quic-x64.log
+          # Not the measurement tests: they print tables and assert nothing, and a debug K/N binary runs them for minutes.
+          "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 720 "$BIN" "--ktest_filter=$(scripts/measure-test-filter.sh)" 2>&1 | tee /tmp/quic-x64.log
 
       # Audit step: mirror integration-linux-arm64 / the JVM audit — count
       # QuicHarnessIntegrationTests OK vs SKIP from the captured stdout, surfacing a
@@ -2985,7 +2986,8 @@ jobs:
             # tee stdout into /tmp/quic-arm64.log so the audit
             # step below can grep harness OK/SKIP markers from
             # QuicHarnessIntegrationTests.withHarness without re-running.
-            "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 720 ./quic-quiche/build/bin/linuxArm64/debugTest/test.kexe 2>&1 | tee /tmp/quic-arm64.log
+            # Not the measurement tests (see the x64 lane).
+            "$NATIVE_CRASH" run "$NATIVE_CRASH_DIR" 720 ./quic-quiche/build/bin/linuxArm64/debugTest/test.kexe "--ktest_filter=$(scripts/measure-test-filter.sh)" 2>&1 | tee /tmp/quic-arm64.log
           else
             echo "quic ARM64 binary not found — skipping"
           fi
