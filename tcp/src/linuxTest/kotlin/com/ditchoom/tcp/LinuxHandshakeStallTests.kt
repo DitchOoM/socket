@@ -1,7 +1,8 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, InternalSocketApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
 
 package com.ditchoom.tcp
 
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
