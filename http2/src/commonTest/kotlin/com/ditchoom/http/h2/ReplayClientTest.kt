@@ -15,7 +15,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
-import com.ditchoom.sansio.Describes
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -67,8 +66,7 @@ class ReplayClientTest {
 
         inner class Call(
             private val head: RequestHead,
-        ) : Op(),
-            Describes {
+        ) : Op() {
             override fun run(now: Nanos) {
                 val _ = client.send(head, RequestContent.None, events)
             }
@@ -77,7 +75,7 @@ class ReplayClientTest {
 
             override fun ended(end: Failure) = Unit
 
-            override fun describe(into: CallBuilder) {
+            override fun save(into: CallBuilder) {
                 into
                     .kind("h2.send")
                     .text(head.method.token)

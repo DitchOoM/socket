@@ -200,14 +200,9 @@ internal class Keeping(
             on.recorder.refuse(on.clock.now())
             return
         }
-        val call =
-            if (op is Describes) {
-                val builder = CallBuilder(on.memory, on)
-                op.describe(builder)
-                builder.build()
-            } else {
-                CallParts.None
-            }
+        val builder = CallBuilder(on.memory, on)
+        op.save(builder)
+        val call = builder.build()
         on.keep(Submitted(at, seq, call))
     }
 

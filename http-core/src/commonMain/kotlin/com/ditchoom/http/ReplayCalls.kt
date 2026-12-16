@@ -1,3 +1,4 @@
+@file:Suppress("ktlint:standard:backing-property-naming") // `val _ =` drops an answer on purpose
 @file:OptIn(ExperimentalSansIoApi::class, InternalBufferApi::class)
 
 package com.ditchoom.http
@@ -10,17 +11,22 @@ import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Op
+import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.Reply
 
 /**
  * How an HTTP request call is written into a recording and read back, the same for every version: the method, the target,
- * the version, the fields, then the content's pieces as text. A client's operation says what it asked with [describe]; a replay
- * player rebuilds it with [read].
+ * the version, the fields, then the content's pieces as text. A client's operation says what it asked with [describe]; a protocol's
+ * session rebuilds it with [read].
  */
 @ExperimentalHttpApi
 public object HttpCalls {
@@ -119,5 +125,32 @@ public class AnsweredBy<H : ReceivedHead>(
         trailers: Fields,
     ) {
         finished("${heads.joinToString(", ")}, $bytes content bytes, ended $end")
+    }
+}
+
+/**
+ * An HTTP request as a session's operation, the same for HTTP/1.1 and HTTP/2: it hands [head] and its content [pieces] to
+ * [send] (a client machine's own `send`) when the session runs it, and answers [reply] with how the response went (its status,
+ * its fields, its content size, how it ended), or with why it ended before. It saves itself as a call of [kind].
+ */
+@ExperimentalHttpApi
+public class HttpCall<H : ReceivedHead>(
+    private val kind: String,
+    private val head: RequestHead,
+    private val pieces: List<String>,
+    private val memory: BufferFactory,
+    private val reply: Reply<Any>,
+    private val send: (RequestHead, RequestContent, ResponseEvents<H>) -> Any,
+) : Op() {
+    override fun save(into: CallBuilder): Unit = HttpCalls.describe(into, kind, head, pieces)
+
+    override fun run(now: Nanos) {
+        val _ = send(head, HttpCalls.content(pieces, memory), AnsweredBy<H> { text -> val _ = reply.ok(text) })
+    }
+
+    override fun settled(outcome: OpResult): Unit = Unit
+
+    override fun ended(end: Failure) {
+        val _ = reply.failed(end)
     }
 }

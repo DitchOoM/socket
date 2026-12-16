@@ -114,6 +114,15 @@ public class Session internal constructor(
         states: SessionStateSink,
     ) : this(machines, limits, reconnect, Watch.of(observer, drains), states, Interleave.None)
 
+    /**
+     * A session of [session] that keeps its inputs in [replaying] from this moment: the calls made before [runOn] are kept
+     * too, so none is lost. [Replaying.Off] keeps nothing.
+     */
+    public constructor(session: ProtocolSession, replaying: Replaying) :
+        this(session, session.limits, session.reconnect, Watch.Off, SessionStateSink.None, Interleave.None) {
+        if (replaying is Replaying.On) replay.store(Keeping(replaying, Where.Session("session#$serial")))
+    }
+
     /** Where this session's facts go; made as the transport it runs on says ([Transport.disclosure]). */
     private val watching = AtomicReference<Watch>(watch)
 
@@ -319,7 +328,7 @@ public class Session internal constructor(
         observing.store(transport.watch())
         replay.store(
             when (val kept = transport.replay()) {
-                is Replaying.Off -> ReplayLane.Off
+                is Replaying.Off -> replay.load()
                 is Replaying.On -> Keeping(kept, Where.Session("session#$serial"))
             },
         )

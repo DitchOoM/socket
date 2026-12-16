@@ -17,7 +17,7 @@ import com.ditchoom.outcome.WireCode
  *
  * ```
  * socket-recording v2 REAL-BYTES do not share      one text line: the label (or FACTS, or SCRUBBED)
- * machine http1-client/1                           the player that can play it
+ * machine http1-client/1                           the protocol that can play it
  * facts 23 bytes 4096 sessions 2                   what the body holds: bounds for the reader, never trusted
  * cut none                                         or: cut <ns> <why>
  * ---

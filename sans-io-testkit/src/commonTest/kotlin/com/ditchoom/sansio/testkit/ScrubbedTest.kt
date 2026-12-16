@@ -82,7 +82,7 @@ class ScrubbedTest {
         }
         if (end == null) link.finish() else link.end(end)
         assertEquals(1, tickets.broken)
-        val saved = recorder.recording().encode(memory, tickets.machine, RealBytesOnCi.Allow)
+        val saved = recorder.recording().encode(memory, tickets.name, RealBytesOnCi.Allow)
         recorder.release()
         return saved
     }
@@ -94,7 +94,7 @@ class ScrubbedTest {
     private fun fixed(): Tickets = Tickets(bug = false).also { played = it }
 
     private fun failsWithBrokenLines(unused: Played): Verdict<BrokenLines> {
-        val n = played!!.broken
+        val n = played!!.takeBroken()
         return if (n == 0) Verdict.Passes else Verdict.Fails(BrokenLines(n))
     }
 
@@ -140,7 +140,7 @@ class ScrubbedTest {
         val read = read(file)
         val done =
             assertIs<Scrubbed.Done<BrokenLines>>(
-                scrubbed(read, ::bugged, Secrets.of(*all.toTypedArray()), memory = memory, check = ::failsWithBrokenLines),
+                scrubbed(read, bugged(), Secrets.of(*all.toTypedArray()), memory = memory, check = ::failsWithBrokenLines),
             )
         assertEquals(BrokenLines(1), done.why)
         // The cookie is in the call and in what the peer sent: twice. Bytes that were an x already are not counted.
@@ -158,7 +158,7 @@ class ScrubbedTest {
         val again = read(scrubbedFile)
         assertEquals(com.ditchoom.sansio.RecordingLabel.Scrubbed, again.label)
         val buggy = play(again, bugged(), memory)
-        assertEquals(Course.Followed, buggy.course, "$buggy")
+        assertEquals(ReplayResult.Same, buggy.result, "$buggy")
         assertEquals(Verdict.Fails(BrokenLines(1)), failsWithBrokenLines(buggy))
         buggy.close()
         val clean = play(again, fixed(), memory)
@@ -175,9 +175,10 @@ class ScrubbedTest {
     fun contentsAreOverwrittenWhenAsked_withNoSecretNamed() {
         val file = runSavedToAFile()
         val read = read(file)
+        val protocol = bugged()
         val done =
             assertIs<Scrubbed.Done<BrokenLines>>(
-                scrubbed(read, ::bugged, Secrets.None, ScrubContents.Overwrite(bugged()), memory, check = ::failsWithBrokenLines),
+                scrubbed(read, protocol, Secrets.None, ScrubContents.Overwrite(protocol), memory, check = ::failsWithBrokenLines),
             )
         assertEquals(bodyText.count { it != 'x' }.toLong(), done.overwritten.inWholeBytes)
         val scrubbedFile = done.recording.encode(memory)
@@ -195,7 +196,7 @@ class ScrubbedTest {
         val read = read(file)
         val changed =
             assertIs<Scrubbed.Changed<BrokenLines>>(
-                scrubbed(read, ::bugged, Secrets.of("TICKET 12"), memory = memory, check = ::failsWithBrokenLines),
+                scrubbed(read, bugged(), Secrets.of("TICKET 12"), memory = memory, check = ::failsWithBrokenLines),
             )
         assertEquals(BrokenLines(1), changed.was)
         assertEquals(Verdict.Passes, changed.now)
@@ -207,7 +208,7 @@ class ScrubbedTest {
     fun aRecordingThatDoesNotFailHasNothingToScrub() {
         val file = runSavedToAFile()
         val read = read(file)
-        assertIs<Scrubbed.NotFailing>(scrubbed(read, ::fixed, Secrets.of(bearer), memory = memory, check = ::failsWithBrokenLines))
+        assertIs<Scrubbed.NotFailing>(scrubbed(read, fixed(), Secrets.of(bearer), memory = memory, check = ::failsWithBrokenLines))
         read.release()
         finish(file)
     }
@@ -247,7 +248,7 @@ class ScrubbedTest {
         val read = read(file)
         val done =
             assertIs<Scrubbed.Done<BrokenLines>>(
-                scrubbed(read, ::bugged, Secrets.of(phrase), memory = memory, check = ::failsWithBrokenLines),
+                scrubbed(read, bugged(), Secrets.of(phrase), memory = memory, check = ::failsWithBrokenLines),
             )
         assertEquals(SecretForm.All, done.searched)
         val scrubbedFile = done.recording.encode(memory)
@@ -269,7 +270,7 @@ class ScrubbedTest {
         val read = read(file)
         val done =
             assertIs<Scrubbed.Done<BrokenLines>>(
-                scrubbed(read, ::bugged, Secrets.of(bearer, "TICKET 7"), memory = memory, check = ::failsWithBrokenLines),
+                scrubbed(read, bugged(), Secrets.of(bearer, "TICKET 7"), memory = memory, check = ::failsWithBrokenLines),
             )
         val scrubbedFile = done.recording.encode(memory)
         assertFalse(contains(scrubbedFile, bearer))
@@ -282,9 +283,9 @@ class ScrubbedTest {
         val readThrew = read(threw)
         val could =
             assertIs<Scrubbed.CouldNotCheck>(
-                scrubbed(readThrew, ::bugged, Secrets.of(token, "TICKET 7"), memory = memory, check = ::failsWithBrokenLines),
+                scrubbed(readThrew, bugged(), Secrets.of(token, "TICKET 7"), memory = memory, check = ::failsWithBrokenLines),
             )
-        assertEquals(1, could.places.filterIsInstance<Unsearched.FailureText>().size, "${could.places}")
+        assertEquals(1, could.places.filterIsInstance<NotSearched.FailureText>().size, "${could.places}")
         readThrew.release()
         finish(threw)
     }
@@ -295,11 +296,17 @@ class ScrubbedTest {
         val read = read(file)
         val could =
             assertIs<Scrubbed.CouldNotCheck>(
-                scrubbed(read, {
-                    bugged().also { it.encoding = BytesEncoding.Layer("HPACK") }
-                }, Secrets.of(bearer), memory = memory, check = ::failsWithBrokenLines),
+                scrubbed(
+                    read,
+                    bugged().also {
+                        it.encoding = BytesEncoding.Layer("HPACK")
+                    },
+                    Secrets.of(bearer),
+                    memory = memory,
+                    check = ::failsWithBrokenLines,
+                ),
             )
-        val encoded = could.places.filterIsInstance<Unsearched.Encoded>()
+        val encoded = could.places.filterIsInstance<NotSearched.Encoded>()
         assertEquals(listOf("HPACK"), encoded.map { it.by })
         assertEquals(1, could.places.size, "${could.places}")
         read.release()
@@ -312,9 +319,9 @@ class ScrubbedTest {
         val read = read(file)
         val could =
             assertIs<Scrubbed.CouldNotCheck>(
-                scrubbed(read, ::bugged, Secrets.of(bearer, "from-the-settings"), memory = memory, check = ::failsWithBrokenLines),
+                scrubbed(read, bugged(), Secrets.of(bearer, "from-the-settings"), memory = memory, check = ::failsWithBrokenLines),
             )
-        assertEquals(1, could.places.filterIsInstance<Unsearched.SentSecret>().size, "${could.places}")
+        assertEquals(1, could.places.filterIsInstance<NotSearched.SentSecret>().size, "${could.places}")
         read.release()
         finish(file)
     }

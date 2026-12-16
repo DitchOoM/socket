@@ -5,7 +5,7 @@ package com.ditchoom.testkit.flight
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.Player
+import com.ditchoom.sansio.Protocol
 import com.ditchoom.sansio.RealBytesOnCi
 import com.ditchoom.sansio.RealBytesRefusedOnCi
 import com.ditchoom.sansio.Recorder
@@ -42,11 +42,11 @@ fun recordingFile(
  * ```
  * @OptIn(RecordsRealBytes::class)
  * @Test fun ordersPageTwo() {
- *     val replay = ReplayEvidence(Recorder(8.MiB, WhenFull.Stop), HttpReplay(memory), memory)
+ *     val replay = ReplayEvidence(Recorder(8.MiB, WhenFull.Stop), Http1Protocol(memory), memory)
  *     recordedTest(replay) {
  *         val transport = VirtualTransport(clock, memory).also { it.replaying = Replaying.of(replay.recorder, clock, memory) }
  *         ...                                       // fails:  replay: build/core-flight/OrdersTest/ordersPageTwo.replay.recording
- *     }                                             //         play: replayTest(recordingFile("..."), HttpReplay(...))
+ *     }                                             //         play: replayTest(recordingFile("..."), Http1Protocol(...))
  * }
  * ```
  */
@@ -54,7 +54,7 @@ fun recordingFile(
 @RecordsRealBytes
 class ReplayEvidence(
     val recorder: Recorder<out Replayable>,
-    private val player: Player,
+    private val protocol: Protocol,
     private val memory: BufferFactory,
     private val onCi: RealBytesOnCi = RealBytesOnCi.Refuse,
 ) {
@@ -67,7 +67,7 @@ class ReplayEvidence(
         val path = "$directory/${test.method}.replay.recording"
         val file =
             try {
-                recorder.recording().encode(memory, player.machine, onCi)
+                recorder.recording().encode(memory, protocol.name, onCi)
             } catch (refused: RealBytesRefusedOnCi) {
                 return ReplaySaved.RealBytesOnCi
             }
@@ -76,7 +76,7 @@ class ReplayEvidence(
         } finally {
             file.freeNativeMemory()
         }
-        val name = player::class.simpleName ?: "Player"
+        val name = protocol::class.simpleName ?: "Protocol"
         return ReplaySaved.Saved(
             repoRelative(path),
             "replayTest(recordingFile(\"${repoRelative(path)}\"), $name(/* as the test made it */))",

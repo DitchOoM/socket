@@ -8,6 +8,7 @@ import com.ditchoom.http.h1.Begun
 import com.ditchoom.http.h1.ReceivedResponse
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
@@ -56,6 +57,8 @@ internal class Line(
     }
 
     // ── Op ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    override fun save(into: CallBuilder) = Unit
 
     override fun run(now: Nanos) {
         val r = placed

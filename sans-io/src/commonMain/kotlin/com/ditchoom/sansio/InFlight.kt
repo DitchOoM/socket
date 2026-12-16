@@ -226,6 +226,8 @@ internal class InFlightTable(
         override fun settled(outcome: OpResult) = Unit
 
         override fun ended(end: Failure) = Unit
+
+        override fun save(into: CallBuilder) = Unit
     }
 
     companion object {

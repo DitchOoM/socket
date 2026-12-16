@@ -31,6 +31,8 @@ abstract class TableModel {
     protected inner class Seen(
         private val id: Int,
     ) : Op() {
+        override fun save(into: CallBuilder) = Unit
+
         override fun run(now: Nanos) {
             seen[id].append('r')
         }

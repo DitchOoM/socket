@@ -11,6 +11,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Handed
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -81,7 +82,7 @@ class PlayTest {
         longSession(old)
         val fresh = Echoes()
         val played = play(recorder.recording(), fresh, memory)
-        assertEquals(Course.Followed, played.course, "$played")
+        assertEquals(ReplayResult.Same, played.result, "$played")
         assertEquals(played.inputs, played.delivered, "every input was delivered")
         assertEquals(old.log.toString(), fresh.log.toString(), "the machine ended in the same state")
         assertTrue(played.inputs > 10, "$played")
@@ -90,7 +91,7 @@ class PlayTest {
             old.answers().map {
                 "${it.seq}:${it.answer}"
             },
-            fresh.answers().map { "${it.seq}:${it.answer}" },
+            played.calls.map { "${it.seq}:${it.answer}" },
             "the call was answered the same",
         )
         played.close()
@@ -124,7 +125,7 @@ class PlayTest {
 
         val fresh = Echoes(RetryAfter50)
         val played = play(recorder.recording(), fresh, memory)
-        assertEquals(Course.Followed, played.course, "$played")
+        assertEquals(ReplayResult.Same, played.result, "$played")
         assertEquals(old.log.toString(), fresh.log.toString())
         played.close()
         recorder.release()
@@ -158,7 +159,7 @@ class PlayTest {
         // The player makes a session for each recorded one; the new code's two sessions are told apart by the recording.
         val fresh = Echoes()
         val played = play(recorder.recording(), fresh, memory)
-        assertEquals(Course.Followed, played.course, "$played")
+        assertEquals(ReplayResult.Same, played.result, "$played")
         assertEquals(2, played.calls.size, "both calls were repeated")
         played.close()
         recorder.release()
@@ -175,6 +176,8 @@ class PlayTest {
         val link = transport.open()
         val mute =
             object : Op() {
+                override fun save(into: CallBuilder) = Unit
+
                 override fun run(now: Nanos) = Unit
 
                 override fun settled(outcome: OpResult) = Unit
@@ -185,7 +188,7 @@ class PlayTest {
         link.end(End.PeerFinished)
         assertTrue(run.isOver)
         val played = play(recorder.recording(), Echoes(), memory)
-        val stuck = assertIs<Course.Stuck>(played.course)
+        val stuck = assertIs<ReplayResult.Stuck>(played.result)
         assertTrue("did not say what it was" in stuck.why, stuck.why)
         played.close()
         recorder.release()
@@ -205,7 +208,7 @@ class PlayTest {
         assertEquals(Handed.Whole, recorder.finish())
         // The new code redials after a lost link, where the old code gave up: nobody answers.
         val played = play(recorder.recording(), Echoes(RetryAfter50), memory, tail = 1.seconds)
-        val stuck = assertIs<Course.Stuck>(played.course, "$played")
+        val stuck = assertIs<ReplayResult.Stuck>(played.result, "$played")
         assertTrue("dialled again" in stuck.why, stuck.why)
         played.close()
         recorder.release()
@@ -229,7 +232,7 @@ class PlayTest {
         assertIs<Handed.CutAt>(small.recording().handed)
         val played = play(small.recording(), Echoes(), memory)
         assertIs<Handed.CutAt>(played.handed)
-        assertTrue("to its cut" in "$played" || played.course != Course.Followed, "$played")
+        assertTrue("to its cut" in "$played" || played.result != ReplayResult.Same, "$played")
         played.close()
         small.release()
         recorder.release()

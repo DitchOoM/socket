@@ -16,7 +16,6 @@ import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
-import com.ditchoom.sansio.Describes
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -33,8 +32,8 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.encode
-import com.ditchoom.sansio.testkit.Course
 import com.ditchoom.sansio.testkit.LiveBuffers
+import com.ditchoom.sansio.testkit.ReplayResult
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.sansio.testkit.recordingOf
@@ -47,7 +46,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A recording of a client connection on virtual time, saved to a file, read back, and played by [HttpReplay]: the requests are
+ * A recording of a client connection on virtual time, saved to a file, read back, and played by [Http1Protocol]: the requests are
  * sent again and the connection reads what it read, one cut where it was cut. The same file played with tighter head limits
  * leaves the recording at the first read.
  */
@@ -76,8 +75,7 @@ class HttpReplayTest {
         inner class Get(
             private val head: RequestHead,
             var seq: Seq = Seq(-1),
-        ) : Op(),
-            Describes {
+        ) : Op() {
             override fun run(now: Nanos) {
                 val _ =
                     client.send(
@@ -94,7 +92,7 @@ class HttpReplayTest {
 
             override fun ended(end: Failure) = Unit
 
-            override fun describe(into: CallBuilder) = HttpCalls.describe(into, HttpReplay.SEND, head)
+            override fun save(into: CallBuilder) = HttpCalls.describe(into, Http1Protocol.SEND, head)
         }
     }
 
@@ -128,9 +126,9 @@ class HttpReplayTest {
     @Test
     fun aRecordedHttp1ConnectionPlaysFromItsFileAndAnswersTheSame() {
         val file = savedSession()
-        val player = HttpReplay(memory, heads = BufferFactory.managed())
+        val player = Http1Protocol(memory, heads = BufferFactory.managed())
         replayTest(recordingOf(file), player, memory) { played ->
-            assertEquals(Course.Followed, played.course, "$played")
+            assertEquals(ReplayResult.Same, played.result, "$played")
             assertEquals("200 with 2 fields, 11 content bytes, ended Failure/End/ByPeer/PeerFinished", played.call(0).answer)
         }
         file.freeNativeMemory()
@@ -142,10 +140,10 @@ class HttpReplayTest {
     fun theSameFileLeavesTheRecordingOnceTheClientReadsHeadsDifferently() {
         val file = savedSession()
         val tight = H1Settings.Default.withHeadLimits(HeadLimits.Default.withMaxHeadBytes(16.bytes))
-        replayTest(recordingOf(file), HttpReplay(memory, tight, BufferFactory.managed()), memory) { played ->
-            val course = played.course
-            assertIs<Course.Left>(course, "$played")
-            assertTrue(course.at.raw >= 1_000, "$played")
+        replayTest(recordingOf(file), Http1Protocol(memory, tight, BufferFactory.managed()), memory) { played ->
+            val result = played.result
+            assertIs<ReplayResult.Different>(result, "$played")
+            assertTrue(result.at.raw >= 1_000, "$played")
         }
         file.freeNativeMemory()
         memory.assertNoneLive()

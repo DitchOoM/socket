@@ -6,6 +6,7 @@ import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
 import com.ditchoom.sansio.Limits
@@ -105,6 +106,8 @@ private class Pooled(
     private val machine: Settler,
     private val settled: AtomicLong,
 ) : Op() {
+    override fun save(into: CallBuilder) = Unit
+
     @Volatile var free = true
     var seq = Seq(0)
 

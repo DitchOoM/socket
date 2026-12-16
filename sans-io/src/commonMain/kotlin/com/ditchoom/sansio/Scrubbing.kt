@@ -152,7 +152,7 @@ internal class Scrubbing(
         val rule = contents
         if (rule !is ScrubContents.Overwrite) return 0
         if (original.call === CallParts.None) return 0
-        val parts = rule.player.contentParts(RecordedCall(original.at, Seq(original.seq), original.call))
+        val parts = rule.protocol.contentParts(original.call)
         var changed = 0L
         for (i in parts) {
             val buffer = buffers.getOrNull(i) ?: continue

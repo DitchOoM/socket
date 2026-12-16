@@ -7,6 +7,7 @@ import com.ditchoom.io.ReofferSpin
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.Limits
@@ -248,6 +249,8 @@ private class PumpGate(
 private class Decide(
     private val gates: Gates,
 ) : Op() {
+    override fun save(into: CallBuilder) = Unit
+
     var seq = Seq(-1)
 
     override fun run(now: Nanos) = gates.current.decide(seq)

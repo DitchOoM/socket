@@ -30,7 +30,7 @@ public value class RecordingLabel internal constructor(
          * Real bytes in which the secrets a person named were searched for, in their plain, percent-encoded and base64 forms, and
          * overwritten wherever the test kit could read them. It does NOT say the file holds no secret: one that went through a hash
          * (a checksum of the bytes we sent is kept), a compression or an encryption is not found, nor one nobody named. A recording
-         * where a player names such a layer is never given this label. A person should still look before it is shared.
+         * where a protocol names such a layer is never given this label. A person should still look before it is shared.
          */
         public val Scrubbed: RecordingLabel = RecordingLabel("SCRUBBED check before sharing")
 
@@ -110,7 +110,7 @@ public class RecordingMiscounted(
  *
  * ```
  * @OptIn(RecordsRealBytes::class)
- * val file = recorder.recording().encode(BufferFactory.Default, machine = player.machine)    // bytes the app puts where it chose
+ * val file = recorder.recording().encode(BufferFactory.Default, machine = protocol.name)    // bytes the app puts where it chose
  * ...
  * when (val read = RecordingFile.read(file, BufferFactory.Default)) {
  *     is ReadBack.Replayable -> play(read.recorder)
@@ -235,8 +235,8 @@ public sealed interface ReadFailure {
 
 /**
  * The file of a recording of real bytes, to save where the app chose (a private file, a database, a bug report), made in
- * [memory]; give the buffer back with `freeNativeMemory()` once it is saved. [machine] is the player that can play it
- * ([Player.machine]). Refused on a CI machine unless [onCi] says [RealBytesOnCi.Allow].
+ * [memory]; give the buffer back with `freeNativeMemory()` once it is saved. [machine] is the protocol that can play it
+ * ([Protocol.name]). Refused on a CI machine unless [onCi] says [RealBytesOnCi.Allow].
  *
  * A recording that was cut is written as cut. Nothing here writes a file by itself: this is the only place the real bytes
  * leave the recorder, and the compiler asks for the opt-in.
@@ -263,7 +263,7 @@ public fun Recording<out Replayable>.encode(
 public fun Recording<*>.encodeFacts(memory: BufferFactory): PlatformBuffer = RecordingWriter.facts(this, memory)
 
 /**
- * The file of a recording read back or made by [cutDown][ReadBack.Replayable] and `scrubbed`: written with the machine and the
+ * The file of a recording read back or made by [shrinkRecording][ReadBack.Replayable] and `scrubbed`: written with the machine and the
  * label it has ([RecordingLabel.RealBytes] or [RecordingLabel.Scrubbed]). A scrubbed file may be written on a CI machine; a file
  * of real bytes is refused there unless [onCi] says [RealBytesOnCi.Allow]. Give the buffer back with `freeNativeMemory()`.
  *

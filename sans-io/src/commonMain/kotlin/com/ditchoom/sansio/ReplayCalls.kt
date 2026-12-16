@@ -16,24 +16,16 @@ import com.ditchoom.buffer.writeText
 import kotlin.concurrent.atomics.AtomicBoolean
 
 /**
- * An [Op] that can say what its call was, so a replay recording can repeat it: implemented by the operation of a protocol
- * client (an HTTP request, an MQTT publish). It describes itself into [CallBuilder] when the app submits it, on the
- * submitting thread, only while replay recording is on. What it describes is real data (targets, fields, content), so it is
- * kept as bytes in the recording's budget and never printed.
+ * Where an [Op] puts its call, when it saves itself ([Op.save]): a kind, numbers, and parts of bytes, in the order it will read
+ * them back. What it saves is real data (targets, fields, content), so it is kept as bytes in the recording's budget and never
+ * printed.
  *
  * ```
- * override fun describe(into: CallBuilder) {
- *     into.kind("publish").number(qos.toLong()).text(topic).content(payload)
+ * override fun save(into: CallBuilder) {
+ *     val _ = into.kind("publish").number(qos.toLong()).text(topic).content(payload)
  * }
  * ```
  */
-@ExperimentalSansIoApi
-public interface Describes {
-    /** Puts what this operation asks of the protocol into [into]. Does not change this operation. */
-    public fun describe(into: CallBuilder)
-}
-
-/** Where a [Describes] operation puts its call: a kind, numbers, and parts of bytes, in the order it will read them back. */
 @ExperimentalSansIoApi
 public class CallBuilder internal constructor(
     private val memory: BufferFactory,
@@ -43,7 +35,7 @@ public class CallBuilder internal constructor(
     private val numbers = ArrayList<Long>(2)
     private val parts = ArrayList<ByteSegments>(2)
 
-    /** What kind of call this is, as the protocol's player will name it: a constant, never data. */
+    /** What kind of call this is, as the protocol's session will name it: a constant, never data. */
     public fun kind(name: String): CallBuilder {
         kind = name
         return this
@@ -70,7 +62,7 @@ public class CallBuilder internal constructor(
         return this
     }
 
-    internal fun build(): CallParts = CallParts(kind, numbers, parts)
+    internal fun build(): CallParts = if (kind.isEmpty()) CallParts.None else CallParts(kind, numbers, parts)
 }
 
 /**
@@ -79,7 +71,7 @@ public class CallBuilder internal constructor(
  */
 @ExperimentalSansIoApi
 public class CallParts internal constructor(
-    /** What kind of call: the name its [Describes] gave. Empty for [None]. */
+    /** What kind of call: the name its [Op.save] gave. Empty for [None]. */
     public val kind: String,
     private val numbers: List<Long>,
     private val parts: List<ByteSegments>,

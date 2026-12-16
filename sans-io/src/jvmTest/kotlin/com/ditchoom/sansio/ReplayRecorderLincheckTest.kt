@@ -158,8 +158,7 @@ open class SessionOrderModel {
     private class Place(
         private val machine: () -> Lent,
         private val describes: Boolean,
-    ) : Op(),
-        Describes {
+    ) : Op() {
         var seq = Seq(-1)
 
         override fun run(now: Nanos) {
@@ -170,7 +169,7 @@ open class SessionOrderModel {
 
         override fun ended(end: Failure) = Unit
 
-        override fun describe(into: CallBuilder) {
+        override fun save(into: CallBuilder) {
             into.kind("place").number(seq.raw)
         }
     }

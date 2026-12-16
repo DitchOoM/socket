@@ -13,8 +13,9 @@ import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallBuilder
-import com.ditchoom.sansio.Describes
+import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -22,11 +23,11 @@ import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
-import com.ditchoom.sansio.Player
+import com.ditchoom.sansio.Protocol
+import com.ditchoom.sansio.ProtocolSession
 import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.RealBytesOnCi
 import com.ditchoom.sansio.Reconnect
-import com.ditchoom.sansio.RecordedCall
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordingEdit
 import com.ditchoom.sansio.RecordingFile
@@ -79,8 +80,7 @@ class HttpScrubTest {
             private val head: RequestHead,
             var seq: Seq = Seq(-1),
             private val pieces: List<String> = emptyList(),
-        ) : Op(),
-            Describes {
+        ) : Op() {
             override fun run(now: Nanos) {
                 val _ =
                     client.send(
@@ -97,7 +97,7 @@ class HttpScrubTest {
 
             override fun ended(end: Failure) = Unit
 
-            override fun describe(into: CallBuilder) = HttpCalls.describe(into, HttpReplay.SEND, head, pieces)
+            override fun save(into: CallBuilder) = HttpCalls.describe(into, Http1Protocol.SEND, head, pieces)
         }
     }
 
@@ -142,23 +142,28 @@ class HttpScrubTest {
         return false
     }
 
-    private fun player() = HttpReplay(memory, heads = BufferFactory.managed())
+    private fun player() = Http1Protocol(memory, heads = BufferFactory.managed())
 
     @Test
     fun overwriteChangesTheBodyOfAnHttp1Call_whereAPlayerThatNamesNoPartsChangesNothing() {
         val file = savedSession(listOf("private-bo", "dy-text"))
         assertTrue(contains(file, "private-bo"), "the original holds the body")
         val read = assertIs<ReadBack.Replayable>(RecordingFile.read(file, memory))
+        val inner = player()
         val silent =
-            object : Player by player() {
-                override fun contentParts(call: RecordedCall): IntRange = IntRange.EMPTY
+            object : Protocol(inner.name) {
+                override val bytesEncoding: BytesEncoding get() = inner.bytesEncoding
+
+                override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = inner.newSession(onMessage)
+
+                override fun contentParts(call: CallParts): IntRange = IntRange.EMPTY
             }
         val before = read.recorder.recording().edit(memory, RecordingEdit.Scrub(Secrets.None, ScrubContents.Overwrite(silent)))
         assertEquals(0L, before.overwritten.inWholeBytes, "a player that names no content parts leaves the body alone")
         before.release()
         val done =
             assertIs<Scrubbed.Done<String>>(
-                scrubbed(read, ::player, Secrets.of("sid=9f8e7d6c"), ScrubContents.Overwrite(player()), memory) { Verdict.Fails("always") },
+                scrubbed(read, player(), Secrets.of("sid=9f8e7d6c"), ScrubContents.Overwrite(player()), memory) { Verdict.Fails("always") },
             )
         assertEquals(("private-body-text".count { it != 'x' } + "sid=9f8e7d6c".length).toLong(), done.overwritten.inWholeBytes)
         val out = done.recording.encode(memory)

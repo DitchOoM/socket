@@ -10,13 +10,13 @@ import com.ditchoom.sansio.Where
 import kotlin.time.Duration
 
 /**
- * How a replay went: did the new code do what the recording says the old code did? A different course is normal after a
- * fix, so it is a report and not a failure; a regression test that wants the same insists with [Played.assertFollowed].
+ * How a replay went: did the new code do what the recording says the old code did? A different result is normal after a
+ * fix, so it is a report and not a failure; a regression test that wants the same insists with [Played.assertSameAsRecorded].
  */
-public sealed interface Course {
+public sealed interface ReplayResult {
     /** Every answer the machines gave is the answer the recording holds, to its end (or to its cut). */
-    public object Followed : Course {
-        override fun toString(): String = "Followed"
+    public object Same : ReplayResult {
+        override fun toString(): String = "Same"
     }
 
     /**
@@ -24,7 +24,7 @@ public sealed interface Course {
      * recording's clock): [recorded] is what the old code answered, [played] what the new code did. [delivered] inputs of the
      * recording went on to be delivered after it, and [misfit] of those no longer fit what the new code was waiting for.
      */
-    public class Left internal constructor(
+    public class Different internal constructor(
         public val at: Nanos,
         public val input: Int,
         public val what: String,
@@ -33,7 +33,7 @@ public sealed interface Course {
         public val played: String,
         public val delivered: Int,
         public val misfit: Int,
-    ) : Course {
+    ) : ReplayResult {
         override fun toString(): String =
             "left the recording at ${seconds(at)}, at input $input ($what, $session)\n" +
                 "  recorded: $recorded\n" +
@@ -48,18 +48,18 @@ public sealed interface Course {
     public class Stuck internal constructor(
         public val at: Nanos,
         public val why: String,
-    ) : Course {
+    ) : ReplayResult {
         override fun toString(): String = "stuck at ${seconds(at)}: $why"
     }
 }
 
 /**
- * A recording played on virtual time ([play], [replayTest]): the [course], what the repeated calls were answered
+ * A recording played on virtual time ([play], [replayTest]): the [result], what the repeated calls were answered
  * ([calls], the player's own types), and the buffers the replay took, held until [close].
  */
 public class Played internal constructor(
     /** Whether the new code did what the recording says the old code did. */
-    public val course: Course,
+    public val result: ReplayResult,
     /** How many inputs the recording holds. */
     public val inputs: Int,
     /** How many of them were delivered (the others no longer fit). */
@@ -83,19 +83,19 @@ public class Played internal constructor(
     internal fun replayedRecording(): Recording<out Replayable> = replayed.recording()
 
     /** Fails with the report when the new code did not follow the recording. */
-    public fun assertFollowed() {
-        if (course != Course.Followed) throw AssertionError("did not follow the recording: $this")
+    public fun assertSameAsRecorded() {
+        if (result != ReplayResult.Same) throw AssertionError("did not follow the recording: $this")
     }
 
     /** Gives back every buffer the replay took (its own record of what it did). Once and for all; any number of times. */
     public fun close(): Unit = replayed.release()
 
     override fun toString(): String =
-        when (course) {
-            Course.Followed ->
+        when (result) {
+            ReplayResult.Same ->
                 "played ${seconds(Nanos(covered.inWholeNanoseconds))} of recorded time: followed the recording " +
                     (if (handed == Handed.Whole) "to its end" else "to its cut") + ", $delivered of $inputs inputs"
-            else -> "$course"
+            else -> "$result"
         }
 }
 

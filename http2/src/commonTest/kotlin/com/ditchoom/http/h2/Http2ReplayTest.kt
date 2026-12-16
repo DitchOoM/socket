@@ -18,7 +18,6 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
-import com.ditchoom.sansio.Describes
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -35,8 +34,8 @@ import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.encode
-import com.ditchoom.sansio.testkit.Course
 import com.ditchoom.sansio.testkit.LiveBuffers
+import com.ditchoom.sansio.testkit.ReplayResult
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.sansio.testkit.recordingOf
@@ -47,7 +46,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/** A recorded HTTP/2 client connection, saved to a file and played by [Http2Replay]: the same frames, the same answer. */
+/** A recorded HTTP/2 client connection, saved to a file and played by [Http2Protocol]: the same frames, the same answer. */
 class Http2ReplayTest {
     private val memory = LiveBuffers()
     private val segments = openSegmentCount()
@@ -72,8 +71,7 @@ class Http2ReplayTest {
         inner class Get(
             private val head: RequestHead,
             var seq: Seq = Seq(-1),
-        ) : Op(),
-            Describes {
+        ) : Op() {
             override fun run(now: Nanos) {
                 val _ =
                     client.send(
@@ -90,7 +88,7 @@ class Http2ReplayTest {
 
             override fun ended(end: Failure) = Unit
 
-            override fun describe(into: CallBuilder) = HttpCalls.describe(into, Http2Replay.SEND, head)
+            override fun save(into: CallBuilder) = HttpCalls.describe(into, Http2Protocol.SEND, head)
         }
     }
 
@@ -127,8 +125,8 @@ class Http2ReplayTest {
     @Test
     fun aRecordedHttp2ConnectionPlaysFromItsFileAndAnswersTheSame() {
         val file = savedSession()
-        replayTest(recordingOf(file), Http2Replay(memory, scheme = Scheme.Http, heads = BufferFactory.managed()), memory) { played ->
-            assertEquals(Course.Followed, played.course, "$played")
+        replayTest(recordingOf(file), Http2Protocol(memory, scheme = Scheme.Http, heads = BufferFactory.managed()), memory) { played ->
+            assertEquals(ReplayResult.Same, played.result, "$played")
             assertTrue("200 with 1 fields, 5 content bytes" in played.call(0).answer.toString(), "${played.call(0).answer}")
         }
         file.freeNativeMemory()

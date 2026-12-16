@@ -13,6 +13,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Abandoned
 import com.ditchoom.sansio.Arrived
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.CloseAsked
 import com.ditchoom.sansio.DialAnswered
@@ -27,10 +28,9 @@ import com.ditchoom.sansio.LinkOpened
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
-import com.ditchoom.sansio.Player
+import com.ditchoom.sansio.Protocol
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.ReadBack
-import com.ditchoom.sansio.RecordedCall
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Recording
 import com.ditchoom.sansio.RecordsRealBytes
@@ -57,36 +57,36 @@ private const val MAX_ROOM = 8 * 1024 * 1024
 /**
  * Plays a recording read from a file ([ReadBack.Replayable]) on virtual time: the dials are answered, and bytes, turns,
  * calls, cancels, releases and link ends come to the new code at the times they were recorded, on one thread, with nothing
- * sleeping. What the machines answer is compared with what the recording says they answered ([Played.course]).
+ * sleeping. What the machines answer is compared with what the recording says they answered ([Played.result]).
  *
  * The recording is not consumed: play it again as often as you like. [Played.close] gives back what the replay took. Time
  * stops at the last recorded input; say [tail] to let it go on, so a session that waits to redial does, and finds nobody
- * to answer ([Course.Stuck]).
+ * to answer ([ReplayResult.Stuck]).
  *
- * @throws ReplayRefused.OtherMachine when [player] plays another machine than the one that made the recording.
+ * @throws ReplayRefused.OtherMachine when [protocol] is not the one that made the recording.
  */
 public fun play(
     recording: ReadBack.Replayable,
-    player: Player,
+    protocol: Protocol,
     memory: BufferFactory = BufferFactory.managed(),
     tail: Duration = Duration.ZERO,
 ): Played {
-    if (recording.machine != player.machine) throw ReplayRefused.OtherMachine(recording.machine, player.machine)
-    return play(recording.recorder.recording(), player, memory, tail)
+    if (recording.machine != protocol.name) throw ReplayRefused.OtherMachine(recording.machine, protocol.name)
+    return play(recording.recorder.recording(), protocol, memory, tail)
 }
 
-/** Plays what [recording] holds, as [play] does a file; the machine is not checked (it was made here, by the player's own code). */
+/** Plays what [recording] holds, as [play] does a file; the machine is not checked (it was made here, by the protocol's own code). */
 public fun play(
     recording: Recording<out Replayable>,
-    player: Player,
+    protocol: Protocol,
     memory: BufferFactory = BufferFactory.managed(),
     tail: Duration = Duration.ZERO,
-): Played = Playing(recording, player, memory, tail).run()
+): Played = Playing(recording, ProtocolPlayer(protocol), memory, tail).run()
 
 /** One replay: the lanes (one per recorded session), the clock they share, and what differs. */
 private class Playing(
     private val recording: Recording<out Replayable>,
-    private val player: Player,
+    private val player: ProtocolPlayer,
     private val memory: BufferFactory,
     private val tail: Duration,
 ) {
@@ -168,7 +168,7 @@ private class Playing(
         compareAnswers()
         waitingDials()
         return Played(
-            course(),
+            result(),
             numbered.lastOrNull() ?: 0,
             deliveredInputs.size,
             (last.raw - first.raw).nanoseconds,
@@ -491,10 +491,10 @@ private class Playing(
         }
     }
 
-    private fun course(): Course {
-        val first = differences.minByOrNull { it.order } ?: return Course.Followed
-        if (first.kind == Kind.Stuck) return Course.Stuck(first.at, "${first.session}: ${first.played}")
-        return Course.Left(
+    private fun result(): ReplayResult {
+        val first = differences.minByOrNull { it.order } ?: return ReplayResult.Same
+        if (first.kind == Kind.Stuck) return ReplayResult.Stuck(first.at, "${first.session}: ${first.played}")
+        return ReplayResult.Different(
             first.at,
             first.input,
             first.what,
@@ -535,11 +535,15 @@ private class Forwarding : Op() {
 
     override fun reached(milestone: OpResult) = to.reached(milestone)
 
+    override fun save(into: CallBuilder) = to.save(into)
+
     private object Nothing : Op() {
         override fun run(now: Nanos) = Unit
 
         override fun settled(outcome: OpResult) = Unit
 
         override fun ended(end: Failure) = Unit
+
+        override fun save(into: CallBuilder) = Unit
     }
 }

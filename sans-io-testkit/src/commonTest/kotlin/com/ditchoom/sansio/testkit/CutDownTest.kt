@@ -76,7 +76,7 @@ class CutDownTest {
         tb.advance(1_000_000_000)
         lb.finish()
         check(tickets.broken == 1) { "the planted bug counts one cut line, counted ${tickets.broken}" }
-        val saved = recorder.recording().encode(memory, tickets.machine, RealBytesOnCi.Allow)
+        val saved = recorder.recording().encode(memory, tickets.name, RealBytesOnCi.Allow)
         recorder.release()
         return saved
     }
@@ -88,7 +88,7 @@ class CutDownTest {
     private fun fixed(): Tickets = Tickets(bug = false).also { played = it }
 
     private fun failsWithBrokenLines(unused: Played): Verdict<BrokenLines> {
-        val n = played!!.broken
+        val n = played!!.takeBroken()
         return if (n == 0) Verdict.Passes else Verdict.Fails(BrokenLines(n))
     }
 
@@ -102,9 +102,9 @@ class CutDownTest {
     fun aNoisyRecordingIsCutDownToTheCutLine_andKeepsFailingTheSameWay() {
         val file = noisyRunSavedToAFile()
         val read = readFile(file)
-        val cut = cutDown(read, ::bugged, memory, check = ::failsWithBrokenLines)
+        val cut = shrinkRecording(read, bugged(), memory, check = ::failsWithBrokenLines)
         assertIs<CutDown.Cut<BrokenLines>>(cut)
-        println("cutDown: ${cut.before} -> ${cut.after} in ${cut.tries} tries")
+        println("shrinkRecording: ${cut.before} -> ${cut.after} in ${cut.tries} tries")
         assertEquals(BrokenLines(1), cut.why)
         assertEquals(Stopped.Finished, cut.stopped)
         assertTrue(cut.before.facts > 60, "${cut.before}")
@@ -112,12 +112,12 @@ class CutDownTest {
         assertEquals(1, cut.after.sessions)
 
         // It fails the same way from its own file, and follows itself; with the bug fixed it passes.
-        val again = cutDown(cut.recording, ::bugged, memory, check = ::failsWithBrokenLines)
+        val again = shrinkRecording(cut.recording, bugged(), memory, check = ::failsWithBrokenLines)
         assertIs<CutDown.Cut<BrokenLines>>(again)
         assertEquals(cut.after, again.after, "nothing more to cut")
         again.recording.release()
         val followed = play(cut.recording, bugged(), memory)
-        assertEquals(Course.Followed, followed.course, "$followed")
+        assertEquals(ReplayResult.Same, followed.result, "$followed")
         assertEquals(Verdict.Fails(BrokenLines(1)), failsWithBrokenLines(followed))
         followed.close()
         val fixedRun = play(cut.recording, fixed(), memory)
@@ -135,8 +135,8 @@ class CutDownTest {
     fun theSameRecordingIsCutTheSameWayEveryTime() {
         val file = noisyRunSavedToAFile()
         val read = readFile(file)
-        val one = assertIs<CutDown.Cut<BrokenLines>>(cutDown(read, ::bugged, memory, check = ::failsWithBrokenLines))
-        val two = assertIs<CutDown.Cut<BrokenLines>>(cutDown(read, ::bugged, memory, check = ::failsWithBrokenLines))
+        val one = assertIs<CutDown.Cut<BrokenLines>>(shrinkRecording(read, bugged(), memory, check = ::failsWithBrokenLines))
+        val two = assertIs<CutDown.Cut<BrokenLines>>(shrinkRecording(read, bugged(), memory, check = ::failsWithBrokenLines))
         assertEquals(one.after, two.after)
         assertEquals(one.tries, two.tries)
         val first =
@@ -163,7 +163,7 @@ class CutDownTest {
     fun theLimitStopsTheSearch_andTheAnswerSaysSo_andIsStillTheSameFailure() {
         val file = noisyRunSavedToAFile()
         val read = readFile(file)
-        val cut = assertIs<CutDown.Cut<BrokenLines>>(cutDown(read, ::bugged, memory, CutLimits(3), check = ::failsWithBrokenLines))
+        val cut = assertIs<CutDown.Cut<BrokenLines>>(shrinkRecording(read, bugged(), memory, CutLimits(3), check = ::failsWithBrokenLines))
         val stopped = assertIs<Stopped.AtLimit>(cut.stopped)
         assertEquals(3, stopped.tries)
         assertTrue(cut.after.facts < cut.before.facts)
@@ -181,7 +181,7 @@ class CutDownTest {
     fun aRecordingThatDoesNotFailIsNotCut() {
         val file = noisyRunSavedToAFile()
         val read = readFile(file)
-        assertIs<CutDown.NotFailing>(cutDown(read, ::fixed, memory, check = ::failsWithBrokenLines))
+        assertIs<CutDown.NotFailing>(shrinkRecording(read, fixed(), memory, check = ::failsWithBrokenLines))
         read.release()
         file.freeNativeMemory()
         memory.assertNoneLive()
