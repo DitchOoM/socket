@@ -30,6 +30,10 @@ final enum class com.ditchoom.sansio.testkit.conformance/Metering : kotlin/Enum<
     final fun values(): kotlin/Array<com.ditchoom.sansio.testkit.conformance/Metering> // com.ditchoom.sansio.testkit.conformance/Metering.values|values#static(){}[0]
 }
 
+abstract fun interface com.ditchoom.sansio.testkit/RecordingSource { // com.ditchoom.sansio.testkit/RecordingSource|null[0]
+    abstract fun bytes(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.sansio.testkit/RecordingSource.bytes|bytes(){}[0]
+}
+
 abstract interface com.ditchoom.sansio.testkit.conformance/CaseId { // com.ditchoom.sansio.testkit.conformance/CaseId|null[0]
     abstract val source // com.ditchoom.sansio.testkit.conformance/CaseId.source|{}source[0]
         abstract fun <get-source>(): kotlin/String // com.ditchoom.sansio.testkit.conformance/CaseId.source.<get-source>|<get-source>(){}[0]
@@ -387,6 +391,42 @@ sealed interface com.ditchoom.sansio.testkit.conformance/Step { // com.ditchoom.
     }
 }
 
+sealed interface com.ditchoom.sansio.testkit/Course { // com.ditchoom.sansio.testkit/Course|null[0]
+    final class Left : com.ditchoom.sansio.testkit/Course { // com.ditchoom.sansio.testkit/Course.Left|null[0]
+        final val at // com.ditchoom.sansio.testkit/Course.Left.at|{}at[0]
+            final fun <get-at>(): com.ditchoom.sansio/Nanos // com.ditchoom.sansio.testkit/Course.Left.at.<get-at>|<get-at>(){}[0]
+        final val delivered // com.ditchoom.sansio.testkit/Course.Left.delivered|{}delivered[0]
+            final fun <get-delivered>(): kotlin/Int // com.ditchoom.sansio.testkit/Course.Left.delivered.<get-delivered>|<get-delivered>(){}[0]
+        final val input // com.ditchoom.sansio.testkit/Course.Left.input|{}input[0]
+            final fun <get-input>(): kotlin/Int // com.ditchoom.sansio.testkit/Course.Left.input.<get-input>|<get-input>(){}[0]
+        final val misfit // com.ditchoom.sansio.testkit/Course.Left.misfit|{}misfit[0]
+            final fun <get-misfit>(): kotlin/Int // com.ditchoom.sansio.testkit/Course.Left.misfit.<get-misfit>|<get-misfit>(){}[0]
+        final val played // com.ditchoom.sansio.testkit/Course.Left.played|{}played[0]
+            final fun <get-played>(): kotlin/String // com.ditchoom.sansio.testkit/Course.Left.played.<get-played>|<get-played>(){}[0]
+        final val recorded // com.ditchoom.sansio.testkit/Course.Left.recorded|{}recorded[0]
+            final fun <get-recorded>(): kotlin/String // com.ditchoom.sansio.testkit/Course.Left.recorded.<get-recorded>|<get-recorded>(){}[0]
+        final val session // com.ditchoom.sansio.testkit/Course.Left.session|{}session[0]
+            final fun <get-session>(): com.ditchoom.sansio/Where.Session // com.ditchoom.sansio.testkit/Course.Left.session.<get-session>|<get-session>(){}[0]
+        final val what // com.ditchoom.sansio.testkit/Course.Left.what|{}what[0]
+            final fun <get-what>(): kotlin/String // com.ditchoom.sansio.testkit/Course.Left.what.<get-what>|<get-what>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/Course.Left.toString|toString(){}[0]
+    }
+
+    final class Stuck : com.ditchoom.sansio.testkit/Course { // com.ditchoom.sansio.testkit/Course.Stuck|null[0]
+        final val at // com.ditchoom.sansio.testkit/Course.Stuck.at|{}at[0]
+            final fun <get-at>(): com.ditchoom.sansio/Nanos // com.ditchoom.sansio.testkit/Course.Stuck.at.<get-at>|<get-at>(){}[0]
+        final val why // com.ditchoom.sansio.testkit/Course.Stuck.why|{}why[0]
+            final fun <get-why>(): kotlin/String // com.ditchoom.sansio.testkit/Course.Stuck.why.<get-why>|<get-why>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/Course.Stuck.toString|toString(){}[0]
+    }
+
+    final object Followed : com.ditchoom.sansio.testkit/Course { // com.ditchoom.sansio.testkit/Course.Followed|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/Course.Followed.toString|toString(){}[0]
+    }
+}
+
 abstract class <#A: kotlin/Any> com.ditchoom.sansio.testkit.conformance/ConformanceTable { // com.ditchoom.sansio.testkit.conformance/ConformanceTable|null[0]
     constructor <init>(kotlin/String) // com.ditchoom.sansio.testkit.conformance/ConformanceTable.<init>|<init>(kotlin.String){}[0]
 
@@ -688,6 +728,21 @@ final class com.ditchoom.sansio.testkit/Failures { // com.ditchoom.sansio.testki
     }
 }
 
+final class com.ditchoom.sansio.testkit/LiveBuffers : com.ditchoom.buffer/BufferFactory { // com.ditchoom.sansio.testkit/LiveBuffers|null[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.sansio.testkit/LiveBuffers.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
+
+    final val allocatesNativeMemory // com.ditchoom.sansio.testkit/LiveBuffers.allocatesNativeMemory|{}allocatesNativeMemory[0]
+        final fun <get-allocatesNativeMemory>(): kotlin/Boolean // com.ditchoom.sansio.testkit/LiveBuffers.allocatesNativeMemory.<get-allocatesNativeMemory>|<get-allocatesNativeMemory>(){}[0]
+    final val allocations // com.ditchoom.sansio.testkit/LiveBuffers.allocations|{}allocations[0]
+        final fun <get-allocations>(): kotlin/Int // com.ditchoom.sansio.testkit/LiveBuffers.allocations.<get-allocations>|<get-allocations>(){}[0]
+    final val live // com.ditchoom.sansio.testkit/LiveBuffers.live|{}live[0]
+        final fun <get-live>(): kotlin/Int // com.ditchoom.sansio.testkit/LiveBuffers.live.<get-live>|<get-live>(){}[0]
+
+    final fun allocate(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.sansio.testkit/LiveBuffers.allocate|allocate(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteOrder){}[0]
+    final fun assertNoneLive() // com.ditchoom.sansio.testkit/LiveBuffers.assertNoneLive|assertNoneLive(){}[0]
+    final fun wrap(kotlin/ByteArray, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.sansio.testkit/LiveBuffers.wrap|wrap(kotlin.ByteArray;com.ditchoom.buffer.ByteOrder){}[0]
+}
+
 final class com.ditchoom.sansio.testkit/MachineHarness { // com.ditchoom.sansio.testkit/MachineHarness|null[0]
     constructor <init>(com.ditchoom.sansio/Machine) // com.ditchoom.sansio.testkit/MachineHarness.<init>|<init>(com.ditchoom.sansio.Machine){}[0]
     constructor <init>(com.ditchoom.sansio/Machine, com.ditchoom.sansio.testkit/VirtualClock, kotlin/Int, kotlin/Int) // com.ditchoom.sansio.testkit/MachineHarness.<init>|<init>(com.ditchoom.sansio.Machine;com.ditchoom.sansio.testkit.VirtualClock;kotlin.Int;kotlin.Int){}[0]
@@ -746,6 +801,26 @@ final class com.ditchoom.sansio.testkit/NoLinkOpened : kotlin/IllegalStateExcept
     constructor <init>() // com.ditchoom.sansio.testkit/NoLinkOpened.<init>|<init>(){}[0]
 }
 
+final class com.ditchoom.sansio.testkit/Played { // com.ditchoom.sansio.testkit/Played|null[0]
+    final val calls // com.ditchoom.sansio.testkit/Played.calls|{}calls[0]
+        final fun <get-calls>(): kotlin.collections/List<com.ditchoom.sansio/PlayedCall> // com.ditchoom.sansio.testkit/Played.calls.<get-calls>|<get-calls>(){}[0]
+    final val course // com.ditchoom.sansio.testkit/Played.course|{}course[0]
+        final fun <get-course>(): com.ditchoom.sansio.testkit/Course // com.ditchoom.sansio.testkit/Played.course.<get-course>|<get-course>(){}[0]
+    final val covered // com.ditchoom.sansio.testkit/Played.covered|{}covered[0]
+        final fun <get-covered>(): kotlin.time/Duration // com.ditchoom.sansio.testkit/Played.covered.<get-covered>|<get-covered>(){}[0]
+    final val delivered // com.ditchoom.sansio.testkit/Played.delivered|{}delivered[0]
+        final fun <get-delivered>(): kotlin/Int // com.ditchoom.sansio.testkit/Played.delivered.<get-delivered>|<get-delivered>(){}[0]
+    final val handed // com.ditchoom.sansio.testkit/Played.handed|{}handed[0]
+        final fun <get-handed>(): com.ditchoom.sansio/Handed // com.ditchoom.sansio.testkit/Played.handed.<get-handed>|<get-handed>(){}[0]
+    final val inputs // com.ditchoom.sansio.testkit/Played.inputs|{}inputs[0]
+        final fun <get-inputs>(): kotlin/Int // com.ditchoom.sansio.testkit/Played.inputs.<get-inputs>|<get-inputs>(){}[0]
+
+    final fun assertFollowed() // com.ditchoom.sansio.testkit/Played.assertFollowed|assertFollowed(){}[0]
+    final fun call(kotlin/Int): com.ditchoom.sansio/PlayedCall // com.ditchoom.sansio.testkit/Played.call|call(kotlin.Int){}[0]
+    final fun close() // com.ditchoom.sansio.testkit/Played.close|close(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/Played.toString|toString(){}[0]
+}
+
 final class com.ditchoom.sansio.testkit/RecordingObserver : com.ditchoom.sansio/Observer { // com.ditchoom.sansio.testkit/RecordingObserver|null[0]
     constructor <init>() // com.ditchoom.sansio.testkit/RecordingObserver.<init>|<init>(){}[0]
 
@@ -763,6 +838,7 @@ final class com.ditchoom.sansio.testkit/SessionStillRunning : kotlin/IllegalStat
 
 final class com.ditchoom.sansio.testkit/VirtualClock : com.ditchoom.sansio/Clock { // com.ditchoom.sansio.testkit/VirtualClock|null[0]
     constructor <init>() // com.ditchoom.sansio.testkit/VirtualClock.<init>|<init>(){}[0]
+    constructor <init>(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.<init>|<init>(com.ditchoom.sansio.Nanos){}[0]
 
     final fun advance(kotlin/Long) // com.ditchoom.sansio.testkit/VirtualClock.advance|advance(kotlin.Long){}[0]
     final fun advanceTo(com.ditchoom.sansio/Nanos) // com.ditchoom.sansio.testkit/VirtualClock.advanceTo|advanceTo(com.ditchoom.sansio.Nanos){}[0]
@@ -856,6 +932,22 @@ final value class com.ditchoom.sansio.testkit/ContractRule { // com.ditchoom.san
     }
 }
 
+sealed class com.ditchoom.sansio.testkit/ReplayRefused : kotlin/AssertionError { // com.ditchoom.sansio.testkit/ReplayRefused|null[0]
+    final class NotPlayable : com.ditchoom.sansio.testkit/ReplayRefused // com.ditchoom.sansio.testkit/ReplayRefused.NotPlayable|null[0]
+
+    final class OtherMachine : com.ditchoom.sansio.testkit/ReplayRefused { // com.ditchoom.sansio.testkit/ReplayRefused.OtherMachine|null[0]
+        final val recorded // com.ditchoom.sansio.testkit/ReplayRefused.OtherMachine.recorded|{}recorded[0]
+            final fun <get-recorded>(): kotlin/String // com.ditchoom.sansio.testkit/ReplayRefused.OtherMachine.recorded.<get-recorded>|<get-recorded>(){}[0]
+        final val wanted // com.ditchoom.sansio.testkit/ReplayRefused.OtherMachine.wanted|{}wanted[0]
+            final fun <get-wanted>(): kotlin/String // com.ditchoom.sansio.testkit/ReplayRefused.OtherMachine.wanted.<get-wanted>|<get-wanted>(){}[0]
+    }
+
+    final class Unreadable : com.ditchoom.sansio.testkit/ReplayRefused { // com.ditchoom.sansio.testkit/ReplayRefused.Unreadable|null[0]
+        final val failure // com.ditchoom.sansio.testkit/ReplayRefused.Unreadable.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.sansio/ReadFailure // com.ditchoom.sansio.testkit/ReplayRefused.Unreadable.failure.<get-failure>|<get-failure>(){}[0]
+    }
+}
+
 final object com.ditchoom.sansio.testkit.conformance/WorkMeter { // com.ditchoom.sansio.testkit.conformance/WorkMeter|null[0]
     final fun charge(kotlin/Long) // com.ditchoom.sansio.testkit.conformance/WorkMeter.charge|charge(kotlin.Long){}[0]
 }
@@ -865,3 +957,7 @@ final fun (com.ditchoom.sansio/Session).com.ditchoom.sansio.testkit/startOn(com.
 final fun <#A: com.ditchoom.sansio/Violation> com.ditchoom.sansio.testkit.conformance/checkToleranceLedger(com.ditchoom.sansio/Conformance<#A>, kotlin.collections/Collection<com.ditchoom.sansio/Violation>, com.ditchoom.sansio/PeerPolicy<#A>) // com.ditchoom.sansio.testkit.conformance/checkToleranceLedger|checkToleranceLedger(com.ditchoom.sansio.Conformance<0:0>;kotlin.collections.Collection<com.ditchoom.sansio.Violation>;com.ditchoom.sansio.PeerPolicy<0:0>){0§<com.ditchoom.sansio.Violation>}[0]
 final fun com.ditchoom.sansio.testkit.conformance/ledger(kotlin/String, kotlin.collections/List<com.ditchoom.sansio.testkit.conformance/CaseId.External> = ..., kotlin/Function1<com.ditchoom.sansio.testkit.conformance/LedgerBuilder, kotlin/Unit>): com.ditchoom.sansio.testkit.conformance/Ledger // com.ditchoom.sansio.testkit.conformance/ledger|ledger(kotlin.String;kotlin.collections.List<com.ditchoom.sansio.testkit.conformance.CaseId.External>;kotlin.Function1<com.ditchoom.sansio.testkit.conformance.LedgerBuilder,kotlin.Unit>){}[0]
 final fun com.ditchoom.sansio.testkit.conformance/script(kotlin/Function1<com.ditchoom.sansio.testkit.conformance/ScriptBuilder, kotlin/Unit>): com.ditchoom.sansio.testkit.conformance/Script // com.ditchoom.sansio.testkit.conformance/script|script(kotlin.Function1<com.ditchoom.sansio.testkit.conformance.ScriptBuilder,kotlin.Unit>){}[0]
+final fun com.ditchoom.sansio.testkit/play(com.ditchoom.sansio/ReadBack.Replayable, com.ditchoom.sansio/Player, com.ditchoom.buffer/BufferFactory = ..., kotlin.time/Duration = ...): com.ditchoom.sansio.testkit/Played // com.ditchoom.sansio.testkit/play|play(com.ditchoom.sansio.ReadBack.Replayable;com.ditchoom.sansio.Player;com.ditchoom.buffer.BufferFactory;kotlin.time.Duration){}[0]
+final fun com.ditchoom.sansio.testkit/play(com.ditchoom.sansio/Recording<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/Player, com.ditchoom.buffer/BufferFactory = ..., kotlin.time/Duration = ...): com.ditchoom.sansio.testkit/Played // com.ditchoom.sansio.testkit/play|play(com.ditchoom.sansio.Recording<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.Player;com.ditchoom.buffer.BufferFactory;kotlin.time.Duration){}[0]
+final fun com.ditchoom.sansio.testkit/recordingOf(com.ditchoom.buffer/ReadBuffer): com.ditchoom.sansio.testkit/RecordingSource // com.ditchoom.sansio.testkit/recordingOf|recordingOf(com.ditchoom.buffer.ReadBuffer){}[0]
+final fun com.ditchoom.sansio.testkit/replayTest(com.ditchoom.sansio.testkit/RecordingSource, com.ditchoom.sansio/Player, com.ditchoom.buffer/BufferFactory = ..., kotlin.time/Duration = ..., kotlin/Function1<com.ditchoom.sansio.testkit/Played, kotlin/Unit> = ...) // com.ditchoom.sansio.testkit/replayTest|replayTest(com.ditchoom.sansio.testkit.RecordingSource;com.ditchoom.sansio.Player;com.ditchoom.buffer.BufferFactory;kotlin.time.Duration;kotlin.Function1<com.ditchoom.sansio.testkit.Played,kotlin.Unit>){}[0]

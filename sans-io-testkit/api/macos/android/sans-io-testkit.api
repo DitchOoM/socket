@@ -62,6 +62,32 @@ public final class com/ditchoom/sansio/testkit/ContractViolation : java/lang/Ass
 	public final fun getRule-Ef7lv5M ()I
 }
 
+public abstract interface class com/ditchoom/sansio/testkit/Course {
+}
+
+public final class com/ditchoom/sansio/testkit/Course$Followed : com/ditchoom/sansio/testkit/Course {
+	public static final field INSTANCE Lcom/ditchoom/sansio/testkit/Course$Followed;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/Course$Left : com/ditchoom/sansio/testkit/Course {
+	public final fun getAt-KZdvzcA ()J
+	public final fun getDelivered ()I
+	public final fun getInput ()I
+	public final fun getMisfit ()I
+	public final fun getPlayed ()Ljava/lang/String;
+	public final fun getRecorded ()Ljava/lang/String;
+	public final fun getSession ()Lcom/ditchoom/sansio/Where$Session;
+	public final fun getWhat ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/Course$Stuck : com/ditchoom/sansio/testkit/Course {
+	public final fun getAt-KZdvzcA ()J
+	public final fun getWhy ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/testkit/EventLog {
 	public fun <init> ()V
 	public final fun ended (Lcom/ditchoom/outcome/Failure;)V
@@ -81,6 +107,19 @@ public final class com/ditchoom/sansio/testkit/Failures {
 public final class com/ditchoom/sansio/testkit/Failures$Companion {
 	public final fun getNone ()Lcom/ditchoom/sansio/testkit/Failures;
 	public final fun of (Lcom/ditchoom/outcome/Failure;[Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/sansio/testkit/Failures;
+}
+
+public final class com/ditchoom/sansio/testkit/LiveBuffers : com/ditchoom/buffer/BufferFactory {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun allocate-pBctZPI (JLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public final fun assertNoneLive ()V
+	public fun decorate (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
+	public fun getAllocatesNativeMemory ()Z
+	public final fun getAllocations ()I
+	public final fun getLive ()I
+	public fun wrap ([BLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
 public final class com/ditchoom/sansio/testkit/MachineHarness {
@@ -125,12 +164,58 @@ public final class com/ditchoom/sansio/testkit/NoLinkOpened : java/lang/IllegalS
 	public fun <init> ()V
 }
 
+public final class com/ditchoom/sansio/testkit/Played {
+	public final fun assertFollowed ()V
+	public final fun call (I)Lcom/ditchoom/sansio/PlayedCall;
+	public final fun close ()V
+	public final fun getCalls ()Ljava/util/List;
+	public final fun getCourse ()Lcom/ditchoom/sansio/testkit/Course;
+	public final fun getCovered-UwyO8pc ()J
+	public final fun getDelivered ()I
+	public final fun getHanded ()Lcom/ditchoom/sansio/Handed;
+	public final fun getInputs ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/PlayingKt {
+	public static final fun play-Wn2Vu4Y (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/sansio/Player;Lcom/ditchoom/buffer/BufferFactory;J)Lcom/ditchoom/sansio/testkit/Played;
+	public static final fun play-Wn2Vu4Y (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/sansio/Player;Lcom/ditchoom/buffer/BufferFactory;J)Lcom/ditchoom/sansio/testkit/Played;
+	public static synthetic fun play-Wn2Vu4Y$default (Lcom/ditchoom/sansio/ReadBack$Replayable;Lcom/ditchoom/sansio/Player;Lcom/ditchoom/buffer/BufferFactory;JILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/Played;
+	public static synthetic fun play-Wn2Vu4Y$default (Lcom/ditchoom/sansio/Recording;Lcom/ditchoom/sansio/Player;Lcom/ditchoom/buffer/BufferFactory;JILjava/lang/Object;)Lcom/ditchoom/sansio/testkit/Played;
+}
+
 public final class com/ditchoom/sansio/testkit/RecordingObserver : com/ditchoom/sansio/Observer {
 	public fun <init> ()V
 	public final fun getEvents ()Ljava/util/List;
 	public final fun getTolerated ()Ljava/util/List;
 	public fun plus (Lcom/ditchoom/sansio/Observer;)Lcom/ditchoom/sansio/Observer;
 	public fun seen (Lcom/ditchoom/sansio/Observed;)V
+}
+
+public abstract interface class com/ditchoom/sansio/testkit/RecordingSource {
+	public abstract fun bytes ()Lcom/ditchoom/buffer/ReadBuffer;
+}
+
+public abstract class com/ditchoom/sansio/testkit/ReplayRefused : java/lang/AssertionError {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class com/ditchoom/sansio/testkit/ReplayRefused$NotPlayable : com/ditchoom/sansio/testkit/ReplayRefused {
+}
+
+public final class com/ditchoom/sansio/testkit/ReplayRefused$OtherMachine : com/ditchoom/sansio/testkit/ReplayRefused {
+	public final fun getRecorded ()Ljava/lang/String;
+	public final fun getWanted ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/ReplayRefused$Unreadable : com/ditchoom/sansio/testkit/ReplayRefused {
+	public final fun getFailure ()Lcom/ditchoom/sansio/ReadFailure;
+}
+
+public final class com/ditchoom/sansio/testkit/ReplayTestKt {
+	public static final fun recordingOf (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/sansio/testkit/RecordingSource;
+	public static final fun replayTest-zkXUZaI (Lcom/ditchoom/sansio/testkit/RecordingSource;Lcom/ditchoom/sansio/Player;Lcom/ditchoom/buffer/BufferFactory;JLkotlin/jvm/functions/Function1;)V
+	public static synthetic fun replayTest-zkXUZaI$default (Lcom/ditchoom/sansio/testkit/RecordingSource;Lcom/ditchoom/sansio/Player;Lcom/ditchoom/buffer/BufferFactory;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
 public final class com/ditchoom/sansio/testkit/SessionStillRunning : java/lang/IllegalStateException {
@@ -143,6 +228,7 @@ public final class com/ditchoom/sansio/testkit/TestSegmentsKt {
 
 public final class com/ditchoom/sansio/testkit/VirtualClock : com/ditchoom/sansio/Clock {
 	public fun <init> ()V
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun advance (J)V
 	public final fun advanceTo-H1eA7l0 (J)V
 	public fun now-KZdvzcA ()J

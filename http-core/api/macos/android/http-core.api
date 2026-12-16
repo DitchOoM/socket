@@ -1,3 +1,10 @@
+public final class com/ditchoom/http/AnsweredBy : com/ditchoom/http/ResponseEvents {
+	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public fun ended (Lcom/ditchoom/outcome/End;Lcom/ditchoom/sansio/Fields;)V
+	public fun head (Lcom/ditchoom/http/ReceivedHead;)V
+	public fun piece-XKxGLLw (J)V
+}
+
 public abstract interface class com/ditchoom/http/CodingStep {
 	public abstract fun step-vFX7xzg (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/WriteBuffer;I)I
 }
@@ -219,6 +226,14 @@ public final class com/ditchoom/http/HeadsKt {
 	public static final fun isTargetOctet (I)Z
 }
 
+public final class com/ditchoom/http/HttpCalls {
+	public static final field INSTANCE Lcom/ditchoom/http/HttpCalls;
+	public final fun content (Ljava/util/List;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/RequestContent;
+	public final fun describe (Lcom/ditchoom/sansio/CallBuilder;Ljava/lang/String;Lcom/ditchoom/http/RequestHead;Ljava/util/List;)V
+	public static synthetic fun describe$default (Lcom/ditchoom/http/HttpCalls;Lcom/ditchoom/sansio/CallBuilder;Ljava/lang/String;Lcom/ditchoom/http/RequestHead;Ljava/util/List;ILjava/lang/Object;)V
+	public final fun read (Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/RecordedRequest;
+}
+
 public final class com/ditchoom/http/HttpLimit {
 	public static final field INSTANCE Lcom/ditchoom/http/HttpLimit;
 	public final fun getChunkLineBytes-455H-uU ()I
@@ -371,6 +386,12 @@ public abstract interface class com/ditchoom/http/ReceivedHead {
 	public abstract fun getStatus-kktcdmY ()I
 	public abstract fun getVersion-oZG0mM8 ()I
 	public abstract fun toHead (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/ResponseHead;
+}
+
+public final class com/ditchoom/http/RecordedRequest {
+	public fun <init> (Lcom/ditchoom/http/RequestHead;Ljava/util/List;)V
+	public final fun getHead ()Lcom/ditchoom/http/RequestHead;
+	public final fun getPieces ()Ljava/util/List;
 }
 
 public final class com/ditchoom/http/Refused : com/ditchoom/http/HttpRejected, com/ditchoom/outcome/Evidenced {
