@@ -70,6 +70,17 @@ final enum class com.ditchoom.http.h3/CriticalStreamType : kotlin/Enum<com.ditch
     final fun values(): kotlin/Array<com.ditchoom.http.h3/CriticalStreamType> // com.ditchoom.http.h3/CriticalStreamType.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.http.h3/H3Role : kotlin/Enum<com.ditchoom.http.h3/H3Role> { // com.ditchoom.http.h3/H3Role|null[0]
+    enum entry Client // com.ditchoom.http.h3/H3Role.Client|null[0]
+    enum entry Server // com.ditchoom.http.h3/H3Role.Server|null[0]
+
+    final val entries // com.ditchoom.http.h3/H3Role.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.h3/H3Role> // com.ditchoom.http.h3/H3Role.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/H3Role.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http.h3/H3Role> // com.ditchoom.http.h3/H3Role.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.http.h3/Http3FrameContext : kotlin/Enum<com.ditchoom.http.h3/Http3FrameContext> { // com.ditchoom.http.h3/Http3FrameContext|null[0]
     enum entry BEFORE_CONNECT_RESPONSE_HEADERS // com.ditchoom.http.h3/Http3FrameContext.BEFORE_CONNECT_RESPONSE_HEADERS|null[0]
     enum entry BEFORE_REQUEST_HEADERS // com.ditchoom.http.h3/Http3FrameContext.BEFORE_REQUEST_HEADERS|null[0]
@@ -104,6 +115,29 @@ final enum class com.ditchoom.http.h3/QpackStream : kotlin/Enum<com.ditchoom.htt
 
     final fun valueOf(kotlin/String): com.ditchoom.http.h3/QpackStream // com.ditchoom.http.h3/QpackStream.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<com.ditchoom.http.h3/QpackStream> // com.ditchoom.http.h3/QpackStream.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.http.h3/StreamDirection : kotlin/Enum<com.ditchoom.http.h3/StreamDirection> { // com.ditchoom.http.h3/StreamDirection|null[0]
+    enum entry Bidirectional // com.ditchoom.http.h3/StreamDirection.Bidirectional|null[0]
+    enum entry Unidirectional // com.ditchoom.http.h3/StreamDirection.Unidirectional|null[0]
+
+    final val entries // com.ditchoom.http.h3/StreamDirection.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.h3/StreamDirection> // com.ditchoom.http.h3/StreamDirection.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http.h3/StreamDirection // com.ditchoom.http.h3/StreamDirection.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http.h3/StreamDirection> // com.ditchoom.http.h3/StreamDirection.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.http.h3/WaitingFor : kotlin/Enum<com.ditchoom.http.h3/WaitingFor> { // com.ditchoom.http.h3/WaitingFor|null[0]
+    enum entry EarlierSessionsEnding // com.ditchoom.http.h3/WaitingFor.EarlierSessionsEnding|null[0]
+    enum entry HandshakeConfirmation // com.ditchoom.http.h3/WaitingFor.HandshakeConfirmation|null[0]
+    enum entry PeerSettings // com.ditchoom.http.h3/WaitingFor.PeerSettings|null[0]
+
+    final val entries // com.ditchoom.http.h3/WaitingFor.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.http.h3/WaitingFor> // com.ditchoom.http.h3/WaitingFor.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.http.h3/WaitingFor // com.ditchoom.http.h3/WaitingFor.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.http.h3/WaitingFor> // com.ditchoom.http.h3/WaitingFor.values|values#static(){}[0]
 }
 
 abstract fun interface com.ditchoom.http.h3.webtransport/WebTransportDatagramReceiver { // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceiver|null[0]
@@ -912,6 +946,8 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportNotNow { // com.d
     }
 }
 
+sealed interface com.ditchoom.http.h3.webtransport/WebTransportObserved : com.ditchoom.sansio/Observed // com.ditchoom.http.h3.webtransport/WebTransportObserved|null[0]
+
 sealed interface com.ditchoom.http.h3.webtransport/WebTransportOrigin { // com.ditchoom.http.h3.webtransport/WebTransportOrigin|null[0]
     final class Present : com.ditchoom.http.h3.webtransport/WebTransportOrigin { // com.ditchoom.http.h3.webtransport/WebTransportOrigin.Present|null[0]
         constructor <init>(kotlin/String) // com.ditchoom.http.h3.webtransport/WebTransportOrigin.Present.<init>|<init>(kotlin.String){}[0]
@@ -1066,6 +1102,46 @@ sealed interface com.ditchoom.http.h3.webtransport/WebTransportSend { // com.dit
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportSend.Sent.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportSend.Sent.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportSend.Sent.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.h3.webtransport/WebTransportServerRefusal { // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal|null[0]
+    final class Answered : com.ditchoom.http.h3.webtransport/WebTransportServerRefusal { // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.Answered|null[0]
+        constructor <init>(kotlin/Int) // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.Answered.<init>|<init>(kotlin.Int){}[0]
+
+        final val status // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.Answered.status|{}status[0]
+            final fun <get-status>(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.Answered.status.<get-status>|<get-status>(){}[0]
+
+        final fun component1(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.Answered.component1|component1(){}[0]
+        final fun copy(kotlin/Int = ...): com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.Answered // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.Answered.copy|copy(kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.Answered.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.Answered.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.Answered.toString|toString(){}[0]
+    }
+
+    final class OverSessionLimit : com.ditchoom.http.h3.webtransport/WebTransportServerRefusal { // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.OverSessionLimit|null[0]
+        constructor <init>(kotlin/UInt) // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.OverSessionLimit.<init>|<init>(kotlin.UInt){}[0]
+
+        final val limit // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.OverSessionLimit.limit|{}limit[0]
+            final fun <get-limit>(): kotlin/UInt // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.OverSessionLimit.limit.<get-limit>|<get-limit>(){}[0]
+
+        final fun component1(): kotlin/UInt // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.OverSessionLimit.component1|component1(){}[0]
+        final fun copy(kotlin/UInt = ...): com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.OverSessionLimit // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.OverSessionLimit.copy|copy(kotlin.UInt){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.OverSessionLimit.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.OverSessionLimit.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.OverSessionLimit.toString|toString(){}[0]
+    }
+
+    final object ClientLacksSupport : com.ditchoom.http.h3.webtransport/WebTransportServerRefusal { // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.ClientLacksSupport|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.ClientLacksSupport.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.ClientLacksSupport.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.ClientLacksSupport.toString|toString(){}[0]
+    }
+
+    final object SettingsNotInTime : com.ditchoom.http.h3.webtransport/WebTransportServerRefusal { // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.SettingsNotInTime|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.SettingsNotInTime.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.SettingsNotInTime.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportServerRefusal.SettingsNotInTime.toString|toString(){}[0]
     }
 }
 
@@ -1562,6 +1638,8 @@ sealed interface com.ditchoom.http.h3/Http3Frame { // com.ditchoom.http.h3/Http3
         final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Frame.Unknown.toString|toString(){}[0]
     }
 }
+
+sealed interface com.ditchoom.http.h3/Http3Observed : com.ditchoom.sansio/Observed // com.ditchoom.http.h3/Http3Observed|null[0]
 
 sealed interface com.ditchoom.http.h3/Http3TransportFailure { // com.ditchoom.http.h3/Http3TransportFailure|null[0]
     sealed interface Gone : com.ditchoom.http.h3/Http3TransportFailure { // com.ditchoom.http.h3/Http3TransportFailure.Gone|null[0]
@@ -2602,6 +2680,146 @@ sealed interface com.ditchoom.http.h3/QpackSectionRead { // com.ditchoom.http.h3
     }
 }
 
+sealed interface com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy|null[0]
+    final class AfterAbort : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.AfterAbort|null[0]
+        constructor <init>(kotlin/Long) // com.ditchoom.http.h3/ResetWhy.AfterAbort.<init>|<init>(kotlin.Long){}[0]
+
+        final val code // com.ditchoom.http.h3/ResetWhy.AfterAbort.code|{}code[0]
+            final fun <get-code>(): kotlin/Long // com.ditchoom.http.h3/ResetWhy.AfterAbort.code.<get-code>|<get-code>(){}[0]
+
+        final fun component1(): kotlin/Long // com.ditchoom.http.h3/ResetWhy.AfterAbort.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): com.ditchoom.http.h3/ResetWhy.AfterAbort // com.ditchoom.http.h3/ResetWhy.AfterAbort.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.AfterAbort.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.AfterAbort.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.AfterAbort.toString|toString(){}[0]
+    }
+
+    final class MessageMalformed : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.MessageMalformed|null[0]
+        constructor <init>(com.ditchoom.http.h3/Http3Violation) // com.ditchoom.http.h3/ResetWhy.MessageMalformed.<init>|<init>(com.ditchoom.http.h3.Http3Violation){}[0]
+
+        final val violation // com.ditchoom.http.h3/ResetWhy.MessageMalformed.violation|{}violation[0]
+            final fun <get-violation>(): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/ResetWhy.MessageMalformed.violation.<get-violation>|<get-violation>(){}[0]
+
+        final fun component1(): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/ResetWhy.MessageMalformed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.http.h3/Http3Violation = ...): com.ditchoom.http.h3/ResetWhy.MessageMalformed // com.ditchoom.http.h3/ResetWhy.MessageMalformed.copy|copy(com.ditchoom.http.h3.Http3Violation){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.MessageMalformed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.MessageMalformed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.MessageMalformed.toString|toString(){}[0]
+    }
+
+    final class PeerStalled : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.PeerStalled|null[0]
+        constructor <init>(kotlin.time/Duration) // com.ditchoom.http.h3/ResetWhy.PeerStalled.<init>|<init>(kotlin.time.Duration){}[0]
+
+        final val deadline // com.ditchoom.http.h3/ResetWhy.PeerStalled.deadline|{}deadline[0]
+            final fun <get-deadline>(): kotlin.time/Duration // com.ditchoom.http.h3/ResetWhy.PeerStalled.deadline.<get-deadline>|<get-deadline>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.http.h3/ResetWhy.PeerStalled.component1|component1(){}[0]
+        final fun copy(kotlin.time/Duration = ...): com.ditchoom.http.h3/ResetWhy.PeerStalled // com.ditchoom.http.h3/ResetWhy.PeerStalled.copy|copy(kotlin.time.Duration){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.PeerStalled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.PeerStalled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.PeerStalled.toString|toString(){}[0]
+    }
+
+    final object ByApplication : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.ByApplication|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.ByApplication.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.ByApplication.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.ByApplication.toString|toString(){}[0]
+    }
+
+    final object Cancelled : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.Cancelled|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.Cancelled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.Cancelled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.Cancelled.toString|toString(){}[0]
+    }
+
+    final object ConnectNotEstablished : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.ConnectNotEstablished|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.ConnectNotEstablished.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.ConnectNotEstablished.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.ConnectNotEstablished.toString|toString(){}[0]
+    }
+
+    final object HandlerFailed : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.HandlerFailed|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.HandlerFailed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.HandlerFailed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.HandlerFailed.toString|toString(){}[0]
+    }
+
+    final object HeaderIncomplete : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.HeaderIncomplete|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.HeaderIncomplete.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.HeaderIncomplete.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.HeaderIncomplete.toString|toString(){}[0]
+    }
+
+    final object HoldsFull : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.HoldsFull|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.HoldsFull.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.HoldsFull.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.HoldsFull.toString|toString(){}[0]
+    }
+
+    final object LeftUnread : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.LeftUnread|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.LeftUnread.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.LeftUnread.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.LeftUnread.toString|toString(){}[0]
+    }
+
+    final object OverSessionLimit : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.OverSessionLimit|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.OverSessionLimit.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.OverSessionLimit.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.OverSessionLimit.toString|toString(){}[0]
+    }
+
+    final object PeerLacksWebTransport : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.PeerLacksWebTransport|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.PeerLacksWebTransport.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.PeerLacksWebTransport.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.PeerLacksWebTransport.toString|toString(){}[0]
+    }
+
+    final object SessionGone : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.SessionGone|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.SessionGone.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.SessionGone.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.SessionGone.toString|toString(){}[0]
+    }
+
+    final object SessionNotEstablished : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.SessionNotEstablished|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.SessionNotEstablished.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.SessionNotEstablished.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.SessionNotEstablished.toString|toString(){}[0]
+    }
+
+    final object SettingsNotInTime : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.SettingsNotInTime|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.SettingsNotInTime.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.SettingsNotInTime.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.SettingsNotInTime.toString|toString(){}[0]
+    }
+
+    final object SubprotocolMismatch : com.ditchoom.http.h3/ResetWhy { // com.ditchoom.http.h3/ResetWhy.SubprotocolMismatch|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ResetWhy.SubprotocolMismatch.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ResetWhy.SubprotocolMismatch.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/ResetWhy.SubprotocolMismatch.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http.h3/StreamNotOpened { // com.ditchoom.http.h3/StreamNotOpened|null[0]
+    final class ConnectionEnded : com.ditchoom.http.h3/StreamNotOpened { // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded|null[0]
+        constructor <init>(com.ditchoom.quic/QuicConnectionEnd) // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.<init>|<init>(com.ditchoom.quic.QuicConnectionEnd){}[0]
+
+        final val end // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.quic/QuicConnectionEnd // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.end.<get-end>|<get-end>(){}[0]
+
+        final fun component1(): com.ditchoom.quic/QuicConnectionEnd // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.component1|component1(){}[0]
+        final fun copy(com.ditchoom.quic/QuicConnectionEnd = ...): com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.copy|copy(com.ditchoom.quic.QuicConnectionEnd){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/StreamNotOpened.ConnectionEnded.toString|toString(){}[0]
+    }
+
+    final object PeerLimitReached : com.ditchoom.http.h3/StreamNotOpened { // com.ditchoom.http.h3/StreamNotOpened.PeerLimitReached|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/StreamNotOpened.PeerLimitReached.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/StreamNotOpened.PeerLimitReached.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3/StreamNotOpened.PeerLimitReached.toString|toString(){}[0]
+    }
+}
+
 final class com.ditchoom.http.h3.client/Http3Connection { // com.ditchoom.http.h3.client/Http3Connection|null[0]
     final val bufferFactory // com.ditchoom.http.h3.client/Http3Connection.bufferFactory|{}bufferFactory[0]
         final fun <get-bufferFactory>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.http.h3.client/Http3Connection.bufferFactory.<get-bufferFactory>|<get-bufferFactory>(){}[0]
@@ -2781,6 +2999,8 @@ final class com.ditchoom.http.h3.server/Http3ServerResponse { // com.ditchoom.ht
 final class com.ditchoom.http.h3.webtransport/LiveStream { // com.ditchoom.http.h3.webtransport/LiveStream|null[0]
     constructor <init>(com.ditchoom.http.h3.webtransport/WebTransportSessionCore, com.ditchoom.http.h3.webtransport/RawStream) // com.ditchoom.http.h3.webtransport/LiveStream.<init>|<init>(com.ditchoom.http.h3.webtransport.WebTransportSessionCore;com.ditchoom.http.h3.webtransport.RawStream){}[0]
 
+    final val id // com.ditchoom.http.h3.webtransport/LiveStream.id|{}id[0]
+        final fun <get-id>(): com.ditchoom.quic/QuicStreamId // com.ditchoom.http.h3.webtransport/LiveStream.id.<get-id>|<get-id>(){}[0]
     final val session // com.ditchoom.http.h3.webtransport/LiveStream.session|{}session[0]
         final fun <get-session>(): com.ditchoom.http.h3.webtransport/WebTransportSessionCore // com.ditchoom.http.h3.webtransport/LiveStream.session.<get-session>|<get-session>(){}[0]
 
@@ -2790,7 +3010,7 @@ final class com.ditchoom.http.h3.webtransport/LiveStream { // com.ditchoom.http.
     final fun readBegan() // com.ditchoom.http.h3.webtransport/LiveStream.readBegan|readBegan(){}[0]
     final fun readEnded() // com.ditchoom.http.h3.webtransport/LiveStream.readEnded|readEnded(){}[0]
     final fun sessionEnded(kotlin/Long) // com.ditchoom.http.h3.webtransport/LiveStream.sessionEnded|sessionEnded(kotlin.Long){}[0]
-    final fun stopUnread(kotlin/Long) // com.ditchoom.http.h3.webtransport/LiveStream.stopUnread|stopUnread(kotlin.Long){}[0]
+    final fun stopUnread(kotlin/Long): kotlin/Boolean // com.ditchoom.http.h3.webtransport/LiveStream.stopUnread|stopUnread(kotlin.Long){}[0]
 
     final object Companion { // com.ditchoom.http.h3.webtransport/LiveStream.Companion|null[0]
         final const val RECEIVE // com.ditchoom.http.h3.webtransport/LiveStream.Companion.RECEIVE|{}RECEIVE[0]
@@ -2835,6 +3055,144 @@ final class com.ditchoom.http.h3.webtransport/SessionDatagramRing { // com.ditch
     final fun slotIndex(kotlin/Long): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionDatagramRing.slotIndex|slotIndex(kotlin.Long){}[0]
     final inline fun <#A1: kotlin/Any?> take(kotlin/Function1<com.ditchoom.buffer/ReadBuffer, #A1>, kotlin/Function0<#A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.http.h3.webtransport/SessionDatagramRing.take|take(kotlin.Function1<com.ditchoom.buffer.ReadBuffer,0:0>;kotlin.Function0<0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
     final suspend fun awaitArrival() // com.ditchoom.http.h3.webtransport/SessionDatagramRing.awaitArrival|awaitArrival(){}[0]
+}
+
+final class com.ditchoom.http.h3.webtransport/SessionDraining : com.ditchoom.http.h3.webtransport/WebTransportObserved, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3.webtransport/SessionDraining|null[0]
+    final val at // com.ditchoom.http.h3.webtransport/SessionDraining.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/SessionDraining.at.<get-at>|<get-at>(){}[0]
+    final val by // com.ditchoom.http.h3.webtransport/SessionDraining.by|{}by[0]
+        final fun <get-by>(): com.ditchoom.http.h3.webtransport/DrainBy // com.ditchoom.http.h3.webtransport/SessionDraining.by.<get-by>|<get-by>(){}[0]
+    final val level // com.ditchoom.http.h3.webtransport/SessionDraining.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3.webtransport/SessionDraining.level.<get-level>|<get-level>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/SessionDraining.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3.webtransport/DrainBy // com.ditchoom.http.h3.webtransport/SessionDraining.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionDraining.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionDraining.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3.webtransport/SessionDraining.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3.webtransport/SessionEnded : com.ditchoom.http.h3.webtransport/WebTransportObserved, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3.webtransport/SessionEnded|null[0]
+    final val at // com.ditchoom.http.h3.webtransport/SessionEnded.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/SessionEnded.at.<get-at>|<get-at>(){}[0]
+    final val end // com.ditchoom.http.h3.webtransport/SessionEnded.end|{}end[0]
+        final fun <get-end>(): com.ditchoom.http.h3.webtransport/WebTransportSessionEnd // com.ditchoom.http.h3.webtransport/SessionEnded.end.<get-end>|<get-end>(){}[0]
+    final val level // com.ditchoom.http.h3.webtransport/SessionEnded.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3.webtransport/SessionEnded.level.<get-level>|<get-level>(){}[0]
+    final val receiving // com.ditchoom.http.h3.webtransport/SessionEnded.receiving|{}receiving[0]
+        final fun <get-receiving>(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionEnded.receiving.<get-receiving>|<get-receiving>(){}[0]
+    final val streams // com.ditchoom.http.h3.webtransport/SessionEnded.streams|{}streams[0]
+        final fun <get-streams>(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionEnded.streams.<get-streams>|<get-streams>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/SessionEnded.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3.webtransport/WebTransportSessionEnd // com.ditchoom.http.h3.webtransport/SessionEnded.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionEnded.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionEnded.component4|component4(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionEnded.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionEnded.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3.webtransport/SessionEnded.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3.webtransport/SessionNotSent : com.ditchoom.http.h3.webtransport/WebTransportObserved, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3.webtransport/SessionNotSent|null[0]
+    final val at // com.ditchoom.http.h3.webtransport/SessionNotSent.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3.webtransport/SessionNotSent.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3.webtransport/SessionNotSent.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3.webtransport/SessionNotSent.level.<get-level>|<get-level>(){}[0]
+    final val refusal // com.ditchoom.http.h3.webtransport/SessionNotSent.refusal|{}refusal[0]
+        final fun <get-refusal>(): com.ditchoom.http.h3.webtransport/WebTransportRefusal // com.ditchoom.http.h3.webtransport/SessionNotSent.refusal.<get-refusal>|<get-refusal>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3.webtransport/SessionNotSent.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3.webtransport/WebTransportRefusal // com.ditchoom.http.h3.webtransport/SessionNotSent.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionNotSent.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionNotSent.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3.webtransport/SessionNotSent.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3.webtransport/SessionOpened : com.ditchoom.http.h3.webtransport/WebTransportObserved, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3.webtransport/SessionOpened|null[0]
+    final val at // com.ditchoom.http.h3.webtransport/SessionOpened.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/SessionOpened.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3.webtransport/SessionOpened.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3.webtransport/SessionOpened.level.<get-level>|<get-level>(){}[0]
+    final val role // com.ditchoom.http.h3.webtransport/SessionOpened.role|{}role[0]
+        final fun <get-role>(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3.webtransport/SessionOpened.role.<get-role>|<get-role>(){}[0]
+    final val subprotocol // com.ditchoom.http.h3.webtransport/SessionOpened.subprotocol|{}subprotocol[0]
+        final fun <get-subprotocol>(): com.ditchoom.http.h3.webtransport/WebTransportSubprotocol // com.ditchoom.http.h3.webtransport/SessionOpened.subprotocol.<get-subprotocol>|<get-subprotocol>(){}[0]
+    final val version // com.ditchoom.http.h3.webtransport/SessionOpened.version|{}version[0]
+        final fun <get-version>(): com.ditchoom.http.h3.webtransport/WebTransportVersion // com.ditchoom.http.h3.webtransport/SessionOpened.version.<get-version>|<get-version>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/SessionOpened.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3.webtransport/SessionOpened.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.http.h3.webtransport/WebTransportVersion // com.ditchoom.http.h3.webtransport/SessionOpened.component3|component3(){}[0]
+    final fun component4(): com.ditchoom.http.h3.webtransport/WebTransportSubprotocol // com.ditchoom.http.h3.webtransport/SessionOpened.component4|component4(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionOpened.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionOpened.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3.webtransport/SessionOpened.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3.webtransport/SessionRefusedByUs : com.ditchoom.http.h3.webtransport/WebTransportObserved, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3.webtransport/SessionRefusedByUs|null[0]
+    final val at // com.ditchoom.http.h3.webtransport/SessionRefusedByUs.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/SessionRefusedByUs.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3.webtransport/SessionRefusedByUs.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3.webtransport/SessionRefusedByUs.level.<get-level>|<get-level>(){}[0]
+    final val why // com.ditchoom.http.h3.webtransport/SessionRefusedByUs.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.http.h3.webtransport/WebTransportServerRefusal // com.ditchoom.http.h3.webtransport/SessionRefusedByUs.why.<get-why>|<get-why>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/SessionRefusedByUs.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3.webtransport/WebTransportServerRefusal // com.ditchoom.http.h3.webtransport/SessionRefusedByUs.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionRefusedByUs.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionRefusedByUs.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3.webtransport/SessionRefusedByUs.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3.webtransport/SessionRejected : com.ditchoom.http.h3.webtransport/WebTransportObserved, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3.webtransport/SessionRejected|null[0]
+    final val at // com.ditchoom.http.h3.webtransport/SessionRejected.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.http.h3.webtransport/SessionRejected.at.<get-at>|<get-at>(){}[0]
+    final val failure // com.ditchoom.http.h3.webtransport/SessionRejected.failure|{}failure[0]
+        final fun <get-failure>(): com.ditchoom.http.h3.webtransport/WebTransportConnectFailure // com.ditchoom.http.h3.webtransport/SessionRejected.failure.<get-failure>|<get-failure>(){}[0]
+    final val level // com.ditchoom.http.h3.webtransport/SessionRejected.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3.webtransport/SessionRejected.level.<get-level>|<get-level>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where // com.ditchoom.http.h3.webtransport/SessionRejected.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3.webtransport/WebTransportConnectFailure // com.ditchoom.http.h3.webtransport/SessionRejected.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/SessionRejected.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/SessionRejected.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3.webtransport/SessionRejected.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3.webtransport/StreamHeld : com.ditchoom.http.h3.webtransport/WebTransportObserved, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3.webtransport/StreamHeld|null[0]
+    final val at // com.ditchoom.http.h3.webtransport/StreamHeld.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/StreamHeld.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3.webtransport/StreamHeld.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3.webtransport/StreamHeld.level.<get-level>|<get-level>(){}[0]
+    final val session // com.ditchoom.http.h3.webtransport/StreamHeld.session|{}session[0]
+        final fun <get-session>(): kotlin/Long // com.ditchoom.http.h3.webtransport/StreamHeld.session.<get-session>|<get-session>(){}[0]
+    final val within // com.ditchoom.http.h3.webtransport/StreamHeld.within|{}within[0]
+        final fun <get-within>(): kotlin.time/Duration // com.ditchoom.http.h3.webtransport/StreamHeld.within.<get-within>|<get-within>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/StreamHeld.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // com.ditchoom.http.h3.webtransport/StreamHeld.component2|component2(){}[0]
+    final fun component3(): kotlin.time/Duration // com.ditchoom.http.h3.webtransport/StreamHeld.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/StreamHeld.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/StreamHeld.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3.webtransport/StreamHeld.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3.webtransport/StreamsLeftUnread : com.ditchoom.http.h3.webtransport/WebTransportObserved, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3.webtransport/StreamsLeftUnread|null[0]
+    final val at // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.at.<get-at>|<get-at>(){}[0]
+    final val ids // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.ids|{}ids[0]
+        final fun <get-ids>(): kotlin.collections/List<kotlin/Long> // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.ids.<get-ids>|<get-ids>(){}[0]
+    final val level // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.level.<get-level>|<get-level>(){}[0]
+    final val streams // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.streams|{}streams[0]
+        final fun <get-streams>(): kotlin/Int // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.streams.<get-streams>|<get-streams>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/List<kotlin/Long> // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3.webtransport/StreamsLeftUnread.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.http.h3.webtransport/WebTransportAnswer { // com.ditchoom.http.h3.webtransport/WebTransportAnswer|null[0]
@@ -3050,6 +3408,24 @@ final class com.ditchoom.http.h3.webtransport/WebTransportStream : com.ditchoom.
     final suspend inline fun <#A1: kotlin/Any?> write(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.quic/SendEnd = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.http.h3.webtransport/WebTransportWrite // com.ditchoom.http.h3.webtransport/WebTransportStream.write|write(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.quic.SendEnd;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
 }
 
+final class com.ditchoom.http.h3/ConnectionAborted : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/ConnectionAborted|null[0]
+    final val at // com.ditchoom.http.h3/ConnectionAborted.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/ConnectionAborted.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3/ConnectionAborted.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/ConnectionAborted.level.<get-level>|<get-level>(){}[0]
+    final val role // com.ditchoom.http.h3/ConnectionAborted.role|{}role[0]
+        final fun <get-role>(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/ConnectionAborted.role.<get-role>|<get-role>(){}[0]
+    final val violation // com.ditchoom.http.h3/ConnectionAborted.violation|{}violation[0]
+        final fun <get-violation>(): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/ConnectionAborted.violation.<get-violation>|<get-violation>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/ConnectionAborted.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/ConnectionAborted.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/ConnectionAborted.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/ConnectionAborted.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/ConnectionAborted.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/ConnectionAborted.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.http.h3/CriticalStreamGuard { // com.ditchoom.http.h3/CriticalStreamGuard|null[0]
     constructor <init>() // com.ditchoom.http.h3/CriticalStreamGuard.<init>|<init>(){}[0]
 
@@ -3069,6 +3445,39 @@ final class com.ditchoom.http.h3/DatagramQueueBound { // com.ditchoom.http.h3/Da
 
         final fun of(kotlin/Int): com.ditchoom.http.h3/DatagramQueueBoundOf // com.ditchoom.http.h3/DatagramQueueBound.Companion.of|of(kotlin.Int){}[0]
     }
+}
+
+final class com.ditchoom.http.h3/GoAwayReceived : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/GoAwayReceived|null[0]
+    final val at // com.ditchoom.http.h3/GoAwayReceived.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/GoAwayReceived.at.<get-at>|<get-at>(){}[0]
+    final val id // com.ditchoom.http.h3/GoAwayReceived.id|{}id[0]
+        final fun <get-id>(): kotlin/Long // com.ditchoom.http.h3/GoAwayReceived.id.<get-id>|<get-id>(){}[0]
+    final val level // com.ditchoom.http.h3/GoAwayReceived.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/GoAwayReceived.level.<get-level>|<get-level>(){}[0]
+    final val role // com.ditchoom.http.h3/GoAwayReceived.role|{}role[0]
+        final fun <get-role>(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/GoAwayReceived.role.<get-role>|<get-role>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/GoAwayReceived.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/GoAwayReceived.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // com.ditchoom.http.h3/GoAwayReceived.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/GoAwayReceived.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/GoAwayReceived.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/GoAwayReceived.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3/HeadersBlocked : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/HeadersBlocked|null[0]
+    final val at // com.ditchoom.http.h3/HeadersBlocked.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/HeadersBlocked.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3/HeadersBlocked.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/HeadersBlocked.level.<get-level>|<get-level>(){}[0]
+    final val requiredInsertCount // com.ditchoom.http.h3/HeadersBlocked.requiredInsertCount|{}requiredInsertCount[0]
+        final fun <get-requiredInsertCount>(): kotlin/Long // com.ditchoom.http.h3/HeadersBlocked.requiredInsertCount.<get-requiredInsertCount>|<get-requiredInsertCount>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/HeadersBlocked.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // com.ditchoom.http.h3/HeadersBlocked.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/HeadersBlocked.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/HeadersBlocked.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/HeadersBlocked.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.http.h3/Http3FrameHeadValue { // com.ditchoom.http.h3/Http3FrameHeadValue|null[0]
@@ -3172,6 +3581,180 @@ final class com.ditchoom.http.h3/QpackHeaderField { // com.ditchoom.http.h3/Qpac
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/QpackHeaderField.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/QpackHeaderField.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3/QpackHeaderField.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.h3/RequestAnswered : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/RequestAnswered|null[0]
+    final val at // com.ditchoom.http.h3/RequestAnswered.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/RequestAnswered.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3/RequestAnswered.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/RequestAnswered.level.<get-level>|<get-level>(){}[0]
+    final val role // com.ditchoom.http.h3/RequestAnswered.role|{}role[0]
+        final fun <get-role>(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/RequestAnswered.role.<get-role>|<get-role>(){}[0]
+    final val status // com.ditchoom.http.h3/RequestAnswered.status|{}status[0]
+        final fun <get-status>(): kotlin/Int // com.ditchoom.http.h3/RequestAnswered.status.<get-status>|<get-status>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/RequestAnswered.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/RequestAnswered.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // com.ditchoom.http.h3/RequestAnswered.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/RequestAnswered.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/RequestAnswered.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/RequestAnswered.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3/RequestNotSent : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/RequestNotSent|null[0]
+    final val at // com.ditchoom.http.h3/RequestNotSent.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/RequestNotSent.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3/RequestNotSent.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/RequestNotSent.level.<get-level>|<get-level>(){}[0]
+    final val violation // com.ditchoom.http.h3/RequestNotSent.violation|{}violation[0]
+        final fun <get-violation>(): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/RequestNotSent.violation.<get-violation>|<get-violation>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/RequestNotSent.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3/Http3Violation // com.ditchoom.http.h3/RequestNotSent.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/RequestNotSent.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/RequestNotSent.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/RequestNotSent.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3/RequestStarted : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/RequestStarted|null[0]
+    final val at // com.ditchoom.http.h3/RequestStarted.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/RequestStarted.at.<get-at>|<get-at>(){}[0]
+    final val headers // com.ditchoom.http.h3/RequestStarted.headers|{}headers[0]
+        final fun <get-headers>(): com.ditchoom.sansio/Headers // com.ditchoom.http.h3/RequestStarted.headers.<get-headers>|<get-headers>(){}[0]
+    final val level // com.ditchoom.http.h3/RequestStarted.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/RequestStarted.level.<get-level>|<get-level>(){}[0]
+    final val role // com.ditchoom.http.h3/RequestStarted.role|{}role[0]
+        final fun <get-role>(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/RequestStarted.role.<get-role>|<get-role>(){}[0]
+    final val target // com.ditchoom.http.h3/RequestStarted.target|{}target[0]
+        final fun <get-target>(): com.ditchoom.sansio/Target // com.ditchoom.http.h3/RequestStarted.target.<get-target>|<get-target>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/RequestStarted.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/RequestStarted.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Target // com.ditchoom.http.h3/RequestStarted.component3|component3(){}[0]
+    final fun component4(): com.ditchoom.sansio/Headers // com.ditchoom.http.h3/RequestStarted.component4|component4(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/RequestStarted.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/RequestStarted.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/RequestStarted.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3/SettingsReceived : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/SettingsReceived|null[0]
+    final val at // com.ditchoom.http.h3/SettingsReceived.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/SettingsReceived.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3/SettingsReceived.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/SettingsReceived.level.<get-level>|<get-level>(){}[0]
+    final val role // com.ditchoom.http.h3/SettingsReceived.role|{}role[0]
+        final fun <get-role>(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/SettingsReceived.role.<get-role>|<get-role>(){}[0]
+    final val settings // com.ditchoom.http.h3/SettingsReceived.settings|{}settings[0]
+        final fun <get-settings>(): com.ditchoom.http.h3.client/Http3Settings // com.ditchoom.http.h3/SettingsReceived.settings.<get-settings>|<get-settings>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/SettingsReceived.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3/H3Role // com.ditchoom.http.h3/SettingsReceived.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.http.h3.client/Http3Settings // com.ditchoom.http.h3/SettingsReceived.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/SettingsReceived.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/SettingsReceived.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/SettingsReceived.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3/StreamOpenFailed : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/StreamOpenFailed|null[0]
+    final val at // com.ditchoom.http.h3/StreamOpenFailed.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/StreamOpenFailed.at.<get-at>|<get-at>(){}[0]
+    final val direction // com.ditchoom.http.h3/StreamOpenFailed.direction|{}direction[0]
+        final fun <get-direction>(): com.ditchoom.http.h3/StreamDirection // com.ditchoom.http.h3/StreamOpenFailed.direction.<get-direction>|<get-direction>(){}[0]
+    final val level // com.ditchoom.http.h3/StreamOpenFailed.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/StreamOpenFailed.level.<get-level>|<get-level>(){}[0]
+    final val why // com.ditchoom.http.h3/StreamOpenFailed.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.http.h3/StreamNotOpened // com.ditchoom.http.h3/StreamOpenFailed.why.<get-why>|<get-why>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/StreamOpenFailed.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3/StreamDirection // com.ditchoom.http.h3/StreamOpenFailed.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.http.h3/StreamNotOpened // com.ditchoom.http.h3/StreamOpenFailed.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/StreamOpenFailed.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/StreamOpenFailed.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/StreamOpenFailed.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3/StreamResetByPeer : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/StreamResetByPeer|null[0]
+    final val at // com.ditchoom.http.h3/StreamResetByPeer.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/StreamResetByPeer.at.<get-at>|<get-at>(){}[0]
+    final val code // com.ditchoom.http.h3/StreamResetByPeer.code|{}code[0]
+        final fun <get-code>(): kotlin/Long // com.ditchoom.http.h3/StreamResetByPeer.code.<get-code>|<get-code>(){}[0]
+    final val level // com.ditchoom.http.h3/StreamResetByPeer.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/StreamResetByPeer.level.<get-level>|<get-level>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/StreamResetByPeer.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // com.ditchoom.http.h3/StreamResetByPeer.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/StreamResetByPeer.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/StreamResetByPeer.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/StreamResetByPeer.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3/StreamResetByUs : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/StreamResetByUs|null[0]
+    final val at // com.ditchoom.http.h3/StreamResetByUs.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/StreamResetByUs.at.<get-at>|<get-at>(){}[0]
+    final val code // com.ditchoom.http.h3/StreamResetByUs.code|{}code[0]
+        final fun <get-code>(): kotlin/Long // com.ditchoom.http.h3/StreamResetByUs.code.<get-code>|<get-code>(){}[0]
+    final val level // com.ditchoom.http.h3/StreamResetByUs.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/StreamResetByUs.level.<get-level>|<get-level>(){}[0]
+    final val why // com.ditchoom.http.h3/StreamResetByUs.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.http.h3/ResetWhy // com.ditchoom.http.h3/StreamResetByUs.why.<get-why>|<get-why>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/StreamResetByUs.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // com.ditchoom.http.h3/StreamResetByUs.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.http.h3/ResetWhy // com.ditchoom.http.h3/StreamResetByUs.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/StreamResetByUs.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/StreamResetByUs.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/StreamResetByUs.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3/StreamStoppedByPeer : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/StreamStoppedByPeer|null[0]
+    final val at // com.ditchoom.http.h3/StreamStoppedByPeer.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/StreamStoppedByPeer.at.<get-at>|<get-at>(){}[0]
+    final val code // com.ditchoom.http.h3/StreamStoppedByPeer.code|{}code[0]
+        final fun <get-code>(): kotlin/Long // com.ditchoom.http.h3/StreamStoppedByPeer.code.<get-code>|<get-code>(){}[0]
+    final val level // com.ditchoom.http.h3/StreamStoppedByPeer.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/StreamStoppedByPeer.level.<get-level>|<get-level>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/StreamStoppedByPeer.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // com.ditchoom.http.h3/StreamStoppedByPeer.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/StreamStoppedByPeer.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/StreamStoppedByPeer.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/StreamStoppedByPeer.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3/StreamStoppedByUs : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/StreamStoppedByUs|null[0]
+    final val at // com.ditchoom.http.h3/StreamStoppedByUs.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/StreamStoppedByUs.at.<get-at>|<get-at>(){}[0]
+    final val code // com.ditchoom.http.h3/StreamStoppedByUs.code|{}code[0]
+        final fun <get-code>(): kotlin/Long // com.ditchoom.http.h3/StreamStoppedByUs.code.<get-code>|<get-code>(){}[0]
+    final val level // com.ditchoom.http.h3/StreamStoppedByUs.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/StreamStoppedByUs.level.<get-level>|<get-level>(){}[0]
+    final val why // com.ditchoom.http.h3/StreamStoppedByUs.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.http.h3/ResetWhy // com.ditchoom.http.h3/StreamStoppedByUs.why.<get-why>|<get-why>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.http.h3/StreamStoppedByUs.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // com.ditchoom.http.h3/StreamStoppedByUs.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.http.h3/ResetWhy // com.ditchoom.http.h3/StreamStoppedByUs.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/StreamStoppedByUs.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/StreamStoppedByUs.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/StreamStoppedByUs.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.http.h3/Waiting : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/Waiting|null[0]
+    final val at // com.ditchoom.http.h3/Waiting.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.http.h3/Waiting.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.http.h3/Waiting.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.http.h3/Waiting.level.<get-level>|<get-level>(){}[0]
+    final val waitingFor // com.ditchoom.http.h3/Waiting.waitingFor|{}waitingFor[0]
+        final fun <get-waitingFor>(): com.ditchoom.http.h3/WaitingFor // com.ditchoom.http.h3/Waiting.waitingFor.<get-waitingFor>|<get-waitingFor>(){}[0]
+    final val within // com.ditchoom.http.h3/Waiting.within|{}within[0]
+        final fun <get-within>(): kotlin.time/Duration // com.ditchoom.http.h3/Waiting.within.<get-within>|<get-within>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where // com.ditchoom.http.h3/Waiting.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.http.h3/WaitingFor // com.ditchoom.http.h3/Waiting.component2|component2(){}[0]
+    final fun component3(): kotlin.time/Duration // com.ditchoom.http.h3/Waiting.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3/Waiting.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http.h3/Waiting.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/Waiting.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final value class <#A: out kotlin/Any?> com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive { // com.ditchoom.http.h3.webtransport/WebTransportDatagramReceive|null[0]
