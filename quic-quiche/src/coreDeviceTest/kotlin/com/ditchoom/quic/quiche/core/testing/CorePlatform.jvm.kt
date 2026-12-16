@@ -63,6 +63,15 @@ internal fun filesByName(dir: String): Map<String, String> =
         .orEmpty()
         .associate { it.name to it.readText() }
 
+/** The text of the file at [path]. */
+internal fun readTestText(path: String): String = java.io.File(path).readText()
+
+/** Writes [text] to the file at [path]. */
+internal fun writeTestText(
+    path: String,
+    text: String,
+) = java.io.File(path).writeText(text)
+
 /** Runs [block] on a new platform thread named [name] and returns once it ended. */
 internal fun runOnANewThread(
     name: String,
