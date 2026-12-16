@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
-import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -182,7 +181,7 @@ class CoreFailureTierTests {
                             if (stream.read(10.seconds) { received.add(it) } !is ScopedReadResult.Data<*>) break
                         }
                     }
-                stream.writeFully(
+                stream.writeFullyFreeing(
                     BufferPool.io.allocate((payload.size - HEAD_BYTES).bytes).apply {
                         writeBytes(payload, HEAD_BYTES, payload.size - HEAD_BYTES)
                         resetForRead()

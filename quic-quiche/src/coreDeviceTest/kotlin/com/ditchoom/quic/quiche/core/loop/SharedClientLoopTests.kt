@@ -730,13 +730,16 @@ private class EchoMarks(
                     }
                 }
             writeBegun.set(index, System.nanoTime())
-            stream.writeFully(
+            val out =
                 BufferPool.io.allocate(payload.size.bytes).apply {
                     writeBytes(payload)
                     resetForRead()
-                },
-                10.seconds,
-            )
+                }
+            try {
+                stream.writeFully(out, 10.seconds)
+            } finally {
+                out.freeNativeMemory()
+            }
             writeReturned.set(index, System.nanoTime())
             reader.await()
         }

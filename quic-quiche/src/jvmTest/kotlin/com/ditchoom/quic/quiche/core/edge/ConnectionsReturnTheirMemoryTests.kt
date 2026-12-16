@@ -43,9 +43,15 @@ class ConnectionsReturnTheirMemoryTests {
     @Test
     fun connectionsCutOffInTheMiddleOfAStreamGiveEveryRunBack() = givesEveryRunBack(echo = true, abort = true)
 
+    /** The caller does what the docs say (the write copies, the buffer stays the caller's, so it frees it): a thousand echoes cost no run. */
+    @Test
+    fun aThousandEchoesOnOneStreamGiveEveryRunBack() = givesEveryRunBack(echo = true, abort = false, connections = 1, echoes = 1000)
+
     private fun givesEveryRunBack(
         echo: Boolean,
         abort: Boolean,
+        connections: Int = CONNECTIONS,
+        echoes: Int = 1,
     ) = recordedBlocking {
         val before = PoolRuns.out()
         val loops = LoopSet(2, stack = testNetStack)
@@ -55,20 +61,22 @@ class ConnectionsReturnTheirMemoryTests {
                 onConnection = { core -> core.public().handleStreams { echoBack(this as QuicStream) } },
             ) { server ->
                 withTimeout(120.seconds) {
-                    repeat(CONNECTIONS) {
+                    repeat(connections) {
                         val c: QuicConnection = connectCore(server.port, loops = loops).connection.public()
                         if (echo) {
                             val s = c.openStream().getOrElse { error("$it") }
-                            val out = BufferPool.io.allocate(64.bytes)
-                            repeat(64) { out.writeByte(1) }
-                            out.resetForRead()
-                            s.send.seam.write(out, policy = Deadline.Within(10.seconds))
-                            out.freeNativeMemory()
-                            var got = 0
-                            while (got < 64) {
-                                s.receive.seam.read(Deadline.Within(10.seconds)) {
-                                    got += it.remaining()
-                                    it.position(it.limit())
+                            repeat(echoes) {
+                                val out = BufferPool.io.allocate(64.bytes)
+                                repeat(64) { out.writeByte(1) }
+                                out.resetForRead()
+                                s.send.seam.write(out, policy = Deadline.Within(10.seconds))
+                                out.freeNativeMemory()
+                                var got = 0
+                                while (got < 64) {
+                                    s.receive.seam.read(Deadline.Within(10.seconds)) {
+                                        got += it.remaining()
+                                        it.position(it.limit())
+                                    }
                                 }
                             }
                             if (!abort) s.send.finish()
@@ -90,7 +98,7 @@ class ConnectionsReturnTheirMemoryTests {
         }
         assertTrue(
             after <= before,
-            "$CONNECTIONS connections left ${after - before} runs of the I/O pool out (before $before, after $after): ${PoolRuns.describe()}",
+            "$connections connections left ${after - before} runs of the I/O pool out (before $before, after $after): ${PoolRuns.describe()}",
         )
     }
 

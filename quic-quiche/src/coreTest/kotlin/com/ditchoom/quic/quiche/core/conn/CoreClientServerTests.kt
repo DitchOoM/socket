@@ -5,7 +5,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.HalfCloseable
-import com.ditchoom.io.writeFully
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
@@ -17,6 +16,7 @@ import com.ditchoom.quic.quiche.core.edge.ReceivedBytes
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.openStream
+import com.ditchoom.quic.quiche.core.edge.writeFullyFreeing
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -61,7 +61,7 @@ class CoreClientServerTests {
                 coroutineScope {
                     val reader =
                         async { while (stream.read(10.seconds) { received.add(it) } is ScopedReadResult.Data<*>) Unit }
-                    stream.writeFully(
+                    stream.writeFullyFreeing(
                         BufferPool.io.allocate(PAYLOAD.bytes).apply {
                             writeBytes(payload)
                             resetForRead()
