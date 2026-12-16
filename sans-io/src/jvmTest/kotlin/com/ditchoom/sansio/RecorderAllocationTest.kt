@@ -48,7 +48,7 @@ class RecorderAllocationTest {
                     else -> Recorder(64.MiB, WhenFull.HandOver { })
                 }
             val on = Trace.of(ToyLayer, recorder, clock)
-            // before it is full: 1M entries hold WARM + 8 windows of PER_ROUND
+            // before it is full: 1M entries hold every event of this loop
             val bytes = perEventWindows(on)
             val ns = nanosPerEvent(on)
             val vm = "${System.getProperty("java.vm.name")} ${System.getProperty("java.version")}"
@@ -64,6 +64,7 @@ class RecorderAllocationTest {
 
     /** Fastest and median ns per event over [AllocationWindows.WINDOWS] windows: a kept fact is live, so some windows pay for a collection. */
     private fun nanosPerEvent(on: Trace): String {
+        repeat(COMPILED) { on.tell(ToyLayer) { Tick(1) } }
         val windows = LongArray(AllocationWindows.WINDOWS)
         for (w in windows.indices) {
             val start = System.nanoTime()
@@ -82,5 +83,8 @@ class RecorderAllocationTest {
     private companion object {
         const val WARM_UP = 20_000
         const val PER_ROUND = 5_000
+
+        /** Events before the timed windows: C2 has compiled the path (the first 40,000 run in the interpreter, C1 and C2 in turn). */
+        const val COMPILED = 200_000
     }
 }
