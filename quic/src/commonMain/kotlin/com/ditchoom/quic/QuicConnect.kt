@@ -3,6 +3,8 @@
 
 package com.ditchoom.quic
 
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.CoroutineContext
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -166,7 +168,8 @@ suspend fun QuicListener.Companion.bind(
     options: QuicOptions = QuicOptions.Default,
     host: String = ANY_ADDRESS,
     config: TransportConfig = TransportConfig.Default,
-): Outcome<QuicListener> = engine.serve(port, host, tls, options.offering(alpn)).answer(port).observedBy(config)
+): Outcome<QuicListener> =
+    withContext(config.serveContext()) { engine.serve(port, host, tls, options.offering(alpn)) }.answer(port).observedBy(config)
 
 /** [bind], then [block] with the listener as its receiver; the listener closes when [block] ends. */
 suspend fun <R> QuicListener.Companion.bind(
@@ -178,7 +181,15 @@ suspend fun <R> QuicListener.Companion.bind(
     host: String = ANY_ADDRESS,
     config: TransportConfig = TransportConfig.Default,
     block: @IoDsl suspend QuicListener.() -> R,
-): Outcome<R> = engine.serve(port, host, tls, options.offering(alpn)) { it.observedBy(config).block() }.answer(port)
+): Outcome<R> =
+    withContext(config.serveContext()) { engine.serve(port, host, tls, options.offering(alpn)) { it.observedBy(config).block() } }.answer(port)
+
+/** The context a serve runs in: it carries the watch, when there is one, so the server's connections tell their facts to it. */
+private fun TransportConfig.serveContext(): CoroutineContext =
+    when (val on = watch) {
+        Watch.Off -> EmptyCoroutineContext
+        is Watch.On -> ServeWatch(on)
+    }
 
 /** This listener, telling [config]'s observer, when it has one, of each connection it accepts and how each ended. */
 private suspend fun Outcome<QuicListener>.observedBy(config: TransportConfig): Outcome<QuicListener> =
@@ -227,7 +238,7 @@ private class ObservedListener(
 
     private fun accepted(connection: QuicConnection) {
         if (connection !is ObservableQuicLink) return
-        val at = LinkNames.next("quic")
+        val at = connection.link ?: LinkNames.next("quic")
         watch.offer(QuicAccepted(connection.remotePort, at))
         connection.observe(watch, at, slowStep)
     }

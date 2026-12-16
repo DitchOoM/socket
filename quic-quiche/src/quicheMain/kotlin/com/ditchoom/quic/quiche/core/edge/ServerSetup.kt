@@ -41,6 +41,10 @@ import com.ditchoom.quic.quiche.core.loop.jdkViewsOf
 import com.ditchoom.quic.quiche.core.loop.waitsOf
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
+import com.ditchoom.quic.quiche.core.observe.ServerFacts
+import com.ditchoom.sansio.PassCounter
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import com.ditchoom.quic.quiche.core.ready.NativePoller
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.ready.PollerOpened
@@ -92,6 +96,8 @@ internal class ServerSetup(
     private val mismatch: MismatchResponse,
     private val sends: SendRule,
     private val starter: (Loop, String) -> LoopStart,
+    /** Who the server and its connections tell their facts to: nobody unless the serve was observed. */
+    private val observe: Watch = Watch.Off,
 ) {
     /** The memory this server holds from [factory]: freed by the setup's [SetupOwner] until the loop is built, then by the loop. */
     private val memory = EdgeMemory(factory)
@@ -179,7 +185,9 @@ internal class ServerSetup(
         moved(SetupOwner.Addressed(memory, poller, quicheConfig, socketIo.io, local))
         // The loop alone draws from it: a shared source's lock would let a client thread hold up the receive phase.
         val ids = SystemEntropy.unshared()
-        val counts = ServerCounts()
+        val passes = PassCounter()
+        val serverFacts = ServerFacts.of(observe, Where.Server(localKey.port), passes)
+        val counts = ServerCounts(serverFacts)
         val resets = ResetTokens(config.statelessReset, ids)
         val stateless = Stateless(api, Tokens.of(config, factory, ids), ids, resets, localKey, counts)
         val hold =
@@ -203,6 +211,7 @@ internal class ServerSetup(
                 freeOnStop = { end -> hold.founding.release(end) },
                 time = QuicheTime.of(api, clock),
                 handlerStallBound = config.handlerStallBound,
+                passes = passes,
             )
         moved(SetupOwner.Built(loop, socketIo.io))
         val sendPort = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
@@ -224,7 +233,7 @@ internal class ServerSetup(
                 ),
                 factory,
                 config.flight,
-                memory.loopMemory(config.flightArenaBytes, datagrams),
+                memory.loopMemory(config.flightArenaBytes, datagrams, passes),
                 loop.port,
                 sendPort,
                 clock,
@@ -234,6 +243,8 @@ internal class ServerSetup(
                 local,
                 localKey,
                 config.clocks,
+                observe,
+                passes
             )
         val admission =
             Admission(api, config.admission, backlog, EarlyHold { chunkOf(EarlyHold.BYTES) }, parts, edge.hooks, hold, ids, resets, counts)

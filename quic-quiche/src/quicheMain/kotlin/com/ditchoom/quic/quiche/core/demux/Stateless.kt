@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.quic.DropReason
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.quiche.PathKey
@@ -102,7 +103,7 @@ internal class Stateless(
             )
         if (written <= 0) return counts.replyDropped()
         out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))), on)
-        counts.negotiationSent()
+        counts.negotiationSent(from)
     }
 
     /**
@@ -136,7 +137,7 @@ internal class Stateless(
         storage.putByte(at, ((storage.byteAt(at) and UNPREDICTABLE_FIRST) or SHORT_FIXED).toByte())
         resets.write(header.cid.c0, header.cid.c1, storage, at + unpredictable)
         out.commit(size, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))), on)
-        counts.resetSent()
+        counts.resetSent(from)
     }
 
     /**
@@ -156,7 +157,7 @@ internal class Stateless(
         out: SendBatch,
     ): Screened {
         when (scratch.readToken(api, datagram, length)) {
-            TokenRead.Refused -> counts.unknownDropped()
+            TokenRead.Refused -> counts.unknownDropped(DropReason.BadToken)
             TokenRead.Absent -> return unproven(tokens, header, datagram, from, to, on, scratch, now, out)
             TokenRead.Present -> {
                 val checked = tokens.tokens.check(scratch.token.owner, scratch.tokenLength, now.value, header.cid, from)
@@ -164,7 +165,7 @@ internal class Stateless(
                     is TokenCheck.Valid -> return Screened.Start(Admit.Redeemed(checked))
                     is TokenCheck.Proven -> return Screened.Start(Admit.Proven)
                     is TokenCheck.Unproven -> return unproven(tokens, header, datagram, from, to, on, scratch, now, out)
-                    is TokenCheck.Malformed, is TokenCheck.Forged, is TokenCheck.Expired -> counts.tokenDropped()
+                    is TokenCheck.Malformed, is TokenCheck.Forged, is TokenCheck.Expired -> counts.tokenDropped(from)
                 }
             }
         }
@@ -221,7 +222,7 @@ internal class Stateless(
             )
         if (written <= 0) return counts.replyDropped()
         out.commit(written, now.value, SendTarget.ServerReply(to = from, from = ReplySource.Recorded(to.replyFrom(bound))), on)
-        counts.retrySent()
+        counts.retrySent(from)
     }
 
     /**
@@ -237,7 +238,7 @@ internal class Stateless(
     ) {
         if (tokens !is Tokens.Of) return
         when (how) {
-            is Admit.Proven -> if (api.connSetPeerAddressValidated(handle) == 0) counts.tokenProven()
+            is Admit.Proven -> if (api.connSetPeerAddressValidated(handle) == 0) counts.tokenProven(from)
             is Admit.Fresh, is Admit.Redeemed -> Unit
         }
         when (tokens.future) {

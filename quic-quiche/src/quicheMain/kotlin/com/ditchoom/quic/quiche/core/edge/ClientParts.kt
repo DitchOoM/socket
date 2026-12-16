@@ -34,6 +34,7 @@ import com.ditchoom.quic.quiche.core.loop.move
 import com.ditchoom.quic.quiche.core.loop.promote
 import com.ditchoom.quic.quiche.core.loop.rehome
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
+import com.ditchoom.quic.quiche.core.observe.ConnFacts
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.NextRung
@@ -180,7 +181,7 @@ internal class ClientParts(
             time = loop.time,
             sink = edge,
             loopEntrant = Entrant.loopTurn(loop.id, 1),
-            counts = ConnCounts(),
+            counts = ConnCounts(ConnFacts.of(w.observe, w.link, w.running.shared.passes)),
         )
 
     /** Runs on the loop once the endpoint left it: frees the connection when nobody is inside, then its memory. */

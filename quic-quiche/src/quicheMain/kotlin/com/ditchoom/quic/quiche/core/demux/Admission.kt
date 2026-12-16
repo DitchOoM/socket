@@ -4,6 +4,8 @@ import com.ditchoom.io.loop.Counter
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.pool.Hold
 import com.ditchoom.io.loop.pool.MemoryHold
+import com.ditchoom.quic.AcceptRefusal
+import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheAccept
@@ -133,15 +135,15 @@ internal class Admission(
         from: PathKey,
         on: SocketTicket,
     ) {
-        if (mode == DemuxMode.Admitting) return counts.unknownDropped()
+        if (mode == DemuxMode.Admitting) return counts.unknownDropped(DropReason.EarlyDataUnclaimed)
         when (early.hold(cid, datagram, length, from, on)) {
             EarlyHeld.Yes -> Unit
-            EarlyHeld.No -> counts.unknownDropped()
+            EarlyHeld.No -> counts.unknownDropped(DropReason.EarlyDataUnclaimed)
         }
     }
 
     /** A held Initial whose id is [cid] left the backlog: the 0-RTT it held and nothing took is dropped. */
-    fun settled(cid: CidRead) = repeat(early.settle(cid)) { counts.unknownDropped() }
+    fun settled(cid: CidRead) = repeat(early.settle(cid)) { counts.unknownDropped(DropReason.EarlyDataUnclaimed) }
 
     fun chunkBegins() {
         chunkEnd = minOf(bounds.perPass, startedThisPass + CHUNK)
@@ -152,7 +154,7 @@ internal class Admission(
 
     /** After a chunk: whether this pass may still start more. */
     fun afterChunk(): Admitted {
-        if (backlog.size == 0) repeat(early.clear()) { counts.unknownDropped() }
+        if (backlog.size == 0) repeat(early.clear()) { counts.unknownDropped(DropReason.EarlyDataUnclaimed) }
         return if (backlog.size > 0 && startedThisPass < bounds.perPass && !full()) Admitted.More else Admitted.Done
     }
 
@@ -212,7 +214,7 @@ internal class Admission(
         val peerAddress =
             when (val encoded = hooks.encode(from)) {
                 is Encoding.Encoded -> encoded.sockAddr
-                is Encoding.Unencodable -> return refused()
+                is Encoding.Unencodable -> return refused(AcceptRefusal.PeerAddressUnencodable, from)
             }
         val local =
             when (to) {
@@ -222,7 +224,7 @@ internal class Admission(
                         is Encoding.Encoded -> ConnLocal.Arrived(encoded.sockAddr, to.local)
                         is Encoding.Unencodable -> {
                             peerAddress.free()
-                            return refused()
+                            return refused(AcceptRefusal.LocalAddressUnencodable, from)
                         }
                     }
             }
@@ -232,7 +234,7 @@ internal class Admission(
                 is PeerMemoryTake.NotNative -> {
                     peerAddress.free()
                     local.free()
-                    return refused()
+                    return refused(AcceptRefusal.NoMemory, from)
                 }
             }
         val claim =
@@ -242,7 +244,7 @@ internal class Admission(
                     memory.free()
                     peerAddress.free()
                     local.free()
-                    return refused()
+                    return refused(AcceptRefusal.ServerClosing, from)
                 }
             }
         // quiche advertises the config's token for the connection's first id, and copies it at the accept.
@@ -268,7 +270,7 @@ internal class Admission(
                     peerAddress.free()
                     local.free()
                     claim.release()
-                    counts.quicheRefused()
+                    counts.quicheRefused(from)
                     return Accepted.Refused
                 }
             }
@@ -291,8 +293,11 @@ internal class Admission(
 
     private fun full(): Boolean = inProgress.value() >= bounds.inProgress
 
-    private fun refused(): Accepted {
-        counts.unknownDropped()
+    private fun refused(
+        why: AcceptRefusal,
+        from: PathKey,
+    ): Accepted {
+        counts.acceptRefused(why, from)
         return Accepted.Refused
     }
 

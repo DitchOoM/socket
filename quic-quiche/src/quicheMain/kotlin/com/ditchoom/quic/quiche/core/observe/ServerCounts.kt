@@ -1,9 +1,21 @@
 package com.ditchoom.quic.quiche.core.observe
 
 import com.ditchoom.io.loop.Counter
+import com.ditchoom.quic.AcceptRefusal
+import com.ditchoom.quic.AddressProof
+import com.ditchoom.quic.AddressProven
+import com.ditchoom.quic.AcceptRefused
+import com.ditchoom.quic.DropReason
+import com.ditchoom.quic.Dropped
+import com.ditchoom.quic.StatelessAnswer
+import com.ditchoom.quic.StatelessReplied
+import com.ditchoom.quic.quiche.PathKey
 
 /** What a server did with the datagrams that reached it: its loop counts, any thread reads. */
-internal class ServerCounts {
+internal class ServerCounts(
+    /** What the server tells its observer: nothing, unless the server was started under a watch. */
+    private val facts: ServerFacts = ServerFacts.Off,
+) {
     private val routedCount = Counter()
     private val acceptedCount = Counter()
     private val unknown = Counter()
@@ -84,31 +96,79 @@ internal class ServerCounts {
 
     fun acceptedOne() = acceptedCount.increment()
 
-    fun unknownDropped() = unknown.increment()
+    fun unknownDropped(why: DropReason = DropReason.UnknownConnection) {
+        unknown.increment()
+        dropped(why)
+    }
 
-    fun quicheRefused() = acceptRefused.increment()
+    /** Tells a drop of a datagram the server made without a connection, when its watch takes it. */
+    private fun dropped(
+        why: DropReason,
+        from: PathKey? = null,
+    ) = facts.told { at -> Dropped(at, why, null, from?.label()) }
 
-    fun admissionDropped() = admission.increment()
+    /** An accept that failed before quiche was asked: counted as an unknown datagram, told with its reason. */
+    fun acceptRefused(
+        why: AcceptRefusal,
+        from: PathKey,
+    ) {
+        unknown.increment()
+        facts.told { at -> AcceptRefused(at, why, from.label()) }
+    }
 
-    fun backlogDropped() = backlogFull.increment()
+    fun quicheRefused(from: PathKey) {
+        acceptRefused.increment()
+        facts.told { at -> AcceptRefused(at, AcceptRefusal.QuicheDeclined, from.label()) }
+    }
+
+    fun admissionDropped() {
+        admission.increment()
+        dropped(DropReason.AdmissionBoundReached)
+    }
+
+    fun backlogDropped() {
+        backlogFull.increment()
+        dropped(DropReason.BacklogFull)
+    }
 
     fun backlogHeld() = held.increment()
 
-    fun tokenDropped() = token.increment()
+    fun tokenDropped(from: PathKey) {
+        token.increment()
+        dropped(DropReason.BadToken, from)
+    }
 
-    fun tokenProven() = proven.increment()
+    fun tokenProven(from: PathKey) {
+        proven.increment()
+        facts.debug { at -> AddressProven(at, AddressProof.NewToken, from.label()) }
+    }
 
     fun newTokenQueued() = newTokens.increment()
 
-    fun runtDropped() = runt.increment()
+    fun runtDropped() {
+        runt.increment()
+        dropped(DropReason.UnderMinimumInitial)
+    }
 
-    fun replyDropped() = replies.increment()
+    fun replyDropped() {
+        replies.increment()
+        dropped(DropReason.ReplyUnsendable)
+    }
 
-    fun retrySent() = retries.increment()
+    fun retrySent(from: PathKey) {
+        retries.increment()
+        facts.told { at -> StatelessReplied(at, StatelessAnswer.Retry, from.label()) }
+    }
 
-    fun negotiationSent() = negotiations.increment()
+    fun negotiationSent(from: PathKey) {
+        negotiations.increment()
+        facts.told { at -> StatelessReplied(at, StatelessAnswer.VersionNegotiation, from.label()) }
+    }
 
-    fun resetSent() = resets.increment()
+    fun resetSent(from: PathKey) {
+        resets.increment()
+        facts.told { at -> StatelessReplied(at, StatelessAnswer.StatelessReset, from.label()) }
+    }
 
     fun recvInfoBuilt() = recvInfos.increment()
 

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.sansio.PassCounter
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.pool.MemoryHold
@@ -59,11 +60,13 @@ internal class EdgeMemory(
     fun loopMemory(
         arenaBytes: Int,
         datagrams: DatagramClass,
+        passes: PassCounter = PassCounter(),
     ): LoopMemory =
         LoopMemory(
             List(LoopMemory.COPY_SLOTS) { native(datagrams.bytes) },
             List(LoopMemory.DRAIN_SLOTS) { native(LoopMemory.DRAIN_BYTES) },
             FlightArena(native(arenaBytes)),
+            passes,
         ) { factory.nativeBytes(datagrams.bytes) }.also { shared -> alsoReleases(shared::close) }
 
     fun freeAll() {

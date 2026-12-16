@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.io.Clocks
@@ -86,4 +88,7 @@ internal class ClientWiring(
     val handlers: HandlerChoice = HandlerChoice.Auto,
     /** What the connection's streams keep unread, and the largest message their `receive` takes by default. */
     val maxFrameBytes: ByteCount = DEFAULT_MAX_FRAME_BYTES,
+    /** Who the connection tells its facts to, and the name they carry: nobody, unless the connect was observed. */
+    val observe: Watch = Watch.Off,
+    val link: Where.Link = Where.Link("quic"),
 )

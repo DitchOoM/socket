@@ -29,6 +29,7 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.time.WaitResolution
+import com.ditchoom.sansio.PassCounter
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.NativeIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
@@ -199,7 +200,8 @@ internal class LoopSet(
         val receiveBytes = buffers.map { it.bytes }
         // The receive buffers are the loop's alone, freed when it stops; the rest is shared with its connections.
         val sharedBytes = memory.all().filter { bytes -> bytes !== sendBytes && receiveBytes.none { it === bytes } }
-        val shared = LoopMemory(copies, drains, FlightArena(arena)) { factory.nativeBytes(datagrams.bytes) }
+        val passes = PassCounter()
+        val shared = LoopMemory(copies, drains, FlightArena(arena), passes) { factory.nativeBytes(datagrams.bytes) }
         val hold =
             MemoryHold<LoopEnd>(
                 Runnable {
@@ -224,6 +226,7 @@ internal class LoopSet(
                     },
                 time = QuicheTime.of(api, clock),
                 handlerStallBound = handlerStallBound,
+                passes = passes,
             )
         val running =
             RunningLoop(

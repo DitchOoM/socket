@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.demux
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.DropReason
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.Collected
 import com.ditchoom.quic.quiche.core.conn.LingerView
@@ -181,7 +182,7 @@ internal class Demux(
                         when (val gone = ended.find(header.cid)) {
                             is Route<EndedId> ->
                                 when (val was = gone.owner) {
-                                    is EndedId.Stale -> counts.unknownDropped()
+                                    is EndedId.Stale -> counts.unknownDropped(DropReason.AfterConnectionEnded)
                                     is EndedId.HandshakeTimedOut ->
                                         start(datagram, length, from, to, out, at, ServerId.Again(gone, was.c0, was.c1))
                                 }
@@ -227,7 +228,7 @@ internal class Demux(
         at: Nanos,
         id: ServerId,
     ) {
-        if (life.view() != ServerPhase.Running) return counts.unknownDropped()
+        if (life.view() != ServerPhase.Running) return counts.unknownDropped(DropReason.ServerNotAccepting)
         if (length < MIN_INITIAL) return counts.runtDropped()
         when (val tokens = stateless.tokens) {
             is Tokens.None -> admit(Admit.Fresh, id, datagram, length, from, to, at)

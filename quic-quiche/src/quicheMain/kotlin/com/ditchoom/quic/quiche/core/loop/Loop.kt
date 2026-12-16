@@ -31,6 +31,7 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.Thrown
+import com.ditchoom.sansio.PassCounter
 import kotlinx.coroutines.Runnable
 import kotlin.time.Duration
 
@@ -72,8 +73,10 @@ internal class Loop(
     handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
     /** How the loop's thread runs its passes and waits between them. */
     drivers: PassDrivers = PollingDriver,
+    /** The count of this loop's passes that the facts its connections tell carry. */
+    passes: PassCounter = PassCounter(),
 ) : LoopPass {
-    val counts = LoopCounts()
+    val counts = LoopCounts(passes)
     private val made = clock.now()
     val flight = LoopFlight(made)
     val callerCounts = CallerCounts()

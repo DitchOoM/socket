@@ -103,6 +103,8 @@ internal class CoreQuicConnection(
 
     override val remotePort: Int get() = core.remoteAddress.port
 
+    override val link: Where.Link? get() = core.counts.facts.link
+
     @OptIn(InternalSocketApi::class)
     override fun observe(
         watch: Watch.On,

@@ -6,7 +6,10 @@ import com.ditchoom.quic.QuicDatagramDrops
 import com.ditchoom.quic.QuicStatsRead
 
 /** What a connection did with the threads and datagrams that reached it: any thread counts, tests read. */
-internal class ConnCounts {
+internal class ConnCounts(
+    /** What the connection tells its observer: nothing, unless it was built under a watch. */
+    val facts: ConnFacts = ConnFacts.Off,
+) {
     /** What its timer did: counted only by whoever is inside, so plain fields; a test reads them between operations. */
     val timer = TimerCounts()
 

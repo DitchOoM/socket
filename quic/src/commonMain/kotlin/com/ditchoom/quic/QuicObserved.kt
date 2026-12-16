@@ -155,6 +155,12 @@ value class PathFailure private constructor(
     /** The peer's UDP port. */
     val remotePort: Int
 
+    /**
+     * The name this connection's facts carry, when it was built under a watch: the connect's or the server's own. A
+     * connection built unwatched has none and is named when [observe] is called; what runs on a named one (HTTP/3) joins it by this name.
+     */
+    val link: Where.Link?
+
     /** Its path changes, held steps and end are told to [watch]'s observer as about [at] from now on. */
     fun observe(
         watch: com.ditchoom.sansio.Watch.On,

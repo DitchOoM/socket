@@ -114,7 +114,7 @@ internal fun buildConn(
             address,
             memory,
             // Its ring records what the parts below hand quiche, so the recorder is made first and handed to each.
-            ConnFlight(flight, memory.shared.arena, address.peerKey, capture, flightOrigin(capture, clock.now()), clock),
+            ConnFlight(flight, memory.shared.arena, address.peerKey, capture, flightOrigin(capture, clock.now()), clock, counts.facts),
             qlog,
             port,
             socket,

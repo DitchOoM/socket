@@ -2,11 +2,15 @@ package com.ditchoom.quic.quiche.core.observe
 
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.WakeCause
+import com.ditchoom.sansio.PassCounter
 import com.ditchoom.trace.LoopTally
 
 /** What one loop did, counted on its thread; read on that thread or after the loop stopped, all but [load]. */
 @LoopOnly
-internal class LoopCounts {
+internal class LoopCounts(
+    /** The loop's pass count as facts carry it: one more at the start of each pass, by the loop's thread. */
+    val pass: PassCounter = PassCounter(),
+) {
     /** How busy the loop was over its last window of at least [LOAD_WINDOW_NANOS]: any thread reads it. */
     val load = LoopLoad()
     private var windowPassNanos = 0L
@@ -82,6 +86,7 @@ internal class LoopCounts {
 
     fun passed() {
         passes++
+        pass.began()
     }
 
     fun waited() {

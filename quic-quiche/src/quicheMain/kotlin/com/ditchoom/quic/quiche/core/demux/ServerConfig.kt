@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.sansio.Watch
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.quiche.core.conn.AckRule
 import com.ditchoom.quic.quiche.core.conn.FlightSize
@@ -82,4 +83,6 @@ internal class ServerConfig(
     val socketBounds: SocketBounds = SocketBounds.Default,
     /** The clocks every accepted connection's ages, traces and notes read: the process's unless a simulation drives its own. */
     val clocks: Clocks = Clocks.System,
+    /** Who the server's connections and the server itself tell their facts to: nobody unless an observer asked. */
+    val observe: Watch = Watch.Off,
 )

@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.ServeWatch
+import kotlinx.coroutines.currentCoroutineContext
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.LoopPort
@@ -244,6 +246,7 @@ private suspend fun coreServe(
             mismatch,
             sends,
             starter,
+            currentCoroutineContext()[ServeWatch]?.watch ?: config.observe,
         ).start()
     }
 }
