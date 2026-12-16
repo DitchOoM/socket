@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.sansio.Where
 import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TransportConfig
@@ -22,8 +23,8 @@ class Http3ObservedOffAllocationTest {
         var sink = 0L
 
         fun once() {
-            watch.tell { StreamResetByUs(Where.Stream(it, 4), 0x10c, ResetWhy.Cancelled) }
-            watch.tell { GoAwayReceived(it, H3Role.Client, 8) }
+            watch.tell { StreamResetByUs(Where.Stream(it, 4), QuicAppErrorCode(0x10c), ResetWhy.Cancelled) }
+            watch.tell { GoAwayReceived(it, H3Role.Client, GoAwayId(8)) }
             sink += fields.size
         }
         repeat(WARM_UP) { once() }

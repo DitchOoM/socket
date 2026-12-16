@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -98,7 +99,7 @@ interface DialTarget {
  */
 @InternalSocketApi
 class ConnectRecorder(
-    private val lane: ObserverLane,
+    private val watch: Watch.On,
     /** The link the connect's events name. */
     val at: Where.Link,
     /** The port a [ResolvedAddress] candidate is dialled on. */
@@ -155,7 +156,7 @@ class ConnectRecorder(
 
     private fun instant(since: Duration): Instant = startedAt + since
 
-    private fun tell(event: Fact) = lane.offer(event)
+    private fun tell(event: Fact) = watch.offer(event)
 
     private fun add(phase: ConnectPhase) {
         while (true) {
@@ -249,7 +250,7 @@ class LinkEnd(
         object Unarmed : State
 
         class Armed(
-            val lane: ObserverLane,
+            val watch: Watch.On,
             val at: Where.Link,
             val since: TimeMark,
         ) : State
@@ -262,7 +263,7 @@ class LinkEnd(
         watch: Watch,
         at: Where.Link,
     ) {
-        if (watch is Watch.On) state.compareAndSet(State.Unarmed, State.Armed(watch.lane, at, marks.markNow()))
+        if (watch is Watch.On) state.compareAndSet(State.Unarmed, State.Armed(watch, at, marks.markNow()))
     }
 
     /** Tells the link's end, once: [end] after [bytesIn] read and [bytesOut] sent. Nothing when unarmed or told. */
@@ -273,7 +274,7 @@ class LinkEnd(
     ) {
         val armed = state.load()
         if (armed is State.Armed && state.compareAndSet(armed, State.Told)) {
-            armed.lane.offer(Ended(end, LinkTotals(bytesIn, bytesOut), armed.since.elapsedNow(), armed.at))
+            armed.watch.offer(Ended(end, LinkTotals(bytesIn.bytes, bytesOut.bytes), armed.since.elapsedNow(), armed.at))
         }
     }
 }
@@ -295,7 +296,7 @@ object SocketEvents {
         bytesOut: Long,
         lifetime: Duration,
         at: Where,
-    ): Fact = Ended(end, LinkTotals(bytesIn, bytesOut), lifetime, at)
+    ): Fact = Ended(end, LinkTotals(bytesIn.bytes, bytesOut.bytes), lifetime, at)
 
     fun accepted(
         remotePort: Int,

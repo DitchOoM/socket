@@ -10,7 +10,6 @@ import com.ditchoom.quic.PathFailed
 import com.ditchoom.quic.PathFailure
 import com.ditchoom.quic.QuicPeerViolated
 import com.ditchoom.quic.QuicViolation
-import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.SocketEvents
@@ -34,7 +33,7 @@ internal class EdgeWatch(
         watch: Watch.On,
         at: Where.Link,
     ) {
-        state.compareAndSet(Watched.Off, Watched.On(watch.lane, at, marks.markNow(), Totals.None))
+        state.compareAndSet(Watched.Off, Watched.On(watch, at, marks.markNow(), Totals.None))
     }
 
     /** Inside, as the connection ends: whether its byte totals are wanted, for [totals]. */
@@ -46,23 +45,23 @@ internal class EdgeWatch(
         sent: Long,
     ) {
         val now = state.load()
-        if (now is Watched.On) state.compareAndSet(now, Watched.On(now.lane, now.at, now.since, Totals.Read(received, sent)))
+        if (now is Watched.On) state.compareAndSet(now, Watched.On(now.watch, now.at, now.since, Totals.Read(received, sent)))
     }
 
     fun pathChanged(why: PathChange) {
         val now = state.load()
-        if (now is Watched.On) now.lane.offer(PathChanged(why, now.at))
+        if (now is Watched.On) now.watch.offer(PathChanged(why, now.at))
     }
 
     fun pathFailed(why: PathFailure) {
         val now = state.load()
-        if (now is Watched.On) now.lane.offer(PathFailed(why, now.at))
+        if (now is Watched.On) now.watch.offer(PathFailed(why, now.at))
     }
 
     /** Inside: quiche closed the connection itself over the peer, with transport error [code]: told once, as a violation. */
     fun violated(code: Long) {
         val now = state.load()
-        if (now is Watched.On) now.lane.offer(QuicPeerViolated(QuicViolation.EngineClosed(code), now.at))
+        if (now is Watched.On) now.watch.offer(QuicPeerViolated(QuicViolation.EngineClosed(code), now.at))
     }
 
     /** Inside: the connection ended with [end], told with the totals read just before. */
@@ -92,7 +91,7 @@ internal class EdgeWatch(
         sent: Long,
     ) {
         if (state.compareAndSet(now, Watched.Told)) {
-            now.lane.offer(SocketEvents.ended(end, received, sent, now.since.elapsedNow(), now.at))
+            now.watch.offer(SocketEvents.ended(end, received, sent, now.since.elapsedNow(), now.at))
         }
     }
 }
@@ -101,7 +100,7 @@ private sealed interface Watched {
     object Off : Watched
 
     class On(
-        val lane: ObserverLane,
+        val watch: Watch.On,
         val at: Where.Link,
         val since: TimeMark,
         val totals: Totals,

@@ -5164,6 +5164,8 @@ final object com.ditchoom.quic/Bytes : com.ditchoom.quic/SizedEncoder<com.ditcho
     final fun sizeHint(com.ditchoom.buffer/ReadBuffer, com.ditchoom.buffer.codec/EncodeContext): kotlin/Int // com.ditchoom.quic/Bytes.sizeHint|sizeHint(com.ditchoom.buffer.ReadBuffer;com.ditchoom.buffer.codec.EncodeContext){}[0]
 }
 
+final object com.ditchoom.quic/Quic : com.ditchoom.sansio/Layer<com.ditchoom.quic/QuicObserved> // com.ditchoom.quic/Quic|null[0]
+
 final object com.ditchoom.quic/QuicLoss { // com.ditchoom.quic/QuicLoss|null[0]
     final val AccessDenied // com.ditchoom.quic/QuicLoss.AccessDenied|{}AccessDenied[0]
         final fun <get-AccessDenied>(): com.ditchoom.outcome/LossKind // com.ditchoom.quic/QuicLoss.AccessDenied.<get-AccessDenied>|<get-AccessDenied>(){}[0]

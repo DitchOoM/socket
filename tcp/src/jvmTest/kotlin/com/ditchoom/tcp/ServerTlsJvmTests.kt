@@ -4,6 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ChainFault
@@ -106,7 +107,7 @@ class ServerTlsJvmTests {
         block: suspend (port: Int, events: ServerEvents) -> R,
     ): R {
         var result: R? = null
-        withTlsServer(ServerTlsJvmTests::class, tls, TransportConfig.Default.withObserver(events.observer), handler) { port ->
+        withTlsServer(ServerTlsJvmTests::class, tls, TransportConfig.Default.observe(AllLayers.Info, events.observer), handler) { port ->
             result = block(port, events)
         }
         @Suppress("UNCHECKED_CAST")

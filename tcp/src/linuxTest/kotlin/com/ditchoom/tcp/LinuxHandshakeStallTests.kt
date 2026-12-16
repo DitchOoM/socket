@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HandshakeRefused
@@ -96,7 +97,7 @@ class LinuxHandshakeStallTests {
             try {
                 withTlsServer(
                     LinuxHandshakeStallTests::class,
-                    config = TransportConfig.Default.withConnectTimeout(1.seconds).withObserver(events.observer),
+                    config = TransportConfig.Default.withConnectTimeout(1.seconds).observe(AllLayers.Info, events.observer),
                 ) { port ->
                     val silent = ClientSocket.connect("127.0.0.1", port).fold({ it }, { error("no connection: $it") })
                     val refusal = withTimeout(10.seconds) { events.next<HandshakeRefused>() }.failure

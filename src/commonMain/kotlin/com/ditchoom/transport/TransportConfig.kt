@@ -18,15 +18,15 @@ import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.LimitOutOfRange
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Observation
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.Replaying
+import com.ditchoom.sansio.Selection
 import com.ditchoom.sansio.ShowsSecrets
-import com.ditchoom.sansio.Trace
-import com.ditchoom.sansio.TraceLayers
 import com.ditchoom.sansio.Watch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -59,7 +59,7 @@ import kotlin.time.Duration.Companion.seconds
  *   stops reading, so a slow consumer holds the peer back at this bound. 64 MiB by default.
  * - [maxFrameBytes]: the most unread bytes a read keeps, and the largest message `receive` takes, unless the call names its
  *   own bound. 4 MiB by default. Separate from [heldBytes], which holds a sans-io session back.
- * - [observer]: who is told what its connections do ([withObserver]); [trace]: what is kept in a recorder ([withTrace]);
+ * - [observing]: who is told what its connections do, and what a recorder keeps, by layers and levels ([observe]);
  *   [slowStep]: when a dispatcher step is reported held.
  * - [withNetwork]: a test's [SocketNetwork] in place of the operating system's; every connect and bind in this module reads it.
  * - [redialHints]: what a session's transport hears while it waits to dial again ([RedialHints]); `transport`'s
@@ -79,16 +79,13 @@ class TransportConfig private constructor(
     @property:ExperimentalSansIoApi
     val redialHints: RedialHints,
     val maxFrameBytes: ByteCount,
-    /** Who is told what connections and servers made with this config do ([withObserver]); [Observer.None] by default. */
+    /** What each [observe] call asked for, in the order called; empty by default. */
     @property:ExperimentalSansIoApi
-    val observer: Observer,
-    /** What keeps this config's facts in a recorder ([withTrace]); [Trace.Off] by default. */
-    @property:ExperimentalSansIoApi
-    val trace: Trace,
+    val observing: List<Observation>,
     /** What keeps this config's sessions' replay inputs, real bytes included ([withReplay]); [Replaying.Off] by default. */
     @property:ExperimentalSansIoApi
     val replay: Replaying,
-    /** [observer]'s delivery lane, made once per [withObserver] or [withTrace]: what connections offer their events to. */
+    /** The routes of [observing], made once per [observe]: what connections offer their facts to. */
     @property:InternalSocketApi
     val watch: Watch,
     /** What the facts this config's connections tell show ([withSecretsShown], [withShownQuery]): a real network hides credentials. */
@@ -143,8 +140,7 @@ class TransportConfig private constructor(
         heldBytes: ByteCount = this.heldBytes,
         redialHints: RedialHints = this.redialHints,
         maxFrameBytes: ByteCount = this.maxFrameBytes,
-        observer: Observer = this.observer,
-        trace: Trace = this.trace,
+        observing: List<Observation> = this.observing,
         replay: Replaying = this.replay,
         watch: Watch = this.watch,
         disclosure: Disclosure = this.disclosure,
@@ -166,8 +162,7 @@ class TransportConfig private constructor(
             heldBytes,
             redialHints,
             maxFrameBytes,
-            observer,
-            trace,
+            observing,
             replay,
             watch,
             disclosure,
@@ -236,41 +231,44 @@ class TransportConfig private constructor(
     fun withRedialHints(hints: RedialHints): TransportConfig = with(redialHints = hints)
 
     /**
-     * This configuration telling [observer] what every connection dialled or accepted with it does: connects (their phases
-     * and their summary), ends, held steps, waits. Replaces the observer this had; compose several with `+`. Events are
-     * delivered off every connection's loop and off the caller, in order, on one lane this call makes: a slow observer
-     * loses events, counted as `Dropped`, and never slows a connection. With [Observer.None] (the default) nothing is
-     * built or told.
+     * This configuration telling [observer] what [layers] show of every connection, server and session made with it: connects
+     * (their phases and their summary), ends, held steps, waits. Delivered off every connection's loop and off the caller, in
+     * order, on a lane this call makes: a slow observer loses facts, counted as `Dropped`, and never slows a connection, even at
+     * Debug. Several calls add up, each with its own layers and levels; a fact is told to each call that takes it.
      *
      * ```
-     * val config = TransportConfig.Default.withObserver(log + metrics)
+     * val config = TransportConfig.Default.observe(AllLayers.Info, logger)
      * ```
      */
     @ExperimentalSansIoApi
-    fun withObserver(observer: Observer): TransportConfig =
-        with(observer = observer, watch = Watch.of(observer, ObserverDrains, disclosure, trace))
+    fun observe(
+        layers: Selection,
+        observer: Observer,
+    ): TransportConfig = if (observer === Observer.None) this else observing(observing + Observation.Live(layers, observer))
 
     /**
-     * This configuration keeping every fact of [layers] in [recorder]: the notable facts an observer is told and the facts
-     * that exist only in a trace (every chunk, every turn), stamped on [clocks]'s monotonic clock, made as this config's
-     * disclosure says (hosts, paths and topics shown; credentials, query and header values hidden; message bytes never).
-     * Nothing is written or sent anywhere by itself. A recorder's budget is its own: when it is spent it does as its
-     * [WhenFull] says, and no connection waits. With no trace set (the default) nothing is built and no clock is read.
+     * This configuration keeping what [layers] show in [recorder], stamped on [clocks]'s monotonic clock, made as this
+     * config's disclosure says (hosts, paths and topics shown; credentials, query and header values hidden; message bytes
+     * never). Nothing is written or sent anywhere by itself. A recorder's budget is its own: when it is spent it does as its
+     * [WhenFull] says, and no connection waits. Several calls add up. With none (the default) nothing is built and no clock
+     * is read.
      *
      * ```
      * val recorder = Recorder(8.MiB, WhenFull.DropOldest)
-     * val config = TransportConfig.Default.withTrace(Tcp.Everything + Sessions.Everything, recorder)
+     * val config = TransportConfig.Default.observe(Mqtt.Debug + Tcp.Warning, recorder)
      * ```
      */
     @ExperimentalSansIoApi
-    fun withTrace(
-        layers: TraceLayers,
+    fun observe(
+        layers: Selection,
         recorder: Recorder<*>,
     ): TransportConfig {
         recorder.runsOn(ObserverDrains)
-        val next = Trace.of(layers, recorder, clocks.monotonic, disclosure)
-        return with(trace = next, watch = Watch.of(observer, ObserverDrains, disclosure, next))
+        return observing(observing + Observation.Kept(layers, recorder))
     }
+
+    private fun observing(next: List<Observation>): TransportConfig =
+        with(observing = next, watch = Watch.of(next, ObserverDrains, clocks.monotonic, disclosure))
 
     /**
      * This configuration keeping every input of its sessions in [recorder], to replay them: the bytes each machine is
@@ -326,8 +324,7 @@ class TransportConfig private constructor(
     @ExperimentalSansIoApi
     fun withSecretsShown(): TransportConfig = withDisclosure(Disclosure.Everything)
 
-    private fun withDisclosure(next: Disclosure): TransportConfig =
-        with(disclosure = next, trace = trace.disclosing(next), watch = watch.disclosing(next))
+    private fun withDisclosure(next: Disclosure): TransportConfig = with(disclosure = next, watch = watch.disclosing(next))
 
     /** This configuration reporting a dispatcher step as [StepHeld] as [slowStep] says. */
     fun withSlowStep(slowStep: SlowStep): TransportConfig = with(slowStep = slowStep)
@@ -340,7 +337,6 @@ class TransportConfig private constructor(
         with(
             reach = Reach.Through(network),
             disclosure = network.disclosure(disclosure),
-            trace = trace.disclosing(network.disclosure(disclosure)),
             watch = watch.disclosing(network.disclosure(disclosure)),
         )
 
@@ -376,22 +372,12 @@ class TransportConfig private constructor(
 
     /** This configuration reading time on [clocks]: a simulation's virtual clocks. Production never sets it. */
     @InternalIoApi
-    fun withClocks(clocks: Clocks): TransportConfig {
-        val next = trace.timedBy(clocks.monotonic)
-        return with(
+    fun withClocks(clocks: Clocks): TransportConfig =
+        with(
             clocks = clocks,
-            trace = next,
             replay = replay.timedBy(clocks.monotonic),
-            watch =
-                if (next ===
-                    trace
-                ) {
-                    watch
-                } else {
-                    Watch.of(observer, ObserverDrains, disclosure, next)
-                },
+            watch = Watch.of(observing, ObserverDrains, clocks.monotonic, disclosure),
         )
-    }
 
     /**
      * The TLS a connect completes ([withTls]), or null for plaintext ([withoutTls]). What a connected socket settled is
@@ -423,13 +409,29 @@ class TransportConfig private constructor(
             heldBytes == other.heldBytes &&
             redialHints == other.redialHints &&
             maxFrameBytes == other.maxFrameBytes &&
-            observer == other.observer &&
+            sameObserving(other.observing) &&
             disclosure == other.disclosure &&
             slowStep == other.slowStep &&
             descriptorLimit == other.descriptorLimit &&
             clocks === other.clocks &&
             sendBudget == other.sendBudget &&
             reachKey() == other.reachKey()
+
+    /** Whether [other] asks for the same layers of the same destinations, in the same order. */
+    private fun sameObserving(other: List<Observation>): Boolean {
+        if (observing.size != other.size) return false
+        for (i in observing.indices) {
+            val a = observing[i]
+            val b = other[i]
+            val same =
+                when (a) {
+                    is Observation.Live -> b is Observation.Live && a.observer == b.observer
+                    is Observation.Kept -> b is Observation.Kept && a.recorder === b.recorder
+                }
+            if (!same || a.layers.toString() != b.layers.toString()) return false
+        }
+        return true
+    }
 
     private fun reachKey(): Any =
         when (val r = reach) {
@@ -450,7 +452,7 @@ class TransportConfig private constructor(
         h = 31 * h + heldBytes.hashCode()
         h = 31 * h + redialHints.hashCode()
         h = 31 * h + maxFrameBytes.hashCode()
-        h = 31 * h + observer.hashCode()
+        h = 31 * h + observing.size
         h = 31 * h + disclosure.hashCode()
         h = 31 * h + slowStep.hashCode()
         h = 31 * h + descriptorLimit.hashCode()
@@ -464,7 +466,7 @@ class TransportConfig private constructor(
             "tls=${tls ?: "none"}, serverTls=${serverTls ?: "none"}, io=$io, nameResolution=$nameResolution, " +
             "connectPacing=$connectPacing, " +
             "heldBytes=$heldBytes, redialHints=$redialHints, maxFrameBytes=$maxFrameBytes, " +
-            "observer=$observer, slowStep=$slowStep, descriptorLimit=$descriptorLimit, reach=${reachKey()})"
+            "observing=$observing, slowStep=$slowStep, descriptorLimit=$descriptorLimit, reach=${reachKey()})"
 
     companion object {
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
@@ -484,8 +486,7 @@ class TransportConfig private constructor(
                 heldBytes = DEFAULT_HELD_BYTES,
                 redialHints = RedialHints.None,
                 maxFrameBytes = DEFAULT_MAX_FRAME_BYTES,
-                observer = Observer.None,
-                trace = Trace.Off,
+                observing = emptyList(),
                 replay = Replaying.Off,
                 watch = Watch.Off,
                 disclosure = Disclosure.Default,

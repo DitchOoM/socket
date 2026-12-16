@@ -5,12 +5,14 @@ package com.ditchoom.http.h3.webtransport
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.putCode
 import com.ditchoom.http.h3.tell
+import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.asEnd
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Foreign
+import com.ditchoom.sansio.Layer
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Shown
@@ -26,6 +28,9 @@ import kotlin.time.Duration
  * carry never appears; a reason text of a peer's close prints only where the disclosure shows everything.
  */
 sealed interface WebTransportObserved : Observed
+
+/** The layer of an HTTP/3 connection's WebTransport facts: `config.observe(WebTransport.Info, logger)`. */
+object WebTransport : Layer<WebTransportObserved>("WebTransport", { it is WebTransportObserved })
 
 /** The session [at] is established: [role] opened it (the client sent the CONNECT, the server answered it 2xx) as [version], with [subprotocol] agreed. */
 @ConsistentCopyVisibility
@@ -165,14 +170,19 @@ data class SessionEnded internal constructor(
 data class StreamsLeftUnread internal constructor(
     override val at: Where.Stream,
     val streams: Int,
-    val ids: List<Long>,
+    val ids: List<QuicStreamId>,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Warning
 
     override fun write(out: FactWriter) {
         out.put("streams", streams)
-        out.put("ids", Shown(ids.take(MAX_IDS).joinToString(", ") + if (ids.size > MAX_IDS) ", +${ids.size - MAX_IDS} more" else ""))
+        out.put(
+            "ids",
+            Shown(
+                ids.take(MAX_IDS).joinToString(", ") { it.id.toString() } + if (ids.size > MAX_IDS) ", +${ids.size - MAX_IDS} more" else "",
+            ),
+        )
     }
 
     private companion object {
@@ -184,14 +194,14 @@ data class StreamsLeftUnread internal constructor(
 @ConsistentCopyVisibility
 data class StreamHeld internal constructor(
     override val at: Where.Stream,
-    val session: Long,
+    val session: WebTransportSessionId,
     val within: Duration,
 ) : Fact(),
     WebTransportObserved {
     override val level: Level get() = Level.Info
 
     override fun write(out: FactWriter) {
-        out.put("session", session)
+        out.put("session", Shown(session.connectStream.id.toString()))
         out.put("within", within)
     }
 }

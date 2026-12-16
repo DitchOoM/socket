@@ -11,6 +11,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Driven
@@ -114,7 +115,7 @@ class SessionLinkFactsTests {
             try {
                 coroutineScope {
                     val serving = launch { server.serve { readEach { } } }
-                    val config = TransportConfig.Default.withObserver(Observer { events.trySend(it) })
+                    val config = TransportConfig.Default.observe(AllLayers.Info, Observer { events.trySend(it) })
                     val session = Session(quiet, Limits.Default, Reconnect.Never)
                     launch { session.runOn(ClientSocket.transport(LOOPBACK, server.port, config)) }
                     val told = ArrayList<Observed>()

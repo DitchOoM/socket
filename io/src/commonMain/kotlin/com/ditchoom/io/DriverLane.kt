@@ -25,6 +25,7 @@ import com.ditchoom.outcome.SpecRef
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.render
 import com.ditchoom.sansio.Credit
+import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LaneWake
@@ -135,6 +136,9 @@ internal class DriverLane(
     /** Wakes the lane: what a release of a slice kept with a credit calls. Any thread. */
     private val wake: LaneWake,
 ) {
+    /** The session behind [machine] when it is one a pump drives: told when a pass of this lane begins. */
+    private val driven: Driven? = machine as? Driven
+
     // ── how the link ended, once it has ────────────────────────────────────────────────────────────────────────────
     var phase: LanePhase = LanePhase.Open
         private set
@@ -282,6 +286,7 @@ internal class DriverLane(
 
     /** The link is up and the session [Machine] was told: its first flush. */
     fun start(now: Nanos) {
+        driven?.passBegan()
         hostTurn(now)
     }
 
@@ -290,6 +295,7 @@ internal class DriverLane(
         bits: Int,
         now: Nanos,
     ) {
+        driven?.passBegan()
         if (bits and READ != 0) readDone(now)
         if (bits and WRITTEN != 0) writeDone(now)
         if (phase != LanePhase.Open) return

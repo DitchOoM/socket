@@ -41,7 +41,7 @@ public sealed class Replaying {
         public val memory: BufferFactory,
     ) : Replaying() {
         /** Keeps [fact] as told now. Never throws into the caller, never waits. */
-        internal fun keep(fact: Traced) = recorder.add(clock.now(), fact)
+        internal fun keep(fact: Observed) = recorder.add(clock.now(), fact)
 
         /**
          * A copy of [length] bytes of [src] from [offset] in this memory, owned: closing the segments gives them back. The

@@ -10,8 +10,8 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Replaying
-import com.ditchoom.sansio.Trace
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -55,7 +55,7 @@ private class AcceptedTransport(
         return drive(ByteStreamLink(socket), session, clock, config.sessionLimits(), config.io.readBufferSize)
     }
 
-    override fun trace(): Trace = config.trace
+    override fun watch(): Watch = config.watch
 
     override fun replay(): Replaying = config.replay
 

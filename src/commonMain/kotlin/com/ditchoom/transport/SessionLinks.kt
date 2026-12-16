@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -9,8 +10,8 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Joined
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.LinkTurn
-import com.ditchoom.sansio.Trace
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
@@ -71,20 +72,18 @@ class SocketLinkTurn private constructor(
     /** The link the dial made negotiated [tls]; told in [Connected]. Before [up]. */
     fun negotiated(tls: Tls) = this.tls.store(tls)
 
-    private val trace: Trace = watch.lane.trace
-
     override fun received(bytes: Long) {
         bytesIn.addAndFetch(bytes)
-        trace.tell(Tcp.Everything) { Received(at, bytes) }
+        watch.tell(Tcp, Level.Debug) { Received(at, bytes.bytes) }
     }
 
     override fun sent(bytes: Long) {
         bytesOut.addAndFetch(bytes)
-        trace.tell(Tcp.Everything) { Sent(at, bytes) }
+        watch.tell(Tcp, Level.Debug) { Sent(at, bytes.bytes) }
     }
 
     override fun halfClosed() {
-        trace.tell(Tcp.Everything) { HalfClosed(at) }
+        watch.tell(Tcp, Level.Debug) { HalfClosed(at) }
     }
 
     override fun up() {
@@ -105,7 +104,7 @@ class SocketLinkTurn private constructor(
                 is State.Up ->
                     if (state.compareAndSet(seen, State.Done)) {
                         val closed = if (end is End) end else End.Lost(LossKind.Other)
-                        watch.tell { Ended(closed, LinkTotals(bytesIn.load(), bytesOut.load()), seen.since.elapsedNow(), at) }
+                        watch.tell { Ended(closed, LinkTotals(bytesIn.load().bytes, bytesOut.load().bytes), seen.since.elapsedNow(), at) }
                         return
                     }
                 State.Done -> return
@@ -132,7 +131,7 @@ class SocketLinkTurn private constructor(
             when (watch) {
                 Watch.Off -> LinkTurn.None
                 is Watch.On -> {
-                    val shown = Watch.On(watch.lane, transport.disclosure(watch.disclosure))
+                    val shown = watch.withDisclosure(transport.disclosure(watch.disclosure))
                     val link = LinkNames.next(kind)
                     shown.tell { Joined(session.at, link) }
                     SocketLinkTurn(shown, link, clocks)

@@ -18,6 +18,7 @@ import com.ditchoom.sansio.LinkAnswered
 import com.ditchoom.sansio.LinkEnded
 import com.ditchoom.sansio.LinkOpened
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Put
@@ -67,7 +68,7 @@ class ReplayReport(
  */
 @OptIn(RecordsRealBytes::class)
 fun replayCheck(
-    original: List<Recorded>,
+    original: List<Recorded<Observed>>,
     originalDigest: String,
     rig: ReplayRig,
 ): ReplayReport {
@@ -80,9 +81,9 @@ fun replayCheck(
     var link: Tape.Link? = null
     var i = 0
 
-    fun touch(r: Recorded) = clock.advanceTo(r.at)
+    fun touch(r: Recorded<Observed>) = clock.advanceTo(r.at)
 
-    fun execute(r: Recorded) {
+    fun execute(r: Recorded<Observed>) {
         when (val f = r.fact) {
             is Reserved -> {
                 touch(r)
@@ -206,8 +207,8 @@ fun replayCheck(
 
 /** Every answer the machine gave, in order, in the replay against the recording: equal, or the first that is not. */
 private fun compareAnswers(
-    original: List<Recorded>,
-    replay: List<Recorded>,
+    original: List<Recorded<Observed>>,
+    replay: List<Recorded<Observed>>,
     problems: MutableList<String>,
 ) {
     val was = original.filter { it.fact is ReplayAnswer }.map { it.fact.withoutPlace() }
@@ -243,10 +244,10 @@ private class Forwarding : Op() {
 }
 
 /** The facts of a recording that a replay feeds back. */
-fun List<Recorded>.inputs(): List<Recorded> = filter { it.fact is ReplayInput }
+fun List<Recorded<Observed>>.inputs(): List<Recorded<Observed>> = filter { it.fact is ReplayInput }
 
 /** Text of the answers, for a failing assertion. */
-fun List<Recorded>.answers(): List<String> = filter { it.fact is ReplayAnswer }.map { it.fact.toString() }
+fun List<Recorded<Observed>>.answers(): List<String> = filter { it.fact is ReplayAnswer }.map { it.fact.toString() }
 
 /** What a fact prints after the session it is about: a replay is a different session, with the same answers. */
-private fun Any.withoutPlace(): String = toString().substringAfter(' ')
+private fun Any.withoutPlace(): String = toString().substringAfter(' ').substringAfter(' ')

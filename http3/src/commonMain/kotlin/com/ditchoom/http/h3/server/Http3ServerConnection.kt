@@ -10,6 +10,7 @@ import com.ditchoom.http.h3.CriticalStreamGuard
 import com.ditchoom.http.h3.CriticalStreamType
 import com.ditchoom.http.h3.DEFAULT_MAX_FIELD_SECTION_SIZE
 import com.ditchoom.http.h3.DecoderStreamWrite
+import com.ditchoom.http.h3.GoAwayId
 import com.ditchoom.http.h3.GoAwayReceived
 import com.ditchoom.http.h3.H3Role
 import com.ditchoom.http.h3.H3Stream
@@ -527,7 +528,7 @@ class Http3ServerConnection internal constructor(
                 // A client's GOAWAY (§5.2) names a push id and never raises it.
                 is Http3Frame.GoAway -> {
                     clientGoawayId = frame.loweringFrom(clientGoawayId)
-                    link.watch.tell { GoAwayReceived(it, H3Role.Server, clientGoawayId) }
+                    link.watch.tell { GoAwayReceived(it, H3Role.Server, GoAwayId(clientGoawayId)) }
                 }
                 // CANCEL_PUSH (§7.2.3) withdraws a push this server has promised: one it never mentioned is the client's error.
                 is Http3Frame.CancelPush -> {

@@ -6,6 +6,7 @@ import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
@@ -34,7 +35,7 @@ class ServerBindDescriptorLimitTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             for (policy in listOf(DescriptorLimitPolicy.RaiseToHard, DescriptorLimitPolicy.LeaveAsIs)) {
                 val told = Channel<Observed>(Channel.UNLIMITED)
-                val config = TransportConfig.Default.withDescriptorLimit(policy).withObserver(Observer { told.trySend(it) })
+                val config = TransportConfig.Default.withDescriptorLimit(policy).observe(AllLayers.Info, Observer { told.trySend(it) })
                 val server = ServerSocket.bindLoopback(0, config).orReturn { error("not bound: $it") }
                 try {
                     // The observer is told off the caller's thread, in order: wait for a quiet lane.

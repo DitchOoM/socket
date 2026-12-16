@@ -6,16 +6,16 @@ import kotlin.concurrent.atomics.AtomicReference
 
 /** A fact a [Recorder] kept, with [at], the config clock's reading when it was recorded, and its order [seq]. */
 @ExperimentalSansIoApi
-public class Recorded internal constructor(
+public class Recorded<out F : Observed> internal constructor(
     public val seq: Long,
     public val at: Nanos,
-    public val fact: Traced,
+    public val fact: F,
 ) {
     override fun toString(): String = "+${at.raw} ns $fact"
 }
 
 /**
- * Our memory of facts: it keeps every fact of the layers a config names ([TransportConfig.withTrace]), in a budget of
+ * Our memory of facts: it keeps every fact of the layers a config sends it ([TransportConfig.observe]), in a budget of
  * bytes, and does what [whenFull] says when the budget is spent. Any thread records into it, without a lock and without
  * waiting; recording never throws into the connection that records. It runs no app code except a [WhenFull.HandOver]
  * sink, on a worker.
@@ -25,8 +25,8 @@ public class Recorded internal constructor(
  *
  * ```
  * val recorder = Recorder(8.MiB, WhenFull.DropOldest)                // the last 8 MiB of facts
- * val config = TransportConfig.Default.withTrace(Tcp.Everything, recorder)
- * recorder.recording().of(Tcp.Everything).forEach(::println)
+ * val config = TransportConfig.Default.observe(Tcp.Debug, recorder)
+ * recorder.recording().of(Tcp).forEach(::println)
  * ```
  */
 @ExperimentalSansIoApi
@@ -54,7 +54,7 @@ public class Recorder<K : Kept>(
     @PublishedApi
     internal fun add(
         at: Nanos,
-        fact: Traced,
+        fact: Observed,
     ): Unit = slots.add(at, fact)
 
     /**
@@ -64,7 +64,7 @@ public class Recorder<K : Kept>(
     public fun recording(): Recording<K> = slots.recording()
 
     /**
-     * The worker that hands a [WhenFull.HandOver] recorder's parts to its sink, set once: a config's `withTrace` sets the
+     * The worker that hands a [WhenFull.HandOver] recorder's parts to its sink, set once: a config's `observe` sets the
      * library's. A recorder with none keeps parts until its budget is spent.
      */
     public fun runsOn(worker: RecorderWorker) {
@@ -121,14 +121,26 @@ public fun Recorder<out Replayable>.finish(): Handed = end()
 @ExperimentalSansIoApi
 public class Recording<K : Kept> internal constructor(
     /** Everything kept, in the order recorded. */
-    public val all: List<Recorded>,
+    public val all: List<Recorded<Observed>>,
     /** How many facts the budget pushed out, oldest first ([WhenFull.DropOldest]); zero for the others. */
     public val droppedOldest: Long,
     /** Where a [Replayable] recording stopped, or [Handed.Whole] while nothing was cut. */
     public val handed: Handed,
 ) {
-    /** The kept facts [layers] cover, in the order recorded. */
-    public fun of(layers: TraceLayers): List<Recorded> = all.filter { layers.covers(it.fact) }
+    /** The kept facts of [layer], in the order recorded, each as the layer's sealed type: no cast. */
+    public fun <T : Observed> of(layer: Layer<T>): List<Recorded<T>> {
+        val kept = ArrayList<Recorded<T>>()
+        for (r in all) {
+            if (layer.covers(r.fact)) {
+                @Suppress("UNCHECKED_CAST") // covers() is the layer's own check that the fact is a T
+                kept.add(r as Recorded<T>)
+            }
+        }
+        return kept
+    }
+
+    /** The kept facts [layers] admits, at the levels it names, in the order recorded. */
+    public fun of(layers: Selection): List<Recorded<Observed>> = all.filter { layers.admits(it.fact) }
 
     override fun toString(): String = "Recording(${all.size} facts, dropped=$droppedOldest, handed=$handed)"
 }
@@ -151,7 +163,7 @@ public interface HoldsBytes {
 internal sealed interface Slots {
     fun add(
         at: Nanos,
-        fact: Traced,
+        fact: Observed,
     )
 
     fun admits(bytes: Int): Boolean

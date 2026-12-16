@@ -4,14 +4,14 @@ import kotlin.jvm.JvmInline
 
 /**
  * Sees what connections, servers and sessions did: one [Observed] fact at a time, in the order they happened. It comes
- * with a config (`TransportConfig.withObserver`), never attached to a live connection. It runs on its own delivery job:
+ * with a config (`TransportConfig.observe`), never attached to a live connection. It runs on its own delivery job:
  * never on a connection's loop, never on the caller, never on a main thread, and never concurrently with itself. It
  * cannot change or veto anything. What it throws is not caught: it reaches that thread's uncaught handler with its own
  * stack trace (on Android, a crash).
  *
  * ```
  * val log = Observer { e -> logger.log("$e") }
- * val config = TransportConfig.Default.withObserver(log + metrics)
+ * val config = TransportConfig.Default.observe(AllLayers.Info, log + metrics)
  * ```
  */
 @ExperimentalSansIoApi
@@ -51,42 +51,58 @@ private class Both(
 }
 
 /**
- * One fact an [Observer] sees; every implementation is a [Fact] (the build checks it), whose text goes through a
- * [FactWriter]. Open: each layer adds one sealed parent of its own (`SocketObserved`, `QuicObserved`,
- * `NetworkObserved`, [SessionObserved]), so an app's `when` matches the layer it cares about.
+ * One fact an [Observer] is told or a [Recorder] keeps; every implementation is a [Fact] (the build checks it), whose
+ * text goes through a [FactWriter]. Open: each layer adds one sealed parent of its own (`SocketObserved`, `QuicObserved`,
+ * `NetworkObserved`, [SessionObserved]) and a [Layer] that names it, so an app's `when` matches the layer it cares about.
  */
 @ExperimentalSansIoApi
-public interface Observed : Traced {
+public interface Observed {
+    /** What it happened to. */
+    public val at: Where
+
     /** How much it matters: derived from the fact, never stored beside it. */
     public val level: Level
+
+    /** Which pass of the loop or session lane made it, or [Pass.Elsewhere]: told by type, never by a number that means "none". */
+    public val pass: Pass
 }
 
-/** How much an [Observed] fact matters. */
+/**
+ * How much a fact matters, and how much of a layer an `observe` call asks for. Each level includes the ones after it:
+ * [Debug] is everything (every read, write, packet and message), [Info] is what happened as it should, [Warning] and
+ * [Problem] are what did not.
+ */
 @ExperimentalSansIoApi
 @JvmInline
 public value class Level private constructor(
     private val rank: Int,
-) {
+) : Comparable<Level> {
+    override fun compareTo(other: Level): Int = rank.compareTo(other.rank)
+
     override fun toString(): String =
         when (rank) {
-            0 -> "Info"
-            1 -> "Warning"
+            0 -> "Debug"
+            1 -> "Info"
+            2 -> "Warning"
             else -> "Problem"
         }
 
     public companion object {
+        /** Every read, write, packet and message: what only a recorder or a patient logger asks for. */
+        public val Debug: Level = Level(0)
+
         /** It happened as it should: a connect, a clean end. */
-        public val Info: Level = Level(0)
+        public val Info: Level = Level(1)
 
         /** Something degraded and the library coped: a lost link, a held step, dropped events. */
-        public val Warning: Level = Level(1)
+        public val Warning: Level = Level(2)
 
         /** Something is wrong: a handler or our own machinery threw, a peer broke its protocol. */
-        public val Problem: Level = Level(2)
+        public val Problem: Level = Level(3)
     }
 }
 
-/** What an [Observed] fact happened to. */
+/** What a fact happened to. */
 @ExperimentalSansIoApi
 public sealed interface Where {
     /** One connection, by the [name] its events share (`tcp#12`, `quic#7`). */
@@ -173,9 +189,7 @@ public class Dropped internal constructor(
 
 /** What a session's observer sees. */
 @ExperimentalSansIoApi
-public sealed interface SessionObserved :
-    Observed,
-    SessionTraced
+public sealed interface SessionObserved : Observed
 
 /** The session's [state] changed. A session that ended for good is a [Level.Warning] when it gave up, else [Level.Info]. */
 @ExperimentalSansIoApi
@@ -197,59 +211,193 @@ public class SessionChanged internal constructor(
 }
 
 /**
- * Whether a connection, server or session tells an observer or a trace anything: [Off] (neither, one type check at each
- * edge) or [On], offering to the config's [ObserverLane]. Runtimes read it; apps use `withObserver` and `withTrace`.
+ * Whether a connection, server or session tells anything: [Off] (nothing, one type check at each edge) or [On], offering
+ * to every `observe` call's destination. Runtimes read it; apps use `TransportConfig.observe`.
  */
 @ExperimentalSansIoApi
 public sealed class Watch {
-    /** Nothing is told: no event is built, no clock is read. */
+    /** Nothing is told: no fact is built, no clock is read. */
     public object Off : Watch() {
         override fun toString(): String = "Watch.Off"
     }
 
-    /** Events go to [lane], made as [disclosure] says. */
-    public class On(
-        public val lane: ObserverLane,
-        public val disclosure: Disclosure = Disclosure.Default,
+    /**
+     * Facts go to [routes], each with the layers and levels it asked for, made as [disclosure] says. A route to a live
+     * observer has its own bounded queue and its own worker; a route to a recorder writes where the fact happens.
+     */
+    public class On internal constructor(
+        private val routes: Array<Route>,
+        public val disclosure: Disclosure,
     ) : Watch() {
-        override fun toString(): String = "Watch.On(${lane.observer})"
+        /** Whether some route takes a fact of [layer] at [level]: what a trace point asks before it builds the fact. */
+        public fun wants(
+            layer: Layer<*>,
+            level: Level,
+        ): Boolean {
+            for (route in routes) if (route.selection.wants(layer, level)) return true
+            return false
+        }
+
+        /**
+         * Tells every route whose selection admits [fact]: any thread, never blocks. A fact that is [HoldsBytes] is the
+         * caller's to release if no recorder keeps it.
+         */
+        public fun offer(fact: Fact) {
+            for (route in routes) if (route.selection.admits(fact)) route.sink.accept(fact)
+        }
+
+        /** This watch with its facts made as [disclosure] says; the routes, and so their queues, are the same. */
+        public fun withDisclosure(disclosure: Disclosure): On = On(routes, disclosure)
+
+        /** The destinations of this watch's routes, in the order `observe` was called: an [Observer] or a [Recorder]. */
+        internal fun destinations(): List<Any> = routes.map { it.sink.destination }
+
+        override fun toString(): String = "Watch.On(${routes.joinToString { "${it.selection} -> ${it.sink.destination}" }})"
     }
 
     /** This watch with its facts made as [disclosure] says; [Off] stays [Off]. */
     public fun disclosing(disclosure: Disclosure): Watch =
         when (this) {
             is Off -> this
-            is On -> On(lane, disclosure)
+            is On -> withDisclosure(disclosure)
         }
 
     public companion object {
         /**
-         * [observer]'s watch: [Off] for [Observer.None] and no [trace], else a new lane started by [drains] that also keeps
-         * the notable facts of [trace]'s layers.
+         * [observer]'s watch of every fact told to it: [Off] for [Observer.None], else a new lane started by [drains].
          */
         public fun of(
             observer: Observer,
             drains: DrainStart,
             disclosure: Disclosure = Disclosure.Default,
-            trace: Trace = Trace.Off,
         ): Watch =
-            if (observer === Observer.None && trace === Trace.Off) {
+            if (observer === Observer.None) {
                 Off
             } else {
-                On(ObserverLane(observer, drains, trace = trace), disclosure)
+                On(arrayOf(Route(AllLayers.Debug, Sink.Live(ObserverLane(observer, drains)))), disclosure)
             }
+
+        /**
+         * The watch of [observations], in order: [Off] for none. Each live one gets a lane of its own started by [drains];
+         * each kept one stamps its facts on [clock].
+         */
+        public fun of(
+            observations: List<Observation>,
+            drains: DrainStart,
+            clock: Clock,
+            disclosure: Disclosure = Disclosure.Default,
+        ): Watch {
+            if (observations.isEmpty()) return Off
+            val routes =
+                Array(observations.size) { i ->
+                    when (val o = observations[i]) {
+                        is Observation.Live -> Route(o.layers, Sink.Live(ObserverLane(o.observer, drains)))
+                        is Observation.Kept -> Route(o.layers, Sink.Kept(o.recorder, clock))
+                    }
+                }
+            return On(routes, disclosure)
+        }
+    }
+}
+
+/** What one `observe` call asked for: [layers], and where they go. */
+@ExperimentalSansIoApi
+public sealed class Observation(
+    public val layers: Selection,
+) {
+    /** [layers] told live to [observer], on its own worker. */
+    public class Live(
+        layers: Selection,
+        public val observer: Observer,
+    ) : Observation(layers) {
+        override fun toString(): String = "$layers -> $observer"
+    }
+
+    /** [layers] kept in [recorder]. */
+    public class Kept(
+        layers: Selection,
+        public val recorder: Recorder<*>,
+    ) : Observation(layers) {
+        override fun toString(): String = "$layers -> $recorder"
+    }
+}
+
+internal class Route(
+    val selection: Selection,
+    val sink: Sink,
+)
+
+internal sealed interface Sink {
+    val destination: Any
+
+    fun accept(fact: Fact)
+
+    class Live(
+        private val lane: ObserverLane,
+    ) : Sink {
+        override val destination: Any get() = lane.observer
+
+        override fun accept(fact: Fact) = lane.offer(fact)
+    }
+
+    class Kept(
+        private val recorder: Recorder<*>,
+        private val clock: Clock,
+    ) : Sink {
+        override val destination: Any get() = recorder
+
+        override fun accept(fact: Fact) = recorder.add(clock.now(), fact)
     }
 }
 
 /**
- * Tells this watch's observer what [make] builds, a fact made through the watch's [Disclosure]; with [Watch.Off] nothing
- * is built.
+ * Tells this watch what [make] builds, a fact made through the watch's [Disclosure], to every route that admits it; with
+ * [Watch.Off] nothing is built. For a notable fact, which each route admits or not by the fact's own layer and level once it
+ * is built; a Debug fact uses the form that names its layer and level and is not built when nobody asks for it.
  */
 @ExperimentalSansIoApi
 public inline fun Watch.tell(make: Disclosure.() -> Fact) {
     if (this is Watch.On) {
         val fact = disclosure.make()
         fact.disclosedBy(disclosure)
-        lane.offer(fact)
+        offer(fact)
+    }
+}
+
+/**
+ * Tells this watch what [make] builds when some route takes a fact of [layer] at [level]: with [Watch.Off], or with no
+ * route that takes it, nothing is built and no clock is read, so a Debug fact costs one check. [level] is the highest level the
+ * fact can have: a fact whose level depends on its content passes the most severe one it can be, so it is built when some route
+ * could take it, and each route filters by the fact's own [Observed.level] once it is built.
+ */
+@ExperimentalSansIoApi
+public inline fun Watch.tell(
+    of: Layer<*>,
+    level: Level,
+    make: Disclosure.() -> Fact,
+) {
+    if (this is Watch.On && wants(of, level)) {
+        val fact = disclosure.make()
+        fact.disclosedBy(disclosure)
+        offer(fact)
+    }
+}
+
+/**
+ * As the form that names a layer, and the fact is made on the lane that counts its passes in [passes]: it carries that
+ * pass's number.
+ */
+@ExperimentalSansIoApi
+public inline fun Watch.tell(
+    of: Layer<*>,
+    level: Level,
+    passes: PassCounter,
+    make: Disclosure.() -> Fact,
+) {
+    if (this is Watch.On && wants(of, level)) {
+        val fact = disclosure.make()
+        fact.disclosedBy(disclosure)
+        fact.madeOnPass(passes.current)
+        offer(fact)
     }
 }

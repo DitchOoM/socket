@@ -4,22 +4,25 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.client.Http3Settings
+import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.asEnd
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Headers
+import com.ditchoom.sansio.Layer
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Target
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
+import kotlin.jvm.JvmInline
 import kotlin.time.Duration
 
 /**
- * What an HTTP/3 connection tells the observer of its config ([com.ditchoom.transport.TransportConfig.withObserver]), a
+ * What an HTTP/3 connection tells the observer of its config ([com.ditchoom.transport.TransportConfig.observe] with [Http3]), a
  * client's and a server's alike: who opened, answered, reset, stopped and closed each request and stream, with which code
  * and why; the settings and limits that stopped something; GOAWAY; what a connection waits for. A fact about a stream is
  * [at] that stream of the connection (`h3#4/s8`); the rest are [at] the connection. WebTransport's own facts are
@@ -29,6 +32,9 @@ import kotlin.time.Duration
  * never in a fact.
  */
 sealed interface Http3Observed : Observed
+
+/** The layer of an HTTP/3 connection's facts: `config.observe(Http3.Warning, logger)`; add `Quic.Warning` for the layer below. */
+object Http3 : Layer<Http3Observed>("Http3", { it is Http3Observed })
 
 /** Which end of the connection a fact is about. */
 enum class H3Role {
@@ -77,14 +83,14 @@ data class RequestAnswered internal constructor(
 @ConsistentCopyVisibility
 data class StreamResetByUs internal constructor(
     override val at: Where.Stream,
-    val code: Long,
+    val code: QuicAppErrorCode,
     val why: ResetWhy,
 ) : Fact(),
     Http3Observed {
-    override val level: Level get() = if (code == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
+    override val level: Level get() = if (code.value == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
 
     override fun write(out: FactWriter) {
-        out.putCode("code", code)
+        out.putCode("code", code.value)
         out.put("why", why)
     }
 }
@@ -93,26 +99,26 @@ data class StreamResetByUs internal constructor(
 @ConsistentCopyVisibility
 data class StreamResetByPeer internal constructor(
     override val at: Where.Stream,
-    val code: Long,
+    val code: QuicAppErrorCode,
 ) : Fact(),
     Http3Observed {
-    override val level: Level get() = if (code == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
+    override val level: Level get() = if (code.value == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
 
-    override fun write(out: FactWriter) = out.putCode("code", code)
+    override fun write(out: FactWriter) = out.putCode("code", code.value)
 }
 
 /** This end asked the peer to stop sending on the stream [at] with [code] (STOP_SENDING), because of [why]. */
 @ConsistentCopyVisibility
 data class StreamStoppedByUs internal constructor(
     override val at: Where.Stream,
-    val code: Long,
+    val code: QuicAppErrorCode,
     val why: ResetWhy,
 ) : Fact(),
     Http3Observed {
-    override val level: Level get() = if (code == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
+    override val level: Level get() = if (code.value == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
 
     override fun write(out: FactWriter) {
-        out.putCode("code", code)
+        out.putCode("code", code.value)
         out.put("why", why)
     }
 }
@@ -121,12 +127,12 @@ data class StreamStoppedByUs internal constructor(
 @ConsistentCopyVisibility
 data class StreamStoppedByPeer internal constructor(
     override val at: Where.Stream,
-    val code: Long,
+    val code: QuicAppErrorCode,
 ) : Fact(),
     Http3Observed {
-    override val level: Level get() = if (code == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
+    override val level: Level get() = if (code.value == Http3ErrorCode.NO_ERROR) Level.Info else Level.Warning
 
-    override fun write(out: FactWriter) = out.putCode("code", code)
+    override fun write(out: FactWriter) = out.putCode("code", code.value)
 }
 
 /**
@@ -137,14 +143,14 @@ data class StreamStoppedByPeer internal constructor(
 data class GoAwayReceived internal constructor(
     override val at: Where.Link,
     val role: H3Role,
-    val id: Long,
+    val id: GoAwayId,
 ) : Fact(),
     Http3Observed {
     override val level: Level get() = Level.Warning
 
     override fun write(out: FactWriter) {
         out.put("role", Shown(role.name))
-        out.put("id", id)
+        out.put("id", id.value)
     }
 }
 
@@ -212,8 +218,11 @@ enum class StreamDirection {
 
 /** Why a stream could not be opened. */
 sealed interface StreamNotOpened {
-    /** The peer's limit on streams stayed reached for as long as the connection's open policy waits: its stream ids are used up. */
-    data object PeerLimitReached : StreamNotOpened
+    /**
+     * The open's deadline passed before the stream could be opened. All that is known is that the wait ended; the peer's limit
+     * on streams may be why, and nothing here says it was.
+     */
+    data object OpenDeadlinePassed : StreamNotOpened
 
     /** The connection ended first, as [end] says. */
     data class ConnectionEnded(
@@ -234,7 +243,7 @@ data class StreamOpenFailed internal constructor(
     override fun write(out: FactWriter) {
         out.put("direction", Shown(direction.name))
         when (why) {
-            StreamNotOpened.PeerLimitReached -> out.put("why", Shown("PeerLimitReached"))
+            StreamNotOpened.OpenDeadlinePassed -> out.put("why", Shown("OpenDeadlinePassed"))
             is StreamNotOpened.ConnectionEnded -> out.put("end", why.end.asEnd())
         }
     }
@@ -278,4 +287,15 @@ data class HeadersBlocked internal constructor(
     override val level: Level get() = Level.Info
 
     override fun write(out: FactWriter) = out.put("requiredInsertCount", requiredInsertCount)
+}
+
+/**
+ * What a GOAWAY names (RFC 9114 §5.2): the first request stream a server will not process, or a push id a client will not
+ * accept. A varint, kept apart from the other numbers a fact carries.
+ */
+@JvmInline
+value class GoAwayId(
+    val value: Long,
+) {
+    override fun toString(): String = value.toString()
 }

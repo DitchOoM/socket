@@ -22,6 +22,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.read
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
@@ -154,7 +155,7 @@ private suspend fun QuicConnection.openBenchStream(): QuicStream = openStream().
 /** With QUIC_BENCH_OBSERVE set, every connection is told to an observer that keeps nothing: what observing costs. */
 @OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
 private val benchWatch: Watch =
-    if (System.getenv("QUIC_BENCH_OBSERVE") != null) TransportConfig.Default.withObserver(Observer { }).watch else Watch.Off
+    if (System.getenv("QUIC_BENCH_OBSERVE") != null) TransportConfig.Default.observe(AllLayers.Info, Observer { }).watch else Watch.Off
 
 private fun observed(connection: QuicConnection): QuicConnection {
     val watch = benchWatch

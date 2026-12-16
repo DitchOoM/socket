@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.closeCapsule
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
 import com.ditchoom.http.h3.utf8
+import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
@@ -45,7 +46,7 @@ class WebTransportObservedTests {
             session.end.await()
             assertEquals(1, ended.streams)
             assertEquals(1, ended.receiving)
-            assertEquals(listOf(1L), left.ids)
+            assertEquals(listOf(QuicStreamId(1L)), left.ids)
             assertEquals(Level.Warning, left.level)
             assertEquals(ended.at, left.at)
             val text = "$ended\n$left"
@@ -88,13 +89,13 @@ class WebTransportObservedTests {
         }
 
     @Test
-    fun aStreamIdLimitUsedUpIsToldAsAPeerLimit() =
+    fun anOpenWhoseDeadlinePassedIsToldAsOnlyThat() =
         recordedTest {
             val told = ToldFacts()
             val link = QuicLink(FakeQuicConnection(), told.config)
             link.openFailed(StreamOpen.NotOpened.DeadlinePassed, StreamDirection.Bidirectional)
             val fact = told.next<StreamOpenFailed>()
-            assertEquals(StreamNotOpened.PeerLimitReached, fact.why)
+            assertEquals(StreamNotOpened.OpenDeadlinePassed, fact.why)
             assertEquals(StreamDirection.Bidirectional, fact.direction)
             assertIs<StreamNotOpened>(fact.why)
         }

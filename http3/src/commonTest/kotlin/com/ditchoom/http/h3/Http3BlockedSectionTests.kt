@@ -76,6 +76,7 @@ class Http3BlockedSectionTests {
         incoming: List<QuicIncomingStream>,
         liveFor: kotlin.time.Duration,
         decoderSink: ScriptedPeer = ScriptedPeer(emptyList()),
+        config: TransportConfig = TransportConfig.Default,
         block: suspend (Http3Connection) -> T,
     ): T =
         coroutineScope {
@@ -89,7 +90,7 @@ class Http3BlockedSectionTests {
                     delay(liveFor)
                 }
             val scope = FakeQuicConnection(sinks, incoming = peers, bidi = ArrayDeque(listOf(FakeStream(0, response))))
-            block(bootstrapClient(this, scope, TransportConfig.Default))
+            block(bootstrapClient(this, scope, config))
         }
 
     @Test
@@ -115,6 +116,25 @@ class Http3BlockedSectionTests {
                     decoderInstructions(decoderSink.written),
                 "the encoder is told the stream's section is abandoned (RFC 9204 §4.4.2)",
             )
+        }
+
+    @Test
+    fun aSectionWaitingForTheEncoderStreamIsToldAsHeadersBlockedAtItsStream() =
+        recordedTest {
+            val told = ToldFacts()
+            val response = ScriptedPeer(listOf(blockedHeaders()), PeerEnd.Reset(0x10c))
+            client(
+                response,
+                listOf(peerEncoder(silence = 10.seconds, afterSilence = emptyList())),
+                liveFor = 5.seconds,
+                config = told.config,
+            ) { c ->
+                assertFailsWith<Http3StreamException> { c.request(get) }
+            }
+            val fact = told.next<HeadersBlocked>()
+            assertEquals(1L, fact.requiredInsertCount)
+            assertIs<com.ditchoom.sansio.Where.Stream>(fact.at)
+            assertEquals(com.ditchoom.sansio.Level.Info, fact.level)
         }
 
     @Test

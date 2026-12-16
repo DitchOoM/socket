@@ -44,10 +44,10 @@ public interface Transport : LinkMemory {
     public fun disclosure(chosen: Disclosure): Disclosure = chosen
 
     /**
-     * What keeps the facts of a session run on this transport: its config's trace ([Trace.Off] by default, one type check
-     * at each trace point). A wrapper answers its inner transport's.
+     * Where the facts of a session run on this transport go: its config's `observe` calls ([Watch.Off] by default, one type
+     * check at each trace point). A wrapper answers its inner transport's.
      */
-    public fun trace(): Trace = Trace.Off
+    public fun watch(): Watch = Watch.Off
 
     /**
      * Whether the sessions run on this transport keep every input of their machines in a recorder, to replay them: its config's
@@ -94,6 +94,12 @@ public abstract class Driven internal constructor() : Machine {
         wake: LaneWake,
         now: Nanos,
     )
+
+    /**
+     * A pump's turn of the session's lane begins: a new pass, counted so the facts made in it carry its number. The lane's
+     * thread only, once per turn, before anything else of the turn: one plain increment.
+     */
+    public open fun passBegan() {}
 
     /** The same session with [carrier] beneath its machine. */
     public abstract fun under(carrier: Carrier): Driven

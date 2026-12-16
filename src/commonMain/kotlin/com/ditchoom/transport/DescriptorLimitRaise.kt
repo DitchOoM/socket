@@ -44,7 +44,7 @@ sealed interface DescriptorLimitPolicy {
  * A server bound with the process's descriptor limit at [limits] (after [raise]), below the [threshold] of
  * [LOW_DESCRIPTOR_LIMIT]: past that many open sockets the server's accepts fail with `EMFILE`. Raise it with `ulimit -n`
  * (a shell), `LimitNOFILE=` (a systemd unit), `launchctl limit maxfiles` (macOS) or the container's `--ulimit nofile`.
- * A [Level.Warning], told once per bind to the observer of the config ([TransportConfig.withObserver]).
+ * A [Level.Warning], told once per bind to the observer of the config ([TransportConfig.observe]).
  */
 @ConsistentCopyVisibility
 data class DescriptorLimitLow internal constructor(

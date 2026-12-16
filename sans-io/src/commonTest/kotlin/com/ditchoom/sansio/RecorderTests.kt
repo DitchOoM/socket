@@ -7,14 +7,15 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 
-internal interface ToyTraced : Traced
+internal interface ToyTraced : Observed
 
 /** A fact that exists only in a trace, by its number. */
 internal class Tick(
     val n: Int,
-) : TraceFact(),
+) : Fact(),
     ToyTraced {
     override val at: Where get() = Where.Delivery
+    override val level: Level get() = Level.Debug
 
     override fun write(out: FactWriter): Unit = out.put("n", n)
 }
@@ -29,7 +30,7 @@ internal class Other(
     override fun write(out: FactWriter): Unit = out.put("n", n)
 }
 
-internal val ToyLayer: TraceOf<ToyTraced> = traceOf()
+internal object ToyLayer : Layer<ToyTraced>("Toy", { it is ToyTraced })
 
 /** A hand-run worker: the job a recorder asks for runs when the test says. */
 internal class HandWorker : RecorderWorker {
@@ -192,7 +193,7 @@ class RecorderTests {
         val all = recorder.recording()
         assertEquals(2, all.all.size)
         assertEquals(1, all.of(ToyLayer).size)
-        assertEquals(1, all.of(ToyLayer + Sessions.Everything).size, "Other is in neither layer")
+        assertEquals(1, all.of(ToyLayer.Debug + Sessions.Debug).size, "Other is in neither layer")
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
@@ -180,7 +181,7 @@ class ServerTlsTests {
     fun aPlaintextClientIsRefusedAndTheListenerKeepsAccepting() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val events = ServerEvents()
-            withTlsServer(ServerTlsTests::class, config = TransportConfig.Default.withObserver(events.observer)) { port ->
+            withTlsServer(ServerTlsTests::class, config = TransportConfig.Default.observe(AllLayers.Info, events.observer)) { port ->
                 // Bytes that are not a ClientHello.
                 val plain = ClientSocket.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
                 plain.writeString("GET / HTTP/1.0\r\n\r\n")
@@ -217,7 +218,7 @@ class ServerTlsTests {
             val events = ServerEvents()
             withTlsServer(
                 ServerTlsTests::class,
-                config = TransportConfig.Default.withConnectTimeout(1.seconds).withObserver(events.observer),
+                config = TransportConfig.Default.withConnectTimeout(1.seconds).observe(AllLayers.Info, events.observer),
             ) { port ->
                 val silent = ClientSocket.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
                 assertIs<SSLSocketException>(events.next<HandshakeRefused>().failure)

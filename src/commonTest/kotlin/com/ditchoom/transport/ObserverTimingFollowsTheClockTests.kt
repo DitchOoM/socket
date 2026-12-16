@@ -6,7 +6,8 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.ObserverLane
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.testkit.VirtualClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,7 +31,7 @@ class ObserverTimingFollowsTheClockTests {
         val wall = Instant.fromEpochSeconds(1_000_000)
         val recorder =
             ConnectRecorder(
-                ObserverLane({ }, DrainStart { }),
+                Watch.of(Observer { }, DrainStart { }) as Watch.On,
                 LinkNames.next("tcp"),
                 443,
                 tlsFollows = false,

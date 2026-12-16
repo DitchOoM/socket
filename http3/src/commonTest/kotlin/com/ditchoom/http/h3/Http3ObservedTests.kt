@@ -53,7 +53,7 @@ class Http3ObservedTests {
             stream.reset(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
             stream.reset(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
             val fact = told.next<StreamResetByUs>()
-            assertEquals(Http3ErrorCode.REQUEST_CANCELLED, fact.code)
+            assertEquals(QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED), fact.code)
             assertEquals(ResetWhy.Cancelled, fact.why)
             assertIs<Where.Stream>(fact.at)
             assertEquals(4L, fact.at.id)
@@ -70,7 +70,7 @@ class Http3ObservedTests {
             val stream = streamOn(8, watched(told))
             stream.reset(Http3ErrorCode.REQUEST_REJECTED, ResetWhy.HoldsFull)
             val fact = told.next<StreamStoppedByUs>()
-            assertEquals(Http3ErrorCode.REQUEST_REJECTED, fact.code)
+            assertEquals(QuicAppErrorCode(Http3ErrorCode.REQUEST_REJECTED), fact.code)
             assertEquals(ResetWhy.HoldsFull, fact.why)
             assertTrue("HoldsFull" in fact.toString(), fact.toString())
         }
@@ -94,7 +94,7 @@ class Http3ObservedTests {
                 }
             }
             val fact = told.next<StreamResetByPeer>()
-            assertEquals(Http3ErrorCode.REQUEST_CANCELLED, fact.code)
+            assertEquals(QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED), fact.code)
             assertEquals(1, told.all().count { it is StreamResetByPeer })
         }
 
@@ -110,7 +110,7 @@ class Http3ObservedTests {
             val bytes = FixtureBuffers.allocate(3.bytes).also { it.resetForRead() }
             repeat(2) { runCatching { stream.send(bytes, Bytes) } }
             val fact = told.next<StreamStoppedByPeer>()
-            assertEquals(0x10cL, fact.code)
+            assertEquals(QuicAppErrorCode(0x10cL), fact.code)
             assertEquals(1, told.all().count { it is StreamStoppedByPeer })
         }
 
@@ -173,7 +173,7 @@ class Http3ObservedTests {
                     )
                 val connection = bootstrapClient(this, FakeQuicConnection(uniSinks(2, 6, 10), incoming = listOf(control)), told.config)
                 val goAway = told.next<GoAwayReceived>()
-                assertEquals(8L, goAway.id)
+                assertEquals(GoAwayId(8L), goAway.id)
                 assertEquals(H3Role.Client, goAway.role)
                 assertTrue("GoAwayReceived" in goAway.toString() || "id" in goAway.toString(), goAway.toString())
                 assertIs<SettingsReceived>(told.next<SettingsReceived>())

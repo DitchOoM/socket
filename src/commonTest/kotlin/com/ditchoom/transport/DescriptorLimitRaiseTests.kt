@@ -13,7 +13,6 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
-import com.ditchoom.sansio.ObserverLane
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import kotlinx.coroutines.test.runTest
@@ -27,7 +26,7 @@ import kotlin.test.assertTrue
 class DescriptorLimitRaiseTests {
     private class Seen {
         val events = mutableListOf<Observed>()
-        val watch = Watch.On(ObserverLane(Observer { events += it }, DrainStart { it.drain() }))
+        val watch = Watch.of(Observer { events += it }, DrainStart { it.drain() }) as Watch.On
     }
 
     private val at = Where.Server(7000)

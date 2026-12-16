@@ -5,6 +5,7 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ChainFault
@@ -117,7 +118,7 @@ class LinuxServerTlsTests {
             withTlsServer(
                 LinuxServerTlsTests::class,
                 testServerTls().withClientAuth(requiring()),
-                TransportConfig.Default.withObserver(events.observer),
+                TransportConfig.Default.observe(AllLayers.Info, events.observer),
             ) { port ->
                 // TLS 1.3 completes the client's handshake before the server's verdict: the client sees it on its first read.
                 assertFails { dial(port, connecting(null)) { roundTrip("x") } }
@@ -135,7 +136,7 @@ class LinuxServerTlsTests {
             withTlsServer(
                 LinuxServerTlsTests::class,
                 testServerTls().withClientAuth(requiring()),
-                TransportConfig.Default.withObserver(events.observer),
+                TransportConfig.Default.observe(AllLayers.Info, events.observer),
             ) { port ->
                 assertFails { dial(port, connecting(strangerPem)) { roundTrip("x") } }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
@@ -165,7 +166,7 @@ class LinuxServerTlsTests {
             withTlsServer(
                 LinuxServerTlsTests::class,
                 testServerTls().withApplicationProtocols(listOf(ApplicationProtocol.Http2)),
-                TransportConfig.Default.withObserver(events.observer),
+                TransportConfig.Default.observe(AllLayers.Info, events.observer),
             ) { port ->
                 val config = connecting(null).withTls(TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http1)))
                 assertFails { dial(port, config) { roundTrip("x") } }

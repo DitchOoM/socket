@@ -52,6 +52,8 @@ final class com.ditchoom.transport.network/NetworkChanged : com.ditchoom.sansio/
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport.network/NetworkChanged.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final object com.ditchoom.transport.network/Network : com.ditchoom.sansio/Layer<com.ditchoom.transport.network/NetworkObserved> // com.ditchoom.transport.network/Network|null[0]
+
 final fun (com.ditchoom.network/BlockReason).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedBlockReason // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.BlockReason(){}[0]
 final fun (com.ditchoom.network/InternetAccess).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedInternetAccess // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.InternetAccess(){}[0]
 final fun (com.ditchoom.network/MonitorCapability).com.ditchoom.transport.network/toTraced(): com.ditchoom.transport.trace.net/TracedCapability // com.ditchoom.transport.network/toTraced|toTraced@com.ditchoom.network.MonitorCapability(){}[0]

@@ -256,7 +256,7 @@ class WebTransportSendStream internal constructor(
 
     /** Abandons this direction with the application's [code] (RESET_STREAM). */
     fun reset(code: WebTransportAppErrorCode) {
-        if (live.isOpen(LiveStream.SEND)) live.tell { StreamResetByUs(it, code.toQuic().value, ResetWhy.ByApplication) }
+        if (live.isOpen(LiveStream.SEND)) live.tell { StreamResetByUs(it, code.toQuic(), ResetWhy.ByApplication) }
         quic.reset(code.toQuic())
         live.left(LiveStream.SEND)
     }
@@ -340,7 +340,7 @@ class WebTransportSendStream internal constructor(
 
     /** The direction is over, as the core's [why] says: it leaves the session's live streams. */
     internal fun over(why: Gone.Over): WebTransportGone.Over {
-        if (why is Gone.PeerStopped && live.isOpen(LiveStream.SEND)) live.tell { StreamStoppedByPeer(it, why.code.value) }
+        if (why is Gone.PeerStopped && live.isOpen(LiveStream.SEND)) live.tell { StreamStoppedByPeer(it, why.code) }
         live.left(LiveStream.SEND)
         return when (val now = live.session.state()) {
             is SessionState.Ended -> WebTransportGone.SessionEnded(now.end)
@@ -505,7 +505,7 @@ data class WebTransportReceiveStream internal constructor(
 
     /** Reads no more and asks the peer to stop sending, with the application's [code] (STOP_SENDING). */
     fun stop(code: WebTransportAppErrorCode) {
-        if (live.isOpen(LiveStream.RECEIVE)) live.tell { StreamStoppedByUs(it, code.toQuic().value, ResetWhy.ByApplication) }
+        if (live.isOpen(LiveStream.RECEIVE)) live.tell { StreamStoppedByUs(it, code.toQuic(), ResetWhy.ByApplication) }
         quic.stop(code.toQuic())
         live.left(LiveStream.RECEIVE)
     }
@@ -521,7 +521,7 @@ data class WebTransportReceiveStream internal constructor(
         when (why) {
             ScopedRead.DeadlinePassed -> WebTransportRead.DeadlinePassed
             is ScopedRead.End -> {
-                if (why is ScopedRead.End.PeerReset && live.isOpen(LiveStream.RECEIVE)) live.tell { StreamResetByPeer(it, why.code.value) }
+                if (why is ScopedRead.End.PeerReset && live.isOpen(LiveStream.RECEIVE)) live.tell { StreamResetByPeer(it, why.code) }
                 live.left(LiveStream.RECEIVE)
                 when (why) {
                     ScopedRead.End.PeerFinished -> WebTransportRead.End.PeerFinished
