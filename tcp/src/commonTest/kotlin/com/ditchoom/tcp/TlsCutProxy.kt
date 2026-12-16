@@ -13,10 +13,15 @@ import com.ditchoom.transport.SocketException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /**
  * Forwards one connection's bytes to a TLS server on [upstream] and back, until the server's record of [plaintext] bytes
@@ -28,6 +33,22 @@ internal class TlsCutProxy(
     private val cutAfter: Int,
 ) {
     private val server = ServerSocket.allocate()
+    private val started = TimeSource.Monotonic.markNow()
+    private val trailLock = Mutex()
+    private val trail = ArrayList<String>()
+
+    private suspend fun note(what: String) =
+        withContext(NonCancellable) { trailLock.withLock { trail += "+${started.elapsedNow()} $what" } }
+
+    /**
+     * What the relay did, in order, for a failure's text: connections taken, the upstream's answer, the bytes each way, how each
+     * direction ended and what the cut did. A connect that failed has no other witness on the relay's side.
+     */
+    suspend fun report(): String =
+        trailLock.withLock {
+            "relay of upstream $upstream, cut after $cutAfter of the reply's record (armed=$armed, seen=$seen, record=$record): " +
+                trail.joinToString("; ").ifEmpty { "nothing was taken" }
+        }
 
     @Volatile
     private var armed = false
@@ -60,20 +81,29 @@ internal class TlsCutProxy(
 
     private suspend fun serve(front: ClientSocket) {
         val back = ClientSocket.allocate()
+        note("client taken")
         try {
             back.open(upstream, "127.0.0.1")
+            note("upstream open")
             coroutineScope {
                 val up =
                     launch {
-                        eachChunk(front) { send(back, it) }
+                        var sent = 0
+                        eachChunk(front) {
+                            sent += it.size
+                            send(back, it)
+                        }
+                        note("client ended after $sent bytes up")
                         back.shutdownWrite()
                     }
                 down(front, back)
                 up.join()
             }
-        } catch (_: SocketException) {
+        } catch (e: SocketException) {
             // One side went while the other still sent; the test asserts on the client.
+            note("socket exception: $e")
         } finally {
+            note("relay closed")
             front.close()
             back.close()
         }
@@ -91,6 +121,7 @@ internal class TlsCutProxy(
                 val body = ((held[3].toInt() and 0xFF) shl 8) or (held[4].toInt() and 0xFF)
                 if (armed && body - plaintext in TLS13_OVERHEADS) {
                     record = HEADER + body
+                    note("the record, ${HEADER + body} bytes")
                     left = cutAfter
                     if (left == 0) front.shutdownWrite()
                 } else if (held.size >= HEADER + body) {
@@ -110,6 +141,7 @@ internal class TlsCutProxy(
                 if (was > 0 && left == 0) front.shutdownWrite()
             }
         }
+        note("upstream ended; $seen bytes of the record on, ${held.size} held, left=$left")
         if (left != 0) front.shutdownWrite()
     }
 
