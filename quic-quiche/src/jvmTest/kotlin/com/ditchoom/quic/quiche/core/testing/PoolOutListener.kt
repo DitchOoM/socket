@@ -239,10 +239,11 @@ class PoolOutListener : TestExecutionListener {
         val settleStart = System.nanoTime()
         var after = settle(classBefore + CLASS_LIMIT)
         // A traced run names the holders of what a class leaves: wait a short bound for the runs that are only closing, so what is named is held.
-        if (PoolOutTrace.enabled && after > classBefore) after = settleTo(classBefore, TRACE_SETTLE_NANOS)
+        if ((PoolOutTrace.enabled || sites) && after > classBefore) after = settleTo(classBefore, traceSettleNanos)
         val settledMs = (System.nanoTime() - settleStart) / 1_000_000
         // A class that never settles waited out the whole bound: that wait is its failing, not the cost of the check.
         if (settledMs * 1_000_000 >= settleNanos) waitedOnViolators += settledMs
+        else if (PoolOutTrace.enabled || sites) waitedOnViolators += settledMs
         val grew =
             PoolRuns.outByClass().mapNotNull { (k, v) ->
                 (v - classBeforeByClass.getValue(k)).takeIf { it != 0 }?.let { "$k ${if (it > 0) "+" else ""}$it" }
@@ -350,6 +351,10 @@ class PoolOutListener : TestExecutionListener {
         reportFile?.appendText(line + "\n")
     }
 
+    /** How long a traced or sited class is waited for to give its runs back, so the holders named are held and the time to return is read. */
+    private val traceSettleNanos: Long =
+        (System.getProperty("quiche.poolOut.trace.seconds")?.toLongOrNull() ?: DEFAULT_TRACE_SETTLE_SECONDS) * 1_000_000_000L
+
     /** The most a class that is still stopping its loops is waited for. */
     private val settleNanos: Long =
         (System.getProperty("quiche.poolOut.settle.seconds")?.toLongOrNull() ?: DEFAULT_SETTLE_SECONDS) * 1_000_000_000L
@@ -367,8 +372,8 @@ class PoolOutListener : TestExecutionListener {
          */
         const val DEFAULT_SETTLE_SECONDS = 60L
 
-        /** How long a traced class is waited for to give its runs back before the holders of the rest are named. */
-        const val TRACE_SETTLE_NANOS = 5_000_000_000L
+        /** Seconds a traced or sited class is waited for to give its runs back before the holders of the rest are named. */
+        const val DEFAULT_TRACE_SETTLE_SECONDS = 5L
 
         /** The most runs a class may leave out, whichever class: the kind of leftover that ran a JDK 21 test JVM out of direct memory. */
         const val CLASS_LIMIT = 256
