@@ -16,6 +16,11 @@ internal object FactKind {
     const val RELEASED = 12
     const val WANTED = 13
     const val FLUSH_ENDED = 14
+    const val UPLOAD_SENT = 15
+    const val UPLOAD_ENDED = 16
+    const val MESSAGE_HANDLED = 17
+    const val RANDOM_USED = 18
+    const val BYTES_SENT = 19
 }
 
 /** The cases of a [Want]. */
@@ -92,6 +97,28 @@ internal class Body(
                 sink.varint(f.credit.toLong())
                 sink.varint(f.bytes)
             }
+            is UploadSent -> {
+                sink.varint(f.seq)
+                sink.varint(f.size.toLong())
+                sink.content(f.size) { f.writeTo(it) }
+            }
+            is UploadEnded -> {
+                sink.varint(f.seq)
+                trailers(f.trailers)
+            }
+            is MessageHandled -> {
+                sink.varint(f.ring.toLong())
+                sink.varint(f.seq)
+                sink.byte(f.how.raw)
+            }
+            is RandomUsed -> {
+                sink.varint(f.size.toLong())
+                sink.content(f.size) { f.writeTo(it) }
+            }
+            is BytesSent -> {
+                sink.varint(f.size.toLong())
+                sink.content(f.size) { f.writeTo(it) }
+            }
             is Wanted -> want(f.want)
             is FlushEnded -> {
                 sink.varint(f.wrote.toLong())
@@ -125,6 +152,17 @@ internal class Body(
             val size = call.partSize(i)
             sink.varint(size.toLong())
             sink.content(size) { call.writePartTo(i, it) }
+        }
+    }
+
+    private fun trailers(fields: Fields) {
+        sink.varint(fields.size.toLong())
+        for (i in 0 until fields.size) {
+            sink.text(fields.name(i).text)
+            val value = fields.value(i)
+            val size = value.remaining()
+            sink.varint(size.toLong())
+            sink.content(size) { it.write(value, value.position(), size) }
         }
     }
 
@@ -164,5 +202,10 @@ internal class Body(
             is Released -> FactKind.RELEASED
             is Wanted -> FactKind.WANTED
             is FlushEnded -> FactKind.FLUSH_ENDED
+            is UploadSent -> FactKind.UPLOAD_SENT
+            is UploadEnded -> FactKind.UPLOAD_ENDED
+            is MessageHandled -> FactKind.MESSAGE_HANDLED
+            is RandomUsed -> FactKind.RANDOM_USED
+            is BytesSent -> FactKind.BYTES_SENT
         }
 }

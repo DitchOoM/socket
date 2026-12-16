@@ -152,7 +152,7 @@ class ScrubbedTest {
         }
         assertTrue(contains(scrubbedFile, "GET /reset/"), "what is not secret stays")
         val first = ByteArray(40) { scrubbedFile[it] }.decodeToString()
-        assertTrue(first.startsWith("socket-recording v2 SCRUBBED"), first)
+        assertTrue(first.startsWith("socket-recording v3 SCRUBBED"), first)
 
         // The scrubbed file reads back, follows itself, fails with the bug, passes with the fix.
         val again = read(scrubbedFile)

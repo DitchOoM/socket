@@ -9,6 +9,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.HttpCall
 import com.ditchoom.http.Method
 import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.RequestContent
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -63,7 +64,7 @@ class Http2SessionTest {
                 }
             }
         val head = request(Method.Get, path, "host" to "example.test")
-        val op = HttpCall<ReceivedHead>(Http2Protocol.SEND, head, emptyList(), memory, reply, h2.client::send)
+        val op = HttpCall<ReceivedHead>(Http2Protocol.SEND, head, RequestContent.None, reply, h2.client::send)
         session.reserve(op, { error("full") }, { error("ended") }) { reply.seq = it }
         val _ = session.submit(reply.seq)
         return reply.seq

@@ -20,6 +20,24 @@ import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 public annotation class RecordsRealBytes
 
 /**
+ * What a recording keeps of the bytes a machine wrote: [Checksum] (the default: a sum of them, so nothing real is in the file and a
+ * replay can say only that they differ) or [Keep] (the bytes themselves, for a test recording: a replay says the first byte that
+ * differs). Kept bytes are real data, counted in the recorder's budget, and are searched by a scrub.
+ */
+@ExperimentalSansIoApi
+public sealed interface SentBytes {
+    /** A checksum of what was written. */
+    public object Checksum : SentBytes {
+        override fun toString(): String = "SentBytes.Checksum"
+    }
+
+    /** What was written, byte for byte. */
+    public object Keep : SentBytes {
+        override fun toString(): String = "SentBytes.Keep"
+    }
+}
+
+/**
  * Whether the sessions run on a transport keep their replay inputs ([Replay.Inputs]) in a recorder: [Off] (the default: one
  * load and one type check at each input, nothing built, no clock read, nothing allocated) or [On]. Runtimes read it
  * ([Transport.replay]); apps use `withReplay`.
@@ -39,6 +57,8 @@ public sealed class Replaying {
         public val recorder: Recorder<out Replayable>,
         public val clock: Clock,
         public val memory: BufferFactory,
+        /** What is kept of the bytes the machines write. */
+        public val sent: SentBytes,
     ) : Replaying() {
         /** Keeps [fact] as told now. Never throws into the caller, never waits. */
         internal fun keep(fact: Observed) = recorder.add(clock.now(), fact)
@@ -58,6 +78,15 @@ public sealed class Replaying {
             return byteSegmentsOfChunk(copy)
         }
 
+        /** A copy of all the bytes of [src] in this memory, owned; [src] is not moved. The caller asks [Recorder.admits] first. */
+        internal fun copyOf(src: ByteSegments): ByteSegments {
+            val size = src.size.inWholeBytes.toInt()
+            val copy = memory.allocate(size.bytes)
+            src.forEachRun { copy.write(it, it.position(), it.remaining()) }
+            copy.resetForRead()
+            return byteSegmentsOfChunk(copy)
+        }
+
         override fun toString(): String = "Replaying.On($recorder)"
     }
 
@@ -65,26 +94,35 @@ public sealed class Replaying {
     public fun timedBy(clock: Clock): Replaying =
         when (this) {
             is Off -> this
-            is On -> On(recorder, clock, memory)
+            is On -> On(recorder, clock, memory, sent)
         }
 
     /** This, copying bytes into [memory]; [Off] stays [Off]. */
     public fun copyingInto(memory: BufferFactory): Replaying =
         when (this) {
             is Off -> this
-            is On -> On(recorder, clock, memory)
+            is On -> On(recorder, clock, memory, sent)
+        }
+
+    /** This, keeping [sent] of what machines write; [Off] stays [Off]. */
+    public fun keeping(sent: SentBytes): Replaying =
+        when (this) {
+            is Off -> this
+            is On -> On(recorder, clock, memory, sent)
         }
 
     public companion object {
         /**
          * [recorder] keeping every input, stamped by [clock], its bytes copied into [memory]. Only a recorder that keeps the
-         * start ([Replayable]) can: a recording of the last facts cannot be replayed.
+         * start ([Replayable]) can: a recording of the last facts cannot be replayed. [sent] is what is kept of the bytes the
+         * machines write: a checksum, or [SentBytes.Keep] the bytes.
          */
         @RecordsRealBytes
         public fun of(
             recorder: Recorder<out Replayable>,
             clock: Clock,
             memory: BufferFactory,
-        ): Replaying = On(recorder, clock, memory)
+            sent: SentBytes = SentBytes.Checksum,
+        ): Replaying = On(recorder, clock, memory, sent)
     }
 }

@@ -70,6 +70,7 @@ kotlin {
 
     compilerOptions {
         freeCompilerArgs.add("-Xreturn-value-checker=check")
+        freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
     applyDefaultHierarchyTemplate()

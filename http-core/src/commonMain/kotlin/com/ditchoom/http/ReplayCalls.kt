@@ -5,12 +5,8 @@ package com.ditchoom.http
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
-import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readText
-import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
@@ -23,107 +19,141 @@ import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Reply
+import com.ditchoom.sansio.Seq
+import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.UploadSource
+import com.ditchoom.sansio.UploadStep
 
 /**
- * How an HTTP request call is written into a recording and read back, the same for every version: the method, the target,
- * the version, the fields, then the content's pieces as text. A client's operation says what it asked with [describe]; a protocol's
- * session rebuilds it with [read].
+ * How an HTTP request call is written into a recording and read back, the same for every version: the method, the target, the
+ * version, the fields, and whether the call uploads content. A client's operation says what it asked with [describe]; a protocol's
+ * session rebuilds it with [read]. The content itself is not in the call: the pieces the connection takes are the recording's
+ * `UploadSent` facts, kept by an [UploadTap] and played back by [ReplayedContent].
  */
 @ExperimentalHttpApi
 public object HttpCalls {
-    /** Writes [head] and the content [pieces] into [into] as a call of [kind]. */
+    /** Writes [head] into [into] as a call of [kind]; [hasContent] says the call uploads content (its [RequestContent] is not [RequestContent.None]). */
     public fun describe(
         into: CallBuilder,
         kind: String,
         head: RequestHead,
-        pieces: List<String> = emptyList(),
-    ) {
-        writeHead(into, kind, head, pieces.size)
-        for (piece in pieces) into.text(piece)
-    }
-
-    /**
-     * Writes [head] and one content piece, [content] from its position to its limit (copied, so any bytes), as a call of
-     * [kind]; no piece when [pieces] is 0.
-     */
-    public fun describe(
-        into: CallBuilder,
-        kind: String,
-        head: RequestHead,
-        content: ReadBuffer,
-        pieces: Int,
-    ) {
-        writeHead(into, kind, head, pieces)
-        if (pieces > 0) into.content(content)
-    }
-
-    private fun writeHead(
-        into: CallBuilder,
-        kind: String,
-        head: RequestHead,
-        pieces: Int,
+        hasContent: Boolean = false,
     ) {
         into.kind(kind).text(head.method.token).text(head.target.text)
-        into.number(head.fields.size.toLong()).number(pieces.toLong()).number(head.version.major * 10L + head.version.minor)
+        into.number(head.fields.size.toLong()).number(if (hasContent) 1L else 0L).number(head.version.major * 10L + head.version.minor)
         for (i in 0 until head.fields.size) {
             val value = head.fields.value(i)
             into.text(head.fields.name(i).text).text(value.readText(value.remaining()))
         }
     }
 
-    /** The byte parts of a [describe]d call that are its content pieces (the body), after the method, the target and the fields: what a scrub overwrites. */
-    public fun contentParts(parts: CallParts): IntRange {
-        if (parts.numberCount < 2) return IntRange.EMPTY
-        val first = 2 + 2 * parts.number(0).toInt()
-        return first until parts.partCount
-    }
-
-    /** The request a [describe]d call asked, its fields copied into memory from [factory], and its content pieces. */
+    /** The request a [describe]d call asked, its fields copied into memory from [factory]. */
     public fun read(
         parts: CallParts,
         factory: BufferFactory,
     ): RecordedRequest {
         val fields = parts.number(0).toInt()
-        val pieces = parts.number(1).toInt()
+        val hasContent = parts.number(1).toInt()
         val version = HttpVersion.of(parts.number(2).toInt() / 10, parts.number(2).toInt() % 10)
         val list = FieldList(factory)
         for (i in 0 until fields) list.add(FieldName(parts.textOf(2 + 2 * i)), parts.textOf(3 + 2 * i))
         val head = RequestHead(Method(parts.textOf(0)), RequestTarget(parts.textOf(1)), version, list)
-        return RecordedRequest(head, List(pieces) { parts.textOf(2 + 2 * fields + it) })
-    }
-
-    /** The content of a [read] request: its [pieces] as text, each from [factory], then the end. [RequestContent.None] for none. */
-    public fun content(
-        pieces: List<String>,
-        factory: BufferFactory,
-    ): RequestContent {
-        if (pieces.isEmpty()) return RequestContent.None
-        var next = 0
-        var finished = false
-        return RequestContent { out ->
-            while (next < pieces.size) {
-                val text = pieces[next]
-                val buffer = factory.allocate(maxOf(1, text.length * 3).bytes)
-                buffer.writeText(text)
-                buffer.resetForRead()
-                val segments = byteSegmentsOfChunk(buffer)
-                if (out.piece(segments) != Put.Taken) {
-                    segments.close()
-                    return@RequestContent
-                }
-                next++
-            }
-            if (!finished && out.finish(Fields.Empty) == Put.Taken) finished = true
-        }
+        return RecordedRequest(head, hasContent)
     }
 }
 
-/** A request read back from a recording: its head and the content pieces it sent. */
+/** A request read back from a recording: its head, and [hasContent] (1 when it uploaded content, 0 when not). */
 @ExperimentalHttpApi
 public class RecordedRequest(
     public val head: RequestHead,
-    public val pieces: List<String>,
+    public val hasContent: Int,
 )
+
+/**
+ * Keeps what a connection takes of the content a call uploads in the session's recording: each piece, in the turn the connection
+ * took it, and the end. [over] gives the connection's [ContentOutlet] itself when the session does not record, so a call that is
+ * not recorded allocates and copies nothing.
+ */
+@ExperimentalHttpApi
+public class UploadTap(
+    private val session: Session,
+) : ContentOutlet {
+    private var out: ContentOutlet = Unplaced
+    private var seq = Seq(-1)
+
+    /** The outlet the content of the call at place [seq] is written to: [out], or this over it while the session records. */
+    public fun over(
+        out: ContentOutlet,
+        seq: Seq,
+    ): ContentOutlet {
+        if (!session.recordsUploads) return out
+        this.out = out
+        this.seq = seq
+        return this
+    }
+
+    override fun piece(piece: ByteSegments): Put {
+        // The connection may close the piece the moment it takes it: the copy is made before.
+        val copy = session.uploadCopy(piece)
+        val put =
+            try {
+                out.piece(piece)
+            } catch (e: Throwable) {
+                session.uploadDropped(copy)
+                throw e
+            }
+        if (put == Put.Taken) session.uploadSent(seq, copy) else session.uploadDropped(copy)
+        return put
+    }
+
+    override fun finish(trailers: Fields): Put {
+        val put = out.finish(trailers)
+        if (put == Put.Taken) session.uploadEnded(seq, trailers)
+        return put
+    }
+
+    private object Unplaced : ContentOutlet {
+        override fun piece(piece: ByteSegments): Put = Put.Full
+
+        override fun finish(trailers: Fields): Put = Put.Full
+    }
+}
+
+/** [content] as a call of [session] uploads it, kept in its recording: what a client without its own [UploadTap] puts in an [HttpCall]. */
+@ExperimentalHttpApi
+public class RecordedContent(
+    session: Session,
+    private val content: RequestContent,
+) : RequestContent {
+    private val tap = UploadTap(session)
+    private var seq = Seq(-1)
+
+    /** The call took place [seq]: its content is kept under it. Before the call runs. */
+    public fun placed(seq: Seq) {
+        this.seq = seq
+    }
+
+    override fun writeTo(out: ContentOutlet): Unit = content.writeTo(tap.over(out, seq))
+}
+
+/**
+ * The content a replayed call uploads: what [upload] holds, offered to the connection as the recorded turns come. A piece the
+ * connection does not take is offered again on the next turn.
+ */
+@ExperimentalHttpApi
+public class ReplayedContent(
+    private val upload: UploadSource,
+) : RequestContent {
+    override fun writeTo(out: ContentOutlet) {
+        while (true) {
+            when (val step = upload.next()) {
+                UploadStep.Nothing -> return
+                is UploadStep.Piece -> if (out.piece(step.bytes) == Put.Taken) upload.taken() else return
+                is UploadStep.End -> if (out.finish(step.trailers) == Put.Taken) upload.taken() else return
+            }
+        }
+    }
+}
 
 /**
  * Takes a response as a replay's answer: its status, how many fields, how many content bytes, and how it ended. It keeps
@@ -154,23 +184,22 @@ public class AnsweredBy<H : ReceivedHead>(
 }
 
 /**
- * An HTTP request as a session's operation, the same for HTTP/1.1 and HTTP/2: it hands [head] and its content [pieces] to
- * [send] (a client machine's own `send`) when the session runs it, and answers [reply] with how the response went (its status,
- * its fields, its content size, how it ended), or with why it ended before. It saves itself as a call of [kind].
+ * An HTTP request as a session's operation, the same for HTTP/1.1 and HTTP/2: it hands [head] and its [content] to [send] (a client
+ * machine's own `send`) when the session runs it, and answers [reply] with how the response went (its status, its fields, its
+ * content size, how it ended), or with why it ended before. It saves itself as a call of [kind].
  */
 @ExperimentalHttpApi
 public class HttpCall<H : ReceivedHead>(
     private val kind: String,
     private val head: RequestHead,
-    private val pieces: List<String>,
-    private val memory: BufferFactory,
+    private val content: RequestContent,
     private val reply: Reply<Any>,
     private val send: (RequestHead, RequestContent, ResponseEvents<H>) -> Any,
 ) : Op() {
-    override fun save(into: CallBuilder): Unit = HttpCalls.describe(into, kind, head, pieces)
+    override fun save(into: CallBuilder): Unit = HttpCalls.describe(into, kind, head, content !== RequestContent.None)
 
     override fun run(now: Nanos) {
-        val _ = send(head, HttpCalls.content(pieces, memory), AnsweredBy<H> { text -> val _ = reply.ok(text) })
+        val _ = send(head, content, AnsweredBy<H> { text -> val _ = reply.ok(text) })
     }
 
     override fun settled(outcome: OpResult): Unit = Unit

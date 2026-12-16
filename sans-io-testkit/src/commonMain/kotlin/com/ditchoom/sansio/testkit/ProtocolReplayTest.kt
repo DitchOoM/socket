@@ -4,6 +4,7 @@ package com.ditchoom.sansio.testkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.FromStart
 import com.ditchoom.sansio.Protocol
@@ -52,6 +53,25 @@ public class Conversation internal constructor(
         } else {
             feed(text)
         }
+    }
+
+    /** The peer sends [bytes]: as [peerSends] for text, they arrive in two pieces in the replays that cut inside them. */
+    public fun peerSends(bytes: ReadBuffer) {
+        val length = bytes.remaining()
+        val at = cutAt - sent
+        sent += length
+        val from = bytes.position()
+        if (at in 1 until length) {
+            feed(bytes.slice(from, at))
+            feed(bytes.slice(from + at, length - at))
+        } else {
+            feed(bytes.slice(from, length))
+        }
+    }
+
+    private fun feed(bytes: ReadBuffer) {
+        transport.advance(TURN)
+        link.feed(bytes)
     }
 
     private fun feed(text: String) {

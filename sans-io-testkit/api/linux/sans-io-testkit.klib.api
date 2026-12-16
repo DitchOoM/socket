@@ -489,6 +489,13 @@ sealed interface com.ditchoom.sansio.testkit/NotSearched { // com.ditchoom.sansi
 
         final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/NotSearched.SentSecret.toString|toString(){}[0]
     }
+
+    final class SentSecretKept : com.ditchoom.sansio.testkit/NotSearched { // com.ditchoom.sansio.testkit/NotSearched.SentSecretKept|null[0]
+        final val where // com.ditchoom.sansio.testkit/NotSearched.SentSecretKept.where|{}where[0]
+            final fun <get-where>(): com.ditchoom.sansio/Where.Session // com.ditchoom.sansio.testkit/NotSearched.SentSecretKept.where.<get-where>|<get-where>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio.testkit/NotSearched.SentSecretKept.toString|toString(){}[0]
+    }
 }
 
 sealed interface com.ditchoom.sansio.testkit/ReplayResult { // com.ditchoom.sansio.testkit/ReplayResult|null[0]
@@ -825,6 +832,7 @@ final class com.ditchoom.sansio.testkit/Conversation { // com.ditchoom.sansio.te
 
     final fun app(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.sansio.testkit/Conversation.app|app(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
     final fun connect() // com.ditchoom.sansio.testkit/Conversation.connect|connect(){}[0]
+    final fun peerSends(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.sansio.testkit/Conversation.peerSends|peerSends(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun peerSends(kotlin/String) // com.ditchoom.sansio.testkit/Conversation.peerSends|peerSends(kotlin.String){}[0]
 }
 

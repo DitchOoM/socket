@@ -7,6 +7,9 @@ import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpCall
 import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.ReceivedHead
+import com.ditchoom.http.RecordedRequest
+import com.ditchoom.http.ReplayedContent
+import com.ditchoom.http.RequestContent
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.BytesEncoding
@@ -42,8 +45,6 @@ public class Http2Protocol(
 ) : Protocol(NAME) {
     override val bytesEncoding: BytesEncoding get() = BytesEncoding.Layer("HPACK")
 
-    override fun contentParts(call: CallParts): IntRange = HttpCalls.contentParts(call)
-
     override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = Http2Session(settings, scheme, memory, heads)
 
     public companion object {
@@ -58,8 +59,8 @@ public class Http2Protocol(
 public class Http2Session(
     settings: H2Settings,
     scheme: Scheme,
-    /** Where the content a replay repeats is made. */
-    private val memory: BufferFactory,
+    /** Where the content a replay repeats is made: the replayed content comes from the recording, so nothing here uses it. */
+    memory: BufferFactory,
     /** Where the fields of the requests a replay repeats and the connection's own tables come from; nobody gives them back. */
     private val heads: BufferFactory = memory,
 ) : ProtocolSession {
@@ -78,6 +79,11 @@ public class Http2Session(
         reply: Reply<Any>,
     ): Op {
         val request = HttpCalls.read(call, heads)
-        return HttpCall<ReceivedHead>(Http2Protocol.SEND, request.head, request.pieces, memory, reply, client::send)
+        return HttpCall<ReceivedHead>(Http2Protocol.SEND, request.head, content(request, call), reply, client::send)
     }
+
+    private fun content(
+        request: RecordedRequest,
+        call: CallParts,
+    ): RequestContent = if (request.hasContent != 0) ReplayedContent(call.upload) else RequestContent.None
 }

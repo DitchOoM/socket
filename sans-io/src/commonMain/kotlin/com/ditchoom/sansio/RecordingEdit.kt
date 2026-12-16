@@ -161,18 +161,22 @@ public sealed interface SecretForm {
 /**
  * What a scrub looked at: the [searched] forms (none when there were no secrets), the [unmatched] secrets (found in no form
  * anywhere in the recording), and when each failure whose text held a secret was recorded ([failureTexts]): those failures are
- * kept as a stand-in of their branch with the text overwritten, because a protocol's own failure class cannot be rebuilt.
+ * kept as a stand-in of their branch with the text overwritten, because a protocol's own failure class cannot be rebuilt. A secret
+ * found in the bytes the machine wrote ([SentBytes.Keep]) is not overwritten, and the sessions that wrote it are [sentSecret]: the file
+ * would no longer say what the machine writes.
  */
 @ExperimentalSansIoApi
 public class ScrubFindings internal constructor(
     public val searched: List<SecretForm>,
     public val unmatched: Secrets,
     public val failureTexts: List<Nanos>,
+    public val sentSecret: List<Where.Session>,
 ) {
-    override fun toString(): String = "ScrubFindings(searched=$searched, unmatched=$unmatched, failureTexts=${failureTexts.size})"
+    override fun toString(): String =
+        "ScrubFindings(searched=$searched, unmatched=$unmatched, failureTexts=${failureTexts.size}, sentSecret=${sentSecret.size})"
 
     internal companion object {
-        val None = ScrubFindings(emptyList(), Secrets.None, emptyList())
+        val None = ScrubFindings(emptyList(), Secrets.None, emptyList(), emptyList())
     }
 }
 

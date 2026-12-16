@@ -5,6 +5,7 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.Arrived
 import com.ditchoom.sansio.BytesEncoding
+import com.ditchoom.sansio.BytesSent
 import com.ditchoom.sansio.FlushEnded
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Protocol
@@ -87,6 +88,17 @@ public sealed interface NotSearched {
     }
 
     /**
+     * A secret you named is in the bytes [where] sent, which the recording keeps ([com.ditchoom.sansio.SentBytes.Keep]): the machine
+     * wrote it itself (from its settings), so overwriting it would leave a file that says otherwise than the machine writes, and
+     * playing it would differ. It is not overwritten, and the file is not called scrubbed.
+     */
+    public class SentSecretKept internal constructor(
+        public val where: Where.Session,
+    ) : NotSearched {
+        override fun toString(): String = "NotSearched.SentSecretKept($where)"
+    }
+
+    /**
      * A secret you named is in no place the recording shows, and [where] sent bytes: it may be a secret from the settings that the
      * machine wrote, and only a checksum of what it wrote is in the file (a short one that can be guessed offline).
      */
@@ -164,9 +176,11 @@ private fun notSearched(
     val out = ArrayList<NotSearched>()
     val arrived = LinkedHashSet<Where.Session>()
     val sent = LinkedHashSet<Where.Session>()
+    val kept = HashSet<Where.Session>()
     for (r in whole.all) {
         when (val f = r.fact) {
             is Arrived -> if (f.size > 0) arrived += f.at
+            is BytesSent -> kept += f.at
             is FlushEnded -> if (f.wrote > 0) sent += f.at
             else -> Unit
         }
@@ -176,6 +190,8 @@ private fun notSearched(
         is BytesEncoding.Layer -> for (at in arrived) out += NotSearched.Encoded(at, encoding.name)
     }
     for (at in findings.failureTexts) out += NotSearched.FailureText(at)
-    if (findings.unmatched.size > 0) for (at in sent) out += NotSearched.SentSecret(at)
+    for (at in findings.sentSecret) out += NotSearched.SentSecretKept(at)
+    // Where the bytes written are kept they were searched; where only a checksum is, a secret found nowhere may be in it.
+    if (findings.unmatched.size > 0) for (at in sent) if (at !in kept) out += NotSearched.SentSecret(at)
     return out
 }

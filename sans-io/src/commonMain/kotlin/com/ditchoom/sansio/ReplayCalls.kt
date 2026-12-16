@@ -75,8 +75,24 @@ public class CallParts internal constructor(
     public val kind: String,
     private val numbers: List<Long>,
     private val parts: List<ByteSegments>,
+    /** What a replay gives the content the call uploads: [UploadSource.None] for a call that is recorded, or uploads nothing. */
+    public val upload: UploadSource = UploadSource.None,
+    private val owner: Owner = Owner.Owns,
 ) {
     private val freed = AtomicBoolean(false)
+
+    /** Whether this call gives its parts back on [release]: a [withUpload] view only shares them. */
+    internal sealed interface Owner {
+        object Owns : Owner
+
+        object Shares : Owner
+    }
+
+    /**
+     * This call as a replay plays it: the same kind, numbers and parts (shared: the original still owns and releases them), and
+     * [upload] as the content it uploads.
+     */
+    public fun withUpload(upload: UploadSource): CallParts = CallParts(kind, numbers, parts, upload, Owner.Shares)
 
     /** How many numbers the call has. */
     public val numberCount: Int get() = numbers.size
@@ -109,7 +125,7 @@ public class CallParts internal constructor(
     internal val held: ByteCount get() = parts.sumOf { it.size.inWholeBytes }.bytes
 
     internal fun release() {
-        if (freed.compareAndSet(expectedValue = false, newValue = true)) for (part in parts) part.close()
+        if (owner === Owner.Owns && freed.compareAndSet(expectedValue = false, newValue = true)) for (part in parts) part.close()
     }
 
     /** The kind and the sizes: never the bytes, the numbers or the text. */

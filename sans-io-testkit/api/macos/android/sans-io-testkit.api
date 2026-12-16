@@ -67,6 +67,7 @@ public final class com/ditchoom/sansio/testkit/Conversation {
 	public final fun connect ()V
 	public final fun getRecorder ()Lcom/ditchoom/sansio/Recorder;
 	public final fun getTransport ()Lcom/ditchoom/sansio/testkit/VirtualTransport;
+	public final fun peerSends (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun peerSends (Ljava/lang/String;)V
 }
 
@@ -200,6 +201,11 @@ public final class com/ditchoom/sansio/testkit/NotSearched$FailureText : com/dit
 }
 
 public final class com/ditchoom/sansio/testkit/NotSearched$SentSecret : com/ditchoom/sansio/testkit/NotSearched {
+	public final fun getWhere ()Lcom/ditchoom/sansio/Where$Session;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/testkit/NotSearched$SentSecretKept : com/ditchoom/sansio/testkit/NotSearched {
 	public final fun getWhere ()Lcom/ditchoom/sansio/Where$Session;
 	public fun toString ()Ljava/lang/String;
 }

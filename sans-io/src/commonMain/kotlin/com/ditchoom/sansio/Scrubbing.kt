@@ -37,6 +37,9 @@ internal class Scrubbing(
         val cloner = Cloner(memory, { it }, { _, q -> q })
         val out = ArrayList<Pair<Nanos, ReplayFact>>(facts.size)
         val runs = HashMap<String, ArrayList<PlatformBuffer>>()
+        val uploads = HashMap<String, ArrayList<PlatformBuffer>>()
+        val draws = HashMap<String, ArrayList<PlatformBuffer>>()
+        val sent = LinkedHashMap<Where.Session, ArrayList<PlatformBuffer>>()
         try {
             buildPatterns()
             for (r in facts) {
@@ -57,15 +60,40 @@ internal class Scrubbing(
                         overwritten += overwriteContents(f, buffers)
                         out += r.at to copy
                     }
+                    is UploadSent -> {
+                        val (copy, buffer) = cloner.uploadSent(f)
+                        uploads.getOrPut("${f.at.name}#${f.seq}") { ArrayList() }.add(buffer)
+                        out += r.at to copy
+                    }
+                    is RandomUsed -> {
+                        val (copy, buffer) = cloner.randomUsed(f)
+                        draws.getOrPut(f.at.name) { ArrayList() }.add(buffer)
+                        out += r.at to copy
+                    }
+                    is BytesSent -> {
+                        val (copy, buffers) = cloner.bytesSent(f)
+                        sent.getOrPut(f.at) { ArrayList() }.addAll(buffers)
+                        out += r.at to copy
+                    }
                     is LinkEnded -> out += r.at to LinkEnded(f.at, f.now, failure(f.end, f.now))
                     is DialAnswered -> out += r.at to DialAnswered(f.at, f.now, failure(f.end, f.now))
                     else -> out += r.at to cloner.clone(f)
                 }
             }
             for (run in runs.values) overwritten += scan(run)
+            // The content a call uploaded is searched as one stream per call, and is all "contents": overwritten when asked.
+            for (run in uploads.values) {
+                overwritten += scan(run)
+                if (contents is ScrubContents.Overwrite) overwritten += overwriteAll(run)
+            }
+            for (run in draws.values) overwritten += scan(run)
+            // The bytes the machine wrote are searched and never changed: a secret in them is the machine's own (its settings),
+            // and a file that says otherwise than the machine writes follows nothing.
+            val sentFound = ArrayList<Where.Session>()
+            for ((at, run) in sent) if (find(run)) sentFound += at
             val forms = if (secrets.size == 0) emptyList() else SecretForm.All
             val unmatched = Secrets.ofTexts(secrets.texts.filterIndexed { i, _ -> !matched[i] })
-            val findings = ScrubFindings(forms, unmatched, failureTexts)
+            val findings = ScrubFindings(forms, unmatched, failureTexts, sentFound)
             return editing.built(editing.build(out, handed, cloner.made), overwritten, findings)
         } catch (e: Throwable) {
             cloner.releaseAll()
@@ -138,6 +166,40 @@ internal class Scrubbing(
             for (j in h[0] until h[1]) {
                 if (chain[j] != X) {
                     chain[j] = X
+                    changed++
+                }
+            }
+        }
+        return changed
+    }
+
+    /** Whether any secret is in [buffers] taken as one stream; nothing is changed. */
+    private fun find(buffers: List<PlatformBuffer>): Boolean {
+        if (patterns.isEmpty() || buffers.isEmpty()) return false
+        val chain = Chain(buffers)
+        var found = false
+        for (p in patterns) {
+            val m = p.bytes.limit()
+            if (m == 0) continue
+            val first = p.bytes[0]
+            var i = 0L
+            while (i + m <= chain.size) {
+                if (chain[i] == first && chain.matches(i, p.bytes, m)) {
+                    found = true
+                    matched[p.secret] = true
+                }
+                i++
+            }
+        }
+        return found
+    }
+
+    private fun overwriteAll(buffers: List<PlatformBuffer>): Long {
+        var changed = 0L
+        for (buffer in buffers) {
+            for (j in 0 until buffer.limit()) {
+                if (buffer[j] != X) {
+                    buffer[j] = X
                     changed++
                 }
             }

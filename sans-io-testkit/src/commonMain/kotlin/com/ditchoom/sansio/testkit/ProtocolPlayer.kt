@@ -8,7 +8,9 @@ import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.PlayedCall
 import com.ditchoom.sansio.Protocol
 import com.ditchoom.sansio.ProtocolSession
+import com.ditchoom.sansio.RandomSource
 import com.ditchoom.sansio.Replaying
+import com.ditchoom.sansio.ReplaysRandomness
 import com.ditchoom.sansio.Reply
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
@@ -30,8 +32,11 @@ internal interface Player {
     /** The encoding of what the peer sends. */
     val bytesEncoding: BytesEncoding
 
-    /** A fresh session for the recorded session [at]. */
-    fun session(at: Where.Session): Session
+    /** A fresh session for the recorded session [at], whose machine draws its random values from [random]. */
+    fun session(
+        at: Where.Session,
+        random: RandomSource,
+    ): Session
 
     /** An operation that does to [session]'s machine what the recorded [call] did. */
     fun again(
@@ -54,9 +59,13 @@ internal class ProtocolPlayer(
 
     override val bytesEncoding: BytesEncoding get() = protocol.bytesEncoding
 
-    override fun session(at: Where.Session): Session {
+    @OptIn(ReplaysRandomness::class)
+    override fun session(
+        at: Where.Session,
+        random: RandomSource,
+    ): Session {
         val one = protocol.newSession { }
-        return Session(one, Replaying.Off).also { made[it] = one }
+        return Session(one, Replaying.Off, random).also { made[it] = one }
     }
 
     override fun again(

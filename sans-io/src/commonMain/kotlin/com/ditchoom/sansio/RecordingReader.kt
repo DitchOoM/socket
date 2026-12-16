@@ -4,6 +4,7 @@ package com.ditchoom.sansio
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
+import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
@@ -352,6 +353,11 @@ internal class RecordingReader(
             FactKind.RELEASED -> Released(at, c.int(), c.varint())
             FactKind.WANTED -> Wanted(at, want(c))
             FactKind.FLUSH_ENDED -> FlushEnded(at, c.int(), c.int(), c.int(), c.fixed64(), next(c))
+            FactKind.UPLOAD_SENT -> uploadSent(c, at)
+            FactKind.UPLOAD_ENDED -> UploadEnded(at, c.varint(), trailers(c))
+            FactKind.MESSAGE_HANDLED -> MessageHandled(at, c.int(), c.varint(), settlement(c.byte()))
+            FactKind.RANDOM_USED -> randomUsed(c, at)
+            FactKind.BYTES_SENT -> bytesSent(c, at)
             else -> throw Damage("a fact of kind $kind")
         }
     }
@@ -380,6 +386,63 @@ internal class RecordingReader(
         val copy = copy(c, size)
         return Arrived(at, now, mark, kept, copy, size)
     }
+
+    private fun uploadSent(
+        c: Cursor,
+        at: Where.Session,
+    ): UploadSent {
+        val seq = c.varint()
+        val size = c.size()
+        if (size == 0) throw Damage("a piece of no bytes")
+        return UploadSent(at, seq, copy(c, size), size)
+    }
+
+    private fun randomUsed(
+        c: Cursor,
+        at: Where.Session,
+    ): RandomUsed {
+        val size = c.size()
+        if (size == 0) throw Damage("a draw of no bytes")
+        return RandomUsed(at, copy(c, size), size)
+    }
+
+    private fun bytesSent(
+        c: Cursor,
+        at: Where.Session,
+    ): BytesSent {
+        val size = c.size()
+        if (size == 0) return BytesSent(at, EMPTY, 0)
+        return BytesSent(at, copy(c, size), size)
+    }
+
+    private fun trailers(c: Cursor): KeptFields {
+        val count = c.count()
+        if (count == 0) return KeptFields.None
+        val names = ArrayList<FieldName>(minOf(count, SMALL))
+        val chunks = ArrayList<PlatformBuffer>(minOf(count, SMALL))
+        try {
+            repeat(count) {
+                names += FieldName(c.text())
+                val size = c.size()
+                val chunk = memory.allocate(size.bytes)
+                chunk.write(c.buf, c.at, size)
+                chunk.resetForRead()
+                c.at += size
+                chunks += chunk
+            }
+        } catch (e: Throwable) {
+            for (chunk in chunks) chunk.freeNativeMemory()
+            throw e
+        }
+        return KeptFields.of(names, chunks)
+    }
+
+    private fun settlement(raw: Int): Settlement =
+        when (raw) {
+            Settlement.Done.raw -> Settlement.Done
+            Settlement.Abandoned.raw -> Settlement.Abandoned
+            else -> throw Damage("a settlement of $raw")
+        }
 
     private fun submitted(
         c: Cursor,

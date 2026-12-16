@@ -94,7 +94,7 @@ internal class Editing(
             val f = facts[j].fact as ReplayFact
             if (f.at != begun.at) continue
             if (f is FlushBegan) break
-            if (f is RoomGiven || f is LinkAnswered) gone += j
+            if (f is RoomGiven || f is LinkAnswered || f is BytesSent) gone += j
             if (f is FlushEnded) {
                 gone += j
                 break
@@ -108,6 +108,8 @@ internal class Editing(
             is Reserved -> f.seq
             is Submitted -> f.seq
             is Abandoned -> f.seq
+            is UploadSent -> f.seq
+            is UploadEnded -> f.seq
             else -> -1L
         }
 
@@ -278,8 +280,55 @@ internal class Cloner(
             is CloseAsked -> CloseAsked(at, f.within, f.code)
             is Released -> Released(at, f.credit, f.bytes)
             is Wanted -> Wanted(at, f.want)
+            is UploadSent -> uploadSent(f, at).first
+            is UploadEnded -> UploadEnded(at, seq(f.at, f.seq), kept(f.kept)).also { made += it }
+            is MessageHandled -> MessageHandled(at, f.ring, f.seq, f.how)
+            is RandomUsed -> randomUsed(f, at).first
+            is BytesSent -> bytesSent(f, at).first
         }
     }
+
+    /** A copy of the piece, and the buffer that holds its bytes. */
+    fun uploadSent(
+        f: UploadSent,
+        at: Where.Session = place(f.at),
+    ): Pair<UploadSent, PlatformBuffer> {
+        val buffer = memory.allocate(f.size.bytes)
+        f.writeTo(buffer)
+        buffer.resetForRead()
+        val copy = UploadSent(at, seq(f.at, f.seq), byteSegmentsOfChunk(buffer), f.size)
+        made += copy
+        return copy to buffer
+    }
+
+    /** A copy of the draw, and the buffer that holds its bytes. */
+    fun randomUsed(
+        f: RandomUsed,
+        at: Where.Session = place(f.at),
+    ): Pair<RandomUsed, PlatformBuffer> {
+        val buffer = memory.allocate(f.size.bytes)
+        f.writeTo(buffer)
+        buffer.resetForRead()
+        val copy = RandomUsed(at, byteSegmentsOfChunk(buffer), f.size)
+        made += copy
+        return copy to buffer
+    }
+
+    /** A copy of the bytes the machine wrote, and the buffer that holds them (none for a turn that wrote nothing). */
+    fun bytesSent(
+        f: BytesSent,
+        at: Where.Session = place(f.at),
+    ): Pair<BytesSent, List<PlatformBuffer>> {
+        if (f.size == 0) return BytesSent(at, byteSegmentsOf(0L), 0).also { made += it } to emptyList()
+        val buffer = memory.allocate(f.size.bytes)
+        f.writeTo(buffer)
+        buffer.resetForRead()
+        val copy = BytesSent(at, byteSegmentsOfChunk(buffer), f.size)
+        made += copy
+        return copy to listOf(buffer)
+    }
+
+    private fun kept(from: KeptFields): KeptFields = KeptFields.copyOf(from, memory)
 
     /** A copy of the arrival, and the buffer that holds its new bytes (none listed for an arrival of no bytes). */
     fun arrived(f: Arrived): Pair<Arrived, List<PlatformBuffer>> {

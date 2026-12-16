@@ -1,6 +1,8 @@
 package com.ditchoom.sansio
 
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
@@ -82,6 +84,7 @@ public class Session internal constructor(
     watch: Watch,
     private val states: SessionStateSink,
     pause: Interleave,
+    private val source: RandomSource = SystemRandomSource,
 ) {
     public constructor(
         machines: MachineFactory,
@@ -123,6 +126,17 @@ public class Session internal constructor(
         if (replaying is Replaying.On) replay.store(Keeping(replaying, Where.Session("session#$serial")))
     }
 
+    /**
+     * A session of [session] that keeps its inputs in [replaying] and draws its random values from [random], not the platform's: a
+     * replay gives the machine the values the recording holds. Nothing else should: a machine that draws its keys and masks from
+     * a source its caller chose is not secure.
+     */
+    @ReplaysRandomness
+    public constructor(session: ProtocolSession, replaying: Replaying, random: RandomSource) :
+        this(session, session.limits, session.reconnect, Watch.Off, SessionStateSink.None, Interleave.None, random) {
+        if (replaying is Replaying.On) replay.store(Keeping(replaying, Where.Session("session#$serial")))
+    }
+
     /** Where this session's facts go; made as the transport it runs on says ([Transport.disclosure]). */
     private val watching = AtomicReference<Watch>(watch)
 
@@ -151,7 +165,73 @@ public class Session internal constructor(
     private val redial = Redial()
 
     /** Runs the pump's next turn on the current link; between links it does nothing (the next link drains the inbox). */
-    public val laneWake: LaneWake = LaneWake { wakeNow.load().wake() }
+    public val laneWake: LaneWake = SessionWake(this, LaneWake { wakeNow.load().wake() })
+
+    /**
+     * The random values a machine of this session needs: the platform's secure source. When the session keeps its replay inputs
+     * each value drawn is kept ([RandomUsed]); in a replay the values are the recorded ones. Any thread.
+     */
+    public val random: RandomSource =
+        object : RandomSource {
+            override fun nextInt(): Int = replay.load().nextInt(source)
+
+            override fun fill(buffer: WriteBuffer) = replay.load().fill(source, buffer)
+        }
+
+    /** Whether this session keeps its replay inputs, so the content a call uploads is to be kept ([uploadCopy], [uploadSent], [uploadEnded]). */
+    public val recordsUploads: Boolean get() = replay.load() !== ReplayLane.Off
+
+    /**
+     * A copy of the bytes of [piece] for [uploadSent], made before the connection is offered the piece, which it may close at
+     * once. Give it to [uploadSent] when the connection took the piece, and to [uploadDropped] when it did not. Only while
+     * [recordsUploads].
+     */
+    public fun uploadCopy(piece: ByteSegments): ByteSegments = replay.load().uploadCopy(piece)
+
+    /** The connection took the piece of the content that the call at [seq] uploads, which [copy] copies; the recording owns [copy] now. */
+    public fun uploadSent(
+        seq: Seq,
+        copy: ByteSegments,
+    ): Unit = replay.load().uploadSent(seq.raw, copy)
+
+    /** The connection did not take the piece [copy] copies: it is given back. */
+    public fun uploadDropped(copy: ByteSegments): Unit = replay.load().uploadDropped(copy)
+
+    /** The connection took the end of the content that the call at [seq] uploads, with [trailers] after it. */
+    public fun uploadEnded(
+        seq: Seq,
+        trailers: Fields,
+    ): Unit = replay.load().uploadEnded(seq.raw, trailers)
+
+    /** The rings made for this session ([OrderedRing]), in the order they were made: the replay settles them by their number. */
+    private val rings = AtomicReference<List<OrderedRing>>(emptyList())
+
+    /** [ring] was made with this session's [laneWake]: the number its settles are recorded under. Any thread. */
+    internal fun ringMade(ring: OrderedRing): Int {
+        while (true) {
+            val seen = rings.load()
+            if (rings.compareAndSet(seen, seen + ring)) return seen.size
+        }
+    }
+
+    internal fun ringSettled(
+        number: Int,
+        seq: Seq,
+        how: Settlement,
+    ) {
+        val lane = replay.load()
+        if (lane !== ReplayLane.Off) lane.handled(number, seq.raw, how)
+    }
+
+    /**
+     * What a replay does where the recording says the app gave a message back: settles place [seq] of the ring numbered [ring] as
+     * [how]. [Settle.Superseded] when the session made no such ring.
+     */
+    public fun settleRing(
+        ring: Int,
+        seq: Seq,
+        how: Settlement,
+    ): Settle = rings.load().getOrNull(ring)?.settle(seq, how) ?: Settle.Superseded
 
     internal val top: Machine = Top(this)
 
@@ -694,3 +774,9 @@ private class Stack(
 
 /** Numbers sessions for their events, process-wide. */
 private val SessionNumbers = AtomicLong(1L)
+
+/** A [Session]'s [LaneWake]: a ring made with it ([OrderedRing]) belongs to the session, so what settles it is kept in its recording. */
+internal class SessionWake(
+    val session: Session,
+    private val to: LaneWake,
+) : LaneWake by to
