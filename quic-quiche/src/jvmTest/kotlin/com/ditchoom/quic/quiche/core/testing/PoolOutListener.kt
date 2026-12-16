@@ -263,7 +263,8 @@ class PoolOutListener : TestExecutionListener {
             } else {
                 ""
             }
-        val detail = sitesDetail + holders + loopsNote
+        val tapNote = if (PoolTap.enabled && grewBy > 0) "\n" + PoolTap.holders(name) else ""
+        val detail = sitesDetail + holders + loopsNote + tapNote
         if (grewBy > CLASS_LIMIT) {
             System.err.println(
                 "POOL-OUT VIOLATION $name began with $classBefore runs out and ended with $after by size class: $grew$detail",

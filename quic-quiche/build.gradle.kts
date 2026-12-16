@@ -10362,6 +10362,11 @@ afterEvaluate {
         // Put staged natives on the test runtime classpath so NativeLibLoader
         // can extract them as classloader resources.
         classpath += files(stagedNativeResourcesDir)
+        // `-PpoolTapJar=<jar>`: buffer-pool's jar as scripts/PoolTapPatch.java wrote it, first on the classpath, so each pool run's take is recorded with its stack.
+        providers.gradleProperty("poolTapJar").orNull?.let {
+            classpath = files(it) + classpath
+            systemProperty("quiche.poolOut.tap", "true")
+        }
         // The h3spec files H3SpecFilesTests holds the Kotlin case list, ledger and rows to: the pinned case list, the cases our server is known to fail, and the http3 tests the ledger names.
         systemProperty("h3spec.expectedFailures", rootProject.file("http3/h3spec/expected-failures.txt").absolutePath)
         systemProperty("h3spec.cases", rootProject.file("http3/h3spec/cases.txt").absolutePath)
