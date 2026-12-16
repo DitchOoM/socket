@@ -53,7 +53,39 @@ class ConnectionsReturnTheirMemoryTests {
         connections: Int = CONNECTIONS,
         echoes: Int = 1,
     ) = recordedBlocking {
+        // One connection first: what the process takes once and keeps (a lazily built cache, say) is not a connection's.
+        scenario(echo, abort, connections = 1, echoes = 1)
+        waitForQuiet()
         val before = PoolRuns.out()
+        scenario(echo, abort, connections, echoes)
+        // The loops free what they hold on their own threads as they stop: wait for the count, not for a time.
+        var after = PoolRuns.out()
+        var waited = 0
+        while (after > before && waited < 200) {
+            delay(50.milliseconds)
+            after = PoolRuns.out()
+            waited++
+        }
+        assertTrue(
+            after <= before,
+            "$connections connections left ${after - before} runs of the I/O pool out (before $before, after $after): ${PoolRuns.describe()}",
+        )
+    }
+
+    private suspend fun waitForQuiet() {
+        var last = PoolRuns.out()
+        repeat(40) {
+            delay(50.milliseconds)
+            last = PoolRuns.out().also { now -> if (now == last) return }
+        }
+    }
+
+    private suspend fun scenario(
+        echo: Boolean,
+        abort: Boolean,
+        connections: Int,
+        echoes: Int,
+    ) {
         val loops = LoopSet(2, stack = testNetStack)
         try {
             withCoreServer(
@@ -88,18 +120,6 @@ class ConnectionsReturnTheirMemoryTests {
         } finally {
             loops.close()
         }
-        // The loops free what they hold on their own threads as they stop: wait for the count, not for a time.
-        var after = PoolRuns.out()
-        var waited = 0
-        while (after > before && waited < 200) {
-            delay(50.milliseconds)
-            after = PoolRuns.out()
-            waited++
-        }
-        assertTrue(
-            after <= before,
-            "$connections connections left ${after - before} runs of the I/O pool out (before $before, after $after): ${PoolRuns.describe()}",
-        )
     }
 
     private suspend fun echoBack(stream: QuicStream) {
