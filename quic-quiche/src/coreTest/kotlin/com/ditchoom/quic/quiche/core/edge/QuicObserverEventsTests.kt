@@ -143,14 +143,13 @@ class QuicObserverEventsTests {
                                 }
                             }
                         }
-                    QuicConnection
-                        .connect(Quiche, LOOPBACK, port, ALPN, options) {
-                            openStream().orFail().send.finishOrFail()
-                            awaitEnd()
-                        }.orReturn { fail("not connected: $it") }
-                    val accepted = seen.firstOf<QuicAccepted>()
-                    // The stream's step and the connection's end race: the held step is told before or after the end.
-                    val held = seen.firstOf<QuicStepHeld>()
+                    // The client leaves once the held step is told, not when the server's connection idles out.
+                    val (accepted, held) =
+                        QuicConnection
+                            .connect(Quiche, LOOPBACK, port, ALPN, options) {
+                                openStream().orFail().send.finishOrFail()
+                                seen.firstOf<QuicAccepted>() to seen.firstOf<QuicStepHeld>()
+                            }.orReturn { fail("not connected: $it") }
                     assertEquals(20.milliseconds, held.bound)
                     assertTrue(held.held >= 60.milliseconds, "held ${held.held}")
                     assertEquals(accepted.at, assertIs<Where.Stream>(held.at).link)
