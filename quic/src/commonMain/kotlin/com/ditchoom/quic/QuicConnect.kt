@@ -33,7 +33,9 @@ import kotlin.time.Duration.Companion.seconds
  * refused, no answer in time, a handshake that failed). Only a cancellation raises. Suspends, never blocks a thread, and
  * is safe from a main thread.
  *
- * The connection is the caller's to [close][QuicConnection.close]. [TransportConfig.connectTimeout] of [config] bounds
+ * The connection is the caller's to [close][QuicConnection.close], also after it ended by itself (the peer closed it, an error,
+ * the idle timeout): it still holds the stream bytes and datagrams nobody read until that call (five unread datagrams kept five
+ * pooled buffers per connection). [TransportConfig.connectTimeout] of [config] bounds
  * the whole connect: resolving the name, its setup and every candidate's handshake; past it the connect answers
  * [Unreachable] with [ConnectionFailureReason.Timeout]. The peer may open streams as
  * [QuicOptions.incomingStreams] says: none by default on a client.

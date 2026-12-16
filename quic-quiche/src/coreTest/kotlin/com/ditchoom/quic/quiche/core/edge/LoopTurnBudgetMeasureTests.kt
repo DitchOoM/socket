@@ -12,6 +12,7 @@ import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameSize
 import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.decode.DecodePolicy
@@ -25,6 +26,7 @@ import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -99,13 +101,18 @@ class LoopTurnBudgetMeasureTests {
                 if (connections.addAndFetch(1) == 1) {
                     core.public().handleStreams {
                         val stream = this as QuicStream
-                        while (true) {
-                            val more =
-                                stream.receive.seam
-                                    .read(codec, codec, MAX) { it }
-                                    .fold({ true }, { false })
-                            if (!more) break
-                            if (stream.send.seam.write(frame()) !is StreamWrite.Written) break
+                        val reply = frame()
+                        try {
+                            while (true) {
+                                val more =
+                                    stream.receive.seam
+                                        .read(codec, codec, MAX) { it }
+                                        .fold({ true }, { false })
+                                if (!more) break
+                                if (stream.send.seam.write(reply.again()) !is StreamWrite.Written) break
+                            }
+                        } finally {
+                            reply.freeIfNeeded()
                         }
                     }
                 } else {
@@ -113,7 +120,12 @@ class LoopTurnBudgetMeasureTests {
                         val stream = this as QuicStream
                         // B's stream: the client's first frame opens it; then a frame every millisecond.
                         stream.receive.seam.read(codec, codec, MAX) { it }
-                        while (stream.send.seam.write(frame()) is StreamWrite.Written) delay(1.milliseconds)
+                        val beat = frame()
+                        try {
+                            while (stream.send.seam.write(beat.again()) is StreamWrite.Written) delay(1.milliseconds)
+                        } finally {
+                            beat.freeIfNeeded()
+                        }
                     }
                 }
             }) { server ->
@@ -124,14 +136,18 @@ class LoopTurnBudgetMeasureTests {
                 val b = bCore.connection.public()
                 val (aSend, aReceive) = a.openStream().getOrElse { error("no stream") }
                 val (bSend, bReceive) = b.openStream().getOrElse { error("no stream") }
+                val bFrame = frame()
+                val aFrame = frame()
                 val bReading: Job =
                     launch {
-                        bSend.seam.write(frame())
+                        bSend.seam.write(bFrame)
                         while (true) bReceive.seam.read(spinning, spinning, MAX) { it }.getOrElse { return@launch }
                     }
 
+                // The frames are written again and again (a write borrows its buffer) and freed once, after the table, so no
+                // allocation or free falls inside a timed round trip.
                 suspend fun roundTrip() {
-                    aSend.seam.write(frame())
+                    aSend.seam.write(aFrame.again())
                     aReceive.seam.read(codec, codec, MAX) { it }.getOrElse { error("A's reply") }
                 }
                 println("LOOP-TURN-HEADER spinMicros p50us p99us p999us rounds")
@@ -160,12 +176,16 @@ class LoopTurnBudgetMeasureTests {
                 println(
                     "LOOP-TURN B decoded inside=${bCore.connection.counts.framesDecodedInside} by reader=${bCore.connection.counts.framesDecodedByReader}",
                 )
-                bReading.cancel()
+                bReading.cancelAndJoin()
+                aFrame.freeIfNeeded()
+                bFrame.freeIfNeeded()
                 assertTrue(true)
                 a.close()
                 b.close()
             }
         }
+
+    private fun ReadBuffer.again(): ReadBuffer = also { position(0) }
 
     private fun frame(): ReadBuffer =
         BufferPool.io.allocate(64.bytes).apply {
