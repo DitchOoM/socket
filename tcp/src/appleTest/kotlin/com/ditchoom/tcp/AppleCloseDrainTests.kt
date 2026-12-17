@@ -122,11 +122,11 @@ class AppleCloseDrainTests {
                     assertEquals(before + 1, NwConnectionRelease.unreleased.value, "the connection was cancelled before the peer's end")
                     assertFalse(peer.resetSeen(), "the connection was reset before any abort")
                     client.abort()
-                    // At once: no peer end and no clock step is needed for the connection to go. What the peer sees is nothing new (our FIN
-                    // went already, and nothing is unread or unsent to reset), but whatever it sends to the gone connection meets a reset.
+                    // At once: no peer end and no clock step is needed for the connection to go. Our FIN went already, so the abort may
+                    // show the peer nothing yet (a send of its own then meets the reset) or its reset may be here already (a send then
+                    // fails): either way the connection is gone.
                     awaitHeld(before)
-                    peer.send(1)
-                    assertTrue(peer.resetSeen(HANG_GUARD), "an abort during the drain left the connection up")
+                    assertTrue(peer.isGone(HANG_GUARD), "an abort during the drain left the connection up")
                 } finally {
                     peer.close()
                 }
@@ -177,9 +177,8 @@ class AppleCloseDrainTests {
                     peer.awaitArrived()
                     clock.advance(GOODBYE_LIMIT)
                     awaitHeld(before)
-                    // Cancelled for good: bytes sent to it now meet a reset.
-                    peer.send(1)
-                    assertTrue(peer.resetSeen(HANG_GUARD), "the connection stayed up past the limit")
+                    // Cancelled for good: the reset is here already, or a byte sent to it meets one.
+                    assertTrue(peer.isGone(HANG_GUARD), "the connection stayed up past the limit")
                 } finally {
                     peer.close()
                 }
@@ -293,8 +292,7 @@ class AppleCloseDrainTests {
                     assertFalse(peer.resetSeen(), "the connection was reset before any abort")
                     serverSide.abort()
                     awaitHeld(before)
-                    peer.send(1)
-                    assertTrue(peer.resetSeen(HANG_GUARD), "an abort during the drain left the connection up")
+                    assertTrue(peer.isGone(HANG_GUARD), "an abort during the drain left the connection up")
                 } finally {
                     peer.close()
                 }

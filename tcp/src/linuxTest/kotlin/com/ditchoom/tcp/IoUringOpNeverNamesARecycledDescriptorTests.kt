@@ -307,7 +307,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
                     check(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0) { "socketpair failed: errno $errno" }
                     moveOnto(fds[0], number)
                     val mark = MARK.encodeToByteArray()
-                    check(send(fds[1], mark.refTo(0), mark.size.convert(), 0) == mark.size.toLong())
+                    check(send(fds[1], mark.refTo(0), mark.size.convert(), MSG_NOSIGNAL) == mark.size.toLong())
                     return Impostor(number, fds[1])
                 }
             }
@@ -433,3 +433,6 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
         }
     }
 }
+
+/** A write to a closed peer must be an error, never the SIGPIPE that ends the process: `MSG_NOSIGNAL` of bits/socket.h. */
+private const val MSG_NOSIGNAL = 0x4000

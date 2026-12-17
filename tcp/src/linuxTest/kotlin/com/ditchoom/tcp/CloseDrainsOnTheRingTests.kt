@@ -145,9 +145,8 @@ class CloseDrainsOnTheRingTests {
                     peer.awaitArrived()
                     clock.advance(GOODBYE_LIMIT)
                     awaitCount(before)
-                    // Closed for good: bytes sent to it now meet a reset.
-                    peer.send(1)
-                    assertTrue(peer.tornDown(HANG_GUARD), "the descriptor stayed open past the limit")
+                    // Closed for good: the reset is here already, or a byte sent to it meets one.
+                    assertTrue(peer.isGone(HANG_GUARD), "the descriptor stayed open past the limit")
                 } finally {
                     peer.close()
                 }
