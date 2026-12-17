@@ -15,10 +15,20 @@ import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.get
+import kotlinx.cinterop.memScoped
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
+import platform.posix.AF_UNIX
+import platform.posix.SOCK_STREAM
+import platform.posix.close
+import platform.posix.socketpair
 import kotlin.concurrent.AtomicLong
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,6 +95,29 @@ class CloseDrainsOnTheRingTests {
                 }
             } finally {
                 listener.close()
+            }
+        }
+
+    /** The order an abort on another thread can take: the drain is published, aborted, and only then started. */
+    @OptIn(ExperimentalForeignApi::class)
+    @Test
+    fun anAbortBeforeTheDrainStartsStillEndsItOnceAsAReset() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            memScoped {
+                val pair = allocArray<IntVar>(2)
+                assertEquals(0, socketpair(AF_UNIX, SOCK_STREAM, 0, pair))
+                try {
+                    val endings = Channel<Boolean>(Channel.UNLIMITED)
+                    val drain = CloseDrain(pair[0], HANG_GUARD, Clocks.System.marks) { reset -> endings.trySend(reset) }
+                    drain.abort()
+                    drain.start()
+                    assertTrue(withTimeout(HANG_GUARD / 2) { endings.receive() }, "the abort was lost: the drain ended as a graceful close")
+                    drain.abort()
+                    assertTrue(endings.tryReceive().isFailure, "the drain ended twice")
+                } finally {
+                    close(pair[0])
+                    close(pair[1])
+                }
             }
         }
 

@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.AtomicInt
+import kotlin.concurrent.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 
@@ -39,17 +40,22 @@ internal class CloseDrain(
     private val onEnded: (reset: Boolean) -> Unit,
 ) {
     private val aborted = AtomicInt(0)
-    private lateinit var job: Job
+    private val job = AtomicReference<Job?>(null)
 
-    /** Starts draining. Nothing is read before the coroutine runs, so [abort] may come at any point after this returns. */
+    /**
+     * Starts draining, once. An [abort] may come before it, during it or after it: each side writes its own word first and then reads
+     * the other's, so whichever comes second cancels the job, and a job cancelled before it ran still runs [onEnded] (atomic start).
+     */
     fun start() {
-        job = scope.launch(start = CoroutineStart.ATOMIC) { drain() }
+        val started = scope.launch(start = CoroutineStart.ATOMIC) { drain() }
+        job.value = started
+        if (aborted.value != 0) started.cancel()
     }
 
     /** Ends the drain now and has the connection reset. A drain that already ended has nothing to reset: this does nothing. */
     fun abort() {
         aborted.value = 1
-        job.cancel()
+        job.value?.cancel()
     }
 
     private suspend fun drain() {
