@@ -12,7 +12,12 @@ about it. The verdict is one of four named outcomes, no cell-specific knowledge 
                                        §6.2, PTO doubled per expiry) or without the data outstanding, answered no
                                        request, closed with an error, or delivered wrong content.
   ExplainedByLoss(facts)               does not block. Data the failure needed (see needed_items) was sent, never reached
-                                       its receiver in any copy, and every obligation of ours above held to the end.
+                                       its receiver in any copy in time, and every obligation of ours above held to the end.
+                                       A copy reaches its receiver in time when it arrives before the receiver's idle deadline
+                                       (RFC 9000 §10.1: the effective idle timeout after the later of the last packet the receiver
+                                       could read and its first ack-eliciting send after that, see idle_deadline); one that
+                                       arrives later reached a connection already gone. Without the idle timeout in the evidence
+                                       every delivered copy counts, as before.
   PeerFault(obligation, detail)        does not block, is reported. The peer did not acknowledge an ack-eliciting packet
                                        of ours that reached it intact while it kept sending in the same packet number space.
   Unexplained(reason)                  blocks. The evidence is missing or truncated, a packet could not be read, or
@@ -145,12 +150,54 @@ def needed_keys(c, ours):
     return needed
 
 
-def loss_facts(ledger, c, ours):
-    """[text] for each stretch of needed data that was sent and never delivered, with how many copies were sent."""
+def readable_by_peer(ledger):
+    """readable(packet space, arrival ms) for the peer, from what the ledger shows reached it, not from an assumption (an
+    over-estimate of its keys, so its deadline is never early): Handshake and 0-RTT packets after one of our Initial
+    packets with CRYPTO reached it (the ClientHello or ServerHello), 1-RTT packets after one of our Handshake packets
+    with CRYPTO did (its Finished; before it a 1-RTT packet is unreadable, RFC 9001 §5.7)."""
+    def first_arrival(space):
+        times = [d["arrived"] for d in ledger if d["from"] == "us" and d["fate"] == "delivered" and d.get("arrived") is not None
+                 and any(p["space"] == space and any(f[0] == "crypto" for f in p["frames"] or []) for p in d["packets"])]
+        return min(times, default=float("inf"))
+    since = {"initial": float("-inf"), "handshake": first_arrival("initial"), "0RTT": first_arrival("initial"),
+             "1RTT": first_arrival("handshake")}
+    return lambda space, at: at >= since.get(space, float("inf"))
+
+
+def idle_deadline(ledger, receiver, idle, readable):
+    """The ms (ledger time) after which [receiver] ("us" or "peer") had timed out, or None when no packet could keep it alive
+    or [idle] is unknown. RFC 9000 §10.1: its timer restarts when it processes a packet, [readable(space, ms)], and when it
+    sends an ack-eliciting packet and has sent none since its last receipt; it ends the connection [idle] ms later. Walks the
+    events in time order and stops at the first that comes after the deadline the earlier ones set."""
+    if idle is None:
+        return None
+    sender = "peer" if receiver == "us" else "us"
+    events = []
+    for d in ledger:
+        if d["from"] == receiver and any(f[0] in ACK_ELICITING for p in d["packets"] for f in p["frames"] or []):
+            events.append((d["t"], 1))
+        elif d["from"] == sender and d["fate"] == "delivered" and d.get("arrived") is not None:
+            if any(readable(p["space"], d["arrived"]) for p in d["packets"]):
+                events.append((d["arrived"], 0))
+    last, sent_since = None, False
+    for at, is_send in sorted(events):
+        if last is not None and at > last + idle:
+            break
+        if is_send and sent_since:
+            continue
+        last, sent_since = at, bool(is_send)
+    return None if last is None else last + idle
+
+
+def loss_facts(ledger, c, ours, deadlines=None):
+    """[text] for each stretch of needed data that was sent and never delivered, with how many copies were sent. [deadlines]
+    ({"us": ms, "peer": ms}, either may be None) is when each side had timed out: a copy that arrived after it was no delivery."""
+    deadlines = deadlines or {}
     needed = needed_keys(c, ours)
     sent = collections.defaultdict(list)
     got = collections.defaultdict(list)
     copies = collections.defaultdict(list)
+    late = collections.defaultdict(list)
     for d in ledger:
         for key, lo, hi in data_items(d):
             if not needed(key, d["from"]):
@@ -158,21 +205,32 @@ def loss_facts(ledger, c, ours):
             sent[(d["from"], key)].append((lo, hi))
             copies[(d["from"], key)].append((lo, hi, d["t"]))
             if d["fate"] == "delivered":
-                got[(d["from"], key)].append((lo, hi))
+                receiver = "us" if d["from"] == "peer" else "peer"
+                deadline = deadlines.get(receiver)
+                if deadline is not None and d.get("arrived") is not None and d["arrived"] > deadline:
+                    late[(d["from"], key)].append((lo, hi, d["arrived"], deadline))
+                else:
+                    got[(d["from"], key)].append((lo, hi))
     facts = []
     for (sender, key), wanted in sorted(sent.items(), key=lambda kv: str(kv[0])):
         for lo, hi in uncovered(wanted, got[(sender, key)]):
             of = [t for (a, b, t) in copies[(sender, key)] if a < hi and b > lo]
             where = "peer to us" if sender == "peer" else "us to peer"
             label = "/".join(str(x) for x in key)
-            facts.append(f"{where} {label} [{lo}, {hi}): {len(of)} cop{'y' if len(of) == 1 else 'ies'} sent, none delivered (last at {of[-1] / 1000:.3f} s)")
+            tail = ""
+            after = [(at, dl) for (a, b, at, dl) in late[(sender, key)] if a < hi and b > lo]
+            if after:
+                tail = f"; the copy that arrived, at {min(at for at, _ in after) / 1000:.3f} s, came after its receiver's idle deadline at {after[0][1] / 1000:.3f} s"
+            facts.append(f"{where} {label} [{lo}, {hi}): {len(of)} cop{'y' if len(of) == 1 else 'ies'} sent, none delivered in time (last at {of[-1] / 1000:.3f} s){tail}" if tail else f"{where} {label} [{lo}, {hi}): {len(of)} cop{'y' if len(of) == 1 else 'ies'} sent, none delivered (last at {of[-1] / 1000:.3f} s)")
     return facts
 
 
-def ignored_packets(ledger, receiver):
+def ignored_packets(ledger, receiver, held=None):
     """[(sender's packet, space, delivered at ms, receiver's next packet in the space)] for ack-eliciting packets that reached
     [receiver] intact ("us" or "peer") which no ACK the receiver ever sent covers, while the receiver sent a packet
-    in the same space more than ACK_SLACK_MS later and had not begun closing."""
+    in the same space more than ACK_SLACK_MS later and had not begun closing. [held(raw space, space, ms)] says whether the
+    receiver held the keys to read a packet delivered then; one it could not read is not owed an ACK (RFC 9001 §5.7: it
+    may be dropped, or buffered until the keys exist). None: every packet is owed."""
     sender = "peer" if receiver == "us" else "us"
     acked = collections.defaultdict(list)
     closed_at = float("inf")
@@ -195,6 +253,8 @@ def ignored_packets(ledger, receiver):
             if p["pn"] is None or not any(f[0] in ACK_ELICITING for f in p["frames"] or []):
                 continue
             space = space_of(p)
+            if held is not None and not held(p["space"], space, d["arrived"] if d.get("arrived") is not None else d["t"]):
+                continue
             if any(lo <= p["pn"] <= hi for lo, hi in acked[space]):
                 continue
             later = [t for t in sends[space] if t > d["t"] + ACK_SLACK_MS]
@@ -328,13 +388,23 @@ def judge_connection(port, c, ledger, ours, peer_role, h, origin_ms=0.0):
         verdicts.append(OurFault("close", f"{q}: we closed with {sorted({(x['space'], x['code']) for x in c['local_closes'] if x['code'] != 0})}"))
     if peer_role == "client" and not h.answered_every_request(c):
         verdicts.append(OurFault("respond", f"{q}: {c['peer_bidi_streams_opened']} request stream(s) opened, {c['fin_sent_streams']} answered, {c.get('peer_unfinished_streams', 0)} left unfinished by the peer"))
-    for pn, space, at, later in ignored_packets(ledger, "us"):
+    windows = c["wire"].get("key_windows")
+    shift = c["wire"].get("capture_minus_qlog_ms", 0.0) - origin_ms
+
+    def held(raw, space, at):
+        window = windows.get(raw) or windows.get(space)
+        return window is not None and window[0] + shift < at and (window[1] is None or at <= window[1] + shift)
+
+    for pn, space, at, later in ignored_packets(ledger, "us", held if windows is not None else None):
         verdicts.append(OurFault("acknowledge", f"{q}: packet {pn} of the peer reached us intact in the {space} space at {at / 1000:.3f} s and we never acknowledged it, though we sent in that space at {later / 1000:.3f} s"))
     if any(isinstance(v, OurFault) for v in verdicts):
         return verdicts
     for pn, space, at, later in ignored_packets(ledger, "peer"):
         verdicts.append(PeerFault("acknowledge", f"{q}: our packet {pn} reached the peer intact in the {space} space at {at / 1000:.3f} s; it never acknowledged it and sent in that space at {later / 1000:.3f} s"))
-    facts = loss_facts(ledger, c, ours) + waited
+    idle = c["wire"].get("idle_timeout_ms")
+    deadlines = {"us": idle_deadline(ledger, "us", idle, lambda space, at: windows is None or held(space, space_of({"space": space}), at)),
+                 "peer": idle_deadline(ledger, "peer", idle, readable_by_peer(ledger))}
+    facts = loss_facts(ledger, c, ours, deadlines) + waited
     if facts:
         verdicts.append(ExplainedByLoss(f"{q}: " + "; ".join(facts)))
     elif not any(isinstance(v, (PeerFault, Unexplained)) for v in verdicts):
