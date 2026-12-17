@@ -127,6 +127,7 @@ internal class Turn(
         traced(TraceSection.ConnReceive) {
             try {
                 c.feed(bytes, length, from, now, on)
+                c.network.heard()
                 c.slots.keepAlive.touched(now)
                 c.slots.datagrams.received(now)
                 c.settleEarly(now).ifRefused { finish(now, it) }
@@ -151,8 +152,7 @@ internal class Turn(
             NetworkStep.Nudge -> c.networkUsable(now)
             NetworkStep.NudgeAfresh -> c.carryingRehomed(now)
             NetworkStep.Wait -> Unit
-            NetworkStep.End -> finish(now, ConnEnd.LocalAddressGone)
-            NetworkStep.Lost -> finish(now, ConnEnd.NetworkLost)
+            NetworkStep.Probe -> c.probeNow()
         }
     }
 

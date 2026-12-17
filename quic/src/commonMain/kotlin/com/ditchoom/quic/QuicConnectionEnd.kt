@@ -60,10 +60,18 @@ sealed interface QuicConnectionEnd {
 
     /** The network under the connection went away or failed. */
     sealed interface Network : QuicConnectionEnd {
-        /** The idle timeout passed while the network monitor reported no usable network. */
+        /**
+         * The idle timeout passed after the platform last reported no usable network, or the loss of the network a pinned
+         * connection is pinned to, and no datagram arrived since. The report alone never ends a connection: it is a hint
+         * that makes the connection probe, and the connection lived until its idle timeout.
+         */
         data object Lost : Network
 
-        /** The local address the connection's socket was bound to went away, and the connection could not move. */
+        /**
+         * The idle timeout passed after the platform last reported a usable network without the local address the
+         * connection's socket is bound to, which the connection could not or did not follow, and no datagram arrived since.
+         * The report alone never ends a connection.
+         */
         data object LocalAddressGone : Network
 
         /** No path the connection could send on was left. */

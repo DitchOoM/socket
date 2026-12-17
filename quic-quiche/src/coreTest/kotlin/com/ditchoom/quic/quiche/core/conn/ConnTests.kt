@@ -221,18 +221,75 @@ class ConnTests {
         assertIs<ConnEnd.IdleTimeout>(rig.sink.ended.single())
     }
 
+    /** A report of a network without the bound address is a hint: the connection probes the socket it has at once, and lives. */
     @Test
-    fun aNetworkThatReturnsWithoutTheBoundAddressEndsTheConnectionAtOnce() {
+    fun aNetworkThatReturnsWithoutTheBoundAddressDoesNotEndTheConnectionAndProbesAtOnce() {
         val api = StubQuicheApi().apply { connTimeout = 30.seconds }
-        val rig = ConnRig(api)
+        val out = Counted()
+        val rig = ConnRig(api, io = out.io)
         rig.pass(0)
         rig.conn.submit(NetworkWork(NetworkChange.Gone))
         rig.pass(1 * ms)
+        api.onProbeNow = { api.connSendQueue.addLast(60) }
 
         rig.conn.submit(NetworkWork(NetworkChange.Moved))
         rig.pass(2 * ms)
 
+        assertEquals(emptyList(), rig.sink.ended, "the report ended nothing")
+        assertEquals(1, out.sent, "the socket it has was probed in the pass that heard the report")
+    }
+
+    /** What ends it is the idle timeout, and it says why: the network had no address the socket is bound to. */
+    @Test
+    fun anIdleTimeoutAfterANetworkWithoutTheBoundAddressEndsAsLocalAddressGone() {
+        val api = StubQuicheApi().apply { connTimeout = 5.seconds }
+        val rig = ConnRig(api)
+        rig.pass(0)
+        rig.conn.submit(NetworkWork(NetworkChange.Moved))
+        rig.pass(1 * ms)
+        assertEquals(emptyList(), rig.sink.ended)
+        api.timedOut = true
+        api.closed = true
+        rig.pass(5_000 * ms)
+
         assertSame(ConnEnd.LocalAddressGone, rig.sink.ended.single())
+    }
+
+    /** The socket's own final error is a real end, however the network was reported, and the probe finds it at once. */
+    @Test
+    fun aSocketThatFailsForGoodWhenProbedAfterANetworkReportEndsAtThatMoment() {
+        val api = StubQuicheApi().apply { connTimeout = 30.seconds }
+        val io = FakeIo()
+        val rig = ConnRig(api, io = io)
+        rig.pass(0)
+        io.onSend = { SendBatchResult.Partial(0, com.ditchoom.quic.quiche.core.udp.UdpError.SocketClosed) }
+        api.onProbeNow = { api.connSendQueue.addLast(60) }
+
+        rig.conn.submit(NetworkWork(NetworkChange.Moved))
+        rig.pass(2 * ms)
+        rig.pass(3 * ms)
+
+        assertIs<ConnEnd.SocketFailed>(rig.sink.ended.single(), "the socket said it was over: that, not the report, ended it")
+    }
+
+    /** A pinned network reported gone: the pinned socket stays and probes, nothing ends, and the idle timeout says NetworkLost. */
+    @Test
+    fun aPinnedNetworkReportedGoneKeepsTheConnectionProbingUntilTheIdleTimeoutEndsItAsNetworkLost() {
+        val api = StubQuicheApi().apply { connTimeout = 5.seconds }
+        val out = Counted()
+        val rig = ConnRig(api, io = out.io)
+        rig.pass(0)
+        api.onProbeNow = { api.connSendQueue.addLast(60) }
+
+        rig.conn.submit(NetworkWork(NetworkChange.PinnedLost))
+        rig.pass(1 * ms)
+
+        assertEquals(emptyList(), rig.sink.ended, "the report ended nothing")
+        assertEquals(1, out.sent, "the pinned socket was probed at once")
+        api.timedOut = true
+        api.closed = true
+        rig.pass(5_000 * ms)
+        assertSame(ConnEnd.NetworkLost, rig.sink.ended.single())
     }
 
     @Test

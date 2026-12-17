@@ -23,25 +23,27 @@ class HomeWatchTests {
 
     @Test
     fun theSameV4AddressOnANewNetworkIsARehomeUntilTheLoopSaysTheSocketIsThere() {
-        val watch = HomeWatch(OnMove.End)
+        val watch = HomeWatch(OnMove.Stay)
         assertEquals(HomeStep.Gone, watch.offline())
         assertEquals(HomeStep.Rehome, watch.up(after, RouteSource.Resolved("192.0.2.10"), carried("192.0.2.10", before)), "unvalidated")
         assertEquals(HomeStep.Stay, watch.up(after, RouteSource.Resolved("192.0.2.10"), carried("192.0.2.10", after)), "reopened there")
     }
 
     @Test
-    fun aV6NetworkBackWithoutItsAddressWaitsAndThenWithANewPrivacyAddressEndsAsMoved() {
-        val watch = HomeWatch(OnMove.End)
+    fun aV6NetworkBackWithoutItsAddressWaitsAndThenWithANewPrivacyAddressIsToldAsMovedAndEveryLaterReadingStillCounts() {
+        val watch = HomeWatch(OnMove.Stay)
         val home = carried("2001:db8::3eed", before)
         assertEquals(HomeStep.Gone, watch.offline())
         assertEquals(HomeStep.Stay, watch.up(after, noRoute, home), "unvalidated, only link-local: still no route")
         assertEquals(HomeStep.Moved, watch.up(after, RouteSource.Resolved("2001:db8::cc30"), home), "validated, new address")
-        assertEquals(HomeStep.Stay, watch.offline(), "a moved connection is told nothing more")
+        // The report is a hint and ends nothing: the connection is told each change after it, and the address back is usable.
+        assertEquals(HomeStep.Gone, watch.offline(), "a moved connection is told the network went again")
+        assertEquals(HomeStep.Usable, watch.up(before, RouteSource.Resolved("2001:db8::3eed"), home), "its own address is back")
     }
 
     @Test
     fun anAddressThatArrivesLateOnTheNewNetworkStillReopensTheSocket() {
-        val watch = HomeWatch(OnMove.End)
+        val watch = HomeWatch(OnMove.Stay)
         val home = carried("192.0.2.10", before)
         watch.offline()
         assertEquals(HomeStep.Stay, watch.up(after, noRoute, home))
@@ -50,7 +52,7 @@ class HomeWatchTests {
 
     @Test
     fun theSameNetworkBackWithTheSameAddressSendsAtOnceWithoutReopening() {
-        val watch = HomeWatch(OnMove.End)
+        val watch = HomeWatch(OnMove.Stay)
         val home = carried("192.0.2.10", before)
         watch.offline()
         assertEquals(HomeStep.Usable, watch.up(before, RouteSource.Resolved("192.0.2.10"), home))
@@ -60,7 +62,7 @@ class HomeWatchTests {
     /** A socket on no named network claims the first one named, which the loop takes without a reopen. */
     @Test
     fun aSocketOnNoNamedNetworkClaimsTheFirstOneNamed() {
-        val watch = HomeWatch(OnMove.End)
+        val watch = HomeWatch(OnMove.Stay)
         assertEquals(HomeStep.Claim, watch.up(before, RouteSource.Resolved("192.0.2.10"), carried("192.0.2.10", NetworkId.Unidentified)))
         assertEquals(HomeStep.Stay, watch.up(before, RouteSource.Resolved("192.0.2.10"), carried("192.0.2.10", before)))
         assertEquals(HomeStep.Rehome, watch.up(after, RouteSource.Resolved("192.0.2.10"), carried("192.0.2.10", before)))
@@ -108,8 +110,8 @@ class HomeWatchTests {
     @Test
     fun onlyAnAutomaticPolicyMoves() {
         assertEquals(OnMove.Migrate, onMoveOf(MigrationPolicy.Automatic))
-        assertEquals(OnMove.End, onMoveOf(MigrationPolicy.Manual))
-        assertEquals(OnMove.End, onMoveOf(MigrationPolicy.Forbidden))
+        assertEquals(OnMove.Stay, onMoveOf(MigrationPolicy.Manual))
+        assertEquals(OnMove.Stay, onMoveOf(MigrationPolicy.Forbidden))
     }
 }
 

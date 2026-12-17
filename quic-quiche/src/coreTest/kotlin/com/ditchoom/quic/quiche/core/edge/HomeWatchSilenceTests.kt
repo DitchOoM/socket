@@ -185,7 +185,7 @@ class HomeWatchSilenceTests {
         assertEquals(HomeStep.Stay, HomeWatch(OnMove.Migrate).silent(noRoute))
         val offline = HomeWatch(OnMove.Migrate).apply { offline() }
         assertEquals(HomeStep.Stay, offline.silent(fromWifi))
-        assertEquals(HomeStep.Stay, HomeWatch(OnMove.End).silent(fromWifi))
+        assertEquals(HomeStep.Stay, HomeWatch(OnMove.Stay).silent(fromWifi))
     }
 
     private fun linksOf(vararg links: Pair<NetworkId, String>): LinkAddresses =

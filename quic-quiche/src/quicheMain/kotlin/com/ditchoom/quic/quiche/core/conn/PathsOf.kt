@@ -174,12 +174,17 @@ internal fun ConnParts.stepPaths(now: Nanos): PathStep =
  * client's unfinished move is followed afresh on it: the probes that failed before say nothing of this network.
  */
 internal fun ConnParts.networkUsable(now: Nanos) {
-    slots.ack.mustWrite()
-    timer.nudge()
+    probeNow()
     when (val paths = slots.paths) {
         is Paths.Client -> paths.paths.networkChanged(now).also { paths.paths.rebinds.renewed(now, Rebind.Same) }
         is Paths.Server -> Unit
     }
+}
+
+/** Inside: the connection sends its probes on the socket it has at once, whatever the network was reported to be. */
+internal fun ConnParts.probeNow() {
+    slots.ack.mustWrite()
+    timer.nudge()
 }
 
 /** Inside: [networkUsable], from a carrying socket reopened at [now] in the old one's place, whose path is judged afresh. */

@@ -2,8 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.InternetAccess
@@ -24,6 +28,7 @@ import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
@@ -68,7 +73,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * A pinned connection's radio request and network over its whole life: let go exactly once however the connect or the
  * connection ends (cancelled while it waits, a candidate that lost its race, a close, an idle end); a lost radio ends the
- * connection at once as [QuicConnectionEnd.Network.Lost]; and the network it reports at its end is its radio's, not the
+ * connection nothing (a hint: its socket's own error or the idle timeout does); and the network it reports at its end is its radio's, not the
  * default route's.
  */
 class CorePinnedRadioLifeTests {
@@ -163,21 +168,32 @@ class CorePinnedRadioLifeTests {
             }
         }
 
+    /**
+     * The platform's report that the radio's network is lost is a hint: the pinned socket may carry still, and the
+     * connection lives and delivers on it, and is not moved to another network. Only the socket's own error, the close, the
+     * peer or the idle timeout end it (the idle one, named for the lost network, is `CoreNetworkAtCloseTests`' on virtual time).
+     */
     @Test
-    fun aLostRadioEndsThePinnedConnectionAtOnceAsNetworkLostOnItsRadiosNetwork() =
+    fun aLostRadioReportEndsNothingAndThePinnedConnectionStillDelivers() =
         quiche {
             withCoreEchoServer { server ->
                 val radios = FakeRadios()
                 val client = pinnedConnect(server.port, pinnedWifi, radios.source, jdkLoops)
                 val public = client.connection.public()
                 radios.states.value = RadioNow.Lost
-                val end = withTimeout(RIG_WAIT) { public.awaitEnd() }
-                assertIs<QuicConnectionEnd.Network.Lost>(
-                    end,
-                    "a pinned connection whose radio is gone ends as the network lost, not as its idle timeout",
+                val stream = client.connection.openStream()
+                stream.writeAvailableAndFree(
+                    BufferPool.io.allocate(4.bytes).apply {
+                        writeInt(7)
+                        resetForRead()
+                    },
+                    5.seconds,
                 )
-                val atEnd = assertIs<NetworkAtClose.Observed>(assertIs<QuicConnectionLife.Ended>(public.life()).network)
-                assertEquals(NetworkState.Offline, atEnd.observation.state)
+                val echoed = withTimeout(RIG_WAIT) { stream.read(5.seconds).bufferOrNull() }
+                assertIs<ReadBuffer>(echoed, "the pinned socket carried on after the report")
+                echoed.freeIfNeeded()
+                assertIs<QuicConnectionLife.Open>(public.life(), "the report ended the connection")
+                public.close(QuicCloseChoice.Immediate(QuicError.NoError))
             }
         }
 
