@@ -99,6 +99,9 @@ instead of the clean end. JVM, Android and Linux tell the two apart; Apple and N
 Android (after everything written, within the close's bound) and on Linux (one best-effort `SSL_shutdown` as the descriptor is freed);
 an aborted or failed connection sends none, so the peer sees a cut, not a finished stream.
 
+Once this side has asked to close, the end is ours: a read that was waiting, or one that comes after, answers `End.WeClosed` even when the peer's cut
+arrives while the close_notify is still being said. An end the reads had already seen stays what it was.
+
 ## Platform Mapping
 
 Each platform maps its native errors to the same sealed hierarchy:
