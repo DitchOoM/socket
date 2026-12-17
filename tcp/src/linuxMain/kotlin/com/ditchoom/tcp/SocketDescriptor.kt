@@ -14,6 +14,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicLong
+import kotlin.concurrent.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
@@ -59,6 +60,27 @@ internal class SocketDescriptor(
     private val inFlight = Array(Lane.entries.size) { AtomicLong(NO_OPERATION) }
 
     val isOpen: Boolean get() = state.value and CLOSED_BIT == 0 && descriptor.value >= 0
+
+    /** How the descriptor leaves the process: set by the close that began closing, read by whoever releases. */
+    private val ending = AtomicReference<Ending>(Ending.Immediate)
+
+    private sealed interface Ending {
+        /** The descriptor closes at once when released: a failure's close, or a close of a connection that never opened. */
+        data object Immediate : Ending
+
+        /** A graceful close began: once nothing uses the descriptor, our direction ends and what the peer sends is dropped for at most [limit]. */
+        class Graceful(
+            val limit: Duration,
+        ) : Ending
+
+        /** The drain is running: it closes the descriptor when it ends. */
+        class Draining(
+            val drain: CloseDrain,
+        ) : Ending
+
+        /** An abort came after a graceful close began: the descriptor resets when released. */
+        data object Reset : Ending
+    }
 
     /** Who submits on a descriptor concurrently: one reader and one writer. Each lane has one operation in flight. */
     enum class Lane { Read, Write }
@@ -182,14 +204,45 @@ internal class SocketDescriptor(
      */
     fun close() {
         if (!beginClosing()) return
-        // After the bit is set: see [submit]. A lane with nothing prepared has nothing to cancel.
-        Lane.entries.forEach { lane -> IoUringManager.cancelOperation(inFlight[lane.ordinal].value) }
+        cancelParked()
         if (exit()) release()
     }
 
-    /** [close], after the descriptor was told to reset: the close the ring runs sends an RST and drops what is unsent. */
+    /** After the bit is set: see [submit]. A lane with nothing prepared has nothing to cancel. */
+    private fun cancelParked() {
+        Lane.entries.forEach { lane -> IoUringManager.cancelOperation(inFlight[lane.ordinal].value) }
+    }
+
+    /**
+     * [close] for a goodbye: once nothing uses the descriptor, [teardown] runs (the TLS close_notify), our direction ends (the
+     * FIN), what the peer still sends is read and dropped on the ring until its end or [limit] on the connection's clock, and
+     * only then does the descriptor close. [abort] still resets at once, while this drains.
+     */
+    fun closeGracefully(limit: Duration) {
+        // Before the closing bit: an abort that finds the bit set must find the goodbye too, or it would miss it. A close that
+        // began by a failure or an abort leaves this alone (an abort already set Reset), and a failure's drain ends on its error.
+        ending.compareAndSet(Ending.Immediate, Ending.Graceful(limit))
+        if (!beginClosing()) return
+        cancelParked()
+        if (exit()) release()
+    }
+
+    /**
+     * [close], after the descriptor was told to reset: the close the ring runs sends an RST and drops what is unsent. A
+     * graceful close already under way (its drain included) is turned into the reset.
+     */
     fun abort() {
         withOpenNowOr(Unit) { fd -> setLingerReset(fd) }
+        while (true) {
+            when (val current = ending.value) {
+                Ending.Immediate, is Ending.Graceful -> if (ending.compareAndSet(current, Ending.Reset)) break
+                is Ending.Draining -> {
+                    current.drain.abort()
+                    break
+                }
+                Ending.Reset -> break
+            }
+        }
         close()
     }
 
@@ -237,9 +290,36 @@ internal class SocketDescriptor(
         try {
             teardown()
         } finally {
-            closeSocket(fd)
-            IoUringManager.onSocketClosed()
+            end(fd)
         }
+    }
+
+    /** The descriptor's last step, by how the close began: at once, after a drain, or as a reset. */
+    private fun end(fd: Int) {
+        while (true) {
+            when (val current = ending.value) {
+                Ending.Immediate -> return finish(fd, reset = false)
+                Ending.Reset -> return finish(fd, reset = true)
+                is Ending.Draining -> error("a descriptor was released twice")
+                is Ending.Graceful -> {
+                    val drain = CloseDrain(fd, current.limit, clocks().marks) { reset -> finish(fd, reset) }
+                    if (!ending.compareAndSet(current, Ending.Draining(drain))) continue
+                    // Our direction ends after everything written (it is in the kernel's queue); the FIN follows it. Best effort: a peer that is gone has none to get.
+                    platform.posix.shutdown(fd, platform.posix.SHUT_WR)
+                    drain.start()
+                    return
+                }
+            }
+        }
+    }
+
+    private fun finish(
+        fd: Int,
+        reset: Boolean,
+    ) {
+        if (reset) setLingerReset(fd)
+        closeSocket(fd)
+        IoUringManager.onSocketClosed()
     }
 
     private companion object {

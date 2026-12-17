@@ -18,7 +18,9 @@ import com.ditchoom.io.loop.resumeOffThisThread
 import com.ditchoom.transport.PlatformIOException
 import com.ditchoom.transport.SocketClosedException
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

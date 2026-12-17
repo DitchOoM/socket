@@ -16,7 +16,6 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
-import com.ditchoom.io.Deadline
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
@@ -61,7 +60,6 @@ import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * A TCP connection on the shared owned loops ([TcpSeat]): non-blocking NIO, written and read on the caller's thread
@@ -415,15 +413,6 @@ internal abstract class SeatClientSocket(
         super.closeChannel()
     }
 }
-
-/**
- * How long the TLS goodbye may take once everything written is on its way: the connection's write policy, at most
- * [GOODBYE_LIMIT], so a peer that stopped reading never keeps a closed connection's memory. It bounds the goodbye only,
- * never the writes still owed.
- */
-internal fun goodbyeLimit(policy: Deadline): Duration = minOf(policy.toDuration(), GOODBYE_LIMIT)
-
-internal val GOODBYE_LIMIT = 5.seconds
 
 /** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
 internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig.Default) }
