@@ -26,6 +26,7 @@ case "$mode" in
   hang)    echo "[ RUN      ] a.B.c"; exec sleep 30 ;;
   nothing) echo "[==========] Running 0 tests from 0 test cases."; exit 0 ;;
   stall)   echo "[ RUN      ] a.B.c"; echo "[nw-udp] cancel pending 6s"; exit 0 ;;
+  segv)    echo "[ RUN      ] a.B.c"; kill -SEGV $$ ;;
 esac
 KEXE
 chmod +x "$tmp/kexe"
@@ -55,6 +56,25 @@ run nothing 30 5
 
 run stall 2 5
 [ "$RC" -eq 0 ] && grep -q 'stall_runs=[1-9]' <<<"$RES" && grep -q '^iter 1: \[nw-udp\]' "$tmp/out/stall-lines.log"; check "stall lines of passing runs are counted and kept" $?
+
+# The evidence script a workflow names: it is asked for the stuck process's stacks, and for what a death on a signal left.
+cat > "$tmp/evidence" <<'EV'
+#!/usr/bin/env bash
+case "$1" in
+  hang) echo "stacks of $2 ($(basename "$3"))" > "$4/hang-stacks.txt" ;;
+  crash) echo "crash $3" > "$5/crash-report.txt" ;;
+esac
+EV
+chmod +x "$tmp/evidence"
+
+SOAK_EVIDENCE="$tmp/evidence" run hang 30 1
+[ "$RC" -eq 1 ] && grep -q '^result=hang ' <<<"$RES" && grep -q 'stacks of [0-9]* (kexe)' "$tmp/out/hang-stacks.txt"; check "a hung run's stacks are taken before it is ended" $?
+
+SOAK_EVIDENCE="$tmp/evidence" run segv 30 5
+[ "$RC" -eq 1 ] && grep -q '^result=fail ' <<<"$RES" && grep -q '^crash 139$' "$tmp/out/crash-report.txt"; check "a run that dies on a signal keeps what the death left" $?
+
+run segv 30 5
+[ "$RC" -eq 1 ] && grep -q '^result=fail ' <<<"$RES" && [ ! -e "$tmp/out/crash-report.txt" ]; check "without an evidence script nothing is asked" $?
 
 "$script" "$tmp/nope" f 1 1 "$tmp/o" >/dev/null 2>&1; [ $? -eq 2 ]; check "a missing binary is a usage error" $?
 "$script" "$tmp/kexe" f x 1 "$tmp/o" >/dev/null 2>&1; [ $? -eq 2 ]; check "a non-numeric budget is a usage error" $?

@@ -87,7 +87,7 @@ jobs:
           done
           [ "$FUZZ_MINUTES" -le 80 ] || { echo "::error::fuzz_minutes must be at most 80 (job timeout is 120)"; exit 1; }
           [ "$SOAK_MINUTES" -le 100 ] || { echo "::error::soak_minutes must be at most 100 (job timeout is 180)"; exit 1; }
-          [ "$LINCHECK_SCALE" -le 12 ] || { echo "::error::lincheck_scale must be at most 12 (job timeout is 150 minutes; 12 is 144x the PR budget)"; exit 1; }
+          [ "$LINCHECK_SCALE" -le 12 ] || { echo "::error::lincheck_scale must be at most 12 (job timeout is 165 minutes; 12 is 144x the PR budget)"; exit 1; }
 
       - id: find
         env:
@@ -114,7 +114,9 @@ jobs:
   lincheck:
     name: Lincheck deep
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    # 165 = 15 of setup + the model check step's 140 + 10 for the evidence and the uploads: a hang ends in that step, with the
+    # job still holding the time to upload what it left.
+    timeout-minutes: 165
     env:
       LINCHECK_SCALE: ${{ inputs.lincheck_scale || '10' }}
     steps:
@@ -139,7 +141,12 @@ jobs:
           key: gradle-wrapper-linux-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Model check at LINCHECK_SCALE=${{ env.LINCHECK_SCALE }}
+        # 140: the hang evidence starts at 134 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        timeout-minutes: 140
         run: |
+          .github/scripts/test-hang-evidence.sh 8040 build/jvm-logs &
+          HANG_DUMP=$!
+          trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           # -PlinuxTargets=false: the models are JVM tests. With the Linux native targets configured,
           # the task graph reaches the root project's liburing cinterop and :buildLiburingArm64, which
           # needs the aarch64 cross-compiler this job does not install — the first scheduled run
@@ -174,6 +181,8 @@ jobs:
             quic-quiche/build/reports/tests/lincheckTest/
             quic-quiche/build/test-results/lincheckTest/
             quic-quiche/build/core-flight/
+            build/jvm-logs/
+            **/hs_err_pid*.log
           retention-days: 14
           if-no-files-found: ignore
 
@@ -395,14 +404,25 @@ jobs:
           natives-run-id: ${{ needs.find-natives.outputs.linux }}
           github-token: ${{ github.token }}
 
+      # Cores into the runner's temp, and gdb for the backtraces soak-evidence.sh takes of a run that dies or hangs.
+      - uses: ./.github/actions/linux-native-crash
+        with:
+          mode: start
+
       - name: Link the quiche native test binary
+        timeout-minutes: 45
         run: >-
           .github/scripts/gradle-retry.sh
           :quic-quiche:linkDebugTestLinuxX64
           :quic-quiche:verifyGeneratedTestCerts
           --no-configuration-cache
 
+      # 110: the loop ends at soak_minutes (at most 100) plus one run of at most 180 s. A hang is ended by soak-loop.sh's own
+      # per-run limit, with the stuck process's stacks taken first; this lid is the backstop under the job's 180 (15 + 45 + 110 + 10).
       - name: Loop the soak suite
+        timeout-minutes: 110
+        env:
+          SOAK_EVIDENCE: ${{ github.workspace }}/.github/scripts/soak-evidence.sh
         run: |
           .github/scripts/soak-loop.sh quic-quiche/build/bin/linuxX64/debugTest/test.kexe \
             '*LinuxQuicConcurrencySoakTests*' "$(( ${{ inputs.soak_minutes || '45' }} * 60 ))" 180 /tmp/soak
@@ -441,13 +461,18 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Link the quiche native test binary
+        timeout-minutes: 45
         run: >-
           .github/scripts/gradle-retry.sh
           :quic-quiche:linkDebugTestMacosArm64
           :quic-quiche:verifyGeneratedTestCerts
           --no-configuration-cache
 
+      # 110, as the Linux soak: a hang is sampled and ended by soak-loop.sh, a crash keeps the crash reporter's files.
       - name: Loop the soak suite
+        timeout-minutes: 110
+        env:
+          SOAK_EVIDENCE: ${{ github.workspace }}/.github/scripts/soak-evidence.sh
         run: |
           .github/scripts/soak-loop.sh quic-quiche/build/bin/macosArm64/debugTest/test.kexe \
             '*AppleQuicConcurrencySoakTests*' "$(( ${{ inputs.soak_minutes || '45' }} * 60 ))" 180 /tmp/soak
@@ -479,7 +504,8 @@ jobs:
   android-heap-verify:
     name: "Android memory checks (CheckJNI, heap verify, GWP-ASan)"
     runs-on: ubuntu-latest
-    timeout-minutes: 160
+    # 215 = 15 of setup + 40 (native build) + 6 (emulator install) + the loop's 140 + 10 for the evidence and the uploads.
+    timeout-minutes: 215
     env:
       ORG_GRADLE_PROJECT_linuxTargets: "false"
       HEAP_VERIFY_MINUTES: ${{ inputs.heap_verify_minutes || '60' }}
@@ -487,7 +513,7 @@ jobs:
       - name: Check the duration input
         run: |
           case "$HEAP_VERIFY_MINUTES" in '' | *[!0-9]*) echo "::error::heap_verify_minutes must be a whole number, got '$HEAP_VERIFY_MINUTES'"; exit 1 ;; esac
-          [ "$HEAP_VERIFY_MINUTES" -le 100 ] || { echo "::error::heap_verify_minutes must be at most 100 (job timeout is 160)"; exit 1; }
+          [ "$HEAP_VERIFY_MINUTES" -le 100 ] || { echo "::error::heap_verify_minutes must be at most 100 (job timeout is 215)"; exit 1; }
 
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-jdk
@@ -527,6 +553,7 @@ jobs:
           cargo install cargo-ndk
 
       - name: Build Android QUIC native libs
+        timeout-minutes: 40
         run: .github/scripts/gradle-retry.sh :quic-quiche:buildAndroidNativeLibs --no-configuration-cache
 
       - name: Install + verify Android Emulator and system image
@@ -565,7 +592,8 @@ jobs:
   android-trace-crash-hunt:
     name: "Android method-tracing crash hunt (API ${{ matrix.api-level }}, ${{ matrix.shard }})"
     runs-on: ubuntu-latest
-    timeout-minutes: 160
+    # 240 = 15 of setup + 40 (native build) + 40 (the two APK builds) + 6 (emulator install) + the loop's 125 + 10 for the evidence and the uploads.
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       # Four emulators on API 34: the crash is about 1 run in 130 and an hour fits about 64 runs.
@@ -583,7 +611,7 @@ jobs:
       - name: Check the duration input
         run: |
           case "$HUNT_MINUTES" in '' | *[!0-9]*) echo "::error::heap_verify_minutes must be a whole number, got '$HUNT_MINUTES'"; exit 1 ;; esac
-          [ "$HUNT_MINUTES" -le 100 ] || { echo "::error::heap_verify_minutes must be at most 100 (job timeout is 160)"; exit 1; }
+          [ "$HUNT_MINUTES" -le 100 ] || { echo "::error::heap_verify_minutes must be at most 100 (job timeout is 240)"; exit 1; }
 
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-jdk
@@ -623,9 +651,11 @@ jobs:
           cargo install cargo-ndk
 
       - name: Build Android QUIC native libs
+        timeout-minutes: 40
         run: .github/scripts/gradle-retry.sh :quic-quiche:buildAndroidNativeLibs --no-configuration-cache
 
       - name: Build the R8 and no-R8 benchmark APKs
+        timeout-minutes: 40
         run: |
           set -euo pipefail
           mkdir -p apks

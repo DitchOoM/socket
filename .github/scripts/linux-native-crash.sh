@@ -7,6 +7,7 @@
 #
 #   start   <dir>                         route cores into <dir>/cores, check gdb
 #   run     <dir> <hang-seconds> <cmd...> run cmd with cores enabled; stacks at the budget; backtraces on a core
+#   cores   <dir> <binary> <marker> <status>  the backtraces of the cores left since <marker> (for a caller that ran it itself)
 #   collect <dir> <out>                   compress the evidence into <out>, capped
 #
 # A core needs `ulimit -c` raised in the SAME shell that starts the binary (each workflow step is a new
@@ -74,7 +75,15 @@ do_run() { # <dir> <hang-seconds> <cmd...>
   local status=$?
   kill "$watchdog" 2>/dev/null
   wait "$watchdog" 2>/dev/null
-  local core found=0
+  do_cores "$dir" "$binary" "$marker" "$status"
+  rm -f "$marker"
+  return "$status"
+}
+
+# The cores a binary left since <marker>, read with gdb into <dir>/crash-<core>.txt; a death on a signal with no core says so.
+# Also called by callers that run the binary themselves (.github/scripts/soak-evidence.sh), after a run that ended on a signal.
+do_cores() { # <dir> <binary> <marker> <status>
+  local dir="$1" binary="$2" marker="$3" status="$4" core found=0
   for core in "$dir"/cores/core.*; do
     [ -f "$core" ] && [ "$core" -nt "$marker" ] || continue
     found=1
@@ -86,8 +95,6 @@ do_run() { # <dir> <hang-seconds> <cmd...>
   if [ "$found" -eq 0 ] && [ "$status" -gt 128 ]; then
     echo "::error title=Killed by signal $((status - 128))::$(basename "$binary") died on signal $((status - 128)) and left no core (core_pattern or ulimit refused)" >&2
   fi
-  rm -f "$marker"
-  return "$status"
 }
 
 do_collect() { # <dir> <out>
@@ -118,5 +125,6 @@ case "${1:-}" in
   start) do_start "${2:?dir}" ;;
   run) do_run "${2:?dir}" "${3:?hang-seconds}" "${@:4}" ;;
   collect) do_collect "${2:?dir}" "${3:?out}" ;;
-  *) echo "usage: $0 start|run|collect ..." >&2; exit 2 ;;
+  cores) do_cores "${2:?dir}" "${3:?binary}" "${4:?marker}" "${5:?status}" ;;
+  *) echo "usage: $0 start|run|cores|collect ..." >&2; exit 2 ;;
 esac
