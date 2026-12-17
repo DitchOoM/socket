@@ -3,6 +3,14 @@
  * declared in the public SDK, so they are resolved at run time (dlsym) and never linked: a system without them
  * reports no QN_CAP_MULTI, and a consumer that may not use private calls (an app store build) asks for one datagram
  * per call instead. Included by qnet_udp.c on Darwin only.
+ *
+ * sendmsg_x is used only for a socket that names each destination (an unconnected server socket's replies). On a
+ * CONNECTED datagram socket the kernel's sendmsg_x makes each packet with mbuf_allocpacket(MBUF_WAITOK, wantall), a
+ * wait that neither O_NONBLOCK nor MSG_DONTWAIT reaches: when the network-memory class is empty the calling thread
+ * sleeps in the kernel for seconds, and a loop that sleeps there serves no read and no timer (a client under load lost
+ * every connection to idle timeout that way). A connected socket's datagrams therefore go one sendmsg per datagram
+ * with MSG_DONTWAIT, whose allocation takes what it can get and refuses the rest with ENOBUFS (qn_send_one).
+ * recvmsg_x allocates nothing and stays in use for both kinds.
  */
 #if QN_PUBLIC_SDK_ONLY
 
@@ -45,75 +53,10 @@ static qn_msg_x_fn qn_recvmsg_x;
 static pthread_once_t qn_msg_x_once = PTHREAD_ONCE_INIT;
 
 /* What this process found of the batched calls, once: 0 = not looked at yet. */
-#define QN_MSG_X_USABLE 1         /* connected sockets and named destinations both passed the self-test */
-#define QN_MSG_X_ABSENT 2         /* not exported by this system */
-#define QN_MSG_X_FAILED 3         /* exported, but the connected self-test did not get back what it sent */
-#define QN_MSG_X_CONNECTED_ONLY 4 /* connected passed; named destinations did not, so they go one datagram per call */
+#define QN_MSG_X_USABLE 1       /* exported, and named destinations passed the self-test: replies ride sendmsg_x */
+#define QN_MSG_X_ABSENT 2       /* not exported by this system */
+#define QN_MSG_X_RECEIVE_ONLY 3 /* exported, but named destinations did not pass: every send is one datagram per call */
 static int qn_msg_x_state;
-
-/* Two datagrams of different lengths and bytes through sendmsg_x on a connected loopback pair of `family`, the peer
- * named as `peer_family` sees it (an IPv4 peer of an IPv6 socket is IPv4-mapped, as on a dual-stack client), read back
- * with plain recv: 1 when both arrive whole, in order, byte for byte. */
-static int qn_msg_x_pair_works(int family, int peer_family) {
-    int ok = 0;
-    int receiver = socket(peer_family, SOCK_DGRAM, 0), sender = socket(family, SOCK_DGRAM, 0);
-    struct sockaddr_storage at;
-    memset(&at, 0, sizeof at);
-    socklen_t at_len;
-    if (receiver < 0 || sender < 0) goto done;
-    if (peer_family == AF_INET) {
-        struct sockaddr_in *a = (struct sockaddr_in *)&at;
-        a->sin_len = sizeof *a;
-        a->sin_family = AF_INET;
-        a->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        at_len = sizeof *a;
-    } else {
-        struct sockaddr_in6 *a = (struct sockaddr_in6 *)&at;
-        a->sin6_len = sizeof *a;
-        a->sin6_family = AF_INET6;
-        a->sin6_addr = in6addr_loopback;
-        at_len = sizeof *a;
-    }
-    if (bind(receiver, (struct sockaddr *)&at, at_len) < 0 || getsockname(receiver, (struct sockaddr *)&at, &at_len) < 0) goto done;
-    struct sockaddr_storage to;
-    socklen_t to_len = at_len;
-    memcpy(&to, &at, sizeof to);
-    if (family == AF_INET6 && peer_family == AF_INET) {
-        int off = 0;
-        setsockopt(sender, IPPROTO_IPV6, IPV6_V6ONLY, &off, sizeof off);
-        struct sockaddr_in6 *m = (struct sockaddr_in6 *)&to;
-        uint16_t port = ((struct sockaddr_in *)&at)->sin_port;
-        memset(&to, 0, sizeof to);
-        m->sin6_len = sizeof *m;
-        m->sin6_family = AF_INET6;
-        m->sin6_port = port;
-        m->sin6_addr.s6_addr[10] = 0xff;
-        m->sin6_addr.s6_addr[11] = 0xff;
-        memcpy(&m->sin6_addr.s6_addr[12], &((struct sockaddr_in *)&at)->sin_addr, 4);
-        to_len = sizeof *m;
-    }
-    if (connect(sender, (struct sockaddr *)&to, to_len) < 0) goto done;
-    struct timeval wait = {1, 0};
-    setsockopt(receiver, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
-    uint8_t first[97], second[1201], got[1300];
-    memset(first, 0xa5, sizeof first);
-    for (size_t i = 0; i < sizeof second; i++) second[i] = (uint8_t)i;
-    struct iovec iov[2] = {{first, sizeof first}, {second, sizeof second}};
-    struct qn_msghdr_x msgs[2];
-    memset(msgs, 0, sizeof msgs);
-    for (int i = 0; i < 2; i++) {
-        msgs[i].msg_iov = &iov[i];
-        msgs[i].msg_iovlen = 1;
-    }
-    if (qn_sendmsg_x(sender, msgs, 2, 0) != 2) goto done;
-    if (recv(receiver, got, sizeof got, 0) != (ssize_t)sizeof first || memcmp(got, first, sizeof first) != 0) goto done;
-    if (recv(receiver, got, sizeof got, 0) != (ssize_t)sizeof second || memcmp(got, second, sizeof second) != 0) goto done;
-    ok = 1;
-done:
-    if (receiver >= 0) close(receiver);
-    if (sender >= 0) close(sender);
-    return ok;
-}
 
 /* Two datagrams of different lengths and bytes through sendmsg_x from an unconnected wildcard socket of `family`, each
  * naming its destination (a loopback receiver of `peer_family`, IPv4-mapped on an IPv6 socket) and its source with the
@@ -206,9 +149,9 @@ done:
     return ok;
 }
 
-/* The batched calls are used only if exported and only once the self-test proved they deliver what they are given on
- * every connected shape a client opens: IPv4, IPv6, and an IPv6 socket to an IPv4-mapped peer. Anything else and the
- * whole process sends and receives one datagram per call. */
+/* recvmsg_x is used if exported. sendmsg_x is used for named destinations only, and only once the self-test proved it
+ * delivers what it is given on every shape a server replies on: IPv4, IPv6, and an IPv6 socket to an IPv4-mapped peer.
+ * Anything else and every send of the process is one datagram per call. */
 static void qn_msg_x_resolve(void) {
     qn_sendmsg_x = (qn_msg_x_fn)dlsym(RTLD_DEFAULT, "sendmsg_x");
     qn_recvmsg_x = (qn_msg_x_fn)dlsym(RTLD_DEFAULT, "recvmsg_x");
@@ -216,16 +159,14 @@ static void qn_msg_x_resolve(void) {
         qn_msg_x_state = QN_MSG_X_ABSENT;
         return;
     }
-    int works = qn_msg_x_pair_works(AF_INET, AF_INET) && qn_msg_x_pair_works(AF_INET6, AF_INET6) &&
-                qn_msg_x_pair_works(AF_INET6, AF_INET);
-    int named = works && qn_msg_x_named_works(AF_INET, AF_INET) && qn_msg_x_named_works(AF_INET6, AF_INET6) &&
+    int named = qn_msg_x_named_works(AF_INET, AF_INET) && qn_msg_x_named_works(AF_INET6, AF_INET6) &&
                 qn_msg_x_named_works(AF_INET6, AF_INET);
-    qn_msg_x_state = named ? QN_MSG_X_USABLE : works ? QN_MSG_X_CONNECTED_ONLY : QN_MSG_X_FAILED;
+    qn_msg_x_state = named ? QN_MSG_X_USABLE : QN_MSG_X_RECEIVE_ONLY;
 }
 
 static int qn_msg_x_available(void) {
     pthread_once(&qn_msg_x_once, qn_msg_x_resolve);
-    return qn_msg_x_state == QN_MSG_X_USABLE || qn_msg_x_state == QN_MSG_X_CONNECTED_ONLY;
+    return qn_msg_x_state != QN_MSG_X_ABSENT;
 }
 
 /* Whether a batch naming its destination (an unconnected server socket's replies) may ride sendmsg_x. */
@@ -237,15 +178,18 @@ static int qn_msg_x_named(void) {
 /* Same target and same source: the target record at +8 and the source record right after it. */
 static int qn_same_target(const uint8_t *a, const uint8_t *b) { return memcmp(a + 8, b + 8, 48) == 0; }
 
-/* sendmsg_x, one call per run of datagrams to the same target from the same source (at most QN_MAX_BATCH). A connected
- * socket's records name no target: its batch is one run, which the kernel sends as one list. A named target (an
- * unconnected server socket's reply) carries its address and source PKTINFO in each message, and the kernel sends those
- * a datagram at a time inside the call: that saves a system call per datagram, not the kernel's per-datagram work.
- * One call per run keeps the count taken exact: the kernel says how many went only when the call stops at a full
- * buffer or a datagram too large, and returns any other refusal alone; a run's datagrams share destination and source,
- * so that refusal is its first datagram's. (A route that vanishes in the middle of a call is the exception: what the call
- * sent before is counted as not taken, and the QUIC peer drops the duplicates.) A named run on a kernel whose named form
- * failed the self-test, or a target this socket cannot name, goes one datagram per call. */
+/* A connected socket's batch (its records name no target) goes one sendmsg per datagram, MSG_DONTWAIT (see the top of
+ * this file: the kernel's sendmsg_x on a connected socket can sleep for seconds in its packet allocation).
+ *
+ * A named target (an unconnected server socket's reply) rides sendmsg_x, one call per run of datagrams to the same
+ * target from the same source (at most QN_MAX_BATCH): each message carries its address and source PKTINFO, and the
+ * kernel sends those a datagram at a time inside the call (the ordinary sosend path, whose allocation does not wait for
+ * memory): that saves a system call per datagram, not the kernel's per-datagram work. One call per run keeps the count
+ * taken exact: the kernel says how many went only when the call stops at a full buffer or a datagram too large, and
+ * returns any other refusal alone; a run's datagrams share destination and source, so that refusal is its first
+ * datagram's. (A route that vanishes in the middle of a call is the exception: what the call sent before is counted as
+ * not taken, and the QUIC peer drops the duplicates.) A named run on a kernel whose named form failed the self-test, or
+ * a target this socket cannot name, goes one datagram per call. */
 static int64_t qn_send_x(int fd, int family, int source, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
     struct qn_msghdr_x msgs[QN_MAX_BATCH];
     struct iovec iov[QN_MAX_BATCH];
@@ -255,21 +199,22 @@ static int64_t qn_send_x(int fd, int family, int source, uint8_t *base, int32_t 
         struct cmsghdr align;
     } control;
     int32_t taken = 0;
+    int32_t first_family;
+    memcpy(&first_family, records + 8, 4);
+    if (count > 0 && first_family == 0) return qn_send_one(fd, family, source, base, stride, records, count);
     while (taken < count) {
         uint8_t *first = records + (size_t)taken * QN_SEND_RECORD;
         int n = 1;
         while (taken + n < count && n < QN_MAX_BATCH && qn_same_target(first, records + (size_t)(taken + n) * QN_SEND_RECORD)) n++;
-        int32_t target_family;
-        memcpy(&target_family, first + 8, 4);
-        socklen_t to_len = target_family == 0 ? 0 : qn_to_sockaddr(first + 8, family, &to);
-        if (target_family != 0 && (to_len == 0 || !qn_msg_x_named())) {
+        socklen_t to_len = qn_to_sockaddr(first + 8, family, &to);
+        if (to_len == 0 || !qn_msg_x_named()) {
             int64_t r = qn_send_one(fd, family, source, base + (size_t)taken * stride, stride, first, n);
             taken += (int32_t)(r & 0xffffffff);
             int32_t code = (int32_t)((r >> 32) & 0xffff);
             if (code != 0) return qn_result(taken, code, 0);
             continue;
         }
-        socklen_t used = target_family == 0 || source != QN_SOURCE_NAMED ? 0 : qn_put_source(control.buf, 0, first + QN_SEND_SOURCE);
+        socklen_t used = source != QN_SOURCE_NAMED ? 0 : qn_put_source(control.buf, 0, first + QN_SEND_SOURCE);
         memset(msgs, 0, sizeof(struct qn_msghdr_x) * (size_t)n);
         for (int i = 0; i < n; i++) {
             int32_t length;
@@ -278,10 +223,8 @@ static int64_t qn_send_x(int fd, int family, int source, uint8_t *base, int32_t 
             iov[i].iov_len = (size_t)length;
             msgs[i].msg_iov = &iov[i];
             msgs[i].msg_iovlen = 1;
-            if (to_len != 0) {
-                msgs[i].msg_name = &to;
-                msgs[i].msg_namelen = to_len;
-            }
+            msgs[i].msg_name = &to;
+            msgs[i].msg_namelen = to_len;
             if (used > 0) {
                 msgs[i].msg_control = control.buf;
                 msgs[i].msg_controllen = used;

@@ -74,6 +74,51 @@ object ByeSent {
     val entries = ConcurrentLinkedQueue<Entry>()
 }
 
+/**
+ * Matches the client's graceful ends against the server's list of BYEs that arrived whole, a phase at a time: what is older than the cutoff
+ * is judged and forgotten, so neither side's list grows with the run. The server hands over its list and empties it; an id it reported
+ * that the client has not yet recorded waits for a few rounds.
+ */
+object ByeLedger {
+    private val reported = HashMap<Long, Int>()
+    private var round = 0
+    var sent = 0L
+    var verified = 0L
+    var missingNearBounce = 0L
+    var unexplained = 0L
+    val unexplainedDetails = ArrayList<String>()
+    var windows: List<Triple<String, Long, Long>> = emptyList()
+
+    fun verify(
+        ctl: Control,
+        cutoffMs: Long,
+    ) {
+        round++
+        for (l in ctl.lines("BYES")) l.toLongOrNull()?.let { reported[it] = round }
+        windows =
+            ctl.lines("BOUNCES").mapNotNull { l ->
+                val x = l.split(' ')
+                if (x.size == 3) Triple(x[0], x[1].toLong(), x[2].toLong()) else null
+            }
+        val it = ByeSent.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (e.atMs >= cutoffMs) continue
+            it.remove()
+            sent++
+            if (reported.remove(e.id) != null) {
+                verified++
+            } else if (windows.any { (k, s, en) -> k == e.kind && e.atMs in (s - 8000)..(en + 8000) }) {
+                missingNearBounce++
+            } else {
+                unexplained++
+                if (unexplainedDetails.size < 20) unexplainedDetails.add("${e.kind} id=${e.id} at=${e.atMs}")
+            }
+        }
+        reported.entries.removeIf { round - it.value > 3 }
+    }
+}
+
 /** The TCP or TLS side of the churn: every way to end a connection, each against the server's plan for it. */
 class TcpSide(
     val kind: String,

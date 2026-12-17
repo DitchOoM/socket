@@ -105,6 +105,7 @@ object SoakServer {
             )}",
         )
         Watchdog.start(File(logDir, "server-hang-threads.txt"))
+        Watchtower.start("server", logDir)
         val tcpMem = Memory("tcp")
         val tlsMem = Memory("tls")
         val quicMem = Memory("quic")
@@ -259,13 +260,30 @@ object SoakServer {
                                         out.write("END\n")
                                     }
                                     "CPU" -> out.write("${Resources.cpuSeconds()}\n")
+                                    "PID" -> {
+                                        Watchtower.peerPid = parts.getOrElse(1) { "-1" }.toLongOrNull() ?: -1
+                                        out.write("OK\n")
+                                    }
+                                    "LIVE" ->
+                                        out.write(
+                                            "quic=${quicMem.tap.live()} quicB=${quicBMem.tap.live()} dropped=${quicMem.tap.dropped.sum() + quicBMem.tap.dropped.sum()}\n",
+                                        )
                                     "BYES" -> {
-                                        ByeLog.ids.forEach { id -> out.write("$id\n") }
+                                        // handed over and forgotten: the client matches them a phase at a time
+                                        val it = ByeLog.ids.iterator()
+                                        while (it.hasNext()) {
+                                            out.write("${it.next()}\n")
+                                            it.remove()
+                                        }
                                         out.write("END\n")
                                     }
                                     "BOUNCES" -> {
                                         synchronized(windows) { windows.forEach { w -> out.write("$w\n") } }
                                         out.write("END\n")
+                                    }
+                                    "JFR" -> {
+                                        Watchtower.dumpJfr("server")
+                                        out.write("OK\n")
                                     }
                                     "QUIT" -> {
                                         out.write("BYE\n")
