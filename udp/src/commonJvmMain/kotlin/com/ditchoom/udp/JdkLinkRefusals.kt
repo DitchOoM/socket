@@ -1,0 +1,45 @@
+package com.ditchoom.udp
+
+import com.ditchoom.buffer.bytes
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramRefusal
+import java.io.IOException
+import java.net.BindException
+import java.nio.channels.ClosedChannelException
+
+/**
+ * The refusal a JDK channel's exception says, in the link vocabulary. The send classifier ([jvmSendErrorOf]) reads the
+ * exception types and the system's error phrases once; this folds its answer into the one set every engine reports.
+ * [limit] is the most a datagram carries, for a refusal as too large (zero where the link does not know it).
+ */
+@OptIn(InternalIoApi::class)
+internal fun refusalOf(
+    e: IOException,
+    limit: Int,
+): DatagramRefusal =
+    when (e) {
+        is ClosedChannelException -> DatagramRefusal.Closed
+        is BindException ->
+            when {
+                e.message?.contains("in use") == true -> DatagramRefusal.Address.InUse
+                e.message?.contains("assign requested address") == true -> DatagramRefusal.Address.Unavailable
+                else -> sendRefusalOf(e, limit)
+            }
+        else -> sendRefusalOf(e, limit)
+    }
+
+@OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
+private fun sendRefusalOf(
+    e: IOException,
+    limit: Int,
+): DatagramRefusal =
+    when (val error = jvmSendErrorOf(e, attempted = 0.bytes, limit = limit.bytes)) {
+        is DatagramSendError.PortUnreachable -> DatagramRefusal.PortUnreachable
+        is DatagramSendError.Unreachable -> DatagramRefusal.NoRoute.Host
+        is DatagramSendError.TooLarge -> if (limit > 0) DatagramRefusal.TooLarge.Over(limit.bytes) else DatagramRefusal.TooLarge.LimitUnknown
+        is DatagramSendError.WouldBlock -> DatagramRefusal.WouldBlock
+        is DatagramSendError.NotPermitted -> DatagramRefusal.NotPermitted
+        is DatagramSendError.SourceAddressUnavailable -> DatagramRefusal.Address.Unavailable
+        is DatagramSendError.OsError -> DatagramRefusal.Os(error.errno)
+        is DatagramSendError.PlatformError, is DatagramSendError.Transport -> DatagramRefusal.Io
+    }

@@ -1,0 +1,317 @@
+package com.ditchoom.udp
+
+import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.ArrivedHopLimit
+import com.ditchoom.io.datagram.ChannelWait
+import com.ditchoom.io.datagram.DatagramLink
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.KernelArrival
+import com.ditchoom.io.datagram.LinkCapability
+import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkWaits
+import com.ditchoom.io.datagram.PathEpoch
+import com.ditchoom.io.datagram.PayloadLimit
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveBatching
+import com.ditchoom.io.datagram.ReceiveRecords
+import com.ditchoom.io.datagram.ReceiveResult
+import com.ditchoom.io.datagram.RecordOutcome
+import com.ditchoom.io.datagram.RoomWake
+import com.ditchoom.io.datagram.SendBatching
+import com.ditchoom.io.datagram.SendRecords
+import com.ditchoom.io.datagram.SendResult
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.PortUnreachableException
+import java.net.SocketException
+import java.nio.Buffer
+import java.nio.ByteBuffer
+import java.nio.channels.DatagramChannel
+
+/**
+ * One non-blocking JDK [DatagramChannel] as a [DatagramLink]: one datagram per system call in each direction, sent from and
+ * received into the one block of memory the caller lends, with no copy but the last slot of a full pass (see [receive]).
+ *
+ * Its [waits] is the channel itself ([LinkWaits.Channel]), watched by the loop's selector, and a send the socket would not
+ * take is a [RecordOutcome.WouldBlock] that sets [isSendBlocked], so the loop waits for the socket to take writes rather than
+ * ask again on a timer ([roomWake] is [RoomWake.Signalled]). The system's "no buffer space" (a full interface queue, not a
+ * full socket) is the same outcome: the loop's write wait then ends at once and it asks again until the queue drains.
+ *
+ * Per datagram this makes one `InetSocketAddress` (the JDK's, on receive), then a map lookup that returns the [PeerKey] made
+ * when that sender was first heard: a sender's key is one object for as long as the link remembers it.
+ */
+@InternalDatagramLoopApi
+@OptIn(InternalIoApi::class)
+internal class JdkDatagramLink(
+    initial: DatagramChannel,
+    private val reopening: () -> DatagramChannel,
+    private val connected: Boolean,
+    private val factory: BufferFactory,
+    private val maxCachedPeers: Int,
+) : DatagramLink {
+    @Volatile private var channel: DatagramChannel = initial
+
+    @Volatile private var closed = false
+
+    override val capability = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
+    override val waits: LinkWaits = LinkWaits.Channel(ChannelWait { channel })
+    override val roomWake: RoomWake = RoomWake.Signalled
+
+    override var isSendBlocked: Boolean = false
+        private set
+
+    override var pathEpoch: PathEpoch = PathEpoch.First
+        private set
+
+    // The JDK view of the lent block, made again only when the caller lends another one.
+    private var sendMemory: PlatformBuffer? = null
+    private var sendView: ByteBuffer? = null
+    private var receiveMemory: PlatformBuffer? = null
+    private var receiveView: ByteBuffer? = null
+
+    // A slot's worth and a byte, for the last slot of a pass, which has no byte after it to tell a cut datagram by.
+    private var tail: ByteBuffer? = null
+    private var gots = emptyArray<ReceiveResult>()
+    private var backlogs = emptyArray<ReceiveResult>()
+    private var tooks = emptyArray<SendResult>()
+
+    private val targets = HashMap<PeerKey, InetSocketAddress>()
+    private val senders = HashMap<InetSocketAddress, PeerKey>()
+
+    private var mtu: PayloadLimit = limitOf(initial)
+
+    override fun maxPayload(peer: PeerKey): PayloadLimit = mtu
+
+    override fun send(records: SendRecords): SendResult {
+        if (closed) return SendResult.Refused(DatagramRefusal.Closed)
+        val view = sendViewOf(records.memory) ?: return SendResult.Refused(DatagramRefusal.Invalid)
+        val channel = channel
+        val buffer: Buffer = view
+        for (n in 0 until records.count) {
+            val offset = records.offset(n)
+            buffer.limit(offset + records.length(n)).position(offset)
+            val to = if (connected) null else targetOf(records.target(n))
+            if (!connected && to == null) {
+                // A key that names no address cannot be sent to: that record is refused, the others go on.
+                records.settle(n, unaddressable)
+                continue
+            }
+            val outcome: RecordOutcome? =
+                try {
+                    val written = if (to == null) channel.write(view) else channel.send(view, to)
+                    if (written == 0) null else RecordOutcome.Sent
+                } catch (e: IOException) {
+                    when (val refusal = refusalOf(e, limitBytes())) {
+                        DatagramRefusal.WouldBlock -> null
+                        is DatagramRefusal.PerPeer -> RecordOutcome.Refused(refusal)
+                        else -> return refusedAt(n, refusal)
+                    }
+                }
+            if (outcome == null) {
+                isSendBlocked = true
+                records.settle(n, RecordOutcome.WouldBlock)
+                return took(n)
+            }
+            isSendBlocked = false
+            records.settle(n, outcome)
+        }
+        return took(records.count)
+    }
+
+    /** A refusal of the whole socket at record [n]: the records before it were settled and consumed, and the call says why it stopped. */
+    private fun refusedAt(
+        n: Int,
+        refusal: DatagramRefusal,
+    ): SendResult = if (n == 0) SendResult.Refused(refusal) else took(n)
+
+    private val unaddressable = RecordOutcome.Refused(DatagramRefusal.NoRoute.Host)
+
+    private fun took(count: Int): SendResult {
+        if (count >= tooks.size) tooks = Array<SendResult>(maxOf(count + 1, tooks.size * 2)) { SendResult.Took(it) }
+        return tooks[count]
+    }
+
+    override fun receive(into: ReceiveRecords): ReceiveResult {
+        if (closed) return ReceiveResult.Refused(DatagramRefusal.Closed)
+        val view = receiveViewOf(into.memory) ?: return ReceiveResult.Refused(DatagramRefusal.Invalid)
+        val channel = channel
+        val slot = into.slotBytes
+        val memoryCapacity = into.memory.capacity
+        var got = 0
+        var cut = 0
+        val buffer: Buffer = view
+        while (got + cut < into.capacity) {
+            val offset = got * slot
+            // A slot is one byte longer than a datagram may be, so one that fills it was cut. The byte lands in the next
+            // slot, which is written after this one is read; the last slot of the block has no next one, so it takes a tail.
+            val roomy = offset + slot < memoryCapacity
+            val target: ByteBuffer
+            if (roomy) {
+                buffer.limit(offset + slot + 1).position(offset)
+                target = view
+            } else {
+                target = tailOf(slot)
+                (target as Buffer).clear()
+            }
+            val from: java.net.SocketAddress? =
+                try {
+                    channel.receive(target)
+                } catch (e: PortUnreachableException) {
+                    // An earlier send to the connected peer drew an ICMP error: the send side reports it, this read carries nothing.
+                    break
+                } catch (e: IOException) {
+                    if (got + cut > 0) break
+                    return ReceiveResult.Refused(refusalOf(e, 0))
+                }
+            if (from !is InetSocketAddress) break
+            val length = if (roomy) (target as Buffer).position() - offset else (target as Buffer).position()
+            if (length > slot) {
+                into.truncated()
+                cut++
+                continue
+            }
+            if (!roomy) {
+                // The tail's datagram goes into the block's last slot: the one copy a full pass costs.
+                (target as Buffer).flip()
+                buffer.limit(offset + length).position(offset)
+                view.put(target)
+            }
+            into.fill(got, offset, length, keyOf(from), PeerKey.Unknown, EcnMark.Unknown, KernelArrival.Absent, ArrivedHopLimit.Absent)
+            got++
+        }
+        if (got + cut == 0) return ReceiveResult.Empty
+        val atCapacity = got + cut == into.capacity
+        return resultOf(got, atCapacity)
+    }
+
+    private fun resultOf(
+        count: Int,
+        backlog: Boolean,
+    ): ReceiveResult {
+        if (count >= gots.size) {
+            val size = maxOf(count + 1, gots.size * 2)
+            gots = Array<ReceiveResult>(size) { ReceiveResult.Got(it) }
+            backlogs = Array<ReceiveResult>(size) { ReceiveResult.Backlog(it) }
+        }
+        return if (backlog) backlogs[count] else gots[count]
+    }
+
+    override fun forget(peer: PeerKey) {
+        val address = targets.remove(peer)
+        if (address != null) senders.remove(address)
+    }
+
+    override fun close(): LinkClosed {
+        closed = true
+        return try {
+            channel.close()
+            LinkClosed.Closed
+        } catch (e: IOException) {
+            LinkClosed.Failed(refusalOf(e, 0))
+        }
+    }
+
+    /**
+     * Closes the channel and opens a new one on the same address, as a socket re-opened on another network: a new [PathEpoch].
+     * The old socket must go first, because the new one binds the same port; when that cannot be done the link is closed.
+     */
+    fun reopen(): DatagramRefusal? {
+        if (closed) return DatagramRefusal.Closed
+        try {
+            channel.close()
+        } catch (ignored: IOException) {
+            // The old socket is left either way.
+        }
+        val fresh =
+            try {
+                reopening()
+            } catch (e: IOException) {
+                closed = true
+                return refusalOf(e, 0)
+            }
+        channel = fresh
+        mtu = limitOf(fresh)
+        pathEpoch = pathEpoch.next()
+        isSendBlocked = false
+        return null
+    }
+
+    val isClosed: Boolean get() = closed
+
+    private fun targetOf(peer: PeerKey): InetSocketAddress? {
+        val known = targets[peer]
+        if (known != null) return known
+        val made = peer.toInetSocketAddress() ?: return null
+        if (targets.size >= maxCachedPeers) targets.clear()
+        targets[peer] = made
+        return made
+    }
+
+    /** The key of a sender heard before is the one made the first time; the lookup is by equality, as the JDK makes an address per datagram. */
+    private fun keyOf(from: InetSocketAddress): PeerKey {
+        val known = senders[from]
+        if (known != null) return known
+        if (senders.size >= maxCachedPeers) senders.clear()
+        val key = from.toPeerKey()
+        senders[from] = key
+        return key
+    }
+
+    private fun limitBytes(): Int = if (mtu.isKnown) mtu.bytes.inWholeBytes.toInt() else 0
+
+    private fun sendViewOf(memory: PlatformBuffer): ByteBuffer? {
+        if (sendMemory === memory) return sendView
+        val view = jdkViewOf(memory) ?: return null
+        sendMemory = memory
+        sendView = view
+        return view
+    }
+
+    private fun receiveViewOf(memory: PlatformBuffer): ByteBuffer? {
+        if (receiveMemory === memory) return receiveView
+        val view = jdkViewOf(memory) ?: return null
+        receiveMemory = memory
+        receiveView = view
+        return view
+    }
+
+    private fun tailOf(slot: Int): ByteBuffer {
+        val held = tail
+        if (held != null && held.capacity() >= slot + 1) return held
+        val made = jdkViewOf(factory.allocate((slot + 1).bytes)) ?: error("the factory's memory is not a JDK buffer")
+        tail = made
+        return made
+    }
+
+    private fun jdkViewOf(memory: PlatformBuffer): ByteBuffer? {
+        val inner = memory.unwrapFully()
+        return if (inner is BaseJvmBuffer) inner.byteBuffer.duplicate() else null
+    }
+
+    private companion object {
+        /** The payload the bound address's interface carries: its MTU less the IP and UDP headers; unknown for a wildcard or an unlisted interface. */
+        fun limitOf(channel: DatagramChannel): PayloadLimit =
+            try {
+                val local = channel.localAddress as? InetSocketAddress
+                val address = local?.address
+                val mtu = if (address == null || address.isAnyLocalAddress) -1 else NetworkInterface.getByInetAddress(address)?.mtu ?: -1
+                val header = if (address is java.net.Inet6Address) IPV6_UDP_HEADER else IPV4_UDP_HEADER
+                if (mtu > header) PayloadLimit.of(minOf(mtu - header, MAX_UDP_PAYLOAD)) else PayloadLimit.Unknown
+            } catch (unlisted: SocketException) {
+                PayloadLimit.Unknown
+            } catch (closed: IOException) {
+                PayloadLimit.Unknown
+            }
+
+        const val IPV4_UDP_HEADER = 28
+        const val IPV6_UDP_HEADER = 48
+        const val MAX_UDP_PAYLOAD = 65_507
+    }
+}
