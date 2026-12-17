@@ -3,8 +3,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.cinterop.qnet.QN_MTU_RECORD
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_interface_mtus
+import com.ditchoom.udp.qnet.QN_MTU_RECORD
+import com.ditchoom.udp.qnet.qn_interface_mtus
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.allocArray

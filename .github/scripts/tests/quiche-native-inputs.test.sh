@@ -89,8 +89,8 @@ fresh
 echo 'int qnet_probe(void) { return 0; }' > "$work/tree/udp-natives/src/qnet/qnet_new.c"
 same "a NEW .c file under udp-natives/src/qnet does not move it"
 fresh
-echo '# edit' >> "$work/tree/quic-quiche/src/nativeInterop/cinterop/QNet.def"
-differs "an edit to QNet.def moves it"
+echo '# edit' >> "$work/tree/quic-quiche/src/nativeInterop/cinterop/Quiche.def"
+differs "an edit to Quiche.def moves it"
 fresh
 mv "$work/tree/quic-quiche/src/jni/quiche_jni.c" "$work/tree/quic-quiche/src/jni/renamed.c"
 differs "renaming a source file moves it (the path is hashed)"
@@ -122,7 +122,7 @@ fresh
 echo '/* qnet edit */' >> "$work/tree/udp-natives/src/qnet/qnet.c"
 lib_same "--lib: qnet.c does not move it"
 fresh
-echo '# edit' >> "$work/tree/quic-quiche/src/nativeInterop/cinterop/QNet.def"
+echo '# edit' >> "$work/tree/quic-quiche/src/nativeInterop/cinterop/Quiche.def"
 lib_same "--lib: a cinterop .def does not move it"
 fresh
 echo '/* header edit */' >> "$work/tree/quic-quiche/libs/quiche/include/quiche.h"

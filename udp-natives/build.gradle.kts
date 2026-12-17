@@ -22,7 +22,7 @@ plugins {
 //   * :udp-natives:<host>: the host's library as META-INF/native/<host>/, one artifact per host so an app ships the hosts it
 //     runs on (Windows has none: it runs the JDK stack); :udp-natives:all brings every one. Nothing compiles there.
 //
-// Kotlin/Native compiles the same C into its own klib (the QNet cinterop of :quic-quiche).
+// Kotlin/Native compiles the same C into one klib, the Qnet cinterop of :udp, which :quic-quiche imports.
 
 val isMacOS = org.jetbrains.kotlin.konan.target.HostManager.hostIsMac
 val isLinux = System.getProperty("os.name") == "Linux"

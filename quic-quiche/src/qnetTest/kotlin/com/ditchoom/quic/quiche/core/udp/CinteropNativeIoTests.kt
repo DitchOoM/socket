@@ -13,7 +13,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 /**
- * The native stack's io on Kotlin/Native through the QNet cinterop: the same sockets, batching and records the JVM
+ * The native stack's io on Kotlin/Native through the Qnet cinterop (:udp): the same sockets, batching and records the JVM
  * reaches through FFM or JNI, so the K/N core loop can stand on them.
  */
 class CinteropNativeIoTests {

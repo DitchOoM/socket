@@ -11941,19 +11941,12 @@ kotlin {
         }
     }
 
-    // The native stack (`qnet`, src/qnet) on Kotlin/Native: the same C the JVM's libditchoom_qnet is built from, compiled into a
-    // QNet cinterop klib, with its binding (src/qnetMain), on every Kotlin/Native target: the core's loops wait in its
-    // poller, and servers use its sockets. On iOS qnet is compiled without Darwin's batched calls (TARGET_OS_IPHONE:
-    // not in the public SDK, so not even looked up), and a client's datagrams ride Network.framework.
+    // The native stack (`qnet`) on Kotlin/Native: its binding (src/qnetMain) on every Kotlin/Native target: the core's loops wait in its
+    // poller, and servers use its sockets. The C is compiled once, into :udp's Qnet cinterop klib (com.ditchoom.udp.qnet), which this
+    // module imports through its :udp dependency; a klib of its own would put a second copy of the same C symbols into every binary.
+    // On iOS qnet is compiled without Darwin's batched calls (TARGET_OS_IPHONE: not in the public SDK, so not even looked up), and a
+    // client's datagrams ride Network.framework.
     val configureQNet: org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget.() -> Unit = {
-        compilations["main"].cinterops {
-            create("QNet") {
-                defFile("src/nativeInterop/cinterop/QNet.def")
-                includeDirs("../udp-natives/src/qnet")
-                // The def includes qnet.c, which includes the rest: every source is an input of the klib.
-                tasks.named(interopProcessingTaskName) { inputs.files(fileTree("../udp-natives/src/qnet") { exclude("test/**") }) }
-            }
-        }
         compilations["main"].defaultSourceSet.kotlin.srcDir("src/qnetMain/kotlin")
         compilations["test"].defaultSourceSet.kotlin.srcDir("src/qnetTest/kotlin")
     }
