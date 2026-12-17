@@ -681,6 +681,7 @@ def wire_facts(records, side, facts, captures):
             for space, _, _ in wire_packets(payload, len(scid)) if readable(windows, space, t)
         ),
         "peer_packets_unread": unread_packets(records, side, sorted(delivered), len(scid)),
+        "key_windows": ack_windows(records, side),
         "ours_sent_after_last_rx": ours_sent_after,
         "ours_delivered_after_last_rx": ours_delivered_after,
         "ours_sent": sum(1 for d in our_capture if to_peer(d)),
@@ -713,6 +714,22 @@ def key_windows(records, side):
 
 def readable(windows, space, t):
     return space in windows and windows[space][0] < t <= windows[space][1]
+
+
+def ack_windows(records, side):
+    """{space: [from, to or None]} in qlog ms: a packet of the peer's that reached us outside its space's window was never
+    ours to acknowledge, we held no key to read it (RFC 9001 §5.7: an endpoint may drop it, or keep it until the keys come).
+    Those of key_windows, except a server's 1-RTT window starts at its first 1-RTT receipt: it sends 1-RTT packets before
+    it holds the keys to read them (it has the client's Finished only afterwards)."""
+    windows = dict(key_windows(records, side))
+    if side == "server" and "1RTT" in windows:
+        received = [
+            float(r["time"]) for r in records
+            if r.get("name", "").endswith("packet_received") and isinstance(r.get("time"), (int, float))
+            and ((r.get("data") or {}).get("header") or {}).get("packet_type") == "1RTT"
+        ]
+        windows["1RTT"] = (min(received, default=float("inf")), windows["1RTT"][1])
+    return {space: [lo, None if hi == float("inf") else hi] for space, (lo, hi) in windows.items()}
 
 
 def unread_packets(records, side, delivered, short_dcid_length):

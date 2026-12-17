@@ -98,6 +98,13 @@ def build(direction, case):
                     p["frames"] = [["ack", [[9, 9]]] if f[0] == "ack" else f for f in p["frames"]]
         datagrams.append(dg(3400, "peer", "delivered", [pk("1RTT" if server else "initial", 7, ("ack", [[9, 9]]), ("ping",))]))
         datagrams.append(dg(0.5, "us", "delivered", [pk("1RTT" if server else "initial", 20, ("ping",))]))
+    elif case in ("unkeyed-1rtt", "keyed-1rtt"):
+        # The peer's ack-eliciting 1-RTT packet 5 reaches us at 85 ms and nothing of ours ever acknowledges it; we send in the
+        # space 1.5 s later. We hold the space's keys from 1000 ms (unkeyed: the packet came first, we could not read it,
+        # RFC 9001 §5.7) or from 10 ms (keyed: we could, so it was ours to acknowledge).
+        datagrams.append(dg(70, "peer", "delivered", [pk("1RTT", 5, ("ping",))], size=60))
+        datagrams.append(dg(1500, "us", "delivered", [pk("1RTT", 9, ("ping",))], size=60))
+        c["wire"]["key_windows"] = {"1RTT": [1000.0 if case == "unkeyed-1rtt" else 10.0, None]}
     elif case == "truncated-qlog":
         c["qlog_end"] = "truncated"
     elif case == "no-keys":

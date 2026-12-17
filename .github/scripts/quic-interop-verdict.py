@@ -169,10 +169,12 @@ def loss_facts(ledger, c, ours):
     return facts
 
 
-def ignored_packets(ledger, receiver):
+def ignored_packets(ledger, receiver, held=None):
     """[(sender's packet, space, delivered at ms, receiver's next packet in the space)] for ack-eliciting packets that reached
     [receiver] intact ("us" or "peer") which no ACK the receiver ever sent covers, while the receiver sent a packet
-    in the same space more than ACK_SLACK_MS later and had not begun closing."""
+    in the same space more than ACK_SLACK_MS later and had not begun closing. [held(raw space, space, ms)] says whether the
+    receiver held the keys to read a packet delivered then; one it could not read is not owed an ACK (RFC 9001 §5.7: it
+    may be dropped, or buffered until the keys exist). None: every packet is owed."""
     sender = "peer" if receiver == "us" else "us"
     acked = collections.defaultdict(list)
     closed_at = float("inf")
@@ -195,6 +197,8 @@ def ignored_packets(ledger, receiver):
             if p["pn"] is None or not any(f[0] in ACK_ELICITING for f in p["frames"] or []):
                 continue
             space = space_of(p)
+            if held is not None and not held(p["space"], space, d["arrived"] if d.get("arrived") is not None else d["t"]):
+                continue
             if any(lo <= p["pn"] <= hi for lo, hi in acked[space]):
                 continue
             later = [t for t in sends[space] if t > d["t"] + ACK_SLACK_MS]
@@ -328,7 +332,14 @@ def judge_connection(port, c, ledger, ours, peer_role, h, origin_ms=0.0):
         verdicts.append(OurFault("close", f"{q}: we closed with {sorted({(x['space'], x['code']) for x in c['local_closes'] if x['code'] != 0})}"))
     if peer_role == "client" and not h.answered_every_request(c):
         verdicts.append(OurFault("respond", f"{q}: {c['peer_bidi_streams_opened']} request stream(s) opened, {c['fin_sent_streams']} answered, {c.get('peer_unfinished_streams', 0)} left unfinished by the peer"))
-    for pn, space, at, later in ignored_packets(ledger, "us"):
+    windows = c["wire"].get("key_windows")
+    shift = c["wire"].get("capture_minus_qlog_ms", 0.0) - origin_ms
+
+    def held(raw, space, at):
+        window = windows.get(raw) or windows.get(space)
+        return window is not None and window[0] + shift < at and (window[1] is None or at <= window[1] + shift)
+
+    for pn, space, at, later in ignored_packets(ledger, "us", held if windows is not None else None):
         verdicts.append(OurFault("acknowledge", f"{q}: packet {pn} of the peer reached us intact in the {space} space at {at / 1000:.3f} s and we never acknowledged it, though we sent in that space at {later / 1000:.3f} s"))
     if any(isinstance(v, OurFault) for v in verdicts):
         return verdicts

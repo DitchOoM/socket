@@ -1600,6 +1600,8 @@ blocked our-client probe-missing-data OurFault "OurFault(probe-outstanding-data)
 blocked our-client read-intact OurFault "OurFault(read-intact-datagrams)"
 blocked our-client no-ack OurFault "OurFault(acknowledge)"
 blocked our-server no-ack OurFault "OurFault(acknowledge)"
+blocked our-client keyed-1rtt OurFault "OurFault(acknowledge): quiche-x.sqlog: packet 5 of the peer reached us intact in the 1RTT space at 0.070 s"
+blocked our-server keyed-1rtt OurFault "OurFault(acknowledge): quiche-x.sqlog: packet 5 of the peer reached us intact in the 1RTT space at 0.070 s"
 blocked our-server no-response OurFault "OurFault(respond)"
 blocked our-client wrong-content OurFault "OurFault(content)"
 blocked our-client crash OurFault "OurFault(process): our client exited with 139"
@@ -1620,6 +1622,17 @@ expect "...and reported with the loss" "$out" "ExplainedByLoss"
 loss our-server peer-ignores
 expect_rc "a peer that ignored our packet does not block (server)" $rc 0
 expect "the peer's fault is named (server)" "$out" "PeerFault(acknowledge): quiche-x.sqlog: our packet 20 reached the peer intact in the 1RTT space"
+
+# A packet that reached us before we held the keys of its space (RFC 9001 §5.7: dropped, or kept until the keys exist) was
+# never ours to acknowledge: the peer's first 1-RTT packet crossing our lost Handshake flight. The same packet with the keys in
+# hand is the fault above.
+loss our-client unkeyed-1rtt
+expect_rc "client: a packet that reached us before its keys did is not an unacknowledged one" $rc 0
+expect "client: ...the failure stays explained by the loss" "$out" "random loss: ExplainedByLoss | our-client"
+expect "client: ...and no acknowledge fault is named" "$(grep -c 'OurFault(acknowledge)' <<<"$out")" "0"
+loss our-server unkeyed-1rtt
+expect_rc "server: a packet that reached us before its keys did is not an unacknowledged one" $rc 0
+expect "server: ...and no acknowledge fault is named" "$(grep -c 'OurFault(acknowledge)' <<<"$out")" "0"
 
 # The anti-amplification limit (RFC 9000 §8.1) holds a server's probe back: a late probe it explains is no fault; the same
 # probe is one when the address was validated, when the allowance had room, and always for a client.
