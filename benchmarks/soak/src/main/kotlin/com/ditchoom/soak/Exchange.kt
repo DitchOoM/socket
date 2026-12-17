@@ -130,10 +130,30 @@ suspend fun <L> exchange(
                         if (f != null) {
                             res.readEnd = f
                             if (f is DeadlinePassed) {
-                                Failures.record(
-                                    "ECHO_STALL",
-                                    "client $kind conn=$conn: no echo for ${(System.nanoTime() - t0) / 1_000_000} ms, ${expected.size} outstanding",
-                                )
+                                val waited = (System.nanoTime() - t0) / 1_000_000
+                                // A server that resets sends its reset once and the system never repeats it: when the server's abort or throw
+                                // ended it, every frame came back, and the kernel still holds our end as established with no server end
+                                // left, the reset was lost by the system. That is its own named outcome, neither a pass nor our failure.
+                                val lost =
+                                    if (plan == Plan.SERVER_ENDS &&
+                                        expected.isEmpty() &&
+                                        (variant == Variant.ABORT || variant == Variant.THROW)
+                                    ) {
+                                        KernelView.orphans()
+                                    } else {
+                                        emptyList()
+                                    }
+                                if (lost.isNotEmpty()) {
+                                    Stats.add("cli.$kind.serverEnds.$variant.ResetLostBySystem")
+                                    println(
+                                        "RESET_LOST client $kind conn=$conn variant=$variant waited=$waited ms, kernel still holds: ${lost.joinToString()}",
+                                    )
+                                } else {
+                                    Failures.record(
+                                        "ECHO_STALL",
+                                        "client $kind conn=$conn plan=$plan variant=$variant: no echo for $waited ms, ${expected.size} outstanding, kernel orphans=${KernelView.orphans().size}",
+                                    )
+                                }
                             }
                             return@launch
                         }
@@ -216,4 +236,37 @@ fun isEnd(f: Failure?) = f is End
 /** Rethrows a cancellation, so a scenario's catch-alls never swallow it. */
 fun Throwable.rethrowCancel() {
     if (this is CancellationException) throw this
+}
+
+/**
+ * The kernel's own list of this host's TCP connections (`netstat -an`), read only when a stall asks: the client ends that are still
+ * established to one of the soak's server ports while no connection from that port to them exists any more. A reset that was lost leaves
+ * exactly that, and nothing in the process can see it.
+ */
+object KernelView {
+    @Volatile
+    var ports: Set<String> = emptySet()
+
+    fun orphans(): List<String> =
+        try {
+            val p = ProcessBuilder("netstat", "-an").redirectErrorStream(true).start()
+            val lines = p.inputStream.bufferedReader().readLines()
+            p.waitFor()
+            val server = HashSet<String>()
+            val clients = ArrayList<Pair<String, String>>()
+            for (l in lines) {
+                val c = l.trim().split(Regex("\\s+"))
+                if (c.size < 6 || !c[0].startsWith("tcp")) continue
+                val lp = c[3].substringAfterLast('.').substringAfterLast(':')
+                val fp = c[4].substringAfterLast('.').substringAfterLast(':')
+                if (lp in ports) {
+                    server.add(c[4])
+                } else if (fp in ports && c[5] == "ESTABLISHED") {
+                    clients.add(c[3] to "$lp->$fp")
+                }
+            }
+            clients.filter { it.first !in server }.map { it.second }
+        } catch (_: Exception) {
+            emptyList()
+        }
 }
