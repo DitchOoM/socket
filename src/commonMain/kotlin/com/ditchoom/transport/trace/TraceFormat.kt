@@ -352,7 +352,7 @@ internal fun decodeTraceLine(line: String): TraceEvent {
         "HANDOFF" -> {
             val f = fields.split(' ')
             require(f.size == 4) { "HANDOFF expects 4 fields, got ${f.size}: $line" }
-            TraceEvent.HandOff(at, f[0].toLong().bytes, f[1], f[2].toLong().nanoseconds, f[3])
+            TraceEvent.HandOff(at, f[0].toLong().bytes, f[1], f[2].toLong().nanoseconds, HandOffTag.of(f[3]))
         }
         "SEND_GATE" -> {
             val f = fields.split(' ')
