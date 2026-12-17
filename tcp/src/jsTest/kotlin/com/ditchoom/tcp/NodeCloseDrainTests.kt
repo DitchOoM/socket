@@ -17,6 +17,7 @@ import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
+import com.ditchoom.transport.isNodeJs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -48,6 +49,16 @@ private val HANG_GUARD = 20.seconds
  * reading, this side writes and closes, and only then does the peer read.
  */
 class NodeCloseDrainTests {
+    /** Every test here drives Node's own `net` and `tls` modules, which a browser does not have: skipped there, for the whole class. */
+    private fun nodeOnlyTest(block: suspend CoroutineScope.() -> Unit) =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            if (!isNodeJs) {
+                println("[NodeCloseDrainTests] SKIP: a browser has no `net` or `tls` module to drive")
+                return@runTestNoTimeSkipping
+            }
+            block()
+        }
+
     private enum class Wire { Plain, Tls }
 
     private enum class Side { Client, Accepted }
@@ -300,31 +311,29 @@ class NodeCloseDrainTests {
 
     @Test
     fun aPlainClientClosedWithUnreadBytesIsEndedByAFinAfterItsData() =
-        runTestNoTimeSkipping(timeout = 120.seconds) { everythingThenTheEnd(Side.Client, Wire.Plain, twice = false) }
+        nodeOnlyTest { everythingThenTheEnd(Side.Client, Wire.Plain, twice = false) }
 
     @Test
     fun aTlsClientClosedWithUnreadBytesIsEndedByAFinAfterItsData() =
-        runTestNoTimeSkipping(timeout = 120.seconds) { everythingThenTheEnd(Side.Client, Wire.Tls, twice = false) }
+        nodeOnlyTest { everythingThenTheEnd(Side.Client, Wire.Tls, twice = false) }
 
     @Test
     fun aPlainAcceptedSocketClosedWithUnreadBytesIsEndedByAFinAfterItsData() =
-        runTestNoTimeSkipping(timeout = 120.seconds) { everythingThenTheEnd(Side.Accepted, Wire.Plain, twice = false) }
+        nodeOnlyTest { everythingThenTheEnd(Side.Accepted, Wire.Plain, twice = false) }
 
     @Test
     fun aTlsAcceptedSocketClosedWithUnreadBytesIsEndedByAFinAfterItsData() =
-        runTestNoTimeSkipping(timeout = 120.seconds) { everythingThenTheEnd(Side.Accepted, Wire.Tls, twice = false) }
+        nodeOnlyTest { everythingThenTheEnd(Side.Accepted, Wire.Tls, twice = false) }
 
     @Test
-    fun aPlainClientClosedTwiceChangesNothing() =
-        runTestNoTimeSkipping(timeout = 120.seconds) { everythingThenTheEnd(Side.Client, Wire.Plain, twice = true) }
+    fun aPlainClientClosedTwiceChangesNothing() = nodeOnlyTest { everythingThenTheEnd(Side.Client, Wire.Plain, twice = true) }
 
     @Test
-    fun aTlsAcceptedSocketClosedTwiceChangesNothing() =
-        runTestNoTimeSkipping(timeout = 120.seconds) { everythingThenTheEnd(Side.Accepted, Wire.Tls, twice = true) }
+    fun aTlsAcceptedSocketClosedTwiceChangesNothing() = nodeOnlyTest { everythingThenTheEnd(Side.Accepted, Wire.Tls, twice = true) }
 
     @Test
     fun anAbortDuringTheDrainResetsAtOnce() =
-        runTestNoTimeSkipping(timeout = 120.seconds) {
+        nodeOnlyTest {
             val timers = timersRunning()
             for (side in Side.values()) {
                 coroutineScope {
@@ -350,7 +359,7 @@ class NodeCloseDrainTests {
 
     @Test
     fun anAbortAfterTheDrainEndedIsSafe() =
-        runTestNoTimeSkipping(timeout = 120.seconds) {
+        nodeOnlyTest {
             val timers = timersRunning()
             val link = link(Side.Client, Wire.Plain, peerHalfOpen = false)
             try {
@@ -366,7 +375,7 @@ class NodeCloseDrainTests {
 
     @Test
     fun aPeerThatNeverEndsLosesItsConnectionAtTheLimitOnTheConfigsClock() =
-        runTestNoTimeSkipping(timeout = 120.seconds) {
+        nodeOnlyTest {
             for (side in Side.values()) {
                 val timers = timersRunning()
                 val clock = SteppedClock()
@@ -395,7 +404,7 @@ class NodeCloseDrainTests {
 
     @Test
     fun aCloseWithAWriteStillOwedSendsEverythingThenTheEnd() =
-        runTestNoTimeSkipping(timeout = 120.seconds) {
+        nodeOnlyTest {
             for (side in Side.values()) {
                 val timers = timersRunning()
                 coroutineScope {
@@ -422,7 +431,7 @@ class NodeCloseDrainTests {
 
     @Test
     fun manyClosesAtOnceEndEveryConnectionWithItsDataAndNoTimerStays() =
-        runTestNoTimeSkipping(timeout = 120.seconds) {
+        nodeOnlyTest {
             val timers = timersRunning()
             coroutineScope {
                 val links = (0 until MANY).map { link(Side.Client, Wire.Plain, peerHalfOpen = false) }
@@ -440,7 +449,7 @@ class NodeCloseDrainTests {
 
     @Test
     fun aServerThatStopsEndsItsConnectionsWithTheirDataAndDoesNotWaitForThePeer() =
-        runTestNoTimeSkipping(timeout = 120.seconds) {
+        nodeOnlyTest {
             for (wire in Wire.values()) {
                 val timers = timersRunning()
                 coroutineScope {
@@ -464,7 +473,7 @@ class NodeCloseDrainTests {
 
     @Test
     fun aFailureStillDestroysAtOnce() =
-        runTestNoTimeSkipping(timeout = 120.seconds) {
+        nodeOnlyTest {
             val timers = timersRunning()
             val link = link(Side.Client, Wire.Plain, peerHalfOpen = true)
             try {
