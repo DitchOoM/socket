@@ -28,6 +28,7 @@ import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -274,11 +275,18 @@ class CoreLeftDrainVirtualTests {
         }
     }
 
-    private suspend fun marks(pair: VirtualPair): List<String> {
-        val recorded = ArrayList<TraceEvent>()
-        pair.client.connection.dumpFlight(TraceSink { recorded += it })
-        return recorded.filterIsInstance<TraceEvent.PathState>().map { it.phase }
-    }
+    /** The path steps the client's flight recorded; the dump is loop work, so the pair is run until it is taken. */
+    private suspend fun marks(pair: VirtualPair): List<String> =
+        coroutineScope {
+            val recorded = ArrayList<TraceEvent>()
+            var dumped = false
+            launch {
+                pair.client.connection.dumpFlight(TraceSink { recorded += it })
+                dumped = true
+            }
+            pair.runUntil { dumped }
+            recorded.filterIsInstance<TraceEvent.PathState>().map { it.phase }
+        }
 
     private fun move(pair: VirtualPair) = pair.client.parts.migrate(ANY, RttPrior.CONFIGURED, pair.freshNetwork())
 
