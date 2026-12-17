@@ -17,7 +17,6 @@ import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -60,23 +59,17 @@ class NodeTcpListener(
         val waitingLimit = if (backlog > 0) backlog else DEFAULT_BACKLOG
         // First of the listeners: a collector's, if one runs, takes the connection back out.
         server.on<Socket>(accepted) { clientSocket ->
-            arrivals++
             if (collectors == 0 && untaken.size >= waitingLimit) {
                 // The queue is full and nobody takes from it: the surplus is refused (reset), where a kernel would drop the SYN.
                 clientSocket.on("error") { _ -> }
                 clientSocket.destroy()
-                stateChanged()
                 return@on
             }
             untaken.add(clientSocket)
             // A peer that resets before any collector took its connection: an `error` nobody listens to is an uncaught exception
             // that ends the process, and no collector is handed a socket that is already gone.
             clientSocket.on("error") { _ -> }
-            clientSocket.on("close") { _ ->
-                untaken.remove(clientSocket)
-                stateChanged()
-            }
-            stateChanged()
+            clientSocket.on("close") { _ -> untaken.remove(clientSocket) }
         }
         val flow =
             callbackFlow {
@@ -111,31 +104,6 @@ class NodeTcpListener(
     /** Collectors of the flows [bind] returned, running now; with none, what arrives waits in [untaken]. */
     private var collectors = 0
 
-    /** Connections Node accepted so far, counted before any collector or limit; [awaitState] waits on it. */
-    private var arrivals = 0
-    private val stateWaiters = mutableListOf<Pair<(arrived: Int, waiting: Int) -> Boolean, CompletableDeferred<Unit>>>()
-
-    /** Tells whoever waits in [awaitState] that [arrivals] or [untaken] changed. */
-    private fun stateChanged() {
-        stateWaiters.toList().forEach { (until, waiter) -> if (until(arrivals, untaken.size)) waiter.complete(Unit) }
-    }
-
-    /**
-     * Suspends until [until] holds of how many connections Node has accepted in all and how many of them wait for a collector. It
-     * reads what Node itself did, so a test orders its steps by events and not by time.
-     */
-    internal suspend fun awaitState(until: (arrived: Int, waiting: Int) -> Boolean) {
-        if (until(arrivals, untaken.size)) return
-        val waiter = CompletableDeferred<Unit>()
-        val entry = until to waiter
-        stateWaiters.add(entry)
-        try {
-            waiter.await()
-        } finally {
-            stateWaiters.remove(entry)
-        }
-    }
-
     /**
      * Hands one accepted connection to [sink] as a [NodeSocket], for a connection that arrived while a collector ran and for each
      * that waited for one. The claim on [untaken] makes it once only. A connection already destroyed (reset or closed while it
@@ -148,7 +116,6 @@ class NodeTcpListener(
         sink: SendChannel<NodeSocket>,
     ) {
         if (!untaken.remove(clientSocket)) return
-        stateChanged()
         if (clientSocket.asDynamic().destroyed == true) return
         val negotiated =
             if (tlsConfig == null) {
