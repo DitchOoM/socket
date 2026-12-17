@@ -37,6 +37,32 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-17 a8/fin-with-data: a last read that took every byte leaves the stream spent as its block returns (30df4e5f1 -> this branch)
+
+Perf: quicStreams32x64 p50 460 -> 348 us (-24%), p99 492 -> 385 us, 69.4k -> 91.5k streams/s; quicStreamPerRequest64 p50 101.4 -> 72.4 us (-29%), p99 116.8 -> 86.8 us, 9.8k -> 13.6k ops/s; quicLongLived64 35.6 -> 35.4 us, quicBulk 1618 -> 1630 MiB/s; clear on the two stream rows (ranges 456-489 against 344-365, and 100.2-105.1 against 71.2-75.7), within noise on the other two.
+Rig: Apple-silicon laptop, JDK 25, loopback, in-process client and server, 6 interleaved rounds (arm order rotated each round), 4 s warm-up and 8 x 1.5 s per run, `caffeinate -i`, three arms: alpha05 (old), the candidate 30df4e5f1 (base), this branch (fix); base 30df4e5f1, new f9372742e. A seventh round with JFR (profile settings) for all three arms is kept outside the repo.
+
+| row | arm | p50 us (range) | p99 us | throughput | CPU s per run | alloc B/op |
+|---|---|---|---|---|---|---|
+| quicStreams32x64 | alpha05 | 309 (306-322) | 356 | 102.8k streams/s | 49.5 | 222,205 |
+| | base | 460 (456-489) | 492 | 69.4k | 32.1 | 202,288 |
+| | fix | 348 (344-365) | 385 | 91.5k | 33.0 | 192,459 |
+| quicStreamPerRequest64 | alpha05 | 78.0 (77.7-78.2) | 89.7 | 12.7k ops/s | 23.5 | 6,429 |
+| | base | 101.4 (100.2-105.1) | 116.8 | 9.8k | 17.0 | 6,029 |
+| | fix | 72.4 (71.2-75.7) | 86.8 | 13.6k | 17.2 | 5,689 |
+| quicLongLived64 | alpha05 | 53.9 | 63.8 | 18.4k ops/s | 21.2 | 865 |
+| | base | 35.6 | 46.2 | 27.1k | 19.8 | 649 |
+| | fix | 35.4 | 46.9 | 27.1k | 19.8 | 625 |
+| quicBulk | alpha05 | 10,046 | 10,300 | 1,590 MiB/s | 37.8 | 336,940 |
+| | base | 9,854 | 10,066 | 1,618 | 36.5 | 170,980 |
+| | fix | 9,807 | 10,024 | 1,630 | 36.5 | 170,831 |
+
+CPU is the process's user plus system seconds for one whole run (same wall length for every arm), so it is a ratio, not a cost per op.
+
+**The mechanism was right.** The public in-place `read { }` gives its buffer back as `Unread.Kept`. When quiche had given the data and the peer's FIN together, the loop lent the buffer as `LentLast`, and its block's return only called `settle()` (the loop settles the stream) and left the buffer `Idle`. The stream's next read therefore found the end unknown to the caller thread, parked, and was answered by a queued operation: one loop turn per stream, on each end, and a caller on a loop or a main thread (`HandToLoop`) also woke the loop for it. Counted with a real server whose handler runs on the connection's loop: as the block of the first read returned (bytes and FIN together) the buffer was `Idle` on both ends before the change and `Spent` after. In the virtual-time pair the server's FIN left in a separate datagram after the echo (39, 103 and 40 bytes) while its handler waited for that turn.
+**The change.** `ReadHold.LentLast` carries the end's `Spent` state. A last read's return with nothing kept frees the buffer and moves to `Spent` in one compare-and-set (the same free `SpentLent` already did from the caller's thread), then still calls `settle()` so the loop lets the stream's entry go (`ReadInbox.run` now unparks on `Spent`). With bytes kept it hands the buffer to the loop as before, which answers them first. Queued operations per stream did not fall (3 on each end before and after, in the run that counted them): the settle stays, it is off the path of the next read.
+**Not measured:** Linux speed, QUIC over a real network, the other platforms' speed (the change is in common code; Apple and native run the same cell). Allocation: per-op bytes of both stream rows fell (-5% on the 32 row, -6% on per-request) and no gate moved.
+
 ## 2026-12-16 a8/replay-facts: hot paths touched by the replay facts, not measured yet (663a42f95 -> this branch)
 
 Change: uploads, handled messages, random draws and kept sent bytes are now facts of a replay recording. It touches two hot paths: `OrderedRing.settle` (one load and one type check of its keeper before each settle; the keeper is `RingKeeper.None` unless the ring was made with a session's wake) and `Line.writeTo` (one `UploadTap.over` call: it returns the connection's own outlet when the session does not record, and keeps a step count only while it does). The pooled HTTP call with recording off allocates 376 B, the figure pinned before (`PooledCallAllocationTest`, min of 8 rounds of 2,000).
