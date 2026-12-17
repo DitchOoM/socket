@@ -1008,6 +1008,10 @@ public final class com/ditchoom/transport/HandshakeRefused : com/ditchoom/sansio
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public final class com/ditchoom/transport/HeldUntilReturnedKt {
+	public static final fun heldUntilReturned (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class com/ditchoom/transport/HostResolver {
 	public static final field Companion Lcom/ditchoom/transport/HostResolver$Companion;
 	public abstract fun resolve (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

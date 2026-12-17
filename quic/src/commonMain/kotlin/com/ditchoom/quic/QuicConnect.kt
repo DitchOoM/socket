@@ -20,6 +20,7 @@ import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicReference
@@ -69,9 +70,13 @@ suspend fun QuicConnection.Companion.connect(
             val dial = QuicDial(watch, peer, config)
             dial.answered(
                 dial.dialing {
-                    withContext(
-                        dial.recorder,
-                    ) { engine.connect(peer, options.offering(alpn), dial.seated, config.connectTimeout) }
+                    heldUntilReturned<QuicConnection, QuicConnect<QuicConnection>>({ it.close() }) { hold ->
+                        withContext(dial.recorder) {
+                            engine
+                                .connect(peer, options.offering(alpn), dial.seated, config.connectTimeout)
+                                .also { if (it is QuicConnect.Connected) hold(it.value) }
+                        }
+                    }
                 },
                 alpn,
             ) {
@@ -213,7 +218,11 @@ suspend fun QuicListener.Companion.bind(
     host: String = ANY_ADDRESS,
     config: TransportConfig = TransportConfig.Default,
 ): Outcome<QuicListener> =
-    withContext(config.serveContext()) { engine.serve(port, host, tls, options.offering(alpn)) }.answer(port).observedBy(config)
+    heldUntilReturned<QuicListener, Outcome<QuicListener>>({ it.close() }) { hold ->
+        withContext(config.serveContext()) {
+            engine.serve(port, host, tls, options.offering(alpn)).also { if (it is QuicServe.Serving) hold(it.value) }
+        }.answer(port).observedBy(config)
+    }
 
 /** [bind], then [block] with the listener as its receiver; the listener closes when [block] ends. */
 suspend fun <R> QuicListener.Companion.bind(

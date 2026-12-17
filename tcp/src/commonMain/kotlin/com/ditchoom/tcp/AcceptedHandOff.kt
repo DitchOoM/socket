@@ -4,6 +4,7 @@ import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -79,7 +80,10 @@ internal fun <Raw> handshakenFlow(
                                 try {
                                     val socket =
                                         try {
-                                            withTimeout(timeout) { handshake(raw) }
+                                            // A cancel or the timeout as the handshake returns drops its socket: it is closed here.
+                                            heldUntilReturned<ClientSocket, ClientSocket>({ it.close() }) { hold ->
+                                                withTimeout(timeout) { handshake(raw).also(hold) }
+                                            }
                                         } catch (e: TimeoutCancellationException) {
                                             val late = Exception("The TLS handshake did not finish within $timeout", e)
                                             refused(raw, SSLHandshakeFailedException(late))

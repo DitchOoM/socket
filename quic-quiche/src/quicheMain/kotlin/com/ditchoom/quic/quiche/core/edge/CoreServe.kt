@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, com.ditchoom.transport.InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -32,6 +32,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listForFailures
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.onSuccess
@@ -221,33 +222,35 @@ private suspend fun coreServe(
 ): CoreServer {
     // Before the setup lane, a socket or a file: a serve whose option values cannot be honoured opens nothing.
     verdictOn(options, radios = RadioSource.None).orRefuse()
-    return withContext(setupLane) {
-        // The address served on bounds every connection's datagrams: its interface's ceiling, or the largest
-        // interface's for a wildcard. Each connection's discovery finds what its own path carries below it.
-        val path = pathCeiling(port.localKey())
-        val datagrams = options.datagramsOn(datagramSize, path)
-        ServerSetup(
-            port,
-            tls,
-            options.sizedBy(datagramSize),
-            options.ceilingOn(datagramSize, path, datagrams),
-            datagrams,
-            factory,
-            api,
-            readPolicy,
-            writePolicy,
-            config,
-            wrapIo,
-            buffers,
-            clock,
-            driver,
-            stack,
-            batching,
-            mismatch,
-            sends,
-            starter,
-            currentCoroutineContext()[ServeWatch]?.watch ?: config.observe,
-        ).start()
+    return heldUntilReturned<CoreServer, CoreServer>({ it.close() }) { hold ->
+        withContext(setupLane) {
+            // The address served on bounds every connection's datagrams: its interface's ceiling, or the largest
+            // interface's for a wildcard. Each connection's discovery finds what its own path carries below it.
+            val path = pathCeiling(port.localKey())
+            val datagrams = options.datagramsOn(datagramSize, path)
+            ServerSetup(
+                port,
+                tls,
+                options.sizedBy(datagramSize),
+                options.ceilingOn(datagramSize, path, datagrams),
+                datagrams,
+                factory,
+                api,
+                readPolicy,
+                writePolicy,
+                config,
+                wrapIo,
+                buffers,
+                clock,
+                driver,
+                stack,
+                batching,
+                mismatch,
+                sends,
+                starter,
+                currentCoroutineContext()[ServeWatch]?.watch ?: config.observe,
+            ).start().also(hold)
+        }
     }
 }
 
