@@ -22,6 +22,7 @@ import com.ditchoom.transport.forAccepted
 import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
@@ -78,7 +79,14 @@ class LinuxServerSocket internal constructor(
         // A name binds the first address it stands for, as on the other platforms; an address is bound as it is.
         val address = if (host == null || isAddress(host)) host else firstAddressOf(host)
         bindTo(effectivePort, address, backlog)
-        return accepting()
+        // A bind that fails after the descriptor was adopted (the TLS identity cannot be used) is not bound: the listener goes with it,
+        // or it would stay open and counted with nothing left that could close it. Cancellation included.
+        try {
+            return accepting()
+        } catch (e: Throwable) {
+            withContext(NonCancellable) { close() }
+            throw e
+        }
     }
 
     private suspend fun firstAddressOf(name: String): String {

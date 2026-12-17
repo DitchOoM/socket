@@ -12,6 +12,7 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.toLong
 import kotlinx.cinterop.value
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -122,6 +123,8 @@ internal fun openSocketsReport(): String =
                 appendLine("  fd $fd $state local :${getLocalPort(fd)} peer :${getRemotePort(fd)} unread ${unread.value} B")
             }
         }
+        // A receive of a closing connection's drain names this buffer; a read of a connection never does.
+        appendLine("  drain sink at 0x${DropSink.address.toLong().toString(16)}")
         append(IoUringManager.diagnosticSnapshot())
     }
 
