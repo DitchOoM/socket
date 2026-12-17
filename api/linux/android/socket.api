@@ -178,13 +178,14 @@ public final class com/ditchoom/transport/BufferNotAllocated : com/ditchoom/sans
 public abstract interface class com/ditchoom/transport/BufferObserved : com/ditchoom/sansio/Observed {
 }
 
-public final class com/ditchoom/transport/BufferSeat : com/ditchoom/buffer/BufferFactory, com/ditchoom/transport/BoundaryCopies {
+public class com/ditchoom/transport/BufferSeat : com/ditchoom/buffer/BufferFactory, com/ditchoom/transport/BoundaryCopies {
 	public static final field Companion Lcom/ditchoom/transport/BufferSeat$Companion;
 	public fun allocate-pBctZPI (JLcom/ditchoom/buffer/ByteOrder;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public fun copied (I)V
 	public fun decorate (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun finish ()V
 	public fun getAllocatesNativeMemory ()Z
+	public final fun getOver ()Lcom/ditchoom/buffer/BufferFactory;
 	public final fun grew-QyoUMKY (JJ)V
 	public final fun named (Lcom/ditchoom/sansio/Where$Link;)V
 	public fun toString ()Ljava/lang/String;
@@ -198,6 +199,7 @@ public final class com/ditchoom/transport/BufferSeat$Companion {
 	public final fun name (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Where$Link;)V
 	public final fun of (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)Lcom/ditchoom/buffer/BufferFactory;
 	public final fun unnamed (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Watch;)Lcom/ditchoom/buffer/BufferFactory;
+	public final fun unseated (Lcom/ditchoom/buffer/PlatformBuffer;)Lcom/ditchoom/buffer/PlatformBuffer;
 }
 
 public final class com/ditchoom/transport/BufferSeatKt {

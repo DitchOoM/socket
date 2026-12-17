@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -7,6 +7,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Pool
 import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.quiche.isProcessNetworkFactory
+import com.ditchoom.transport.BufferSeat
+import com.ditchoom.transport.InternalSocketApi
 import kotlin.concurrent.atomics.AtomicArray
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
@@ -179,12 +181,24 @@ internal class IdleRead {
         unused: ReadAnswer.Data,
         home: IdleHome,
     ) {
+        var held = unused
         val kept =
             when (home) {
-                is IdleHome.Process -> own.load() !is Idle.Closed && IdleReadBank.process.park(unused)
+                is IdleHome.Process ->
+                    own.load() !is Idle.Closed &&
+                        run {
+                            // A buffer an observing connection's seat counted moves to the bank uncounted: the seat tells it given back now.
+                            held = unseated(unused)
+                            IdleReadBank.process.park(held)
+                        }
                 is IdleHome.Own -> own.compareAndSet(Idle.Empty, unused)
             }
-        if (!kept) unused.buffer.freeNativeMemory()
+        if (!kept) held.buffer.freeNativeMemory()
+    }
+
+    private fun unseated(answer: ReadAnswer.Data): ReadAnswer.Data {
+        val memory = BufferSeat.unseated(answer.buffer)
+        return if (memory === answer.buffer) answer else ReadAnswer.Data(memory)
     }
 
     /** Inside, once the connection ended: frees what it keeps of its own, and every later [keep] frees its buffer. */

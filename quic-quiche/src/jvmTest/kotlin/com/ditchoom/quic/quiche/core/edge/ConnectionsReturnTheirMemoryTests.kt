@@ -231,11 +231,18 @@ internal object PoolRuns {
             val before = changes()
             val value = read()
             val after = changes()
-            val settled = before == after && before.none { it is CopySlots.Changes && it.inFlight }
+            val settled =
+                before == after && before.none { (it is CopySlots.Changes && it.inFlight) || (it is OwnedFactory.Moves && it.inFlight) }
             if (settled || System.nanoTime() > bound) return value
             Thread.onSpinWait()
         }
     }
+
+    /** The shared client loops that are running now: what the process's own memory is counted against. */
+    fun startedLoops(): Int = sharedSets().sumOf { runningLoopsOf(it).size }
+
+    /** The shared loops' identities and copy-slot changes, with the owned factories' moves: equal at both ends of a read when nothing moved. */
+    fun changesOfEverything(): List<Any> = loopChanges(sharedSets()) + OwnedFactory.moves()
 
     /** Every shared loop's identity and its copy slots' changes, in one list: equal at both ends of a read when nothing moved. */
     private fun loopChanges(sets: List<LoopSet>): List<Any> =
