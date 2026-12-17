@@ -2521,6 +2521,34 @@ public final class com/ditchoom/transport/io/OrderedWritesKt {
 	public static final fun settle-HG0u8IE (Lcom/ditchoom/io/WriteResult;J)V
 }
 
+public abstract interface class com/ditchoom/transport/trace/HandOffTag {
+	public static final field Companion Lcom/ditchoom/transport/trace/HandOffTag$Companion;
+	public static final field UNKNOWN_TEXT Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/trace/HandOffTag$Companion {
+	public static final field UNKNOWN_TEXT Ljava/lang/String;
+	public final fun of (Ljava/lang/String;)Lcom/ditchoom/transport/trace/HandOffTag;
+}
+
+public final class com/ditchoom/transport/trace/HandOffTag$Known : com/ditchoom/transport/trace/HandOffTag {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/transport/trace/HandOffTag$Known;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/trace/HandOffTag$Known;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/transport/trace/HandOffTag$Known;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHex ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/trace/HandOffTag$Unknown : com/ditchoom/transport/trace/HandOffTag {
+	public static final field INSTANCE Lcom/ditchoom/transport/trace/HandOffTag$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/trace/TraceDirection : java/lang/Enum {
 	public static final field In Lcom/ditchoom/transport/trace/TraceDirection;
 	public static final field Out Lcom/ditchoom/transport/trace/TraceDirection;
@@ -2648,20 +2676,20 @@ public final class com/ditchoom/transport/trace/TraceEvent$Error : com/ditchoom/
 }
 
 public final class com/ditchoom/transport/trace/TraceEvent$HandOff : com/ditchoom/transport/trace/TraceEvent {
-	public synthetic fun <init> (JJLjava/lang/String;JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JJLjava/lang/String;JLcom/ditchoom/transport/trace/HandOffTag;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-UwyO8pc ()J
 	public final fun component2-6dmygjs ()J
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4-UwyO8pc ()J
-	public final fun component5 ()Ljava/lang/String;
-	public final fun copy-N430A1s (JJLjava/lang/String;JLjava/lang/String;)Lcom/ditchoom/transport/trace/TraceEvent$HandOff;
-	public static synthetic fun copy-N430A1s$default (Lcom/ditchoom/transport/trace/TraceEvent$HandOff;JJLjava/lang/String;JLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/transport/trace/TraceEvent$HandOff;
+	public final fun component5 ()Lcom/ditchoom/transport/trace/HandOffTag;
+	public final fun copy-N430A1s (JJLjava/lang/String;JLcom/ditchoom/transport/trace/HandOffTag;)Lcom/ditchoom/transport/trace/TraceEvent$HandOff;
+	public static synthetic fun copy-N430A1s$default (Lcom/ditchoom/transport/trace/TraceEvent$HandOff;JJLjava/lang/String;JLcom/ditchoom/transport/trace/HandOffTag;ILjava/lang/Object;)Lcom/ditchoom/transport/trace/TraceEvent$HandOff;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt-UwyO8pc ()J
 	public final fun getHeldFor-UwyO8pc ()J
 	public final fun getLen-6dmygjs ()J
 	public final fun getOutcome ()Ljava/lang/String;
-	public final fun getTag ()Ljava/lang/String;
+	public final fun getTag ()Lcom/ditchoom/transport/trace/HandOffTag;
 	public fun hashCode ()I
 	public fun isInput ()Z
 	public fun toString ()Ljava/lang/String;

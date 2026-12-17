@@ -867,6 +867,34 @@ sealed interface com.ditchoom.transport.trace.osnet/CellularStatus { // com.ditc
     }
 }
 
+sealed interface com.ditchoom.transport.trace/HandOffTag { // com.ditchoom.transport.trace/HandOffTag|null[0]
+    final class Known : com.ditchoom.transport.trace/HandOffTag { // com.ditchoom.transport.trace/HandOffTag.Known|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.transport.trace/HandOffTag.Known.<init>|<init>(kotlin.String){}[0]
+
+        final val hex // com.ditchoom.transport.trace/HandOffTag.Known.hex|{}hex[0]
+            final fun <get-hex>(): kotlin/String // com.ditchoom.transport.trace/HandOffTag.Known.hex.<get-hex>|<get-hex>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.transport.trace/HandOffTag.Known.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.transport.trace/HandOffTag.Known // com.ditchoom.transport.trace/HandOffTag.Known.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace/HandOffTag.Known.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace/HandOffTag.Known.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace/HandOffTag.Known.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.transport.trace/HandOffTag.Companion|null[0]
+        final const val UNKNOWN_TEXT // com.ditchoom.transport.trace/HandOffTag.Companion.UNKNOWN_TEXT|{}UNKNOWN_TEXT[0]
+            final fun <get-UNKNOWN_TEXT>(): kotlin/String // com.ditchoom.transport.trace/HandOffTag.Companion.UNKNOWN_TEXT.<get-UNKNOWN_TEXT>|<get-UNKNOWN_TEXT>(){}[0]
+
+        final fun of(kotlin/String): com.ditchoom.transport.trace/HandOffTag // com.ditchoom.transport.trace/HandOffTag.Companion.of|of(kotlin.String){}[0]
+    }
+
+    final object Unknown : com.ditchoom.transport.trace/HandOffTag { // com.ditchoom.transport.trace/HandOffTag.Unknown|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace/HandOffTag.Unknown.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace/HandOffTag.Unknown.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace/HandOffTag.Unknown.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.transport.trace/TraceEvent|null[0]
     abstract val at // com.ditchoom.transport.trace/TraceEvent.at|{}at[0]
         abstract fun <get-at>(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.at.<get-at>|<get-at>(){}[0]
@@ -997,7 +1025,7 @@ sealed interface com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.trans
     }
 
     final class HandOff : com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.transport.trace/TraceEvent.HandOff|null[0]
-        constructor <init>(kotlin.time/Duration, com.ditchoom.buffer/ByteCount, kotlin/String, kotlin.time/Duration, kotlin/String) // com.ditchoom.transport.trace/TraceEvent.HandOff.<init>|<init>(kotlin.time.Duration;com.ditchoom.buffer.ByteCount;kotlin.String;kotlin.time.Duration;kotlin.String){}[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.buffer/ByteCount, kotlin/String, kotlin.time/Duration, com.ditchoom.transport.trace/HandOffTag) // com.ditchoom.transport.trace/TraceEvent.HandOff.<init>|<init>(kotlin.time.Duration;com.ditchoom.buffer.ByteCount;kotlin.String;kotlin.time.Duration;com.ditchoom.transport.trace.HandOffTag){}[0]
 
         final val at // com.ditchoom.transport.trace/TraceEvent.HandOff.at|{}at[0]
             final fun <get-at>(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.HandOff.at.<get-at>|<get-at>(){}[0]
@@ -1008,14 +1036,14 @@ sealed interface com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.trans
         final val outcome // com.ditchoom.transport.trace/TraceEvent.HandOff.outcome|{}outcome[0]
             final fun <get-outcome>(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.HandOff.outcome.<get-outcome>|<get-outcome>(){}[0]
         final val tag // com.ditchoom.transport.trace/TraceEvent.HandOff.tag|{}tag[0]
-            final fun <get-tag>(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.HandOff.tag.<get-tag>|<get-tag>(){}[0]
+            final fun <get-tag>(): com.ditchoom.transport.trace/HandOffTag // com.ditchoom.transport.trace/TraceEvent.HandOff.tag.<get-tag>|<get-tag>(){}[0]
 
         final fun component1(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.HandOff.component1|component1(){}[0]
         final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport.trace/TraceEvent.HandOff.component2|component2(){}[0]
         final fun component3(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.HandOff.component3|component3(){}[0]
         final fun component4(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.HandOff.component4|component4(){}[0]
-        final fun component5(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.HandOff.component5|component5(){}[0]
-        final fun copy(kotlin.time/Duration = ..., com.ditchoom.buffer/ByteCount = ..., kotlin/String = ..., kotlin.time/Duration = ..., kotlin/String = ...): com.ditchoom.transport.trace/TraceEvent.HandOff // com.ditchoom.transport.trace/TraceEvent.HandOff.copy|copy(kotlin.time.Duration;com.ditchoom.buffer.ByteCount;kotlin.String;kotlin.time.Duration;kotlin.String){}[0]
+        final fun component5(): com.ditchoom.transport.trace/HandOffTag // com.ditchoom.transport.trace/TraceEvent.HandOff.component5|component5(){}[0]
+        final fun copy(kotlin.time/Duration = ..., com.ditchoom.buffer/ByteCount = ..., kotlin/String = ..., kotlin.time/Duration = ..., com.ditchoom.transport.trace/HandOffTag = ...): com.ditchoom.transport.trace/TraceEvent.HandOff // com.ditchoom.transport.trace/TraceEvent.HandOff.copy|copy(kotlin.time.Duration;com.ditchoom.buffer.ByteCount;kotlin.String;kotlin.time.Duration;com.ditchoom.transport.trace.HandOffTag){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace/TraceEvent.HandOff.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace/TraceEvent.HandOff.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.HandOff.toString|toString(){}[0]
