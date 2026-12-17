@@ -22,6 +22,8 @@ import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
@@ -66,7 +68,7 @@ suspend fun QuicConnection.Companion.connect(
         is Watch.On -> {
             val dial = QuicDial(watch, peer, config)
             dial.answered(
-                withContext(dial.recorder) { engine.connect(peer, options.offering(alpn), config, config.connectTimeout) },
+                dial.dialing { withContext(dial.recorder) { engine.connect(peer, options.offering(alpn), dial.seated, config.connectTimeout) } },
                 alpn,
             ) {
                 dial.connected(it)
@@ -104,10 +106,12 @@ suspend fun <R> QuicConnection.Companion.connect(
         is Watch.On -> {
             val dial = QuicDial(watch, peer, config)
             val answer =
-                withContext(dial.recorder) {
-                    engine.connect(peer, options.offering(alpn), dial.seated, config.connectTimeout) {
-                        dial.connected(it)
-                        it.block()
+                dial.dialing {
+                    withContext(dial.recorder) {
+                        engine.connect(peer, options.offering(alpn), dial.seated, config.connectTimeout) {
+                            dial.connected(it)
+                            it.block()
+                        }
                     }
                 }
             dial.answered(answer, alpn) {}
@@ -115,7 +119,7 @@ suspend fun <R> QuicConnection.Companion.connect(
     }
 
 /** One observed QUIC connect: its phases go to [recorder], its summary and its end to [watch]'s observer. */
-@OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+@OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
 private class QuicDial(
     private val watch: Watch.On,
     peer: QuicPeer,
@@ -140,8 +144,34 @@ private class QuicDial(
             if (memory === config.bufferFactory) config else config.withBufferFactory(memory)
         }
 
+    /** Whether a connection is live: its own end tells its memory; a dial that ends before one is live tells it itself. */
+    private sealed interface Phase {
+        object Dialing : Phase
+
+        object Live : Phase
+
+        object Over : Phase
+    }
+
+    private val phase = AtomicReference<Phase>(Phase.Dialing)
+
+    /** The dial ended with no live connection: what it took from its memory, and did not give back, is told once. */
+    private fun over() {
+        if (phase.compareAndSet(Phase.Dialing, Phase.Over)) BufferSeat.finish(seated.bufferFactory)
+    }
+
+    /** [dial], and if it is cancelled or throws before a connection was live, the dial is [over]. */
+    suspend inline fun <T> dialing(dial: () -> T): T =
+        try {
+            dial()
+        } catch (e: Throwable) {
+            over()
+            throw e
+        }
+
     /** The handshake completed on [connection]: its phase and [QuicConnected]; its path changes and end from now on. */
     fun connected(connection: QuicConnection) {
+        phase.compareAndSet(Phase.Dialing, Phase.Live)
         recorder.handshook()
         watch.offer(QuicConnected(connection.handshake, recorder.timing(), recorder.at))
         if (connection is ObservableQuicLink) connection.observe(watch, recorder.at, config.slowStep)
@@ -155,7 +185,10 @@ private class QuicDial(
     ): Outcome<T> {
         if (connect is QuicConnect.Connected) onConnected(connect.value)
         val outcome = connect.answer(alpn)
-        outcome.fold({ }, { recorder.failed(it) })
+        outcome.fold({ }, {
+            recorder.failed(it)
+            over()
+        })
         return outcome
     }
 }
