@@ -169,6 +169,21 @@ kotlin {
         jvmTest.get().kotlin.srcDir("src/http3SendRig/kotlin")
         // The allocation gates on Kotlin/Native, counted by the collector's heap account; the counting is shared with
         // quic's gates.
+        // Every layer's observer on one connection and one config (AllLayersStackedSuite): the transports below HTTP/3 are
+        // the other modules' public entry points, so the suite sees them as test dependencies only (jvm and native).
+        for (stacked in listOf("jvmTest", "nativeTest")) {
+            findByName(stacked)?.apply {
+                kotlin.srcDir("src/stackShared/kotlin")
+                kotlin.srcDir("../src/commonTestSupport/kotlin/com/ditchoom/tcp")
+                dependencies {
+                    implementation(project(":tcp"))
+                    implementation(project(":http"))
+                    implementation(project(":http2"))
+                    implementation(project(":io-testkit"))
+                    implementation(project(":udp"))
+                }
+            }
+        }
         findByName("nativeTest")?.kotlin?.apply {
             srcDir("src/allocationGateTest/kotlin")
             srcDir("src/http3SendRig/kotlin")
