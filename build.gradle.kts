@@ -683,9 +683,10 @@ val leakKitOn =
         leakKitExplicit != null -> true
         else -> providers.environmentVariable("CI").orNull == "true" && !leakKitUnmeasured
     }
+val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3")
 val leakKitBufferVersion = providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer)
 allprojects {
-    if (this != rootProject && name !in setOf("tcp", "udp", "quic-quiche", "http", "http3")) return@allprojects
+    if (this != rootProject && name !in leakKitModules) return@allprojects
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
         extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
             val kit = rootProject.layout.projectDirectory.dir("test-shared/leak-kit")
@@ -770,7 +771,11 @@ allprojects {
                     val merged = File(out, "report.txt")
                     merged.writeText(reports.joinToString("\n") { "== ${it.name} ==\n" + it.readText() })
                     val unfinished = reports.filter { r -> r.readLines().none { it.startsWith("TOTAL") } }
-                    unfinished.forEach { logger.warn("leak kit: ${it.name} has no TOTAL line: its test process ended before the end of its tests") }
+                    unfinished.forEach {
+                        logger.warn(
+                            "leak kit: ${it.name} has no TOTAL line: its test process ended before the end of its tests",
+                        )
+                    }
                     val bad =
                         out
                             .listFiles { f -> f.name.startsWith("violations-") }
@@ -778,7 +783,9 @@ allprojects {
                             .orEmpty()
                             .flatMap { f -> f.readLines().filter { it.isNotBlank() } }
                     val totals = reports.flatMap { r -> r.readLines().filter { it.startsWith("TOTAL") } }
-                    logger.lifecycle("leak kit (${project.path}): ${totals.joinToString("; ").ifEmpty { "no process finished" }}; merged report $merged")
+                    logger.lifecycle(
+                        "leak kit (${project.path}): ${totals.joinToString("; ").ifEmpty { "no process finished" }}; merged report $merged",
+                    )
                     if (bad.isNotEmpty()) {
                         throw GradleException(
                             "${bad.size} LEAK or HELD finding(s) in ${project.path}:jvmTest (merged report: $merged):\n" +
@@ -807,6 +814,12 @@ ktlint {
 // dependency. Registered before the io_uring addition below, which appends to the same source.
 allprojects {
     plugins.withId("org.jlleitschuh.gradle.ktlint") {
+        // A lint result is never taken from or put into the build cache: its report names the absolute paths of the worktree that
+        // made it, and a result made over one set of source folders (the leak kit's on or off) answered for another's in a
+        // second worktree. Linting is cheap beside what a wrong answer costs.
+        tasks.withType<org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask>().configureEach {
+            outputs.doNotCacheIf("a lint report holds absolute paths and the source folders differ by build options") { true }
+        }
         plugins.withId("org.jetbrains.kotlin.multiplatform") {
             val buildDir = layout.buildDirectory.get().asFile
             val rootBuildDir =
@@ -818,12 +831,30 @@ allprojects {
                 .sourceSets
                 .configureEach {
                     val dirs = kotlin
+                    // The leak kit's JVM sources are linted with the kit on or off (off, they are in no source set to compile).
+                    val kitSources =
+                        if (name == "jvmTest" && !leakKitOn && (project === rootProject || project.name in leakKitModules)) {
+                            listOf(
+                                rootProject.layout.projectDirectory
+                                    .dir("test-shared/leak-kit/withKit/jvmTest/kotlin")
+                                    .asFile,
+                            )
+                        } else {
+                            emptyList()
+                        }
                     val suffix = name.replaceFirstChar { it.uppercase() } + "SourceSet"
                     tasks
                         .withType<org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask>()
                         .matching { it.name == "runKtlintCheckOver$suffix" || it.name == "runKtlintFormatOver$suffix" }
                         .configureEach {
-                            setSource(files(Callable { dirs.srcDirs.filterNot { it.startsWith(buildDir) || it.startsWith(rootBuildDir) } }))
+                            setSource(
+                                files(
+                                    Callable {
+                                        dirs.srcDirs.filterNot { it.startsWith(buildDir) || it.startsWith(rootBuildDir) } +
+                                            kitSources
+                                    },
+                                ),
+                            )
                         }
                 }
         }

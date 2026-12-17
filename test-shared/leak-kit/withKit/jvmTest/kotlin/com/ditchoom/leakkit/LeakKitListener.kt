@@ -82,7 +82,12 @@ class LeakKitListener : TestExecutionListener {
             }
         }
         if (testIdentifier.isTest) {
-            val tracked = LeakRegistry.entriesOf(id).sumOf { it.factory.outstanding().runs.size }
+            val tracked =
+                LeakRegistry.entriesOf(id).sumOf {
+                    it.factory
+                        .outstanding()
+                        .runs.size
+                }
             val grew = sharedPoolOut().classes.sumOf { it.out } - (poolBefore[id] ?: 0)
             if (grew - tracked > 0) {
                 report?.add(

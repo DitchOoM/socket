@@ -3,14 +3,14 @@
 package com.ditchoom.leakkit
 
 import com.ditchoom.buffer.testkit.Capture
-import com.ditchoom.buffer.testkit.OutRun
 import com.ditchoom.buffer.testkit.Origin
+import com.ditchoom.buffer.testkit.OutRun
 import com.ditchoom.buffer.testkit.TrackingBufferFactory
 import com.ditchoom.buffer.testkit.tracked
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Observer
 import com.ditchoom.transport.Ended
+import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -79,7 +79,10 @@ class LeakFinding internal constructor(
                     Kind.LateGiveBack -> "${shown.size} out when its test ended, all back after ${waited.inWholeMilliseconds} ms"
                     Kind.LoopHeld -> "${shown.size} out, held by a loop and not by the connection"
                 }
-            append("${entry.name} (${if (entry.sawEnd) "ended" else "no end seen: never closed, or its end is not observable here"}, ${entry.scope.substringAfterLast('/')}): $what, its config was ${age.inWholeMilliseconds} ms old when the test ended, taken at ${sites(shown)}")
+            val ended = if (entry.sawEnd) "ended" else "no end seen: never closed, or its end is not observable here"
+            val test = entry.scope.substringAfterLast('/')
+            append("${entry.name} ($ended, $test): $what, its config was ${age.inWholeMilliseconds} ms old when the test ended, ")
+            append("taken at ${sites(shown)}")
             shown.firstOrNull()?.handles?.firstOrNull()?.origin?.let { o ->
                 if (o is Origin.Stack) append("\n").append(o.frames.take(8).joinToString("\n") { "      at $it" })
             }
@@ -105,7 +108,8 @@ internal fun siteOf(run: OutRun): String {
 }
 
 /** Memory a loop took for its own life is the loop's, not a connection's: it is named, and does not fail a test. */
-internal fun isLoop(run: OutRun): Boolean = frameOf(run).any { Regex("""\.loop\.|Loop[A-Z]|Loop\.""").containsMatchIn(it.substringBefore('(')) }
+internal fun isLoop(run: OutRun): Boolean =
+    frameOf(run).any { Regex("""\.loop\.|Loop[A-Z]|Loop\.""").containsMatchIn(it.substringBefore('(')) }
 
 internal fun kindOfCaller(): String {
     val frames = Throwable().stackTraceToString().lineSequence().map { it.trim().removePrefix("at ") }

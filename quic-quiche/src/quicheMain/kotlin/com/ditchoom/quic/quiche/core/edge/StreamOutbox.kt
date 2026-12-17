@@ -62,11 +62,12 @@ internal class StreamOutbox(
         val chunk = host.chunkFactory.allocate(nextCopyChunk(size).bytes)
         nativeOrFreed(chunk)
         // The chunk is the sender's from here: one that cannot be made ready goes back before the throw leaves.
+        var ready = false
         try {
             chunk.resetForWrite()
-        } catch (failure: Throwable) {
-            chunk.freeIfNeeded()
-            throw failure
+            ready = true
+        } finally {
+            if (!ready) chunk.freeIfNeeded()
         }
         return chunk
     }
