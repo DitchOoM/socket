@@ -90,6 +90,12 @@ internal expect fun readKernelCounters(): KernelCounters
  */
 internal expect fun offTestThread(task: () -> Unit)
 
+/**
+ * Who holds each of the UDP [ports] now, by every address, from the operating system's own table: a datagram to a port goes to
+ * the most specific socket bound to it, so a second owner of a port the test thinks is its own explains a silence.
+ */
+internal expect fun udpPortOwners(ports: Set<Int>): String
+
 /** What else ran beside the test as the counters moved: this process, the other test workers, the load. */
 internal expect fun concurrentContext(): String
 

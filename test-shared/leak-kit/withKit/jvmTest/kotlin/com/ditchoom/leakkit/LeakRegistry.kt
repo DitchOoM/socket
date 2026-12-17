@@ -107,9 +107,24 @@ internal fun siteOf(run: OutRun): String {
     return Regex("""\(([^)]*)\)""").find(ours)?.groupValues?.get(1) ?: ours
 }
 
-/** Memory a loop took for its own life is the loop's, not a connection's: it is named, and does not fail a test. */
-internal fun isLoop(run: OutRun): Boolean =
-    frameOf(run).any { Regex("""\.loop\.|Loop[A-Z]|Loop\.""").containsMatchIn(it.substringBefore('(')) }
+private val loopFrame = Regex("""\.loop\.|Loop[A-Z]|Loop\.""")
+
+/** A frame of a test's own code: a class named for a test, or one of its coroutine or lambda classes. */
+private val testFrame = Regex("""(Tests?|Suite)(\$|$)""")
+
+/**
+ * Memory a loop took for its own life is the loop's, not a connection's: it is named, and does not fail a test. The walk goes from the
+ * top of the stack down and stops at the first frame of a test's own code: a test that calls the API from a continuation the loop
+ * resumed has loop frames far below it, and what it took is the test's to give back.
+ */
+internal fun isLoop(run: OutRun): Boolean {
+    for (frame in frameOf(run)) {
+        val method = frame.substringBefore('(')
+        if (loopFrame.containsMatchIn(method)) return true
+        if (testFrame.containsMatchIn(method.substringBeforeLast('.'))) return false
+    }
+    return false
+}
 
 internal fun kindOfCaller(): String {
     val frames = Throwable().stackTraceToString().lineSequence().map { it.trim().removePrefix("at ") }

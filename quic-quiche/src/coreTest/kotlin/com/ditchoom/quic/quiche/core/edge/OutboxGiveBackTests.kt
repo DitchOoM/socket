@@ -80,20 +80,22 @@ class OutboxGiveBackTests {
     ) = recordedBlocking {
         val tracked = TrackedFactory()
         val serverSide = CompletableDeferred<CoreConnection>()
-        val accepted = AtomicLong(0L)
+        // The port the counted client's socket is bound to: connections are offered to the server from lanes of their own, so
+        // which of two is accepted first is not known, and the counted client's peer is the one whose remote port is this.
+        val clientPort = CompletableDeferred<Int>()
         withCoreServer(
             config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
             onConnection = { core ->
-                // The rig's first connection is the loop's throwaway, closed by the client at once: the one that is the counted
-                // client's peer is the second, and a peer close that closes the first closes nothing.
-                if (accepted.incrementAndFetch() == 2L) serverSide.complete(core)
+                launch { if (clientPort.await() == core.remoteAddress.port) serverSide.complete(core) }
                 core.public().handleStreams { awaitCancellation() }
             },
         ) { server ->
             withTimeout(60.seconds) {
                 // The loop takes its own memory from the factory of the first connection placed on it: not the counted one.
                 connectCore(server.port, loops = loops).connection.close(QuicError.NoError)
-                val connection = connectCore(server.port, loops = loops, factory = tracked).connection.public()
+                val client = connectCore(server.port, loops = loops, factory = tracked)
+                clientPort.complete(client.socket.localPort)
+                val connection = client.connection.public()
                 val stream = connection.openStream().getOrElse { fail("$it") }
                 // What the connection itself holds (its ids, socket, address and setup memory) is not the queue's.
                 val connectionHolds = tracked.live()
