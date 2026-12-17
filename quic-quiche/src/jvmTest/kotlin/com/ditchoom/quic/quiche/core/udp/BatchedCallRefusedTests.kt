@@ -19,7 +19,7 @@ import kotlin.test.assertIs
 /**
  * A kernel that refuses the batched send call itself (a seccomp filter denying `sendmmsg`, a Darwin without
  * `sendmsg_x` taking what it was given) while it takes a datagram sent alone: the socket sends the refused batch one
- * datagram per call in the same send, keeps every datagram in order and byte for byte, and makes no batched call again.
+ * datagram per call in the same send, hands them to the kernel in order, loses none and tears none, and makes no batched call again.
  * A refusal the lone datagram meets too is that datagram's, and leaves the socket batching.
  */
 class BatchedCallRefusedTests {
@@ -97,12 +97,8 @@ class BatchedCallRefusedTests {
             assertEquals(emptyList(), lost, "$code: datagrams that never arrived")
             assertEquals(emptySet(), twice, "$code: datagrams that arrived twice")
             assertEquals(emptyList(), wrongLength, "$code: datagrams that arrived with another length than they were sent with")
-            val outOfPlace = arrived.withIndex().filter { (position, number) -> position != number }
-            assertEquals(
-                emptyList(),
-                outOfPlace.map { "arrival ${it.index} was datagram ${it.value}" },
-                "$code: every datagram arrived once, whole, in an order other than sent (arrival order: $arrived)",
-            )
+            // The order the datagrams arrive in is not asserted: UDP does not promise it, and on Linux a thread that moves to another CPU
+            // between two sends can be overtaken on loopback. The order that is ours, the one handed to the kernel, is asserted above.
         }
     }
 

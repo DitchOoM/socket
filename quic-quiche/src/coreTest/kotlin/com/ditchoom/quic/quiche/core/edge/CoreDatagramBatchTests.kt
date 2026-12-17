@@ -44,7 +44,7 @@ class CoreDatagramBatchTests {
     fun closeLoops() = loops.close()
 
     @Test
-    fun oneReceiveTakesEveryDatagramTheConnectionHoldsInOrder() =
+    fun oneReceiveTakesEveryDatagramTheConnectionHolds() =
         recordedBlocking {
             withAccepted { client, server ->
                 repeat(HELD) { sent(client, payloadOf(it)) }
@@ -52,7 +52,8 @@ class CoreDatagramBatchTests {
                 val received = server.coreDatagrams.receiveBatch { batch -> copied(batch) }
                 val batch = assertIs<DatagramReceive.Batch<List<ByteArray>>>(received)
                 assertEquals(HELD, batch.count, "every held datagram at one resume")
-                batch.value.forEachIndexed { at, bytes -> assertContentEquals(payloadOf(at), bytes, "datagram $at") }
+                // By the seed each carries: the order they arrived in is the network's, not ours (UDP does not promise it).
+                batch.value.sortedBy { it[0] }.forEachIndexed { at, bytes -> assertContentEquals(payloadOf(at), bytes, "datagram $at") }
             }
         }
 
@@ -108,7 +109,8 @@ class CoreDatagramBatchTests {
                 val again = server.coreDatagrams.receiveBatch { it.size }
                 assertEquals<DatagramReceive<Int>>(end, again, "a receive after the end answers the end")
                 assertEquals(HELD, seen.size)
-                seen.forEachIndexed { at, bytes -> assertContentEquals(payloadOf(at), bytes, "datagram $at") }
+                // By the seed each carries: the order they arrived in is the network's, not ours (UDP does not promise it).
+                seen.sortedBy { it[0] }.forEachIndexed { at, bytes -> assertContentEquals(payloadOf(at), bytes, "datagram $at") }
             }
         }
 

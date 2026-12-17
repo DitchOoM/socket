@@ -152,7 +152,7 @@ class NativeIoTests {
         sizes.forEachIndexed { i, size -> batch.put(i, size, SendTarget.ConnectedPeer) }
         assertEquals(SendBatchResult.AllTaken, client.io.send(batch))
         val got = receiveAll(server.io, sizes.size, GRO_SLOTS)
-        assertEquals(sizes, got.map { it.first }, "$host: lengths in order")
+        assertEquals(sizes, got.map { it.first }, "$host: the lengths, by datagram number")
         assertEquals(List(sizes.size) { it }, got.map { it.second }, "$host: each datagram's own bytes")
         assertEquals(client.local, got.first().third, "$host: the source is the client")
         if (coalescing) assert(widestRead > 1) { "$host: no read held more than one datagram: the kernel did not coalesce" }
@@ -196,7 +196,7 @@ class NativeIoTests {
         sizes.forEachIndexed { i, size -> batch.put(i, size, SendTarget.ConnectedPeer) }
         assertEquals(SendBatchResult.AllTaken, client.io.send(batch), "$ceiling $host")
         val got = receiveAll(server.io, sizes.size)
-        assertEquals(sizes, got.map { it.first }, "$ceiling $host: lengths in order")
+        assertEquals(sizes, got.map { it.first }, "$ceiling $host: the lengths, by datagram number")
         assertEquals(List(sizes.size) { it }, got.map { it.second }, "$ceiling $host: each datagram's own bytes")
         assertEquals(client.local, got.first().third, "$ceiling $host: the source is the client")
     }
@@ -319,7 +319,11 @@ class NativeIoTests {
         commit(length, 0L, target)
     }
 
-    /** (length, the value every byte holds, source) of each datagram, in arrival order. */
+    /**
+     * (length, the value every byte holds, source) of each datagram, by that value, which is its number when sent. The order
+     * they arrived in is not returned: UDP does not promise it, and on Linux a sender that moves to another CPU between two
+     * sends can be overtaken on loopback.
+     */
     private fun receiveAll(
         io: NativeIo,
         expected: Int,
@@ -350,7 +354,7 @@ class NativeIoTests {
             }
             batch.release()
         }
-        return got
+        return got.sortedBy { it.second }
     }
 
     private fun native(size: Int): NativeBytes =
