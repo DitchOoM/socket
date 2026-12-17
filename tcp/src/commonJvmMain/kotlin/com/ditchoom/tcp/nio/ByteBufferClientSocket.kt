@@ -299,6 +299,12 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
         }
     }
 
+    /**
+     * Whether a close already took the channel's end. A later close is only another ask: the first one's goodbye and drain go
+     * on, and a channel closed under them with bytes unread would reset the connection and cost the peer what it had not read.
+     */
+    private val channelEnding = AtomicBoolean(false)
+
     override suspend fun close() {
         scopedReads.askedClose(CloseWaits.Nothing)
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
@@ -309,7 +315,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
             }
         }
         try {
-            if (isSocketInitialized) closeChannel()
+            if (isSocketInitialized && channelEnding.compareAndSet(false, true)) closeChannel()
         } finally {
             releaseBuffers()
             // The end is told last: after the connection's pools gave their memory back, so what it tells is still held is what is out.
