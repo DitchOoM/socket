@@ -271,7 +271,7 @@ final class com.ditchoom.http.h1/Http1Protocol : com.ditchoom.sansio/Protocol { 
 }
 
 final class com.ditchoom.http.h1/Http1Session : com.ditchoom.sansio/ProtocolSession { // com.ditchoom.http.h1/Http1Session|null[0]
-    constructor <init>(com.ditchoom.http.h1/H1Settings, com.ditchoom.buffer/BufferFactory, com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.http.h1/Http1Session.<init>|<init>(com.ditchoom.http.h1.H1Settings;com.ditchoom.buffer.BufferFactory;com.ditchoom.buffer.BufferFactory){}[0]
+    constructor <init>(com.ditchoom.http.h1/H1Settings, com.ditchoom.buffer/BufferFactory) // com.ditchoom.http.h1/Http1Session.<init>|<init>(com.ditchoom.http.h1.H1Settings;com.ditchoom.buffer.BufferFactory){}[0]
 
     final val client // com.ditchoom.http.h1/Http1Session.client|{}client[0]
         final fun <get-client>(): com.ditchoom.http.h1/H1Client // com.ditchoom.http.h1/Http1Session.client.<get-client>|<get-client>(){}[0]

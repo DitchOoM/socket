@@ -431,8 +431,7 @@ public final class com/ditchoom/http/h1/Http1Protocol$Companion {
 }
 
 public final class com/ditchoom/http/h1/Http1Session : com/ditchoom/sansio/ProtocolSession {
-	public fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/buffer/BufferFactory;)V
-	public synthetic fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;)V
 	public final fun getClient ()Lcom/ditchoom/http/h1/H1Client;
 	public fun getLimits ()Lcom/ditchoom/sansio/Limits;
 	public fun getReconnect ()Lcom/ditchoom/sansio/Reconnect;

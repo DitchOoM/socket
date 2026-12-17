@@ -197,6 +197,13 @@ public class Session internal constructor(
     /** The connection did not take the piece [copy] copies: it is given back. */
     public fun uploadDropped(copy: ByteSegments): Unit = replay.load().uploadDropped(copy)
 
+    /** The connection was offered step [step] (counted from zero, pieces and the end in order) of the content that the call at [seq] uploads and had no room for it: [size] is the piece's length, or -1 for the end of the content. */
+    public fun uploadRefused(
+        seq: Seq,
+        step: Int,
+        size: Int,
+    ): Unit = replay.load().uploadRefused(seq.raw, step, size)
+
     /** The connection took the end of the content that the call at [seq] uploads, with [trailers] after it. */
     public fun uploadEnded(
         seq: Seq,

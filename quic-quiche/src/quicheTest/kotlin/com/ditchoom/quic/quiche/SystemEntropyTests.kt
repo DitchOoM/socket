@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.QUIC_MAX_CONN_ID_LEN
+import com.ditchoom.sansio.SystemEntropy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

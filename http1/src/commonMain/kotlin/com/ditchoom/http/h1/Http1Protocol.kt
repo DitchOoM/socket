@@ -43,7 +43,7 @@ public class Http1Protocol(
 ) : Protocol(NAME) {
     override val bytesEncoding: BytesEncoding get() = BytesEncoding.Plain
 
-    override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = Http1Session(settings, memory, heads)
+    override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = Http1Session(settings, heads)
 
     public companion object {
         /** The call kind of a request this protocol sends, as it is recorded. */
@@ -60,10 +60,8 @@ public class Http1Protocol(
 @ExperimentalHttpApi
 public class Http1Session(
     settings: H1Settings,
-    /** Where the content a replay repeats is made: the replayed content comes from the recording, so nothing here uses it. */
-    memory: BufferFactory,
-    /** Where the fields of the requests a replay repeats come from; nobody gives them back. */
-    private val heads: BufferFactory = memory,
+    /** Where the fields of the requests a replay repeats come from; nobody gives them back. The replayed content comes from the recording. */
+    private val heads: BufferFactory,
 ) : ProtocolSession {
     /** The connection's machine. */
     public val client: H1Client = H1Client(settings)

@@ -20,6 +20,7 @@ import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.CloseAsked
 import com.ditchoom.sansio.DialAnswered
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.FlushBegan
 import com.ditchoom.sansio.FlushEnded
 import com.ditchoom.sansio.FromStart
@@ -55,6 +56,7 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Submitted
 import com.ditchoom.sansio.UploadEnded
+import com.ditchoom.sansio.UploadRefused
 import com.ditchoom.sansio.UploadSent
 import com.ditchoom.sansio.Wanted
 import com.ditchoom.sansio.WhenFull
@@ -165,6 +167,10 @@ private class Playing(
 
         /** What each replayed call that uploads is offered, by place. */
         val uploads = HashMap<Long, RecordedUpload>()
+
+        /** How many steps (pieces, then the end) of each call's upload are queued to be offered, and how many the recording has reached. */
+        val queued = HashMap<Long, Int>()
+        val reached = HashMap<Long, Int>()
         val answers = ArrayList<Pair<Int, ReplayAnswer>>()
     }
 
@@ -443,12 +449,36 @@ private class Playing(
             is UploadSent -> {
                 val upload =
                     lane.uploads[f.seq] ?: return refuse(index, "${f.size} B uploaded by place ${f.seq}", "no call was placed there")
-                upload.piece(copyOfPiece(f))
+                // A step the connection was offered and refused in an earlier turn is queued already: it is taken in this one.
+                if (reached(lane, f.seq) >= (lane.queued[f.seq] ?: 0)) {
+                    upload.piece(copyOfPiece(f))
+                    lane.queued[f.seq] = (lane.queued[f.seq] ?: 0) + 1
+                }
             }
             is UploadEnded -> {
                 val upload =
                     lane.uploads[f.seq] ?: return refuse(index, "the end of the upload of place ${f.seq}", "no call was placed there")
-                upload.end(f.trailers)
+                if (reached(lane, f.seq) >= (lane.queued[f.seq] ?: 0)) {
+                    upload.end(f.trailers)
+                    lane.queued[f.seq] = (lane.queued[f.seq] ?: 0) + 1
+                }
+            }
+            is UploadRefused -> {
+                val upload =
+                    lane.uploads[f.seq] ?: return refuse(index, "step ${f.step} of place ${f.seq} refused", "no call was placed there")
+                // The connection was offered step [f.step] now and had no room: the replay offers it now too, from the recording's later facts.
+                val steps = stepsOf(f.at, f.seq)
+                while ((lane.queued[f.seq] ?: 0) <= f.step) {
+                    val next = lane.queued[f.seq] ?: 0
+                    val held = steps.getOrElse(next) { null }
+                    when (held) {
+                        is UploadSent -> upload.piece(copyOfPiece(held))
+                        is UploadEnded -> upload.end(held.trailers)
+                        // The connection never took it: no byte of it was read, so a piece of the recorded size stands in for it.
+                        else -> if (f.size >= 0) upload.piece(blankPiece(f.size)) else upload.end(Fields.Empty)
+                    }
+                    lane.queued[f.seq] = next + 1
+                }
             }
             is MessageHandled -> {
                 clock.advanceTo(r.at)
@@ -461,6 +491,37 @@ private class Playing(
             }
             is RandomUsed, is Arrived, is FlushBegan, is RoomGiven, is LinkAnswered, is ReplayAnswer -> Unit
         }
+    }
+
+    /** Counts [seq]'s next step reached in the recording's order, and answers how many were reached before it. */
+    private fun reached(
+        lane: Lane,
+        seq: Long,
+    ): Int {
+        val before = lane.reached[seq] ?: 0
+        lane.reached[seq] = before + 1
+        return before
+    }
+
+    /** The steps the recording holds of the upload of the call at [seq] in [at], in order: its pieces, then its end. */
+    private fun stepsOf(
+        at: Where.Session,
+        seq: Long,
+    ): List<ReplayFact> =
+        facts
+            .map { it.fact }
+            .filter {
+                (it is UploadSent && it.at == at && it.seq == seq) ||
+                    (it is UploadEnded && it.at == at && it.seq == seq)
+            }.map { it as ReplayFact }
+
+    /** An owned piece of [size] zero bytes: the stand-in for a piece the recording never saw taken. */
+    @OptIn(InternalBufferApi::class)
+    private fun blankPiece(size: Int): com.ditchoom.buffer.pool.ByteSegments {
+        val chunk = memory.allocate(maxOf(size, 1).bytes)
+        repeat(size) { chunk.writeByte(0) }
+        chunk.resetForRead()
+        return byteSegmentsOfChunk(chunk)
     }
 
     /** An owned copy of the piece [f] kept: the replayed call offers it to its connection, which closes it. */
@@ -497,12 +558,21 @@ private class Playing(
         began: FlushBegan,
     ): Int {
         var room = 0
+        // Bodies the machine linked before it first asked for the buffer: the room recorded is what was left after them.
+        var linkedFirst = 0L
+        var asked = false
         val puts = ArrayList<Boolean>()
         var j = i + 1
         while (j < facts.size && facts[j].fact !is FlushEnded && facts[j].fact !is FlushBegan) {
             when (val g = facts[j].fact) {
-                is RoomGiven -> room = g.room
-                is LinkAnswered -> puts += g.answer == Put.Taken
+                is RoomGiven -> {
+                    room = g.room
+                    asked = true
+                }
+                is LinkAnswered -> {
+                    puts += g.answer == Put.Taken
+                    if (!asked && g.answer == Put.Taken) linkedFirst += g.size
+                }
                 is ReplayAnswer -> lane(g.at, facts[j].at).answers.add(j to g)
                 else -> step(j) { execute(j) }
             }
@@ -512,7 +582,7 @@ private class Playing(
             val lane = lane(began.at, facts[i].at)
             clock.advanceTo(began.now)
             val link = lane.link ?: return@step refuse(i, "a turn to write", "no link is open")
-            val next = link.flush(room.coerceIn(0, MAX_ROOM), puts)
+            val next = link.flush((room + linkedFirst).coerceIn(0L, MAX_ROOM.toLong()).toInt(), puts)
             // A pump ends the link of a machine that aborts, telling it so.
             next.fold({ }, { }, { }) { code -> if (link.ended == null) link.end(End.WeReset(code)) }
         }

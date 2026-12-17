@@ -6,8 +6,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.sha256Into
+import com.ditchoom.sansio.SystemEntropy
 
 /** What [AddressTokens.check] concluded about the token an Initial carried. */
 internal sealed interface TokenCheck {

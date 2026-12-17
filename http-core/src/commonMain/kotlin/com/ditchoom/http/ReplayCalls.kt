@@ -81,6 +81,9 @@ public class UploadTap(
     private var out: ContentOutlet = Unplaced
     private var seq = Seq(-1)
 
+    // The steps (pieces, then the end) of the call at [seq] the connection took so far: a step it refuses is the one at this number.
+    private var step = 0
+
     /** The outlet the content of the call at place [seq] is written to: [out], or this over it while the session records. */
     public fun over(
         out: ContentOutlet,
@@ -88,6 +91,8 @@ public class UploadTap(
     ): ContentOutlet {
         if (!session.recordsUploads) return out
         this.out = out
+        // The same call is offered its content again at each flush: the count of steps taken goes on; a new call starts it over.
+        if (this.seq != seq) step = 0
         this.seq = seq
         return this
     }
@@ -102,13 +107,24 @@ public class UploadTap(
                 session.uploadDropped(copy)
                 throw e
             }
-        if (put == Put.Taken) session.uploadSent(seq, copy) else session.uploadDropped(copy)
+        if (put == Put.Taken) {
+            session.uploadSent(seq, copy)
+            step++
+        } else {
+            session.uploadDropped(copy)
+            session.uploadRefused(seq, step, piece.size.inWholeBytes.toInt())
+        }
         return put
     }
 
     override fun finish(trailers: Fields): Put {
         val put = out.finish(trailers)
-        if (put == Put.Taken) session.uploadEnded(seq, trailers)
+        if (put == Put.Taken) {
+            session.uploadEnded(seq, trailers)
+            step++
+        } else {
+            session.uploadRefused(seq, step, -1)
+        }
         return put
     }
 
@@ -148,8 +164,20 @@ public class ReplayedContent(
         while (true) {
             when (val step = upload.next()) {
                 UploadStep.Nothing -> return
-                is UploadStep.Piece -> if (out.piece(step.bytes) == Put.Taken) upload.taken() else return
-                is UploadStep.End -> if (out.finish(step.trailers) == Put.Taken) upload.taken() else return
+                is UploadStep.Piece ->
+                    if (out.piece(step.bytes) == Put.Taken) {
+                        upload.taken()
+                    } else {
+                        upload.refused()
+                        return
+                    }
+                is UploadStep.End ->
+                    if (out.finish(step.trailers) == Put.Taken) {
+                        upload.taken()
+                    } else {
+                        upload.refused()
+                        return
+                    }
             }
         }
     }

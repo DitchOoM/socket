@@ -21,6 +21,7 @@ internal object FactKind {
     const val MESSAGE_HANDLED = 17
     const val RANDOM_USED = 18
     const val BYTES_SENT = 19
+    const val UPLOAD_REFUSED = 20
 }
 
 /** The cases of a [Want]. */
@@ -105,6 +106,11 @@ internal class Body(
             is UploadEnded -> {
                 sink.varint(f.seq)
                 trailers(f.trailers)
+            }
+            is UploadRefused -> {
+                sink.varint(f.seq)
+                sink.varint(f.step.toLong())
+                sink.varint((f.size + 1).toLong())
             }
             is MessageHandled -> {
                 sink.varint(f.ring.toLong())
@@ -204,6 +210,7 @@ internal class Body(
             is FlushEnded -> FactKind.FLUSH_ENDED
             is UploadSent -> FactKind.UPLOAD_SENT
             is UploadEnded -> FactKind.UPLOAD_ENDED
+            is UploadRefused -> FactKind.UPLOAD_REFUSED
             is MessageHandled -> FactKind.MESSAGE_HANDLED
             is RandomUsed -> FactKind.RANDOM_USED
             is BytesSent -> FactKind.BYTES_SENT

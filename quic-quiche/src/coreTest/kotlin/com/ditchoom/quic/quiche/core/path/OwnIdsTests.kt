@@ -6,9 +6,9 @@ import com.ditchoom.quic.quiche.OwnIdFacts
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.StubQuicheApi
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
+import com.ditchoom.sansio.SystemEntropy
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

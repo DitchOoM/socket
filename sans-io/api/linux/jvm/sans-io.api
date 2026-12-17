@@ -245,6 +245,27 @@ public final class com/ditchoom/sansio/EndsKt {
 	public static final fun peerReasonOf (Lcom/ditchoom/buffer/ReadBuffer;)Lcom/ditchoom/outcome/PeerReason;
 }
 
+public abstract interface class com/ditchoom/sansio/EntropyFailure {
+}
+
+public final class com/ditchoom/sansio/EntropyFailure$ReadFailed : com/ditchoom/sansio/EntropyFailure {
+	public static final field INSTANCE Lcom/ditchoom/sansio/EntropyFailure$ReadFailed;
+}
+
+public final class com/ditchoom/sansio/EntropyFailure$ReadTruncated : com/ditchoom/sansio/EntropyFailure {
+	public static final field INSTANCE Lcom/ditchoom/sansio/EntropyFailure$ReadTruncated;
+}
+
+public final class com/ditchoom/sansio/EntropyFailure$Unopenable : com/ditchoom/sansio/EntropyFailure {
+	public static final field INSTANCE Lcom/ditchoom/sansio/EntropyFailure$Unopenable;
+}
+
+public final class com/ditchoom/sansio/EntropyUnavailableException : java/lang/IllegalStateException {
+	public fun <init> (Lcom/ditchoom/sansio/EntropyFailure;I)V
+	public final fun getErrno ()I
+	public final fun getFailure ()Lcom/ditchoom/sansio/EntropyFailure;
+}
+
 public abstract interface annotation class com/ditchoom/sansio/ExperimentalSansIoApi : java/lang/annotation/Annotation {
 }
 
@@ -419,6 +440,9 @@ public abstract interface class com/ditchoom/sansio/Inlet {
 	public abstract fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
 	public abstract fun keep-8af2A1s (ILcom/ditchoom/sansio/Credit;)J
 	public abstract fun keep-wlGDZ5Q (I)J
+}
+
+public abstract interface annotation class com/ditchoom/sansio/InternalSansIoApi : java/lang/annotation/Annotation {
 }
 
 public final class com/ditchoom/sansio/Joined : com/ditchoom/sansio/Fact, com/ditchoom/sansio/SessionObserved {
@@ -1127,6 +1151,7 @@ public final class com/ditchoom/sansio/RecordedUpload : com/ditchoom/sansio/Uplo
 	public final fun end (Lcom/ditchoom/sansio/Fields;)V
 	public fun next ()Lcom/ditchoom/sansio/UploadStep;
 	public final fun piece-XKxGLLw (J)V
+	public fun refused ()V
 	public fun taken ()V
 	public fun toString ()Ljava/lang/String;
 }
@@ -1532,6 +1557,7 @@ public final class com/ditchoom/sansio/Session {
 	public final fun uploadCopy-KMeLy0M (J)J
 	public final fun uploadDropped-XKxGLLw (J)V
 	public final fun uploadEnded-Zopnj7E (JLcom/ditchoom/sansio/Fields;)V
+	public final fun uploadRefused-aKXEiEU (JII)V
 	public final fun uploadSent-lx8yKfY (JJ)V
 }
 
@@ -1713,6 +1739,17 @@ public final class com/ditchoom/sansio/Submitted : com/ditchoom/sansio/ReplayInp
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public final class com/ditchoom/sansio/SystemEntropy {
+	public static final field Companion Lcom/ditchoom/sansio/SystemEntropy$Companion;
+	public final fun nextInt ()I
+	public final fun nextLong ()J
+}
+
+public final class com/ditchoom/sansio/SystemEntropy$Companion {
+	public final fun getShared ()Lcom/ditchoom/sansio/SystemEntropy;
+	public final fun unshared ()Lcom/ditchoom/sansio/SystemEntropy;
+}
+
 public final class com/ditchoom/sansio/Target {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHost-Nlr9PEE ()Ljava/lang/String;
@@ -1785,6 +1822,13 @@ public final class com/ditchoom/sansio/UploadEnded : com/ditchoom/sansio/ReplayI
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public final class com/ditchoom/sansio/UploadRefused : com/ditchoom/sansio/ReplayInput {
+	public final fun getSeq ()J
+	public final fun getSize ()I
+	public final fun getStep ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/sansio/UploadSent : com/ditchoom/sansio/ReplayInput, com/ditchoom/sansio/HoldsBytes {
 	public fun getHeld-6dmygjs ()J
 	public final fun getSeq ()J
@@ -1797,6 +1841,7 @@ public final class com/ditchoom/sansio/UploadSent : com/ditchoom/sansio/ReplayIn
 public abstract interface class com/ditchoom/sansio/UploadSource {
 	public static final field Companion Lcom/ditchoom/sansio/UploadSource$Companion;
 	public abstract fun next ()Lcom/ditchoom/sansio/UploadStep;
+	public abstract fun refused ()V
 	public abstract fun taken ()V
 }
 

@@ -79,6 +79,13 @@ internal abstract class ReplayLane {
     /** The connection did not take the piece [copy] copies. */
     abstract fun uploadDropped(copy: ByteSegments)
 
+    /** The connection was offered step [step] of the call at [seq]'s content and did not take it. */
+    abstract fun uploadRefused(
+        seq: Long,
+        step: Int,
+        size: Int,
+    )
+
     /** The connection took the end of the content of the call at [seq]. */
     abstract fun uploadEnded(
         seq: Long,
@@ -155,6 +162,12 @@ internal abstract class ReplayLane {
         ) = Unit
 
         override fun uploadDropped(copy: ByteSegments) = Unit
+
+        override fun uploadRefused(
+            seq: Long,
+            step: Int,
+            size: Int,
+        ) = Unit
 
         override fun uploadEnded(
             seq: Long,
@@ -307,6 +320,12 @@ internal class Keeping(
     override fun uploadDropped(copy: ByteSegments) {
         if (copy != EMPTY) copy.close()
     }
+
+    override fun uploadRefused(
+        seq: Long,
+        step: Int,
+        size: Int,
+    ) = on.keep(UploadRefused(at, seq, step, size))
 
     override fun uploadEnded(
         seq: Long,

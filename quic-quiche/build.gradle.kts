@@ -12190,6 +12190,8 @@ kotlin {
             languageSettings.optIn("com.ditchoom.udp.InternalDatagramLoopApi")
             // The observer seam (Watch, ObserverLane) its connections tell their events through.
             languageSettings.optIn("com.ditchoom.sansio.ExperimentalSansIoApi")
+            // The platform's entropy source (SystemEntropy), the one the library shares.
+            languageSettings.optIn("com.ditchoom.sansio.InternalSansIoApi")
         }
 
         // The source sets, beside the default template's. The engine's, below the API's of every target:

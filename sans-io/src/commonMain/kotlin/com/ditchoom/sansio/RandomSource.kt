@@ -44,21 +44,3 @@ internal object SystemRandomSource : RandomSource {
         }
     }
 }
-
-/**
- * The platform's cryptographically secure random source, and the only one the library's machines draw from: `SecureRandom` on
- * the JVM and Android, `arc4random_buf` on Apple, `/dev/urandom` on Linux, `crypto.getRandomValues` on JS and Wasm. The class is
- * final and its constructor private and takes nothing: there is no seed, and no other generator, for a caller to pass. A source
- * that cannot produce bytes throws; nothing falls back to a weaker one.
- */
-internal expect class SystemEntropy private constructor() {
-    /** 32 fresh random bits. */
-    fun nextInt(): Int
-
-    companion object {
-        val shared: SystemEntropy
-    }
-}
-
-/** The operating system's random source could not be read. */
-internal class EntropyUnavailable : IllegalStateException()

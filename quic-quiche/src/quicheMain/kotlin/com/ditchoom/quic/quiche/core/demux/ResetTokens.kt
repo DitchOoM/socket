@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.io.loop.LoopOnly
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.life.SpareId
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
+import com.ditchoom.sansio.SystemEntropy
 
 /**
  * The secret a server derives its stateless reset tokens from (RFC 9000 §10.3.2). It is drawn from [SystemEntropy] and

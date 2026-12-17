@@ -7,6 +7,7 @@ import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.FromStart
+import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.Protocol
 import com.ditchoom.sansio.RealBytesOnCi
 import com.ditchoom.sansio.Recorder
@@ -23,12 +24,13 @@ import kotlin.coroutines.startCoroutine
  */
 public class Conversation internal constructor(
     private val cutAt: Int,
+    flush: Int = DEFAULT_FLUSH,
 ) {
     /** Where the client under test keeps its inputs. */
     public val recorder: Recorder<FromStart> = Recorder(4.MiB, WhenFull.Stop)
 
     /** The network the client runs on: virtual time, one link, opened by [connect]. */
-    public val transport: VirtualTransport = VirtualTransport(VirtualClock(), BufferFactory.managed())
+    public val transport: VirtualTransport = VirtualTransport(VirtualClock(), LinkInfo.ByteStream, flush, BufferFactory.managed())
     private lateinit var link: MachineHarness
 
     /** How many bytes the peer has sent. */
@@ -69,6 +71,21 @@ public class Conversation internal constructor(
         }
     }
 
+    /**
+     * The peer reads what the client has written and has room for more, until the client has nothing more to write now: answers how many
+     * bytes it took. A client that uploads more than one flush holds the rest until the peer takes some.
+     */
+    public fun peerTakes(): Long {
+        var total = 0L
+        do {
+            transport.advance(TURN)
+            val taken = link.writtenBytes().remaining()
+            total += taken
+            link.room(Int.MAX_VALUE)
+        } while (taken > 0)
+        return total
+    }
+
     private fun feed(bytes: ReadBuffer) {
         transport.advance(TURN)
         link.feed(bytes)
@@ -81,11 +98,15 @@ public class Conversation internal constructor(
 
     internal fun over() {
         transport.advance(TURN)
-        link.finish()
+        // A client that ended the link itself (an app that gave up on a call) has nothing more to finish.
+        if (!link.isEnded) link.finish()
     }
 
-    private companion object {
-        const val TURN = 1_000L
+    public companion object {
+        /** The bytes a link takes of the client's output in one flush when a test does not say. */
+        public const val DEFAULT_FLUSH: Int = 64 * 1024
+
+        private const val TURN = 1_000L
     }
 }
 
@@ -105,15 +126,17 @@ public class Conversation internal constructor(
  * }
  * ```
  *
- * Answers how many recordings were played.
+ * [flush] is the most the link takes of the client's output in one flush: a client that writes more holds the rest until the peer takes
+ * some ([Conversation.peerTakes]). Answers how many recordings were played.
  */
 public fun protocolReplayTest(
     protocol: Protocol,
+    flush: Int = Conversation.DEFAULT_FLUSH,
     talk: Conversation.() -> Unit,
 ): Int {
     var cut = 0
     while (true) {
-        val one = Conversation(cut)
+        val one = Conversation(cut, flush)
         try {
             one.talk()
             one.over()

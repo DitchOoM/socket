@@ -10,10 +10,15 @@ private fun nodeCryptoInt(): Int = js("(function () { var a = new Int32Array(1);
 private fun drawInt(): Int = if (hasWebCrypto()) webCryptoInt() else nodeCryptoInt()
 
 /** `crypto.getRandomValues`: the platform's CSPRNG. */
-internal actual class SystemEntropy private actual constructor() {
-    actual fun nextInt(): Int = drawInt()
+@InternalSansIoApi
+public actual class SystemEntropy private actual constructor() {
+    public actual fun nextInt(): Int = drawInt()
 
-    actual companion object {
-        actual val shared: SystemEntropy = SystemEntropy()
+    public actual fun nextLong(): Long = (drawInt().toLong() shl Int.SIZE_BITS) or (drawInt().toLong() and 0xFFFFFFFFL)
+
+    public actual companion object {
+        public actual val shared: SystemEntropy = SystemEntropy()
+
+        public actual fun unshared(): SystemEntropy = shared
     }
 }

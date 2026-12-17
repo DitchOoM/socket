@@ -110,6 +110,7 @@ internal class Editing(
             is Abandoned -> f.seq
             is UploadSent -> f.seq
             is UploadEnded -> f.seq
+            is UploadRefused -> f.seq
             else -> -1L
         }
 
@@ -282,6 +283,7 @@ internal class Cloner(
             is Wanted -> Wanted(at, f.want)
             is UploadSent -> uploadSent(f, at).first
             is UploadEnded -> UploadEnded(at, seq(f.at, f.seq), kept(f.kept)).also { made += it }
+            is UploadRefused -> UploadRefused(at, seq(f.at, f.seq), f.step, f.size)
             is MessageHandled -> MessageHandled(at, f.ring, f.seq, f.how)
             is RandomUsed -> randomUsed(f, at).first
             is BytesSent -> bytesSent(f, at).first

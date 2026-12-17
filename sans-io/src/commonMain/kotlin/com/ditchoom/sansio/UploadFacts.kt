@@ -46,6 +46,27 @@ public class UploadSent internal constructor(
 }
 
 /**
+ * The connection was offered step [step] of the content that the call at place [seq] uploads (the pieces and the end, counted from
+ * zero in the order they are taken) and did not take it: it had no room. The step is offered again, and taken, in a later turn; a
+ * replay offers it in this turn too, so the machine refuses it as it did. [size] is the piece's length, or -1 for the end of the
+ * content. Holds no bytes: the step's own fact has them when the connection took it later; a step it never took is offered as zeros
+ * of [size] (the connection refused it, so no byte of it was ever read).
+ */
+@ExperimentalSansIoApi
+public class UploadRefused internal constructor(
+    at: Where.Session,
+    public val seq: Long,
+    public val step: Int,
+    public val size: Int,
+) : ReplayInput(at) {
+    override fun write(out: FactWriter) {
+        out.put("seq", seq)
+        out.put("step", step)
+        out.put("size", size)
+    }
+}
+
+/**
  * The connection took the end of the content that the call at place [seq] uploads, with [trailers] after it (none for most).
  * Holds a copy of the trailers, counted in the recorder's budget; prints only how many there are.
  */
@@ -161,6 +182,9 @@ public interface UploadSource {
     /** The connection took the step [next] answered: it is the connection's now (a piece is closed by it) and the next is offered. */
     public fun taken()
 
+    /** The connection had no room for the step [next] answered: it is offered again later. */
+    public fun refused()
+
     public companion object {
         /** The upload of a call that uploads nothing, or is not replayed. */
         public val None: UploadSource =
@@ -168,6 +192,8 @@ public interface UploadSource {
                 override fun next(): UploadStep = UploadStep.Nothing
 
                 override fun taken() = Unit
+
+                override fun refused() = Unit
 
                 override fun toString(): String = "UploadSource.None"
             }
@@ -185,6 +211,7 @@ public class RecordedUpload(
     private val seq: Seq,
 ) : UploadSource {
     private val queue = ArrayDeque<Offered>()
+    private var steps = 0
 
     private class Offered(
         val step: UploadStep,
@@ -193,8 +220,23 @@ public class RecordedUpload(
 
     override fun next(): UploadStep = queue.firstOrNull()?.step ?: UploadStep.Nothing
 
+    override fun refused() {
+        val head = queue.firstOrNull()?.step ?: return
+        session.uploadRefused(
+            seq,
+            steps,
+            if (head is UploadStep.Piece) {
+                head.bytes.size.inWholeBytes
+                    .toInt()
+            } else {
+                -1
+            },
+        )
+    }
+
     override fun taken() {
         val offered = queue.removeFirstOrNull() ?: return
+        steps++
         when (val step = offered.step) {
             is UploadStep.Piece -> session.uploadSent(seq, offered.keep)
             is UploadStep.End -> session.uploadEnded(seq, step.trailers)

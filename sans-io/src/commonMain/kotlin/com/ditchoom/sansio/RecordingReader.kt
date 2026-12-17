@@ -355,6 +355,7 @@ internal class RecordingReader(
             FactKind.FLUSH_ENDED -> FlushEnded(at, c.int(), c.int(), c.int(), c.fixed64(), next(c))
             FactKind.UPLOAD_SENT -> uploadSent(c, at)
             FactKind.UPLOAD_ENDED -> UploadEnded(at, c.varint(), trailers(c))
+            FactKind.UPLOAD_REFUSED -> UploadRefused(at, c.varint(), c.int(), c.int() - 1)
             FactKind.MESSAGE_HANDLED -> MessageHandled(at, c.int(), c.varint(), settlement(c.byte()))
             FactKind.RANDOM_USED -> randomUsed(c, at)
             FactKind.BYTES_SENT -> bytesSent(c, at)
