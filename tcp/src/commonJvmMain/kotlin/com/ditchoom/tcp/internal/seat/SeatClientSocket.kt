@@ -42,7 +42,6 @@ import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
@@ -362,7 +361,7 @@ internal abstract class SeatClientSocket(
                     try {
                         closeNow(limit)
                     } catch (e: Throwable) {
-                        (scopedReads as? SocketReads)?.threw(e)
+                        scopedReads.threw(e)
                     }
                 }
             }
