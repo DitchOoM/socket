@@ -42,6 +42,7 @@ import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
@@ -356,7 +357,14 @@ internal abstract class SeatClientSocket(
                 closeNow(limit)
             } else {
                 // Runs in this turn until it must wait (a full send buffer, a write under way), and then on the IO threads: the close returns.
-                CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) { closeNow(limit) }
+                // Nobody waits for it: what it throws is told to the observer as the link's end, never to the process's handler.
+                CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        closeNow(limit)
+                    } catch (e: Throwable) {
+                        (scopedReads as? SocketReads)?.threw(e)
+                    }
+                }
             }
         }
     }

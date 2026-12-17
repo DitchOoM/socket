@@ -308,13 +308,14 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
             } catch (_: Throwable) {
             }
         }
-        if (isSocketInitialized) {
-            socket.aClose()
+        try {
+            if (isSocketInitialized) socket.aClose()
+        } finally {
+            releaseBuffers()
+            // The end is told last: after the connection's pools gave their memory back, so what it tells is still held is what is out.
+            scopedReads.close()
+            closeState.set(CloseState.Closed)
         }
-        releaseBuffers()
-        // The end is told last: after the connection's pools gave their memory back, so what it tells is still held is what is out.
-        scopedReads.close()
-        closeState.set(CloseState.Closed)
     }
 
     /**

@@ -96,7 +96,7 @@ To throw instead, convert the failure: `why.asReadException(deadline)` and `why.
 Over TLS, a peer ends its stream with `close_notify`. A connection that ends without it may have been cut short or not, so once
 the bytes that arrived are read, reads fail with `End.Lost` and `LossKind.EndUnconfirmed` (`SocketClosedException.EndUnconfirmed` as an exception)
 instead of the clean end. JVM, Android and Linux tell the two apart; Apple and Node do not. Closing a connection sends our own `close_notify` on JVM and
-Android (after everything written, within the close's bound) and on Linux (one best-effort `SSL_shutdown` as the descriptor is freed);
+Android (after everything written, within the close's bound; not yet on Windows or with `-Dsocket.jvm.tcp=nio2`) and on Linux (one best-effort `SSL_shutdown` as the descriptor is freed);
 an aborted or failed connection sends none, so the peer sees a cut, not a finished stream.
 
 Once this side has asked to close, the end is ours: a read that was waiting, or one that comes after, answers `End.WeClosed` even when the peer's cut
