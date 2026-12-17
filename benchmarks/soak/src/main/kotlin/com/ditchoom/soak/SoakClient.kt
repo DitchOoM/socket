@@ -201,7 +201,7 @@ object SoakClient {
                 scope.launch {
                     delay(ThreadLocalRandom.current().nextLong(0, 6000))
                     while (!stopLong) {
-                        quic.connected {
+                        quic.connected(held = true) {
                             val conn = this
                             kotlinx.coroutines.coroutineScope {
                                 launch {
@@ -434,7 +434,7 @@ object SoakClient {
         }
         ctl.quit()
         System.out.flush()
-        Runtime.getRuntime().halt(if (Failures.total() == 0L) 0 else 2)
+        Runtime.getRuntime().halt(if (Failures.total() == 0L && serverFailuresSeen == 0L) 0 else 2)
     }
 
     private fun finish(
@@ -465,16 +465,12 @@ object SoakClient {
             Failures.record("LOST_BYE", "${ByeLedger.unexplained} graceful ends the client completed never arrived whole at the server")
         }
         val srvFailLine = serverStats.firstOrNull { it.startsWith("FAILURES") } ?: "FAILURES ?"
-        p("client failures: ${Failures.total()} ${Failures.summary()}")
-        p("server failures: $srvFailLine")
-        for ((k, v) in Failures.details()) v.forEach { p("  CLIENT-FAIL $k $it") }
-        serverStats.filter { it.startsWith("DETAIL") }.forEach { p("  SERVER-FAIL ${it.removePrefix("DETAIL ")}") }
         val windows = ByeLedger.windows
         // connects that failed
         val refusedOutside =
             ConnectLog.entries.filter { e ->
                 val slack = if (e.kind.startsWith("quic")) 15000 else 4000
-                windows.none { (k, s, en) -> k == e.kind && e.atMs in (s - slack)..(en + slack) }
+                windows.none { w -> w.kind == e.kind && e.atMs in (w.startMs - slack)..saturatingPlus(w.endMs, slack.toLong()) }
             }
         p("connects that failed: ${ConnectLog.entries.size}, outside any listener restart: ${refusedOutside.size}")
         refusedOutside.take(20).forEach { p("  CONNECT-FAILED-OUTSIDE-BOUNCE ${it.kind} ${it.text}") }
@@ -486,7 +482,7 @@ object SoakClient {
         }
         val suspectsKept =
             Suspects.entries.filter { s ->
-                windows.none { (k, st, en) -> k == s.kind && s.atMs in (st - 8000)..(en + 8000) }
+                windows.none { w -> w.kind == s.kind && s.atMs in (w.startMs - 8000)..saturatingPlus(w.endMs, 8000) }
             }
         p("connections that never got going: ${Suspects.entries.size}, of which with no listener restart near: ${suspectsKept.size}")
         suspectsKept.take(20).forEach { p("  NEVER-STARTED-OUTSIDE-BOUNCE ${it.kind} ${it.text}") }
@@ -496,7 +492,26 @@ object SoakClient {
                 "${suspectsKept.size} connections never got going with no listener restart near them: ${suspectsKept.first().text}",
             )
         }
-        p("listener restarts: ${windows.groupingBy { it.first }.eachCount()}")
+        p("listener restarts: ${windows.groupingBy { it.kind }.eachCount()}")
+        // judged last: every failure of the run is recorded by now
+        p("client failures: ${Failures.total()} ${Failures.summary()}")
+        p("server failures: $srvFailLine")
+        for ((k, v) in Failures.details()) v.forEach { p("  CLIENT-FAIL $k $it") }
+        serverStats.filter { it.startsWith("DETAIL") }.forEach { p("  SERVER-FAIL ${it.removePrefix("DETAIL ")}") }
+        p("expected outcomes, counted and named, not failures: ${Expected.all()}")
+        val serverFailures =
+            srvFailLine
+                .removePrefix("FAILURES")
+                .trim()
+                .substringBefore(' ')
+                .toLongOrNull() ?: -1L
+        serverFailuresSeen = serverFailures
+        val verdict = if (Failures.total() == 0L && serverFailures == 0L) "PASS" else "FAIL"
+        p(
+            "VERDICT: $verdict. client failures by kind: ${Failures.summary()}; server failures: ${srvFailLine.removePrefix(
+                "FAILURES",
+            ).trim()}; expected outcomes by kind: ${Expected.all()}",
+        )
         p("---- phases")
         rows.forEach { p(it) }
         p("---- client stats")
@@ -507,6 +522,10 @@ object SoakClient {
         File(logDir, "summary.txt").writeText(out.toString())
     }
 }
+
+/** The server's failure count as the end of the run read it; -1 when it could not be read, which is not a pass. */
+@Volatile
+var serverFailuresSeen = -1L
 
 suspend fun com.ditchoom.quic.QuicConnection.openStreamOrNull(kind: String): com.ditchoom.quic.QuicStream? {
     var s: com.ditchoom.quic.QuicStream? = null

@@ -199,6 +199,13 @@ object SoakServer {
                         delay(bounceEvery * 1000 / 3)
                         val which = round++ % 3
                         val start = System.currentTimeMillis()
+                        val name = listOf("tcp", "tls", "quicB")[which]
+                        // the window is written down open BEFORE the listener is closed: what the close does to a connection is never earlier
+                        val slot =
+                            synchronized(windows) {
+                                windows.add("$name $start -")
+                                windows.size - 1
+                            }
                         when (which) {
                             0 -> {
                                 tcp.close()
@@ -219,7 +226,7 @@ object SoakServer {
                                 Stats.add("bounce.quicB")
                             }
                         }
-                        windows.add("${listOf("tcp", "tls", "quicB")[which]} $start ${System.currentTimeMillis()}")
+                        windows[slot] = "$name $start ${System.currentTimeMillis()}"
                     }
                 }
             }

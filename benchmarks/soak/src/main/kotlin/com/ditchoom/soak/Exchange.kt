@@ -132,27 +132,21 @@ suspend fun <L> exchange(
                             if (f is DeadlinePassed) {
                                 val waited = (System.nanoTime() - t0) / 1_000_000
                                 FactTap.rings[kind]?.dumpRing("stall conn=$conn plan=$plan variant=$variant")
-                                // A server that resets sends its reset once and the system never repeats it: when the server's abort or throw
-                                // ended it, every frame came back, and the kernel still holds our end as established with no server end
-                                // left, the reset was lost by the system. That is its own named outcome, neither a pass nor our failure.
-                                val lost =
-                                    if (plan == Plan.SERVER_ENDS &&
-                                        expected.isEmpty() &&
-                                        (variant == Variant.ABORT || variant == Variant.THROW)
-                                    ) {
-                                        KernelView.orphans()
-                                    } else {
-                                        emptyList()
-                                    }
-                                if (lost.isNotEmpty()) {
+                                // Cause (macOS only): a reset sent within about 200 ms of data the peer's kernel has not yet acknowledged is not
+                                // exact, so the client's kernel asks for confirmation, and it drops the second reset of the same flow that comes
+                                // within net.inet.tcp.rst_rlc_bucket_ms. The client end stays established, no server end is left. Linux never does
+                                // this, so there the same stall stays a failure (Judging.resetLostBySystem).
+                                val orphans = KernelView.orphans()
+                                if (Judging.resetLostBySystem(Judging.IS_MAC, plan == Plan.SERVER_ENDS, variant, expected.size, orphans)) {
+                                    Expected.add("ResetLostBySystem.$kind")
                                     Stats.add("cli.$kind.serverEnds.$variant.ResetLostBySystem")
                                     println(
-                                        "RESET_LOST client $kind conn=$conn variant=$variant waited=$waited ms, kernel still holds: ${lost.joinToString()}",
+                                        "RESET_LOST client $kind conn=$conn variant=$variant waited=$waited ms, kernel still holds: ${orphans.joinToString()}",
                                     )
                                 } else {
                                     Failures.record(
                                         "ECHO_STALL",
-                                        "client $kind conn=$conn plan=$plan variant=$variant: no echo for $waited ms, ${expected.size} outstanding, kernel orphans=${KernelView.orphans().size}",
+                                        "client $kind conn=$conn plan=$plan variant=$variant: no echo for $waited ms, ${expected.size} outstanding, kernel orphans=${orphans.size}",
                                     )
                                 }
                             }
