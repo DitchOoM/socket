@@ -12,7 +12,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 class StallDumpTests {
     /**
@@ -48,10 +47,10 @@ class StallDumpTests {
 
     // runQuicTest scales its deadline by QUIC_TEST_TIME_SCALE (3 on CI), so the block must outlast
     // the scaled deadline, not the nominal one.
-    private fun blockedPastTheDeadline() = Thread.sleep((DEADLINE.scaled + 1.seconds).inWholeMilliseconds)
+    private fun blockedPastTheDeadline() = Thread.sleep((DEADLINE.scaled + 500.milliseconds).inWholeMilliseconds)
 
     private companion object {
-        val DEADLINE = 2.seconds
+        val DEADLINE = 500.milliseconds
     }
 
     private fun capturingStdout(block: () -> Unit): String {

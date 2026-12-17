@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * What an open connection holds for its streams once they have ended, read while it is still open: a stream table that lets
@@ -107,7 +108,7 @@ class OpenConnectionLeakTests {
                 val planted = run.clientCore.chunkFactory.allocate(OUTBOX_FIRST_COPY_CHUNK.bytes)
                 try {
                     val failure =
-                        assertFailsWith<AssertionError> { run.settle("a planted send chunk", idle) }
+                        assertFailsWith<AssertionError> { run.settle("a planted send chunk", idle, window = HELD_OFF) }
                     assertTrue("sendChunks=1" in failure.message.orEmpty(), "the failure names the chunk: ${failure.message}")
                 } finally {
                     planted.freeNativeMemory()
@@ -118,5 +119,8 @@ class OpenConnectionLeakTests {
 
     private companion object {
         const val DROPPED = 300
+
+        /** The run had settled before the chunk was planted, so a chunk nobody frees keeps it from settling at any window. */
+        val HELD_OFF = 300.milliseconds
     }
 }

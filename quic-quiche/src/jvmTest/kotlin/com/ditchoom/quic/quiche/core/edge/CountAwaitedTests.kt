@@ -38,6 +38,6 @@ class CountAwaitedTests {
         }
 
     private companion object {
-        val LATE = 3.seconds
+        val LATE = 1.seconds
     }
 }
