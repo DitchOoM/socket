@@ -219,6 +219,7 @@ internal fun IoUringManager.eventLoop(life: PollerState.Running) {
             val waitRet = io_uring_wait_cqe_timeout(ring, cqePtr.ptr, ts.ptr)
             pollerSleeping.value = 0
             publishTurn(ring, pendingOps.size, waitRet)
+            holdingRequest.value?.complete(describeHolding(ring, pendingOps))
 
             // 5. Cancel whatever expired.
             if (processExpiredOperations(ring, pendingOps)) {

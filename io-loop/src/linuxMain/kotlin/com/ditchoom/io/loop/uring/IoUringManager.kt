@@ -54,8 +54,26 @@ object IoUringManager {
     /** How long a cancelled caller waits for its operation before saying it is still waiting. */
     private val CANCELLED_WAIT_REPORT_AFTER = 10.seconds
 
+    /** How long a failure report waits for the loop to describe what it holds. */
+    private val HOLDING_WAIT = 3.seconds
+
     /** user_data source; starts at 1 because 0 is [EVENTFD_USER_DATA]. */
     private val nextUserDataCounter = AtomicLong(1L)
+
+    /** user_data values drawn so far: a pending operation's distance from this is how many submissions came after it. */
+    internal val submissionsIssued: Long get() = nextUserDataCounter.value - 1
+
+    /**
+     * A failure report's request that the loop describe what it holds, answered by the loop on its next turn (see [holdingReport]).
+     * The loop reads it once a turn: a load, nothing allocated.
+     */
+    internal val holdingRequest = AtomicReference<CompletableDeferred<String>?>(null)
+
+    /**
+     * The last time a cancelled caller waited [CANCELLED_WAIT_REPORT_AFTER] for its operation to end, as stderr was told. A test
+     * binary's stderr is not always collected, so a failure report carries it too.
+     */
+    private val lastLongCancelWait = AtomicReference<String?>(null)
 
     /** Open sockets. The last close asks the loop to release the ring once it is idle. */
     internal val activeSocketCount = AtomicInt(0)
@@ -194,6 +212,25 @@ object IoUringManager {
             "loop: unreadable ($e)"
         }
 
+    /**
+     * What the loop holds on the ring, each operation with its kind, descriptor, buffer address, deadline and age, written by the
+     * loop's own thread (only it may read its table). Failure path only: the normal path pays the loop's one load of
+     * [holdingRequest] a turn. A loop that does not answer within [HOLDING_WAIT] is itself the finding: its thread is not turning.
+     * Never call this from the loop's thread.
+     */
+    private fun holdingReport(): String {
+        if (!loopRunning) return "  holds: no loop is running"
+        val ask = CompletableDeferred<String>()
+        if (!holdingRequest.compareAndSet(null, ask)) return "  holds: another report is asking"
+        try {
+            writeWakeup()
+            return runBlocking { withTimeoutOrNull(HOLDING_WAIT) { ask.await() } }
+                ?: "  holds: the loop did not answer within $HOLDING_WAIT (its thread is not turning)"
+        } finally {
+            holdingRequest.compareAndSet(ask, null)
+        }
+    }
+
     /** This manager's state plus the host's, for a failure report. Failure path only. */
     fun diagnosticSnapshot(): String =
         buildString {
@@ -207,6 +244,8 @@ object IoUringManager {
                     "workersCreated=${pollerDispatchersCreated.value} activeSockets=${activeSocketCount.value}",
             )
             appendLine("  ${loopLineOrWhyNot()}")
+            appendLine(holdingReport())
+            lastLongCancelWait.value?.let { appendLine("  last long cancel wait: $it") }
             append(ioUringHostReport())
         }
 
@@ -392,10 +431,11 @@ object IoUringManager {
                 if (withTimeoutOrNull(CANCELLED_WAIT_REPORT_AFTER) { deferred.join() } == null) {
                     // Still waiting: one of the reasons above has not held. Say so, and keep waiting — returning
                     // would hand the caller a descriptor an operation may yet be submitted against.
-                    reportToStderr(
+                    val line =
                         "io_uring: a cancelled operation (user_data=$userData) has not ended " +
-                            "$CANCELLED_WAIT_REPORT_AFTER after its cancel; its caller waits on. state=${state.value}",
-                    )
+                            "$CANCELLED_WAIT_REPORT_AFTER after its cancel; its caller waits on. state=${state.value}"
+                    lastLongCancelWait.value = line
+                    reportToStderr(line)
                     deferred.join()
                 }
             }
