@@ -5,8 +5,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.quiche.core.edge.OwnedFactory
 import com.ditchoom.quic.quiche.core.edge.PoolOwners
+import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -43,7 +43,7 @@ class TapWindowTests {
     fun aRunTakenByACoroutineOfAnotherTestIsToldForeignWithThatTestsName() {
         TapWindow.open("foreign-run", TapWindowTests::class.java).use { window ->
             val other = AnotherTestsStillRunning()
-            runBlocking { other.leakOneIn(GlobalScope).join() }
+            recordedBlocking { other.leakOneIn(GlobalScope).join() }
             try {
                 val (seen, _) = window.unnamed(PoolOwners.snapshot())
                 val foreign = seen.single { it.origin.foreign }

@@ -10364,7 +10364,10 @@ val buildPoolTapJar =
     tasks.register<Exec>("buildPoolTapJar") {
         val stock =
             provider {
-                configurations.getByName("jvmTestRuntimeClasspath").files.filter { it.name.startsWith("buffer-pool-jvm-") }
+                configurations
+                    .getByName("jvmTestRuntimeClasspath")
+                    .files
+                    .filter { it.name.startsWith("buffer-pool-jvm-") }
             }
         val tapped = layout.buildDirectory.file("pool-tap/buffer-pool-tapped.jar")
         inputs.files(stock)
@@ -10374,13 +10377,16 @@ val buildPoolTapJar =
             project.extensions.getByType<JavaToolchainService>().launcherFor {
                 languageVersion.set(JavaLanguageVersion.of(25))
             }
+        val script = rootProject.file("scripts/PoolTapPatch.java")
         doFirst {
-            tapped.get().asFile.parentFile.mkdirs()
+            val out = tapped.get().asFile
+            out.parentFile.mkdirs()
+            val java = patcher.get().executablePath.asFile
             commandLine(
-                patcher.get().executablePath.asFile.absolutePath,
-                rootProject.file("scripts/PoolTapPatch.java").absolutePath,
+                java.absolutePath,
+                script.absolutePath,
                 stock.get().single().absolutePath,
-                tapped.get().asFile.absolutePath,
+                out.absolutePath,
             )
         }
     }

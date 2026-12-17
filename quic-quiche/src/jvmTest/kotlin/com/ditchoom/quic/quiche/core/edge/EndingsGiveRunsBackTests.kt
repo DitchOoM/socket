@@ -35,12 +35,12 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.quiche.core.testing.AnotherTestsStillRunning
-import com.ditchoom.quic.quiche.core.testing.TapWindow
 import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.AdmissionBounds
 import com.ditchoom.quic.quiche.core.demux.FutureTokens
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
+import com.ditchoom.quic.quiche.core.testing.AnotherTestsStillRunning
+import com.ditchoom.quic.quiche.core.testing.TapWindow
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionCache
@@ -239,7 +239,7 @@ class EndingsGiveRunsBackTests {
                 }.awaitAll()
         }
         val base = reading().unnamed
-        window.line("phase 1 (warm-up) begins; ${base} unnamed runs out before it")
+        window.line("phase 1 (warm-up) begins; $base unnamed runs out before it")
         phase(WARM_UP, 0)
         val warm = quiet()
         window.record("after the warm-up", warm.owners, NAMED_IN_THE_LOG)

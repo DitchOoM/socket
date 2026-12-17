@@ -28,7 +28,9 @@ internal class TapWindow private constructor(
     init {
         PoolTap.open()
         installed = PoolTap.installed()
-        line("window '$name' opened for $thisTest; pool tap ${if (installed) "installed" else "NOT installed (the stock pool: no take site can be named)"}")
+        line(
+            "window '$name' opened for $thisTest; pool tap ${if (installed) "installed" else "NOT installed (the stock pool: no take site can be named)"}",
+        )
     }
 
     override fun close() {
@@ -53,7 +55,7 @@ internal class TapWindow private constructor(
         val site: String,
     ) {
         fun text(): String =
-            "$poolClass ${capacity} B, ${msSinceOpen?.let { "taken +$it ms" } ?: "taken before the window"}, thread ${thread ?: "?"}, " +
+            "$poolClass $capacity B, ${msSinceOpen?.let { "taken +$it ms" } ?: "taken before the window"}, thread ${thread ?: "?"}, " +
                 "${origin.label}${if (site.isEmpty()) "" else ", at $site"}"
     }
 
@@ -96,7 +98,9 @@ internal class TapWindow private constructor(
             "$label: ${owners.unnamed} unnamed runs out, ${seen.size} of them taken in this window " +
                 "(${seen.count { it.origin.foreign }} by a foreign taker), ${before.values.sum()} not seen by the tap " +
                 "(taken before the window opened${if (installed) "" else " or the tap is not installed"}) by class $before"
-        val text = head + seen.take(shown).joinToString("") { "\n  ${it.text()}" } + if (seen.size > shown) "\n  and ${seen.size - shown} more in the log" else ""
+        val text =
+            head + seen.take(shown).joinToString("") { "\n  ${it.text()}" } +
+                if (seen.size > shown) "\n  and ${seen.size - shown} more in the log" else ""
         file?.appendText("+${sinceBegan(System.nanoTime())} ms " + head + seen.joinToString("") { "\n  ${it.text()}" } + "\n")
         return text
     }
@@ -153,7 +157,10 @@ internal class TapWindow private constructor(
         private const val NANOS_PER_MS = 1_000_000L
 
         /** Where this module's compiled test classes are: a frame of a class from there is test code. */
-        private val testClasses: Any? = TapWindow::class.java.protectionDomain?.codeSource?.location
+        private val testClasses: Any? =
+            TapWindow::class.java.protectionDomain
+                ?.codeSource
+                ?.location
 
         private val inTestClasses = ConcurrentHashMap<String, Boolean>()
 
