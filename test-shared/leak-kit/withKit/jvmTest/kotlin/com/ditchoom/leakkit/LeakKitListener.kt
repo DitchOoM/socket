@@ -7,25 +7,34 @@ import org.junit.platform.launcher.TestExecutionListener
 import org.junit.platform.launcher.TestIdentifier
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Runs the leak kit over every test of a JVM test task: each test (and class, for what a class-level fixture opens) is settled
  * when it ends, by waiting for its tracked factories to be given back, woken by each give-back and bounded only by a guard far
- * above any machine's speed.
+ * above any machine's speed. On only where the build gave the task `leakkit.dir` (the `jvmTest` tasks, with the kit on).
  *
- * A factory that still holds buffers after the guard is a leak and goes to the file named by `leakkit.violations`, which the
- * module's jvmTest task reads when the tests are done and fails on. A factory that held buffers when its test ended and gave them
- * back later is written to `leakkit.report` with how long it took; memory a loop holds for its own life is named under the loop.
- * What the shared pool grew by that no tracked factory holds (code that took `BufferPool.io` and not the injected factory) is written
- * to the report as `UNSEEN`.
+ * The verdict, which the module's `leakKitVerdict` task enforces:
+ *  - LEAK: a factory whose connection ended still holds buffers after the guard. Fails the lane.
+ *  - HELD: the same, for a factory whose end was not seen (never closed, or not observable here). Fails the lane.
+ *  - LATE: buffers held when the test ended, all given back later. Reported.
+ *  - UNSEEN: the shared pool grew by more than the tracked factories hold (code that took `BufferPool.io`, not the injected
+ *    factory). Reported.
+ *  - LOOP: memory a loop took for its own life. Reported.
+ *
+ * Each test process writes its own pair of files in the directory, `report-<pid>.txt` and `violations-<pid>.txt`, one line at a
+ * time as it goes (so a red test, a hang, a crash or a job limit leaves what happened so far), each bounded: past its limit a
+ * file takes no more lines and the count of the dropped ones goes into the TOTAL line. The verdict task merges the files.
  *
  * Tests run one after another in a JVM here, so "the running test" is one value.
  */
 class LeakKitListener : TestExecutionListener {
-    private val reportFile = System.getProperty("leakkit.report")?.let(::File)
-    private val violationsFile = System.getProperty("leakkit.violations")?.let(::File)
-    private val enabled = reportFile != null
+    private val dir = System.getProperty("leakkit.dir")?.let(::File)
+    private val enabled = dir != null
+    private val pid = ProcessHandle.current().pid()
+    private val report = dir?.let { BoundedLines(File(it, "report-$pid.txt"), REPORT_LIMIT) }
+    private val violations = dir?.let { BoundedLines(File(it, "violations-$pid.txt"), VIOLATIONS_LIMIT) }
     private val running = ArrayDeque<String>()
     private val poolBefore = HashMap<String, Int>()
     private val guard = (System.getProperty("leakkit.guard.seconds")?.toLongOrNull() ?: 60L).seconds
@@ -35,7 +44,10 @@ class LeakKitListener : TestExecutionListener {
     private val held = AtomicInteger()
 
     override fun testPlanExecutionStarted(testPlan: org.junit.platform.launcher.TestPlan) {
-        if (enabled) report("LEAKKIT listening, guard $guard")
+        if (!enabled) return
+        dir?.mkdirs()
+        LeakKitHooks.active = JvmLeakHook
+        report?.add("LEAKKIT pid $pid listening, guard $guard")
     }
 
     override fun executionStarted(testIdentifier: TestIdentifier) {
@@ -56,26 +68,27 @@ class LeakKitListener : TestExecutionListener {
         val name = id.substringAfterLast("/")
         for (f in findings) {
             when (f.kind) {
-                LeakFinding.Kind.Leaked ->
-                    if (f.entry.sawEnd) {
-                        leaked.incrementAndGet()
-                        violationsFile?.appendText("$name: ${f.describe()}\n")
-                        report("LEAK $name: ${f.describe()}")
-                    } else {
-                        held.incrementAndGet()
-                        report("HELD $name: ${f.describe()}")
-                    }
+                LeakFinding.Kind.Leaked -> {
+                    val verdict = if (f.entry.sawEnd) "LEAK" else "HELD"
+                    (if (f.entry.sawEnd) leaked else held).incrementAndGet()
+                    violations?.add("$verdict $name: ${f.describe()}")
+                    report?.add("$verdict $name: ${f.describe()}")
+                }
                 LeakFinding.Kind.LateGiveBack -> {
                     late.incrementAndGet()
-                    report("LATE $name: ${f.describe()}")
+                    report?.add("LATE $name: ${f.describe()}")
                 }
-                LeakFinding.Kind.LoopHeld -> report("LOOP $name: ${f.describe()}")
+                LeakFinding.Kind.LoopHeld -> report?.add("LOOP $name: ${f.describe()}")
             }
         }
         if (testIdentifier.isTest) {
             val tracked = LeakRegistry.entriesOf(id).sumOf { it.factory.outstanding().runs.size }
             val grew = sharedPoolOut().classes.sumOf { it.out } - (poolBefore[id] ?: 0)
-            if (grew - tracked > 0) report("UNSEEN $name: the shared pool grew by $grew run(s), tracked factories hold $tracked: ${grew - tracked} taken outside an injected factory (or held by a shared loop)")
+            if (grew - tracked > 0) {
+                report?.add(
+                    "UNSEEN $name: the shared pool grew by $grew run(s), tracked factories hold $tracked: ${grew - tracked} taken outside an injected factory (or held by a shared loop)",
+                )
+            }
         }
         poolBefore.remove(id)
         running.removeLastOrNull()
@@ -84,10 +97,37 @@ class LeakKitListener : TestExecutionListener {
 
     override fun testPlanExecutionFinished(testPlan: org.junit.platform.launcher.TestPlan) {
         if (!enabled) return
-        report("TOTAL factories checked=${checked.get()} leaked=${leaked.get()} held=${held.get()} lateGiveBack=${late.get()}")
+        LeakKitHooks.active = null
+        report?.add(
+            "TOTAL pid $pid factories checked=${checked.get()} leaked=${leaked.get()} held=${held.get()} lateGiveBack=${late.get()}" +
+                " dropped(report=${report.dropped}, violations=${violations?.dropped})",
+        )
     }
 
-    private fun report(line: String) {
-        reportFile?.appendText(line + "\n")
+    private companion object {
+        const val REPORT_LIMIT = 8L * 1024 * 1024
+        const val VIOLATIONS_LIMIT = 1L * 1024 * 1024
+    }
+}
+
+/** Lines appended to a file one at a time, each on disk when [add] returns, up to [limit] bytes; later lines are only counted. */
+internal class BoundedLines(
+    private val file: File,
+    private val limit: Long,
+) {
+    private val written = AtomicLong(0)
+    private val droppedLines = AtomicLong(0)
+
+    val dropped: Long get() = droppedLines.get()
+
+    @Synchronized
+    fun add(line: String) {
+        val bytes = line.length + 1L
+        if (written.get() + bytes > limit) {
+            droppedLines.incrementAndGet()
+            return
+        }
+        written.addAndGet(bytes)
+        file.appendText(line + "\n")
     }
 }

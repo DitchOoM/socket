@@ -131,6 +131,10 @@ Apple targets use C helper functions in `tcp/src/nativeInterop/cinterop/nw_helpe
 
 Tests in `src/commonTest/` run on all platforms. They use real network connections (echo servers via `ServerSocket.allocate()` + `bind()`). Platform-specific test helpers use `expect`/`actual` in test source sets.
 
+### Leak kit
+
+`jvmTest` of the root, `:tcp`, `:udp`, `:quic-quiche`, `:http` and `:http3` runs with a tracked buffer factory per test config (`test-shared/leak-kit`): each test's buffers must be back when it ends. It is on whenever `CI=true` (GitHub sets it) and off locally unless `-PleakKit`; `-PleakKit=false` turns it off anywhere. One place decides, `leakKitOn` in the root `build.gradle.kts`, which also leaves it off for the measured and instrumented runs (`runMeasureTests`, `quicMallocCheck`, the pool-out tap, fuzz). Allocation, simulation, timing and Lincheck tasks never run it. A LEAK (the connection ended) or a HELD (it never ended or its end is not observable) fails the module's `leakKitVerdict` task, naming the test, the connection, the take site and the age; LATE, UNSEEN and LOOP are reported only. Per-process reports are written as the tests run to `<module>/build/jvm-logs/leakkit/report-<pid>.txt` (bounded) and merged into `report.txt`. The kit's connections use the tracked factory, so QUIC takes its own-slot idle read buffer and not the process bank: each OS keeps one QUIC lane without the kit (`-PleakKit=false`).
+
 Key test files: `SimpleSocketTests`, `DataIntegrityTests`, `ErrorHandlingTests`, `ResourceCleanupTests`, `TlsErrorTests`.
 
 ## CI/CD

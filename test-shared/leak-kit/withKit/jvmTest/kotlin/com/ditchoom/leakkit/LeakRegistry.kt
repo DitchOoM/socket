@@ -18,22 +18,24 @@ import kotlin.time.Duration
 import kotlin.time.TimeSource
 
 /**
- * The leak kit is on. This config, with its own tracked factory in place of the one it had: every buffer a connection, server
+ * The leak kit is on: this config, with its own tracked factory in place of the one it had. Every buffer a connection, server
  * or listener made from it takes is counted and named by where it was taken. The name is the module and a number
- * (`tcp#3`, `quic#12`). A test that makes a config makes a new one, so each [leaked] gives each connection its own name unless
+ * (`tcp#3`, `quic#12`). A test that makes a config makes a new one, so each `leaked()` gives each connection its own name unless
  * the test shares the config on purpose.
  */
-fun TransportConfig.leaked(): TransportConfig {
-    if (bufferFactory is TrackingBufferFactory) return this
-    val entry = LeakRegistry.open(kindOfCaller(), bufferFactory)
-    // A connection of this config that publishes its end is counted: only a hold of an entry whose connection ended is a leak.
-    // QUIC's end is a type of its own module, which not every module with the kit depends on, so it is known by its name.
-    val ends = Observer { if (it is Ended || it::class.simpleName == "QuicEnded") entry.noteEnd() }
-    return withBufferFactory(entry.factory).observe(AllLayers.Info, ends)
-}
+internal object JvmLeakHook : LeakKitHook {
+    override fun wrap(config: TransportConfig): TransportConfig {
+        if (config.bufferFactory is TrackingBufferFactory) return config
+        val entry = LeakRegistry.open(kindOfCaller(), config.bufferFactory)
+        // A connection of this config that publishes its end is counted: only a hold of an entry whose connection ended is a leak.
+        // QUIC's end is a type of its own module, which not every module with the kit depends on, so it is known by its name.
+        val ends = Observer { if (it is Ended || it::class.simpleName == "QuicEnded") entry.noteEnd() }
+        return config.withBufferFactory(entry.factory).observe(AllLayers.Info, ends)
+    }
 
-/** The memory a listener or a channel-lent connect is given in place of its default: a tracked factory of its own, named like a config's. */
-fun leakedMemory(): com.ditchoom.buffer.BufferFactory = LeakRegistry.open(kindOfCaller(), TransportConfig.Default.bufferFactory).factory
+    override fun memory(): com.ditchoom.buffer.BufferFactory =
+        LeakRegistry.open(kindOfCaller(), TransportConfig.Default.bufferFactory).factory
+}
 
 /** One tracked factory: what a config of one test hands to what it opens. */
 class LeakEntry internal constructor(
@@ -42,6 +44,10 @@ class LeakEntry internal constructor(
     val factory: TrackingBufferFactory,
 ) {
     private val ends = AtomicInt(0)
+    private val opened = TimeSource.Monotonic.markNow()
+
+    /** How long ago this entry's config was made. */
+    val age: Duration get() = opened.elapsedNow()
 
     internal fun noteEnd() {
         ends.fetchAndAdd(1)
@@ -58,6 +64,8 @@ class LeakFinding internal constructor(
     val runs: List<OutRun>,
     /** Real time from the test's end until the last buffer came back; for [Kind.Leaked], how long was waited. */
     val waited: Duration,
+    /** How old the entry's config was when its test ended. */
+    val age: Duration,
 ) {
     enum class Kind { Leaked, LateGiveBack, LoopHeld }
 
@@ -71,7 +79,7 @@ class LeakFinding internal constructor(
                     Kind.LateGiveBack -> "${shown.size} out when its test ended, all back after ${waited.inWholeMilliseconds} ms"
                     Kind.LoopHeld -> "${shown.size} out, held by a loop and not by the connection"
                 }
-            append("${entry.name} (${if (entry.sawEnd) "ended" else "no end seen: never closed, or its end is not observable here"}, ${entry.scope.substringAfterLast('/')}): $what, taken at ${sites(shown)}")
+            append("${entry.name} (${if (entry.sawEnd) "ended" else "no end seen: never closed, or its end is not observable here"}, ${entry.scope.substringAfterLast('/')}): $what, its config was ${age.inWholeMilliseconds} ms old when the test ended, taken at ${sites(shown)}")
             shown.firstOrNull()?.handles?.firstOrNull()?.origin?.let { o ->
                 if (o is Origin.Stack) append("\n").append(o.frames.take(8).joinToString("\n") { "      at $it" })
             }
@@ -150,15 +158,16 @@ object LeakRegistry {
         for (entry in entriesOf(scope)) {
             val atEnd = entry.factory.outstanding().runs
             if (atEnd.isEmpty()) continue
+            val age = entry.age
             val began = TimeSource.Monotonic.markNow()
             val after = entry.factory.awaitReturned(within).runs
             val waited = began.elapsedNow()
             val loop = atEnd.filter { isLoop(it) }
             when {
-                after.any { !isLoop(it) } -> findings += LeakFinding(entry, LeakFinding.Kind.Leaked, after, waited)
-                atEnd.any { !isLoop(it) } -> findings += LeakFinding(entry, LeakFinding.Kind.LateGiveBack, atEnd, waited)
+                after.any { !isLoop(it) } -> findings += LeakFinding(entry, LeakFinding.Kind.Leaked, after, waited, age)
+                atEnd.any { !isLoop(it) } -> findings += LeakFinding(entry, LeakFinding.Kind.LateGiveBack, atEnd, waited, age)
             }
-            if (loop.isNotEmpty() && after.any { isLoop(it) }) findings += LeakFinding(entry, LeakFinding.Kind.LoopHeld, after, waited)
+            if (loop.isNotEmpty() && after.any { isLoop(it) }) findings += LeakFinding(entry, LeakFinding.Kind.LoopHeld, after, waited, age)
         }
         return findings
     }
