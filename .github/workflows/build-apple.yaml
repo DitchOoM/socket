@@ -686,7 +686,7 @@ jobs:
           ${{ matrix.shard.tasks }}
           -Psocket.skipNativeMetadata=true
           ${{ matrix.shard.testArgs }}
-          --no-configuration-cache ${{ inputs.gradle-args }}
+          --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The simulator shards are the reason this exists: `wrapTestBody` early-returns there, and on
       # Kotlin/Native an early return is reported as a PASS, so the iOS/tvOS/watchOS lanes were

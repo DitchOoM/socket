@@ -71,7 +71,7 @@ jobs:
   macos-arm64:
     name: "macOS arm64 (JVM)"
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       LANE: macos-arm64
     steps:
@@ -87,16 +87,18 @@ jobs:
           github-token: ${{ github.token }}
       - name: Build the endpoint jar
         run: ./gradlew :quic-quiche:quicInteropJar -PappleTargets=false --no-configuration-cache
+      # The step's own limit, under the job's: a hung run ends here with its results still to upload.
       - name: Run the pairs
+        timeout-minutes: 40
         run: .github/scripts/quic-interop-native-run.sh
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: interop-results-native-macos-arm64
           path: interop-results
           retention-days: 14
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && hashFiles('interop-failures/**') != '' }}
+        if: ${{ always() && hashFiles('interop-failures/**') != '' }}
         with:
           name: interop-failures-native-macos-arm64
           path: interop-failures
@@ -109,7 +111,7 @@ jobs:
   macos-arm64-kn:
     name: "macOS arm64 + iOS simulator (Kotlin/Native)"
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 120
     env:
       KN_TEST_BINARIES: ${{ inputs.kn-test-binaries }}
     steps:
@@ -221,18 +223,19 @@ jobs:
       - name: Wait for the iOS simulator to finish booting
         run: xcrun simctl bootstatus "$IOS_SIMULATOR_BOOTED_UDID" -b
       - name: Run the pairs
+        timeout-minutes: 55
         run: >-
           .github/scripts/quic-interop-native-kn-run.sh
           macos-arm64-kn=quic-quiche/build/bin/macosArm64/debugTest/test.kexe
           ios-simulator-arm64-kn=quic-quiche/build/bin/iosSimulatorArm64/debugTest/test.kexe@"$IOS_SIMULATOR_BOOTED_UDID"
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: interop-results-native-kn
           path: interop-results
           retention-days: 14
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && hashFiles('interop-failures/**') != '' }}
+        if: ${{ always() && hashFiles('interop-failures/**') != '' }}
         with:
           name: interop-failures-native-kn
           path: interop-failures
@@ -279,7 +282,7 @@ jobs:
     needs: linux-kn-link
     if: ${{ !cancelled() && (needs.linux-kn-link.result == 'success' || (needs.linux-kn-link.result == 'skipped' && inputs.kn-test-binaries == 'this-run')) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
@@ -323,11 +326,12 @@ jobs:
       - name: Build quic-go's interop endpoints
         run: .github/scripts/build-quic-go-interop.sh "$RUNNER_TEMP/peers"
       - name: Run the pairs
+        timeout-minutes: 40
         run: >-
           .github/scripts/quic-interop-native-kn-run.sh
           linux-${{ matrix.arch }}-kn=quic-quiche/build/bin/${{ matrix.binary }}/debugTest/test.kexe
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: interop-results-native-linux-${{ matrix.arch }}-kn
           path: interop-results
@@ -336,7 +340,7 @@ jobs:
   windows-x64:
     name: "Windows x64 (JVM)"
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     defaults:
       run:
         shell: bash
@@ -367,16 +371,18 @@ jobs:
         run: .github/scripts/assert-windows-abort-reporter.sh present quic-quiche/libs/quiche/windows-x64/lib/quiche_jni.dll
       - name: Build the endpoint jar
         run: ./gradlew :quic-quiche:quicInteropJar --no-configuration-cache
+      # The step's own limit, under the job's: a hung run ends here with its results still to upload.
       - name: Run the pairs
+        timeout-minutes: 40
         run: .github/scripts/quic-interop-native-run.sh
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: interop-results-native-windows-x64
           path: interop-results
           retention-days: 14
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && hashFiles('interop-failures/**') != '' }}
+        if: ${{ always() && hashFiles('interop-failures/**') != '' }}
         with:
           name: interop-failures-native-windows-x64
           path: interop-failures

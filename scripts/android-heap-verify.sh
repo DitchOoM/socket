@@ -89,9 +89,17 @@ round() { # <label> <gradle property args...>
   local label="$1"
   shift
   adb logcat -c || true
-  if ! ./gradlew :benchmark-android:connectedReleaseAndroidTest \
+  # Bounded, so a hung round is ended here with its threads dumped and its logcat kept, and not by the step's timeout, which
+  # leaves nothing.
+  local rc=0
+  timeout "${ROUND_TIMEOUT:-1200}" ./gradlew :benchmark-android:connectedReleaseAndroidTest \
     -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
-    -PlinuxTargets=false --no-configuration-cache -q "$@"; then
+    -PlinuxTargets=false --no-configuration-cache -q "$@" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if [ "$rc" -eq 124 ]; then
+      echo "::error title=Memory-check round hung ($label)::no result within ${ROUND_TIMEOUT:-1200} s; the app's threads are in the logcat and native-threads files of the android-heap-verify artifact"
+      bash scripts/android-hang-dump.sh "$OUT" "$label" "$PKG" "${PKG%.test}"
+    fi
     capture "$label"
     return 1
   fi

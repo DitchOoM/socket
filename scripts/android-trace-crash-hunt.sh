@@ -80,7 +80,13 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
     adb shell cmd package compile -m speed -f "$PKG" >/dev/null 2>&1 || true
     adb shell "rm -rf $MEDIA" >/dev/null 2>&1 || true
     adb logcat -c || true
-    timeout 600 adb shell am instrument -w -e androidx.benchmark.suppressErrors EMULATOR "$PKG/$RUNNER" >"$OUT/instrument.txt" 2>&1
+    rc=0
+    timeout 600 adb shell am instrument -w -e androidx.benchmark.suppressErrors EMULATOR "$PKG/$RUNNER" >"$OUT/instrument.txt" 2>&1 || rc=$?
+    # No answer in 600 s: the app's threads, before the logcat below is read and the run is ended.
+    if [ "$rc" -eq 124 ]; then
+      echo "::error title=Traced run hung (API $API_LEVEL, $label)::no result within 600 s; the app's threads are in the logcat and native-threads files of the trace-crash-hunt artifact"
+      bash scripts/android-hang-dump.sh "$OUT" "$label" "$PKG" "${PKG%.test}"
+    fi
     if adb logcat -d -b crash 2>/dev/null | grep -q -E 'Fatal signal [0-9]+'; then
       cp "$OUT/instrument.txt" "$OUT/instrument-$label.txt"
       capture "$label"
