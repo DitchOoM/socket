@@ -51,15 +51,36 @@ class JdkDatagramEngine(
             } catch (e: IOException) {
                 return Opened.Refused(refusalOf(e, 0))
             }
-        val granted = grantedOf(first)
-        val local = (first.localAddress as? InetSocketAddress)?.toPeerKey() ?: PeerKey.Unknown
         // A reopened socket holds the same address and port the first one was given, even when the first asked for any port.
         val rebind = first.localAddress as? InetSocketAddress
+        return linkOver(first, connectedTo = peer) { old ->
+            old.close()
+            openChannel(spec, rebind, peer, family)
+        }
+    }
+
+    /**
+     * A link over [channel], which the caller opened and set up itself (bound, non-blocking, with its own pin, DF and buffer
+     * policy), for an owner that keeps that policy and wants only the link. [reopening] closes the channel it is given and opens
+     * the next one on the same address, as [LinkPaths.reopen] asks; it may throw [IOException].
+     */
+    fun adopt(
+        channel: DatagramChannel,
+        reopening: (DatagramChannel) -> DatagramChannel,
+    ): Opened.Link = linkOver(channel, connectedTo = channel.remoteAddress as? InetSocketAddress, reopening)
+
+    private fun linkOver(
+        first: DatagramChannel,
+        connectedTo: InetSocketAddress?,
+        reopening: (DatagramChannel) -> DatagramChannel,
+    ): Opened.Link {
+        val granted = grantedOf(first)
+        val local = (first.localAddress as? InetSocketAddress)?.toPeerKey() ?: PeerKey.Unknown
         val link =
             JdkDatagramLink(
                 initial = first,
-                reopening = { openChannel(spec, rebind, peer, family) },
-                connected = peer != null,
+                reopening = reopening,
+                connected = connectedTo != null,
                 factory = factory,
                 maxCachedPeers = maxCachedPeers,
             )

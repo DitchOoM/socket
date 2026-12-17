@@ -222,6 +222,12 @@ private sealed interface Opened {
  * A channel bound to [old]'s local address and port and connected to its peer, with its buffer sizes. [old] is closed
  * first, so its port is free, whether or not the new one opens.
  */
+internal fun reopenedChannel(old: DatagramChannel): DatagramChannel =
+    when (val fresh = reopened(old)) {
+        is Opened.Channel -> fresh.channel
+        is Opened.Refused -> throw fresh.thrown.throwable as? IOException ?: IOException(fresh.thrown.throwable)
+    }
+
 private fun reopened(old: DatagramChannel): Opened {
     val fresh =
         try {

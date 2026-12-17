@@ -4,13 +4,14 @@ import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.SelectedKeys
 import com.ditchoom.io.loop.SelectorPoller
 import com.ditchoom.quic.quiche.core.time.WaitResolution
+import com.ditchoom.quic.quiche.core.udp.JdkIoMode
 import com.ditchoom.quic.quiche.loadNetShim
 import java.nio.channels.Selector
 import java.util.function.Consumer
 
-/** The JVM: [NetStack.Native] wherever `qnet` has a poller (macOS, Linux, Android), [NetStack.Jdk] on Windows. */
+/** The JVM: [NetStack.Native] wherever `qnet` has a poller (macOS, Linux, Android), [NetStack.Jdk] on Windows and where a test asks for it ([JdkIoMode]). */
 internal actual fun SetupLaneProof.loadNetStack(): NetStack =
-    if (isWindows()) jdkStackOfThisRuntime() else NetStack.Native(loadNetShim(), MILLISECOND)
+    if (isWindows() || JdkIoMode.current != JdkIoMode.Shipping) jdkStackOfThisRuntime() else NetStack.Native(loadNetShim(), MILLISECOND)
 
 /**
  * The JDK stack with the key scan this runtime supports (`Selector.select(Consumer)` where it exists, Android from API

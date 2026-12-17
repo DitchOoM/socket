@@ -51,7 +51,8 @@ import java.nio.channels.DatagramChannel
 @OptIn(InternalIoApi::class)
 internal class JdkDatagramLink(
     initial: DatagramChannel,
-    private val reopening: () -> DatagramChannel,
+    /** Closes the channel it is given and opens its replacement on the same address; it may throw [IOException]. */
+    private val reopening: (DatagramChannel) -> DatagramChannel,
     private val connected: Boolean,
     private val factory: BufferFactory,
     private val maxCachedPeers: Int,
@@ -70,11 +71,9 @@ internal class JdkDatagramLink(
     override var pathEpoch: PathEpoch = PathEpoch.First
         private set
 
-    // The JDK view of the lent block, made again only when the caller lends another one.
-    private var sendMemory: PlatformBuffer? = null
-    private var sendView: ByteBuffer? = null
-    private var receiveMemory: PlatformBuffer? = null
-    private var receiveView: ByteBuffer? = null
+    // The JDK view of each block the caller lent, made once per block: a caller that lends a pool's buffers one at a time costs no view per call.
+    private val sendViews = java.util.IdentityHashMap<PlatformBuffer, ByteBuffer>()
+    private val receiveViews = java.util.IdentityHashMap<PlatformBuffer, ByteBuffer>()
 
     // A slot's worth and a byte, for the last slot of a pass, which has no byte after it to tell a cut datagram by.
     private var tail: ByteBuffer? = null
@@ -219,19 +218,14 @@ internal class JdkDatagramLink(
     }
 
     /**
-     * Closes the channel and opens a new one on the same address, as a socket re-opened on another network: a new [PathEpoch].
-     * The old socket must go first, because the new one binds the same port; when that cannot be done the link is closed.
+     * Replaces the channel with a new one on the same address, as a socket re-opened on another network: a new [PathEpoch].
+     * The old socket goes first, because the new one binds the same port; when no new one can be opened the link is closed.
      */
     fun reopen(): DatagramRefusal? {
         if (closed) return DatagramRefusal.Closed
-        try {
-            channel.close()
-        } catch (ignored: IOException) {
-            // The old socket is left either way.
-        }
         val fresh =
             try {
-                reopening()
+                reopening(channel)
             } catch (e: IOException) {
                 closed = true
                 return refusalOf(e, 0)
@@ -266,20 +260,19 @@ internal class JdkDatagramLink(
 
     private fun limitBytes(): Int = if (mtu.isKnown) mtu.bytes.inWholeBytes.toInt() else 0
 
-    private fun sendViewOf(memory: PlatformBuffer): ByteBuffer? {
-        if (sendMemory === memory) return sendView
-        val view = jdkViewOf(memory) ?: return null
-        sendMemory = memory
-        sendView = view
-        return view
-    }
+    private fun sendViewOf(memory: PlatformBuffer): ByteBuffer? = viewOf(sendViews, memory)
 
-    private fun receiveViewOf(memory: PlatformBuffer): ByteBuffer? {
-        if (receiveMemory === memory) return receiveView
-        val view = jdkViewOf(memory) ?: return null
-        receiveMemory = memory
-        receiveView = view
-        return view
+    private fun receiveViewOf(memory: PlatformBuffer): ByteBuffer? = viewOf(receiveViews, memory)
+
+    private fun viewOf(
+        views: java.util.IdentityHashMap<PlatformBuffer, ByteBuffer>,
+        memory: PlatformBuffer,
+    ): ByteBuffer? {
+        val known = views[memory]
+        if (known != null) return known
+        val made = jdkViewOf(memory) ?: return null
+        views[memory] = made
+        return made
     }
 
     private fun tailOf(slot: Int): ByteBuffer {
