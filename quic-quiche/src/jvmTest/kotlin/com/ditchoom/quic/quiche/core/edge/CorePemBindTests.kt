@@ -9,6 +9,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.quiche.PEM_DIRECTORY_PROPERTY
 import com.ditchoom.quic.quiche.assertOwnerOnly
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
@@ -18,6 +19,9 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.testkit.flight.recordedBlocking
 import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -30,6 +34,22 @@ import kotlin.time.Duration.Companion.seconds
  * the bind loads them and are deleted as soon as the bind returns.
  */
 class CorePemBindTests {
+    // The hand-off's files go to a directory of this test's own, so another test process on this machine, which writes the same
+    // `ditchoom-peer-` names into the shared temp directory, cannot appear in what this test counts as left behind.
+    private lateinit var directory: File
+
+    @BeforeTest
+    fun ownDirectory() {
+        directory = Files.createTempDirectory("pem-bind-test").toFile()
+        System.setProperty(PEM_DIRECTORY_PROPERTY, directory.path)
+    }
+
+    @AfterTest
+    fun removeOwnDirectory() {
+        System.clearProperty(PEM_DIRECTORY_PROPERTY)
+        directory.deleteRecursively()
+    }
+
     private fun pem(path: String): ReadBuffer {
         val bytes = File(path).readBytes()
         val out = BufferPool.io.allocate(bytes.size.bytes)
@@ -43,12 +63,8 @@ class CorePemBindTests {
         return PemIdentity(pem(tls.certChainPath), pem(tls.privKeyPath), QuicSessionTicketKeys.PerServer)
     }
 
-    /** The files this process's PEM hand-off leaves in the temp directory. */
-    private fun leftovers(): List<String> =
-        File(System.getProperty("java.io.tmpdir"))
-            .list { _, name -> name.startsWith("ditchoom-peer-") }
-            .orEmpty()
-            .toList()
+    /** The files the PEM hand-off leaves in this test's directory. */
+    private fun leftovers(): List<String> = directory.list().orEmpty().toList()
 
     @Test
     fun aServerBoundFromInMemoryPemServesAndItsFilesAreOwnerOnlyUntilTheBindReturns() =
@@ -78,7 +94,7 @@ class CorePemBindTests {
             try {
                 assertEquals(2, seen.size, "the bind was handed the chain and the key")
                 for (file in seen) assertFalse(file.exists(), "${file.path} survived the bind")
-                assertEquals(before, leftovers(), "the hand-off left nothing in the temp directory")
+                assertEquals(before, leftovers(), "the hand-off left nothing in the test's directory")
                 val client = connectCore(server.port)
                 client.connection.close(QuicError.NoError)
             } finally {
