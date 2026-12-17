@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.coroutines.suspendCoroutine
 
 @OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 class NodeServerSocket(
@@ -34,6 +33,9 @@ class NodeServerSocket(
 
     /** Every accepted connection still open, so closing the server ends each one, its reads included. */
     private val acceptedConnections = mutableListOf<NodeSocket>()
+
+    /** What ends each running accept flow, for a [close] that does not wait for the server's own `close` event. */
+    private val flowEnds = mutableListOf<() -> Unit>()
 
     /**
      * Connections Node accepted that no collector of [bind]'s flow took. Half-open, they stay up after the client's end
@@ -82,6 +84,7 @@ class NodeServerSocket(
                     val nodeSocket = NodeSocket(config.forAccepted())
                     nodeSocket.acceptedTls = negotiated
                     connections.add(nodeSocket)
+                    nodeSocket.onReleased = { connections.remove(nodeSocket) }
                     nodeSocket.isClosed = false
                     nodeSocket.netSocket = clientSocket
                     clientSocket.on("data") { data ->
@@ -111,7 +114,10 @@ class NodeServerSocket(
                 server.on("close") {
                     channel.close()
                 }
+                val ending: () -> Unit = { channel.close() }
+                flowEnds.add(ending)
                 awaitClose {
+                    flowEnds.remove(ending)
                     destroyAllConnections()
                     // Only what this flow added: a `close` racing this end waits on the server's `close` event.
                     server.removeAllListeners(accepted)
@@ -126,11 +132,14 @@ class NodeServerSocket(
     }
 
     /**
-     * Destroys every accepted connection and ends its reads: its listeners go with it, so a read waiting on one would
-     * otherwise wait forever (no `close` event comes to end it).
+     * Ends every accepted connection a collector took, gracefully (what each owes the peer goes out and its own drain ends it, as
+     * a close of the connection would), and ends its reads: its listeners go with it, so a read waiting on one would otherwise wait
+     * forever. What no collector took, and handshakes in flight, have nothing owed and are destroyed.
      */
     private fun destroyAllConnections() {
-        acceptedConnections.forEach { connection -> connection.netSocket?.let(connection::cleanSocket) }
+        acceptedConnections.toList().forEach { connection ->
+            connection.netSocket?.let(connection::endGracefully)
+        }
         acceptedConnections.clear()
         untaken.forEach { it.destroy() }
         untaken.clear()
@@ -184,16 +193,17 @@ class NodeServerSocket(
 
     override fun port() = server?.address()?.port ?: -1
 
+    /**
+     * Stops listening and ends the connections it accepted, each gracefully. It does not wait for them: Node's own `close` event
+     * waits for every connection to be gone, and a connection draining its goodbye (up to the goodbye limit) would hold this
+     * close, and each accept flow, that long. The listener's handle is closed at once, so the port is free when this returns.
+     */
     override suspend fun close() {
         val server = server ?: return
         if (!isListening()) return
         destroyAllConnections()
-        suspendCoroutine {
-            // Don't removeAllListeners before close — the callbackFlow's "close"
-            // handler needs to fire to close the channel and complete the flow.
-            server.close { it.resume(Unit) }
-        }
-        server.removeAllListeners()
+        flowEnds.toList().forEach { it() }
+        server.close { }
         server.unref()
     }
 }

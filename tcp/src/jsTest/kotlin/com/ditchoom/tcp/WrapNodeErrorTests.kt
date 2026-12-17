@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
@@ -19,6 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -108,7 +110,9 @@ class WrapNodeErrorTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
 
-            val server = ServerSocket.allocate()
+            // The server's close keeps the connection while it drops what the client still sends (a reset would cost the client's
+            // peer its data): the connection is gone once the goodbye limit, which is the write policy here, has passed.
+            val server = ServerSocket.allocate(TransportConfig.Default.leaked().withWritePolicy(Deadline.Within(50.milliseconds)))
             val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
