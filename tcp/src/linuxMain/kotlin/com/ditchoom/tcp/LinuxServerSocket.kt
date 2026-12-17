@@ -145,11 +145,27 @@ class LinuxServerSocket internal constructor(
     private fun adoptPlain(fd: Int): ClientSocket {
         // Apply the server's injected config so accepted sockets obey the same read/write policy + buffer factory as clients.
         // The same descriptor mode a client's connect leaves (and the TLS path sets): accept4 hands over a blocking one.
-        setNonBlocking(fd)
-        applySocketOptions(fd, config.io)
-        val wrapper = LinuxSocketWrapper(config.forAccepted())
+        val wrapper =
+            orClosed(fd) {
+                setNonBlocking(fd)
+                applySocketOptions(fd, config.io)
+                LinuxSocketWrapper(config.forAccepted())
+            }
         wrapper.adopt(fd)
         return wrapper
+    }
+
+    /** Runs [prepare] on an accepted descriptor no socket holds yet: a failure closes it, as nothing else ever would. */
+    private inline fun <T> orClosed(
+        fd: Int,
+        prepare: () -> T,
+    ): T {
+        var prepared = false
+        try {
+            return prepare().also { prepared = true }
+        } finally {
+            if (!prepared) closeSocket(fd)
+        }
     }
 
     /**
@@ -166,9 +182,13 @@ class LinuxServerSocket internal constructor(
                     val fd = acceptWithIoUring() ?: continue
                     // The TLS library reads and writes the descriptor itself, and waits on io_uring only when it says so (want read /
                     // want write): a blocking descriptor would park a thread in SSL_accept.
-                    setNonBlocking(fd)
-                    applySocketOptions(fd, config.io)
-                    deliver(AcceptedFd(fd, getRemotePort(fd)))
+                    val accepted =
+                        orClosed(fd) {
+                            setNonBlocking(fd)
+                            applySocketOptions(fd, config.io)
+                            AcceptedFd(fd, getRemotePort(fd))
+                        }
+                    deliver(accepted)
                 }
             },
             closeRaw = { closeSocket(it.fd) },
