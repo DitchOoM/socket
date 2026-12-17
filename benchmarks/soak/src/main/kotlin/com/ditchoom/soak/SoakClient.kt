@@ -116,7 +116,7 @@ object SoakClient {
         val tlsPort = prop("tls", "39102").toInt()
         val quicPort = prop("quic", "39103").toInt()
         val quicBPort = prop("quicb", "39104").toInt()
-        KernelView.ports = setOf(tcpPort.toString(), tlsPort.toString())
+        KernelView.portOf = mapOf("tcp" to tcpPort.toString(), "tls" to tlsPort.toString())
         val idleSecs = prop("idleSecs", "60").toLong()
         println(
             "client up pid=${ProcessHandle.current().pid()} cpus=${Runtime.getRuntime().availableProcessors()} jdk=${System.getProperty(

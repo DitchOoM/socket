@@ -104,6 +104,7 @@ object SoakServer {
                 "java.version",
             )}",
         )
+        KernelView.portOf = mapOf("tcp" to tcpPort.toString(), "tls" to tlsPort.toString())
         Watchdog.start(File(logDir, "server-hang-threads.txt"))
         Watchtower.start("server", logDir)
         val tcpMem = Memory("tcp")

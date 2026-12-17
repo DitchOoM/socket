@@ -136,7 +136,7 @@ suspend fun <L> exchange(
                                 // exact, so the client's kernel asks for confirmation, and it drops the second reset of the same flow that comes
                                 // within net.inet.tcp.rst_rlc_bucket_ms. The client end stays established, no server end is left. Linux never does
                                 // this, so there the same stall stays a failure (Judging.resetLostBySystem).
-                                val orphans = KernelView.orphans()
+                                val orphans = KernelView.orphans(kind)
                                 if (Judging.resetLostBySystem(Judging.IS_MAC, plan == Plan.SERVER_ENDS, variant, orphans)) {
                                     Expected.add("ResetLostBySystem.$kind")
                                     Stats.add("cli.$kind.serverEnds.$variant.ResetLostBySystem")
@@ -239,8 +239,11 @@ fun Throwable.rethrowCancel() {
  * exactly that, and nothing in the process can see it.
  */
 object KernelView {
+    /** The server port of each kind (`tcp`, `tls`), set by both programs at start. */
     @Volatile
-    var ports: Set<String> = emptySet()
+    var portOf: Map<String, String> = emptyMap()
+
+    private val ports: Set<String> get() = portOf.values.toSet()
 
     private class Ends(
         val serverPeers: HashSet<String> = HashSet(),
@@ -251,9 +254,12 @@ object KernelView {
 
     private fun read(): Ends? =
         try {
+            val t0 = System.nanoTime()
+            Stats.add("kernelView.calls")
             val p = ProcessBuilder("netstat", "-an").redirectErrorStream(true).start()
             val lines = p.inputStream.bufferedReader().readLines()
             p.waitFor()
+            Stats.add("kernelView.us", (System.nanoTime() - t0) / 1000)
             val e = Ends()
             for (l in lines) {
                 val c = l.trim().split(Regex("\\s+"))
@@ -277,7 +283,12 @@ object KernelView {
     fun orphans(): List<String> =
         read()?.let { e -> e.clientEstablished.filter { it.first !in e.serverPeers }.map { it.second } } ?: emptyList()
 
-    /** The reverse: server ends that are established with no client end left, as `serverPort<-clientPort`. */
-    fun serverOrphans(): List<String> =
-        read()?.let { e -> e.serverEstablished.filter { it.first !in e.clientLocals }.map { it.second } } ?: emptyList()
+    /** The reverse: server ends of [kind] that are established with no client end left, as `serverPort<-clientPort`. */
+    fun serverOrphans(kind: String): List<String> {
+        val port = portOf[kind] ?: return emptyList()
+        return read()?.let { e ->
+            e.serverEstablished.filter { it.first !in e.clientLocals && it.second.startsWith("$port<-") }.map { it.second }
+        }
+            ?: emptyList()
+    }
 }

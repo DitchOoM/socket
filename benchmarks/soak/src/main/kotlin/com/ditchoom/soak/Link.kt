@@ -254,7 +254,7 @@ suspend fun <L> serveLink(
                         st.plan == Plan.SINK &&
                         (st.flags and F_EXPECT_RESET) != 0
                     ) {
-                        KernelView.serverOrphans()
+                        KernelView.serverOrphans(kind)
                     } else {
                         emptyList()
                     }
