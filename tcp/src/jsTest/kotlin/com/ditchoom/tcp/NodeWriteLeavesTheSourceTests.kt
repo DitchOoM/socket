@@ -8,6 +8,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.testkit.wroteBytes
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
@@ -49,7 +50,7 @@ class NodeWriteLeavesTheSourceTests {
                     .connect(
                         "localhost",
                         portReady.await(),
-                        TransportConfig.Default.withConnectTimeout(5.seconds),
+                        TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                     ).orReturn {
                         error("no connection: $it")
                     }

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -92,7 +92,7 @@ class CoreClientSniTests {
                                     port = silent.localPort,
                                     serverName = serverName,
                                     options = coreTestOptions,
-                                    factory = BufferPool.io,
+                                    factory = leakedMemory(),
                                     api = platformQuicheApi(),
                                     deadline = ConnectDeadline.after(2.seconds),
                                     readPolicy = Deadline.Within(1.seconds),

@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
@@ -47,7 +48,7 @@ class AppleTlsChainRejectionTests {
                         dialFailure(
                             "localhost",
                             server.port,
-                            (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
+                            (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
                         ),
                     )
                 val chain =

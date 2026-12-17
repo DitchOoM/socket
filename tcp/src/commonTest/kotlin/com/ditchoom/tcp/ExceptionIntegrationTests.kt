@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
@@ -60,7 +61,7 @@ class ExceptionIntegrationTests {
             val started = TimeSource.Monotonic.markNow()
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(DNS_FAILURE_RESOLVER_BUDGET))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(DNS_FAILURE_RESOLVER_BUDGET))
                     socket.open(
                         port = 80,
                         hostname = "this.host.does.not.exist.invalid",
@@ -96,7 +97,7 @@ class ExceptionIntegrationTests {
             val port = REFUSED_PORT
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(2.seconds))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
                     socket.open(port = port, hostname = "127.0.0.1")
                     socket.close()
                     fail("Should have thrown for connection refused")
@@ -125,7 +126,7 @@ class ExceptionIntegrationTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -165,7 +166,7 @@ class ExceptionIntegrationTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -238,6 +239,7 @@ class ExceptionIntegrationTests {
                     "127.0.0.1",
                     server.port(),
                     TransportConfig.Default
+                        .leaked()
                         .withNoDelay()
                         .withConnectTimeout(5.seconds.scaled)
                         .withTls(TlsConfig.Default),
@@ -284,7 +286,7 @@ class ExceptionIntegrationTests {
             val port = REFUSED_PORT
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(2.seconds))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
                     socket.open(port = port, hostname = "127.0.0.1")
                     socket.close()
                     fail("Should have thrown")
@@ -300,7 +302,7 @@ class ExceptionIntegrationTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                     socket.open(port = 80, hostname = "nonexistent.test.invalid")
                     socket.close()
                     fail("Should have thrown")

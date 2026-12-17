@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.RawReleaseException
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
@@ -155,7 +156,7 @@ class SeatReaderUnreadTest {
 
     @Test
     fun aRawBufferGivenBackTwiceFailsLoudly() {
-        val source = ReadBufferSource(TransportConfig.Default)
+        val source = ReadBufferSource(TransportConfig.Default.leaked())
         val buffer = source.takeRaw(1024.bytes)
         source.giveBackRaw(buffer)
         assertFailsWith<RawReleaseException> { source.giveBackRaw(buffer) }
@@ -169,7 +170,7 @@ class SeatReaderUnreadTest {
      */
     @Test
     fun rawReadsWithUnreadRestsCostNothingBeyondTheReadersOwnFrames() {
-        val source = ReadBufferSource(TransportConfig.Default)
+        val source = ReadBufferSource(TransportConfig.Default.leaked())
         val raw =
             object : ChunkSource {
                 override fun take(): PlatformBuffer = source.takeRaw(CHUNK.bytes)

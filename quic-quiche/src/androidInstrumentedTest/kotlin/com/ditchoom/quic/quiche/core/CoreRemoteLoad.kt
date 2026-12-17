@@ -7,8 +7,9 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
@@ -78,7 +79,12 @@ class CoreRemoteLoad {
                 thread(name = "load-conn-$index", isDaemon = true) {
                     try {
                         recordedBlocking(Dispatchers.IO) {
-                            connectQuicOnCore(QuicPeer.Named(host, port), OPTIONS, TransportConfig.Default, 30.seconds) { connection ->
+                            connectQuicOnCore(
+                                QuicPeer.Named(host, port),
+                                OPTIONS,
+                                TransportConfig.Default.leaked(),
+                                30.seconds,
+                            ) { connection ->
                                 ready.complete(connection.openStream().getOrElse { error("no stream was opened: $it") })
                                 stop.await()
                             }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $index did not connect: $it")) }
@@ -125,7 +131,7 @@ class CoreRemoteLoad {
             streams.mapIndexed { i, stream ->
                 thread(name = "load-app-$i") {
                     recordedBlocking {
-                        val factory = BufferPool.io
+                        val factory = leakedMemory()
                         val request = factory.allocate(64.bytes)
                         while (true) {
                             val t0 = System.nanoTime()

@@ -43,6 +43,7 @@ import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.testkit.buffer
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicConnectionEnd
@@ -287,7 +288,7 @@ class Http3ServerConnectionTests {
     private fun runServer(
         incoming: List<QuicIncomingStream>,
         qpackCapacity: Long = 0,
-        config: TransportConfig = TransportConfig.Default,
+        config: TransportConfig = TransportConfig.Default.leaked(),
         onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
         assertions: suspend (FakeQuicConnection) -> Unit,
     ): TestResult = runServer(incoming.asFlow(), qpackCapacity, config, onRequest, assertions)
@@ -296,7 +297,7 @@ class Http3ServerConnectionTests {
     private fun runServer(
         incoming: Flow<QuicIncomingStream>,
         qpackCapacity: Long = 0,
-        config: TransportConfig = TransportConfig.Default,
+        config: TransportConfig = TransportConfig.Default.leaked(),
         onRequest: suspend Http3ServerExchange.() -> Unit = { response.send(200) },
         assertions: suspend (FakeQuicConnection) -> Unit,
     ): TestResult =
@@ -359,7 +360,7 @@ class Http3ServerConnectionTests {
             val fake = FakeQuicConnection(serverOutgoing(), listOf(control).asFlow())
             val thrown =
                 runCatching {
-                    coroutineScope { serverOver(this, fake, TransportConfig.Default, 0) { response.send(200) }.serve() }
+                    coroutineScope { serverOver(this, fake, TransportConfig.Default.leaked(), 0) { response.send(200) }.serve() }
                 }.exceptionOrNull()
             assertIs<IllegalStateException>(thrown, "the bug, never a violation wrapping it")
             assertTrue(thrown === bug || thrown.cause === bug, "the bug, to whoever serves the connection: $thrown")
@@ -486,7 +487,7 @@ class Http3ServerConnectionTests {
                     serverOver(
                         this,
                         scope,
-                        TransportConfig.Default,
+                        TransportConfig.Default.leaked(),
                         qpackCapacity = 4096,
                         onRequest = { response.send(200) },
                     ).serve()
@@ -639,8 +640,8 @@ class Http3ServerConnectionTests {
                     coroutineScope {
                         Http3ServerConnection(
                             this,
-                            QuicLink(fake, TransportConfig.Default),
-                            TransportConfig.Default,
+                            QuicLink(fake, TransportConfig.Default.leaked()),
+                            TransportConfig.Default.leaked(),
                             0.bytes,
                             onRequest = {
                                 promised = push("/pushed.css") { throw bug }
@@ -683,7 +684,7 @@ class Http3ServerConnectionTests {
             val fake = FakeQuicConnection(serverOutgoing(), listOf(peerStream(0, request)))
             val thrown =
                 runCatching {
-                    coroutineScope { serverOver(this, fake, TransportConfig.Default, 0) { response.send(200) }.serve() }
+                    coroutineScope { serverOver(this, fake, TransportConfig.Default.leaked(), 0) { response.send(200) }.serve() }
                 }.exceptionOrNull()
             assertNotNull(thrown, "a reset that failed with our own bug must not be swallowed")
             assertTrue(thrown === bug || thrown.cause === bug, "the bug itself: $thrown")
@@ -746,7 +747,15 @@ class Http3ServerConnectionTests {
             val end = QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError)
             val connection = FakeQuicConnection(opens = FakeQuicConnection.Opens.Ended(end))
             val served =
-                coroutineScope { serverOver(this, connection, TransportConfig.Default, 0, onRequest = { response.send(200) }).serve() }
+                coroutineScope {
+                    serverOver(
+                        this,
+                        connection,
+                        TransportConfig.Default.leaked(),
+                        0,
+                        onRequest = { response.send(200) },
+                    ).serve()
+                }
             assertEquals<QuicConnectionEnd>(end, served)
         }
 
@@ -946,7 +955,7 @@ class Http3ServerConnectionTests {
                         serverOver(
                             this,
                             scope,
-                            TransportConfig.Default,
+                            TransportConfig.Default.leaked(),
                             qpackCapacity = 4096,
                             onRequest = {
                                 decodedHeaders.complete(request.headers)
@@ -1046,7 +1055,13 @@ class Http3ServerConnectionTests {
                                 serverOutgoing(),
                                 listOf(clientControl(frameBytes(clientSettings())), peerStream(6, stalled)).asFlow(),
                             )
-                        serverOver(this, scope, TransportConfig.Default, qpackCapacity = 0, onRequest = { response.send(200) }).serve()
+                        serverOver(
+                            this,
+                            scope,
+                            TransportConfig.Default.leaked(),
+                            qpackCapacity = 0,
+                            onRequest = { response.send(200) },
+                        ).serve()
                     }
                 }
             try {
@@ -1084,7 +1099,7 @@ class Http3ServerConnectionTests {
                         serverOver(
                             this,
                             scope,
-                            TransportConfig.Default,
+                            TransportConfig.Default.leaked(),
                             qpackCapacity = 0,
                             onRequest = { response.send(200) },
                         ).serve()
@@ -1121,7 +1136,7 @@ class Http3ServerConnectionTests {
                     serverOver(
                         this,
                         scope,
-                        TransportConfig.Default,
+                        TransportConfig.Default.leaked(),
                         qpackCapacity = 0,
                         onRequest = { response.send(200) },
                     ).serve()
@@ -1158,7 +1173,13 @@ class Http3ServerConnectionTests {
             try {
                 withTimeout(1.seconds) {
                     scope = FakeQuicConnection(serverOutgoing(), listOf(peerStream(6, clientQpackEncoder)).asFlow())
-                    serverOver(this, scope, TransportConfig.Default, qpackCapacity = 4096, onRequest = { response.send(200) }).serve()
+                    serverOver(
+                        this,
+                        scope,
+                        TransportConfig.Default.leaked(),
+                        qpackCapacity = 4096,
+                        onRequest = { response.send(200) },
+                    ).serve()
                     // withTimeout's scope waits on its children: the pump, parked on the stalled stream.
                 }
                 fail("withTimeout(1s) around a server parked in a QPACK pump must expire, not return")
@@ -1328,7 +1349,13 @@ class Http3ServerConnectionTests {
                                     emit(peerStream(0, request))
                                 },
                             )
-                        serverOver(this, scope, TransportConfig.Default, qpackCapacity = 4096, onRequest = { response.send(200) }).serve()
+                        serverOver(
+                            this,
+                            scope,
+                            TransportConfig.Default.leaked(),
+                            qpackCapacity = 4096,
+                            onRequest = { response.send(200) },
+                        ).serve()
                     }
                 }
             try {

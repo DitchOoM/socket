@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.MigrationPolicy
@@ -127,7 +128,7 @@ class AndroidQuicMigrationTests {
         options: QuicOptions = testQuicOptions,
         block: suspend (QuicConnection) -> R,
     ): R =
-        connectQuicOnCore(QuicPeer.Named(server.host, server.port), options, TransportConfig.Default, 15.seconds, block)
+        connectQuicOnCore(QuicPeer.Named(server.host, server.port), options, TransportConfig.Default.leaked(), 15.seconds, block)
             .getOrElse { throw AssertionError("not connected to the harness: $it") }
 
     /** One bidirectional stream of [connection] for [block]. */

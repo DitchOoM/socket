@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.io.Clocks
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -65,7 +66,7 @@ fun main(args: Array<String>) {
 
     val served =
         recordedBlocking(Dispatchers.IO) {
-            serveQuicOnCore(requestedPort, "::", tlsConfig, quicOptions) { listener ->
+            serveQuicOnCore(requestedPort, "::", tlsConfig, quicOptions, memory = leakedMemory()) { listener ->
                 // The listener's *bound* port, not what was asked for: with requestedPort = 0 the OS picks, and this is
                 // the only place the choice becomes knowable. The caller parses it off this line, so the two sides
                 // never share a hardcoded constant.

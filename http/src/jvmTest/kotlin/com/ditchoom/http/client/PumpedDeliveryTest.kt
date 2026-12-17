@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.Method
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.transport
@@ -60,7 +61,7 @@ class PumpedDeliveryTest {
 
     private fun http(pumps: Pumps): Http =
         Http(
-            ClientSocket.transport("127.0.0.1", origin.localPort, TransportConfig.Default.withIo(IoTuning.Default.withNoDelay())),
+            ClientSocket.transport("127.0.0.1", origin.localPort, TransportConfig.Default.leaked().withIo(IoTuning.Default.withNoDelay())),
             Authority("127.0.0.1:${origin.localPort}"),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pumps),

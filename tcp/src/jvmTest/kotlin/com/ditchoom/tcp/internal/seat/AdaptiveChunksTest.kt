@@ -2,6 +2,7 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ReadBufferSource
@@ -26,7 +27,7 @@ class AdaptiveChunksTest {
         }
     }
 
-    private fun source() = ReadBufferSource(TransportConfig.Default)
+    private fun source() = ReadBufferSource(TransportConfig.Default.leaked())
 
     private fun readAll(
         chunks: ChannelChunks,

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.linux.SSL_CTX_free
 import com.ditchoom.tcp.linux.SSL_CTX_new
@@ -77,7 +78,7 @@ class LinuxTlsPeerResetTests {
                         .connect(
                             "127.0.0.1",
                             server.port,
-                            (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                            (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                         ) {
                             val it = this
                             reset.await()

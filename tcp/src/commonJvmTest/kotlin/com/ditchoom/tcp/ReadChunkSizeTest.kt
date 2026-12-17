@@ -9,6 +9,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
 import com.ditchoom.transport.ClientToServerSocket
@@ -59,7 +60,7 @@ class ReadChunkSizeTest {
         }
         runBlocking {
             val pool = BufferPool(factory = BufferFactory.Default)
-            val config = TransportConfig.Default.withBufferFactory(pool)
+            val config = TransportConfig.Default.leaked().withBufferFactory(pool)
             val sockets = List(CONNECTIONS) { SeatClientToServerSocket(config) }
             try {
                 sockets.forEach { it.open(server.localPort, "127.0.0.1") }
@@ -80,12 +81,15 @@ class ReadChunkSizeTest {
     private fun assertReadsHoldTheChunk(
         newSocket: (TransportConfig) -> ClientToServerSocket,
         chunk: Int =
-            TransportConfig.Default.io.readBufferSize
+            TransportConfig.Default
+                .leaked()
+                .io.readBufferSize
                 .toIntClamped(),
     ) {
         val recorder = SizeRecorder()
         val config =
             TransportConfig.Default
+                .leaked()
                 .withBufferFactory(
                     recorder,
                 ).withIo(IoTuning.Default.withReceiveBuffer((4 shl 20).bytes).withReadBufferSize(chunk.bytes))

@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.testkit.wroteBytes
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
@@ -55,7 +56,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             accepts.client(client)
 
@@ -132,7 +133,7 @@ class DataIntegrityTests {
                 }
             }
 
-        val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(10.seconds))
+        val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
         client.open(server.port(), hostname = "127.0.0.1")
         accepts.client(client)
 
@@ -192,7 +193,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
 
             // Send to server
@@ -251,7 +252,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             accepts.client(client)
 
@@ -314,7 +315,7 @@ class DataIntegrityTests {
                 }
             }
 
-        val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+        val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
         client.open(server.port(), hostname = "127.0.0.1")
         clientConnected.lockWithTimeout()
 
@@ -386,7 +387,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             accepts.client(client)
 

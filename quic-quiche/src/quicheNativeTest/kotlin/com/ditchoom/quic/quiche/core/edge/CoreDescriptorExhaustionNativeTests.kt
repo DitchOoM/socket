@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
@@ -40,13 +42,15 @@ class CoreDescriptorExhaustionNativeTests {
         recordedBlocking {
             val listener =
                 assertIs<QuicServe.Serving<QuicListener>>(
-                    serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions),
+                    serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions, memory = leakedMemory()),
                 ).value
             val serving = launch { listener.serve { awaitEnd() } }
             try {
                 val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
                 // Warm: a first connect sets up what the core opens once per process (its loops, their pollers).
-                assertIs<QuicConnect.Connected<Unit>>(connectQuicOnCore(peer, coreTestOptions, TransportConfig.Default, TIMEOUT) { })
+                assertIs<QuicConnect.Connected<Unit>>(
+                    connectQuicOnCore(peer, coreTestOptions, TransportConfig.Default.leaked(), TIMEOUT) { },
+                )
                 val (limit, connect) =
                     atDescriptorLimit(spare = 0) { limit ->
                         val fillers = mutableListOf<Int>()
@@ -54,7 +58,7 @@ class CoreDescriptorExhaustionNativeTests {
                         try {
                             repeat(MAX_LATE_HOLES) {
                                 fillFreeDescriptors(fillers)
-                                val attempt = connectQuicOnCore(peer, coreTestOptions, TransportConfig.Default, TIMEOUT) { }
+                                val attempt = connectQuicOnCore(peer, coreTestOptions, TransportConfig.Default.leaked(), TIMEOUT) { }
                                 // A connect that succeeded took a number an earlier test's teardown freed after the fill:
                                 // the table was not full. Fill again and retry; those pending closes are finite.
                                 if (attempt is QuicConnect.Connected<*>) late++ else return@atDescriptorLimit limit to attempt

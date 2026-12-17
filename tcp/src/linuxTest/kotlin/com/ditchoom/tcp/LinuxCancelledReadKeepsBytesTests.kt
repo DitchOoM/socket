@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
@@ -30,7 +31,7 @@ class LinuxCancelledReadKeepsBytesTests {
             val accepted = server.bindLoopback()
             val serverSide = CompletableDeferred<ClientSocket>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 client.open(server.port(), "127.0.0.1")
                 val peer = serverSide.await()
@@ -51,7 +52,7 @@ class LinuxCancelledReadKeepsBytesTests {
             val accepted = server.bindLoopback()
             val serverSide = CompletableDeferred<ClientSocket>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 client.open(server.port(), "127.0.0.1")
                 val peer = serverSide.await()

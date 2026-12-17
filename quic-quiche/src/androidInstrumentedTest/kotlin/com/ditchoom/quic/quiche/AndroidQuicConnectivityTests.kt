@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
@@ -78,7 +79,7 @@ class AndroidQuicConnectivityTests {
             val probe =
                 recordedBlocking(
                     Dispatchers.IO,
-                ) { connectQuicOnCore(peer(), testQuicOptions, TransportConfig.Default, 5.seconds) { } }
+                ) { connectQuicOnCore(peer(), testQuicOptions, TransportConfig.Default.leaked(), 5.seconds) { } }
         ) {
             is QuicConnect.Connected -> Unit
             is QuicConnect.NotConnected -> harness.skipUnanswered(AndroidQuicConnectivityTests::class, NotAnswered(probe))
@@ -91,7 +92,12 @@ class AndroidQuicConnectivityTests {
     fun connectToLocalServer() =
         recordedBlocking(Dispatchers.IO) {
             val connect =
-                connectQuicOnCore(peer(), testQuicOptions, TransportConfig.Default, 10.seconds) { it.handshake.applicationProtocol }
+                connectQuicOnCore(
+                    peer(),
+                    testQuicOptions,
+                    TransportConfig.Default.leaked(),
+                    10.seconds,
+                ) { it.handshake.applicationProtocol }
             assertEquals(ApplicationProtocol("test"), assertIs<QuicConnect.Connected<ApplicationProtocol>>(connect, "$connect").value)
         }
 
@@ -99,7 +105,7 @@ class AndroidQuicConnectivityTests {
     fun echoOverQuic() =
         recordedBlocking(Dispatchers.IO) {
             val connect =
-                connectQuicOnCore(peer(), testQuicOptions, TransportConfig.Default, 10.seconds) { connection ->
+                connectQuicOnCore(peer(), testQuicOptions, TransportConfig.Default.leaked(), 10.seconds) { connection ->
                     connection
                         .openStream {
                             val out = connection.bufferFactory.allocate(5.bytes)

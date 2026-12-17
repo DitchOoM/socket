@@ -4,6 +4,7 @@ package com.ditchoom.http.h3
 
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.AndroidLocalNetworkAccess
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.androidLocalNetworkAccess
@@ -52,7 +53,7 @@ class AndroidLocalNetworkDeniedTest {
                         4433,
                         Alpn("test"),
                         QuicOptions.Default,
-                        TransportConfig.Default.withConnectTimeout(10.seconds),
+                        TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
                     )
                 }
             }

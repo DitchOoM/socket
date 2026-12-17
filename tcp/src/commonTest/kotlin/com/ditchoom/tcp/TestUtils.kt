@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.HarnessConfig
@@ -228,7 +229,7 @@ internal suspend fun isHarnessAvailable(): Boolean {
     if (!networkCapabilities().transports.contains(TransportKind.TCP)) return false
     return try {
         ClientSocket
-            .connect(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
+            .connect(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds)) {
                 // immediate close — we just needed to know the listener is alive
             }.orReturn { error("no connection: $it") }
         true
@@ -278,7 +279,7 @@ internal suspend fun probeNetemBlackhole(): BlackholeProbe =
         .connect(
             HarnessConfig.netemBlackholeHost,
             HarnessConfig.netemBlackholePort,
-            TransportConfig.Default.withConnectTimeout(BLACKHOLE_PROBE_BUDGET),
+            TransportConfig.Default.leaked().withConnectTimeout(BLACKHOLE_PROBE_BUDGET),
         ) { }
         .fold(
             { BlackholeProbe.Answered },

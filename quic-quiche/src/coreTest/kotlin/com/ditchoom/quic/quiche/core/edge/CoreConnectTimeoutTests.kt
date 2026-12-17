@@ -2,6 +2,8 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -54,7 +56,7 @@ class CoreConnectTimeoutTests {
                 // Only the connect's timeout can end this handshake: the policy and the idle timer are out of reach of the guard.
                 val connect =
                     withTimeout(HANG_GUARD) {
-                        connectQuicOnCore(peerOn(port), onlyTheConnectBounds, TransportConfig.Default, TIMEOUT) {
+                        connectQuicOnCore(peerOn(port), onlyTheConnectBounds, TransportConfig.Default.leaked(), TIMEOUT) {
                             ran =
                                 true
                         }
@@ -71,7 +73,7 @@ class CoreConnectTimeoutTests {
             silentPeer { port ->
                 // The connect itself may wait far past the guard, as may the idle timer: only the policy's bound can end it in time.
                 val bounded = onlyTheConnectBounds.copy(handshakePolicy = HandshakePolicy.Bounded(TIMEOUT))
-                val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(peerOn(port), bounded, TransportConfig.Default, FAR) }
+                val connect = withTimeout(HANG_GUARD) { connectQuicOnCore(peerOn(port), bounded, TransportConfig.Default.leaked(), FAR) }
                 assertIs<QuicConnectionEnd.TimedOut.Handshake>(assertIs<QuicConnect.Failed>(connect, "$connect").end)
             }
         }
@@ -83,7 +85,8 @@ class CoreConnectTimeoutTests {
                 val unbounded = options.copy(handshakePolicy = HandshakePolicy.UntilClosed, idleTimeout = IdleTimeout.After(60.seconds))
                 for (beyond in listOf(Int.MAX_VALUE.days, Long.MAX_VALUE.nanoseconds)) {
                     // Only the caller's own bound ends this connect: the handshake's never falls due.
-                    val connect = withTimeoutOrNull(TIMEOUT) { connectQuicOnCore(peerOn(port), unbounded, TransportConfig.Default, beyond) }
+                    val connect =
+                        withTimeoutOrNull(TIMEOUT) { connectQuicOnCore(peerOn(port), unbounded, TransportConfig.Default.leaked(), beyond) }
                     assertEquals(null, connect, "a timeout of $beyond ended the handshake at once")
                 }
             }
@@ -92,7 +95,7 @@ class CoreConnectTimeoutTests {
     @Test
     fun aReadBoundBeyondTheClocksRangeWaitsForTheBytes() =
         recordedBlocking {
-            serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options) { listener ->
+            serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, memory = leakedMemory()) { listener ->
                 val serving =
                     launch {
                         listener.serve {
@@ -106,7 +109,7 @@ class CoreConnectTimeoutTests {
                         }
                     }
                 val echoed =
-                    connectQuicOnCore(peerOn(listener.port), options, TransportConfig.Default, TIMEOUT * 10) { client ->
+                    connectQuicOnCore(peerOn(listener.port), options, TransportConfig.Default.leaked(), TIMEOUT * 10) { client ->
                         client
                             .openStream {
                                 val out = client.bufferFactory.allocate(1.bytes)

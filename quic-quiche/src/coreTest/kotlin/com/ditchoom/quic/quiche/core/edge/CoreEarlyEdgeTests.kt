@@ -9,6 +9,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.use
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSupport
@@ -319,7 +320,7 @@ class CoreEarlyEdgeTests {
                 bind = loopbackV4(),
                 tls = platformTlsConfig(),
                 options = options,
-                factory = BufferPool.io,
+                factory = leakedMemory(),
                 api = api,
                 readPolicy = Deadline.Within(STEP),
                 writePolicy = Deadline.Within(STEP),

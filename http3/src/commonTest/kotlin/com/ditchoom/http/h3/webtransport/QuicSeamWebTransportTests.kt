@@ -11,6 +11,7 @@ import com.ditchoom.http.h3.Http3StreamReader
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
@@ -41,7 +42,7 @@ class QuicSeamWebTransportTests {
     @AfterTest
     fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
 
-    private val config = TransportConfig.Default
+    private val config = TransportConfig.Default.leaked()
 
     private fun chunk(vararg bytes: Int): ReadBuffer {
         val buffer = FixtureBuffers.allocate(bytes.size.bytes)

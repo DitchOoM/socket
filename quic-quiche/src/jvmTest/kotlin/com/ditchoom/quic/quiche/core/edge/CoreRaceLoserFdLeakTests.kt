@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCandidateLoss
@@ -119,7 +120,7 @@ class CoreRaceLoserFdLeakTests {
                     gate.ports.map { QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), it) },
                     serverName = "localhost",
                 )
-            val transport = TransportConfig.Default.withConnectPacing(ConnectPacing.Simultaneous)
+            val transport = TransportConfig.Default.leaked().withConnectPacing(ConnectPacing.Simultaneous)
             // Pays for the quiche dlopen, the pools and the loop threads before the baseline, so none is read as a leak.
             repeat(WARMUP_RACES) { race(gate, peer, options, transport) }
             delay(SETTLE)

@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
@@ -65,7 +66,7 @@ class GatheredWriteTests {
                     received.complete(got)
                 }
             }
-        val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+        val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
         client.open(server.port(), "127.0.0.1")
         val buffers = sizes.mapIndexed { i, size -> filled(size, i) }
         val wrote = client.writeGathered(buffers, 30.seconds).fold({ it.count }, { error("gathered write failed: $it") })
@@ -124,7 +125,7 @@ class GatheredWriteTests {
                         received.complete(got)
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             (0 until writers)
                 .map { w ->

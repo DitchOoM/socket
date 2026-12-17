@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -36,7 +37,7 @@ class Http3ServerProtocolRulesTests {
                 )
             val connection =
                 FakeQuicConnection(uniSinks(*clientUniIds), incoming = flow { for (s in listOf(control) + streams) emit(s) })
-            bootstrapClient(this, connection, TransportConfig.Default, maxPushId)
+            bootstrapClient(this, connection, TransportConfig.Default.leaked(), maxPushId)
             launch { withTimeoutOrNull(5.seconds) { closed.complete(connection.closeErrorCode.await()) } }
         }
         return if (closed.isCompleted) closed.await() else null

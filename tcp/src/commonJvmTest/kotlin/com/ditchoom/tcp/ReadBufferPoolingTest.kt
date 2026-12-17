@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
@@ -85,7 +86,7 @@ class ReadBufferPoolingTest {
 
         runBlocking {
             val socket =
-                ClientSocket.connect("127.0.0.1", port, TransportConfig.Default.withBufferFactory(counting)).orReturn {
+                ClientSocket.connect("127.0.0.1", port, TransportConfig.Default.leaked().withBufferFactory(counting)).orReturn {
                     error("no connection: $it")
                 }
             try {
@@ -173,6 +174,7 @@ class ReadBufferPoolingTest {
         runBlocking {
             val config =
                 TransportConfig.Default
+                    .leaked()
                     .withBufferFactory(
                         recorder,
                     ).withIo(IoTuning.Default.withReceiveBuffer(soRcvBuf.bytes).withReadBufferSize(overrideSize.bytes))

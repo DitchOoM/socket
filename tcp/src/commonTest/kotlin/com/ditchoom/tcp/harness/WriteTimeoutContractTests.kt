@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TransportKind
 import com.ditchoom.tcp.connect
@@ -66,12 +67,14 @@ class WriteTimeoutContractTests {
 
     private fun boundedConfig() =
         TransportConfig.Default
+            .leaked()
             .withWritePolicy(Deadline.Within(deadline))
             .withConnectTimeout(5.seconds)
             .withIo(clientIo())
 
     private fun suspendConfig() =
         TransportConfig.Default
+            .leaked()
             .withWritePolicy(Deadline.UntilClosed)
             .withConnectTimeout(5.seconds)
             .withIo(clientIo())
@@ -223,6 +226,7 @@ class WriteTimeoutContractTests {
             val peer = NonDrainingPeer.start()
             val config =
                 TransportConfig.Default
+                    .leaked()
                     .withWritePolicy(Deadline.Within(watchdog))
                     .withConnectTimeout(5.seconds)
                     .withIo(clientIo())

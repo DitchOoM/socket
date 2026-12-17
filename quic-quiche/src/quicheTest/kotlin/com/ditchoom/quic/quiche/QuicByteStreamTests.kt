@@ -8,6 +8,7 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.io.testkit.wroteBytes
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedTest
@@ -22,7 +23,10 @@ import kotlin.time.Duration.Companion.seconds
 
 class QuicByteStreamTests {
     private fun createStream(): Pair<QuicByteStream, com.ditchoom.io.ByteStream> {
-        val (clientSide, serverSide) = MemoryByteStreams.createPair(TransportConfig.Default.withBufferFactory(BufferFactory.Default))
+        val (clientSide, serverSide) =
+            MemoryByteStreams.createPair(
+                TransportConfig.Default.leaked().withBufferFactory(BufferFactory.Default),
+            )
         val stream = QuicByteStream(QuicStreamId(0), clientSide)
         return stream to serverSide
     }

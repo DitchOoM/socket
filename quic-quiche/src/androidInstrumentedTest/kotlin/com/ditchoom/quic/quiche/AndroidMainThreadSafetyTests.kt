@@ -18,6 +18,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.withHttp3Connection
 import com.ditchoom.http.h3.server.withHttp3Server
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.CellularStandby
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.listNetworkInterfaces
@@ -101,7 +102,7 @@ class AndroidMainThreadSafetyTests {
             peerVerification = PeerVerification.Skipped,
             idleTimeout = IdleTimeout.After(10.seconds),
         )
-    private val transport = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+    private val transport = TransportConfig.Default.leaked().withBufferFactory(BufferFactory.deterministic())
     private lateinit var tls: QuicTlsConfig
 
     /**
@@ -145,7 +146,14 @@ class AndroidMainThreadSafetyTests {
         try {
             onMainThread {
                 ClientSocket
-                    .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                    .connect(
+                        "localhost",
+                        server.port,
+                        TransportConfig.Default
+                            .leaked()
+                            .withNoDelay()
+                            .withTls(TlsConfig.Insecure),
+                    ) {
                         val socket = this
                         socket.writeString("hello")
                         assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
@@ -154,7 +162,14 @@ class AndroidMainThreadSafetyTests {
                 // platform trust store, which is the part that must not happen on the main thread.
                 assertFails {
                     ClientSocket
-                        .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) {
+                        .connect(
+                            "localhost",
+                            server.port,
+                            TransportConfig.Default
+                                .leaked()
+                                .withNoDelay()
+                                .withTls(TlsConfig.Default),
+                        ) {
                             val socket = this
                             socket.writeString("hello")
                             socket.read { readString() }.orReturn { error("no reply: $it") }

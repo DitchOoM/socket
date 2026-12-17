@@ -5,11 +5,12 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -122,7 +123,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                 connectQuicOnCore(
                     QuicPeer.Named("localhost", 9),
                     unlisted,
-                    TransportConfig.Default.withNameResolution(NameResolution.Via(resolver)),
+                    TransportConfig.Default.leaked().withNameResolution(NameResolution.Via(resolver)),
                     2.seconds,
                 )
             }
@@ -147,7 +148,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                             options(alpn = listOf(OTHER_PROTOCOL)).copy(
                                 resumption = QuicResumption.ResumeWithEarlyData(ticket) { },
                             ),
-                        factory = BufferPool.io,
+                        factory = leakedMemory(),
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(2.seconds),
                         readPolicy = Deadline.Within(2.seconds),

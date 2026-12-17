@@ -18,6 +18,7 @@ import com.ditchoom.http.h1.H1Server
 import com.ditchoom.http.h1.H1ServerSettings
 import com.ditchoom.http.h1.RequestEvents
 import com.ditchoom.http.h1.ResponseContent
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -120,7 +121,7 @@ class H1ServerOverTcpTests {
                     accepted.collect { socket ->
                         launch {
                             val session = Session(Echo(), Limits.Default, Reconnect.Never)
-                            sessions.complete(session.runOn(socket.transport(TransportConfig.Default)))
+                            sessions.complete(session.runOn(socket.transport(TransportConfig.Default.leaked())))
                         }
                     }
                 }
@@ -157,7 +158,7 @@ class H1ServerOverTcpTests {
                 launch(Dispatchers.Default) {
                     accepted.collect { socket ->
                         launch {
-                            val transport = socket.transport(TransportConfig.Default)
+                            val transport = socket.transport(TransportConfig.Default.leaked())
                             val session = Session(Echo(), Limits.Default, Reconnect.Never)
                             session.runOn(transport)
                             second.complete(transport.run(Session(Echo(), Limits.Default, Reconnect.Never).driven))
@@ -184,7 +185,13 @@ class H1ServerOverTcpTests {
             val serving =
                 launch(Dispatchers.Default) {
                     accepted.collect { socket ->
-                        launch { Session(Echo(), Limits.Default, Reconnect.Never).runOn(socket.transport(TransportConfig.Default)) }
+                        launch {
+                            Session(
+                                Echo(),
+                                Limits.Default,
+                                Reconnect.Never,
+                            ).runOn(socket.transport(TransportConfig.Default.leaked()))
+                        }
                     }
                 }
             val client = ClientSocket.allocate()
@@ -209,7 +216,7 @@ class H1ServerOverTcpTests {
                     accepted.collect { socket ->
                         launch {
                             val session = Session(UntilClose(), Limits.Default, Reconnect.Never)
-                            sessions.complete(session.runOn(socket.transport(TransportConfig.Default)))
+                            sessions.complete(session.runOn(socket.transport(TransportConfig.Default.leaked())))
                         }
                     }
                 }

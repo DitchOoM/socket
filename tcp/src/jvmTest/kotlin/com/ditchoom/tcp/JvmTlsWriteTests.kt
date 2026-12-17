@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.writeFully
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.TlsConfig
@@ -146,7 +147,14 @@ open class JvmTlsWriteTests {
          */
         suspend fun connectClient(writes: suspend (ClientSocket) -> Unit) =
             ClientSocket
-                .connect(LOOPBACK, port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                .connect(
+                    LOOPBACK,
+                    port,
+                    TransportConfig.Default
+                        .leaked()
+                        .withNoDelay()
+                        .withTls(TlsConfig.Insecure),
+                ) {
                     val socket = this
                     writes(socket)
                     val ack = socket.readBuffer(10.seconds)

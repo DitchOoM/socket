@@ -6,6 +6,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.HalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.testkit.isPeerFinished
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.ScopedRead
@@ -38,7 +39,7 @@ class SpentStreamTests {
         recordedBlocking {
             skipOnMissingNativeLib(SpentStreamTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferPool.io)
+                    val client = connectCore(port, factory = leakedMemory())
                     val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     repeat(STREAMS) {
                         val stream = client.connection.openStream()
@@ -69,7 +70,7 @@ class SpentStreamTests {
         recordedBlocking {
             skipOnMissingNativeLib(SpentStreamTests::class) {
                 CoreQuicAllocationTests().withClosingEchoServer { port ->
-                    val client = connectCore(port, factory = BufferPool.io)
+                    val client = connectCore(port, factory = leakedMemory())
                     val connection = client.connection.public()
                     val payload = BufferPool.io.allocate(PAYLOAD.bytes).apply { repeat(PAYLOAD) { writeByte(1) } }
                     repeat(STREAMS) {

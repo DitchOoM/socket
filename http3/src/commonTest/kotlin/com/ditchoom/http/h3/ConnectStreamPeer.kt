@@ -17,6 +17,7 @@ import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
@@ -250,7 +251,7 @@ internal fun TestScope.runSession(
     val control = CompletableDeferred<WebTransportSessionControl>()
     val end =
         async {
-            session.run(RawStream.Both(stream.send, stream.receive), counted.pool, TransportConfig.Default) {
+            session.run(RawStream.Both(stream.send, stream.receive), counted.pool, TransportConfig.Default.leaked()) {
                 control.complete(it)
                 block(it)
             }

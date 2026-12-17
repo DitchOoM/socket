@@ -2,6 +2,7 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.server.Http3ServerConnection
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.coroutineScope
@@ -26,7 +27,7 @@ class Http3ClientProtocolRulesTests {
     ): Long? {
         var code: Long? = null
         coroutineScope {
-            val config = TransportConfig.Default
+            val config = TransportConfig.Default.leaked()
             val control =
                 peerStream(
                     2,

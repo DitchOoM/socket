@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
@@ -61,7 +62,7 @@ class AppleTcpInFlightOwnershipTests {
             val flow = server.bindLoopback()
             val accepted = CompletableDeferred<ClientSocket>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             val peer = accepted.await()
 
@@ -88,7 +89,7 @@ class AppleTcpInFlightOwnershipTests {
             val flow = server.bindLoopback()
             val accepted = CompletableDeferred<ClientSocket>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             val peer = accepted.await()
 
@@ -141,7 +142,7 @@ class AppleTcpInFlightOwnershipTests {
                             }
                         }
                     }
-                val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+                val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 client.open(server.port(), "127.0.0.1")
                 val size = 16 * 1024 * 1024
                 val buf = BufferFactory.Default.allocate(size.bytes)

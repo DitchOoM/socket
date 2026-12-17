@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
@@ -95,7 +96,7 @@ class CoreDispatcherTests {
     private suspend fun connect(
         port: Int,
         on: LoopSet = loops,
-    ): QuicConnection = connectCore(port, loops = on, factory = BufferPool.io).connection.public()
+    ): QuicConnection = connectCore(port, loops = on, factory = leakedMemory()).connection.public()
 
     private suspend fun QuicConnection.open(): QuicStream = openStream().getOrElse { fail("$it") }
 

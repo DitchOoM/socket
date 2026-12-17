@@ -14,6 +14,7 @@ import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.ByteStream
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicFrameFailure
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
@@ -161,7 +162,7 @@ private val readerPool = BufferPool(threadingMode = ThreadingMode.MultiThreaded,
 internal fun h3StreamOver(
     double: ByteStream,
     id: Long = 3,
-): H3Stream = H3Stream.incoming(FakeReceive(id, double), readerPool, TransportConfig.Default)
+): H3Stream = H3Stream.incoming(FakeReceive(id, double), readerPool, TransportConfig.Default.leaked())
 
 /** A frame reader over [double]'s bytes, through the seam. */
 internal fun frameReaderOver(double: ByteStream): Http3StreamReader = Http3StreamReader(h3StreamOver(double))

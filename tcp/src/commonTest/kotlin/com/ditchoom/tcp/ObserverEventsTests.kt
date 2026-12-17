@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
@@ -81,7 +82,7 @@ class ObserverEventsTests {
 
     /** A name only the config's resolver knows, so the connect has a resolve phase on every platform. */
     private val named =
-        TransportConfig.Default.withNameResolution(
+        TransportConfig.Default.leaked().withNameResolution(
             NameResolution.Via { Resolution.Resolved(listOf(ResolvedAddress(LOOPBACK, IpFamily.V4))) },
         )
 
@@ -162,7 +163,7 @@ class ObserverEventsTests {
                 ServerSocket
                     .bindLoopback(
                         0,
-                        TransportConfig.Default.observe(AllLayers.Info, seen.observer),
+                        TransportConfig.Default.leaked().observe(AllLayers.Info, seen.observer),
                     ).orReturn { fail("not bound: $it") }
             try {
                 coroutineScope {

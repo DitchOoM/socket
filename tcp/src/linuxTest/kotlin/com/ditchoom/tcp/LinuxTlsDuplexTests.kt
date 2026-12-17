@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -31,7 +32,7 @@ class LinuxTlsDuplexTests {
                     .connect(
                         "127.0.0.1",
                         server.port,
-                        (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                        (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                     ) {
                         val socket = this
                         coroutineScope {
@@ -72,7 +73,7 @@ class LinuxTlsDuplexTests {
                     .connect(
                         "127.0.0.1",
                         server.port,
-                        (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                        (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                     ) {
                         val socket = this
                         assertFailsWith<SocketTimeoutException> { socket.readBuffer(300.milliseconds) }

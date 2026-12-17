@@ -11,6 +11,7 @@ import com.ditchoom.io.forwardTo
 import com.ditchoom.io.read
 import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
@@ -42,11 +43,17 @@ class FileSocketZeroCopyTests {
         block: suspend (ClientSocket, ClientSocket) -> Unit,
     ) = runTestNoTimeSkipping {
         if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-        val server = ServerSocket.allocate(TransportConfig.Default.withBufferFactory(peer))
+        val server = ServerSocket.allocate(TransportConfig.Default.leaked().withBufferFactory(peer))
         val flow = server.bind(-1, "127.0.0.1", 0)
         val accepted = CompletableDeferred<ClientSocket>()
         val job = CoroutineScope(Dispatchers.Default).launch { flow.collect { accepted.complete(it) } }
-        val socket = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds).withBufferFactory(client))
+        val socket =
+            ClientSocket.allocate(
+                TransportConfig.Default
+                    .leaked()
+                    .withConnectTimeout(5.seconds)
+                    .withBufferFactory(client),
+            )
         socket.open(server.port(), "127.0.0.1")
         val remote = accepted.await()
         try {

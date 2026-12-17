@@ -13,6 +13,7 @@ import com.ditchoom.http.h3.QpackFieldSectionCodec
 import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.flight.recordedTest
@@ -76,7 +77,7 @@ class Http3ServerResponseSendTests {
 
     private fun response(stream: RecordingStream): Http3ServerResponse =
         Http3ServerResponse(
-            H3Stream.both(FakeStream(0, stream), FixtureBuffers, TransportConfig.Default),
+            H3Stream.both(FakeStream(0, stream), FixtureBuffers, TransportConfig.Default.leaked()),
         ) { fields ->
             val size = QpackFieldSectionCodec.wireSize(fields, EncodeContext.Empty).min
             FixtureBuffers.allocate(size).also {

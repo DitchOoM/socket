@@ -8,6 +8,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.ClientSocket
@@ -50,7 +51,7 @@ class AbortTests {
             val connections = server.bindLoopback()
             val first = CompletableDeferred<ClientSocket>()
             val accepting = launch(Dispatchers.Default) { connections.collect { first.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 client.open(server.port(), "127.0.0.1")
                 val accepted = withTimeout(5.seconds) { first.await() }
@@ -121,6 +122,7 @@ class AbortTests {
             val client =
                 ClientSocket.allocate(
                     TransportConfig.Default
+                        .leaked()
                         .withConnectTimeout(5.seconds)
                         .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)),
                 )

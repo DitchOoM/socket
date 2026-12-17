@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
@@ -39,7 +40,10 @@ class TlsResumptionTests {
                     dialFailure(
                         "127.0.0.1",
                         server.port,
-                        TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Default),
+                        TransportConfig.Default
+                            .leaked()
+                            .withConnectTimeout(10.seconds)
+                            .withTls(TlsConfig.Default),
                     ),
                 )
             }

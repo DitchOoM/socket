@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
@@ -59,7 +60,7 @@ class NodeZeroCopyReadTests {
                         release.await()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default)
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked())
             client.open(server.port(), "127.0.0.1")
             assertDeliveredZeroCopy(accepted.await(), slabChunk())
             release.complete(Unit)
@@ -78,7 +79,7 @@ class NodeZeroCopyReadTests {
                 launch(Dispatchers.Default) {
                     flow.collect { release.await() }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default)
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked())
             client.open(server.port(), "127.0.0.1")
             assertDeliveredZeroCopy(client as NodeSocket, slabChunk())
             release.complete(Unit)
