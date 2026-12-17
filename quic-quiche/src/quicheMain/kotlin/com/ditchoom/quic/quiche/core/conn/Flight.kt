@@ -29,7 +29,6 @@ import com.ditchoom.quic.quiche.core.observe.pathLabel
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.trace.TraceCapture
-import com.ditchoom.trace.EndedFlight
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
@@ -197,7 +196,7 @@ internal class ConnFlight(
 
     /**
      * The connection ended: when [FlightEvidence] is keeping, the whole recording is handed to it while the payload is
-     * still in the arena. Costs one read when it is not.
+     * still in the arena, and it turns it to text or events there. Costs one read when it is not.
      */
     fun keepEnded(
         role: QuicRole,
@@ -205,14 +204,12 @@ internal class ConnFlight(
     ) = when (FlightEvidence.current()) {
         is Evidence.Off -> Unit
         is Evidence.Keeping -> {
-            val events = ArrayList<TraceEvent>()
-            write(0L, TraceSink { events += it })
             val side =
                 when (role) {
                     QuicRole.Client -> FlightSide.Client
                     QuicRole.Server -> FlightSide.Server
                 }
-            FlightEvidence.add(EndedFlight(side, events, end.describe()))
+            FlightEvidence.addEnded(side, end.describe(), end.inError()) { write(0L, it) }
         }
     }
 
@@ -328,3 +325,16 @@ internal class ConnFlight(
         const val MAX_LENGTH = 0xFFFF
     }
 }
+
+/** Whether the connection's end is a failure, whose recording a limit on what a test keeps never drops: not a close either side asked for. */
+private fun ConnEnd.inError(): Boolean =
+    when (this) {
+        is ConnEnd.ByPeerApplication, is ConnEnd.ByLocal, is ConnEnd.ServerClosed, is ConnEnd.ServerClosedUnsettled, is ConnEnd.LoopStopped,
+        is ConnEnd.NoErrorRecorded, is ConnEnd.Released,
+        -> false
+        is ConnEnd.ByPeerTransport, is ConnEnd.IdleTimeout, is ConnEnd.HandshakeTimedOut, is ConnEnd.NeverSent,
+        is ConnEnd.HandshakeSendRefused, is ConnEnd.ServerCertificateRefused, is ConnEnd.AccessDenied, is ConnEnd.SocketFailed,
+        is ConnEnd.ProcessingFailed, is ConnEnd.CallerFailed, is ConnEnd.LoopFailed, is ConnEnd.NetworkLost, is ConnEnd.LocalAddressGone,
+        is ConnEnd.NoUsablePath, is ConnEnd.EarlyDataRejected,
+        -> true
+    }
