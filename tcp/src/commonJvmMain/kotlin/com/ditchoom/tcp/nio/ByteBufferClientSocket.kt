@@ -18,18 +18,24 @@ import com.ditchoom.tcp.internal.seat.sharedPartialRecords
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.KernelBuffer
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TcpOption
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
 import java.nio.channels.NetworkChannel
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
@@ -210,6 +216,32 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
             socket.shutdownOutputNow()
         }
 
+    /** Whether our goodbye is decided: said by [sayGoodbye], or given up by [abort]. Once. */
+    private val goodbyeDecided = AtomicBoolean(false)
+
+    /** Closed to callers from now: no new write is taken, and [isOpen] is false. The channel closes when [close] finishes. */
+    protected fun markClosing() {
+        closeState.compareAndSet(CloseState.Open, CloseState.Closing)
+    }
+
+    /**
+     * Our TLS goodbye at a close: close_notify after every byte already written, within [limit] (never waiting for the peer's
+     * own), and the outcome told to the observer. Nothing for a connection without TLS, and once for one.
+     */
+    protected suspend fun sayGoodbye(limit: Deadline) {
+        val handler = tlsHandler ?: return
+        if (!goodbyeDecided.compareAndSet(false, true)) return
+        val outcome =
+            withContext(NonCancellable) {
+                try {
+                    withTimeoutOrNull(limit.toDuration()) { offTheAndroidMainThread { handler.sayGoodbye() } } ?: GoodbyeOutcome.LimitReached
+                } catch (_: Throwable) {
+                    GoodbyeOutcome.PeerGone
+                }
+            }
+        (scopedReads as? SocketReads)?.goodbye(outcome)
+    }
+
     override suspend fun close() {
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
         scopedReads.close()
@@ -231,6 +263,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      * loop runs on its next turn. Nothing is staged for a read or a write; they pay nothing for this being here.
      */
     override fun abort() {
+        if (tlsHandler != null && goodbyeDecided.compareAndSet(false, true)) (scopedReads as? SocketReads)?.goodbye(GoodbyeOutcome.Aborted)
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
         scopedReads.close()
         resetNow()

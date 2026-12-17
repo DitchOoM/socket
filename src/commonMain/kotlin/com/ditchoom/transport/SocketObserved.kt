@@ -184,6 +184,51 @@ data class Ended internal constructor(
     }
 }
 
+/**
+ * Our end of a TLS connection said goodbye, or did not: [outcome], after [bytesOut] application bytes were handed to the
+ * link. Told once, before the [Ended] it belongs to. Only a TLS connection tells it.
+ */
+@ConsistentCopyVisibility
+data class Goodbye internal constructor(
+    val outcome: GoodbyeOutcome,
+    val bytesOut: ByteCount,
+    override val at: Where,
+) : Fact(),
+    SocketObserved {
+    override val level: Level
+        get() =
+            when (outcome) {
+                GoodbyeOutcome.Sent, GoodbyeOutcome.AlreadySent, GoodbyeOutcome.Aborted -> Level.Info
+                GoodbyeOutcome.Cut, GoodbyeOutcome.PeerGone, GoodbyeOutcome.LimitReached -> Level.Warning
+            }
+
+    override fun write(out: FactWriter) {
+        out.put("outcome", Shown(outcome.toString()))
+        out.put("bytesOut", bytesOut)
+    }
+}
+
+/** What became of the TLS close_notify when our end of a connection closed. Only [Sent] and [AlreadySent] end as a normal end for the peer. */
+sealed interface GoodbyeOutcome {
+    /** close_notify went out after every byte already written, and the connection's FIN follows it. */
+    data object Sent : GoodbyeOutcome
+
+    /** Our direction had ended before the close (a half close): the peer already has the close_notify. */
+    data object AlreadySent : GoodbyeOutcome
+
+    /** None sent: a record of ours or the peer's failed, or a write was cut half way, so this end is not a normal one. */
+    data object Cut : GoodbyeOutcome
+
+    /** None sent: the connection was aborted (a reset), which must not look like a normal end. */
+    data object Aborted : GoodbyeOutcome
+
+    /** None sent: writing it failed, the peer being gone. */
+    data object PeerGone : GoodbyeOutcome
+
+    /** None (or only part of it) sent: the close's limit passed first. */
+    data object LimitReached : GoodbyeOutcome
+}
+
 /** Something has been waited on for [after] and still is: [what] names it. Nothing is interrupted. */
 @ConsistentCopyVisibility
 data class StillWaiting internal constructor(

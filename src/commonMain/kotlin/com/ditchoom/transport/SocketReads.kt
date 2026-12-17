@@ -5,6 +5,7 @@ package com.ditchoom.transport
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ChunkedReads
@@ -45,6 +46,12 @@ class SocketReads(
     ) {
         if (watch !is Watch.On) return
         tally = LinkTally.On(LinkEnd(marks).also { it.arm(watch, at) })
+    }
+
+    /** Our end said goodbye as [outcome] says: told to the observer, one check when nobody watches. */
+    fun goodbye(outcome: GoodbyeOutcome) {
+        val counted = tally
+        if (counted is LinkTally.On) counted.end.tell { at -> Goodbye(outcome, counted.bytesOut.load().bytes, at) }
     }
 
     /** The link's handler threw [cause]: its end is [End.Threw], told now, before the close that follows. */

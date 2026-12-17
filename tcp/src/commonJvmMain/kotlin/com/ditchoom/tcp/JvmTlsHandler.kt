@@ -12,6 +12,7 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientCertificateRejectedException
@@ -321,6 +322,9 @@ internal class JvmTlsHandler(
             engine.closeOutbound()
         }
     }
+
+    /** Our goodbye at a close ([TlsRecords.sayGoodbye]). */
+    suspend fun sayGoodbye(): GoodbyeOutcome = records.sayGoodbye()
 
     /** Ends our direction: close_notify after every record already sealed ([TlsRecords.sendCloseNotify]). */
     suspend fun sendCloseNotify(timeout: Duration) = records.sendCloseNotify(timeout)

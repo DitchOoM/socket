@@ -15,6 +15,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
@@ -46,13 +47,18 @@ import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.io.notTaken
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A TCP connection on the shared owned loops ([TcpSeat]): non-blocking NIO, written and read on the caller's thread
@@ -327,17 +333,26 @@ internal abstract class SeatClientSocket(
         }
     }
 
-    /** The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel, whatever the seat did. */
+    /**
+     * What the caller's close returns at once and the background finishes: the codec writes still owed, and under TLS the
+     * goodbye (close_notify after every byte written), each within [closeLimit]; then the seat, then the channel.
+     */
     override suspend fun close() {
+        val limit = closeLimit(writePolicy)
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
-        closeNow()
+        if (scopedSends.closeAfterFlush(limit) { closeNow(limit) }) return
+        markClosing()
+        if (tlsHandler == null || reset) return closeNow(limit)
+        // Runs in this turn until it must wait (a full send buffer, a write under way), and then on the IO threads: the close returns.
+        CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) { closeNow(limit) }
     }
 
-    private suspend fun closeNow() {
+    /** The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel, whatever the seat did. */
+    private suspend fun closeNow(limit: Deadline) {
         // The reset command owns the channel (it lingers zero, then closes): a graceful close here could win the race and send a FIN.
         if (reset) return
         try {
+            sayGoodbye(limit)
             if (::seat.isInitialized) seat.close()
         } finally {
             // A caller already cancelled (a close in its finally) still closes the channel.
@@ -345,6 +360,14 @@ internal abstract class SeatClientSocket(
         }
     }
 }
+
+/**
+ * How long a close's background work (the writes still owed, the goodbye) may take: the connection's write policy, and
+ * [GOODBYE_LIMIT] when that has no end, so a peer that stopped reading never keeps a closed connection's memory.
+ */
+internal fun closeLimit(policy: Deadline): Deadline = if (policy is Deadline.Within) policy else GOODBYE_LIMIT
+
+private val GOODBYE_LIMIT = Deadline.Within(5.seconds)
 
 /** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
 internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig.Default) }

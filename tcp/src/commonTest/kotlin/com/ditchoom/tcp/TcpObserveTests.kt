@@ -34,6 +34,7 @@ import com.ditchoom.transport.Connected
 import com.ditchoom.transport.Defect
 import com.ditchoom.transport.DescriptorLimitLow
 import com.ditchoom.transport.Ended
+import com.ditchoom.transport.Goodbye
 import com.ditchoom.transport.HalfClosed
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
@@ -164,6 +165,7 @@ class TcpObserveTests {
                         is ConnectFailed -> "connect failed"
                         is Accepted, is HandshakeRefused -> "server"
                         is Ended -> "ended"
+                        is Goodbye -> "goodbye"
                         is StillWaiting, is StepHeld, is Defect, is DescriptorLimitLow -> "report"
                     }
                 }

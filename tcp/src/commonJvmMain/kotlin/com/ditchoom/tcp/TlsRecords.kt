@@ -14,12 +14,14 @@ import com.ditchoom.buffer.pool.isPooledChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.net.ssl.SSLEngine
@@ -76,6 +78,13 @@ internal class TlsRecords(
      */
     private var held: PlatformBuffer? = null
 
+    /**
+     * Whether a record failed: sealing or sending one (a write cut half way, a write cancelled), or opening the peer's. Our
+     * end is then a cut, and a close_notify would make it look like a normal end.
+     */
+    @Volatile
+    private var cut = false
+
     /** Whether the connection is closed, so nothing more is kept. */
     @Volatile
     private var closed = false
@@ -112,6 +121,9 @@ internal class TlsRecords(
                 throw SocketClosedException.General("TLS: the connection is closed for writing")
             }
             return BytesWritten(plaintextConsumed)
+        } catch (e: Throwable) {
+            cut = true
+            throw e
         } finally {
             writeOrder.unlock()
         }
@@ -168,6 +180,30 @@ internal class TlsRecords(
         }
         return result
     }
+
+    /**
+     * Our goodbye at a close: close_notify after every record already sealed (a write under way finishes first), or why none.
+     * Nothing is sent after a failed record. Only a cancellation is thrown: the caller's limit.
+     */
+    suspend fun sayGoodbye(): GoodbyeOutcome =
+        writeOrder.withLock {
+            if (cut) return GoodbyeOutcome.Cut
+            if (engine.isOutboundDone) return GoodbyeOutcome.AlreadySent
+            try {
+                engine.closeOutbound()
+                val empty = emptyPlainText()
+                while (!engine.isOutboundDone) {
+                    if (sendRecord(empty, Duration.INFINITE).ciphertextSent.count == 0) break
+                }
+                GoodbyeOutcome.Sent
+            } catch (e: CancellationException) {
+                cut = true
+                throw e
+            } catch (_: Throwable) {
+                cut = true
+                GoodbyeOutcome.PeerGone
+            }
+        }
 
     /** Ends our direction: seals close_notify after every record already sealed, and sends it. [unwrap] goes on until the peer's. */
     suspend fun sendCloseNotify(timeout: Duration) {
@@ -347,8 +383,10 @@ internal class TlsRecords(
                     try {
                         engine.unwrap(ciphertext.byteBuffer, plainTextReadBuffer.byteBuffer)
                     } catch (e: javax.net.ssl.SSLHandshakeException) {
+                        cut = true
                         throw failed(SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e))
                     } catch (e: javax.net.ssl.SSLException) {
+                        cut = true
                         throw failed(SSLProtocolException(e.message ?: "TLS unwrap error", e))
                     }
                 when (checkNotNull(result.status)) {

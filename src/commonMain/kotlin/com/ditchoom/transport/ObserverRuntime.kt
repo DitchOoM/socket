@@ -272,6 +272,12 @@ class LinkEnd(
         if (watch is Watch.On) state.compareAndSet(State.Unarmed, State.Armed(watch, at, marks.markNow()))
     }
 
+    /** Tells the fact [make] builds about this link when it is armed and not ended yet: nothing is built otherwise. */
+    fun tell(make: (Where.Link) -> Fact) {
+        val armed = state.load()
+        if (armed is State.Armed) armed.watch.offer(make(armed.at))
+    }
+
     /** Tells the link's end, once: [end] after [bytesIn] read and [bytesOut] sent. Nothing when unarmed or told. */
     fun end(
         end: End,
