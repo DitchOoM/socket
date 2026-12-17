@@ -397,6 +397,8 @@ class PoolOutListener : TestExecutionListener {
         const val DEFAULT_SITES_SETTLE_SECONDS = 5L
 
         /** The most runs a class may leave out, whichever class: the kind of leftover that ran a JDK 21 test JVM out of direct memory. */
+        private const val END_GROUPS = 80
+        private const val END_CLASSES_SHOWN = 12
         const val CLASS_LIMIT = 256
 
         /** The most runs the whole run may end with out. */
