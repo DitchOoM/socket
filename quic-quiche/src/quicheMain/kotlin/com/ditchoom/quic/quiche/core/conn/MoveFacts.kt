@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.quic.quiche.core.loop.LeftEnd
 import com.ditchoom.quic.quiche.core.path.MoveAnswer
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Promoted

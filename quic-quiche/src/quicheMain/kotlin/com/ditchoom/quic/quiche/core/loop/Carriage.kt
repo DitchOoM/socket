@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.loop
 import com.ditchoom.io.loop.SingleOwner
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.conn.LeftEnd
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.conn.MoveTo
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -152,21 +153,6 @@ internal sealed interface LeftRead {
     data object None : LeftRead
 
     data object Kept : LeftRead
-}
-
-/** Why the loop closed the socket a landed move left. A carrying socket's death or the endpoint leaving ends the connection, and is recorded as that. */
-internal enum class LeftEnd {
-    /** Reading it failed for good: the socket is closed. */
-    SocketFailed,
-
-    /** The connection reached its close point: nothing the socket holds matters. */
-    ConnectionClosed,
-
-    /** A further move needed the slot, so at most two sockets are open: it was read empty first. */
-    FurtherMove,
-
-    /** The connection closed the left socket's ticket: read empty first. */
-    MoveGivenUp,
 }
 
 /** What a client's connection asks of its sockets. */

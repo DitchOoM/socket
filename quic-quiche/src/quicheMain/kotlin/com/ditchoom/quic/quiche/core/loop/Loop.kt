@@ -271,8 +271,18 @@ internal class Loop(
         }
     }
 
-    /** The loop's one receive batch, for a read that happens outside a pass ([Endpoint.ask]'s read of a left socket). */
-    internal fun receiveBatch(): ReceiveBatch = receive
+    /** Reads [endpoint]'s left socket empty before it is closed: what its io throws is that socket's alone, which fails. */
+    internal fun readLeft(
+        endpoint: Endpoint,
+        poller: Poller,
+    ) {
+        try {
+            endpoint.readLeftEmpty(receive, counts, clock)
+        } catch (failure: Exception) {
+            receive.release()
+            endpoint.ioThrew(Thrown(failure), Via.Probing, poller, this)
+        }
+    }
 
     internal fun beginClosing(then: Runnable) {
         when (run) {

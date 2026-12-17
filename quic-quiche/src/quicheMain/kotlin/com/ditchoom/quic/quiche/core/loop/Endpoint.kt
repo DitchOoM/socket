@@ -7,6 +7,7 @@ import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.conn.Collected
+import com.ditchoom.quic.quiche.core.conn.LeftEnd
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.TraceSection
@@ -185,7 +186,7 @@ internal class Endpoint(
         seats: Loop,
     ) {
         when (val now = seat.carriage()) {
-            is Carriage.Draining -> if (event.closesLeft(now)) readLeftEmpty(now, poller, seats)
+            is Carriage.Draining -> if (event.closesLeft(now)) seats.readLeft(this, poller)
             is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
         }
         step(event, poller, seats)
@@ -198,16 +199,15 @@ internal class Endpoint(
             is BesideEvent.DrainOver -> false
         }
 
-    /** Reads the left socket until it holds nothing; what its io throws is that socket's alone, and it is closed next. */
-    private fun readLeftEmpty(
-        now: Carriage.Draining,
-        poller: Poller,
-        seats: Loop,
+    /** Reads the left socket until it holds nothing, handing what it holds to the route ([CarriageIo.readBesideEmpty]). */
+    fun readLeftEmpty(
+        batch: ReceiveBatch,
+        counts: LoopCounts,
+        clock: LoopClock,
     ) {
-        try {
-            sockets.readBesideEmpty(now.left.ticket, route, seats.receiveBatch(), seats.counts, seats.clock)
-        } catch (failure: Exception) {
-            seats.receiveBatch().release()
+        when (val now = seat.carriage()) {
+            is Carriage.Draining -> sockets.readBesideEmpty(now.left.ticket, route, batch, counts, clock)
+            is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
         }
     }
 

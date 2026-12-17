@@ -3,7 +3,6 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.SpareId
-import com.ditchoom.quic.quiche.core.loop.LeftEnd
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -107,6 +106,21 @@ internal class SecondLostWork(
     override fun run(inside: Inside) = inside.secondLost(ticket)
 
     override fun gone(end: ConnEnd) = Unit
+}
+
+/** Why the loop closed the socket a landed move left. A carrying socket's death or the endpoint leaving ends the connection, and is recorded as that. */
+internal enum class LeftEnd {
+    /** Reading it failed for good: the socket is closed. */
+    SocketFailed,
+
+    /** The connection reached its close point: nothing the socket holds matters. */
+    ConnectionClosed,
+
+    /** A further move needed the slot, so at most two sockets are open: it was read empty first. */
+    FurtherMove,
+
+    /** The connection closed the left socket's ticket: read empty first. */
+    MoveGivenUp,
 }
 
 /** Inside: the loop closed the socket [ticket] names, which a landed move left, as [why] says. */

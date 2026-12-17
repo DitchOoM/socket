@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Poller
+import com.ditchoom.quic.quiche.core.conn.LeftEnd
 
 // A landed move's left socket: read, never written, until an event ends it, so what the peer had in flight to it arrives.
 // Its transitions; every other state's are in CarriageSteps.kt.

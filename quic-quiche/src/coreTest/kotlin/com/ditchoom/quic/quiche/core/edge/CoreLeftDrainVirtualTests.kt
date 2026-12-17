@@ -109,7 +109,7 @@ class CoreLeftDrainVirtualTests {
     @Test
     fun theLeftSocketIsStillReadFarPastThreePtosAndWhatArrivesThereLateIsDelivered() =
         VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
-            cancellingOnFailure {
+            cancellingChildren {
                 val serverSide = pair.accept()
                 launch { download(pair, serverSide) }
                 val reading = Reading()
@@ -147,7 +147,7 @@ class CoreLeftDrainVirtualTests {
     @Test
     fun aNetworkReportedGoneDoesNotCloseTheLeftSocketAndWhatArrivesAfterwardsIsDelivered() =
         VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
-            cancellingOnFailure {
+            cancellingChildren {
                 val serverSide = pair.accept()
                 launch { download(pair, serverSide) }
                 val reading = Reading()
@@ -202,7 +202,7 @@ class CoreLeftDrainVirtualTests {
     @Test
     fun aFurtherMoveReadsTheLeftSocketEmptyBeforeClosingIt() =
         VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
-            cancellingOnFailure {
+            cancellingChildren {
                 val serverSide = pair.accept()
                 launch { download(pair, serverSide) }
                 val reading = Reading()
@@ -263,13 +263,12 @@ class CoreLeftDrainVirtualTests {
             assertEquals(ECHO, echoed)
         }
 
-    /** A failed assertion in the body cancels what it launched, so the run ends with its message instead of waiting on them. */
-    private suspend fun CoroutineScope.cancellingOnFailure(body: suspend () -> Unit) {
+    /** What the body launched is cancelled when it ends, as it fails or passes, so the run ends with the body and not with them. */
+    private suspend fun CoroutineScope.cancellingChildren(body: suspend () -> Unit) {
         try {
             body()
-        } catch (failed: Throwable) {
+        } finally {
             coroutineContext.cancelChildren()
-            throw failed
         }
     }
 
