@@ -90,6 +90,71 @@ class ReadHoldCellTests {
             Unit
         }
 
+    /**
+     * The last read took every byte: its block's return frees the buffer and the stream is spent as it returns, so the read
+     * that follows is answered the end at once and the loop is not waited for; the loop is still told, to let the entry go.
+     */
+    @Test
+    fun aLastReadThatTookEveryByteLeavesTheStreamSpentAsItsBlockReturns() =
+        recordedBlocking {
+            val hold = HoldModel()
+            hold.holds(10)
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                suspendCancellableCoroutine<ReadNext> { hold.waits(it, 10) }
+            }
+            val waiting = assertIs<ReadHold.Waiting>(hold.now())
+            assertSame(Landed.First, hold.lendsLastTo(waiting))
+            hold.blockReturns(10)
+            assertIs<ReadHold.Spent>(hold.now())
+            assertEquals(1, hold.freed.load(), "the buffer went back once")
+            assertEquals(1, hold.settled.load())
+            assertSame(HoldModel.END, hold.read(1), "the read after the last one is answered the end without parking")
+            hold.runs()
+            assertEquals(1, hold.freed.load(), "the loop's settle did not free it again")
+            (waiting.caller as CancellableContinuation<*>).cancel()
+            Unit
+        }
+
+    /** The last read left bytes: they are the next read's, in order, before the end, so the loop has the stream. */
+    @Test
+    fun aLastReadThatLeftBytesKeepsThemForTheNextReadBeforeTheEnd() =
+        recordedBlocking {
+            val hold = HoldModel()
+            hold.holds(10)
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                suspendCancellableCoroutine<ReadNext> { hold.waits(it, 1) }
+            }
+            val waiting = assertIs<ReadHold.Waiting>(hold.now())
+            assertSame(Landed.First, hold.lendsLastTo(waiting))
+            hold.blockReturns(3)
+            assertIs<ReadHold.Idle>(hold.now())
+            assertEquals(7, hold.kept())
+            assertEquals(0, hold.freed.load(), "bytes are kept: the buffer stays")
+            hold.runs()
+            assertEquals(7, hold.kept())
+            (waiting.caller as CancellableContinuation<*>).cancel()
+            Unit
+        }
+
+    /** The caller of the last read was cancelled as the bytes landed: its block never runs, every byte stays for the next read. */
+    @Test
+    fun aLastReadWhoseCallerWasCancelledAsItLandedKeepsEveryByte() =
+        recordedBlocking {
+            val hold = HoldModel()
+            hold.holds(10)
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                suspendCancellableCoroutine<ReadNext> { hold.waits(it, 10) }
+            }
+            val waiting = assertIs<ReadHold.Waiting>(hold.now())
+            assertSame(Landed.First, hold.lendsLastTo(waiting))
+            hold.cancelledAfterLend()
+            assertIs<ReadHold.Idle>(hold.now())
+            assertEquals(10, hold.kept())
+            assertEquals(0, hold.freed.load())
+            (waiting.caller as CancellableContinuation<*>).cancel()
+            Unit
+        }
+
     @Test
     fun aReadThatTakesEveryKeptByteBeforeTheEndsNoticeLeavesTheStreamRead() {
         val hold = HoldModel()

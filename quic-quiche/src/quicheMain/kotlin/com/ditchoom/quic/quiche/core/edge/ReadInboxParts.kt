@@ -126,8 +126,14 @@ internal sealed interface ReadHold {
     /** A read's block has it. */
     data object Lent : ReadHold
 
-    /** A keeping read's block has it, and the stream gave its end: its return calls the loop, which frees it once nothing is kept. */
-    data object LentLast : ReadHold
+    /**
+     * A keeping read's block has it, and the stream gave its end ([spent] is what every read after answers): its return frees
+     * it at once when the block kept nothing, so the next read is answered the end without waiting for the loop; with bytes
+     * kept it hands the buffer back to the loop, which answers them first.
+     */
+    class LentLast(
+        val spent: Spent,
+    ) : ReadHold
 
     /** A block has it, and the connection ended: the block's return keeps what it left for the next read, or frees it. */
     data object EndedLent : ReadHold
@@ -183,6 +189,7 @@ internal sealed interface ReadEnd {
     ) : ReadEnd {
         val spent = ReadHold.Spent(answer)
         val spentLent = ReadHold.SpentLent(spent)
+        val lentLast = ReadHold.LentLast(spent)
 
         /** What a read that needs more bytes than are kept is answered. */
         val unmet: ReadNext =
@@ -204,7 +211,7 @@ internal fun lentAs(
         is ReadEnd.Open -> ReadHold.Lent
         is ReadEnd.Ended ->
             when (unread) {
-                Unread.Kept -> ReadHold.LentLast
+                Unread.Kept -> met.lentLast
                 Unread.Dropped -> ReadHold.Lent
             }
     }
