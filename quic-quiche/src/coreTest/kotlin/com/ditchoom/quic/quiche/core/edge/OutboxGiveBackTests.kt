@@ -63,10 +63,13 @@ class OutboxGiveBackTests {
     ) = recordedBlocking {
         val tracked = TrackedFactory()
         val serverSide = CompletableDeferred<CoreConnection>()
+        val accepted = AtomicLong(0L)
         withCoreServer(
             config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
             onConnection = { core ->
-                serverSide.complete(core)
+                // The rig's first connection is the loop's throwaway, closed by the client at once: the one that is the counted
+                // client's peer is the second, and a peer close that closes the first closes nothing.
+                if (accepted.incrementAndFetch() == 2L) serverSide.complete(core)
                 core.public().handleStreams { awaitCancellation() }
             },
         ) { server ->
