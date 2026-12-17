@@ -77,6 +77,27 @@ data class StreamDelivered
         }
     }
 
+/**
+ * A read of the stream [at] gave back the [had] bytes it was shown, because it needs [needed] in one piece, and asks again.
+ * A read that does so many times without [had] growing is not making progress. A [Level.Debug] fact.
+ */
+@ConsistentCopyVisibility
+data class StreamReadGivenBack
+    @InternalQuicApi
+    constructor(
+        override val at: Where.Stream,
+        val had: ByteCount,
+        val needed: ByteCount,
+    ) : Fact(),
+        QuicObserved {
+        override val level: Level get() = Level.Debug
+
+        override fun write(out: FactWriter) {
+            out.put("had", had)
+            out.put("needed", needed)
+        }
+    }
+
 /** The app offered [offered] to the stream [at]; quiche took [taken], and our FIN went with it when [fin]. A [Level.Debug] fact. */
 @ConsistentCopyVisibility
 data class StreamWritten

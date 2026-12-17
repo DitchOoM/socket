@@ -2457,3 +2457,9 @@ Follow-up (same day), what the first entry did not have:
   tls-client-idle 8,508 / 65,536 -> 8,123 / 0; tls-client-parked-read 9,427 / 65,536 -> 9,021 / 0; tls-server-no-read 9,201 / 65,536 -> 8,892 / 0; tls-server-parked-read 10,210 / 65,536 -> 9,476 / 0.
 - `TcpGatheredRoundTrip` tls=true, JMH sample mode, 1 fork, 3 x 1 s warm-up, 6 x 1 s, old and new alternated for 6 rounds, Mac JDK 25: p50 1 KiB 43.8 [43.5..44.4] -> 43.8 [43.5..44.3] us; 64 KiB 120.1 [114.6..129.7] -> 120.1 [115.2..123.1] us.
 - `:http:jvmTest` TLS/HTTPS tests and every `.github/scripts/tests/*.test.sh` pass.
+
+## 2026-12-16: a read's want is its real need; the loop clamps it to the buffer's room (not measured yet)
+
+`CoreReceiveStream.ask` no longer clamps the want to the buffer's room; `ReadInbox.drain` does (one `minOf` per drain pass), and
+`giveBack` tells a Debug fact only when observing is on and the bytes shown are fewer than the read needs. Not measured yet: no speed
+A/B, one comparison per release on the assembled branch.
