@@ -26,8 +26,8 @@ import kotlin.time.Duration.Companion.hours
  * receive does for a frame: the buffer it had goes back at once and [storage] names the one that replaces it.
  */
 internal class HoldModel(
-    /** The control: a last read's return that settles nothing, as a return that skipped the loop's settle would. */
-    private val skipsSettle: Boolean = false,
+    /** The control: a last read's return that only hands the buffer back, neither freeing one that keeps nothing nor settling. */
+    private val forgetsLast: Boolean = false,
 ) : ReadHoldCell() {
     private var from = 0
     private var until = 0
@@ -102,6 +102,11 @@ internal class HoldModel(
         if (blockHas.load() == 0) return
         takes(take)
         blockHas.store(0)
+        blockReturned()
+    }
+
+    private fun blockReturned() {
+        if (forgetsLast && moved(LAST, ReadHold.Idle)) return
         returned()
     }
 
@@ -138,7 +143,7 @@ internal class HoldModel(
         if (freed.load() > 0) grewAfterFree.incrementAndFetch()
         storage += 1
         blockHas.store(0)
-        returned()
+        blockReturned()
     }
 
     /** A read that needs [need] bytes, made when the buffer is not the loop's; its block takes them and keeps the rest. */
@@ -227,7 +232,7 @@ internal class HoldModel(
 
     override fun settle() {
         settled.incrementAndFetch()
-        if (!skipsSettle) settlePending.store(1)
+        settlePending.store(1)
     }
 
     override fun toLoop() {

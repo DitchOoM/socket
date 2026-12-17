@@ -23,9 +23,9 @@ import kotlin.test.assertFailsWith
  */
 @Param(name = "count", gen = IntGen::class, conf = "1:4")
 abstract class ReadHoldCellModel(
-    skipsSettle: Boolean,
+    forgetsLast: Boolean,
 ) {
-    private val hold = HoldModel(skipsSettle)
+    private val hold = HoldModel(forgetsLast)
 
     @Operation(nonParallelGroup = "loop")
     fun holds(
@@ -178,16 +178,16 @@ class ReadHoldCellSpec {
 }
 
 @Param(name = "count", gen = IntGen::class, conf = "1:4")
-class ReadHoldCellLincheckTest : ReadHoldCellModel(skipsSettle = false) {
+class ReadHoldCellLincheckTest : ReadHoldCellModel(forgetsLast = false) {
     @Test
     fun keptBytesAreSeenOnceNeverLostNeverSeenAfterTheBufferWentBackAndUnreadOnlyWhileKept() {
         options().check(this::class)
     }
 }
 
-/** The control: a last read's return that settles nothing leaves the buffer out. The model must catch it. */
+/** The control: a last read's return that neither frees a buffer keeping nothing nor settles leaves it out. The model must catch it. */
 @Param(name = "count", gen = IntGen::class, conf = "1:4")
-class ReadHoldCellUnsettledLincheckTest : ReadHoldCellModel(skipsSettle = true) {
+class ReadHoldCellUnsettledLincheckTest : ReadHoldCellModel(forgetsLast = true) {
     @Test
     fun theModelCatchesAnEndedStreamsBufferNeverGivenBack() {
         assertFailsWith<LincheckAssertionError> { options().check(this::class) }
