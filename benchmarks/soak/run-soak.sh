@@ -27,7 +27,7 @@ CLIENT=$!
 echo "server pid $SERVER client pid $CLIENT limit ${LIMIT}s" | tee $LOGS/pids.txt
 # a load note every minute, for as long as the client runs (and never past the limit)
 ( end=$(( $(date +%s) + LIMIT )); while kill -0 $CLIENT 2>/dev/null && [ $(date +%s) -lt $end ]; do
-    echo "$(date +%T) $(uptime | sed 's/.*load averages*: //') | $(top -l 2 -n 0 -s 1 | grep 'CPU usage' | tail -1) | ours: $(ps -o %cpu= -p $SERVER $CLIENT | tr '\n' ' ')" >> $LOGS/load.txt
+    echo "$(date +%T) $(uptime | sed 's/.*load averages*: //') | machine cpu sum $(ps -A -o %cpu= | awk '{s+=$1} END {printf "%.0f%%", s}') of 3600% | ours: $(ps -o %cpu= -p $SERVER $CLIENT | tr '\n' ' ')" >> $LOGS/load.txt
     sleep 55
   done ) &
 LOADER=$!

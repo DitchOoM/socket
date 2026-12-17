@@ -237,6 +237,7 @@ object Watchtower {
         why: String,
     ) {
         val dir = File(logDir, "cap-%02d".format(n))
+        val rounds0 = ArrayList<java.util.concurrent.Future<*>>()
         val t0 = System.nanoTime()
         val own = ProcessHandle.current().pid()
         val pids = listOfNotNull(own, peerPid.takeIf { it > 0 })
@@ -255,6 +256,10 @@ object Watchtower {
         )
         File(dir, "machine-before.txt").writeText(machine())
         File(dir, "udp-$side.txt").writeText(udp(pids))
+        // what the processes are doing in native code and the kernel, which the Java dumps cannot say: user and kernel stacks sampled for 3 s
+        for (pid in pids) {
+            rounds0.add(executor.submit { run(40, null, "sample", "$pid", "3", "10", "-file", File(dir, "sample-$pid.txt").path) })
+        }
         // three rounds of dumps 500 ms apart, of both processes, from the tools and from inside
         val rounds = ArrayList<java.util.concurrent.Future<*>>()
         for (round in 1..3) {
@@ -278,6 +283,7 @@ object Watchtower {
         }
         File(dir, "$side-inproc-1.txt").writeText(threadDump())
         rounds.forEach { runCatching { it.get(60, TimeUnit.SECONDS) } }
+        rounds0.forEach { runCatching { it.get(60, TimeUnit.SECONDS) } }
         // the flight recorder's ring, for the first few incidents only (its size)
         if (n <= 6) {
             for (pid in pids) {
@@ -294,7 +300,7 @@ object Watchtower {
         buildString {
             appendLine(stamp())
             appendLine(run(10, null, "uptime"))
-            appendLine(run(10, null, "sh", "-c", "top -l 2 -n 0 -s 0 | grep 'CPU usage' | tail -1"))
+            appendLine(run(10, null, "sh", "-c", "ps -A -o %cpu= | awk '{s+=\$1} END {print s \"% summed cpu of all processes\"}'"))
             appendLine(run(10, null, "sh", "-c", "ps -A -o pid,nice,%cpu,comm | sort -k3 -nr | head -12"))
         }
 
