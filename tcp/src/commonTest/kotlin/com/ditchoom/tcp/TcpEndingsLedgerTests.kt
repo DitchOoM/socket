@@ -106,7 +106,10 @@ class TcpEndingsLedgerTests {
             }
             assertEquals(1, seen.count { it is Accepted }, "$ending tls=$tls: one accept: $seen")
             assertEquals(1, seen.count { it is Ended }, "$ending tls=$tls: one end: $seen")
-            assertTrue(seen.indexOfFirst { it is Accepted } < seen.indexOfFirst { it is Ended }, "$ending tls=$tls: accept before end: $seen")
+            assertTrue(
+                seen.indexOfFirst { it is Accepted } < seen.indexOfFirst { it is Ended },
+                "$ending tls=$tls: accept before end: $seen",
+            )
         } finally {
             serving.cancelAndJoin()
             server.close()

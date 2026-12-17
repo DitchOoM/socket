@@ -44,8 +44,16 @@ class QuicEndingsLedgerVirtualTests {
     private enum class Ending(
         val happens: suspend CoroutineScope.(VirtualPair, CoreConnection) -> Unit,
     ) {
-        PeerClosesImmediately({ pair, _ -> pair.client.connection.public().close(QuicCloseChoice.Immediate()) }),
-        PeerClosesGracefully({ pair, _ -> pair.client.connection.public().close(QuicCloseChoice.Graceful()) }),
+        PeerClosesImmediately({ pair, _ ->
+            pair.client.connection
+                .public()
+                .close(QuicCloseChoice.Immediate())
+        }),
+        PeerClosesGracefully({ pair, _ ->
+            pair.client.connection
+                .public()
+                .close(QuicCloseChoice.Graceful())
+        }),
         WeCloseImmediately({ _, served -> served.public().close(QuicCloseChoice.Immediate()) }),
         WeCloseGracefully({ _, served -> served.public().close(QuicCloseChoice.Graceful()) }),
         IdleTimeout({ pair, _ ->
@@ -74,6 +82,7 @@ class QuicEndingsLedgerVirtualTests {
                     val client = pair.client.connection
                     val server = Ledger()
                     val mine = Ledger()
+
                     fun attach() {
                         served.edge.watch.observe(server.watch, Where.Link("quic#server"), BufferPool.io)
                         client.edge.watch.observe(mine.watch, Where.Link("quic#client"), BufferPool.io)
@@ -98,7 +107,12 @@ class QuicEndingsLedgerVirtualTests {
         VirtualPair.with(options) { pair ->
             val served = pair.accept()
             val quiet = Ledger()
-            val closing = launch { pair.client.connection.public().close(QuicCloseChoice.Immediate()) }
+            val closing =
+                launch {
+                    pair.client.connection
+                        .public()
+                        .close(QuicCloseChoice.Immediate())
+                }
             pair.runUntil(within = 10.seconds) { served.end() is EdgeEnd.Ended }
             closing.join()
             assertEquals(0, quiet.ends())
