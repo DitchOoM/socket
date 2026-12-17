@@ -21,7 +21,7 @@ internal class ReadDeadlineExpired(
 
 /** The seat's one read deadline: made once, armed only while a read waits. */
 internal interface ReadDeadlines {
-    /** The time a wait that begins now and lasts [timeout] is due, strictly later than the last one named. */
+    /** The time a wait that begins now and lasts [timeout] is due: never later than asked, and never the last one named. */
     fun dueIn(timeout: Duration): Long
 
     /** Arms the deadline for [due]; called once the wait is published. */
