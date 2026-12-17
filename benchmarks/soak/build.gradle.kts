@@ -43,7 +43,14 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation("com.ditchoom:buffer-testkit:${providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer).get()}")
     runtimeOnly(stagedQuicheNatives)
+    testImplementation(project(":io-testkit"))
+    testImplementation(kotlin("test"))
+    testImplementation(libs.junit.jupiter.api)
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
+
+tasks.test { useJUnitPlatform() }
 
 // The class path both programs run from, one entry a line, and the test certificate directory beside it.
 tasks.register("soakClasspath") {

@@ -9,6 +9,7 @@ import com.ditchoom.tcp.TlsSide
 import com.ditchoom.tcp.internal.nio.util.openSocketChannel
 import com.ditchoom.tcp.nio.applyTcpOptions
 import com.ditchoom.tcp.offTheAndroidMainThread
+import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TlsConfig
@@ -67,7 +68,8 @@ internal class SeatTcpClientConnection(
             won.close()
             won.nio.close()
             releaseBuffers()
-            throw e
+            // A peer that reset the connection as it was made refuses its options with the system's own words: typed, not raw.
+            throw if (e is java.io.IOException) wrapJvmException(e, hostname, port) else e
         }
     }
 }

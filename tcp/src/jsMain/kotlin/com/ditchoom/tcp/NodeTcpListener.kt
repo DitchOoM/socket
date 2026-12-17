@@ -57,7 +57,13 @@ class NodeTcpListener(
         val accepted = if (tlsConfig == null) "connection" else "secureConnection"
         if (tlsConfig != null) trackHandshakes(server, tlsConfig)
         // First of the listeners: a collector's, if one runs, takes the connection back out.
-        server.on<Socket>(accepted) { clientSocket -> untaken.add(clientSocket) }
+        server.on<Socket>(accepted) { clientSocket ->
+            untaken.add(clientSocket)
+            // A peer that resets before any collector took its connection: an `error` nobody listens to is an uncaught exception
+            // that ends the process, and no collector is handed a socket that is already gone.
+            clientSocket.on("error") { _ -> }
+            clientSocket.on("close") { _ -> untaken.remove(clientSocket) }
+        }
         val flow =
             callbackFlow {
                 server.on<Socket>(accepted) { clientSocket ->
@@ -109,7 +115,11 @@ class NodeTcpListener(
                         nodeSocket.endIncoming(wrapNodeError(e, null))
                         nodeSocket.isClosed = true
                     }
-                    trySend(nodeSocket).getOrThrow()
+                    // A flow already ending takes no more: this connection is closed alone, not thrown from Node's event loop.
+                    if (trySend(nodeSocket).isFailure) {
+                        connections.remove(nodeSocket)
+                        clientSocket.destroy()
+                    }
                 }
                 server.on("close") {
                     channel.close()

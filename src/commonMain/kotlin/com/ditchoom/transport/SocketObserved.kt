@@ -142,6 +142,29 @@ data class Accepted
     }
 
 /**
+ * A server closed the connection from the peer's [remotePort] before any handler saw it, because preparing it failed as
+ * [failure] says: its socket options, its registration with the loop, or a peer that was already gone. Only that one
+ * connection ends, its descriptor closed; the listener and every other connection go on, and the handler is never called
+ * for it. A failure of the listener itself is not this: it ends the server as it always has.
+ */
+@ConsistentCopyVisibility
+data class AcceptFailed
+    @InternalSocketApi
+    constructor(
+        val remotePort: Int,
+        val failure: Failure,
+        override val at: Where,
+    ) : Fact(),
+        SocketObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("remotePort", remotePort)
+            out.put("failure", failure)
+        }
+    }
+
+/**
  * A TLS server closed the connection from the peer's [remotePort] because its handshake failed, as [failure] says
  * ([SSLHandshakeFailedException], [NoApplicationProtocolException], [ClientCertificateRejectedException], …). The listener
  * goes on accepting.

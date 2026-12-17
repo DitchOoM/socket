@@ -132,10 +132,10 @@ class LinuxTcpListener internal constructor(
         // Return a flow that accepts connections using io_uring
         return flow {
             while (coroutineContext.isActive && listening.value == 1) {
-                val clientSocket = acceptWithIoUring()?.let { adoptPlain(it) }
-                if (clientSocket != null) {
-                    handOff(clientSocket)
-                }
+                val fd = acceptWithIoUring() ?: continue
+                // A failure of this connection alone (its options, a peer already gone) closes it and goes on to the next accept.
+                val remotePort = getRemotePort(fd)
+                config.preparingAccepted(remotePort, ::port) { adoptPlain(fd) }?.let { handOff(it) }
             }
         }
     }
@@ -182,13 +182,16 @@ class LinuxTcpListener internal constructor(
                     val fd = acceptWithIoUring() ?: continue
                     // The TLS library reads and writes the descriptor itself, and waits on io_uring only when it says so (want read /
                     // want write): a blocking descriptor would park a thread in SSL_accept.
+                    // A failure of this connection alone closes it (orClosed) and goes on to the next accept.
                     val accepted =
-                        orClosed(fd) {
-                            setNonBlocking(fd)
-                            applySocketOptions(fd, config.io)
-                            AcceptedFd(fd, getRemotePort(fd))
+                        config.preparingAccepted(getRemotePort(fd), ::port) {
+                            orClosed(fd) {
+                                setNonBlocking(fd)
+                                applySocketOptions(fd, config.io)
+                                AcceptedFd(fd, getRemotePort(fd))
+                            }
                         }
-                    deliver(accepted)
+                    if (accepted != null) deliver(accepted)
                 }
             },
             closeRaw = { closeSocket(it.fd) },

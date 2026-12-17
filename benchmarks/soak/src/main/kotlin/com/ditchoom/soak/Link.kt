@@ -59,6 +59,12 @@ private class SrvState(
     var echo = false
     var endNow = false
     var echoFailed: Failure? = null
+
+    /**
+     * What came before the HELLO was whole, which says whether to echo: a chunk the transport cut inside the HELLO is
+     * judged only once the rest arrives, and is echoed with it, so the echo is the stream whole from its first byte.
+     */
+    var beforeHello = ByteArray(0)
 }
 
 /**
@@ -137,9 +143,19 @@ suspend fun <L> serveLink(
                     link.read(Deadline.Within(limit)) {
                         val b = unguarded()
                         val start = b.position()
+                        val earlier = st.beforeHello
+                        if (!st.helloSeen) st.beforeHello = earlier + ByteArray(b.remaining()) { b.get(start + it) }
                         v.feed(b)
                         val end = b.position()
                         if (st.echo && !v.broken && end > start) {
+                            if (earlier.isNotEmpty()) {
+                                val first = BufferFactory.Default.allocate(earlier.size.bytes)
+                                for (x in earlier) first.writeByte(x)
+                                first.resetForRead()
+                                link.write(first, Deadline.Within(30.seconds)).fold({ }, { st.echoFailed = it })
+                                first.freeIfNeeded()
+                            }
+                            st.beforeHello = ByteArray(0)
                             b.position(start)
                             if (ECHO_COPY) {
                                 val own = buildCopy(b)

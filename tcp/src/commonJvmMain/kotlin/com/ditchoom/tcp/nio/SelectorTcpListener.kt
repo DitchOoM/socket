@@ -18,6 +18,7 @@ import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
 import com.ditchoom.tcp.internal.seat.SeatAcceptedTcpConnection
 import com.ditchoom.tcp.offTheAndroidMainThread
+import com.ditchoom.tcp.preparingAccepted
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
@@ -133,7 +134,7 @@ class SelectorTcpListener(
         val bound = Listener.Bound(server, ReadinessSeat(server, ChannelLoopGroup.shared.next()) { server.closeQuietly() })
         listener.set(bound)
         return when (tls) {
-            null -> flow { acceptEach(bound) { handOff(handOver(it)) } }
+            null -> flow { acceptEach(bound) { channel -> handOverOrRefuse(channel)?.let { handOff(it) } } }
             else -> handshaken(bound, tls)
         }
     }
@@ -225,6 +226,10 @@ class SelectorTcpListener(
         }
         return accepted
     }
+
+    /** [handOver], except that a failure of this one connection ends it alone (see [preparingAccepted]): null, the channel closed. */
+    private suspend fun handOverOrRefuse(channel: SocketChannel): TcpConnection? =
+        config.preparingAccepted(remotePortOf(channel), ::port, typed = { wrapJvmException(it) }) { handOver(channel) }
 
     /** Seats the accepted channel on a shared loop; a connection that cannot reach the collector is closed. */
     private suspend fun handOver(channel: SocketChannel): TcpConnection =

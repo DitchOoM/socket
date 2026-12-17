@@ -1,3 +1,19 @@
+public final class com/ditchoom/transport/AcceptFailed : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
+	public fun <init> (ILcom/ditchoom/outcome/Failure;Lcom/ditchoom/sansio/Where;)V
+	public final fun component1 ()I
+	public final fun component2 ()Lcom/ditchoom/outcome/Failure;
+	public final fun component3 ()Lcom/ditchoom/sansio/Where;
+	public final fun copy (ILcom/ditchoom/outcome/Failure;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/transport/AcceptFailed;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/AcceptFailed;ILcom/ditchoom/outcome/Failure;Lcom/ditchoom/sansio/Where;ILjava/lang/Object;)Lcom/ditchoom/transport/AcceptFailed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getRemotePort ()I
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/transport/Accepted : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
 	public fun <init> (ILcom/ditchoom/sansio/Where;)V
 	public final fun component1 ()I
