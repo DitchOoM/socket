@@ -100,8 +100,11 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferClientSocket : com/ditchoom
 	public fun isOpen ()Z
 	protected final fun isSocketInitialized ()Z
 	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected final fun markClosing ()V
 	public abstract fun read-8Mi8wO0 (Lcom/ditchoom/buffer/BaseJvmBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected final fun releaseBuffers ()V
 	protected abstract fun resetNow ()V
+	protected final fun sayGoodbye (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun setSocket (Ljava/nio/channels/NetworkChannel;)V
 	protected final fun tlsPlaintexts ()Lcom/ditchoom/transport/ReadBufferSource;
 	public fun toString ()Ljava/lang/String;

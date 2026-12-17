@@ -1206,6 +1206,7 @@ final class com.ditchoom.io.chunk/Staging { // com.ditchoom.io.chunk/Staging|nul
 
     final fun <#A1: kotlin/Any?> encoded(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io.chunk/Staging.encoded|encoded(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
     final fun chain(): com.ditchoom.buffer.pool/ChainedWriteBuffer // com.ditchoom.io.chunk/Staging.chain|chain(){}[0]
+    final fun close() // com.ditchoom.io.chunk/Staging.close|close(){}[0]
     final fun giveBack(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.io.chunk/Staging.giveBack|giveBack(com.ditchoom.buffer.PlatformBuffer){}[0]
     final fun take(kotlin/Int): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.io.chunk/Staging.take|take(kotlin.Int){}[0]
 }
@@ -1653,6 +1654,7 @@ open class com.ditchoom.io/ChunkedSends : com.ditchoom.io/ScopedSends { // com.d
     final suspend fun flushed(com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ChunkedSends.flushed|flushed(com.ditchoom.io.Deadline){}[0]
     final suspend fun sendWaiting(kotlin/Any, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ChunkedSends.sendWaiting|sendWaiting(kotlin.Any;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
     open fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io/ChunkedSends.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
+    open fun counted(kotlin/Long) // com.ditchoom.io/ChunkedSends.counted|counted(kotlin.Long){}[0]
 }
 
 sealed class com.ditchoom.io.chunk/QueueTop // com.ditchoom.io.chunk/QueueTop|null[0]

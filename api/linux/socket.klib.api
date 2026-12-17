@@ -1949,6 +1949,44 @@ sealed interface com.ditchoom.transport/DescriptorLimitPolicy { // com.ditchoom.
     }
 }
 
+sealed interface com.ditchoom.transport/GoodbyeOutcome { // com.ditchoom.transport/GoodbyeOutcome|null[0]
+    final object Aborted : com.ditchoom.transport/GoodbyeOutcome { // com.ditchoom.transport/GoodbyeOutcome.Aborted|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/GoodbyeOutcome.Aborted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/GoodbyeOutcome.Aborted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/GoodbyeOutcome.Aborted.toString|toString(){}[0]
+    }
+
+    final object AlreadySent : com.ditchoom.transport/GoodbyeOutcome { // com.ditchoom.transport/GoodbyeOutcome.AlreadySent|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/GoodbyeOutcome.AlreadySent.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/GoodbyeOutcome.AlreadySent.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/GoodbyeOutcome.AlreadySent.toString|toString(){}[0]
+    }
+
+    final object Cut : com.ditchoom.transport/GoodbyeOutcome { // com.ditchoom.transport/GoodbyeOutcome.Cut|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/GoodbyeOutcome.Cut.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/GoodbyeOutcome.Cut.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/GoodbyeOutcome.Cut.toString|toString(){}[0]
+    }
+
+    final object LimitReached : com.ditchoom.transport/GoodbyeOutcome { // com.ditchoom.transport/GoodbyeOutcome.LimitReached|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/GoodbyeOutcome.LimitReached.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/GoodbyeOutcome.LimitReached.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/GoodbyeOutcome.LimitReached.toString|toString(){}[0]
+    }
+
+    final object PeerGone : com.ditchoom.transport/GoodbyeOutcome { // com.ditchoom.transport/GoodbyeOutcome.PeerGone|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/GoodbyeOutcome.PeerGone.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/GoodbyeOutcome.PeerGone.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/GoodbyeOutcome.PeerGone.toString|toString(){}[0]
+    }
+
+    final object Sent : com.ditchoom.transport/GoodbyeOutcome { // com.ditchoom.transport/GoodbyeOutcome.Sent|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/GoodbyeOutcome.Sent.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/GoodbyeOutcome.Sent.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/GoodbyeOutcome.Sent.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.transport/InvalidApplicationProtocol { // com.ditchoom.transport/InvalidApplicationProtocol|null[0]
     final class OfferTooLong : com.ditchoom.transport/InvalidApplicationProtocol { // com.ditchoom.transport/InvalidApplicationProtocol.OfferTooLong|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.transport/InvalidApplicationProtocol.OfferTooLong.<init>|<init>(kotlin.Int){}[0]
@@ -3337,6 +3375,24 @@ final class com.ditchoom.transport/Ended : com.ditchoom.sansio/Fact, com.ditchoo
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Ended.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final class com.ditchoom.transport/Goodbye : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/Goodbye|null[0]
+    final val at // com.ditchoom.transport/Goodbye.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport/Goodbye.at.<get-at>|<get-at>(){}[0]
+    final val bytesOut // com.ditchoom.transport/Goodbye.bytesOut|{}bytesOut[0]
+        final fun <get-bytesOut>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/Goodbye.bytesOut.<get-bytesOut>|<get-bytesOut>(){}[0]
+    final val level // com.ditchoom.transport/Goodbye.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport/Goodbye.level.<get-level>|<get-level>(){}[0]
+    final val outcome // com.ditchoom.transport/Goodbye.outcome|{}outcome[0]
+        final fun <get-outcome>(): com.ditchoom.transport/GoodbyeOutcome // com.ditchoom.transport/Goodbye.outcome.<get-outcome>|<get-outcome>(){}[0]
+
+    final fun component1(): com.ditchoom.transport/GoodbyeOutcome // com.ditchoom.transport/Goodbye.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/Goodbye.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.transport/Goodbye.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Goodbye.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/Goodbye.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Goodbye.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.transport/HalfClosed : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/HalfClosed|null[0]
     final val at // com.ditchoom.transport/HalfClosed.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/HalfClosed.at.<get-at>|<get-at>(){}[0]
@@ -3408,6 +3464,7 @@ final class com.ditchoom.transport/LinkEnd { // com.ditchoom.transport/LinkEnd|n
 
     final fun arm(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/LinkEnd.arm|arm(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]
     final fun end(com.ditchoom.outcome/End, kotlin/Long, kotlin/Long) // com.ditchoom.transport/LinkEnd.end|end(com.ditchoom.outcome.End;kotlin.Long;kotlin.Long){}[0]
+    final fun tell(kotlin/Function1<com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/Fact>) // com.ditchoom.transport/LinkEnd.tell|tell(kotlin.Function1<com.ditchoom.sansio.Where.Link,com.ditchoom.sansio.Fact>){}[0]
 }
 
 final class com.ditchoom.transport/LinkTotals { // com.ditchoom.transport/LinkTotals|null[0]
@@ -3540,6 +3597,7 @@ final class com.ditchoom.transport/ReadBufferSource { // com.ditchoom.transport/
         final fun <get-allocated>(): kotlin/Long // com.ditchoom.transport/ReadBufferSource.allocated.<get-allocated>|<get-allocated>(){}[0]
 
     final fun acquire(com.ditchoom.buffer/ByteCount): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/ReadBufferSource.acquire|acquire(com.ditchoom.buffer.ByteCount){}[0]
+    final fun close() // com.ditchoom.transport/ReadBufferSource.close|close(){}[0]
     final fun giveBackRaw(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.transport/ReadBufferSource.giveBackRaw|giveBackRaw(com.ditchoom.buffer.PlatformBuffer){}[0]
     final fun takeRaw(com.ditchoom.buffer/ByteCount): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/ReadBufferSource.takeRaw|takeRaw(com.ditchoom.buffer.ByteCount){}[0]
 }
@@ -3641,6 +3699,7 @@ final class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads { 
     constructor <init>(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.sansio/Clock = ..., com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.transport/SocketReads.<init>|<init>(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock;com.ditchoom.buffer.BufferFactory){}[0]
 
     final fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/SocketReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
+    final fun goodbye(com.ditchoom.transport/GoodbyeOutcome) // com.ditchoom.transport/SocketReads.goodbye|goodbye(com.ditchoom.transport.GoodbyeOutcome){}[0]
     final fun observe(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/SocketReads.observe|observe(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]
     final fun threw(kotlin/Throwable) // com.ditchoom.transport/SocketReads.threw|threw(kotlin.Throwable){}[0]
 }
