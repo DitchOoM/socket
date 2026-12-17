@@ -820,10 +820,10 @@ jobs:
     name: "JVM quiche (${{ matrix.backend.name }})"
     if: ${{ !inputs.natives-only }}
     runs-on: macos-26
-    # 60: the sum of the separately limited parts (the natives wait 20, setup, compile 12, tests 20)
-    # plus the capture and upload steps that follow them; a job limit at or below that sum would fire
+    # 110: the sum of the separately limited parts (the natives wait 20, setup 5, compile 20, the quic tests 34, the root
+    # tests 20) plus 10 for the capture and upload steps that follow them; a job limit at or below that sum would fire
     # before the step limits and take the capture with it.
-    timeout-minutes: 60
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
@@ -953,7 +953,7 @@ jobs:
       - uses: ./.github/actions/apple-failure-capture
         with:
           mode: start
-          hang-budget-minutes: "25"
+          hang-budget-minutes: "24"
           kill-after-dump: "false"
 
       # Flight Recorder ring on the test worker: FFM traced, JNI untraced (`jfr` matrix flag), so the
@@ -974,7 +974,9 @@ jobs:
       # event seconds old) or silent (a test that never ended); see apple-failure-capture.sh.
       # Takes about 18 minutes; a slow runner reached 20 with every test passing (run 48074127573).
       - name: Run quic JVM tests (${{ matrix.backend.name }})
-        timeout-minutes: 30
+        # 34: the capture's watchdog fires 24 minutes after its marker and its JVM evidence (threads, histogram, recording, heap)
+        # takes at most 270 s, so the stacks are taken well before this lid.
+        timeout-minutes: 34
         env:
           # This lane builds its own natives, so nothing in SkipReason can legitimately fire here —
           # and its first inventory confirmed zero. A skip now means the artifact plumbing broke.
@@ -982,6 +984,7 @@ jobs:
         run: |
           set -o pipefail
           .github/scripts/gradle-retry.sh :quic-quiche:jvmTest ${{ matrix.backend.args }} -PappleTargets=false --continue \
+            ${{ matrix.backend.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 |
             python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-test-step.log"
 
@@ -991,7 +994,7 @@ jobs:
         timeout-minutes: 20
         run: |
           set -o pipefail
-          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest -PappleTargets=false --continue \
+          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest -PappleTargets=false --continue -PjfrEvidence \
             --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 |
             python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-root-test-step.log"
 

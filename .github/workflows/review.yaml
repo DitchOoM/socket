@@ -679,19 +679,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Every leg names the JDK 21 the build's multi-release classes compile against (a Java 21 toolchain), from the JDK
+          # the job installs below: a toolchain Gradle had to download failed a leg when the download did not answer (run
+          # 49932508934, the JFR leg: "Cannot find a Java installation ... languageVersion=21").
           - jfr: "false"
             launcher: ""
-            args: "-PquicheJvmBackend=jni"
+            args: '-PquicheJvmBackend=jni "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
           - jfr: "true"
             launcher: ""
-            args: "-PquicheJvmBackend=jni"
+            args: '-PquicheJvmBackend=jni "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
           - jfr: "false"
             launcher: "21"
             # The last argument is quoted for PowerShell, this job's shell: unquoted, it splits a
             # `-P` argument at its first dot and Gradle is handed `.gradle.java...` as a task name.
             args: '-PquicheJvmBackend=jni -PjvmTestLauncher=21 "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
     runs-on: windows-latest
-    timeout-minutes: 40 # 30 + up to ~9 min waiting on a rebuilt quiche DLL (run 47748152920: tests 21m46s on a slow runner)
+    # Before the tests: 10 for the JDK installs, 20 for the compile step's lid, 15 for the wait on the DLL and the steps between;
+    # the test step's lid is 50; 10 are left after it for the evidence and the uploads. A job timeout that arrives first keeps no
+    # log and runs no upload (this lane's hang in run 49932508934 left nothing but a cancelled job).
+    timeout-minutes: 105
     # Starts beside build-linux and takes only the cross-compiled quiche_jni.dll artifact from it
     # (await-artifact below), instead of queueing behind the whole workflow (~27 min) for an artifact
     # that exists after ~6.
@@ -721,9 +727,8 @@ jobs:
       # The launcher JDK goes in FIRST, so the 25 install below is the last one to repoint JAVA_HOME
       # and Gradle stays on 25. Its home reaches Gradle as TEST_LAUNCHER_JDK_HOME, taken from the
       # step's output: the runner's JAVA_HOME_21_X64 is architecture-coupled.
-      - name: Set up JDK 21 (test launcher)
+      - name: Set up JDK 21 (test launcher on the JDK 21 leg, the Java 21 toolchain on every leg)
         id: launcher_jdk
-        if: matrix.launcher == '21'
         uses: ./.github/actions/setup-jdk
         with:
           java-version: '21'
@@ -731,8 +736,7 @@ jobs:
         uses: ./.github/actions/setup-jdk
         with:
           java-version: '25'
-      - name: Name the test-launcher JDK for Gradle
-        if: matrix.launcher == '21'
+      - name: Name the JDK 21 for Gradle
         shell: bash
         run: echo "TEST_LAUNCHER_JDK_HOME=${{ steps.launcher_jdk.outputs.path }}" >> "$GITHUB_ENV"
       # The Windows quiche JNI shim is cross-compiled on the Linux job and
@@ -752,6 +756,7 @@ jobs:
       # Compile while build-linux is still producing the DLL (5.7 min of waiting in run 47814934511): the Kotlin
       # compile needs no native, and the test step below then starts with its classes up to date.
       - name: Compile the JVM tests while the DLL is built
+        timeout-minutes: 20
         run: ./gradlew :compileTestKotlinJvm :tcp:compileTestKotlinJvm :quic-quiche:compileTestKotlinJvm --no-configuration-cache ${{ matrix.args }}
       - uses: ./.github/actions/await-artifact
         with:
@@ -821,8 +826,25 @@ jobs:
         continue-on-error: true
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
+      # A run still going at 40 of its 50 minutes is hung (a healthy one takes 22 to 31): the test workers' threads, heap histogram,
+      # recording and heap are written to build/jvm-logs and the workers are stopped, so the step ends by itself and the uploads
+      # below run. Armed in a step of its own because this job's test step is PowerShell; the script is the Linux lanes' own and
+      # runs in Git Bash (jcmd lists the workers, taskkill stops them). Its output goes to the log file, printed by a step below.
+      - name: Arm the hang evidence
+        shell: bash
+        run: |
+          mkdir -p build/jvm-logs
+          nohup .github/scripts/test-hang-evidence.sh 2400 build/jvm-logs > build/jvm-logs/hang-evidence.log 2>&1 &
+          disown || true
       - name: Run JVM tests
-        run: ./gradlew :jvmTest :tcp:jvmTest :quic-quiche:jvmTest --no-configuration-cache ${{ matrix.args }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
+        # 50: the evidence starts 40 minutes in and takes at most 262 s (test-hang-evidence.sh).
+        timeout-minutes: 50
+        run: ./gradlew :jvmTest :tcp:jvmTest :quic-quiche:jvmTest --no-configuration-cache ${{ matrix.args }} ${{ matrix.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
+      - name: Hang evidence (if any)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: cat build/jvm-logs/hang-evidence.log 2>/dev/null || true
       - name: Runner facts (end)
         if: always()
         continue-on-error: true

@@ -3,6 +3,8 @@
 package com.ditchoom.trace
 
 import com.ditchoom.transport.trace.TraceEvent
+import com.ditchoom.transport.trace.TraceSink
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -18,7 +20,65 @@ data class EndedFlight(
     val side: FlightSide,
     val events: List<TraceEvent>,
     val end: String,
+    /** The connection ended in an error: a recording the limit never drops. */
+    val errored: Boolean = false,
 ) : KeptRecord
+
+/**
+ * One connection's flight recording, written to [path] when the connection ended: only this line stays in memory. [label]
+ * names it in the bundle, [end] how the connection ended, [bytes] its size.
+ */
+data class SpilledFlight(
+    val side: FlightSide,
+    val end: String,
+    val errored: Boolean,
+    val path: String,
+    val label: String,
+    val bytes: Long,
+) : KeptRecord
+
+/**
+ * The recordings of ended connections the test did not keep: [count] were dropped, oldest of the ordinary ends first,
+ * because the kept ones passed [limitBytes], and [refused] were not written because the writer's queue was full.
+ */
+data class FlightsDropped(
+    val count: Long,
+    val refused: Long,
+    val limitBytes: Long,
+) : KeptRecord
+
+/**
+ * Where an ended connection's recording is written as it ends, on platforms with files. [write] and [delete] may be called
+ * from any thread, a connection's loop included, and must not block it on file I/O; [flush] returns once everything handed
+ * over so far is on disk (or deleted).
+ */
+interface FlightSpill {
+    /** Hands [text], the recording numbered [seq], to be written. Answers where, or that it was not accepted. */
+    fun write(
+        seq: Long,
+        side: FlightSide,
+        text: String,
+        errored: Boolean,
+    ): SpillWrite
+
+    /** Removes the file at [path], after any write of it already handed over. */
+    fun delete(path: String)
+
+    /** Returns once what was handed over is written or deleted. */
+    fun flush()
+}
+
+/** What [FlightSpill.write] did. */
+sealed interface SpillWrite {
+    /** Accepted: the file will be at [path], named [label] in the bundle. */
+    data class Queued(
+        val path: String,
+        val label: String,
+    ) : SpillWrite
+
+    /** Not accepted: the writer's queue is full. */
+    data object Refused : SpillWrite
+}
 
 /** Why an engine's event loop stopped. */
 sealed interface LoopStop {
@@ -109,6 +169,7 @@ sealed interface Evidence {
     @ConsistentCopyVisibility
     data class Keeping internal constructor(
         internal val kept: KeptFlights,
+        internal val ledger: FlightLedger,
     ) : Evidence
 }
 
@@ -129,17 +190,37 @@ sealed interface KeepStart {
 object FlightEvidence {
     private val state = AtomicReference<Evidence>(Evidence.Off)
 
+    /** The most text, in bytes, the ended connections' recordings of one test keep; the oldest ordinary ones go first. */
+    private val limit = AtomicLong(DEFAULT_LIMIT_BYTES)
+
     fun current(): Evidence = state.load()
+
+    /** Sets the limit on the total size of the recordings kept for the test that starts next. */
+    fun limitBytes(bytes: Long) = limit.store(bytes)
 
     /** Starts keeping every connection's recording and every loop's end from now on, unless they are kept already. */
     fun keep(): KeepStart =
-        if (state.compareAndSet(Evidence.Off, Evidence.Keeping(KeptFlights.None))) KeepStart.Started else KeepStart.Joined
+        if (state.compareAndSet(Evidence.Off, Evidence.Keeping(KeptFlights.None, FlightLedger(limit.load())))) {
+            KeepStart.Started
+        } else {
+            KeepStart.Joined
+        }
+
+    /** Recordings kept from now on are written through [spill] as the connections end, while keeping goes on. */
+    fun spillTo(spill: FlightSpill?) {
+        (state.load() as? Evidence.Keeping)?.ledger?.spillTo(spill)
+    }
 
     /** What has been kept so far, oldest first, while keeping goes on. */
     fun kept(): List<KeptRecord> = oldestFirst(state.load())
 
-    /** Stops keeping and returns what was kept, oldest first. */
+    /** Stops keeping and returns what was kept, oldest first. Files already written stay. */
     fun release(): List<KeptRecord> = oldestFirst(state.exchange(Evidence.Off))
+
+    /** Stops keeping and deletes the files that were written: the test passed. */
+    fun discard() {
+        (state.exchange(Evidence.Off) as? Evidence.Keeping)?.ledger?.discard()
+    }
 
     private fun oldestFirst(evidence: Evidence): List<KeptRecord> {
         val kept = ArrayList<KeptRecord>()
@@ -150,13 +231,16 @@ object FlightEvidence {
             }
         while (true) {
             when (at) {
-                is KeptFlights.None -> return kept.asReversed()
+                is KeptFlights.None -> break
                 is KeptFlights.Then -> {
                     kept += at.record
                     at = at.before
                 }
             }
         }
+        kept.reverse()
+        if (evidence is Evidence.Keeping) kept += evidence.ledger.records()
+        return kept
     }
 
     /** Any thread: keeps [record] while keeping is on. */
@@ -165,8 +249,61 @@ object FlightEvidence {
             when (val seen = state.load()) {
                 is Evidence.Off -> return
                 is Evidence.Keeping ->
-                    if (state.compareAndSet(seen, Evidence.Keeping(KeptFlights.Then(record, seen.kept)))) return
+                    if (record is EndedFlight) {
+                        seen.ledger.add(seen.ledger.nextSeq(), record.errored, record, estimate(record.events), null)
+                        return
+                    } else if (state.compareAndSet(seen, Evidence.Keeping(KeptFlights.Then(record, seen.kept), seen.ledger))) {
+                        return
+                    }
             }
         }
     }
+
+    /**
+     * Any thread, the connection's loop's included: a connection ended [end] at [side] and [record] writes its whole recording
+     * into the sink it is given. Where a [FlightSpill] is set the recording is turned to text there and then and handed to it,
+     * so no event outlives this call; otherwise the events are kept in memory. Either way the kept recordings stay within the
+     * limit: the oldest ordinary ones are dropped first, the newest and any that [errored] never.
+     */
+    fun addEnded(
+        side: FlightSide,
+        end: String,
+        errored: Boolean,
+        record: (TraceSink) -> Unit,
+    ) {
+        val seen = state.load() as? Evidence.Keeping ?: return
+        val ledger = seen.ledger
+        val spill = ledger.spill()
+        if (spill == null) {
+            val events = ArrayList<TraceEvent>()
+            record { events += it }
+            ledger.add(ledger.nextSeq(), errored, EndedFlight(side, events, end, errored), estimate(events), null)
+            return
+        }
+        val text = StringBuilder()
+        record {
+            text.append(it.toString()).append('\n')
+        }
+        val seq = ledger.nextSeq()
+        when (val written = spill.write(seq, side, text.toString(), errored)) {
+            is SpillWrite.Queued ->
+                ledger.add(
+                    seq,
+                    errored,
+                    null,
+                    text.length.toLong(),
+                    SpilledFlight(side, end, errored, written.path, written.label, text.length.toLong()),
+                )
+            is SpillWrite.Refused -> ledger.refused()
+        }
+    }
+
+    /** The size, in characters of the text a trace file would hold, of [events]. */
+    private fun estimate(events: List<TraceEvent>): Long {
+        var size = 0L
+        for (event in events) size += event.toString().length + 1
+        return size
+    }
+
+    const val DEFAULT_LIMIT_BYTES: Long = 32L * 1024 * 1024
 }

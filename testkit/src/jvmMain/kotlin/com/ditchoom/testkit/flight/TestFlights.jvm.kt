@@ -39,3 +39,12 @@ internal actual fun flightLane(): String = jvmFlightLane()
 internal actual fun platformTraces(): PlatformTraces = jvmPlatformTraces()
 
 internal actual fun captureHeavyIds(): String = jvmSetting("core.capture.heavy", "CORE_CAPTURE_HEAVY")
+
+internal actual fun newFlightSpill(
+    test: TestName,
+    directory: String,
+): com.ditchoom.trace.FlightSpill? =
+    if (System.getProperty("core.flight.spill") == "off") null else JvmFlightSpill("$directory/${test.testClass}", test.method)
+
+internal actual fun flightLimitBytes(): Long =
+    System.getProperty("core.flight.limit.bytes")?.toLongOrNull() ?: com.ditchoom.trace.FlightEvidence.DEFAULT_LIMIT_BYTES

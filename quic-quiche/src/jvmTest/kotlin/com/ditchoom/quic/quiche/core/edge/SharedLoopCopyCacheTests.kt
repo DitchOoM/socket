@@ -37,8 +37,7 @@ class SharedLoopCopyCacheTests {
                 val slots = placed.running.shared.slots
                 // What an earlier test did: slots made on use, given back, free.
                 List(LoopMemory.COPY_SLOTS + grownBefore) { slots.take() as CopySlot }.forEach(slots::give)
-                val gateBefore = PoolRuns.out()
-                val poolBefore = PoolRuns.rawOut()
+                val before = PoolRuns.snapshot()
                 val madeBefore = slots.madeOnUse()
                 // The shared loop lives as long as the JVM: slots an earlier test made on use are free and are taken first, so
                 // exactly MADE slots are made past the loop's own and those already made; every one is given back, as a connection's copy is.
@@ -50,15 +49,23 @@ class SharedLoopCopyCacheTests {
                     slots.madeOnUse() - madeBefore,
                     "slots made past the loop's own ${LoopMemory.COPY_SLOTS} and the $madeBefore already made on use",
                 )
-                assertTrue(
-                    PoolRuns.rawOut() - poolBefore >= MADE,
-                    "the loop keeps what it made after they are given back: the pool counts ${PoolRuns.rawOut() - poolBefore} more runs out",
-                )
-                assertEquals(
-                    gateBefore,
-                    PoolRuns.out(),
-                    "the gates' count of runs left out has changed by the loop's own cache: ${PoolRuns.describe()}",
-                )
+                // One value: the pool's count and the loops' cache read together. Other code in the JVM takes and gives runs at the
+                // same time, so a difference of two pool counts says nothing about these slots; what is theirs is the cache's share of
+                // one count, which the pool's own count has and the gates' does not.
+                val after = PoolRuns.snapshot()
+                val kept = after.cache.values.sum() - before.cache.values.sum()
+                assertEquals(MADE, kept, "the loop keeps what it made after they are given back: ${after.cache} after ${before.cache}")
+                after.cache.forEach { (name, runs) ->
+                    assertTrue(
+                        after.raw.getValue(name) >= runs,
+                        "the pool counts ${after.raw[name]} runs out in $name, fewer than the loops' $runs",
+                    )
+                    assertEquals(
+                        after.raw.getValue(name) - runs,
+                        after.out().getValue(name),
+                        "the gates' count of $name leaves the cache out",
+                    )
+                }
             } finally {
                 placed.running.loop.seatGivenBack()
             }
