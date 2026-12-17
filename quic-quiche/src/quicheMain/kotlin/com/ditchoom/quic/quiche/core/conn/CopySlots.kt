@@ -7,8 +7,10 @@ import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.Pooled
 import com.ditchoom.quic.quiche.core.udp.MadeMemory
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
 
 /** What [CopySlots.take] found: a [CopySlot] with its memory, which is its own answer, or why there is none. */
 internal sealed interface CopyTake {
@@ -57,16 +59,30 @@ internal class CopySlots(
     private val entries = Array(cap) { index -> placeAt(index, eager) }
     private val life = AtomicReference(CopyLife.Lending)
 
+    /**
+     * The changes of how much memory this loop made on use: one is begun before a slot's memory is made or freed and ended
+     * after the slot is entered or cleared. A reader that sees the same [Changes] with none in flight before and after it read
+     * the pool's count and [madeOnUse] knows neither moved in between, so the two are one value.
+     */
+    private val begun = AtomicLong(0)
+    private val ended = AtomicLong(0)
+
     /** Loop thread: a free slot, its memory made now if it has none yet. */
     fun take(): CopyTake {
         val token = tokens.take({ it }, { return CopyTake.Empty })
         return when (val entry = entries[token.index]) {
             is CopySlot -> entry
-            is CopyPlace.Unmade ->
-                when (val made = make()) {
-                    is MadeMemory.Made -> slotAt(token.index, made.bytes, CopyMemory.MadeOnUse).also { entries[token.index] = it }
-                    is MadeMemory.Failed -> CopyTake.NoMemory.also { tokens.give(token) }
+            is CopyPlace.Unmade -> {
+                begun.incrementAndFetch()
+                try {
+                    when (val made = make()) {
+                        is MadeMemory.Made -> slotAt(token.index, made.bytes, CopyMemory.MadeOnUse).also { entries[token.index] = it }
+                        is MadeMemory.Failed -> CopyTake.NoMemory.also { tokens.give(token) }
+                    }
+                } finally {
+                    ended.incrementAndFetch()
                 }
+            }
         }
     }
 
@@ -85,8 +101,22 @@ internal class CopySlots(
     /** Slots free now. Diagnostics and tests: it can be stale by the time it returns. */
     fun available(): Int = tokens.available()
 
-    /** Slots whose memory was made on use, free or lent. Diagnostics and tests, from the thread that takes. */
+    /** Slots whose memory was made on use, free or lent. Diagnostics and tests; read it between two equal [Changes] with none in flight. */
     fun madeOnUse(): Int = entries.count { it is CopySlot && it.memory == CopyMemory.MadeOnUse }
+
+    /** See [Changes]. Diagnostics and tests. */
+    fun changes(): Changes {
+        val done = ended.load()
+        return Changes(begun.load(), done)
+    }
+
+    /** How many changes of the memory made on use have begun and how many have ended: equal when none is in flight. */
+    data class Changes(
+        val begun: Long,
+        val ended: Long,
+    ) {
+        val inFlight: Boolean get() = begun != ended
+    }
 
     /** The slot at [index] once made: tests that read what a copy wrote. */
     operator fun get(index: Int): CopyPlace = entries[index]
@@ -95,11 +125,16 @@ internal class CopySlots(
     private fun drain() {
         while (true) {
             val token = tokens.take({ it }, { return })
-            when (val entry = entries[token.index]) {
-                is CopySlot -> if (entry.memory == CopyMemory.MadeOnUse) free(entry.bytes)
-                is CopyPlace.Unmade -> Unit
+            begun.incrementAndFetch()
+            try {
+                when (val entry = entries[token.index]) {
+                    is CopySlot -> if (entry.memory == CopyMemory.MadeOnUse) free(entry.bytes)
+                    is CopyPlace.Unmade -> Unit
+                }
+                entries[token.index] = CopyPlace.Unmade
+            } finally {
+                ended.incrementAndFetch()
             }
-            entries[token.index] = CopyPlace.Unmade
         }
     }
 
