@@ -1,4 +1,9 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class, com.ditchoom.io.InternalIoApi::class)
+@file:OptIn(
+    InternalSocketApi::class,
+    ExperimentalSansIoApi::class,
+    kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+)
 
 package com.ditchoom.transport
 

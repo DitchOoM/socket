@@ -10,8 +10,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
-import com.ditchoom.sansio.after
 import com.ditchoom.sansio.CloseWaits
+import com.ditchoom.sansio.after
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.WriteShutdown
@@ -33,6 +33,7 @@ import com.ditchoom.transport.TcpOption
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.askedClose
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -41,7 +42,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.ditchoom.transport.askedClose
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
 import java.nio.channels.NetworkChannel
