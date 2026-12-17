@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.conn.MovedWork
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.conn.PromotedWork
+import com.ditchoom.quic.quiche.core.conn.ReopenKeptWork
 import com.ditchoom.quic.quiche.core.conn.SecondLostWork
 import com.ditchoom.quic.quiche.core.conn.SendsRefusedWork
 import com.ditchoom.quic.quiche.core.demux.ServerPhase
@@ -148,6 +149,7 @@ internal fun Route.told(fact: MoveFact) {
         is MoveFact.SecondLost -> conn.submitFromLoop(SecondLostWork(fact.ticket))
         is MoveFact.LeftClosed -> conn.submitFromLoop(LeftClosedWork(fact.ticket, fact.why))
         is MoveFact.CarryingRehomed -> conn.submitFromLoop(NetworkWork(NetworkChange.Rehomed))
+        is MoveFact.CarryingKept -> conn.submitFromLoop(ReopenKeptWork())
         is MoveFact.BesideRehomed -> conn.submitFromLoop(NetworkWork(NetworkChange.SecondRehomed))
         is MoveFact.OnNetwork -> conn.submitFromLoop(NetworkWork(NetworkChange.Usable))
     }

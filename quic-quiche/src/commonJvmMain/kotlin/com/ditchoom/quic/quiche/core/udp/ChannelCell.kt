@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.udp
 import com.ditchoom.io.loop.Published
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.SocketAddress
 import java.net.StandardSocketOptions
 import java.nio.channels.DatagramChannel
 import kotlin.concurrent.atomics.AtomicReference
@@ -71,10 +72,12 @@ internal class ChannelCell(
     fun second(): SecondChannel = current.load().second
 
     /**
-     * Loop thread, with the channel out of its selector: closes the channel and opens one in its place, bound to the
-     * same local address and port and connected to the same peer, with the same buffer sizes. A fresh socket is what
-     * a changed network needs: Android tags a socket with the network it was connected on, and a socket of a network
-     * that is gone carries nothing even when the new network hands back the same address.
+     * Loop thread, with the channel out of its selector: opens a channel in its place, bound to the same local address and
+     * port and connected to the same peer, with the same buffer sizes, and closes the old one once the new one holds the
+     * address. A fresh socket is what a changed network needs: Android tags a socket with the network it was connected
+     * on, and a socket of a network that is gone carries nothing even when the new network hands back the same address.
+     * One that cannot be opened leaves the old channel carrying ([Reopened.Kept]): the report that asked for the reopen
+     * was a hint, and only the socket's own failure ends the connection.
      */
     fun reopen(): Reopened {
         val was = current.load()
@@ -84,6 +87,10 @@ internal class ChannelCell(
             is ChannelOpened.Channel -> {
                 current.store(Channels(Held.Live(fresh.channel), was.ticket, was.second))
                 Reopened.SameEndpoint
+            }
+            is ChannelOpened.Kept -> {
+                current.store(Channels(Held.Live(old), was.ticket, was.second))
+                Reopened.Kept(fresh.thrown)
             }
             is ChannelOpened.Refused -> {
                 current.store(Channels(Held.Live(old), was.ticket, was.second))
@@ -105,6 +112,11 @@ internal class ChannelCell(
             is ChannelOpened.Channel -> {
                 current.store(Channels(was.held, was.ticket, SecondChannel.Open(fresh.channel, second.ticket)))
                 Reopened.SameEndpoint
+            }
+            // A second channel that cannot be reopened is lost, the move it served with it: the connection stays where it is.
+            is ChannelOpened.Kept -> {
+                second.channel.close()
+                Reopened.Refused(fresh.thrown)
             }
             is ChannelOpened.Refused -> Reopened.Refused(fresh.thrown)
         }
@@ -213,16 +225,73 @@ internal sealed interface ChannelOpened {
         val channel: DatagramChannel,
     ) : ChannelOpened
 
+    /** No channel could be opened in its place; the old one is open and as it was. */
+    class Kept(
+        val thrown: Thrown,
+    ) : ChannelOpened
+
+    /** The old channel cannot carry any more (it was closed already or could not be read), and none was opened. */
     class Refused(
         val thrown: Thrown,
     ) : ChannelOpened
 }
 
 /**
- * A channel bound to [old]'s local address and port and connected to its peer, with its buffer sizes. [old] is closed
- * first, so its port is free, whether or not the new one opens.
+ * A channel bound to [old]'s local address and port and connected to its peer, with its buffer sizes, opened while [old]
+ * is still open ([AddressSharing]: Linux and Android only; elsewhere [old] is closed first, as it always was): both ask
+ * the kernel to share the address for the length of the bind, and put it back at once, so no other socket can take the
+ * port by sharing it. [old] is closed once the new channel holds the address. A channel that cannot be opened is
+ * [ChannelOpened.Kept]: [old] is open and as it was. [old] already closed is [ChannelOpened.Refused].
  */
 internal fun reopenedChannel(old: DatagramChannel): ChannelOpened {
+    if (!AddressSharing.beside) return reopenedChannelClosingFirst(old)
+    val fresh =
+        try {
+            DatagramChannel.open()
+        } catch (refused: IOException) {
+            return ChannelOpened.Kept(Thrown(refused))
+        }
+    return try {
+        val local = old.localAddress
+        fresh.forbidFragmentation()
+        fresh.setOption(StandardSocketOptions.SO_RCVBUF, old.getOption(StandardSocketOptions.SO_RCVBUF))
+        fresh.setOption(StandardSocketOptions.SO_SNDBUF, old.getOption(StandardSocketOptions.SO_SNDBUF))
+        when (val sharing = AddressSharing.begin(old, fresh)) {
+            is AddressSharing.Sharing.Refused -> {
+                fresh.close()
+                ChannelOpened.Kept(sharing.thrown)
+            }
+            is AddressSharing.Sharing.On -> boundBeside(old, fresh, local, sharing)
+        }
+    } catch (refused: IOException) {
+        fresh.close()
+        if (old.isOpen) ChannelOpened.Kept(Thrown(refused)) else ChannelOpened.Refused(Thrown(refused))
+    }
+}
+
+/** [fresh] binds [local] beside [old] while both share, connects to [old]'s peer, and replaces [old]; a refusal puts [old] back as it was. */
+private fun boundBeside(
+    old: DatagramChannel,
+    fresh: DatagramChannel,
+    local: SocketAddress,
+    sharing: AddressSharing.Sharing.On,
+): ChannelOpened =
+    try {
+        val peer = old.remoteAddress
+        fresh.bind(local)
+        AddressSharing.end(fresh)
+        if (peer is InetSocketAddress) fresh.connect(peer)
+        fresh.configureBlocking(false)
+        old.close()
+        ChannelOpened.Channel(fresh)
+    } catch (refused: IOException) {
+        AddressSharing.restore(old, sharing.oldWas)
+        fresh.close()
+        ChannelOpened.Kept(Thrown(refused))
+    }
+
+/** [reopenedChannel] for a kernel that cannot hold both: [old] is closed first, and one that cannot be replaced is [ChannelOpened.Refused]. */
+private fun reopenedChannelClosingFirst(old: DatagramChannel): ChannelOpened {
     val fresh =
         try {
             DatagramChannel.open()

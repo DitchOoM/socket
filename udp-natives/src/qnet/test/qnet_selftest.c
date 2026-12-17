@@ -242,7 +242,7 @@ static void split_case(int32_t total, int32_t gso, int32_t want_count, int32_t w
     int32_t n = qn_gro_count(total, gso);
     CHECK(n == want_count, "total %d gso %d: %d datagrams, want %d", total, gso, n, want_count);
     uint8_t dest[24] = {0};
-    int32_t written = qn_gro_split(data, total, gso, 0, recv_records, 64, 2048, &from, dest);
+    int32_t written = qn_gro_split(data, total, gso, 0, recv_records, 64, 2048, &from, dest, 0);
     CHECK(written == want_count, "total %d gso %d: wrote %d, want %d", total, gso, written, want_count);
     for (int32_t i = 0; i < written; i++) {
         int32_t length = rec_int(recv_records + i * QN_RECV_RECORD, 8);
@@ -288,7 +288,7 @@ static void split_truncated_case(int32_t total, int32_t gso, int truncated, int3
         int64_t addr = (int64_t)(uintptr_t)recv_bufs[i];
         memcpy(recv_records + i * QN_RECV_RECORD, &addr, 8);
     }
-    int32_t written = qn_gro_split(data, total, gso, truncated, recv_records, 64, 1500, &from, dest);
+    int32_t written = qn_gro_split(data, total, gso, truncated, recv_records, 64, 1500, &from, dest, 0);
     CHECK(written == want_count, "truncated split total %d gso %d: wrote %d, want %d", total, gso, written, want_count);
     for (int32_t i = 0; i < written && i < want_count; i++) {
         int32_t outcome = rec_int(recv_records + i * QN_RECV_RECORD, QN_RECV_OUTCOME);
@@ -836,7 +836,7 @@ static void spec_network(void) {
 static void spec_layout(void) {
     uint32_t h = QN_SPEC_BYTES;
     const int32_t fields[] = {QN_SPEC_BIND,   QN_SPEC_PEER,   QN_SPEC_RCVBUF, QN_SPEC_SNDBUF, QN_SPEC_GRANTED_RCV,
-                              QN_SPEC_GRANTED_SND, QN_SPEC_LOCAL, QN_SPEC_NET,   QN_SPEC_SHARE, QN_SEND_RECORD, QN_SEND_SOURCE,
+                              QN_SPEC_GRANTED_SND, QN_SPEC_LOCAL, QN_SPEC_NET,   QN_SPEC_SHARE, QN_SPEC_ALONGSIDE, QN_SEND_RECORD, QN_SEND_SOURCE,
                               QN_RECV_RECORD, QN_RECV_DEST,   QN_RECV_OUTCOME};
     for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) h = h * 31u + (uint32_t)fields[i];
     CHECK(qn_abi_version() == QN_ABI_VERSION && QN_ABI_VERSION > 0, "abi version %d, the header says %d", qn_abi_version(), QN_ABI_VERSION);
@@ -845,7 +845,7 @@ static void spec_layout(void) {
     CHECK(QN_SPEC_PEER == QN_SPEC_BIND + 24 && QN_SPEC_RCVBUF == QN_SPEC_PEER + 24 && QN_SPEC_SNDBUF == QN_SPEC_RCVBUF + 4 &&
               QN_SPEC_GRANTED_RCV == QN_SPEC_SNDBUF + 4 && QN_SPEC_GRANTED_SND == QN_SPEC_GRANTED_RCV + 4 &&
               QN_SPEC_LOCAL == QN_SPEC_GRANTED_SND + 4 && QN_SPEC_NET == QN_SPEC_LOCAL + 24 && QN_SPEC_SHARE == QN_SPEC_NET + 8 &&
-              QN_SPEC_BYTES == QN_SPEC_SHARE + 8,
+              QN_SPEC_ALONGSIDE == QN_SPEC_SHARE + 4 && QN_SPEC_BYTES == QN_SPEC_ALONGSIDE + 4,
           "spec fields overlap or leave a gap");
     CHECK(QN_SEND_SOURCE == 8 + 24 && QN_SEND_RECORD == QN_SEND_SOURCE + 24 && QN_RECV_OUTCOME == 8 + 4 &&
               QN_RECV_DEST == 16 + 24 && QN_RECV_RECORD == QN_RECV_DEST + 24,
@@ -1089,6 +1089,66 @@ static void reply_source(int mode) {
     qn_close(server);
 }
 
+#ifdef __linux__
+static void alongside_sends(int client, int family) {
+    fill(0, 100);
+    int64_t r = qn_udp_send(client, family, QN_IO_ONE, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 1, 1);
+    CHECK((r & 0xffffffff) == 1, "family %d: a send was refused", family);
+}
+
+/* The sharing option a socket carries now (SO_REUSEADDR). */
+static int sharing_of(int fd) {
+    int addr = -1;
+    socklen_t len = sizeof addr;
+    getsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &addr, &len);
+    return addr;
+}
+
+/* A socket opened alongside an open one (QN_SPEC_ALONGSIDE) holds its address and port while the old one is still open,
+ * and shares nothing once bound; the old one is closed after. One that is refused leaves the old one open, as it was,
+ * sharing nothing, and still sending. */
+static void reopen_alongside(int family) {
+    int server = open_socket(spec_b, family, NULL);
+    CHECK(server >= 0, "alongside family %d: server open %d", family, server);
+    uint8_t peer[24];
+    memcpy(peer, spec_b + QN_SPEC_LOCAL, 24);
+    int old = open_socket(spec_a, family, peer);
+    CHECK(old >= 0, "alongside family %d: old open %d", family, old);
+    uint8_t local[24];
+    memcpy(local, spec_a + QN_SPEC_LOCAL, 24);
+    static uint8_t spec_c[QN_SPEC_BYTES];
+    memset(spec_c, 0, QN_SPEC_BYTES);
+    memcpy(spec_c + QN_SPEC_BIND, local, 24);
+    memcpy(spec_c + QN_SPEC_PEER, peer, 24);
+    int32_t alongside = old + 1;
+    memcpy(spec_c + QN_SPEC_ALONGSIDE, &alongside, 4);
+    int fresh = qn_udp_open_socket((int64_t)(uintptr_t)spec_c);
+    CHECK(fresh >= 0 && fresh != old, "alongside family %d: the shared bind was refused %d", family, fresh);
+    CHECK(memcmp(spec_c + QN_SPEC_LOCAL, local, 24) == 0, "alongside family %d: the new socket holds another address", family);
+    CHECK(sharing_of(fresh) == 0, "alongside family %d: the new socket still shares its port", family);
+    qn_close(old);
+    int32_t lengths[64];
+    alongside_sends(fresh, family);
+    CHECK(receive_all(0, server, QN_IO_ONE, 1, lengths) == 1, "alongside family %d: the new socket does not send", family);
+    /* Refused: another socket holds the address, sharing nothing. */
+    int blocker = open_socket(spec_a, family, NULL);
+    CHECK(blocker >= 0, "alongside family %d: blocker open", family);
+    memset(spec_c, 0, QN_SPEC_BYTES);
+    memcpy(spec_c + QN_SPEC_BIND, spec_a + QN_SPEC_LOCAL, 24);
+    alongside = fresh + 1;
+    memcpy(spec_c + QN_SPEC_ALONGSIDE, &alongside, 4);
+    int refused = qn_udp_open_socket((int64_t)(uintptr_t)spec_c);
+    CHECK(refused == -QN_EADDRINUSE, "alongside family %d: a taken address answered %d", family, refused);
+    CHECK(sharing_of(fresh) == 0, "alongside family %d: the old socket kept sharing after a refusal", family);
+    alongside_sends(fresh, family);
+    CHECK(receive_all(0, server, QN_IO_ONE, 1, lengths) == 1, "alongside family %d: the old socket stopped sending", family);
+    qn_close(blocker);
+    qn_close(fresh);
+    qn_close(server);
+}
+
+#endif /* __linux__ */
+
 /* Every errno the senders see that means "this datagram could not leave" has its own code, not QN_OTHER. */
 static void errno_codes(void) {
     static const struct {
@@ -1300,6 +1360,10 @@ int main(void) {
     spec_network();
     send_base = calloc(SLOTS, STRIDE);
     for (int i = 0; i < 64; i++) recv_bufs[i] = calloc(1, 2048);
+#ifdef __linux__
+    reopen_alongside(4);
+    reopen_alongside(6);
+#endif
     gro_split();
     gro_split_truncated();
     poller();

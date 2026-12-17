@@ -114,14 +114,20 @@
 #define QN_SPEC_SHARE 96
 #define QN_SHARE_NONE 0
 #define QN_SHARE_ADDRESS 1
+/* int32 in: the descriptor plus one of an open socket of this process that holds the bind address and port (0 = none). The
+ * new socket then binds the same address and port while that one is still open, so a failed open leaves it carrying: both
+ * are asked to share for the length of the bind (SO_REUSEADDR), the old one's setting is put back when the open fails, the
+ * new one's as soon as it is bound. The caller closes the old socket once the open succeeded. Not for Darwin (QN_CAP_DARWIN):
+ * its kernel refuses the second connect to the old socket's 4-tuple, so a Darwin caller closes the old socket first. */
+#define QN_SPEC_ALONGSIDE 100
 #define QN_SPEC_BYTES 104
 
 /* qn_spec_layout(): a fingerprint of the offsets above, folded as h = h * 31 + offset over QN_SPEC_BYTES, BIND, PEER, RCVBUF,
- * SNDBUF, GRANTED_RCV, GRANTED_SND, LOCAL, NET, SHARE in that order, then over the send and receive records' sizes and their
+ * SNDBUF, GRANTED_RCV, GRANTED_SND, LOCAL, NET, SHARE, ALONGSIDE in that order, then over the send and receive records' sizes and their
  * source and destination offsets (QN_SEND_RECORD, QN_SEND_SOURCE, QN_RECV_RECORD, QN_RECV_DEST), then QN_RECV_OUTCOME. */
 #define QN_SPEC_FOLD(h, offset) ((h) * 31u + (uint32_t)(offset))
 #define QN_SPEC_LAYOUT                                                                                              \
-    ((int32_t)QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD( \
+    ((int32_t)QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD( \
         QN_SPEC_FOLD(                                                                                                \
             QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD(QN_SPEC_FOLD((uint32_t)QN_SPEC_BYTES, QN_SPEC_BIND), \
                                                                 QN_SPEC_PEER),                                       \
@@ -129,7 +135,7 @@
                                       QN_SPEC_SNDBUF),                                                               \
                          QN_SPEC_GRANTED_RCV),                                                                       \
             QN_SPEC_GRANTED_SND),                                                                                    \
-        QN_SPEC_LOCAL), QN_SPEC_NET), QN_SPEC_SHARE), QN_SEND_RECORD), QN_SEND_SOURCE), QN_RECV_RECORD), QN_RECV_DEST), QN_RECV_OUTCOME))
+        QN_SPEC_LOCAL), QN_SPEC_NET), QN_SPEC_SHARE), QN_SPEC_ALONGSIDE), QN_SEND_RECORD), QN_SEND_SOURCE), QN_RECV_RECORD), QN_RECV_DEST), QN_RECV_OUTCOME))
 
 /* Send record, one per datagram (QN_SEND_RECORD bytes): int32 length, then the target record at +8 (family 0 =
  * the connected peer), then the source record at +32: the local address the datagram leaves from (family 0 or the

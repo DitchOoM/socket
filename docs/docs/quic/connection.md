@@ -267,6 +267,13 @@ Only the socket's own final error, the connection's close, the peer, or the idle
 - A connection pinned to a network (`MigrationPolicy.Pinned`) never leaves it, and never sends on another network. When the
   platform reports that network lost, it probes its socket and waits until the socket fails for good, the network returns, or
   the idle timeout ends it as `Network.Lost`.
+- A report that the socket's address is now on another network has the library open a new socket on the same address and
+  port, so a socket tied to a network that is gone is replaced. The new socket is bound beside the old one first and the old
+  one is closed once the new one holds the address, so a refused reopen leaves the old socket carrying: the connection
+  probes it at once and waits, and the flight records `ReopenKept`. Only the socket's own final failure or the idle timeout
+  end it afterwards. Linux and Android bind beside the old socket; macOS refuses a second connected socket on the
+  same 4-tuple (and Windows and the BSDs are not checked), so there the old socket is closed first and a reopen that cannot be made ends the connection as a socket
+  failure (`QuicSocketFault.ReopenRefused`).
 - Any datagram from the peer shows the network is there: the reason an idle timeout gets goes back to the plain one
   (`TimedOut.Idle`).
 

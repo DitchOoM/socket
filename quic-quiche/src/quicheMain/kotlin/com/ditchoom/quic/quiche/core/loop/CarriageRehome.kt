@@ -51,7 +51,11 @@ private fun <C : Carriage> C.stale(
         Stamp.Taken, Stamp.Other, Stamp.Pinned -> Step.Same
     }
 
-/** The carrying socket, polled as [token], when [event] names it; one that cannot be reopened ends its connection. */
+/**
+ * The carrying socket, polled as [token], when [event] names it. A reopen that is refused while the old socket is still open
+ * ([Reopened.Kept]) ends nothing: the report was a hint, so the old socket carries on and the connection probes it. One that
+ * cannot carry any more ([Reopened.Refused]) ends its connection.
+ */
 internal fun Carriage.One.rehome(
     event: SocketEvent.Rehome,
     io: CarriageIo,
@@ -67,12 +71,13 @@ internal fun Carriage.One.rehome(
         Stamp.Other ->
             when (val reopened = io.reopenCarrying(poller, token)) {
                 is Reopened.SameEndpoint -> Step.Moves(Carriage.One(now), MoveFact.CarryingRehomed)
+                is Reopened.Kept -> Step.Moves(this, MoveFact.CarryingKept)
                 is Reopened.Refused -> reopenRefused(reopened)
             }
     }
 }
 
-/** As [Carriage.One.rehome], while a second socket is being made: a refused reopen closes the one being made too. */
+/** As [Carriage.One.rehome], while a second socket is being made: a reopen that cannot carry any more closes the one being made too. */
 internal fun Carriage.Opening.rehome(
     event: SocketEvent.Rehome,
     io: CarriageIo,
@@ -88,6 +93,7 @@ internal fun Carriage.Opening.rehome(
         Stamp.Other ->
             when (val reopened = io.reopenCarrying(poller, token)) {
                 is Reopened.SameEndpoint -> Step.Moves(now, MoveFact.CarryingRehomed)
+                is Reopened.Kept -> Step.Moves(this, MoveFact.CarryingKept)
                 is Reopened.Refused -> {
                     io.closeBeside()
                     reopenRefused(reopened)
@@ -98,7 +104,7 @@ internal fun Carriage.Opening.rehome(
 
 /**
  * As [Carriage.One.rehome], while the left socket drains: the left one is never reopened, and a carrying socket that
- * cannot be reopened closes it too.
+ * cannot carry any more closes it too. A reopen that was refused and kept leaves both as they are.
  */
 internal fun Carriage.Draining.rehome(
     event: SocketEvent.Rehome,
@@ -116,6 +122,7 @@ internal fun Carriage.Draining.rehome(
         Stamp.Other ->
             when (val reopened = io.reopenCarrying(poller, carryingToken)) {
                 is Reopened.SameEndpoint -> Step.Moves(now, MoveFact.CarryingRehomed)
+                is Reopened.Kept -> Step.Moves(this, MoveFact.CarryingKept)
                 is Reopened.Refused -> {
                     io.dropBeside(poller, seats, token)
                     reopenRefused(reopened)
@@ -151,7 +158,7 @@ internal fun Carriage.Two.rehome(
         Stamp.Other ->
             when (io.reopenBeside(poller, seats, token)) {
                 is Reopened.SameEndpoint -> Step.Moves(now, MoveFact.BesideRehomed)
-                is Reopened.Refused -> Step.Moves(Carriage.One(carrying), MoveFact.SecondLost(beside.ticket))
+                is Reopened.Refused, is Reopened.Kept -> Step.Moves(Carriage.One(carrying), MoveFact.SecondLost(beside.ticket))
             }
     }
 }

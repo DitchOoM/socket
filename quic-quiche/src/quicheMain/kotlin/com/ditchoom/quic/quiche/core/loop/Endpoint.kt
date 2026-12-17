@@ -312,7 +312,7 @@ internal class Endpoint(
     private fun told(fact: MoveFact) {
         when (fact) {
             // The carrying token was off the poller, and its write interest with it.
-            is MoveFact.Promoted, is MoveFact.CarryingRehomed -> interest = WriteInterest.None
+            is MoveFact.Promoted, is MoveFact.CarryingRehomed, is MoveFact.CarryingKept -> interest = WriteInterest.None
             is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.SecondLost, is MoveFact.BesideRehomed,
             is MoveFact.LeftClosed,
             is MoveFact.OnNetwork,

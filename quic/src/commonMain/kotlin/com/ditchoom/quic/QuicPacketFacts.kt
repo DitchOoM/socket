@@ -243,6 +243,9 @@ enum class PathMoveStep {
     LeftClosedSocketFailed,
     LeftClosedFurtherMove,
     LeftClosedMoveGivenUp,
+
+    /** A reopen of the carrying socket on another network was refused: the old socket carries on and is probed at once. */
+    ReopenKept,
     ;
 
     /** How much the step matters: a refusal, a failed probe and a silent path are warnings; the rest is told as it happens. */
@@ -250,7 +253,7 @@ enum class PathMoveStep {
         get() =
             when (this) {
                 Refused, OpenRefused, LentRefused, NoSecond, Unpinnable, PinnedRefused, ProbeFailed, Abandoned, SecondLost, Silent,
-                PushRefused, RebindForbidden, RebindGaveUp,
+                PushRefused, RebindForbidden, RebindGaveUp, ReopenKept,
                 -> Level.Warning
                 else -> Level.Info
             }

@@ -16,6 +16,9 @@ internal sealed interface Swapped {
     ) : Swapped
 
     data object Gone : Swapped
+
+    /** The old descriptor stays, live: nothing was opened in its place, and it was not closed. */
+    data object Kept : Swapped
 }
 
 /**
@@ -70,6 +73,7 @@ internal class DescriptorCell(
         when (val swapped = swap(old)) {
             is Swapped.To -> word.store(pack(swapped.fd, LIVE, 0))
             is Swapped.Gone -> word.store(pack(old, CLOSED, 0))
+            is Swapped.Kept -> word.store(pack(old, LIVE, 0))
         }
         return quiesced
     }

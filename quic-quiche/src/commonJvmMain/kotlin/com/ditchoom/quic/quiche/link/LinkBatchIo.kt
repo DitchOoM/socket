@@ -304,6 +304,11 @@ internal fun linkOver(
         JdkDatagramEngine().adopt(channel) { old ->
             when (val fresh = reopenedChannel(old)) {
                 is ChannelOpened.Channel -> fresh.channel
+                // The link's engine takes a failed replacement as the end of its socket: the old channel goes with it.
+                is ChannelOpened.Kept -> {
+                    old.close()
+                    throw IOException("the socket could not be re-opened", fresh.thrown.throwable)
+                }
                 is ChannelOpened.Refused -> throw IOException("the socket could not be re-opened", fresh.thrown.throwable)
             }
         },

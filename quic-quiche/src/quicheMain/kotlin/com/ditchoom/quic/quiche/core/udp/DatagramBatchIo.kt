@@ -42,9 +42,12 @@ internal interface DatagramBatchIo {
     fun probe(): SocketProbe
 
     /**
-     * Loop thread, with the socket out of the poller: closes the carrying socket and opens one bound to the same local
-     * address and port, connected to the same peer, on whatever network carries that address now. The 4-tuple is
-     * unchanged, so the peer sees the same path. A send racing the swap is answered [UdpError.Replaced].
+     * Loop thread, with the socket out of the poller: opens a socket bound to the same local address and port,
+     * connected to the same peer, on whatever network carries that address now, and closes the carrying one once the new
+     * one holds the address (the kernel lets both bind for that moment). The 4-tuple is unchanged, so the peer sees the
+     * same path. A send racing the swap is answered [UdpError.Replaced]. A new socket that cannot be opened leaves the
+     * carrying one as it was: [Reopened.Kept]. Darwin's kernel refuses the second connected socket on the old one's 4-tuple,
+     * so there (and on JVM hosts other than Linux) the carrying one is closed first and a refusal is [Reopened.Refused].
      */
     fun reopen(): Reopened
 
@@ -116,7 +119,15 @@ internal sealed interface Reopened {
     /** A new socket holds the same local address and port. */
     data object SameEndpoint : Reopened
 
-    /** No socket could be opened there again: the old one is closed. */
+    /**
+     * No socket could be opened there again, and the old one is untouched and still carries. A network report that asked
+     * for the reopen is a hint, so this ends nothing: the connection probes the socket it has.
+     */
+    class Kept(
+        val thrown: Thrown,
+    ) : Reopened
+
+    /** The old socket cannot carry any more (it is closed), and no socket could be opened in its place. */
     class Refused(
         val thrown: Thrown,
     ) : Reopened

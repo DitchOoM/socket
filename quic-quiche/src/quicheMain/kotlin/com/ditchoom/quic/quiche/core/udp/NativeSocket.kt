@@ -60,19 +60,31 @@ internal class NativeSocket internal constructor(
     val grantedSend: Int get() = spec.intAt(SpecLayout.GRANTED_SND)
 
     /**
-     * Loop thread: closes this socket and opens one on the address and port it held, to the same peer. A socket that
-     * cannot be opened there again leaves the cell closed, so no call reaches a descriptor number reused since.
+     * Loop thread: opens a socket on the address and port this one holds, to the same peer, while this one is still open
+     * (`QN_SPEC_ALONGSIDE`: the kernel lets both bind for the length of the bind), and closes this one once the new one
+     * holds the address. A new socket that cannot be opened leaves this one carrying, unchanged: [Reopened.Kept]. A cell
+     * that was closed already is [Reopened.Refused].
+     *
+     * Darwin is the exception, and keeps the order of closing first: XNU refuses the second connect to the 4-tuple the old
+     * socket holds (EADDRINUSE, checked on macOS), so no order binds the new socket beside it. A Darwin socket is not tagged
+     * to a network the way Android's is, and its reopen that cannot be made ends the connection there ([Reopened.Refused]).
      */
     fun reopen(): Reopened {
         copyRecord(spec, SpecLayout.LOCAL, SpecLayout.BIND)
         var answer: Reopened = Reopened.SameEndpoint
+        val beside = !(siblings is KernelSiblings.ByAddress && siblings.kernel == Kernel.Darwin)
         val replaced =
             cell.replace { old ->
-                shim.close(old)
+                if (beside) spec.putInt(SpecLayout.ALONGSIDE, old + 1) else shim.close(old)
                 val fd = shim.udpOpenSocket(spec.address)
+                spec.putInt(SpecLayout.ALONGSIDE, 0)
                 if (fd >= 0) {
+                    if (beside) shim.close(old)
                     options.store(applyOptions(shim, fd, spec.intAt(SpecLayout.BIND), request))
                     Swapped.To(fd)
+                } else if (beside) {
+                    answer = Reopened.Kept(Thrown(NativeSocketRefusal(SocketRefusal.of(-fd))))
+                    Swapped.Kept
                 } else {
                     answer = Reopened.Refused(Thrown(NativeSocketRefusal(SocketRefusal.of(-fd))))
                     Swapped.Gone

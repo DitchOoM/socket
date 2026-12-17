@@ -1116,6 +1116,7 @@ public final class com/ditchoom/quic/PathMoveStep : java/lang/Enum {
 	public static final field RebindServed Lcom/ditchoom/quic/PathMoveStep;
 	public static final field RebindStale Lcom/ditchoom/quic/PathMoveStep;
 	public static final field Refused Lcom/ditchoom/quic/PathMoveStep;
+	public static final field ReopenKept Lcom/ditchoom/quic/PathMoveStep;
 	public static final field Reprobed Lcom/ditchoom/quic/PathMoveStep;
 	public static final field SecondLost Lcom/ditchoom/quic/PathMoveStep;
 	public static final field Silent Lcom/ditchoom/quic/PathMoveStep;

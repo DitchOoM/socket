@@ -60,8 +60,84 @@ class EndpointRehomeTests {
         assertTrue(recorded.any { it is TraceEvent.PathState && it.phase == "Rehomed" }, "the flight recording shows it: $recorded")
     }
 
+    /**
+     * The report that asked for the reopen is a hint: a reopen the platform refuses leaves the old socket carrying. The
+     * connection probes it in the same pass (the datagram leaves from the old socket) and says why in its flight.
+     */
     @Test
-    fun aSocketThatCannotBeReopenedEndsItsConnectionWithWhy() {
+    fun aReopenThatIsRefusedKeepsTheOldSocketAndProbesItAtOnce() {
+        val api = StubQuicheApi().apply { connTimeout = 8.seconds }
+        val io = FakeIo()
+        io.reopenAnswer = Reopened.Kept(Thrown(BindException("Address already in use")))
+        var sent = 0
+        io.onSend = { pending ->
+            sent += pending
+            SendBatchResult.AllTaken
+        }
+        val recorded = ArrayList<TraceEvent>()
+        val rig =
+            ConnRig(api, io = io, capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it }, Clocks.System.marks.markNow())))
+        rig.pass(0)
+        api.onProbeNow = { api.connSendQueue.addLast(60) }
+
+        rig.rehome()
+        rig.pass(10 * ms)
+
+        assertEquals(1, io.reopens, "the reopen was asked")
+        assertEquals(0, io.closes, "the old socket was closed")
+        assertEquals(emptyList(), rig.sink.ended, "a refused reopen ended the connection")
+        assertEquals(1, sent, "the probe did not leave from the old socket in the pass that kept it")
+        assertTrue(recorded.any { it is TraceEvent.PathState && it.phase == "ReopenKept" }, "the flight does not say why: $recorded")
+    }
+
+    /** Data keeps flowing on the old socket after a refused reopen, and the socket is read again. */
+    @Test
+    fun theKeptSocketKeepsCarryingAfterARefusedReopen() {
+        val io = FakeIo()
+        io.reopenAnswer = Reopened.Kept(Thrown(BindException("Address already in use")))
+        var sent = 0
+        io.onSend = { pending ->
+            sent += pending
+            SendBatchResult.AllTaken
+        }
+        val api = StubQuicheApi()
+        val rig = ConnRig(api, io = io)
+        rig.pass(0)
+        rig.rehome()
+        rig.pass(1 * ms)
+        val readsBefore = io.receives
+
+        api.connSendQueue.addLast(60)
+        rig.endpoint.readable(Via.Carrying)
+        rig.pass(2 * ms)
+
+        assertTrue(io.receives > readsBefore, "the kept socket was not read again")
+        assertEquals(1, sent, "nothing left on the kept socket")
+        assertEquals(emptyList(), rig.sink.ended)
+    }
+
+    /** A kept socket that then fails for good ends the connection by that failure, not by the refused reopen. */
+    @Test
+    fun aKeptSocketThatThenFailsForGoodEndsTheConnectionAsASocketFailure() {
+        val io = FakeIo()
+        io.reopenAnswer = Reopened.Kept(Thrown(BindException("Address already in use")))
+        val rig = ConnRig(StubQuicheApi(), io = io)
+        rig.pass(0)
+        rig.rehome()
+        rig.pass(1 * ms)
+        assertEquals(emptyList(), rig.sink.ended, "precondition: the refused reopen ended nothing")
+
+        io.receiveThrows = java.io.IOException("socket gone")
+        rig.endpoint.readable(Via.Carrying)
+        rig.pass(2 * ms)
+
+        val end = assertIs<ConnEnd.SocketFailed>(rig.sink.ended.single())
+        assertTrue(end.fault !is SocketFault.ReopenRefused, "the failure was named as the refused reopen: ${end.fault}")
+    }
+
+    /** A socket that is closed already cannot carry on: the reopen's refusal is its failure, and says why. */
+    @Test
+    fun aSocketThatCannotBeReopenedBecauseItIsClosedEndsItsConnectionWithWhy() {
         val io = FakeIo()
         val refusal = BindException("Address already in use")
         io.reopenAnswer = Reopened.Refused(Thrown(refusal))

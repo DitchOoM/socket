@@ -187,6 +187,12 @@ internal fun ConnParts.probeNow() {
     timer.nudge()
 }
 
+/** Inside: a reopen of the carrying socket was refused and the old socket kept: recorded, and probed at once ([probeNow]). */
+internal fun ConnParts.reopenKept(now: Nanos) {
+    flight.path(now, PathMark.ReopenKept)
+    probeNow()
+}
+
 /** Inside: [networkUsable], from a carrying socket reopened at [now] in the old one's place, whose path is judged afresh. */
 internal fun ConnParts.carryingRehomed(now: Nanos) {
     networkUsable(now)

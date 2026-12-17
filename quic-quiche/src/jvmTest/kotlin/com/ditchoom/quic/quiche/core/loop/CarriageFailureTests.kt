@@ -93,6 +93,18 @@ class CarriageFailureTests {
     }
 
     @Test
+    fun aKeptCarryingReopenKeepsTheSocketAndItsLanes() {
+        val io = FakeIo().apply { reopenAnswer = Reopened.Kept(Thrown(IOException("no network"))) }
+        val rig = ConnRig(io = io, lanes = lanes())
+        rig.pass(0)
+        rig.rehome()
+        for (at in 1L..20L) rig.pass(at)
+        assertEquals(emptyList(), rig.sink.ended)
+        assertEquals(0, io.closes, "the io of a socket that is still carrying was closed")
+        assertIs<CallerSend>(rig.socket.takeLane(), "the kept socket stopped lending lanes")
+    }
+
+    @Test
     fun aRefusedCarryingReopenClosesTheSocketAndShutsItsLanes() {
         val io = FakeIo().apply { reopenAnswer = Reopened.Refused(Thrown(IOException("no network"))) }
         val rig = ConnRig(io = io, lanes = lanes())

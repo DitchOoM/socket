@@ -16,6 +16,13 @@ internal class NetworkWork(
     override fun gone(end: ConnEnd) = Unit
 }
 
+/** Inside: the loop could not reopen the carrying socket on the network a report named, and kept the old one ([Inside.reopenKept]). */
+internal class ReopenKeptWork : ConnWork() {
+    override fun run(inside: Inside) = inside.reopenKept()
+
+    override fun gone(end: ConnEnd) = Unit
+}
+
 /** Where a client's second socket, [ticket], leaves from, and the round trip assumed of the network it is on. */
 internal class MoveTo(
     val local: PathKey,

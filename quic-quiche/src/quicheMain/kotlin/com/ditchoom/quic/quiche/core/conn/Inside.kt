@@ -82,6 +82,12 @@ internal class Inside(
     fun network(change: NetworkChange) = turn.network(clock.now(), change)
 
     /**
+     * The loop could not reopen the carrying socket on the network a report named, and kept the old one: the flight says
+     * so, and the connection probes the socket it has at once. Only that socket's own failure or the idle timeout end it.
+     */
+    fun reopenKept() = c.reopenKept(clock.now())
+
+    /**
      * The client's socket is wanted on [wanted]'s address: it moves once the path from there can be probed. A closing
      * connection asks for no socket: quiche holds the close on the one it has. A want an open move already serves
      * asks nothing: asking again would throw that move away. Only a required want renews the silence ladder: an

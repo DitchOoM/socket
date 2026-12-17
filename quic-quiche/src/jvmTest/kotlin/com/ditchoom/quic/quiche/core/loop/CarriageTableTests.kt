@@ -38,6 +38,7 @@ class CarriageTableTests {
         Rehome(Repeat.Replaces),
         RehomeBesideRefused(Repeat.Replaces),
         RehomeCarryingRefused(Repeat.Replaces),
+        RehomeCarryingKept(Repeat.Replaces),
         BesideLost(Repeat.NoMore),
         DrainOver(Repeat.NoMore),
         CarryingDies(Repeat.NoMore),
@@ -112,6 +113,10 @@ class CarriageTableTests {
                 }
                 Event.RehomeCarryingRefused -> {
                     io.reopenAnswer = Reopened.Refused(Thrown(IOException("no network for the carrying")))
+                    rig.rehome()
+                }
+                Event.RehomeCarryingKept -> {
+                    io.reopenAnswer = Reopened.Kept(Thrown(IOException("no network for the carrying")))
                     rig.rehome()
                 }
                 Event.BesideLost -> {
@@ -202,6 +207,27 @@ class CarriageTableTests {
             for (event in Event.entries.filter { it !in ending }) {
                 val cell = Cell(state).apply { hand(event) }
                 assertEquals(emptyList(), cell.rig.sink.ended, "$state then $event ended the connection: ${cell.seen()}")
+            }
+        }
+    }
+
+    /**
+     * A reopen the platform refused, with the old socket still open, closes nothing and ends nothing, in every state: the
+     * second socket stays as it was, and the carrying one is read again.
+     */
+    @Test
+    fun aRefusedReopenThatKeptTheOldSocketClosesNothing() {
+        for (state in listOf(State.One, State.Opening, State.Two, State.Draining)) {
+            val cell = Cell(state)
+            val closedBefore = cell.io.secondsClosed
+            val addedBefore = cell.poller.added.size
+            cell.hand(Event.RehomeCarryingKept, passes = 1)
+            assertEquals(emptyList(), cell.rig.sink.ended, "$state: ${cell.seen()}")
+            assertEquals(0, cell.io.closes, "$state closed the io: ${cell.seen()}")
+            assertEquals(closedBefore, cell.io.secondsClosed, "$state closed the second socket: ${cell.seen()}")
+            // A move's carrying socket is leaving and is never reopened (CarriageRehome): nothing was asked, so nothing was kept.
+            if (state != State.Two) {
+                assertTrue(cell.poller.added.size > addedBefore, "$state did not poll the kept carrying socket again: ${cell.seen()}")
             }
         }
     }

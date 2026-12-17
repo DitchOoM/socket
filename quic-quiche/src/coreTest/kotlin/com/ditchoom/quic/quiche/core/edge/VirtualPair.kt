@@ -224,7 +224,10 @@ internal class VirtualPair private constructor(
     /** Whether reopening the client's second socket fails, as at an address its new network does not hold. */
     var refuseSecondReopen = false
 
-    /** Whether reopening the client's carrying socket fails, as at an address its new network does not hold. */
+    /**
+     * Whether reopening the client's carrying socket is refused, as at an address its new network does not hold: the old
+     * socket stays open and carrying, as on every platform whose reopen binds beside the old socket first.
+     */
     var refuseCarryingReopen = false
 
     /** How many times the client's loop reopened its carrying socket. */
@@ -682,7 +685,7 @@ internal class VirtualPair private constructor(
             if (end == End.Server) return Reopened.SameEndpoint
             carryingReopens++
             return if (refuseCarryingReopen) {
-                Reopened.Refused(Thrown(testBindFailure("Can't assign requested address")))
+                Reopened.Kept(Thrown(testBindFailure("Can't assign requested address")))
             } else {
                 Reopened.SameEndpoint
             }

@@ -105,6 +105,52 @@ class SecondSocketIoTests {
         io.close()
     }
 
+    /**
+     * A reopen binds the new socket to the old one's address and port while the old one is still open, so a refused bind
+     * would leave the old one carrying; once it holds the address the old one is closed, and the new one shares nothing:
+     * no other socket can bind the port beside it.
+     */
+    @Test
+    fun aJdkReopenHoldsTheSameAddressAndPortCloseTheOldChannelAndSharesNothing() {
+        val server = server()
+        val io = jdkClient(server.localAddress as InetSocketAddress)
+        val old = io.channel
+        val local = old.localAddress
+        assertIs<Reopened.SameEndpoint>(io.reopen())
+        assertTrue(!old.isOpen, "the old channel stayed open")
+        assertTrue(io.channel !== old && io.channel.isOpen)
+        assertEquals(local, io.channel.localAddress, "the new channel holds another address")
+        assertEquals(server.localAddress, io.channel.remoteAddress, "the new channel is connected elsewhere")
+        assertEquals(false, io.channel.getOption(java.net.StandardSocketOptions.SO_REUSEADDR), "the new channel still shares its port")
+        assertTrue(
+            runCatching { DatagramChannel.open().use { probe -> probe.bind(local) } }.isFailure,
+            "another socket bound the port beside the reopened one",
+        )
+        io.close()
+    }
+
+    /** A channel already closed cannot be reopened: it says so as a refusal, and opens nothing. */
+    @Test
+    fun aJdkReopenOfAClosedChannelIsRefused() {
+        val io = jdkClient(server().localAddress as InetSocketAddress)
+        io.channel.close()
+        assertIs<Reopened.Refused>(io.reopen())
+    }
+
+    @Test
+    fun aNativeReopenHoldsTheSameAddressAndPortAndTheOldDescriptorCloses() {
+        val server = server()
+        val io = nativeClient(server.localAddress as InetSocketAddress)
+        val local = io.local()
+        assertIs<Reopened.SameEndpoint>(io.reopen())
+        assertEquals(local, io.local(), "the new socket holds another address")
+        assertTrue(
+            runCatching { DatagramChannel.open().use { probe -> probe.bind(InetSocketAddress("127.0.0.1", local.port)) } }.isFailure,
+            "another socket bound the port beside the reopened one",
+        )
+        io.close()
+    }
+
     @Test
     fun aJdkCloseClosesTheSecondChannelToo() {
         val io = jdkClient(server().localAddress as InetSocketAddress)

@@ -207,7 +207,10 @@ internal class CarriageIo(
         besideInput = if (left == ReceiveInput.Backlog) ReceiveInput.Backlog else ReceiveInput.Maybe
     }
 
-    /** The carrying socket, polled as [token], is reopened on the network up now; one refused stays off the poller. */
+    /**
+     * The carrying socket, polled as [token], is reopened on the network up now. One that was refused and kept ([Reopened.Kept])
+     * is polled as it was; one that was refused and is closed ([Reopened.Refused]) stays off the poller.
+     */
     fun reopenCarrying(
         poller: Poller,
         token: Int,
@@ -215,7 +218,7 @@ internal class CarriageIo(
         poller.remove(token)
         val reopened = io.reopen()
         when (reopened) {
-            is Reopened.SameEndpoint -> {
+            is Reopened.SameEndpoint, is Reopened.Kept -> {
                 poller.add(refs.carrying, token)
                 carryingInput = ReceiveInput.Maybe
             }
@@ -234,7 +237,8 @@ internal class CarriageIo(
         val reopened = io.reopenSecond()
         when (reopened) {
             is Reopened.SameEndpoint -> seatBeside(poller, token)
-            is Reopened.Refused -> {
+            // A second socket that cannot be reopened is lost, whether or not the old one is still open.
+            is Reopened.Refused, is Reopened.Kept -> {
                 seats.unseat(token)
                 closeBeside()
             }

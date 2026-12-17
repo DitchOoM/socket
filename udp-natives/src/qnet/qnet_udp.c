@@ -212,6 +212,32 @@ static int qn_is_wildcard(const uint8_t *record) {
     return hi == 0 && lo == 0;
 }
 
+/* Asks `old` and `fresh` to share their address and port for the length of one bind. Linux (and Android): both sockets
+ * must set SO_REUSEADDR, or a bind to an address and port another socket holds fails with EADDRINUSE (net/ipv4/udp.c,
+ * udp_lib_lport_inuse: `!sk2->sk_reuse || !sk->sk_reuse`; socket(7), SO_REUSEADDR). SO_REUSEPORT is not set: there it
+ * spreads datagrams over every socket that holds the port. Darwin is not a caller: XNU refuses the second connect to a
+ * 4-tuple the old socket holds (EADDRINUSE, checked on macOS), so the caller closes the old socket first there.
+ * `before` gets old's setting, to put it back. */
+static int qn_share_with(int old, int fresh, int before[2]) {
+    int on = 1;
+    socklen_t len = sizeof before[0];
+    if (getsockopt(old, SOL_SOCKET, SO_REUSEADDR, &before[0], &len) < 0) return -1;
+    if (setsockopt(old, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on) < 0) return -1;
+    if (setsockopt(fresh, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on) < 0) {
+        int saved = errno;
+        setsockopt(old, SOL_SOCKET, SO_REUSEADDR, &before[0], sizeof before[0]);
+        errno = saved;
+        return -1;
+    }
+    return 0;
+}
+
+/* Puts `fd`'s SO_REUSEADDR back to `before`, or turns it off when `before` is NULL. */
+static void qn_unshare(int fd, const int before[2]) {
+    int addr = before == NULL ? 0 : before[0];
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &addr, sizeof addr);
+}
+
 QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     uint8_t *s = qn_at(spec);
     int32_t bind_family = qn_spec_int(spec, QN_SPEC_BIND);
@@ -231,8 +257,17 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
         return -(QN_EPINREFUSED | cause << QN_CAUSE_SHIFT);
     }
     int e = 0;
+    int32_t alongside = qn_spec_int(spec, QN_SPEC_ALONGSIDE) - 1;
+    int shared = 0; /* the old socket is sharing now */
+    int old_shared[2] = {0, 0}; /* the old socket's SO_REUSEADDR and SO_REUSEPORT, as they were before the shared bind */
     if (fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 || fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) goto failed;
     int32_t share = qn_spec_int(spec, QN_SPEC_SHARE);
+    if (alongside >= 0 && qn_share_with(alongside, fd, old_shared) < 0) {
+        e = errno;
+        close(fd);
+        return -qn_code(e);
+    }
+    shared = alongside >= 0;
     if (share == QN_SHARE_ADDRESS) {
         /* A sibling of a wildcard socket on the same port, bound to one address: the kernel hands it that address's
          * datagrams. It is one family's alone, and knows its own address, so it asks for no PKTINFO. */
@@ -247,6 +282,7 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     if (rcv > 0) setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcv, sizeof rcv);
     if (snd > 0) setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &snd, sizeof snd);
     if (bind(fd, (struct sockaddr *)&bind_addr, bind_len) < 0) goto failed;
+    if (alongside >= 0) qn_unshare(fd, NULL); /* bound: nothing else may take this port by sharing it */
     if (qn_spec_int(spec, QN_SPEC_PEER) == 0 && qn_is_wildcard(s + QN_SPEC_BIND)) {
         /* A wildcard socket answers on every address the host has: each datagram reports the one it was sent to, and
          * each reply names it as its source, or the kernel picks one the peer never sent to. */
@@ -276,6 +312,7 @@ QN_EXPORT int32_t qn_udp_open_socket(int64_t spec) {
     return fd;
 failed:
     e = errno;
+    if (shared) qn_unshare(alongside, old_shared); /* the old socket is as it was, still carrying */
     close(fd);
     return -qn_code(e);
 }
@@ -487,7 +524,7 @@ QN_EXPORT int64_t qn_udp_send(int32_t fd, int32_t family_of_socket, int32_t mode
     if (mode == QN_IO_SEGMENT) return qn_send_multi(fd, family, source, ecn, qn_at(base), stride, qn_at(records), count, segments);
 #else
     (void)segments;
-    if (mode != QN_IO_ONE && qn_msg_x_available()) return qn_send_x(fd, family, source, qn_at(base), stride, qn_at(records), count);
+    if (mode != QN_IO_ONE && qn_msg_x_available()) return qn_send_x(fd, family, source, ecn, qn_at(base), stride, qn_at(records), count);
 #endif
     return qn_send_one(fd, family, source, ecn, qn_at(base), stride, qn_at(records), count);
 }

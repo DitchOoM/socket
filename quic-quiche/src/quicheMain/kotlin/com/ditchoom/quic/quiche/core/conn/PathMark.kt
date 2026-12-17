@@ -78,4 +78,11 @@ internal enum class PathMark {
     LeftClosedSocketFailed,
     LeftClosedFurtherMove,
     LeftClosedMoveGivenUp,
+
+    /**
+     * A report asked for the carrying socket to be reopened on another network and the reopen was refused: the old socket
+     * stays the carrying one and the connection probes it at once. The report was a hint; only the socket's own failure
+     * or the idle timeout end the connection.
+     */
+    ReopenKept,
 }

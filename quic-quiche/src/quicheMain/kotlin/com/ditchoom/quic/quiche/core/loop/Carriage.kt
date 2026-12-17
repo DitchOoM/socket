@@ -255,6 +255,9 @@ internal sealed interface MoveFact {
     /** The carrying socket was reopened on the network up now. */
     data object CarryingRehomed : MoveFact
 
+    /** The carrying socket could not be reopened on the network a rehome named: the old one carries on, as it was. */
+    data object CarryingKept : MoveFact
+
     /** The carrying socket is on the network a rehome named already, or took it: the connection sends at once. */
     data object OnNetwork : MoveFact
 

@@ -21,6 +21,9 @@ internal object SpecLayout {
 
     /** How the socket shares its port ([PortShare]). */
     const val SHARE = 96
+
+    /** The descriptor plus one of the socket a new one may share its address and port with while it binds, 0 for none. */
+    const val ALONGSIDE = 100
     const val BYTES = 104
 
     /**
@@ -39,6 +42,7 @@ internal object SpecLayout {
             LOCAL,
             NET,
             SHARE,
+            ALONGSIDE,
             NativeIo.SEND_RECORD,
             NativeIo.SEND_SOURCE,
             NativeIo.RECV_RECORD,
