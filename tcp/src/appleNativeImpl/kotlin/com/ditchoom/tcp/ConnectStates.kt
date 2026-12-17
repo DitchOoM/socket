@@ -25,6 +25,9 @@ internal class ConnectStates(
         ) : Connect
 
         data object Settled : Connect
+
+        /** The socket closed while the connect was under way: it ends with a failure whenever it is awaited, started or not. */
+        data object Interrupted : Connect
     }
 
     private val connect = AtomicReference<Connect>(Connect.NotStarted)
@@ -37,9 +40,35 @@ internal class ConnectStates(
         refusal: (errorDomain: Int, errorCode: Int, errorDesc: String?) -> Throwable,
         start: () -> Unit,
     ) = suspendCancellableCoroutine<Unit> { continuation ->
-        connect.value = Connect.Awaiting(continuation, refusal)
+        val awaiting = Connect.Awaiting(continuation, refusal)
+        while (true) {
+            val current = connect.value
+            if (current === Connect.Interrupted) {
+                continuation.resumeWith(Result.failure(SocketIOException("Connection cancelled")))
+                return@suspendCancellableCoroutine
+            }
+            if (connect.compareAndSet(current, awaiting)) break
+        }
         start()
         trace.mark("started")
+    }
+
+    /**
+     * The socket closed during the connect: a connect awaiting is failed now, one not yet awaited fails when it is. Network.framework
+     * answers a connection cancelled before it was started with nothing, so the connect cannot wait for an answer to the cancel.
+     */
+    fun interrupt() {
+        while (true) {
+            when (val current = connect.value) {
+                Connect.NotStarted -> if (connect.compareAndSet(current, Connect.Interrupted)) return
+                is Connect.Awaiting ->
+                    if (connect.compareAndSet(current, Connect.Settled)) {
+                        current.continuation.resumeWith(Result.failure(SocketIOException("Connection cancelled")))
+                        return
+                    }
+                Connect.Settled, Connect.Interrupted -> return
+            }
+        }
     }
 
     /** A state change: 1 waiting, 3 ready, 4 failed, 5 cancelled (Network.framework's `nw_connection_state_t`). */
