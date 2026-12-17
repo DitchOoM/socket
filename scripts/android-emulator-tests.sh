@@ -223,7 +223,12 @@ if [ "$NETWORK_READY" = "1" ] && [ "${ANDROID_LANE_INPUTS:-download}" = download
   source "$(dirname "${BASH_SOURCE[0]}")/android-lane-inputs.sh"
   lane_inputs_fetch with-build-cache
   LANE_INPUTS_TAKEN_S=$SECONDS
-  bash test-harness/compose-up-retry.sh quic-echo
+  # A container that will not come up (a pull that failed or stalled) must not stop the tests that do not need it: the run goes
+  # on, the tests that reach quic-echo skip with their reason, and the run is red at the end whatever the tests answered.
+  if ! bash test-harness/compose-up-retry.sh quic-echo; then
+    HARNESS_UP_FAILED=1
+    echo "::error title=quic-echo harness did not start (API ${API_LEVEL})::Docker could not pull or start the quic-echo container. The tests that do not need it still run; the run fails at the end."
+  fi
 fi
 
 # A scheduling timeline of the device for the test run, in a RING: written out only if the run fails
@@ -770,6 +775,11 @@ if [ "$TEST_EXIT" != "0" ]; then
   grep -F "H3Loopback" "$LOGCAT_FILE" ||
     echo "(no H3Loopback report — the failing test was not AndroidHttp3LoopbackTest; see the uploaded logcat + test reports)"
   echo "=== end H3Loopback failure diagnostics ==="
+fi
+
+# The harness that did not come up fails the run after its tests have run, so they were not stopped by it.
+if [ "${HARNESS_UP_FAILED:-0}" = 1 ] && [ "$TEST_EXIT" = "0" ]; then
+  TEST_EXIT=1
 fi
 
 # EMULATOR SHUTDOWN, BOUNDED: scripts/emulator-shutdown.sh (shared with android-benchmark.sh).

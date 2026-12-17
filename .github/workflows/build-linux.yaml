@@ -2791,7 +2791,11 @@ jobs:
           sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
           sudo update-ca-certificates
 
+      # A container that will not come up (a Docker pull that failed) must not stop the steps that do not need it: the step
+      # does not end the job, the tests that reach the harness skip with their reason, and the last step of the job fails it.
       - name: Bring up test harness (with quic-echo)
+        id: harness
+        continue-on-error: true
         run: bash test-harness/compose-up-retry.sh echo http tls toxiproxy netem-blackhole rst quic-echo
 
       # What the kernel is willing to give io_uring on this runner, printed BEFORE the tests so a
@@ -2904,6 +2908,12 @@ jobs:
         if: always()
         run: cd test-harness && docker compose down -v
 
+      - name: Fail the job when the harness did not come up
+        if: ${{ always() && steps.harness.outcome == 'failure' }}
+        run: |
+          echo "::error::the test harness did not come up (Docker pull or start); the steps that do not need it ran"
+          exit 1
+
   # `needs: link` for the same reason as integration-linux-x64: this job downloads
   # linux-arm64-test-binary + quic-echo-docker-context, both produced by `link`.
   integration-linux-arm64:
@@ -2963,7 +2973,11 @@ jobs:
       # linux-arm64-test-binary), so QuicHarnessIntegrationTests
       # exercises the Linux ARM64 client against this server — closing
       # the last gap in the Linux QUIC matrix.
+      # A container that will not come up (a Docker pull that failed) must not stop the steps that do not need it: the step
+      # does not end the job, the tests that reach the harness skip with their reason, and the last step of the job fails it.
       - name: Bring up test harness (with quic-echo)
+        id: harness
+        continue-on-error: true
         run: bash test-harness/compose-up-retry.sh echo http tls toxiproxy netem-blackhole rst quic-echo
 
       # A core becomes gdb backtraces on this runner, and a run past its budget leaves every
@@ -3107,6 +3121,12 @@ jobs:
       - name: Bring down test harness
         if: always()
         run: cd test-harness && docker compose down -v
+
+      - name: Fail the job when the harness did not come up
+        if: ${{ always() && steps.harness.outcome == 'failure' }}
+        run: |
+          echo "::error::the test harness did not come up (Docker pull or start); the steps that do not need it ran"
+          exit 1
 
   # ---------------------------------------------------------------------------
   # Slow, native-abort-prone lanes split out of the monolithic build job +

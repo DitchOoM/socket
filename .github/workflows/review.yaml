@@ -221,9 +221,14 @@ jobs:
       # commonized. The K/N link gate below is a separate build (.ci/consumer-smoke) and is unaffected.
       - name: Build harness controller jar (harness infrastructure)
         run: ./gradlew :testsuite:controllerJar -PlinuxTargets=false --no-configuration-cache
+      # A container that will not come up (a Docker pull that failed) must not stop the steps that do not need it (the
+      # bytecode guard, the Linux link gate): the behavioural smoke below needs it and the last step fails the job.
       - name: Bring up harness (echo + controller)
+        id: harness
+        continue-on-error: true
         run: bash test-harness/compose-up-retry.sh echo controller
       - name: JVM behavioural smoke (HTTP/3 loopback + withNetworkHarness echo)
+        if: ${{ steps.harness.outcome == 'success' }}
         run: |
           gradle -p .ci/consumer-smoke jvmTest \
             -PsocketVersion="${RESOLVED_VERSION}" \
@@ -233,6 +238,7 @@ jobs:
       # taken the skip path — otherwise a regression that silently breaks the manifest
       # fetch would keep this lane green forever.
       - name: Assert harness smoke ran (no silent skip)
+        if: ${{ steps.harness.outcome == 'success' }}
         run: |
           if grep -rq "harness echo OK" .ci/consumer-smoke/build/test-results/jvmTest/; then
             echo "withNetworkHarness echo round-trip ran against the live stack"
@@ -307,6 +313,11 @@ jobs:
             -PsocketVersion="${RESOLVED_VERSION}" \
             -PmavenRepoPath=/tmp/maven-local-merged \
             --no-daemon
+      - name: Fail the job when the harness did not come up
+        if: ${{ always() && steps.harness.outcome == 'failure' }}
+        run: |
+          echo "::error::the harness (echo + controller) did not come up (Docker pull or start); the steps that do not need it ran"
+          exit 1
 
   # Android minSdk floor: a minimal Android APP with minSdk 28 (.ci/android-minsdk-consumer) that
   # depends on every module an Android user consumes, assembled against the same merged maven-local
