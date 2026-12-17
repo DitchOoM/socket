@@ -23,7 +23,6 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -80,7 +79,11 @@ class ReadBufferHoldVirtualTests {
             launch { pair.client.connection.close(QuicError.NoError) }
             pair.runUntil { server.end() is EdgeEnd.Ended }
             server.edge.giveUp()
-            assertEquals(emptyList(), factory.unfreedReads(), "a read buffer the cancelled first read's inbox took is still out after the end")
+            assertEquals(
+                emptyList(),
+                factory.unfreedReads(),
+                "a read buffer the cancelled first read's inbox took is still out after the end",
+            )
         }
     }
 
@@ -106,7 +109,11 @@ class ReadBufferHoldVirtualTests {
             launch { pair.client.connection.close(QuicError.NoError) }
             pair.runUntil { server.end() is EdgeEnd.Ended }
             server.edge.giveUp()
-            assertEquals(emptyList(), factory.unfreedReads(), "a read buffer the refused first read's inbox took is still out after the end")
+            assertEquals(
+                emptyList(),
+                factory.unfreedReads(),
+                "a read buffer the refused first read's inbox took is still out after the end",
+            )
         }
     }
 
