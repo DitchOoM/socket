@@ -70,6 +70,27 @@ class CoreLeftDrainVirtualTests {
             assertEquals(0, pair.leftTagged, "the connection addressed datagrams to the left socket")
         }
 
+    /**
+     * The order that is suspected of stalling a download for good, forced with no clock: every datagram the server sends toward
+     * the left socket is lost, as if it arrived after the socket was closed. This library's server resends what it had in
+     * flight on the path it moved off, so the download still arrives byte-exact.
+     */
+    @Test
+    fun whatTheServerSentTheLeftSocketAfterItIsClosedIsResentOnTheNewPath() =
+        VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
+            val serverSide = pair.accept()
+            launch { download(pair, serverSide) }
+            val reading = Reading()
+            launch { reading.all(pair) }
+            pair.runUntil { reading.got >= DOWNLOAD / 8 }
+            pair.leftDeaf = true
+            move(pair)
+            pair.runUntil(within = 10.seconds) { reading.done }
+            assertTrue(pair.lostToDeafLeft > 0, "the order was not forced: the server sent nothing toward the left socket")
+            assertEquals(DOWNLOAD, reading.got, "every byte of the download arrived")
+            assertTrue(reading.exact, "the download arrived in order")
+        }
+
     /** The drain ends at its bound, about three PTOs of the path the move left, and the left socket is closed then. */
     @Test
     fun theDrainEndsAtItsBoundAndTheLeftSocketIsClosed() =

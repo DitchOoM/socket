@@ -262,6 +262,16 @@ internal class VirtualPair private constructor(
 
     /** Datagrams the client read on the socket a landed move left. */
     var leftReads = 0
+
+    /**
+     * Whether every datagram addressed to the left socket is lost on arrival, as if it came after the socket was closed:
+     * what the server sent toward the old address is never read. Datagrams for the socket while it still carries are
+     * delivered; only the port the landing leaves is deaf.
+     */
+    var leftDeaf = false
+
+    /** How many datagrams were lost because the left socket was [leftDeaf]. */
+    var lostToDeafLeft = 0
         private set
 
     /** Datagrams the client tagged for the socket a landed move left: its io sends none of them. */
@@ -472,6 +482,10 @@ internal class VirtualPair private constructor(
     /** The port a datagram arrives at the client on, or the client port it came from at the server; null when lost. */
     private fun deliveredTo(datagram: FakeDatagramLink.Wired): Int? {
         if (datagram.to == End.Server) return datagram.port
+        if (leftDeaf && left?.key?.port == datagram.port && datagram.port != clientKey.port && datagram.port != second?.key?.port) {
+            lostToDeafLeft++
+            return null
+        }
         val open = datagram.port == clientKey.port || datagram.port == second?.key?.port || datagram.port == left?.key?.port
         return when {
             open -> datagram.port

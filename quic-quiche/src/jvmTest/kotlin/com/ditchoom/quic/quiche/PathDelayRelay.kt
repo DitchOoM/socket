@@ -43,6 +43,9 @@ internal class PathDelayRelay(
     private val threads = ConcurrentLinkedQueue<Thread>()
     private val towardClients = ConcurrentLinkedQueue<ToClient>()
     private val log = ConcurrentLinkedQueue<Entry>()
+
+    /** Client ports whose datagrams from upstream wait, once due, for [releaseTowardClient]. Guarded by itself. */
+    private val holding = HashMap<Int, ConcurrentLinkedQueue<Held>>()
     private val sender = start("path-delay-relay/sender") { sendWhenDue() }
 
     /** The only thread that opens legs, so once it has ended no new leg can appear. */
@@ -57,6 +60,37 @@ internal class PathDelayRelay(
 
     /** For each client port seen so far, the port [upstream] sees that client's datagrams arrive from. */
     fun upstreamPorts(): Map<Int, Int> = legs.get().entries.associate { (client, leg) -> client.port to leg.localPort }
+
+    /**
+     * From now on a datagram toward the client at [clientPort] that falls due is kept, not sent, until
+     * [releaseTowardClient]: the order of a test is forced by what it signals, not by how long it waits.
+     */
+    fun holdTowardClient(clientPort: Int) {
+        synchronized(holding) { holding.getOrPut(clientPort) { ConcurrentLinkedQueue() } }
+    }
+
+    /**
+     * Sends every datagram kept for the client at [clientPort] now, and stops keeping them. Returns the length of each,
+     * in the order they were kept.
+     */
+    fun releaseTowardClient(clientPort: Int): List<Int> {
+        val kept = synchronized(holding) { holding.remove(clientPort) } ?: return emptyList()
+        val lengths = ArrayList<Int>()
+        while (true) {
+            val next = kept.poll() ?: break
+            lengths += next.packet.length
+            towardClients.add(ToClient(clientPort, System.nanoTime()))
+            log.add(
+                Entry(What.Sent, System.nanoTime(), next.dueNanos, clientPort, true, next.packet.length, firstByteOf(next.packet)),
+            )
+            try {
+                next.from.send(next.packet)
+            } catch (_: SocketException) {
+                // The relay was closed first.
+            }
+        }
+        return lengths
+    }
 
     /** The client ports seen so far, first seen first. */
     fun clientPorts(): List<Int> = legs.get().keys.map { it.port }
@@ -80,7 +114,8 @@ internal class PathDelayRelay(
             val sent = group.filter { it.what == What.Sent }
             text.append("client port ${key.first} ${if (key.second) "toward the client" else "toward the server"}: ")
             text.append(
-                "${group.count { it.what == What.Queued }} queued, ${sent.size} sent, ${group.count { it.what == What.Dropped }} dropped",
+                "${group.count { it.what == What.Queued }} queued, ${group.count { it.what == What.Kept }} kept, " +
+                    "${sent.size} sent, ${group.count { it.what == What.Dropped }} dropped",
             )
             if (sent.isNotEmpty()) {
                 text.append(", first sent at +${ms(sent.first().atNanos - origin)} ms, last at +${ms(sent.last().atNanos - origin)} ms")
@@ -164,6 +199,16 @@ internal class PathDelayRelay(
                 continue
             }
             held.poll()
+            if (next.from === listen) {
+                val port = (next.packet.socketAddress as InetSocketAddress).port
+                val kept = synchronized(holding) { holding[port]?.also { it.add(next) } }
+                if (kept != null) {
+                    log.add(
+                        Entry(What.Kept, System.nanoTime(), next.dueNanos, port, true, next.packet.length, firstByteOf(next.packet)),
+                    )
+                    continue
+                }
+            }
             // Recorded before the send: a client may read the datagram before send() returns here.
             if (next.from === listen) {
                 towardClients.add(ToClient((next.packet.socketAddress as InetSocketAddress).port, System.nanoTime()))
@@ -239,7 +284,7 @@ internal class PathDelayRelay(
 
     private fun firstByteOf(packet: DatagramPacket): Int = if (packet.length > 0) packet.data[0].toInt() and 0xff else 0
 
-    private enum class What { Queued, Sent, Dropped }
+    private enum class What { Queued, Kept, Sent, Dropped }
 
     private class Entry(
         val what: What,
