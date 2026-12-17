@@ -44,10 +44,18 @@ run() { # <label> <gradle property args...>
   shift
   rm -rf "$RESULTS"
   adb logcat -c || true
-  if ! ./gradlew :benchmark-android:connectedReleaseAndroidTest \
+  # Bounded, so a hung run is ended here, with its threads dumped and its logcat kept, and not by the step's timeout, which
+  # leaves nothing. Three runs of ~5 minutes fit the step; one that takes 15 is hung.
+  local rc=0
+  timeout "${BENCH_RUN_TIMEOUT:-900}" ./gradlew :benchmark-android:connectedReleaseAndroidTest \
     -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
     -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.profiling.mode=None \
-    -PlinuxTargets=false --no-configuration-cache "$@"; then
+    -PlinuxTargets=false --no-configuration-cache "$@" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if [ "$rc" -eq 124 ]; then
+      echo "::error title=Benchmark run hung ($label)::no result within ${BENCH_RUN_TIMEOUT:-900} s; the app's threads are in the logcat and native-threads files of the android-benchmark artifact"
+      bash scripts/android-hang-dump.sh "$OUT" "$label" com.ditchoom.benchmark.android.test com.ditchoom.benchmark.android
+    fi
     # Failure-only capture: AGP's report says only "Process crashed", and its own logcat file is not
     # kept. The crash buffer and the app's log say what crashed and where.
     adb logcat -d -b crash > "$OUT/logcat-crash-$label.txt" 2>&1 || true

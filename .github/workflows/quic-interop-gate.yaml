@@ -273,7 +273,10 @@ jobs:
 
       # run.py exits non-zero when a test fails; that is a result, judged by the gate job. A cell expected to
       # pass that failed runs once more, and the gate accepts it if the retry passes (reported as such).
+      # 120: a cell takes under 15 minutes, and each runner call is bounded by RUNNER_BOUND. A cell past this is hung, and ends
+      # here with its results and logs still to upload, which a job limit that cancels the job does not allow (150 = setup + this + the uploads).
       - name: Run
+        timeout-minutes: 120
         working-directory: /tmp/runner
         run: |
           set -uo pipefail
@@ -439,14 +442,14 @@ jobs:
           [ "${#not_run[@]}" -eq 0 ] || { echo "::error::no test ran in: ${not_run[*]}"; exit 1; }
 
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: interop-results-${{ matrix.direction }}-${{ matrix.peer }}-${{ matrix.shard }}
           path: interop-results
           retention-days: 14
 
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: interop-logs-${{ matrix.direction }}-${{ matrix.peer }}-${{ matrix.shard }}
           path: /tmp/interop

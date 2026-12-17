@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.Callable
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipFile
 
@@ -2148,8 +2149,20 @@ fun runHarnessCmd(args: List<String>): Int {
                 .directory(harnessDir.asFile)
                 .redirectErrorStream(true)
                 .start()
-        proc.inputStream.bufferedReader().forEachLine { logger.lifecycle("harness: $it") }
-        proc.waitFor()
+        // A pull stalled on a dead connection must not hold every test that wants the harness: past the limit the command is
+        // ended and the stack counts as not up, so those tests skip as they do when Docker is missing.
+        val reader = Thread { proc.inputStream.bufferedReader().forEachLine { logger.lifecycle("harness: $it") } }
+        reader.isDaemon = true
+        reader.start()
+        if (proc.waitFor(15, TimeUnit.MINUTES)) {
+            reader.join()
+            proc.exitValue()
+        } else {
+            logger.lifecycle("harness: `${args.joinToString(" ")}` gave no answer in 15 minutes; ended — tests will skip harness scenarios")
+            proc.descendants().forEach { it.destroyForcibly() }
+            proc.destroyForcibly()
+            1
+        }
     } catch (e: Exception) {
         logger.lifecycle("harness: skipped — ${e.message}")
         0

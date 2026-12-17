@@ -71,5 +71,14 @@ rm -rf "$tmp/out2"
 CRASH_CAP_BYTES=100 bash "$script" collect "$d" "$tmp/out2" >"$tmp/log" 2>&1
 ! ls "$tmp/out2"/core.* >/dev/null 2>&1 && grep -q 'dropped core.crasher' "$tmp/out2/dropped.txt" && ls "$tmp/out2"/crash-*.txt.gz >/dev/null 2>&1; check "over the cap the core is dropped, said so, and its backtraces stay" $?
 
+# `cores`: a caller that ran the binary itself has the cores since its marker read, and only those.
+d2="$tmp/d2"
+bash "$script" start "$d2" >/dev/null 2>&1
+echo old > "$d2/cores/core.crasher.1"; sleep 1
+touch "$tmp/marker"; sleep 1
+echo new > "$d2/cores/core.crasher.2"
+bash "$script" cores "$d2" "$tmp/crasher" "$tmp/marker" 139 >"$tmp/log" 2>&1
+[ -f "$d2/crash-core.crasher.2.txt" ] && [ ! -e "$d2/crash-core.crasher.1.txt" ] && grep -q 'write_past_the_end' "$tmp/log"; check "cores reads the cores left since the marker and not older ones" $?
+
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

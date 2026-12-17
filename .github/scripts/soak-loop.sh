@@ -15,7 +15,10 @@
 #   stall-lines.log every `[stall]` / `[nw-udp]` line of a run that passed, prefixed with its iteration
 # Exit status: 0 when the budget was spent with every run passing, 1 otherwise, 2 on bad usage.
 #
-# The per-run timeout is a perl alarm, because macOS has no timeout(1) and both runner images have perl.
+# The per-run timeout is SIGALRM sent by a watcher after <per-run-timeout-seconds> (macOS has no timeout(1)); the run's exit
+# status is then 142, as an alarm gave. Where SOAK_EVIDENCE names a script (.github/scripts/soak-evidence.sh), it is first
+# asked for every thread's stack of the stuck process, and after a run that died on a signal for what the death left (cores,
+# crash reports); what it writes lands in <out-dir>, which the workflow uploads when the job fails.
 set -uo pipefail
 
 if [ "$#" -ne 5 ]; then
@@ -43,10 +46,32 @@ finish() { # <result> <exit-status>
 
 while [ "$(($(date +%s) - start))" -lt "$budget" ]; do
   i=$((i + 1))
-  perl -e 'alarm shift; exec @ARGV' "$run_timeout" "$bin" "--ktest_filter=$filter" > "$log" 2>&1
+  marker="$out/run.marker"
+  : > "$marker"
+  ulimit -c unlimited 2> /dev/null || true
+  "$bin" "--ktest_filter=$filter" > "$log" 2>&1 &
+  pid=$!
+  (
+    # Not holding the step's output: a finished run must not wait for this sleep to expire.
+    sleep "$run_timeout" < /dev/null > /dev/null 2>&1 &
+    nap=$!
+    trap 'kill "$nap" 2>/dev/null; exit 0' TERM
+    wait "$nap"
+    if kill -0 "$pid" 2> /dev/null; then
+      [ -z "${SOAK_EVIDENCE:-}" ] || "$SOAK_EVIDENCE" hang "$pid" "$bin" "$out" || true
+      kill -ALRM "$pid" 2> /dev/null
+    fi
+  ) &
+  watcher=$!
+  wait "$pid"
   rc=$?
+  kill "$watcher" 2> /dev/null
+  wait "$watcher" 2> /dev/null
   if [ "$rc" -ne 0 ]; then
     mv "$log" "$out/failure.log"
+    if [ "$rc" -gt 128 ] && [ "$rc" -ne 142 ] && [ -n "${SOAK_EVIDENCE:-}" ]; then
+      "$SOAK_EVIDENCE" crash "$bin" "$rc" "$marker" "$out" || true
+    fi
     # 142 = 128 + SIGALRM: the per-run timeout fired.
     if [ "$rc" -eq 142 ]; then
       echo "iteration $i HUNG (killed after ${run_timeout}s); full output in $out/failure.log"
@@ -65,5 +90,5 @@ while [ "$(($(date +%s) - start))" -lt "$budget" ]; do
     grep -E '\[stall\]|\[nw-udp\]' "$log" | sed "s/^/iter $i: /" >> "$out/stall-lines.log"
   fi
 done
-rm -f "$log"
+rm -f "$log" "$out/run.marker"
 finish ok 0
