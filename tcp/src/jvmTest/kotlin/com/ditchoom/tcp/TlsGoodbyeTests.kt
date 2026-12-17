@@ -43,7 +43,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -233,23 +232,12 @@ class TlsGoodbyeTests {
     }
 
     /**
-     * A reader slower than the goodbye's limit in total still gets every byte, and then the close_notify: the limit counts the
-     * goodbye only, from when the writes still owed are gone, and the owed writes keep the connection's own write policy.
+     * A reader slower than the goodbye's limit in total still gets every byte, and then the close_notify: the owed writes keep the
+     * connection's own write policy, and the goodbye's limit (read on the connection's clock) begins when they are gone, not when
+     * close was called.
      */
     @Test
-    fun aReaderSlowerThanTheGoodbyeLimitGetsEveryByteThenTheCloseNotify() =
-        withSession(TransportConfig.Default.withSendBudget(owedBudget)) { s ->
-            s.client.owe(OWED_MESSAGES)
-            s.client.close()
-            // The peer reads nothing while the goodbye's whole limit passes, and a second more.
-            delay(GOODBYE_LIMIT + 1.seconds)
-            assertEquals(listOf(Seen.Data(OWED_MESSAGES * MESSAGE_BYTES), Seen.CloseNotify, Seen.Fin), s.peerSees())
-            assertEquals(listOf(GoodbyeOutcome.Sent), goodbyes(s.facts()).map { it.outcome })
-        }
-
-    /** The goodbye's limit is read on the connection's clock and begins when the writes owed are gone, not when close was called. */
-    @Test
-    fun theGoodbyeLimitBeginsWhenTheOwedWritesAreGone() {
+    fun aReaderSlowerThanTheGoodbyeLimitGetsEveryByteThenTheCloseNotify() {
         val clock = ControlledClock()
         val clocks = Clocks(clock, Clocks.System.wall)
         withSession(TransportConfig.Default.withSendBudget(owedBudget).withClocks(clocks)) { s ->

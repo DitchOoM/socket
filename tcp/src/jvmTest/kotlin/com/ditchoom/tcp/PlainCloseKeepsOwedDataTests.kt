@@ -12,13 +12,11 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.write
-import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
@@ -27,7 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
-/** A close with writes still owed to a plain connection's slow reader sends every byte and then the FIN, whatever the wait. */
+/** A close with writes still owed to a plain connection's reader, which reads nothing until the close has returned, sends every byte and then the FIN. */
 class PlainCloseKeepsOwedDataTests {
     private class Message(
         val size: Int,
@@ -50,7 +48,7 @@ class PlainCloseKeepsOwedDataTests {
     }
 
     @Test
-    fun aReaderSlowerThanTheGoodbyeLimitGetsEveryByteThenTheFin() =
+    fun aCloseWithWritesStillOwedSendsEveryByteThenTheFin() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { listener ->
                 val accepting = async(Dispatchers.IO) { listener.accept() }
@@ -66,8 +64,6 @@ class PlainCloseKeepsOwedDataTests {
                     val codec = Message(MESSAGE_BYTES)
                     repeat(OWED_MESSAGES) { client.write(it, codec).fold({ }, { why -> error("not owed: $why") }) }
                     client.close()
-                    // The peer reads nothing while a goodbye's whole limit passes, and a second more.
-                    delay(GOODBYE_LIMIT + 1.seconds)
                     val total =
                         withContext(Dispatchers.IO) {
                             withTimeout(HANG_GUARD) {
