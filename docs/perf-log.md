@@ -63,6 +63,53 @@ CPU is the process's user plus system seconds for one whole run (same wall lengt
 **The change.** `ReadHold.LentLast` carries the end's `Spent` state. A last read's return with nothing kept frees the buffer and moves to `Spent` in one compare-and-set (the same free `SpentLent` already did from the caller's thread), then still calls `settle()` so the loop lets the stream's entry go (`ReadInbox.run` now unparks on `Spent`). With bytes kept it hands the buffer to the loop as before, which answers them first. Queued operations per stream did not fall (3 on each end before and after, in the run that counted them): the settle stays, it is off the path of the next read.
 **Not measured:** Linux speed, QUIC over a real network, the other platforms' speed (the change is in common code; Apple and native run the same cell). Allocation: per-op bytes of both stream rows fell (-5% on the 32 row, -6% on per-request) and no gate moved.
 
+## 2026-12-17: the alpha07 candidate (f1a6a6674) against v5.0.0-alpha05, JVM, JDK 25. Rig: Linux x86 desktop, loopback, client on 4 pinned CPUs and server on 4 others, 10 interleaved rounds. TCP, TLS, QUIC with one stream, QUIC bulk and HTTP/1.1 show no time loss beyond the spread. TLS client CPU per op -31 to -41% (echo 64 B p50 168 -> 134 us), QUIC CPU per op -23 to -37%, allocation -17 to -59%. Allocation per op is up on TCP burst (+7.8%), TCP bulk (+9.5%) and HTTP/1.1 (+4.5 to +5.5%). One regression: 32 short QUIC streams at once, p50 693 -> 1007 us, throughput -30%. The max UDP payload 1350 -> 1452 changes nothing seen. Not measured: Windows, Android, native, connect-heavy rows.
+
+## 2026-12-17 a8/streams32: why 32 short QUIC streams at once got slower (quicStreams32x64), diagnosis, no library change
+
+The row: one op opens 32 streams together on one connection, 64 B each with FIN, and reads every echo; client and server in one JVM.
+Today's code (83b0abf92, same QUIC sources as f1a6a6674) reproduces it: alpha05 p50 715-793 us, today 980-1115 us, A/A 981 / 976 us.
+Each toggle below was set in today's code only, through a throwaway patch (system properties read where the defaults are, never
+committed; the patch is not kept in the repo). 6 interleaved rounds each, medians:
+
+| Arm | p50 us | p99 us | streams/s | CPU us/stream |
+|---|---|---|---|---|
+| alpha05 | 725 / 715 | 1275 / 1227 | 42.5k / 42.7k | 41 |
+| today (A/A) | 981 / 976 | 1629 / 1507 | 31.4k / 32.2k | 33 / 36 |
+| handlers Workers, both ends | 907 | 1482 | 34.0k | 51 |
+| handlers Workers, client only | 889 | 1495 | 34.6k | 42 |
+| handlers Workers, server only | 997 | 1604 | 31.5k | 41 |
+| handlers ConnectionLoop, both | 1032 | 1524 | 29.9k | 37 |
+| ACK Immediate / AcrossTurns | 941 / 984 | 1591 / 1453 | 32.8k / 32.6k | 33 / 33 |
+| SendRule ByLoop, both ends | 939 | 1514 | 33.6k | 34 |
+| pacing off | 1010 | 1544 | 31.4k | 37 |
+| ByLoop and Workers together | 1032 | 1588 | 30.3k | 45 |
+| UDP batching OneDatagramPerCall / WithoutSegments | 1068 / 1041 | 1571 / 1726 | 29.1k / 29.9k | 36 / 33 |
+
+No toggle gives alpha05's numbers back. Handler placement is the one that moves it (client end: 980 -> 889 us, -9%, ranges
+841-941 against 883-1060), and it explains part of the gap, not all. Per-thread view over a 3 s window mid-run:
+
+| | ops/s | client loop thread CPU per op | server loop thread CPU per op |
+|---|---|---|---|
+| alpha05 | 1330 | 285 us | 290 us |
+| today, Workers | 1090 | 326 us | 325 us |
+| today, Auto (default) | 930 | 557 us | 421 us |
+
+Counters of a run (Auto): a loop thread ran 160 client handler steps and 102 server handler steps per op, about 16 passes per op on
+each end, 0 steps on a loop with Workers. So with Auto the thread of the loop is the serial path: the 32 streams' steps of one
+connection all run on it, one after the other, where the workers ran them in parallel. The steer does not move them, because each
+step is a few us (no long steps) and the client loop is 54% busy, below the 60% calm line and the 90% saturated line. The loop wakes
+less (17k against 45k voluntary switches in 3 s) and total CPU per stream is lower (-20%), but the time of an op is the serial sum.
+Not explained: today with Workers is still 20-25% slower than alpha05 (907 against 725 us) with 12% more loop CPU per op; the ACK
+hold, in-place sends, pacing, UDP batching and the 1452 payload do not account for it. No old-side counters were taken (alpha05 has
+none), so what else differs between the two on the wire is not named.
+
+Verdict: the Auto placement (d90726be3) is a deliberate trade: one request at a time -29 to -35% latency, this fan-out shape +35%.
+A rule that sees "many streams of one connection become ready in one pass" and moves them to the workers could take the loss back
+without the rr1 gain; it is a change of the steer, not small and needs the whole matrix (rr1, quicStreamPerRequest64, m64, bulk), so
+it is not built here. Allocation sites of the TCP/HTTP rows (item 5 of the brief): not profiled, no time.
+Rig: Linux x86 desktop, JDK 25, loopback, client CPUs 4-7, server CPUs 8-11, 6 rounds interleaved; base 83b0abf92
+
 ## 2026-12-16 a8/replay-facts: hot paths touched by the replay facts, not measured yet (663a42f95 -> this branch)
 
 Change: uploads, handled messages, random draws and kept sent bytes are now facts of a replay recording. It touches two hot paths: `OrderedRing.settle` (one load and one type check of its keeper before each settle; the keeper is `RingKeeper.None` unless the ring was made with a session's wake) and `Line.writeTo` (one `UploadTap.over` call: it returns the connection's own outlet when the session does not record, and keeps a step count only while it does). The pooled HTTP call with recording off allocates 376 B, the figure pinned before (`PooledCallAllocationTest`, min of 8 rounds of 2,000).
@@ -2511,3 +2558,29 @@ Each connection reads one flag at the places that can tell: `BufferSeat.of` once
 type check; nothing built, no clock read, off). An HTTP/2 connection tracks window stalls only when its watch is on. Cost on at Info for the
 buffer seat: +48 bytes per take and give-back (plain 184, seated 232), proven by `BufferSeatAllocationTest`; the off path allocates 0.0 bytes.
 Not measured yet: no speed A/B, one comparison per release on the assembled branch (bisect if slower).
+
+## 2026-12-17 a8/streams32: call traces of v5.0.0-alpha05 against the alpha07 candidate (f1a6a6674), why quicStreams32x64 and quicStreamPerRequest64 got slower; measurement only, no library change
+
+Rows: `quicStreams32x64` (32 streams opened together, 64 B each with FIN, every echo read) and `quicStreamPerRequest64`, in-process client and server, JDK 25.
+Rigs: Linux x86 desktop (CPUs 4-7, 3 interleaved rounds of 60 s windows with JFR `jdk.CPUTimeSample` at 2 ms, `/proc` per-thread CPU and context switches, kernel UDP counters, strace of the datagram sizes, timestamps in a copy of the harness) and an Apple-silicon laptop (4 interleaved rounds, JFR parks). Raw profiles are kept outside the repo.
+
+**The slowdown is shared code, not Linux networking.** quicStreams32x64 p50 (median of rounds): Linux 706 -> 1035 us (+47%), laptop 308 -> 464 us (+51%); quicStreamPerRequest64 on the laptop 78 -> 101 us (+30%).
+Less CPU, more time: CPU per op Linux 1329 -> 1061 us (-20%); voluntary context switches per op 59 -> 40; thread parks per op about 37 -> 25. So the work got cheaper and the path longer.
+
+**Where the gap opens (one op as a timeline, medians of 4 runs, Linux, us from the start of the op).** Last write returned 201 -> 158 (opening is faster); last server first-read 485 -> 507 (the server has the first stream at 189 in the old and at 406 in the new: nothing overlaps any more); last echo read by the client 680 -> 1013. Split of the +333 us: start -43, middle (last write to last server read) +65, end (last server read to last client FIN) +311. On the laptop the end leg is 88% of the gap. The server needs 60 us (Linux, 115 us laptop) between echoing the data and seeing the client's FIN in the new version, 0 in the old: the FIN arrives one loop turn after the data, per stream, on both ends (the read's give-back schedules the stream's read inbox as a queued operation, `CoreReceiveStream.giveBack -> ReadLend.settle -> ReadInbox.schedule -> placed`, about 130 us of CPU per op inclusive). Not proven by an experiment (see below).
+
+**Experiment, handlers on the worker pool (scratch build, `HandlerChoice` default read from a system property, never committed).** Linux p50, 4 interleaved rounds each: old 706 [688-726], new 1039 [983-1136], new with Workers on both ends 891 [827-942] (a second build 930 [835-1024]); with JFR on 727 / 1014 / 862. Laptop: 308 / 464 / 418 for quicStreams32x64 and 78 / 101 / 90 for quicStreamPerRequest64. So handler placement is 30-45% of the gap (-100 to -150 us Linux, -46 us laptop, -11 us on the single-stream row), as predicted from the timeline (it takes the serial run of 32 steps off the loop: end leg 506 -> 362). The rest, 160-190 us Linux, stays. The end leg with Workers is still 362 against 195 in the old; ACK rule Immediate or AcrossTurns and send rule ByLoop on top of Workers change nothing (920-950 us), so neither the held ACK nor in-place sends explain it.
+
+**Per thread, cpu us per op (Linux, /proc, mean of 3 rounds), old / new / new with Workers:** client loop + its handlers 549 / 448 / 687; server loop + handlers 518 / 353 / 626; harness workers 193 / 219 / 220; timer thread (`DefaultExecutor`, old only) 31 / 0 / 0. In the new version nothing runs on handler threads in Auto mode, so each loop is the serial path: 448 us of CPU on the client loop in a 1000 us op.
+Biggest self-time increases in the new version (us per op, JFR): buffer wrapper chain of buffer 7.0.0-alpha07 (`unwrapFully`, `IoRun.setLimit`, `PooledBuffer.getCapacity`) 45-75 on the two loops (first touch of a pooled buffer per stream; a bimorphic 104-byte method, 7 of 24 inline sites refused as too large), `CombinedContext.get` +17 to +28, `PoolLifeCell.enter/leave` +20, `LongObjectMap.slotOf` +8 to +17, `PoolReports.runStep` +6. Decreases: `udpSend` -56, `connSend` -29, `pollerWait` -27, `connRecv` -17, handler-pool bookkeeping -30. Differential table by function (self and inclusive) is in the profile folder.
+
+**The wire.** Linux kernel UDP counters per op (a GSO send counts once, a coalesced receive once): sends 45.2 old, 21.8 new, 72.7 new with Workers; receives 33.6, 46.6, 65.9. strace of the datagrams (timing disturbed, shapes only): both versions put one stream's packet (about 106 B) in each datagram; datagrams per sendmmsg 1.25 old, 3.1 new; ACK-only datagrams (under 70 B) per data datagram 0.12 old, 0.62 new. With Workers the new version sends 52% more and receives 76% more datagrams per op than the old and uses 19% more CPU; that is the unexplained part's footprint, but changing the ACK rule did not move the time. No qlog on alpha05 (none taken); no packet capture allowed on the rig.
+
+**Allocation sites (B per op, from JFR allocation samples scaled to the harness's exact bytes per op), old -> new.**
+- tcpBurst16 639,240 -> 691,450 (+8.2%): `BytesWritten` boxing +17.1k, `PendingWrite` (an `AtomicReference` each) +16.9k, `SuspendedWrite` +7.9k, `PackingWriter.write` continuation +7.8k, `rawSocketWrite` continuation +5.7k, `Outcome` +3.6k, `SeatChunks` +1.9k; the write path's lambda classes are renamed and equal.
+- wireTcpBulk 171,154 -> 187,453 (+9.5%): `WriteResult.Wrote` +4.7k (`Wrote.of`, 8.8k sampled), `SeatDeadlines.writeWithin` lambda +6.1k and its continuation +9.0k, `ByteBufferTcpConnection.writeAny` continuation +9.3k, `DispatchedContinuation` +6.7k, `BytesWritten` +4.8k, `ChildContinuation` +3.8k; less: `Integer` boxing -6.1k, `TimedWrite` -4.5k. (A 3.6k `byte[]` is `LinkFailures.<clinit>`, one time.)
+- HTTP/1.1 one connection 2,890 -> 3,090 (+6.9%): `ChildContinuation` +210, `ByteStreamLink.write` +112, `BodyStream.readEach` +102, `SeatTcpConnection.write` +93, `PackingWriter.write` +77, `SeatChunks.lendable` +74; less: `AtomicInteger` -177, `CancellableContinuationImpl` -142.
+
+**JVM and natives.** Kotlin 2.4.21 (old) against 2.5.0 (new): not separated (no build with the other compiler). Deoptimisations: 312 old, 238 new in the first 15 s, all class/array checks in startup; inlining output shows the same counts of refusals overall (3.3k and 3.7k "too large"). Natives are not a false alarm in the old's favour: both are rustc 1.95, `opt-level=3`, one codegen unit; the old library was built with the `qlog` feature and without LTO, the new one without qlog and with fat LTO and `panic=abort` (the build file measures that at +10% bulk, +26% 64 B echo). If anything the natives favour the new version.
+
+**Not explained:** 160-190 us of the Linux gap with handlers on workers (the end leg, per-stream read hand-back and FIN turn, more datagrams); the per-stream cost on a single stream (quicStreamPerRequest64, 23 us on the laptop, where the new version has 1 park per op against 10: not lost parallelism but a longer chain of loop turns). Next step to prove or remove it: deliver the peer's FIN with the data read when it is already known, or let a block's give-back run the next read in the same turn, then re-run the timeline (server first-read to server FIN should go from 60 us to about 0).
