@@ -68,7 +68,6 @@ internal fun ConnParts.leftClosed(
     now,
     when (why) {
         LeftEnd.SocketFailed -> PathMark.LeftClosedSocketFailed
-        LeftEnd.ConnectionClosed -> PathMark.LeftClosedConnectionClosed
         LeftEnd.FurtherMove -> PathMark.LeftClosedFurtherMove
         LeftEnd.MoveGivenUp -> PathMark.LeftClosedMoveGivenUp
     },

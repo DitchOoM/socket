@@ -245,7 +245,8 @@ and carries on there. The socket it leaves is not closed on a clock: it stays op
 server sent toward the old address before it followed the move still arrives. It is closed only when its own read fails for
 good, when the connection is over, or when a further move needs its place (the client holds two sockets at most), and then
 only after it was read empty. A report that a network is gone or changed shortens timers; it never closes the socket. Each
-close is recorded in the connection's flight as a `LeftClosed...` path step naming why.
+close but the last is recorded in the connection's flight as a `LeftClosed...` path step naming why; a close at the
+connection's close point is told by the connection's own end.
 
 **A documented limit.** A stock quiche server (Netty's QUIC codec, for one) does not resend what it sent to an address that
 disappeared. If the old network is really gone, so that those datagrams never arrive on any socket the client holds, a

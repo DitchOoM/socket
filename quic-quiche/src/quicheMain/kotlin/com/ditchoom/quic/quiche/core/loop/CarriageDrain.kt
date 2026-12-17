@@ -88,7 +88,13 @@ internal fun Carriage.Draining.drainingOn(
 ): Step.Kept<Carriage> =
     when (event) {
         is BesideEvent.DrainOver ->
-            if (event.ticket == left.ticket) over(LeftEnd.ConnectionClosed, io, poller, seats, endpoint) else Step.Same
+            if (event.ticket == left.ticket) {
+                // The connection is over: its end says why, and nothing more can be told.
+                io.dropBeside(poller, seats, token)
+                Step.Moves(Carriage.One(carrying), MoveFact.None)
+            } else {
+                Step.Same
+            }
         is BesideEvent.BesideLost ->
             if (event.ticket == left.ticket) over(LeftEnd.SocketFailed, io, poller, seats, endpoint) else Step.Same
         is BesideEvent.Made -> Step.Same

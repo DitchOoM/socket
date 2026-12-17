@@ -113,9 +113,6 @@ internal enum class LeftEnd {
     /** Reading it failed for good: the socket is closed. */
     SocketFailed,
 
-    /** The connection reached its close point: nothing the socket holds matters. */
-    ConnectionClosed,
-
     /** A further move needed the slot, so at most two sockets are open: it was read empty first. */
     FurtherMove,
 

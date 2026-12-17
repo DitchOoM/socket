@@ -302,7 +302,6 @@ final enum class com.ditchoom.quic/PathMoveStep : kotlin/Enum<com.ditchoom.quic/
     enum entry Answering // com.ditchoom.quic/PathMoveStep.Answering|null[0]
     enum entry Challenged // com.ditchoom.quic/PathMoveStep.Challenged|null[0]
     enum entry Held // com.ditchoom.quic/PathMoveStep.Held|null[0]
-    enum entry LeftClosedConnectionClosed // com.ditchoom.quic/PathMoveStep.LeftClosedConnectionClosed|null[0]
     enum entry LeftClosedFurtherMove // com.ditchoom.quic/PathMoveStep.LeftClosedFurtherMove|null[0]
     enum entry LeftClosedMoveGivenUp // com.ditchoom.quic/PathMoveStep.LeftClosedMoveGivenUp|null[0]
     enum entry LeftClosedSocketFailed // com.ditchoom.quic/PathMoveStep.LeftClosedSocketFailed|null[0]

@@ -1095,7 +1095,6 @@ public final class com/ditchoom/quic/PathMoveStep : java/lang/Enum {
 	public static final field Answering Lcom/ditchoom/quic/PathMoveStep;
 	public static final field Challenged Lcom/ditchoom/quic/PathMoveStep;
 	public static final field Held Lcom/ditchoom/quic/PathMoveStep;
-	public static final field LeftClosedConnectionClosed Lcom/ditchoom/quic/PathMoveStep;
 	public static final field LeftClosedFurtherMove Lcom/ditchoom/quic/PathMoveStep;
 	public static final field LeftClosedMoveGivenUp Lcom/ditchoom/quic/PathMoveStep;
 	public static final field LeftClosedSocketFailed Lcom/ditchoom/quic/PathMoveStep;

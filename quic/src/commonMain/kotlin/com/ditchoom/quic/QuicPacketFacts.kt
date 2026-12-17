@@ -239,9 +239,8 @@ enum class PathMoveStep {
     RebindForbidden,
     RebindGaveUp,
 
-    /** The socket a landed move left was closed: reading it failed for good, the connection closed, a further move needed the slot, or its move was given up. */
+    /** The socket a landed move left was closed: reading it failed for good, a further move needed the slot (read empty first), or its move was given up. */
     LeftClosedSocketFailed,
-    LeftClosedConnectionClosed,
     LeftClosedFurtherMove,
     LeftClosedMoveGivenUp,
     ;
