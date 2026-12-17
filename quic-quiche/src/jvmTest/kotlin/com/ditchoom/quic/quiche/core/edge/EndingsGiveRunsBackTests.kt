@@ -50,6 +50,7 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,15 +79,20 @@ import kotlin.time.Duration.Companion.seconds
  * I/O pool back every run it took. The test's own buffers are freed (streams are written with the library's scoped write, a
  * datagram's payload is freed once sent), so a run still out after the connections ended is the library's.
  *
- * Each ending runs `n` connections and then `3n` more; the pool's count of runs out, read when the connections have ended
- * (waited for to a bound, never a fixed time), may not be higher after the `4n` than after the `n`. A leak grows with the
- * connections; a cache the library keeps does not. Each ending runs with and without datagrams sent both ways and never read.
- * `ENDINGS_N` sets `n` for a bigger run.
+ * Every connection and listener takes its memory from a factory of its own over the process's pool ([OwnedFactory], named
+ * `client#17`), so a run is told by who took it and where: once every round has returned and every listener has stopped, no
+ * connection or listener holds a run, whatever the process held before. What the process keeps for its own life is not a
+ * connection's and is named by what keeps it ([PoolOwner.ProcessLong]: the shared loops' own memory, the copy slots and spare send
+ * batches they made on use, the bank of idle reads), each held to its documented maximum; the rest is [PoolOwner.Unnamed], which
+ * may not be higher after the `4n` connections than after the `n`. The count is never the pool's total less another count: the
+ * owners' runs are the pool's runs of one scan, and a red lists them. Each ending runs `n` connections and then `3n` more, with
+ * and without datagrams sent both ways and never read. `ENDINGS_N` sets `n` for a bigger run.
  */
 class EndingsGiveRunsBackTests {
     @Test
     fun everyWayAConnectionEndsGivesItsRunsBack() =
         recordedBlocking(Dispatchers.IO) {
+            OwnedFactory.forget()
             val only = System.getenv("ENDINGS_ONLY")
             val except = System.getenv("ENDINGS_EXCEPT")
             val all =
@@ -106,26 +112,24 @@ class EndingsGiveRunsBackTests {
                 )
             }
             if (together != null && !together.grew() && together.threw.isEmpty()) return@recordedBlocking
-            // The sum says that something kept runs or threw, not which ending. An ending that threw is named by its error; the
-            // others are measured again together, and one at a time only when that still grows, so a red costs time and a green does not.
-            val threw = together?.threw ?: emptySet()
-            val rest = all.filter { it.name !in threw }
-            val restTogether = if (together != null) measure(rest) else null
-            val rows =
-                if (restTogether == null || restTogether.grew()) {
-                    culprits(rest, MAX_NAMED)
-                } else {
-                    emptyList()
-                }
-            println("ENDINGS n=$N: ending | out after warm-up | after n | after 4n")
-            restTogether?.let { println("ENDINGS the rest at once: ${it.line()}") }
+            // A run held after every connection and listener ended is named by its owner (the factory that took it, the place it
+            // was taken, the thread), so nothing is measured again to find it. An ending that threw is named by its error. One at
+            // a time, and a bisection of the endings, only when the endings were asked to run one after another.
+            val rows = if (together == null) culprits(all, MAX_NAMED) else emptyList()
+            if (together == null && rows.isEmpty()) return@recordedBlocking
             rows.forEach { println("ENDINGS ${it.line()}") }
-            val bad = rows
-            if (together == null && bad.isEmpty()) return@recordedBlocking
             fail(
-                "endings that kept more runs after ${4 * N} connections than after $N, or threw. Together: ${together?.line()}; " +
-                    "the ones that did not throw, together: ${restTogether?.line()}; one at a time: ${bad.map { it.line() }}; " +
-                    "the pool now: ${PoolRuns.describe()}",
+                "runs held after every connection and listener ended, an unnamed run more after ${4 * N} connections than after $N, " +
+                    "a process-long owner over its maximum, or an ending that threw. ending | out after warm-up | after n | after 4n: " +
+                    "${together?.line() ?: rows.map {
+                        it.line()
+                    }}${together?.over?.let { if (it.isEmpty()) "" else "; over: $it" } ?: ""}; " +
+                    "${(together?.last?.owners ?: PoolOwners.snapshot()).let {
+                        it.describe() + "\n" +
+                            it.agreement(
+                                OwnedFactory.seatsSaid(),
+                            )
+                    }}",
             )
         }
 
@@ -165,10 +169,26 @@ class EndingsGiveRunsBackTests {
         val after4n: Int,
         val threw: Set<String> = emptySet(),
         val errors: List<String> = emptyList(),
+        /** Who held the runs when the last connection had ended, and what that is against each owner's maximum. */
+        val last: Reading? = null,
+        val over: List<String> = emptyList(),
+        /** The runs no owner of the process names that are out above where the ending began, at its end and after n. */
+        val unnamedGrowth: Int = 0,
     ) {
-        fun grew() = after4n > afterN
+        /** A hold that outlived every connection and listener, an unnamed run more after 4n than after n, or a process-long owner over its maximum. */
+        fun grew() = unnamedGrowth > 0 || (last?.owners?.takers?.isNotEmpty() ?: false) || over.isNotEmpty()
 
         fun line() = "$name | $warm | $afterN | $after4n${if (errors.isEmpty()) "" else " | threw ${errors.take(4)}"}"
+    }
+
+    /** What the pool's runs were held by at one moment, as the counts the wait compares. */
+    private class Reading(
+        val owners: PoolOwners,
+    ) {
+        val takers: Int = owners.takers.size
+        val unnamed: Int = owners.unnamed
+
+        fun same(other: Reading) = takers == other.takers && unnamed == other.unnamed
     }
 
     /**
@@ -205,14 +225,24 @@ class EndingsGiveRunsBackTests {
                     }
                 }.awaitAll()
         }
-        val before = outNow()
+        val base = reading().unnamed
         phase(WARM_UP, 0)
-        val warm = quiet() - before
+        val warm = quiet()
         phase(N, WARM_UP)
-        val afterN = quiet() - before
+        val afterN = quiet()
         phase(3 * N, WARM_UP + N)
-        val after4n = settle(before + afterN) - before
-        return Row(endings.singleOrNull()?.name ?: "all ${endings.size}", warm, afterN, after4n, threw.toSet(), errors.toList())
+        val last = settle(afterN)
+        return Row(
+            name = endings.singleOrNull()?.name ?: "all ${endings.size}",
+            warm = warm.takers + warm.unnamed - base,
+            afterN = afterN.takers + afterN.unnamed - base,
+            after4n = last.takers + last.unnamed - base,
+            threw = threw.toSet(),
+            errors = errors.toList(),
+            last = last,
+            over = last.owners.overTheirMaximum(OwnedFactory.created()),
+            unnamedGrowth = last.unnamed - afterN.unnamed,
+        )
     }
 
     private suspend fun Ending.play(
@@ -261,37 +291,34 @@ class EndingsGiveRunsBackTests {
         }
     }
 
-    /** The runs out, less the idle read bank the process keeps on purpose. */
-    private fun outNow(): Int {
-        IdleReadBank.process.drain()
-        return PoolRuns.out()
-    }
+    private fun reading(): Reading = Reading(PoolOwners.snapshot())
 
     /**
-     * What is out once nothing is running (every round returned, every listener stopped) and the count stopped moving: the
-     * loops that were still stopping have given their runs back. The count is read every few milliseconds and is taken once it
-     * is the same [STILL] reads in a row, so a machine that is slow only reads it later.
+     * What holds the pool's runs once nothing is running (every round returned, every listener stopped): read every few
+     * milliseconds until no connection or listener holds a run and the unnamed count is the same [STILL] reads in a row. The
+     * loops that were still stopping have given their runs back by then; a hold that stays is answered after the bound with
+     * who holds it, so a machine that is slow only reads it later.
      */
-    private suspend fun quiet(): Int {
-        var now = outNow()
+    private suspend fun quiet(): Reading {
+        var now = reading()
         var same = 0
         val bound = System.nanoTime() + SETTLE_NANOS
-        while (same < STILL && System.nanoTime() < bound) {
+        while ((same < STILL || now.takers > 0) && System.nanoTime() < bound) {
             delay(5.milliseconds)
-            val next = outNow()
-            same = if (next == now) same + 1 else 0
+            val next = reading()
+            same = if (next.same(now)) same + 1 else 0
             now = next
         }
         return now
     }
 
-    /** Waits, to a wide bound that only a failure reaches, until no more than [target] runs are out; answers what is out then. */
-    private suspend fun settle(target: Int): Int {
-        var now = outNow()
+    /** Waits, to a wide bound that only a failure reaches, until no connection holds a run and no more unnamed runs are out than [target] had; answers what is held then. */
+    private suspend fun settle(target: Reading): Reading {
+        var now = reading()
         val bound = System.nanoTime() + SETTLE_NANOS
-        while (now > target && System.nanoTime() < bound) {
+        while ((now.takers > 0 || now.unnamed > target.unnamed) && System.nanoTime() < bound) {
             delay(5.milliseconds)
-            now = outNow()
+            now = reading()
         }
         return now
     }
@@ -303,6 +330,9 @@ class EndingsGiveRunsBackTests {
     private class Env(
         val datagrams: Boolean,
     ) {
+        /** The memory of what a call opens: a factory of its own over the process's pool, named [role] and a number, so the runs it holds are told by name. */
+        fun config(role: String): TransportConfig = OwnedFactory.config(role)
+
         fun options(
             idle: Duration = 30.seconds,
             tweak: (QuicOptions) -> QuicOptions = { it },
@@ -322,7 +352,7 @@ class EndingsGiveRunsBackTests {
             block: suspend (QuicListener) -> R,
         ): R =
             QuicListener
-                .bind(Quiche, 0, ALPN, tls, options, host) {
+                .bind(Quiche, 0, ALPN, tls, options, host, config("server")) {
                     val listener = this
                     coroutineScope {
                         val serving =
@@ -345,7 +375,7 @@ class EndingsGiveRunsBackTests {
             port: Int,
             options: QuicOptions = options(),
         ): QuicConnection =
-            QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, options).orReturn { fail("not connected: $it") }.also {
+            QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, options, config("client")).orReturn { fail("not connected: $it") }.also {
                 if (PLANT == "client") planted += BufferPool.io.allocate(64.bytes)
             }
 
@@ -505,7 +535,17 @@ class EndingsGiveRunsBackTests {
                 c.endsAndCloses()
             },
             onServer("caller cancelled while connecting") { port, i ->
-                val job = launch { QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options()) { awaitCancellation() } }
+                val job =
+                    launch {
+                        QuicConnection.connect(
+                            Quiche,
+                            LOOPBACK,
+                            port,
+                            ALPN,
+                            env.options(),
+                            env.config("client"),
+                        ) { awaitCancellation() }
+                    }
                 delay((i % 4).milliseconds)
                 job.cancelAndJoin()
             },
@@ -513,7 +553,7 @@ class EndingsGiveRunsBackTests {
                 val inside = CompletableDeferred<Unit>()
                 val job =
                     launch {
-                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options()) {
+                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
                             env.unread(this)
                             openStream {
                                 inside.complete(Unit)
@@ -528,7 +568,7 @@ class EndingsGiveRunsBackTests {
                 val inside = CompletableDeferred<Unit>()
                 val job =
                     launch {
-                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options()) {
+                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
                             env.unread(this)
                             openStream {
                                 inside.complete(Unit)
@@ -549,7 +589,7 @@ class EndingsGiveRunsBackTests {
                 val held = CompletableDeferred<Unit>()
                 val job =
                     launch {
-                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options()) {
+                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
                             env.unread(this)
                             val first = openStream().opened()
                             first.sayAnyway(1)
@@ -573,17 +613,24 @@ class EndingsGiveRunsBackTests {
                             port,
                             ALPN,
                             env.options { it.copy(handshakePolicy = HandshakePolicy.Bounded(300.milliseconds)) },
+                            env.config("client"),
                         ).fold({ fail("connected to nobody") }, { })
                 }
             },
             onServer("certificate check fails") { port, _ ->
                 QuicConnection
-                    .connect(Quiche, LOOPBACK, port, ALPN, env.options { it.copy(peerVerification = PeerVerification.Required) })
-                    .fold({ fail("connected past a failing check") }, { })
+                    .connect(
+                        Quiche,
+                        LOOPBACK,
+                        port,
+                        ALPN,
+                        env.options { it.copy(peerVerification = PeerVerification.Required) },
+                        env.config("client"),
+                    ).fold({ fail("connected past a failing check") }, { })
             },
             onServer("no common protocol") { port, _ ->
                 QuicConnection
-                    .connect(Quiche, LOOPBACK, port, Alpn("other"), env.options())
+                    .connect(Quiche, LOOPBACK, port, Alpn("other"), env.options(), env.config("client"))
                     .fold({ fail("connected with no common protocol") }, { })
             },
             Ending.OnServer("peer goes silent, idle timeout ends it", env, shortIdle, env.echo) { port, _ ->
@@ -712,6 +759,7 @@ class EndingsGiveRunsBackTests {
                                         server.port,
                                         ALPN,
                                         env.options { o -> o.copy(handshakePolicy = HandshakePolicy.Bounded(2.seconds)) },
+                                        env.config("client"),
                                     ).fold({ c ->
                                         c.echoOnce()
                                         c.close()

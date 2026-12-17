@@ -3298,31 +3298,6 @@ final class com.ditchoom.transport/BufferNotAllocated : com.ditchoom.sansio/Fact
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/BufferNotAllocated.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.transport/BufferSeat : com.ditchoom.buffer/BufferFactory, com.ditchoom.transport/BoundaryCopies { // com.ditchoom.transport/BufferSeat|null[0]
-    final val allocatesNativeMemory // com.ditchoom.transport/BufferSeat.allocatesNativeMemory|{}allocatesNativeMemory[0]
-        final fun <get-allocatesNativeMemory>(): kotlin/Boolean // com.ditchoom.transport/BufferSeat.allocatesNativeMemory.<get-allocatesNativeMemory>|<get-allocatesNativeMemory>(){}[0]
-
-    final fun allocate(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/BufferSeat.allocate|allocate(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteOrder){}[0]
-    final fun copied(kotlin/Int) // com.ditchoom.transport/BufferSeat.copied|copied(kotlin.Int){}[0]
-    final fun decorate(com.ditchoom.buffer/PlatformBuffer): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/BufferSeat.decorate|decorate(com.ditchoom.buffer.PlatformBuffer){}[0]
-    final fun finish() // com.ditchoom.transport/BufferSeat.finish|finish(){}[0]
-    final fun grew(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.transport/BufferSeat.grew|grew(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
-    final fun named(com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/BufferSeat.named|named(com.ditchoom.sansio.Where.Link){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.transport/BufferSeat.toString|toString(){}[0]
-    final fun wrap(kotlin/ByteArray, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/BufferSeat.wrap|wrap(kotlin.ByteArray;com.ditchoom.buffer.ByteOrder){}[0]
-
-    final object Companion { // com.ditchoom.transport/BufferSeat.Companion|null[0]
-        final val GROWTH_FLOOR // com.ditchoom.transport/BufferSeat.Companion.GROWTH_FLOOR|{}GROWTH_FLOOR[0]
-            final fun <get-GROWTH_FLOOR>(): kotlin/Long // com.ditchoom.transport/BufferSeat.Companion.GROWTH_FLOOR.<get-GROWTH_FLOOR>|<get-GROWTH_FLOOR>(){}[0]
-
-        final fun finish(com.ditchoom.buffer/BufferFactory) // com.ditchoom.transport/BufferSeat.Companion.finish|finish(com.ditchoom.buffer.BufferFactory){}[0]
-        final fun grew(com.ditchoom.buffer/BufferFactory, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.transport/BufferSeat.Companion.grew|grew(com.ditchoom.buffer.BufferFactory;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
-        final fun name(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/BufferSeat.Companion.name|name(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Where.Link){}[0]
-        final fun of(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link): com.ditchoom.buffer/BufferFactory // com.ditchoom.transport/BufferSeat.Companion.of|of(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]
-        final fun unnamed(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Watch): com.ditchoom.buffer/BufferFactory // com.ditchoom.transport/BufferSeat.Companion.unnamed|unnamed(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Watch){}[0]
-    }
-}
-
 final class com.ditchoom.transport/BufferTaken : com.ditchoom.sansio/Fact, com.ditchoom.transport/BufferObserved { // com.ditchoom.transport/BufferTaken|null[0]
     final val at // com.ditchoom.transport/BufferTaken.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/BufferTaken.at.<get-at>|<get-at>(){}[0]
@@ -4205,6 +4180,34 @@ final value class com.ditchoom.transport/WaitKind { // com.ditchoom.transport/Wa
             final fun <get-LosingAttemptClose>(): com.ditchoom.transport/WaitKind // com.ditchoom.transport/WaitKind.Companion.LosingAttemptClose.<get-LosingAttemptClose>|<get-LosingAttemptClose>(){}[0]
         final val SendRoom // com.ditchoom.transport/WaitKind.Companion.SendRoom|{}SendRoom[0]
             final fun <get-SendRoom>(): com.ditchoom.transport/WaitKind // com.ditchoom.transport/WaitKind.Companion.SendRoom.<get-SendRoom>|<get-SendRoom>(){}[0]
+    }
+}
+
+open class com.ditchoom.transport/BufferSeat : com.ditchoom.buffer/BufferFactory, com.ditchoom.transport/BoundaryCopies { // com.ditchoom.transport/BufferSeat|null[0]
+    final val over // com.ditchoom.transport/BufferSeat.over|{}over[0]
+        final fun <get-over>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.transport/BufferSeat.over.<get-over>|<get-over>(){}[0]
+    open val allocatesNativeMemory // com.ditchoom.transport/BufferSeat.allocatesNativeMemory|{}allocatesNativeMemory[0]
+        open fun <get-allocatesNativeMemory>(): kotlin/Boolean // com.ditchoom.transport/BufferSeat.allocatesNativeMemory.<get-allocatesNativeMemory>|<get-allocatesNativeMemory>(){}[0]
+
+    final fun finish() // com.ditchoom.transport/BufferSeat.finish|finish(){}[0]
+    final fun grew(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.transport/BufferSeat.grew|grew(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
+    final fun named(com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/BufferSeat.named|named(com.ditchoom.sansio.Where.Link){}[0]
+    open fun allocate(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/BufferSeat.allocate|allocate(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteOrder){}[0]
+    open fun copied(kotlin/Int) // com.ditchoom.transport/BufferSeat.copied|copied(kotlin.Int){}[0]
+    open fun decorate(com.ditchoom.buffer/PlatformBuffer): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/BufferSeat.decorate|decorate(com.ditchoom.buffer.PlatformBuffer){}[0]
+    open fun toString(): kotlin/String // com.ditchoom.transport/BufferSeat.toString|toString(){}[0]
+    open fun wrap(kotlin/ByteArray, com.ditchoom.buffer/ByteOrder): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/BufferSeat.wrap|wrap(kotlin.ByteArray;com.ditchoom.buffer.ByteOrder){}[0]
+
+    final object Companion { // com.ditchoom.transport/BufferSeat.Companion|null[0]
+        final val GROWTH_FLOOR // com.ditchoom.transport/BufferSeat.Companion.GROWTH_FLOOR|{}GROWTH_FLOOR[0]
+            final fun <get-GROWTH_FLOOR>(): kotlin/Long // com.ditchoom.transport/BufferSeat.Companion.GROWTH_FLOOR.<get-GROWTH_FLOOR>|<get-GROWTH_FLOOR>(){}[0]
+
+        final fun finish(com.ditchoom.buffer/BufferFactory) // com.ditchoom.transport/BufferSeat.Companion.finish|finish(com.ditchoom.buffer.BufferFactory){}[0]
+        final fun grew(com.ditchoom.buffer/BufferFactory, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.transport/BufferSeat.Companion.grew|grew(com.ditchoom.buffer.BufferFactory;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
+        final fun name(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/BufferSeat.Companion.name|name(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Where.Link){}[0]
+        final fun of(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link): com.ditchoom.buffer/BufferFactory // com.ditchoom.transport/BufferSeat.Companion.of|of(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]
+        final fun unnamed(com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Watch): com.ditchoom.buffer/BufferFactory // com.ditchoom.transport/BufferSeat.Companion.unnamed|unnamed(com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Watch){}[0]
+        final fun unseated(com.ditchoom.buffer/PlatformBuffer): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/BufferSeat.Companion.unseated|unseated(com.ditchoom.buffer.PlatformBuffer){}[0]
     }
 }
 

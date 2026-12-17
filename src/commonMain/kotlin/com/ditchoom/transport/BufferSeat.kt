@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalBufferApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, InternalBufferApi::class, InternalIoApi::class)
 
 package com.ditchoom.transport
 
@@ -10,6 +10,9 @@ import com.ditchoom.buffer.CloseableBuffer
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.PoolBackedMemory
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.Level
@@ -36,12 +39,15 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * buffer wrapped around a byte array is not counted: it needs no giving back.
  */
 @InternalSocketApi
-class BufferSeat private constructor(
+open class BufferSeat private constructor(
     private val inner: BufferFactory,
     private val watch: Watch.On,
     named: Naming,
 ) : BufferFactory,
     BoundaryCopies {
+    /** The factory this seat counts: what a check of "is this the process's factory" looks through the seat to. */
+    val over: BufferFactory get() = inner
+
     private val naming = AtomicReference<Naming>(named)
 
     // A seat hides nothing of the factory it wraps: a managed copy across the native boundary is still counted by it (and a
@@ -49,6 +55,18 @@ class BufferSeat private constructor(
     override fun copied(bytes: Int) {
         (inner as? BoundaryCopies)?.copied(bytes)
     }
+
+    /**
+     * A seat over memory that is a pool, or is backed by one: what a connection stages its writes in is that pool, taken and given
+     * back raw (not counted by the seat), as for the same connection unobserved. Over memory that is no pool a seat is the plain one.
+     */
+    private class PoolSeat(
+        inner: BufferFactory,
+        watch: Watch.On,
+        named: Naming,
+        override val pool: BufferPool,
+    ) : BufferSeat(inner, watch, named),
+        PoolBackedMemory
 
     /** What the seat's facts are about: a connection not named yet (an accepted one, until its accept is told) tells none. */
     internal sealed interface Naming {
@@ -183,7 +201,7 @@ class BufferSeat private constructor(
         ): BufferFactory =
             when {
                 factory is BufferSeat -> factory
-                watch is Watch.On && watch.observesBuffers() -> BufferSeat(factory, watch, Naming.Named(at))
+                watch is Watch.On && watch.observesBuffers() -> seatOver(factory, watch, Naming.Named(at))
                 else -> factory
             }
 
@@ -194,7 +212,7 @@ class BufferSeat private constructor(
         fun unnamed(
             factory: BufferFactory,
             watch: Watch,
-        ): BufferFactory = if (watch is Watch.On && watch.observesBuffers()) BufferSeat(factory, watch, Naming.Unnamed) else factory
+        ): BufferFactory = if (watch is Watch.On && watch.observesBuffers()) seatOver(factory, watch, Naming.Unnamed) else factory
 
         /** [factory] is a seat: its connection is called [at] from now on. Nothing otherwise. */
         fun name(
@@ -212,6 +230,22 @@ class BufferSeat private constructor(
         ) {
             if (factory is BufferSeat) factory.grew(from, to)
         }
+
+        private fun seatOver(
+            factory: BufferFactory,
+            watch: Watch.On,
+            named: Naming,
+        ): BufferSeat {
+            val pool = factory as? BufferPool ?: (factory as? PoolBackedMemory)?.pool
+            return if (pool != null) PoolSeat(factory, watch, named, pool) else BufferSeat(factory, watch, named)
+        }
+
+        /**
+         * [buffer] leaves the connection that took it for another's (the idle read bank): when it is a seat's, the seat counts it
+         * given back now, once, and the buffer answered is the memory itself, which nobody counts again, so whoever frees it later
+         * neither counts it twice nor frees it twice. Any other buffer is answered as it is.
+         */
+        fun unseated(buffer: PlatformBuffer): PlatformBuffer = if (buffer is SeatedBuffer) buffer.unseat() else buffer
 
         /** The connection's end is [factory]'s to tell, when [factory] is a seat: nothing otherwise. */
         fun finish(factory: BufferFactory) {
@@ -241,6 +275,13 @@ private class SeatedBuffer(
         if (!freed.compareAndSet(expectedValue = false, newValue = true)) return
         delegate.freeNativeMemory()
         seat.gaveBack(size)
+    }
+
+    /** The seat counts this buffer given back and the memory is answered unwrapped; a buffer already given back is answered as it is. */
+    fun unseat(): PlatformBuffer {
+        if (!freed.compareAndSet(expectedValue = false, newValue = true)) return this
+        seat.gaveBack(size)
+        return delegate
     }
 }
 
