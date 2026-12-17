@@ -259,8 +259,13 @@ suspend fun <L> serveLink(
                     } else {
                         emptyList()
                     }
-                if (Judging.clientResetLostBySystem(Judging.IS_MAC, st.plan, st.flags, orphans)) {
+                if (orphans != null && Judging.clientResetLostBySystem(Judging.IS_MAC, st.plan, st.flags, orphans)) {
                     Expected.add("ResetLostBySystem.client.$kind")
+                } else if (orphans == null) {
+                    Failures.record(
+                        "KERNEL_LIST_UNREADABLE",
+                        "server $kind: no byte for the read deadline, plan ${st.plan}, kernel list unreadable",
+                    )
                 } else {
                     Failures.record("IDLE", "server $kind: no byte for the read deadline, plan ${st.plan} hello=${st.helloSeen}")
                 }

@@ -8,7 +8,7 @@
 # `./gradlew :benchmark-soak:soakClasspath -PsoakOut=<file>`, written to <log-dir>/classpath.txt before this runs.
 # Both programs run the flight recorder (default settings, a disk ring of 250 MB) and write what they see of a stall to <log-dir>/cap-NN.
 # A load note of the machine is written every minute to <log-dir>/load.txt.
-# Exit status: 0 no failure judged, 2 failures judged (see <log-dir>/summary.txt), 3 the client did not finish in time.
+# Exit status: 0 no failure judged, 2 failures judged (see <log-dir>/summary.txt), 3 the client did not finish in time, 4 the kernel's connection list cannot be read from this shell (macOS: it does not show the soak's own listeners; nothing was run).
 set -u
 JDK=$1; LOGS=$2; LIMIT=$3; shift 3
 ROOT=${0:A:h:h:h}
