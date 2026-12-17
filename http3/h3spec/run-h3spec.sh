@@ -37,8 +37,12 @@ fi
 #    torn down on exit. setsid (util-linux) gives a fresh group whose leader PID == PGID; without it
 #    (e.g. a bare macOS dev box) fall back to killing the gradle PID with --no-daemon.
 LOG="$(mktemp "${TMPDIR:-/tmp}/h3spec-server.XXXXXX.log")"
+# One trace file per accepted connection (server-0001.trace, in accept order: h3spec opens one connection per case). The
+# lane keeps them in H3SPEC_TRACE_DIR when the run fails, and CI uploads that directory, so a failed case is decided by
+# reading its connection (datagrams in and out with times, the close error), not by running it again.
+TRACE_DIR="${H3SPEC_TRACE_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/h3spec-traces.XXXXXX")}"
 start_server() {
-  local cmd=(env "H3SPEC_PORT=$PORT" "H3SPEC_CERT=$CERT" "H3SPEC_KEY=$KEY" \
+  local cmd=(env "H3SPEC_PORT=$PORT" "H3SPEC_CERT=$CERT" "H3SPEC_KEY=$KEY" "H3SPEC_TRACE_DIR=$TRACE_DIR" \
     ./gradlew --no-daemon --console=plain -q :http3:h3specServer)
   if command -v setsid >/dev/null 2>&1; then
     ( cd "$ROOT" && exec setsid "${cmd[@]}" ) >"$LOG" 2>&1 &
@@ -63,6 +67,8 @@ cleanup() {
     kill -TERM "$SERVER_PID" 2>/dev/null || true
   fi
   rm -f "$LOG"
+  # A failed run leaves its traces for the CI upload; a passing one leaves nothing behind.
+  [ "${KEEP_TRACES:-0}" = 1 ] || rm -rf "$TRACE_DIR"
 }
 trap cleanup EXIT
 
@@ -103,8 +109,11 @@ if [ "$ACTUAL" = "$EXPECTED" ]; then
   exit 0
 fi
 echo "[h3spec] FAIL: the failures differ from expected-failures.txt" >&2
+echo "--- server log (tail) and connection traces in $TRACE_DIR ($(ls "$TRACE_DIR" | wc -l | tr -d ' ') files):" >&2
+tail -n 60 "$LOG" >&2 || true
 echo "--- unexpected failures (fix, or list with a reason):" >&2
 comm -13 <(printf '%s\n' "$EXPECTED") <(printf '%s\n' "$ACTUAL") >&2
 echo "--- unexpected passes (remove from the list):" >&2
 comm -23 <(printf '%s\n' "$EXPECTED") <(printf '%s\n' "$ACTUAL") >&2
+KEEP_TRACES=1
 exit 1
