@@ -1,0 +1,216 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.Deadline
+import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicCloseChoice
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.core.demux.ServerConfig
+import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.sched.HandlerChoice
+import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.quiche.read
+import com.ditchoom.quic.read
+import com.ditchoom.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A stream's send queue keeps its last chunk of copied bytes out of the pool while more may join it, and the chunks quiche
+ * has not taken. Whichever way the connection or the stream ends, every chunk goes back to the factory that made it: the
+ * rig counts what the client's factory made and what was freed, with one case for each way to end.
+ */
+class OutboxGiveBackTests {
+    private val loops = LoopSet(1, stack = testNetStack)
+
+    @AfterTest
+    fun closeLoops() = loops.close()
+
+    private class Ending(
+        val connection: QuicConnection,
+        val stream: QuicStream,
+        val serverSide: CompletableDeferred<CoreConnection>,
+    )
+
+    /** A client whose factory counts, on a server that never reads: [queued] queues bytes first; [end] ends it; then every chunk is back. */
+    private fun rig(
+        queued: suspend (QuicStream) -> Unit,
+        within: kotlin.time.Duration = 10.seconds,
+        end: suspend Ending.() -> Unit,
+    ) = recordedBlocking {
+        val tracked = TrackedFactory()
+        val serverSide = CompletableDeferred<CoreConnection>()
+        withCoreServer(
+            config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
+            onConnection = { core ->
+                serverSide.complete(core)
+                core.public().handleStreams { awaitCancellation() }
+            },
+        ) { server ->
+            withTimeout(60.seconds) {
+                // The loop takes its own memory from the factory of the first connection placed on it: not the counted one.
+                connectCore(server.port, loops = loops).connection.close(QuicError.NoError)
+                val connection = connectCore(server.port, loops = loops, factory = tracked).connection.public()
+                val stream = connection.openStream().getOrElse { fail("$it") }
+                queued(stream)
+                assertTrue(tracked.live() > 0, "the send queue holds a chunk before the end, or this proves nothing")
+                Ending(connection, stream, serverSide).end()
+                assertTrue(
+                    eventually(within = within) { tracked.live() == 0 },
+                    "${tracked.live()} chunk(s) of the send queue never went back",
+                )
+            }
+        }
+    }
+
+    /**
+     * The stream's window fills while the server reads nothing, the writer is cancelled with its bytes queued, then the server
+     * reads: the loop's feed, parked on the window, wakes, takes everything and settles with the queue's last chunk still open.
+     * The connection then ends: it is the only thing left to give that chunk back.
+     */
+    private fun parkedFeedThatSettlesLater(end: suspend QuicConnection.() -> Unit) =
+        recordedBlocking {
+            val tracked = TrackedFactory()
+            val open = CompletableDeferred<Unit>()
+            val received = AtomicLong(0L)
+            withCoreServer(
+                config = ServerConfig(handlers = HandlerChoice.ConnectionLoop),
+                onConnection = { core ->
+                    core.public().handleStreams {
+                        open.await()
+                        val stream = this as QuicStream
+                        while (stream.receive.seam
+                                .read(WRITE) {
+                                    received.addAndFetch(it.remaining().toLong())
+                                    it.position(it.limit())
+                                }.fold({ true }, { false })
+                        ) {
+                            // reads until the stream ends or the connection does
+                        }
+                    }
+                },
+            ) { server ->
+                withTimeout(60.seconds) {
+                    connectCore(server.port, loops = loops).connection.close(QuicError.NoError)
+                    val c = connectCore(server.port, loops = loops, factory = tracked).connection.public()
+                    val s = c.openStream().getOrElse { fail("$it") }
+                    val done = AtomicLong(0L)
+                    val writer =
+                        launch(start = CoroutineStart.UNDISPATCHED) {
+                            while (true) {
+                                s.send.seam.writeAndFree(bytes(OUTBOX_CAPACITY), policy = WRITE)
+                                done.incrementAndFetch()
+                            }
+                        }
+                    // The writer stops making progress once the window is full and the queue holds a full chunk's worth.
+                    var seen = -1L
+                    var still = 0
+                    while (still < 5) {
+                        delay(100.milliseconds)
+                        val now = done.load()
+                        still = if (now == seen) still + 1 else 0
+                        seen = now
+                    }
+                    writer.cancelAndJoin()
+                    val wrote = done.load() * OUTBOX_CAPACITY
+                    open.complete(Unit)
+                    assertTrue(
+                        eventually(within = 10.seconds) { received.load() >= wrote },
+                        "the server got ${received.load()} of the $wrote bytes the writer's calls returned for",
+                    )
+                    c.end()
+                    assertTrue(eventually(within = 10.seconds) { tracked.live() == 0 }, "${tracked.live()} chunk(s) never went back")
+                }
+            }
+        }
+
+    @Test
+    fun aFeedParkedOnTheWindowThatSettlesAfterTheWriterWentThenImmediateClose() =
+        parkedFeedThatSettlesLater { close(QuicCloseChoice.Immediate()) }
+
+    @Test
+    fun aFeedParkedOnTheWindowThatSettlesAfterTheWriterWentThenGracefulClose() =
+        parkedFeedThatSettlesLater { close(QuicCloseChoice.Graceful()) }
+
+    private fun bytes(size: Int): PlatformBuffer =
+        BufferPool.io.allocate(size.bytes).apply {
+            repeat(size) { writeByte(1) }
+            resetForRead()
+        }
+
+    /** A little that quiche takes at once, so the queue's last chunk is a copy chunk more bytes may join. */
+    private val aLittle: suspend (QuicStream) -> Unit = { it.send.seam.writeAndFree(bytes(64), policy = WRITE) }
+
+    /** More than the peer's window while it reads nothing: the write parks, then its caller is cancelled with chunks queued. */
+    private val pastTheRoom: suspend (QuicStream) -> Unit = { stream ->
+        coroutineScope {
+            val writer =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    while (true) stream.send.seam.writeAndFree(bytes(256 * 1024), policy = WRITE)
+                }
+            delay(300.milliseconds)
+            writer.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun aLittleThenImmediateClose() = rig(aLittle) { connection.close(QuicCloseChoice.Immediate()) }
+
+    @Test
+    fun aLittleThenGracefulClose() = rig(aLittle) { connection.close(QuicCloseChoice.Graceful()) }
+
+    @Test
+    fun aLittleThenPeerClose() = rig(aLittle) { serverSide.await().close(QuicError.NoError) }
+
+    @Test
+    fun aLittleThenStreamReset() = rig(aLittle) { stream.send.reset(QuicAppErrorCode(7L)) }
+
+    @Test
+    fun aLittleThenLoopStopped() = rig(aLittle) { loops.close() }
+
+    @Test
+    fun pastTheRoomCancelledThenImmediateClose() = rig(pastTheRoom) { connection.close(QuicCloseChoice.Immediate()) }
+
+    @Test
+    fun pastTheRoomCancelledThenGracefulClose() = rig(pastTheRoom) { connection.close(QuicCloseChoice.Graceful()) }
+
+    @Test
+    fun pastTheRoomCancelledThenPeerClose() = rig(pastTheRoom) { serverSide.await().close(QuicError.NoError) }
+
+    @Test
+    fun pastTheRoomCancelledThenStreamReset() = rig(pastTheRoom) { stream.send.reset(QuicAppErrorCode(7L)) }
+
+    @Test
+    fun pastTheRoomCancelledThenLoopStopped() = rig(pastTheRoom) { loops.close() }
+
+    @Test
+    fun pastTheRoomCancelledThenIdleTimeout() = rig(pastTheRoom, within = 40.seconds) { }
+
+    private companion object {
+        val WRITE = Deadline.Within(20.seconds)
+        const val LARGE = 4 * 1024 * 1024
+    }
+}

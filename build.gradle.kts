@@ -726,6 +726,13 @@ allprojects {
                 }
             }
         }
+        // An allocation gate counts the bytes a thread allocates, and the kit's own bookkeeping (a tracked factory per config, a stack
+        // captured per buffer) allocates on that thread: 6,111 B against a pinned 1,525 B in HandlerAllocationTests. A gate is never
+        // measured with the kit on, so each task that runs gates (jvmAllocationTest, coreAllocationTest, http3AllocationTest) is
+        // skipped under -PleakKit; run them without it.
+        tasks.withType<Test>().matching { it.name.contains("Allocation") }.configureEach {
+            onlyIf("allocation gates are not measured with -PleakKit: the kit's bookkeeping is allocation on the measured thread") { false }
+        }
         tasks.withType<Test>().matching { it.name == "jvmTest" }.configureEach {
             useJUnitPlatform()
             val dir =

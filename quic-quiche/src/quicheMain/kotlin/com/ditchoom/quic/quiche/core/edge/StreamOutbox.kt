@@ -152,8 +152,14 @@ internal class StreamOutbox(
         if (rest > 0) {
             val chunk = host.chunkFactory.allocate(nextCopyChunk(rest).bytes)
             nativeOrFreed(chunk)
-            copyInto(bytes, from + joined, chunk, rest)
-            publishCopy(chunk, rest)
+            // The chunk is the sender's until the queue has it: a copy or a publish that throws gives it back here.
+            try {
+                copyInto(bytes, from + joined, chunk, rest)
+                publishCopy(chunk, rest)
+            } catch (failure: Throwable) {
+                chunk.freeIfNeeded()
+                throw failure
+            }
         }
         return if (all) Queued.All else Queued.Part
     }

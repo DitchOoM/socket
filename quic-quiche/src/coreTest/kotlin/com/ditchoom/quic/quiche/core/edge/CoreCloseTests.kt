@@ -39,7 +39,7 @@ class CoreCloseTests {
     fun everyWaitingCallFailsWithTheTypedCloseAndSeesTheEndAlreadyPublished() =
         recordedBlocking {
             withCoreServer(onConnection = { connection ->
-                connection.acceptStream().read(10.seconds)
+                connection.acceptStream().read(10.seconds) { it.position(it.limit()) }
                 awaitCancellation()
             }) { server ->
                 val client = connectCore(server.port, loops = loops)
@@ -76,7 +76,7 @@ class CoreCloseTests {
             val serverRead = CompletableDeferred<Unit>()
             withCoreServer(onConnection = { connection ->
                 // Reads once, then never again: the stream's flow window fills.
-                connection.acceptStream().read(10.seconds)
+                connection.acceptStream().read(10.seconds) { it.position(it.limit()) }
                 serverRead.complete(Unit)
                 awaitCancellation()
             }) { server ->
@@ -178,7 +178,7 @@ class CoreCloseTests {
     fun aServerConnectionTheApplicationClosesLeavesTheServersRoutesOnceItsLingerIsOver() =
         recordedBlocking {
             withCoreServer(onConnection = { connection ->
-                connection.acceptStream().read(10.seconds)
+                connection.acceptStream().read(10.seconds) { it.position(it.limit()) }
                 connection.close(QuicError.NoError)
             }) { server ->
                 val client = connectCore(server.port, loops = loops)
