@@ -139,9 +139,13 @@ class CloseLosesNothingTests {
     fun aTlsAcceptedSocketClosedWithUnreadBytesDeliversEverythingThenTheEnd() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             val closed = CompletableDeferred<Unit>()
+            // The peer sends only once the server's handshake is over: bytes that came with the handshake's last flight are read with
+            // it, and none would be left in the kernel for the close to meet.
+            val handshaken = CompletableDeferred<Unit>()
             withTlsServer(
                 CloseLosesNothingTests::class,
                 handler = {
+                    handshaken.complete(Unit)
                     awaitUnread((this as SeatClientSocket).nioChannel)
                     write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
                     close()
@@ -154,6 +158,7 @@ class CloseLosesNothingTests {
                             val peer = raw as SSLSocket
                             peer.soTimeout = HANG_GUARD.inWholeMilliseconds.toInt()
                             peer.startHandshake()
+                            withTimeout(HANG_GUARD) { handshaken.await() }
                             peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
                             peer.getOutputStream().flush()
                             withTimeout(HANG_GUARD) { closed.await() }
