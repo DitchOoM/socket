@@ -54,7 +54,7 @@ private sealed interface Life {
 }
 
 /** What a seat task does on the loop. */
-private enum class Job { ArmRead, ArmWrite, ArmConnect, Gather, Detach, Abort }
+private enum class Job { ArmRead, ArmWrite, ArmConnect, Gather, Detach, Drain, EndDrain, Abort }
 
 /**
  * One non-blocking TCP socket seated on a [ChannelLoop]: reads ([reader]) and writes ([writer]) run on the caller's
@@ -104,6 +104,12 @@ internal class TcpSeat(
     /** Every write on the channel: inline while it is free, packed while one is in flight (see [SeatGathers]). */
     val writer = PackingWriter(gathers, WriteCounting.tally("jvm-seat"), resumeWrite).also { gathers.writer = it }
 
+    /** Loop thread: whether the seat is draining (see [finish]), and what to tell once it stopped. */
+    private var draining = false
+
+    @Volatile
+    private var drained: Runnable? = null
+
     private val tasks = Job.entries.map { SeatTask(it) }
 
     private fun submit(job: Job) = loop.submit(tasks[job.ordinal])
@@ -132,6 +138,25 @@ internal class TcpSeat(
     }
 
     /**
+     * Any thread, once: what [close] does, except that the loop, not the caller, ends the connection: it ends our direction
+     * (the FIN, after everything written), then reads and drops what the peer still sends until the peer's own end, [endDrain] or
+     * an abort, and only then closes the channel, so a close with bytes unread never resets the connection (a reset lets the
+     * peer's stack throw away what it has not read yet). [ended] runs on the loop once the channel is closed. False when the seat
+     * was closed already: the channel is then closed by whoever closed the seat.
+     */
+    fun finish(ended: Runnable): Boolean {
+        if (!life.compareAndSet(Life.Open, Life.Closed(SocketClosedException.General("Socket is closed.")))) return false
+        drained = ended
+        reader.fail(closedCause())
+        writer.close(closedCause())
+        submit(Job.Drain)
+        return true
+    }
+
+    /** Any thread: the drain's bound passed; the channel closes now. */
+    fun endDrain() = submit(Job.EndDrain)
+
+    /**
      * Any thread, once: what [close] does, and the loop then resets the connection (dropping what is unsent) in place of a
      * graceful close. The seat reads nothing and writes nothing more on the caller's account: only the command it queues.
      */
@@ -148,6 +173,10 @@ internal class TcpSeat(
     }
 
     override fun ready(ops: Int) {
+        if (draining) {
+            drain()
+            return
+        }
         try {
             if (ops and Ops.CONNECT != 0) finishConnect()
             if (ops and Ops.READ != 0 && !reader.readable()) drop(Ops.READ)
@@ -161,6 +190,38 @@ internal class TcpSeat(
     }
 
     override fun loopStopped(end: LoopStopped) = failAll(SocketClosedException.General("The socket's loop stopped", end.cause))
+
+    /** Loop thread: drops what the peer sent, a bounded amount a turn; the peer's end, or a failure, closes the channel. */
+    private fun drain() {
+        try {
+            repeat(DRAINS_PER_TURN) {
+                val n = channel.discard()
+                if (n < 0) return endDrained()
+                if (n == 0) return
+            }
+        } catch (e: Exception) {
+            endDrained()
+        }
+    }
+
+    /** Loop thread: the drain is over, whichever way: the seat leaves the loop and the channel closes. */
+    private fun endDrained() {
+        if (!draining) return
+        draining = false
+        detach()
+        channel.closeNow()
+        drained?.run()
+    }
+
+    private fun startDrain() {
+        gathers.abandon(closedCause())
+        channel.endOutput()
+        draining = true
+        interest = Ops.READ
+        apply()
+        // What arrived already is dropped now: a loop wakes only for bytes that arrive from here on.
+        if (draining) drain()
+    }
 
     private fun finishConnect() {
         val waiting = connecting as? Connecting.Waiting ?: return
@@ -191,6 +252,10 @@ internal class TcpSeat(
         connecting = Connecting.None
         detach()
         channel.closeNow()
+        if (draining) {
+            draining = false
+            drained?.run()
+        }
     }
 
     private fun want(op: Int) {
@@ -235,10 +300,15 @@ internal class TcpSeat(
                     gathers.abandon(closedCause())
                     detach()
                 }
+                Job.Drain -> startDrain()
+                Job.EndDrain -> endDrained()
                 Job.Abort -> {
+                    val wasDraining = draining
+                    draining = false
                     gathers.abandon(closedCause())
                     detach()
                     channel.abortNow()
+                    if (wasDraining) drained?.run()
                 }
             }
         } catch (e: Exception) {
@@ -279,5 +349,8 @@ internal class TcpSeat(
     companion object {
         /** The loops every seat of this process runs on, shared with UDP. */
         val loops: ChannelLoopGroup get() = ChannelLoopGroup.shared
+
+        /** The most reads a draining seat makes in one turn of its loop, so a peer that sends without end cannot hold the loop. */
+        private const val DRAINS_PER_TURN = 16
     }
 }

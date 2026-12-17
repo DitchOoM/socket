@@ -137,9 +137,12 @@ socket.close()
 ```
 
 `close()` returns at once. Everything already written still goes out, under the connection's own write
-policy. Over TLS (JVM on Linux and macOS, and Android) the close then sends `close_notify`, so the peer can tell a finished stream
+policy. Over TLS (JVM on every OS, Windows included, and Android) the close then sends `close_notify`, so the peer can tell a finished stream
 from a cut one, and the connection ends. The `close_notify` itself may take as long as the write policy allows, at most five
-seconds. On Windows, and with `-Dsocket.jvm.tcp=nio2`, a close does not send it yet. `abort()` sends
+seconds. After the last byte (and the `close_notify`) the connection ends its output (the FIN), and the connection's loop then
+reads and drops what the peer still sends until the peer's own end, or until that same five seconds pass, and only then closes
+the socket: closing with bytes unread would reset the connection, and a reset lets the peer's stack throw away data it has not
+read yet. Nothing waits for this and no thread is held. `abort()` resets at once and sends
 nothing more, and a write that was cancelled half way is never followed by a `close_notify`: the peer sees a cut. A TLS connection
 that observes tells a `Goodbye` fact (`Sent`, `AlreadySent`, `Cut`, `Aborted`, `PeerGone` or `LimitReached`) before its `Ended`.
 

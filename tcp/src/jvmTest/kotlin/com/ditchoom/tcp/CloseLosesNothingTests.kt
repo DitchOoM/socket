@@ -170,9 +170,15 @@ class CloseLosesNothingTests {
                 null,
                 arrayOf<TrustManager>(
                     object : X509TrustManager {
-                        override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) = Unit
+                        override fun checkClientTrusted(
+                            chain: Array<java.security.cert.X509Certificate>,
+                            authType: String,
+                        ) = Unit
 
-                        override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) = Unit
+                        override fun checkServerTrusted(
+                            chain: Array<java.security.cert.X509Certificate>,
+                            authType: String,
+                        ) = Unit
 
                         override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
                     },
