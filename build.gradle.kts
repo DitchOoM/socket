@@ -660,17 +660,12 @@ allprojects {
 }
 
 // The leak kit (test-shared/leak-kit): every config a test opens connections with gets its own tracked buffer factory, and at the
-// end of each test what a factory still holds is named by where it was taken. OFF unless `-PleakKit` is given together with
-// `-PbufferVersion=<a buffer 7.0 built after buffer #471, publishToMavenLocal>`: its test kit (buffer-testkit) is not on Maven
-// Central yet, and it needs the buffer built with it (the pool's reference counts it reads are not in 7.0.0-alpha06). Off, the
-// tests compile `leaked()` as the identity and nothing else changes. On: JVM tests (and macOS, for the common part).
+// end of each test what a factory still holds is named by where it was taken. OFF unless `-PleakKit` is given: off, the tests
+// compile `leaked()` as the identity and nothing else changes. On: JVM tests (and macOS, for the common part). It uses the
+// buffer-testkit of the buffer version this build uses (`-PbufferVersion` included).
 // `-PleakKitReport=<file>` also sets where the report goes (default: build/reports/leakkit/report.txt).
 val leakKitOn = providers.gradleProperty("leakKit").isPresent
-if (leakKitOn) {
-    check(providers.gradleProperty("bufferVersion").isPresent) {
-        "-PleakKit needs -PbufferVersion=<buffer with buffer-testkit, from publishToMavenLocal>"
-    }
-}
+val leakKitBufferVersion = providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer)
 allprojects {
     if (this != rootProject && name !in setOf("tcp", "udp", "quic-quiche", "http", "http3")) return@allprojects
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
@@ -680,7 +675,7 @@ allprojects {
                 kotlin.srcDir(kit.dir("commonTest/kotlin"))
                 if (leakKitOn) {
                     dependencies {
-                        implementation("com.ditchoom:buffer-testkit:${providers.gradleProperty("bufferVersion").get()}")
+                        implementation("com.ditchoom:buffer-testkit:${leakKitBufferVersion.get()}")
                     }
                 }
             }
