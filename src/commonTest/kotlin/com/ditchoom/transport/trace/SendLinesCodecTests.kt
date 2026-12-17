@@ -4,6 +4,7 @@ import com.ditchoom.buffer.bytes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -15,7 +16,7 @@ class SendLinesCodecTests {
             286.bytes,
             "WouldBlock",
             138_079_400L.nanoseconds,
-            "e86b1d2a9c0f3e51",
+            HandOffTag.Known("e86b1d2a9c0f3e51"),
         )
     private val gate = TraceEvent.SendGate(36_362_300L.nanoseconds, "Full", 2)
     private val wake = TraceEvent.Wake(174_405_400L.nanoseconds, "Writable", 137_900_000L.nanoseconds)
@@ -33,6 +34,21 @@ class SendLinesCodecTests {
             assertEquals(event, TraceEvent.parse(event.toString()))
             assertTrue(!event.isInput, "what this endpoint's socket and loop did is never injected: $event")
         }
+    }
+
+    @Test
+    fun aDatagramWithNoTagIsWrittenAsUnknownAndReadBack() {
+        val unknown = handOff.copy(tag = HandOffTag.Unknown)
+        assertEquals("v1 174441700 HANDOFF 286 WouldBlock 138079400 unknown", unknown.toString())
+        assertEquals(unknown, TraceEvent.parse(unknown.toString()))
+    }
+
+    @Test
+    fun anOldRecordingsAllZeroTagReadsAsUnknownAndAnyOtherTagAsItself() {
+        val old = TraceEvent.parse("v1 174441700 HANDOFF 1200 Sent 0 0000000000000000")
+        assertEquals(HandOffTag.Unknown, assertIs<TraceEvent.HandOff>(old).tag)
+        val tagged = TraceEvent.parse("v1 174441700 HANDOFF 286 Sent 0 0000000000c001ff")
+        assertEquals(HandOffTag.Known("0000000000c001ff"), assertIs<TraceEvent.HandOff>(tagged).tag)
     }
 
     @Test

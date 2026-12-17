@@ -215,19 +215,24 @@ class CoreDispatcherTests {
     fun aBlockCancelledAtEachOfItsWaitsEndsAndTheConnectionGoesOn() =
         run(handler = { if (it.id.id % 8L == 0L) echo(it) else delay(60.seconds) }) { port ->
             val c = connect(port)
-            val echoed = c.open()
-            trip(echoed)
-            val unread = c.open()
-            coroutineScope {
-                cancelled(c, "read") { unread.receive.seam.read(Deadline.Within(60.seconds)) { it.position(it.limit()) } }
-                cancelled(c, "write past the room") {
-                    while (true) unread.send.seam.writeAndFree(bytes(256 * 1024), policy = Deadline.Within(60.seconds))
+            try {
+                val echoed = c.open()
+                trip(echoed)
+                val unread = c.open()
+                coroutineScope {
+                    cancelled(c, "read") { unread.receive.seam.read(Deadline.Within(60.seconds)) { it.position(it.limit()) } }
+                    cancelled(c, "write past the room") {
+                        while (true) unread.send.seam.writeAndFree(bytes(256 * 1024), policy = Deadline.Within(60.seconds))
+                    }
+                    cancelled(c, "delay") { delay(60.seconds) }
+                    cancelled(c, "yield") { while (true) yield() }
+                    cancelled(c, "another dispatcher") { withContext(Dispatchers.Default) { delay(60.seconds) } }
                 }
-                cancelled(c, "delay") { delay(60.seconds) }
-                cancelled(c, "yield") { while (true) yield() }
-                cancelled(c, "another dispatcher") { withContext(Dispatchers.Default) { delay(60.seconds) } }
+                withContext(c.dispatcher) { repeat(20) { trip(echoed) } }
+            } finally {
+                // The bytes the write past the room left queued go back with the connection.
+                c.close(QuicCloseChoice.Immediate())
             }
-            withContext(c.dispatcher) { repeat(20) { trip(echoed) } }
         }
 
     @Test

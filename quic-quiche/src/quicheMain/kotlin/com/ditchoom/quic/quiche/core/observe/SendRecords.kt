@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.observe
 
 import com.ditchoom.buffer.bytes
+import com.ditchoom.transport.trace.HandOffTag
 import com.ditchoom.transport.trace.TraceEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -21,8 +22,12 @@ internal fun FlightRing.handOffAt(
         (lengthAt(i)).bytes,
         HandOffOutcome.entries[subAt(i)].name,
         (nanosAt(i) - bAt(i)).nanoseconds,
-        aAt(i).toULong().toString(HEX_RADIX).padStart(TAG_HEX, '0'),
+        tagOf(aAt(i)),
     )
+
+/** A datagram's last eight bytes as its tag; all zeros is the padding after its last packet, which names nothing. */
+private fun tagOf(last: Long): HandOffTag =
+    if (last == 0L) HandOffTag.Unknown else HandOffTag.Known(last.toULong().toString(HEX_RADIX).padStart(TAG_HEX, '0'))
 
 /** Record [i] of this ring, a [FlightKind.SendGate], as its trace line at [at]. */
 internal fun FlightRing.sendGateAt(

@@ -869,6 +869,32 @@ static int open_sibling(int family, int32_t port, const uint8_t *peer) {
     return qn_udp_open_socket((int64_t)(uintptr_t)spec_a);
 }
 
+/* Opens a wildcard server whose port is also free on the loopback address of `family`, where its siblings bind. The kernel
+ * picks a wildcard's ephemeral port knowing nothing of another process's socket bound to one address of that port, so a
+ * busy host sometimes hands out a port a sibling cannot take (EADDRINUSE). That is the host's, not the library's: the
+ * port is probed with the sibling's own bind (QN_SHARE_ADDRESS), and a port a foreign socket holds is given up for the
+ * next one the kernel offers. Anything else a probe meets is a failure. */
+static int open_wildcard_with_free_address(int family, int32_t *port) {
+    enum { MOST_PORTS = 64 };
+    for (int tries = 0; tries < MOST_PORTS; tries++) {
+        int server = open_wildcard();
+        CHECK(server >= 0, "siblings family %d: wildcard open %d", family, server);
+        *port = rec_int(spec_b + QN_SPEC_LOCAL, 4);
+        int probe = open_sibling(family, *port, NULL);
+        if (probe >= 0) {
+            qn_close(probe);
+            return server;
+        }
+        qn_close(server);
+        if (probe != -QN_EADDRINUSE) {
+            CHECK(0, "siblings family %d: the sibling was refused %d", family, probe);
+            return -1;
+        }
+    }
+    CHECK(0, "siblings family %d: no wildcard port was free on its loopback address in %d tries", family, MOST_PORTS);
+    return -1;
+}
+
 /* A client of `family` on loopback, connected to `port` on loopback; its own local record is written to `local`. */
 static int open_client(int family, int32_t port, uint8_t *local) {
     static uint8_t spec_c[QN_SPEC_BYTES];
@@ -891,9 +917,8 @@ static void client_sends(int client, int family) {
  * PKTINFO: the core stamps its own address), and replies from it with the source left out (QN_SOURCE_BOUND) reach a
  * client connected to that address. Once it closes, the address's datagrams reach the wildcard again. */
 static void sibling_takes_its_address(int family) {
-    int server = open_wildcard();
-    CHECK(server >= 0, "siblings family %d: wildcard open %d", family, server);
-    int32_t port = rec_int(spec_b + QN_SPEC_LOCAL, 4);
+    int32_t port;
+    int server = open_wildcard_with_free_address(family, &port);
     int sibling = open_sibling(family, port, NULL);
     CHECK(sibling >= 0, "siblings family %d: the sibling was refused %d", family, sibling);
     uint8_t local[24];
@@ -928,8 +953,8 @@ static void sibling_takes_its_address(int family) {
 /* A sibling bound and connected to one peer takes every datagram of that 4-tuple; another client on the same address
  * still reaches the wildcard. */
 static void connected_sibling_takes_its_tuple(int family) {
-    int server = open_wildcard();
-    int32_t port = rec_int(spec_b + QN_SPEC_LOCAL, 4);
+    int32_t port;
+    int server = open_wildcard_with_free_address(family, &port);
     uint8_t first_local[24], other_local[24];
     int first = open_client(family, port, first_local);
     int other = open_client(family, port, other_local);
@@ -951,8 +976,8 @@ static void connected_sibling_takes_its_tuple(int family) {
  * connect. Reported, not asserted: the core reads a new socket dry before it publishes it, so either outcome is
  * delivered to the right connection. */
 static void bind_to_connect_stray(void) {
-    int server = open_wildcard();
-    int32_t port = rec_int(spec_b + QN_SPEC_LOCAL, 4);
+    int32_t port;
+    int server = open_wildcard_with_free_address(6, &port);
     uint8_t first_local[24], other_local[24];
     int first = open_client(6, port, first_local);
     int other = open_client(6, port, other_local);

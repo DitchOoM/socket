@@ -11,6 +11,7 @@ import com.ditchoom.quic.NetworkTold
 import com.ditchoom.quic.PathLabel
 import com.ditchoom.quic.PathMoveStep
 import com.ditchoom.quic.PathStepTaken
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.TimerFired
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
@@ -326,13 +327,21 @@ internal class ConnFlight(
     }
 }
 
-/** Whether the connection's end is a failure, whose recording a limit on what a test keeps never drops: not a close either side asked for. */
-private fun ConnEnd.inError(): Boolean =
+/**
+ * Whether the connection's end is a failure, whose recording a limit on what a test keeps never drops. A close that
+ * carries an error follows the error it carries: a transport error or a TLS alert (either side's) is a failure, [QuicError.NoError]
+ * is not, and a peer's application close is one when its code is not zero. Every other end is a failure unless it is one nobody
+ * asked for a verdict on: the loop or server being stopped, a connection freed before it ended, quiche naming neither side.
+ */
+internal fun ConnEnd.inError(): Boolean =
     when (this) {
-        is ConnEnd.ByPeerApplication, is ConnEnd.ByLocal, is ConnEnd.ServerClosed, is ConnEnd.ServerClosedUnsettled, is ConnEnd.LoopStopped,
+        is ConnEnd.ByPeerTransport -> error !is QuicError.NoError
+        is ConnEnd.ByLocal -> error !is QuicError.NoError
+        is ConnEnd.ByPeerApplication -> code.value != 0L
+        is ConnEnd.ServerClosed, is ConnEnd.ServerClosedUnsettled, is ConnEnd.LoopStopped,
         is ConnEnd.NoErrorRecorded, is ConnEnd.Released,
         -> false
-        is ConnEnd.ByPeerTransport, is ConnEnd.IdleTimeout, is ConnEnd.HandshakeTimedOut, is ConnEnd.NeverSent,
+        is ConnEnd.IdleTimeout, is ConnEnd.HandshakeTimedOut, is ConnEnd.NeverSent,
         is ConnEnd.HandshakeSendRefused, is ConnEnd.ServerCertificateRefused, is ConnEnd.AccessDenied, is ConnEnd.SocketFailed,
         is ConnEnd.ProcessingFailed, is ConnEnd.CallerFailed, is ConnEnd.LoopFailed, is ConnEnd.NetworkLost, is ConnEnd.LocalAddressGone,
         is ConnEnd.NoUsablePath, is ConnEnd.EarlyDataRejected,
