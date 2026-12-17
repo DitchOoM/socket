@@ -67,11 +67,8 @@ class LinuxAcceptHandOffTests {
                 assertTrue(collection.isCompleted, "the cancelled collection must end once its way back has run")
                 assertEquals(0, delivered.value, "the collection was cancelled before the hand-off")
                 client.close()
-                assertEquals(
-                    baseline,
-                    IoUringManager.activeSockets,
-                    "an accepted socket the collector never received must be closed, not left counted open",
-                )
+                // The close is a goodbye on the ring (our FIN, then until the peer's end): the count settles once the peer's FIN came.
+                assertSocketCountReturnsTo(baseline)
             } finally {
                 collection.cancel()
                 releases.runQueued()
@@ -112,7 +109,8 @@ class LinuxAcceptHandOffTests {
                 assertTrue(collection.isCompleted, "a listener closed during the hand-off ends the collection")
                 assertEquals(1, delivered.value, "the collector receives the socket when nothing held the release")
                 client.close()
-                assertEquals(baseline, IoUringManager.activeSockets, "the collector's close must be the socket's close")
+                // The collector's close is the socket's close: a goodbye on the ring, which ends once the peer's FIN came.
+                assertSocketCountReturnsTo(baseline)
             } finally {
                 collection.cancel()
                 stepped.runQueued()

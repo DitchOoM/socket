@@ -27,6 +27,7 @@ import com.ditchoom.io.loop.uring.linux.sockaddr
 import com.ditchoom.io.loop.uring.linux.socklen_t
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
+import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.ApplicationProtocol
@@ -149,6 +150,9 @@ class LinuxClientSocket internal constructor(
      * The descriptor's last-out release frees the connection only when no read or write is inside, so it never meets a call.
      */
     private val turn = Mutex()
+
+    /** Runs [block] with this socket's descriptor while it cannot be closed under it: for tests that read the descriptor's own state. */
+    internal fun <T> withDescriptorNow(block: (fd: Int) -> T): T = descriptor.withOpenNow(block)
 
     override val isOpen: Boolean get() = descriptor.isOpen
 
@@ -996,9 +1000,16 @@ class LinuxClientSocket internal constructor(
         scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 
+    /**
+     * The goodbye: after everything written (and the TLS close_notify, sent as the descriptor is released) the FIN, then what the
+     * peer still sends is read and dropped on the ring until its end or [goodbyeLimit] on the config's clock, and only then the
+     * descriptor closes. A close with bytes the peer sent unread would otherwise reset the connection, and a reset lets the
+     * peer's stack throw away what it has not read: our data and our close_notify. Nothing waits here; [abort] still resets.
+     */
     private suspend fun closeNow() {
         scopedSends.close()
-        closeInternal()
+        descriptor.closeGracefully(goodbyeLimit(writePolicy))
+        closeRequested.complete(Unit)
         releaseBuffers()
         // Told last: the end, then what the connection still holds once its pools gave their memory back.
         scopedReads.close()

@@ -21,6 +21,7 @@ import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
+import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.ClientSocket
@@ -268,9 +269,15 @@ open class LinuxSocketWrapper(
         scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 
+    /**
+     * The goodbye: after everything written (and the TLS close_notify, sent as the descriptor is released) the FIN, then what the
+     * peer still sends is read and dropped on the ring until its end or [goodbyeLimit] on the config's clock, and only then the
+     * descriptor closes. A close with bytes the peer sent unread would otherwise reset the connection, and a reset lets the
+     * peer's stack throw away what it has not read: our data and our close_notify. Nothing waits here; [abort] still resets.
+     */
     private suspend fun closeNow() {
         scopedSends.close()
-        closeInternal()
+        descriptor.closeGracefully(goodbyeLimit(writePolicy))
         releaseBuffers()
         // Told last: the end, then what the connection still holds once its pools gave their memory back.
         scopedReads.close()
