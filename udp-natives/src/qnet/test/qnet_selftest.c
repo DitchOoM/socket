@@ -1235,6 +1235,11 @@ static void connected_batch_never_sleeps(void) {
     real_sendmsg_x = qn_sendmsg_x;
     qn_sendmsg_x = counted_sendmsg_x;
 #endif
+#if QN_KQUEUE
+    const int on_darwin = 1;
+#else
+    const int on_darwin = 0;
+#endif
     const int refusals[2] = {ENOBUFS, EAGAIN};
     const int named[2] = {QN_ENOBUFS, QN_EAGAIN};
     for (int family = 4; family <= 6; family += 2) {
@@ -1244,7 +1249,7 @@ static void connected_batch_never_sleeps(void) {
         for (int32_t i = 0; i < 6; i++) fill(i, 400 + 100 * i);
         for (int mode = QN_IO_ONE; mode <= QN_IO_MULTI; mode++) {
             /* Linux's batched call (sendmmsg) is its own path with its own tests; only Darwin's is held to one sendmsg per datagram. */
-            if (mode == QN_IO_MULTI && (!QN_KQUEUE || !(qn_udp_capabilities(client) & QN_CAP_MULTI))) continue;
+            if (mode == QN_IO_MULTI && (!on_darwin || !(qn_udp_capabilities(client) & QN_CAP_MULTI))) continue;
             int32_t lengths[64];
             shim_calls = shim_dontwait_calls = 0;
             shim_fail_at = -1;
