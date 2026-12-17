@@ -37,6 +37,8 @@ RING_SAMPLE_INTERVAL="${CAPTURE_RING_SAMPLE_INTERVAL:-$ring_default_interval}" #
 RING_SAMPLE_KEEP="${CAPTURE_RING_SAMPLE_KEEP:-$ring_default_keep}"             # the last ~50 s of snapshots
 RING_SAMPLE_HOLD="${CAPTURE_RING_SAMPLE_HOLD:-4}"             # longest one snapshot may hold its process
 RING_FREEZE_KEEP="${CAPTURE_RING_FREEZE_KEEP:-4}"             # failures whose pre-failure window is kept
+RING_MACHINE_HOLD="${CAPTURE_RING_MACHINE_HOLD:-5}"           # longest the machine's one-line probe may run
+RING_MACHINE_KEEP="${CAPTURE_RING_MACHINE_KEEP:-200}"         # lines of machine.log kept (about 17 min at the default interval)
 FLIGHT_ROOT="${CAPTURE_FLIGHT_ROOT:-${GITHUB_WORKSPACE:-$PWD}}" # where modules' build/core-flight directories are
 RING_XCTRACE_WINDOW="${CAPTURE_RING_XCTRACE_WINDOW:-30}"      # seconds per Time Profiler recording
 RING_XCTRACE_KEEP="${CAPTURE_RING_XCTRACE_KEEP:-2}"           # recordings kept (the last ~60 s)
@@ -244,6 +246,9 @@ watch() { # <dir> <budget-minutes> <kill>
 # A failed test's failure file appearing under a build/core-flight freezes the ring as it stands into
 # frozen-<n>-<test>/: the window BEFORE the failure, which the rolling ring would otherwise overwrite while later
 # tests run. At most RING_FREEZE_KEEP failures are frozen.
+# Beside the per-process snapshots, one loop of its own writes a line of the whole machine's memory pressure, free and
+# compressed pages, paging counters, swap and load (machine.log): the snapshots wait on `ps -M` and `sample`, and a
+# machine that is paging holds exactly those, so the line must not wait on them.
 
 # New failure files since the last look: the window of each is frozen, newest first, at most RING_FREEZE_KEEP all told.
 freeze_on_failures() { # <pid dir>
@@ -259,6 +264,7 @@ freeze_on_failures() { # <pid dir>
     frozen=$(printf '%s/frozen-%02d-%s' "$d" "$((n + 1))" "$name")
     mkdir -p "$frozen"
     cp "$d"/sample-*.txt "$d"/threads-*.txt "$d"/ticks.log "$frozen"/ 2>/dev/null
+    cp "$(dirname "$d")/machine.log" "$frozen"/ 2>/dev/null
     echo "failure file: $f (written $(date -u -r "$f" '+%H:%M:%S' 2>/dev/null)); frozen at $(date -u '+%H:%M:%S')" >"$frozen/FROZEN.txt"
     echo "ring: froze the window before $f"
   done
@@ -305,9 +311,46 @@ ring_pid_loop() { # <ringdir> <pid> <mode>
   done
 }
 
+# One line of what the whole machine was doing: memory pressure level (1 normal, 2 warn, 4 critical), swap in use, free,
+# inactive and compressed pages, the counters whose growth between two lines is paging (pageins, pageouts, swapins,
+# swapouts, decompressions), and the load averages. A line is a few commands; a stalled machine makes them slow, so the
+# line says how long it took (a probe cut off after RING_MACHINE_HOLD s says so). Nothing here needs root, takes a task port
+# or suspends a process.
+machine_probe() {
+  local pr sw la
+  pr=$(sysctl -n kern.memorystatus_vm_pressure_level 2>&1 | tr -d '\n')
+  sw=$(sysctl -n vm.swapusage 2>&1 | awk '{print $6}')
+  la=$(sysctl -n vm.loadavg 2>&1 | tr -d '{}' | awk '{print $1 "," $2 "," $3}')
+  printf 'pressure=%s swapused=%s load=%s ' "$pr" "$sw" "$la"
+  vm_stat 2>&1 | awk '
+    /^Pages free/ {f = $3} /^Pages inactive/ {i = $3} /^Pages occupied by compressor/ {c = $5}
+    /^Decompressions/ {d = $2} /^Pageins/ {pi = $2} /^Pageouts/ {po = $2} /^Swapins/ {si = $2} /^Swapouts/ {so = $2}
+    END { gsub(/\./, "", f); gsub(/\./, "", i); gsub(/\./, "", c); gsub(/\./, "", d); gsub(/\./, "", pi); gsub(/\./, "", po); gsub(/\./, "", si); gsub(/\./, "", so)
+          printf "free=%s inactive=%s compressed=%s decompressions=%s pageins=%s pageouts=%s swapins=%s swapouts=%s", f, i, c, d, pi, po, si, so }'
+}
+
+# A line each RING_SAMPLE_INTERVAL s into <ringdir>/machine.log, the last RING_MACHINE_KEEP lines kept. Its own loop: the
+# per-process snapshots wait on `ps -M` and `sample`, which are the commands a stalled machine holds, and the machine's
+# state during that stretch is what says why.
+machine_loop() { # <ringdir>
+  local rd="$1" log="$1/machine.log" began line
+  while [ ! -e "$rd/stop" ]; do
+    began=$(date +%s)
+    line="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+    local tmp="$rd/machine.probe"
+    bounded "$RING_MACHINE_HOLD" machine_probe >"$tmp" 2>&1
+    if [ -s "$tmp" ]; then line="$line $(cat "$tmp") took=$(($(date +%s) - began))s"; else line="$line probe=none took=$(($(date +%s) - began))s"; fi
+    echo "$line" >>"$log"
+    tail -n "$RING_MACHINE_KEEP" "$log" >"$log.cut" 2>/dev/null && mv "$log.cut" "$log"
+    sleep "$RING_SAMPLE_INTERVAL"
+  done
+}
+
 ring() { # <dir> <mode>
   local dir="$1" mode="$2" rd="$1/ring" pid
   mkdir -p "$rd"
+  machine_loop "$rd" </dev/null >>"$rd/ring.log" 2>&1 &
+  echo $! >"$rd/loop-machine.pid"
   while sleep 2; do
     [ -e "$rd/stop" ] && exit 0
     for pid in $(pgrep -x "$NATIVE_NAME" 2>/dev/null | head -"$MAX_PIDS"); do
@@ -360,7 +403,7 @@ collect_ring() { # <dir> <out>
     [ -f "$f" ] && grep -q "failed with errors\|rror" "$f" 2>/dev/null && echo "ring: ${f#"$rd"/} reports: $(tr '\n' ' ' <"$f" | head -c 600)"
   done
   # The windows frozen at failures first: they are what the rolling ring could not keep.
-  for t in $(ls -d "$rd"/pid-*/frozen-*/* 2>/dev/null) $(ls -td "$rd"/pid-*/xctrace-*.trace "$rd"/pid-*/sample-*.txt "$rd"/pid-*/threads-*.txt "$rd"/pid-*/ticks.log 2>/dev/null); do
+  for t in $(ls -d "$rd"/pid-*/frozen-*/* 2>/dev/null) $(ls -td "$rd"/pid-*/xctrace-*.trace "$rd"/pid-*/sample-*.txt "$rd"/pid-*/threads-*.txt "$rd"/pid-*/ticks.log "$rd"/machine.log 2>/dev/null); do
     case "$t" in
       */frozen-*/*) name="$(basename "$(dirname "$(dirname "$t")")")-$(basename "$(dirname "$t")")-$(basename "$t")" ;;
       *) name="$(basename "$(dirname "$t")")-$(basename "$t")" ;;
@@ -391,6 +434,10 @@ Timeline ring of a test process (the minutes before the job failed).
   pid-*-sample-*.txt.gz    `sample <pid> 1` snapshots, oldest first by the number in the name: gunzip -c, then read "Call graph:"
   pid-*-threads-*.txt.gz   the same moments: the process's memory and every thread's state and CPU time (`ps -M`)
   pid-*-ticks.log.gz       each snapshot's number, start and end (UTC): a gap longer than the interval is the process held
+  ring-machine.log.gz      one line per interval for the whole machine (UTC): memory pressure (1 normal, 2 warn, 4 critical), swap in
+                     use, free/inactive/compressed pages, paging counters (growth between lines = pages moved), load averages,
+                     and how long the line took to take (a slow line is a slow machine). pid-*-frozen-NN-*-machine.log.gz is the
+                     same log as it stood at that failure. Read it against the ticks of the same minutes.
   pid-*-frozen-NN-<test>-* the ring as it stood when <test>'s failure file appeared: the window before that failure
 A hot frame in every snapshot, or a thread parked in the same frame across all of them, is the stall.
 TXT
