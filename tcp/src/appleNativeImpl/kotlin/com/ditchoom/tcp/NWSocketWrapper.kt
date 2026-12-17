@@ -221,6 +221,8 @@ open class NWSocketWrapper(
         if (sendFailure != null) throw sendFailure
         return readMutex.withLock {
             val pending = inFlightRead ?: startReceive(conn).also { inFlightRead = it }
+            // The close sets its flag before it ends the read in flight, and this stores the read before it looks at the flag: one of them sees the other.
+            if (closedLocally) pending.completeExceptionally(SocketClosedException.General("Socket is closed"))
             val waited =
                 try {
                     if (deadline.isInfinite()) {
