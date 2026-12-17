@@ -66,20 +66,18 @@ internal class LoopLifeCell(
         if (!keeping && listing is LoopListing.Unlisted) return
         val tally = counts.tally()
         val events = flight.events()
-        listing.stopped(LoopRead.Stopped(tally, events))
+        when (listing) {
+            is LoopListing.Unlisted -> Unit
+            is LoopListing.Listed -> listing.stopped(LoopRead.Stopped(tally, events))
+        }
         if (keeping) FlightEvidence.add(EndedLoop(loop, end.recorded(), tally, events))
     }
 }
 
 /** Whether a loop is listed for a test's failure to read ([StartedLoop]). */
 internal sealed interface LoopListing {
-    /** The loop stopped, having counted and recorded [read]; on the loop's thread. */
-    fun stopped(read: LoopRead.Stopped)
-
     /** Nothing is kept: the loop started outside a recorded test. */
-    data object Unlisted : LoopListing {
-        override fun stopped(read: LoopRead.Stopped) = Unit
-    }
+    data object Unlisted : LoopListing
 
     /** Listed: asked while it runs, the [Loop] answers itself; once stopped only what it said last is kept, so the list holds no ended loop. */
     @Published
@@ -89,7 +87,8 @@ internal sealed interface LoopListing {
         LiveLoop {
         private val now = AtomicReference<LiveLoop>(LiveLoop { LoopAsk(loop).also(loop.port::submit) })
 
-        override fun stopped(read: LoopRead.Stopped) = now.store(LiveLoop { LoopAnswer { read } })
+        /** The loop stopped, having counted and recorded [read]; on the loop's thread. */
+        fun stopped(read: LoopRead.Stopped) = now.store(LiveLoop { LoopAnswer { read } })
 
         override fun ask(): LoopAnswer = now.load().ask()
     }
