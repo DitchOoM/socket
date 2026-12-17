@@ -117,6 +117,7 @@ object SoakClient {
         val quicPort = prop("quic", "39103").toInt()
         val quicBPort = prop("quicb", "39104").toInt()
         KernelView.portOf = mapOf("tcp" to tcpPort.toString(), "tls" to tlsPort.toString())
+        KernelView.otherPid = prop("serverPid", "-1").toLong()
         val idleSecs = prop("idleSecs", "60").toLong()
         println(
             "client up pid=${ProcessHandle.current().pid()} cpus=${Runtime.getRuntime().availableProcessors()} jdk=${System.getProperty(
@@ -305,31 +306,7 @@ object SoakClient {
             repeat(nQuic) { longJobs.add(longQuic(it)) }
 
             // ---- phases ------------------------------------------------------------------------------
-            val netstat = {
-                runCatching {
-                    val text =
-                        ProcessBuilder(
-                            "netstat",
-                            "-an",
-                            "-p",
-                            "tcp",
-                        ).redirectErrorStream(true).start().inputStream.bufferedReader().readText()
-                    val ours = text.lineSequence().filter { l -> listOf(tcpPort, tlsPort).any { l.contains(".$it ") } }
-                    "tw=${text.lineSequence().count {
-                        it.contains(
-                            "TIME_WAIT",
-                        )
-                    }} twOurs=${ours.count {
-                        it.contains(
-                            "TIME_WAIT",
-                        )
-                    }} est=${ours.count {
-                        it.contains(
-                            "ESTABLISHED",
-                        )
-                    }} closeWait=${ours.count { it.contains("CLOSE_WAIT") }} finWait=${ours.count { it.contains("FIN_WAIT") }}"
-                }.getOrDefault("netstat?")
-            }
+            val netstat = { KernelView.establishedLine() }
 
             suspend fun snapshot(label: String) {
                 val own = Resources.settled()

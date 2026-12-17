@@ -65,8 +65,8 @@ object Judging {
     /**
      * A reset is sent once. macOS drops the second reset of a flow that comes within net.inet.tcp.rst_rlc_bucket_ms of the first: a reset
      * sent soon after data the peer's kernel has not acknowledged is not exact, the peer's kernel asks for confirmation, and the confirming
-     * reset is the one that is dropped. The peer's end then stays established for good. This is the client's side of it: the server's ABORT or
-     * THROW (SO_LINGER 0, so what the server had not sent is discarded, frames still outstanding included) and the kernel still holding a
+     * reset is the one that is dropped. The peer's end then stays established for good. This is the client's side of it: the server's ABORT
+     * (SO_LINGER 0, so what the server had not sent is discarded, frames still outstanding included) and the kernel still holding a
      * client end with no server end. It is the system's loss, so it is named, not failed. Anywhere else the same stall is a failure.
      */
     fun resetLostBySystem(
@@ -77,7 +77,7 @@ object Judging {
     ): Boolean =
         isMac &&
             serverEnds &&
-            (variant == Variant.ABORT || variant == Variant.THROW) &&
+            variant == Variant.ABORT &&
             kernelOrphans.isNotEmpty()
 
     /**

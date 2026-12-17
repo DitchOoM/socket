@@ -74,7 +74,7 @@ class JudgingTest {
     fun aLostResetIsNamedOnlyWhenEveryConditionHolds() {
         val orphan = listOf("49533->39102")
         assertTrue(Judging.resetLostBySystem(true, true, Variant.ABORT, orphan))
-        assertTrue(Judging.resetLostBySystem(true, true, Variant.THROW, orphan))
+        assertFalse(Judging.resetLostBySystem(true, true, Variant.THROW, orphan), "a throw ends with a graceful close")
         assertFalse(Judging.resetLostBySystem(false, true, Variant.ABORT, orphan), "Linux")
         assertFalse(Judging.resetLostBySystem(true, false, Variant.ABORT, orphan), "not a server-ends link")
         assertFalse(Judging.resetLostBySystem(true, true, Variant.CLOSE, orphan))
@@ -121,23 +121,52 @@ class JudgingTest {
 
     private val listing =
         listOf(
-            "Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)",
-            "tcp4       0      0  127.0.0.1.39101        *.*                    LISTEN",
-            "tcp4       0      0  127.0.0.1.39102        *.*                    LISTEN",
-            "tcp4       0      0  127.0.0.1.50111        127.0.0.1.39101        ESTABLISHED",
-            "udp4       0      0  *.5353                 *.*",
+            "COMMAND   PID USER   FD   TYPE DEVICE SIZE/OFF NODE NAME",
+            "java     1001 user   41u  IPv4 0xa1      0t0  TCP 127.0.0.1:39101 (LISTEN)",
+            "java     1001 user   42u  IPv4 0xa2      0t0  TCP 127.0.0.1:39102 (LISTEN)",
+            "java     1001 user   50u  IPv4 0xa3      0t0  TCP 127.0.0.1:39101->127.0.0.1:50111 (ESTABLISHED)",
+            "java     1001 user   51u  IPv4 0xa4      0t0  TCP 127.0.0.1:39101->127.0.0.1:50112 (ESTABLISHED)",
+            "java     1001 user   52u  IPv4 0xa5      0t0  TCP 127.0.0.1:39102->127.0.0.1:50113 (ESTABLISHED)",
+            "java     1002 user   60u  IPv4 0xb1      0t0  TCP 127.0.0.1:50111->127.0.0.1:39101 (ESTABLISHED)",
+            "java     1002 user   61u  IPv4 0xb3      0t0  TCP 127.0.0.1:50114->127.0.0.1:39101 (ESTABLISHED)",
+            "java     1002 user   62u  IPv6 0xb4      0t0  TCP [::1]:50115->[::1]:39102 (ESTABLISHED)",
         )
 
     @Test
+    fun theSocketsAreParsedWithTheirPorts() {
+        val socks = KernelView.parse(listing)
+        assertEquals(8, socks.size)
+        assertEquals("39101", socks[0].localPort)
+        assertNull(socks[0].remote)
+        assertEquals("50111", socks[2].remotePort)
+        assertEquals("39102", socks[7].remotePort)
+    }
+
+    @Test
     fun theKernelListIsReadableOnlyWhenItShowsOurOwnListeners() {
-        assertEquals(setOf("39101", "39102"), KernelView.listeningPorts(listing))
-        assertTrue(KernelView.showsAllListening(listing, setOf("39101", "39102")))
-        assertFalse(KernelView.showsAllListening(listing, setOf("39101", "39102", "39999")))
-        // the list a blind shell gets: only the header and other protocols
-        val blind = listOf(listing.first(), listing.last())
+        val socks = KernelView.parse(listing)
+        assertEquals(setOf("39101", "39102"), KernelView.listeningPorts(socks))
+        assertTrue(KernelView.showsAllListening(socks, setOf("39101", "39102")))
+        assertFalse(KernelView.showsAllListening(socks, setOf("39101", "39102", "39999")))
+        // what a blind shell gets: the header only
+        val blind = KernelView.parse(listing.take(1))
         assertTrue(KernelView.listeningPorts(blind).isEmpty())
         assertFalse(KernelView.showsAllListening(blind, setOf("39101", "39102")))
         assertFalse(KernelView.showsAllListening(emptyList(), setOf("39101")))
-        assertFalse(KernelView.showsAllListening(listing, emptySet()))
+        assertFalse(KernelView.showsAllListening(socks, emptySet()))
+    }
+
+    @Test
+    fun anOrphanIsAnEstablishedEndWhoseMirrorNoProcessHolds() {
+        val socks = KernelView.parse(listing)
+        // 50114 has no server end; 50112 has a server end and no client end; 50113 and the IPv6 pair are partly missing too
+        assertEquals(listOf("50114->39101"), KernelView.clientOrphans(socks, "39101"))
+        assertEquals(listOf("39101<-50112"), KernelView.serverOrphans(socks, "39101"))
+        assertEquals(listOf("39102<-50113"), KernelView.serverOrphans(socks, "39102"))
+        assertEquals(listOf("50115->39102"), KernelView.clientOrphans(socks, "39102"))
+        // a pair held on both sides is no orphan: drop the stray ends and nothing is left
+        val whole = KernelView.parse(listing.filterIndexed { i, _ -> i in listOf(0, 1, 2, 3, 6) })
+        assertTrue(KernelView.clientOrphans(whole, "39101").isEmpty())
+        assertTrue(KernelView.serverOrphans(whole, "39101").isEmpty())
     }
 }

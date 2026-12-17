@@ -271,6 +271,7 @@ object SoakServer {
                                     "CPU" -> out.write("${Resources.cpuSeconds()}\n")
                                     "PID" -> {
                                         Watchtower.peerPid = parts.getOrElse(1) { "-1" }.toLongOrNull() ?: -1
+                                        KernelView.otherPid = Watchtower.peerPid
                                         out.write("OK\n")
                                     }
                                     "LIVE" ->

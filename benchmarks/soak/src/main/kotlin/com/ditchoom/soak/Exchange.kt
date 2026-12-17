@@ -241,91 +241,110 @@ fun Throwable.rethrowCancel() {
 }
 
 /**
- * The kernel's own list of this host's TCP connections (`netstat -an`), read only when a stall asks: the client ends that are still
- * established to one of the soak's server ports while no connection from that port to them exists any more. A reset that was lost leaves
- * exactly that, and nothing in the process can see it.
+ * The sockets of the soak's own two processes (`lsof -nP -a -p <server>,<client> -iTCP`), read only when a stall or an idle link asks: an
+ * ESTABLISHED socket of one process whose mirror (the same pair seen from the other end) no process of ours holds. A reset that was lost
+ * leaves exactly that, and nothing else in the process can see it.
+ *
+ * What this cannot see: a socket its process has closed but the kernel still keeps (FIN_WAIT, TIME_WAIT, a lingering end) has no descriptor,
+ * so it looks gone, and the other end of it looks like an orphan. That is why the result is used only for the server's ABORT and the client's
+ * abort after writing, where a reset (not a graceful close) ended the link, never for a graceful close. The server's THROW is left out: the
+ * library ends it with a graceful close (it always ended as PeerFinished in the 60-minute run).
  */
 object KernelView {
     /** The server port of each kind (`tcp`, `tls`), set by both programs at start. */
     @Volatile
     var portOf: Map<String, String> = emptyMap()
 
+    /** The process id of the other program: the client knows the server's from its property, the server learns the client's over the control connection. */
+    @Volatile
+    var otherPid: Long = -1
+
     private val ports: Set<String> get() = portOf.values.toSet()
 
-    private class Ends(
-        val serverPeers: HashSet<String> = HashSet(),
-        val serverEstablished: ArrayList<Pair<String, String>> = ArrayList(),
-        val clientLocals: HashSet<String> = HashSet(),
-        val clientEstablished: ArrayList<Pair<String, String>> = ArrayList(),
-    )
+    /** One TCP socket of ours as lsof prints it: `local->remote (STATE)` or `local (LISTEN)`. */
+    class Sock(
+        val local: String,
+        val remote: String?,
+        val state: String,
+    ) {
+        val localPort: String get() = local.substringAfterLast(':')
+        val remotePort: String? get() = remote?.substringAfterLast(':')
+    }
 
-    private fun read(): Ends? =
+    private val NAME = Regex("""TCP\s+(\S+?)(?:->(\S+))?\s+\((\w+)\)""")
+
+    /** The sockets in an `lsof -nP -iTCP` listing (the header and anything else is skipped). */
+    fun parse(lines: List<String>): List<Sock> =
+        lines.mapNotNull { l -> NAME.find(l)?.let { m -> Sock(m.groupValues[1], m.groupValues[2].ifEmpty { null }, m.groupValues[3]) } }
+
+    /** The ports in LISTEN state. */
+    fun listeningPorts(socks: List<Sock>): Set<String> = socks.filter { it.state == "LISTEN" }.map { it.localPort }.toSet()
+
+    /** True when [socks] show every one of [ports] listening: the proof that the list is the real one. */
+    fun showsAllListening(
+        socks: List<Sock>,
+        ports: Set<String>,
+    ): Boolean = ports.isNotEmpty() && listeningPorts(socks).containsAll(ports)
+
+    private fun mirrorHeld(
+        socks: List<Sock>,
+        s: Sock,
+    ): Boolean = socks.any { it.local == s.remote && it.remote == s.local }
+
+    /** Client ends to server port [port] that are ESTABLISHED while no socket of ours holds the server's end, as `clientPort->serverPort`. */
+    fun clientOrphans(
+        socks: List<Sock>,
+        port: String,
+    ): List<String> =
+        socks
+            .filter { it.state == "ESTABLISHED" && it.remotePort == port && it.localPort != port && !mirrorHeld(socks, it) }
+            .map { "${it.localPort}->$port" }
+
+    /** Server ends on [port] that are ESTABLISHED while no socket of ours holds the client's end, as `serverPort<-clientPort`. */
+    fun serverOrphans(
+        socks: List<Sock>,
+        port: String,
+    ): List<String> =
+        socks
+            .filter { it.state == "ESTABLISHED" && it.localPort == port && !mirrorHeld(socks, it) }
+            .map { "$port<-${it.remotePort}" }
+
+    private fun lsof(): List<String>? =
         try {
-            val t0 = System.nanoTime()
-            Stats.add("kernelView.calls")
-            val p = ProcessBuilder("netstat", "-an").redirectErrorStream(true).start()
+            val own = ProcessHandle.current().pid()
+            val other = otherPid
+            val pids = if (other > 0) "$own,$other" else "$own"
+            val p = ProcessBuilder("lsof", "-nP", "-a", "-p", pids, "-iTCP").redirectErrorStream(true).start()
             val lines = p.inputStream.bufferedReader().readLines()
             p.waitFor()
-            Stats.add("kernelView.us", (System.nanoTime() - t0) / 1000)
-            // blind from this shell (the list comes back without our own listeners): never judge on it
-            if (Judging.IS_MAC && listeningPorts(lines).none { it in ports }) {
-                Stats.add("kernelView.unreadable")
-                return null
-            }
-            val e = Ends()
-            for (l in lines) {
-                val c = l.trim().split(Regex("\\s+"))
-                if (c.size < 6 || !c[0].startsWith("tcp")) continue
-                val lp = c[3].substringAfterLast('.').substringAfterLast(':')
-                val fp = c[4].substringAfterLast('.').substringAfterLast(':')
-                if (lp in ports) {
-                    e.serverPeers.add(c[4])
-                    if (c[5] == "ESTABLISHED") e.serverEstablished.add(c[4] to "$lp<-$fp")
-                } else if (fp in ports) {
-                    e.clientLocals.add(c[3])
-                    if (c[5] == "ESTABLISHED") e.clientEstablished.add(c[3] to "$lp->$fp")
-                }
-            }
-            e
+            lines
         } catch (_: Exception) {
             null
         }
 
-    /** The ports that a `netstat -an` list shows in LISTEN state. */
-    fun listeningPorts(lines: List<String>): Set<String> {
-        val out = HashSet<String>()
-        for (l in lines) {
-            val c = l.trim().split(Regex("\\s+"))
-            if (c.size < 6 || !c[0].startsWith("tcp") || c[5] != "LISTEN") continue
-            out.add(c[3].substringAfterLast('.').substringAfterLast(':'))
+    /** The sockets of ours; null, never an empty list, when the list does not show our own listeners (a bounce stops one at a time). */
+    private fun read(): List<Sock>? {
+        val t0 = System.nanoTime()
+        Stats.add("kernelView.calls")
+        val lines = lsof()
+        Stats.add("kernelView.us", (System.nanoTime() - t0) / 1000)
+        val socks = lines?.let { parse(it) }
+        if (socks == null || otherPid <= 0 || listeningPorts(socks).none { it in ports }) {
+            Stats.add("kernelView.unreadable")
+            return null
         }
-        return out
+        return socks
     }
 
-    /** True when [lines] show every one of [ports] listening: the proof that the list is the real one. */
-    fun showsAllListening(
-        lines: List<String>,
-        ports: Set<String>,
-    ): Boolean = ports.isNotEmpty() && listeningPorts(lines).containsAll(ports)
-
     /**
-     * macOS only: stops the program at once, exit status [EXIT_BLIND], when the kernel's list does not show the soak's own listeners (given
-     * a few seconds to come up): a harness that cannot read it would judge every lost reset as "no orphans".
+     * Stops the program at once, exit status [EXIT_BLIND], when the list does not show the soak's own listeners (given a few seconds to come
+     * up): a harness that cannot read it would judge every lost reset as "no orphans". The client's check needs the server up; the server's
+     * only its own listeners, as the client is not known yet.
      */
     fun requireReadable() {
-        if (!Judging.IS_MAC) return
         repeat(20) {
-            val lines =
-                try {
-                    val p = ProcessBuilder("netstat", "-an").redirectErrorStream(true).start()
-                    p.inputStream
-                        .bufferedReader()
-                        .readLines()
-                        .also { p.waitFor() }
-                } catch (_: Exception) {
-                    emptyList()
-                }
-            if (showsAllListening(lines, ports)) return
+            val socks = lsof()?.let { parse(it) } ?: emptyList()
+            if (showsAllListening(socks, ports)) return
             Thread.sleep(500)
         }
         println("cannot read the kernel's connection list from this shell")
@@ -335,19 +354,21 @@ object KernelView {
 
     const val EXIT_BLIND = 4
 
-    /** Client ends to the server port of [kind] that are established with no server end left, as `clientPort->serverPort`; null when the kernel list is unreadable. */
+    /** Client ends of [kind] that are orphans; null when unreadable. */
     fun orphans(kind: String): List<String>? {
         val port = portOf[kind] ?: return emptyList()
-        return read()?.let { e ->
-            e.clientEstablished.filter { it.first !in e.serverPeers && it.second.endsWith("->$port") }.map { it.second }
-        }
+        return read()?.let { clientOrphans(it, port) }
     }
 
-    /** The reverse: server ends of [kind] that are established with no client end left, as `serverPort<-clientPort`; null when unreadable. */
+    /** Server ends of [kind] that are orphans; null when unreadable. */
     fun serverOrphans(kind: String): List<String>? {
         val port = portOf[kind] ?: return emptyList()
-        return read()?.let { e ->
-            e.serverEstablished.filter { it.first !in e.clientLocals && it.second.startsWith("$port<-") }.map { it.second }
-        }
+        return read()?.let { serverOrphans(it, port) }
+    }
+
+    /** The count of ESTABLISHED sockets of ours on the tcp and tls ports (both ends), for the phase line; the text says so when unreadable. */
+    fun establishedLine(): String {
+        val socks = read() ?: return "kernel list unreadable"
+        return "est=${socks.count { it.state == "ESTABLISHED" && (it.localPort in ports || it.remotePort in ports) }}"
     }
 }
