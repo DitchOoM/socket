@@ -1,0 +1,170 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.io.datagram
+
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Put
+import kotlin.jvm.JvmInline
+
+/**
+ * A protocol over datagrams: the datagram sibling of [com.ditchoom.sansio.Machine]. Where a `Machine` has one ordered byte
+ * stream, this has any number of peers and any number of local ends, and every unit it is given is a whole datagram with
+ * an address on each side. Confined: its host calls it from one place at a time. No I/O, no clock, no suspension; a machine
+ * must not block or call user code.
+ *
+ * The rules every datagram machine meets (the same six as `Machine`'s, with the stream words taken out):
+ * 1. Inbound is whole and offered once. [onDatagram] is given one datagram and it is gone after the call: nothing is offered
+ *    again, so there is no "read what you can use and keep the rest" and no partial frame. A machine that wants the bytes
+ *    later copies them. A datagram it cannot use it ignores: dropping one is not an error.
+ * 2. Peers are keys, not connections. A machine tells peers apart by [PeerKey] (equal bits are one peer) and the
+ *    local end a datagram came to by `on`, which is the [PeerKey] its host registered the link under.
+ * 3. Output has one path: [onFlush] writes what is owed, through the [DatagramOutlet]; [onDatagram], [onPeerRefused] and
+ *    [onLinkLost] only record what they learned.
+ * 4. Waits are only [DatagramWake.Idle] (call me when a datagram, a refusal or room arrives) or [DatagramWake.at] a time. A
+ *    machine has no other way to ask for a call: there is no hold, no re-offer and no abort, because a datagram has
+ *    nothing to hold, offer again or abort.
+ * 5. Time is an argument: deadlines are the [DatagramWake] a flush answers and the `now` of the next call.
+ * 6. Nothing allocates per datagram, per flush or per turn in steady state. The `payload` is the host's memory, lent for the
+ *    call: a machine reads it forward from its position and must neither keep it, nor move its limit past where it was
+ *    lent, nor write to it.
+ */
+@InternalIoApi
+@MustUseReturnValues
+interface DatagramMachine {
+    /**
+     * One datagram of [payload] from [from] arrived on the local end [on] ([PeerKey.Unknown] where the host has one link and the
+     * link does not tell), marked [mark] by the network. [payload]'s `remaining()` is the datagram's length. Lent for
+     * this call only; see rule 6.
+     */
+    fun onDatagram(
+        from: PeerKey,
+        on: PeerKey,
+        payload: ReadBuffer,
+        mark: EcnMark,
+        now: Nanos,
+    )
+
+    /**
+     * The network refused a datagram this machine sent from [on] to [peer], for [why]: a port unreachable, no route, too large.
+     * That datagram is consumed, and the machine's others went on. Called after the flush that offered it, before the next.
+     */
+    fun onPeerRefused(
+        peer: PeerKey,
+        on: PeerKey,
+        why: DatagramRefusal,
+        now: Nanos,
+    )
+
+    /**
+     * The local end [on] can send and receive no more, for [why]: its link was refused as a whole (not for one peer) or its
+     * host closed it. Called once per end; the machine goes on over the ends that are left.
+     */
+    fun onLinkLost(
+        on: PeerKey,
+        why: DatagramRefusal,
+        now: Nanos,
+    )
+
+    /**
+     * Write what you owe, through [out]. Called after every turn that gave the machine news, when room appears, and at the time
+     * you last answered. The only place output is written. A datagram [out] refuses ([Put.Full]) is kept and offered again
+     * by the next flush.
+     */
+    fun onFlush(
+        out: DatagramOutlet,
+        now: Nanos,
+    ): DatagramWake
+}
+
+/**
+ * Where [DatagramMachine.onFlush] writes. A datagram is written into the host's own memory, one slot of it, and ended with
+ * [cut] (written in place) or [put] (copied in): either way the host sends it from the one block with no further copy.
+ */
+@InternalIoApi
+interface DatagramOutlet {
+    /**
+     * Room for the next datagram sent from the local end [from] ([PeerKey.Unknown] when there is one), lent until the next
+     * call on this outlet: its position is the datagram's first byte and its `remaining()` is the room now (at most the host's slot
+     * size); zero means full, or that [from] is not one of the host's local ends. Write the payload, then [cut] it.
+     */
+    fun buffer(from: PeerKey): WriteBuffer
+
+    /**
+     * Ends the datagram written into the last [buffer] and sends it to [to], from the end that call named. [Put.Full]
+     * changes nothing: the bytes are dropped and [buffer] is still the next slot. A datagram of no bytes is refused as
+     * [Put.Full] too, and so is a cut with no [buffer] before it.
+     */
+    fun cut(
+        to: PeerKey,
+        mark: EcnMark = EcnMark.NotEct,
+    ): Put
+
+    /**
+     * Copies the bytes from [payload]'s position to its limit as one datagram, for a core that holds its own buffer; it leaves
+     * [payload] read. [Put.Full] changes nothing. A payload larger than a slot is [Put.Full] too: it cannot be sent, whatever
+     * the room.
+     */
+    fun put(
+        to: PeerKey,
+        from: PeerKey,
+        payload: ReadBuffer,
+        mark: EcnMark = EcnMark.NotEct,
+    ): Put
+
+    /** The most payload a datagram to [to] from [from] carries now: the link's [DatagramLink.maxPayload], held to the slot size. */
+    fun maxPayload(
+        to: PeerKey,
+        from: PeerKey,
+    ): PayloadLimit
+
+    /** The route epoch of the link behind [from]: when it changes, what [maxPayload] learned starts again. */
+    fun pathEpoch(from: PeerKey): PathEpoch
+}
+
+/** When a [DatagramMachine] wants its next call after a flush: only on news, or at a time. */
+@InternalIoApi
+@JvmInline
+value class DatagramWake private constructor(
+    private val raw: Long,
+) {
+    /** Branches on the answer. */
+    inline fun <R> fold(
+        idle: () -> R,
+        at: (time: Nanos) -> R,
+    ): R = if (isIdle) idle() else at(time())
+
+    /** Whether the machine asked for no time. */
+    val isIdle: Boolean get() = raw == IDLE_RAW
+
+    /** The time asked for. @throws IllegalStateException when [isIdle]. */
+    @PublishedApi
+    internal fun time(): Nanos {
+        check(!isIdle) { "an idle wake has no time" }
+        return Nanos(raw)
+    }
+
+    /** The earlier of two wakes; an idle one gives way to a timed one. */
+    fun earlier(other: DatagramWake): DatagramWake =
+        when {
+            isIdle -> other
+            other.isIdle -> this
+            else -> if (raw <= other.raw) this else other
+        }
+
+    override fun toString(): String = if (isIdle) "DatagramWake.Idle" else "DatagramWake.at($raw)"
+
+    @InternalIoApi
+    companion object {
+        private const val IDLE_RAW = -1L
+
+        /** Call me when a datagram, a refusal or room arrives. */
+        val Idle: DatagramWake = DatagramWake(IDLE_RAW)
+
+        /** As [Idle], and also no later than [time]. A time already past means now. */
+        fun at(time: Nanos): DatagramWake = DatagramWake(time.raw.coerceAtLeast(0L))
+    }
+}

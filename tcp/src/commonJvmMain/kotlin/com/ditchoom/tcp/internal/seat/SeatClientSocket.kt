@@ -45,6 +45,7 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.io.notTaken
 import kotlinx.coroutines.CoroutineScope
@@ -349,11 +350,15 @@ internal abstract class SeatClientSocket(
     override suspend fun close() {
         val limit = goodbyeLimit(writePolicy)
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(writePolicy) { closeNow(limit) }) return
-        markClosing()
-        if (tlsHandler == null || reset) return closeNow(limit)
-        // Runs in this turn until it must wait (a full send buffer, a write under way), and then on the IO threads: the close returns.
-        CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) { closeNow(limit) }
+        scopedSends.closeGracefully(scopedReads, writePolicy) {
+            markClosing()
+            if (tlsHandler == null || reset) {
+                closeNow(limit)
+            } else {
+                // Runs in this turn until it must wait (a full send buffer, a write under way), and then on the IO threads: the close returns.
+                CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) { closeNow(limit) }
+            }
+        }
     }
 
     /** The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel, whatever the seat did. */

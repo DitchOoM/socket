@@ -5,8 +5,11 @@ import com.ditchoom.trace.EndedFlight
 import com.ditchoom.trace.EndedLoop
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
+import com.ditchoom.trace.HandOffReport
 import com.ditchoom.trace.LoopStop
 import com.ditchoom.trace.LoopTally
+import com.ditchoom.trace.Recording
+import com.ditchoom.transport.trace.HandOffTag
 import com.ditchoom.transport.trace.TraceEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
@@ -209,9 +212,9 @@ class TestFlightsTests {
      */
     @Test
     fun aStoppedLoopsFileCarriesItsCountsAndRecordingAndTheHandOffReportJoinsARefusalToItsHandOff() {
-        val refused = TraceEvent.HandOff(36.milliseconds, 286.bytes, "WouldBlock", 120.microseconds, "0123456789abcdef")
-        val handed = TraceEvent.HandOff(174.milliseconds, 286.bytes, "Sent", 138.milliseconds, "0123456789abcdef")
-        val prompt = TraceEvent.HandOff(40.milliseconds, 39.bytes, "Sent", 15.microseconds, "fedcba9876543210")
+        val refused = TraceEvent.HandOff(36.milliseconds, 286.bytes, "WouldBlock", 120.microseconds, HandOffTag.Known("0123456789abcdef"))
+        val handed = TraceEvent.HandOff(174.milliseconds, 286.bytes, "Sent", 138.milliseconds, HandOffTag.Known("0123456789abcdef"))
+        val prompt = TraceEvent.HandOff(40.milliseconds, 39.bytes, "Sent", 15.microseconds, HandOffTag.Known("fedcba9876543210"))
         val wake = TraceEvent.Wake(174.milliseconds, "Writable", 137.milliseconds)
         val gate = TraceEvent.SendGate(36.milliseconds, "Full", 1)
         assertFailsWith<RecordedFailure> {
@@ -243,6 +246,15 @@ class TestFlightsTests {
             ),
             File("${directory.path}/TestFlightsTests/$method.handoffs.txt").readLines(),
         )
+    }
+
+    @Test
+    fun handOffsWithNoTagAreSeparateDatagramsAndPrintAsUnknown() {
+        fun unknown(at: Int) = TraceEvent.HandOff(at.milliseconds, 1200.bytes, "Sent", 1.milliseconds, HandOffTag.Unknown)
+        val report = HandOffReport.of(listOf(Recording("loop", listOf(unknown(1), unknown(2), unknown(3)))))
+        val lines = report.lines().filter { it.isNotBlank() }
+        assertEquals("hand-offs: 3 datagrams, 0 refused before the socket took them, longest write→hand-off 1ms", lines.first())
+        assertEquals(3, lines.drop(1).count { it == "1200 B tag unknown written→hand-off 1ms Sent [loop]" })
     }
 
     @Test

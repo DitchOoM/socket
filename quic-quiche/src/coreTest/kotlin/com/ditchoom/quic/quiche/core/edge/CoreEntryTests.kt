@@ -375,6 +375,8 @@ class CoreEntryTests {
                     ).getOrElse { throw AssertionError("$it") }
                 assertIs<DatagramSend.Sent>(client.datagrams.send(bytes(payload(16))))
                 client.close(QuicCloseChoice.Immediate())
+                // The server's connection holds the datagram nobody received until its application lets the connection go.
+                assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() }).connection.close(QuicCloseChoice.Immediate())
             }
         }
 

@@ -10499,6 +10499,9 @@ afterEvaluate {
         // reality. Selection is pure classpath ordering, which leaves no trace; without this a lane
         // could silently run the other backend and still report green.
         systemProperty("quiche.expectedJvmBackend", backend.id)
+        // A test-only switch for the sockets QUIC runs on: `-PquicheTestStack=jdk-nio` is the JDK stack (NIO, what Windows
+        // runs), `jdk-link` is the same stack with the io over a DatagramLink. Unset, the platform's own choice runs.
+        providers.gradleProperty("quicheTestStack").orNull?.let { systemProperty("quiche.test.stack", it) }
         when (backend) {
             QuicheJvmBackend.FFM -> {
                 dependsOn("compileJava21KotlinJvm")

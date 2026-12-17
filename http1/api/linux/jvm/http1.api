@@ -109,8 +109,10 @@ public final class com/ditchoom/http/h1/FramingConflict : java/lang/IllegalArgum
 }
 
 public final class com/ditchoom/http/h1/H1Client : com/ditchoom/sansio/Machine {
-	public fun <init> (Lcom/ditchoom/http/h1/H1Settings;)V
-	public final fun close ()V
+	public fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/http/HttpWatch;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/http/HttpWatch;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun close (Lcom/ditchoom/sansio/CloseAsker;)V
+	public static synthetic fun close$default (Lcom/ditchoom/http/h1/H1Client;Lcom/ditchoom/sansio/CloseAsker;ILjava/lang/Object;)V
 	public fun onBytes-130YBSw (Lcom/ditchoom/sansio/Inlet;IJ)J
 	public fun onEnd-K7UplKY (Lcom/ditchoom/outcome/Failure;J)V
 	public fun onFlush-Qtm7MI8 (Lcom/ditchoom/sansio/Outlet;J)J
@@ -119,6 +121,28 @@ public final class com/ditchoom/http/h1/H1Client : com/ditchoom/sansio/Machine {
 	public fun toString ()Ljava/lang/String;
 	public final fun upgrade-zPo1xTo (Lcom/ditchoom/http/RequestHead;Lcom/ditchoom/http/RequestContent;Lcom/ditchoom/http/ResponseEvents;Lcom/ditchoom/sansio/Machine;)I
 	public final fun verdict (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/outcome/Failure;
+}
+
+public final class com/ditchoom/http/h1/H1CloseAsked : com/ditchoom/sansio/Fact, com/ditchoom/http/h1/Http1Observed {
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getBy ()Lcom/ditchoom/sansio/CloseAsker;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getWaits ()Lcom/ditchoom/sansio/CloseWaits;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h1/H1CloseReason : java/lang/Enum {
+	public static final field Failed Lcom/ditchoom/http/h1/H1CloseReason;
+	public static final field LinkEnded Lcom/ditchoom/http/h1/H1CloseReason;
+	public static final field RequestAsked Lcom/ditchoom/http/h1/H1CloseReason;
+	public static final field RequestUnfinished Lcom/ditchoom/http/h1/H1CloseReason;
+	public static final field ResponseAsked Lcom/ditchoom/http/h1/H1CloseReason;
+	public static final field Switched Lcom/ditchoom/http/h1/H1CloseReason;
+	public static final field UntilClose Lcom/ditchoom/http/h1/H1CloseReason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h1/H1CloseReason;
+	public static fun values ()[Lcom/ditchoom/http/h1/H1CloseReason;
 }
 
 public final class com/ditchoom/http/h1/H1Exchange {
@@ -134,6 +158,16 @@ public final class com/ditchoom/http/h1/H1Exchange {
 	public final synthetic fun unbox-impl ()J
 }
 
+public final class com/ditchoom/http/h1/H1ExchangeEnded : com/ditchoom/sansio/Fact, com/ditchoom/http/h1/Http1Observed {
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getOutcome ()Lcom/ditchoom/http/h1/H1Outcome;
+	public final fun getRead-6dmygjs ()J
+	public final fun getThen ()Lcom/ditchoom/http/h1/H1Then;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/http/h1/H1Frame {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Frame;
 	public final fun getChunked-Sj986dQ ()I
@@ -141,11 +175,134 @@ public final class com/ditchoom/http/h1/H1Frame {
 	public final fun getHead-Sj986dQ ()I
 }
 
+public final class com/ditchoom/http/h1/H1Framing : java/lang/Enum {
+	public static final field Chunked Lcom/ditchoom/http/h1/H1Framing;
+	public static final field Length Lcom/ditchoom/http/h1/H1Framing;
+	public static final field None Lcom/ditchoom/http/h1/H1Framing;
+	public static final field Switched Lcom/ditchoom/http/h1/H1Framing;
+	public static final field UntilClose Lcom/ditchoom/http/h1/H1Framing;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h1/H1Framing;
+	public static fun values ()[Lcom/ditchoom/http/h1/H1Framing;
+}
+
+public final class com/ditchoom/http/h1/H1Interim : com/ditchoom/sansio/Fact, com/ditchoom/http/h1/Http1Observed {
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getStatus ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h1/H1Lent : com/ditchoom/sansio/Fact, com/ditchoom/http/h1/Http1Observed {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/http/h1/H1Reuse;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getReuse ()Lcom/ditchoom/http/h1/H1Reuse;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/http/h1/H1Loss {
 	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Loss;
 	public final fun getChunked-0OPBoro ()I
 	public final fun getContent-0OPBoro ()I
 	public final fun getHead-0OPBoro ()I
+}
+
+public abstract interface class com/ditchoom/http/h1/H1Outcome {
+}
+
+public final class com/ditchoom/http/h1/H1Outcome$Cut : com/ditchoom/http/h1/H1Outcome {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h1/H1Outcome$Switched : com/ditchoom/http/h1/H1Outcome {
+	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Outcome$Switched;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h1/H1Outcome$Whole : com/ditchoom/http/h1/H1Outcome {
+	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Outcome$Whole;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h1/H1Outcome$WholeByClose : com/ditchoom/http/h1/H1Outcome {
+	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Outcome$WholeByClose;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h1/H1Persistence : java/lang/Enum {
+	public static final field Close Lcom/ditchoom/http/h1/H1Persistence;
+	public static final field KeepAlive Lcom/ditchoom/http/h1/H1Persistence;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h1/H1Persistence;
+	public static fun values ()[Lcom/ditchoom/http/h1/H1Persistence;
+}
+
+public final class com/ditchoom/http/h1/H1Refused : com/ditchoom/sansio/Fact, com/ditchoom/http/h1/Http1Observed {
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getRefusal ()Lcom/ditchoom/outcome/End$Broke;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h1/H1RequestSent : com/ditchoom/sansio/Fact, com/ditchoom/http/h1/Http1Observed {
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getTarget ()Lcom/ditchoom/sansio/Target;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h1/H1Responded : com/ditchoom/sansio/Fact, com/ditchoom/http/h1/Http1Observed {
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getFraming ()Lcom/ditchoom/http/h1/H1Framing;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getPersistence ()Lcom/ditchoom/http/h1/H1Persistence;
+	public final fun getStatus ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h1/H1Retired : com/ditchoom/sansio/Fact, com/ditchoom/http/h1/Http1Observed {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/http/h1/H1RetiredWhy;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getWhy ()Lcom/ditchoom/http/h1/H1RetiredWhy;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/http/h1/H1RetiredWhy : java/lang/Enum {
+	public static final field BorrowerLeft Lcom/ditchoom/http/h1/H1RetiredWhy;
+	public static final field IdleTooLong Lcom/ditchoom/http/h1/H1RetiredWhy;
+	public static final field LinkEnded Lcom/ditchoom/http/h1/H1RetiredWhy;
+	public static final field NoRoomToKeep Lcom/ditchoom/http/h1/H1RetiredWhy;
+	public static final field NotReusable Lcom/ditchoom/http/h1/H1RetiredWhy;
+	public static final field TooOldToLend Lcom/ditchoom/http/h1/H1RetiredWhy;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/http/h1/H1RetiredWhy;
+	public static fun values ()[Lcom/ditchoom/http/h1/H1RetiredWhy;
+}
+
+public abstract interface class com/ditchoom/http/h1/H1Reuse {
+}
+
+public final class com/ditchoom/http/h1/H1Reuse$Dialled : com/ditchoom/http/h1/H1Reuse {
+	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Reuse$Dialled;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h1/H1Reuse$Reused : com/ditchoom/http/h1/H1Reuse {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getIdleFor-UwyO8pc ()J
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h1/H1Server : com/ditchoom/sansio/Machine {
@@ -190,6 +347,22 @@ public final class com/ditchoom/http/h1/H1Settings {
 
 public final class com/ditchoom/http/h1/H1Settings$Companion {
 	public final fun getDefault ()Lcom/ditchoom/http/h1/H1Settings;
+}
+
+public abstract interface class com/ditchoom/http/h1/H1Then {
+}
+
+public final class com/ditchoom/http/h1/H1Then$Closing : com/ditchoom/http/h1/H1Then {
+	public fun <init> (Lcom/ditchoom/http/h1/H1CloseReason;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Lcom/ditchoom/http/h1/H1CloseReason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h1/H1Then$Reusable : com/ditchoom/http/h1/H1Then {
+	public static final field INSTANCE Lcom/ditchoom/http/h1/H1Then$Reusable;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract class com/ditchoom/http/h1/H1Violation : com/ditchoom/outcome/End$Violated {
@@ -418,11 +591,18 @@ public final class com/ditchoom/http/h1/HostRequired : java/lang/IllegalArgument
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/h1/Http1 : com/ditchoom/sansio/Layer {
+	public static final field INSTANCE Lcom/ditchoom/http/h1/Http1;
+}
+
+public abstract interface class com/ditchoom/http/h1/Http1Observed : com/ditchoom/sansio/Observed {
+}
+
 public final class com/ditchoom/http/h1/Http1Protocol : com/ditchoom/sansio/Protocol {
 	public static final field Companion Lcom/ditchoom/http/h1/Http1Protocol$Companion;
 	public static final field SEND Ljava/lang/String;
-	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;)V
-	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getBytesEncoding ()Lcom/ditchoom/sansio/BytesEncoding;
 	public fun newSession (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/sansio/ProtocolSession;
 }
@@ -431,7 +611,8 @@ public final class com/ditchoom/http/h1/Http1Protocol$Companion {
 }
 
 public final class com/ditchoom/http/h1/Http1Session : com/ditchoom/sansio/ProtocolSession {
-	public fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;)V
+	public fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/h1/H1Settings;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/HttpWatch;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getClient ()Lcom/ditchoom/http/h1/H1Client;
 	public fun getLimits ()Lcom/ditchoom/sansio/Limits;
 	public fun getReconnect ()Lcom/ditchoom/sansio/Reconnect;

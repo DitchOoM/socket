@@ -1,5 +1,6 @@
 package com.ditchoom.trace
 
+import com.ditchoom.transport.trace.HandOffTag
 import com.ditchoom.transport.trace.TraceEvent
 
 /** A recording to read hand-offs from: a connection's trace or a loop's, named by [label]. */
@@ -11,7 +12,8 @@ data class Recording(
 /**
  * How long each datagram the recordings saw waited between its connection's write and the socket taking it, slowest
  * first, with the refusals it met on the way. A datagram is known by its tag, so its refusal in one recording (a
- * caller's) and its hand-off in another (the loop's) join. A gap as long as the delay its peer saw says it was held on
+ * caller's) and its hand-off in another (the loop's) join. A hand-off with no tag ([HandOffTag.Unknown]) names no
+ * datagram, so it is never joined to another: each is a datagram of its own, printed as `tag unknown`. A gap as long as the delay its peer saw says it was held on
  * this side, waiting for a full socket; a short one says the socket took it and the delay came after.
  */
 object HandOffReport {
@@ -19,14 +21,22 @@ object HandOffReport {
         recordings: List<Recording>,
         limit: Int = DEFAULT_LIMIT,
     ): String {
-        val byTag = LinkedHashMap<String, MutableList<Attempt>>()
+        val byTag = LinkedHashMap<HandOffTag.Known, MutableList<Attempt>>()
+        val untagged = ArrayList<Attempt>()
         for (recording in recordings) {
             for (event in recording.events) {
-                if (event is TraceEvent.HandOff) byTag.getOrPut(event.tag) { ArrayList() } += Attempt(recording.label, event)
+                if (event !is TraceEvent.HandOff) continue
+                val attempt = Attempt(recording.label, event)
+                when (val tag = event.tag) {
+                    is HandOffTag.Known -> byTag.getOrPut(tag) { ArrayList() } += attempt
+                    is HandOffTag.Unknown -> untagged += attempt
+                }
             }
         }
-        if (byTag.isEmpty()) return "hand-offs: none recorded\n"
-        val datagrams = byTag.values.map { attempts -> Datagram(attempts.sortedBy { it.event.heldFor }) }
+        if (byTag.isEmpty() && untagged.isEmpty()) return "hand-offs: none recorded\n"
+        val datagrams =
+            byTag.values.map { attempts -> Datagram(attempts.sortedBy { it.event.heldFor }) } +
+                untagged.map { Datagram(listOf(it)) }
         val slowest = datagrams.sortedByDescending { it.last.event.heldFor }
         val refused = datagrams.count { it.refusals.isNotEmpty() }
         return buildString {

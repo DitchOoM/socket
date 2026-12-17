@@ -112,10 +112,12 @@ abstract class ScopedSends protected constructor() {
     /**
      * The link's close: when codec writes are still owed, true, and [then] closes the link once they have left (or failed, or
      * [policy]'s bound passed) in the background, so the caller's close returns at once; false when nothing is owed, and the
-     * caller closes now. A second call is false. A link that does not batch is always false.
+     * caller closes now. A second call is false. A link that does not batch is always false. [owed] runs once, before the
+     * background close can start, and only when the answer is true.
      */
     open fun closeAfterFlush(
         policy: Deadline,
+        owed: () -> Unit = {},
         then: suspend () -> Unit,
     ): Boolean = false
 

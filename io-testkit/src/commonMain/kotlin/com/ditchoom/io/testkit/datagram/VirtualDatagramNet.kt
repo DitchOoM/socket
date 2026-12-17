@@ -1,0 +1,249 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.io.testkit.datagram
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.io.datagram.ArrivedHopLimit
+import com.ditchoom.io.datagram.DatagramLink
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.DatagramWake
+import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.KernelArrival
+import com.ditchoom.io.datagram.LinkCapability
+import com.ditchoom.io.datagram.LinkClosed
+import com.ditchoom.io.datagram.LinkWaits
+import com.ditchoom.io.datagram.PathEpoch
+import com.ditchoom.io.datagram.PayloadLimit
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveBatching
+import com.ditchoom.io.datagram.ReceiveRecords
+import com.ditchoom.io.datagram.ReceiveResult
+import com.ditchoom.io.datagram.RecordOutcome
+import com.ditchoom.io.datagram.SendBatching
+import com.ditchoom.io.datagram.SendRecords
+import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
+
+/**
+ * A virtual UDP network on one manual clock: the one fake [DatagramLink] every datagram test shares. [link] makes a socket
+ * with a local end; what one sends to another's end arrives [latencyNanos] later, in order, copied from the sender's block into
+ * the receiver's, and the network allocates nothing per datagram once its links exist (so a test can measure that a machine or
+ * a host does not either).
+ *
+ * What it does to a datagram, and nothing more: [dropRule] loses it, a datagram over the link's [VirtualDatagramLink.mtu] is refused
+ * as too large, one to an end no link holds is refused as [DatagramRefusal.NoRoute.Host]. Time moves only by [advanceTo].
+ */
+class VirtualDatagramNet(
+    private val factory: BufferFactory,
+    /** How long a datagram is in flight, in nanoseconds on the net's clock; a datagram sent later never arrives earlier. */
+    var latencyNanos: Long = 0L,
+    private val slots: Int = 64,
+    private val slotBytes: Int = 1500,
+) {
+    /** Decides whether the network loses a datagram it took: [index] counts every datagram taken, from 0. */
+    fun interface DropRule {
+        fun drops(
+            from: PeerKey,
+            to: PeerKey,
+            index: Int,
+        ): Boolean
+    }
+
+    var now: Nanos = Nanos(0)
+        private set
+
+    var dropRule: DropRule = DropRule { _, _, _ -> false }
+
+    /** Datagrams the network took from a sender, lost ones included. */
+    var takenCount: Int = 0
+        private set
+
+    /** Datagrams that were lost because [dropRule] said so, or because the receiver's ring was full. */
+    var lostCount: Int = 0
+        private set
+
+    private val links = HashMap<PeerKey, VirtualDatagramLink>()
+    private val noRoute = RecordOutcome.Refused(DatagramRefusal.NoRoute.Host)
+
+    /** A socket whose local end is [local]. */
+    fun link(local: PeerKey): VirtualDatagramLink {
+        check(local !in links) { "a link holds $local already" }
+        return VirtualDatagramLink(this, local, factory, slots, slotBytes).also { links[local] = it }
+    }
+
+    /** Moves the clock to [time], which is not before now. */
+    fun advanceTo(time: Nanos) {
+        require(time.raw >= now.raw) { "time does not go back: ${now.raw} to ${time.raw}" }
+        now = time
+    }
+
+    /** When the earliest datagram still in flight arrives, or [DatagramWake.Idle] when none is. */
+    fun nextDelivery(): DatagramWake {
+        var wake = DatagramWake.Idle
+        for (link in links.values) wake = wake.earlier(link.nextArrival())
+        return wake
+    }
+
+    internal fun submit(
+        from: VirtualDatagramLink,
+        source: PeerKey,
+        to: PeerKey,
+        memory: PlatformBuffer,
+        offset: Int,
+        length: Int,
+    ): RecordOutcome {
+        val destination = links[to] ?: return noRoute
+        if (length > from.mtu) return from.tooLarge
+        val index = takenCount++
+        if (dropRule.drops(source, to, index) || !destination.accept(source, to, memory, offset, length, now.raw + latencyNanos)) {
+            lostCount++
+        }
+        return RecordOutcome.Sent
+    }
+}
+
+/** One socket of a [VirtualDatagramNet]. */
+class VirtualDatagramLink internal constructor(
+    private val net: VirtualDatagramNet,
+    val local: PeerKey,
+    factory: BufferFactory,
+    private val slots: Int,
+    private val slotBytes: Int,
+) : DatagramLink {
+    private val block: PlatformBuffer = factory.allocate((slots * slotBytes).bytes)
+    private val due = LongArray(slots)
+    private val from = Array(slots) { PeerKey.Unknown }
+    private val lengths = IntArray(slots)
+    private var head = 0
+    private var held = 0
+
+    // One result object per count, made once: a pass costs no object, as a real engine's must not.
+    private val gots = Array(slots + 1) { ReceiveResult.Got(it) }
+    private val tooks = Array(MAX_SEND + 1) { SendResult.Took(it) }
+
+    override val capability = LinkCapability(SendBatching.Multi(16), ReceiveBatching.Multi(16))
+    override val waits: LinkWaits = LinkWaits.Callbacks
+
+    /** The payload the route carries now. Lowering it is free; raising it takes a new route ([changeRoute]), which is a new epoch. */
+    var mtu: Int = 1200
+        private set
+    internal var tooLarge: RecordOutcome = RecordOutcome.Refused(DatagramRefusal.TooLarge.Over(mtu.bytes))
+        private set
+
+    override var pathEpoch: PathEpoch = PathEpoch.First
+        private set
+
+    /** Datagrams that did not fit the receiver's slot and were dropped. */
+    var truncatedCount: Int = 0
+        private set
+
+    /** Whether [close] ran. */
+    var isClosed: Boolean = false
+        private set
+
+    fun lowerMtu(bytes: Int) {
+        require(bytes in 1..mtu) { "$bytes is not a lower limit than $mtu" }
+        setMtu(bytes)
+    }
+
+    /** The route under the peers changed: new limit [mtu], new [pathEpoch]. */
+    fun changeRoute(mtu: Int) {
+        require(mtu >= 1) { "an mtu is at least one byte: $mtu" }
+        setMtu(mtu)
+        pathEpoch = pathEpoch.next()
+    }
+
+    private fun setMtu(bytes: Int) {
+        mtu = bytes
+        tooLarge = RecordOutcome.Refused(DatagramRefusal.TooLarge.Over(bytes.bytes))
+    }
+
+    override fun maxPayload(peer: PeerKey): PayloadLimit = PayloadLimit.of(mtu)
+
+    internal fun nextArrival(): DatagramWake = if (held == 0) DatagramWake.Idle else DatagramWake.at(Nanos(due[head]))
+
+    internal fun accept(
+        source: PeerKey,
+        to: PeerKey,
+        memory: PlatformBuffer,
+        offset: Int,
+        length: Int,
+        dueAt: Long,
+    ): Boolean {
+        if (isClosed || held == slots || length > slotBytes) return false
+        val at = (head + held) % slots
+        due[at] = dueAt
+        from[at] = source
+        lengths[at] = length
+        copy(memory, offset, length, block, at * slotBytes)
+        held++
+        return true
+    }
+
+    override fun send(records: SendRecords): SendResult {
+        if (isClosed) return SendResult.Refused(DatagramRefusal.Closed)
+        check(records.count <= MAX_SEND) { "${records.count} records is more than a pass carries ($MAX_SEND)" }
+        for (i in 0 until records.count) {
+            val source = records.source(i).let { if (it.family == PeerFamily.Unknown) local else it }
+            records.settle(i, net.submit(this, source, records.target(i), records.memory, records.offset(i), records.length(i)))
+        }
+        return tooks[records.count]
+    }
+
+    override fun receive(into: ReceiveRecords): ReceiveResult {
+        if (isClosed) return ReceiveResult.Refused(DatagramRefusal.Closed)
+        var n = 0
+        while (n < into.capacity && held > 0 && due[head] <= net.now.raw) {
+            val length = lengths[head]
+            if (length > into.slotBytes) {
+                truncatedCount++
+                into.truncated()
+            } else {
+                val offset = n * into.slotBytes
+                copy(block, head * slotBytes, length, into.memory, offset)
+                into.fill(n, offset, length, from[head], local, EcnMark.NotEct, KernelArrival.Absent, ArrivedHopLimit.Absent)
+                n++
+            }
+            from[head] = PeerKey.Unknown
+            head = (head + 1) % slots
+            held--
+        }
+        return if (n == 0) ReceiveResult.Empty else gots[n]
+    }
+
+    override fun forget(peer: PeerKey) = Unit
+
+    override fun close(): LinkClosed {
+        isClosed = true
+        return LinkClosed.Closed
+    }
+
+    private companion object {
+        const val MAX_SEND = 256
+
+        /** Copies [length] bytes between two blocks by windowing the source, then puts both windows back. */
+        fun copy(
+            source: PlatformBuffer,
+            sourceAt: Int,
+            length: Int,
+            target: PlatformBuffer,
+            targetAt: Int,
+        ) {
+            val position = source.position()
+            val limit = source.limit()
+            source.setLimit(source.capacity)
+            source.position(sourceAt)
+            source.setLimit(sourceAt + length)
+            target.setLimit(target.capacity)
+            target.position(targetAt)
+            target.write(source)
+            target.position(0)
+            source.setLimit(limit)
+            source.position(position)
+        }
+    }
+}

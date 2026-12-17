@@ -3,6 +3,7 @@
 package com.ditchoom.testkit.flight
 
 import com.ditchoom.trace.LiveFlights
+import com.ditchoom.trace.LiveListing
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -75,6 +76,7 @@ internal sealed interface Watch {
         val capture: BodyCapture,
         val bound: Duration,
         val begun: TimeSource.Monotonic.ValueTimeMark,
+        val listing: LiveListing,
     ) : Watch
 }
 
@@ -133,8 +135,7 @@ internal object StallWatch {
                 is TimerStart.Unstarted -> return Armed.NotWatched
                 is TimerStart.Started -> t.timer
             }
-        val watch = Watch.Armed(capture, bound, TimeSource.Monotonic.markNow())
-        LiveFlights.start()
+        val watch = Watch.Armed(capture, bound, TimeSource.Monotonic.markNow(), LiveFlights.start())
         slot.store(watch)
         timer.wake()
         return Armed.Watching(watch)
@@ -161,7 +162,7 @@ internal object StallWatch {
     fun disarm(armed: Armed) {
         when (armed) {
             is Armed.NotWatched -> Unit
-            is Armed.Watching -> if (slot.compareAndSet(armed.watch, Watch.Idle)) LiveFlights.stop()
+            is Armed.Watching -> if (slot.compareAndSet(armed.watch, Watch.Idle)) armed.watch.listing.end()
         }
     }
 
@@ -179,8 +180,8 @@ internal object StallWatch {
                 } else {
                     // Fired: the body keeps running, unwatched, and its exit finds the slot no longer its own.
                     if (slot.compareAndSet(seen, Watch.Idle)) {
-                        TestFlights.stalled(seen.capture, ran)
-                        LiveFlights.stop()
+                        // The listing ends before a line is written: whoever reads the evidence finds nothing still listed.
+                        TestFlights.stalled(seen.capture, ran, seen.listing.end())
                     }
                     IDLE_WAIT
                 }

@@ -42,7 +42,8 @@ jobs:
   ci-scripts:
     name: "CI script tests"
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # A guard against a hang, not a budget: the script tests take 4 to 5 minutes (they wait out real watchdogs).
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       # First: native-abort-agent.test.sh builds the agent with a JDK 22+.

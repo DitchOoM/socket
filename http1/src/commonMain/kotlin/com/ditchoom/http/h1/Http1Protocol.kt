@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpCall
 import com.ditchoom.http.HttpCalls
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.RecordedRequest
 import com.ditchoom.http.ReplayedContent
 import com.ditchoom.http.RequestContent
@@ -40,10 +41,12 @@ public class Http1Protocol(
     private val settings: H1Settings = H1Settings.Default,
     /** Where the fields of the requests a replay repeats come from; nobody gives them back, so a factory that counts leaks is not meant for them. */
     private val heads: BufferFactory = memory,
+    /** Whether each connection tells facts ([Http1]): every connection of the protocol shares the one link name in it. */
+    private val watch: HttpWatch = HttpWatch.Off,
 ) : Protocol(NAME) {
     override val bytesEncoding: BytesEncoding get() = BytesEncoding.Plain
 
-    override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = Http1Session(settings, heads)
+    override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = Http1Session(settings, heads, watch)
 
     public companion object {
         /** The call kind of a request this protocol sends, as it is recorded. */
@@ -62,9 +65,11 @@ public class Http1Session(
     settings: H1Settings,
     /** Where the fields of the requests a replay repeats come from; nobody gives them back. The replayed content comes from the recording. */
     private val heads: BufferFactory,
+    /** Whether the connection tells facts ([Http1]), and as which link. */
+    watch: HttpWatch = HttpWatch.Off,
 ) : ProtocolSession {
     /** The connection's machine. */
-    public val client: H1Client = H1Client(settings)
+    public val client: H1Client = H1Client(settings, watch)
 
     override val limits: Limits get() = Limits.Default.withMaxInFlightOps(1)
 

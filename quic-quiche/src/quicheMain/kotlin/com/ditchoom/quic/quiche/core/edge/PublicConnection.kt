@@ -112,8 +112,8 @@ internal class CoreQuicConnection(
         at: Where.Link,
         slowStep: SlowStep,
     ) {
-        core.edge.watch.observe(watch, at)
         val memory = core.bufferFactory
+        core.edge.watch.observe(watch, at, memory)
         if (memory is StagedMemory) watch.offer(ManagedMemoryStaged(memory.injected.toString(), at))
         core.handlers.observe(watch, at, slowStep)
     }

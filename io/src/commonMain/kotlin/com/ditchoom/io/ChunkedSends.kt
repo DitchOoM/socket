@@ -118,8 +118,9 @@ open class ChunkedSends(
 
     final override fun closeAfterFlush(
         policy: Deadline,
+        owed: () -> Unit,
         then: suspend () -> Unit,
-    ): Boolean = pending.load()?.closeAfterFlush(policy, then) ?: false
+    ): Boolean = pending.load()?.closeAfterFlush(policy, owed, then) ?: false
 
     final override fun close() {
         if (stagingCell.isInitialized()) stagingCell.value.close()

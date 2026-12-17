@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.trace.QuicTraceRecorder
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.trace.HandOffTag
 import com.ditchoom.transport.trace.TraceDirection
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TracePath
@@ -70,7 +71,7 @@ class ConnFlightTests {
             assertEquals(
                 listOf(
                     TraceEvent.DgramOut(50.nanoseconds, 3.bytes, TracePath(4, 443, 0L, 0x7F000001L), "c001ff"),
-                    TraceEvent.HandOff(60.nanoseconds, 3.bytes, "WouldBlock", 10.nanoseconds, "0000000000c001ff"),
+                    TraceEvent.HandOff(60.nanoseconds, 3.bytes, "WouldBlock", 10.nanoseconds, HandOffTag.Known("0000000000c001ff")),
                     TraceEvent.SendGate(60.nanoseconds, "Full", 1),
                 ),
                 events,

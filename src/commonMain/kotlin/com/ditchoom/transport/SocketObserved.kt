@@ -6,6 +6,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -227,6 +229,25 @@ sealed interface GoodbyeOutcome {
 
     /** None (or only part of it) sent: the close's limit passed first. */
     data object LimitReached : GoodbyeOutcome
+}
+
+/**
+ * [by] asked the connection [at] to close, and it waits for [waits] before it is over ([CloseWaits.Immediate] for an abort, which
+ * waits for nothing). Told once, when the close is asked, before the end: a shutdown that hangs shows what it hangs on.
+ */
+@ConsistentCopyVisibility
+data class SocketCloseAsked internal constructor(
+    override val at: Where.Link,
+    val by: CloseAsker,
+    val waits: CloseWaits,
+) : Fact(),
+    SocketObserved {
+    override val level: Level get() = Level.Info
+
+    override fun write(out: FactWriter) {
+        out.put("by", Shown(by.name))
+        out.put("waits", Shown(waits.name))
+    }
 }
 
 /** Something has been waited on for [after] and still is: [what] names it. Nothing is interrupted. */

@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h1
 
@@ -12,6 +12,8 @@ import com.ditchoom.http.ContentLengthMismatch
 import com.ditchoom.http.ContentOutlet
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
+import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
@@ -21,14 +23,19 @@ import com.ditchoom.http.Syntax
 import com.ditchoom.http.count
 import com.ditchoom.http.forEachListElement
 import com.ditchoom.http.nameIs
+import com.ditchoom.http.targetOf
+import com.ditchoom.http.tell
 import com.ditchoom.http.valueBytes
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -75,6 +82,8 @@ public object H1Frame {
 @ExperimentalHttpApi
 public class H1Client(
     settings: H1Settings,
+    /** Whether this connection tells facts, and as which link: [HttpWatch.Off] unless its transport's config observes [Http1]. */
+    private val watch: HttpWatch = HttpWatch.Off,
 ) : Machine {
     private val parser = ResponseParser(settings.headLimits)
     private val chunks = ChunkedDecoder(settings.headLimits)
@@ -164,8 +173,10 @@ public class H1Client(
         }
 
     /** Closes the connection in order: now when idle, else once the exchange in flight ends. */
-    public fun close() {
+    public fun close(by: CloseAsker = CloseAsker.App) {
         if (conn != C_OPEN) return
+        val inFlight = responsePhase != S_NONE
+        watch.tell(Http1, Level.Info) { link -> H1CloseAsked(link, by, if (inFlight) CloseWaits.ExchangeInFlight else CloseWaits.Nothing) }
         if (responsePhase == S_NONE) conn = C_CLOSE_OWED else requestCloses = CLOSE
     }
 
@@ -318,9 +329,24 @@ public class H1Client(
         val code = head.status.code
         if (code == 101 && switching != SWITCH_ASKED) return failStep(violation(V.UNREQUESTED_SWITCH))
         if (code in 100..199 && code != 101) {
+            watch.tell(Http1, Level.Debug) { link -> H1Interim(link, code) }
             events.head(head)
             if (code == 100 && requestPhase == R_CONTINUE) requestPhase = R_CONTENT
             return STEP_ON
+        }
+        watch.tell(Http1, Level.Info) { link ->
+            H1Responded(
+                link,
+                code,
+                head.framing.fold(
+                    none = { H1Framing.None },
+                    length = { H1Framing.Length },
+                    chunked = { H1Framing.Chunked },
+                    untilClose = { H1Framing.UntilClose },
+                    switched = { H1Framing.Switched },
+                ),
+                if (head.persistence == Persistence.Close) H1Persistence.Close else H1Persistence.KeepAlive,
+            )
         }
         events.head(head)
         responseCloses = if (head.persistence == Persistence.Close) CLOSE else KEEP
@@ -406,6 +432,7 @@ public class H1Client(
         trailers: Fields,
     ) {
         val to = events
+        watch.tell(Http1, Level.Warning) { link -> H1ExchangeEnded(link, outcomeOf(end), responseBytes.bytes, thenOf()) }
         responsePhase = S_NONE
         requestPhase = R_NONE
         events = NoEvents
@@ -418,12 +445,40 @@ public class H1Client(
         to.ended(end, trailers)
     }
 
+    // How [end] ends the exchange in flight, for the fact told about it.
+    private fun outcomeOf(end: End): H1Outcome =
+        when {
+            end != End.PeerFinished -> H1Outcome.Cut(end)
+            conn == C_SWITCH_OWED -> H1Outcome.Switched
+            responsePhase == S_UNTIL_CLOSE -> H1Outcome.WholeByClose
+            else -> H1Outcome.Whole
+        }
+
+    // What becomes of the connection, for the fact told when its exchange ends; read before the exchange's state is cleared.
+    private fun thenOf(): H1Then =
+        when (conn) {
+            C_OPEN -> H1Then.Reusable
+            C_FAILED, C_ENDED_FAILED -> H1Then.Closing(H1CloseReason.Failed)
+            C_ENDED -> H1Then.Closing(H1CloseReason.LinkEnded)
+            C_SWITCH_OWED, C_SWITCHED -> H1Then.Closing(H1CloseReason.Switched)
+            else ->
+                H1Then.Closing(
+                    when {
+                        responsePhase == S_UNTIL_CLOSE -> H1CloseReason.UntilClose
+                        responseCloses == CLOSE -> H1CloseReason.ResponseAsked
+                        requestCloses == CLOSE -> H1CloseReason.RequestAsked
+                        else -> H1CloseReason.RequestUnfinished
+                    },
+                )
+        }
+
     private fun failStep(failed: End.Broke): Int {
         fail(failed)
         return STEP_FAILED
     }
 
     private fun fail(failed: End.Broke): Want {
+        watch.tell(Http1, Level.Problem) { link -> H1Refused(link, failed) }
         failure = failed
         conn = C_FAILED
         if (responsePhase != S_NONE) endExchange(failed, Fields.Empty)
@@ -484,6 +539,7 @@ public class H1Client(
             framing = OUT_CHUNKED
             added = H1Writer.CHUNKED_LINE
         }
+        watch.tell(Http1, Level.Info) { link -> H1RequestSent(link, targetOf(head)) }
         request = head
         method = head.method
         content = body

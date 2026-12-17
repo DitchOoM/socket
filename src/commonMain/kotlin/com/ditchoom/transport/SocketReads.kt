@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, kotlin.concurrent.atomics.ExperimentalAtomicApi::class, com.ditchoom.io.InternalIoApi::class)
 
 package com.ditchoom.transport
 
@@ -17,9 +17,14 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.tell
+import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
 
 /**
@@ -31,7 +36,7 @@ class SocketReads(
     leases: LeaseTable = Leases,
     unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     clock: Clock = MonotonicClock,
-    memory: BufferFactory = BufferPool.io,
+    private val memory: BufferFactory = BufferPool.io,
 ) : ChunkedReads(source, leases, unreadBound, clock, memory) {
     private val marks = clock.asTimeSource()
 
@@ -39,13 +44,28 @@ class SocketReads(
     internal var tally: LinkTally = LinkTally.Off
         private set
 
-    /** Counts this link's bytes from now on, and tells its end to [watch] as about [at] when it closes. */
+    /**
+     * Counts this link's bytes from now on, and tells its end to [watch] as about [at] when it closes. When the link's memory is a
+     * [BufferSeat], it is named [at] too, and what it still holds out is told right after the end.
+     */
     fun observe(
         watch: Watch,
         at: Where.Link,
     ) {
         if (watch !is Watch.On) return
-        tally = LinkTally.On(LinkEnd(marks).also { it.arm(watch, at) })
+        BufferSeat.name(memory, at)
+        tally = LinkTally.On(LinkEnd(marks).also { it.arm(watch, at) }, memory, watch, at)
+    }
+
+    /** [by] asked the link to close, and it waits for [waits]: told once to the observer, when one watches. */
+    fun closeAsked(
+        by: CloseAsker,
+        waits: CloseWaits,
+    ) {
+        val counted = tally
+        if (counted is LinkTally.On && counted.asked.compareAndSet(expectedValue = false, newValue = true)) {
+            counted.watch.tell(Tcp, Level.Info) { SocketCloseAsked(counted.at, by, waits) }
+        }
     }
 
     /** Our end said goodbye as [outcome] says: told to the observer, one check when nobody watches. */
@@ -83,12 +103,21 @@ internal sealed class LinkTally {
 
     class On(
         val end: LinkEnd,
+        val memory: BufferFactory,
+        val watch: Watch.On,
+        val at: Where.Link,
     ) : LinkTally() {
+        /** Whether a close was asked of this link already: it is told once. */
+        val asked = AtomicBoolean(false)
+
         val bytesIn = AtomicLong(0L)
         val bytesOut = AtomicLong(0L)
 
         /** The link ended with [end]: told once, with the counts so far. */
-        fun told(end: End) = this.end.end(end, bytesIn.load(), bytesOut.load())
+        fun told(end: End) {
+            this.end.end(end, bytesIn.load(), bytesOut.load())
+            BufferSeat.finish(memory)
+        }
     }
 }
 
@@ -111,3 +140,30 @@ fun ScopedReads(
     clock: Clock,
     memory: BufferFactory = BufferPool.io,
 ): SocketReads = SocketReads(source, leases, unreadBound, clock, memory)
+
+/** The app asked this socket's link to close, waiting for [waits]: told to the observer of a watched [SocketReads], else nothing. */
+@InternalSocketApi
+fun com.ditchoom.io.ScopedReads.askedClose(
+    waits: CloseWaits,
+    by: CloseAsker = CloseAsker.App,
+) {
+    // The end is ours from the ask, before anything told or waited for: a read that meets the peer's cut meanwhile answers ours.
+    if (this is ChunkedReads) closing()
+    if (this is SocketReads) closeAsked(by, waits)
+}
+
+/**
+ * The app's graceful close of a socket whose link is [this] and whose reads are [reads]: what is owed leaves first, in the
+ * background, and then [closeNow] closes the link; with nothing owed it closes at once. The ask is told to the observer of
+ * [reads] before the background close can start, with what the close waits for.
+ */
+@InternalSocketApi
+suspend fun com.ditchoom.io.ScopedSends.closeGracefully(
+    reads: com.ditchoom.io.ScopedReads,
+    policy: com.ditchoom.io.Deadline,
+    closeNow: suspend () -> Unit,
+) {
+    if (closeAfterFlush(policy, owed = { reads.askedClose(CloseWaits.OwedWrites) }, then = closeNow)) return
+    reads.askedClose(CloseWaits.Nothing)
+    closeNow()
+}

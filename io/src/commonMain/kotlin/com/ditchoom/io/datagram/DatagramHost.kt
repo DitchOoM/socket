@@ -1,0 +1,415 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.io.datagram
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.after
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/** How much memory each link of a [DatagramHost] gets, in each direction: [count] slots of [bytes] bytes. */
+@InternalIoApi
+class DatagramSlots(
+    val count: Int = 16,
+    val bytes: Int = 1500,
+) {
+    init {
+        require(count >= 1) { "a link has at least one slot: $count" }
+        require(bytes >= 1) { "a slot has at least one byte: $bytes" }
+    }
+}
+
+/** What [DatagramHost.add] did. */
+@InternalIoApi
+sealed interface LinkAdded {
+    /** The link is hosted under its local end. */
+    data object Added : LinkAdded
+
+    /** Another link is hosted under this local end already: nothing changed. */
+    data object Duplicate : LinkAdded
+
+    /** [PeerKey.Unknown] is not a local end a host can route to: nothing changed. */
+    data object NotAnEnd : LinkAdded
+}
+
+/**
+ * One [DatagramMachine] over any number of links, each one socket and each hosted under its local [PeerKey]. It is the loop
+ * body every datagram protocol would otherwise repeat: receive what waits on every link and offer each datagram to the
+ * machine (`on` is the local end it came to), let the machine flush once, route each datagram it wrote to the link of its
+ * `from` end, send, tell the machine what the network refused, and answer one [DatagramWake] for all of it.
+ *
+ * Routing is by local end: a datagram written from `from` leaves on the link hosted under `from`; a link hosted under a
+ * wildcard address of its family and port (v4 `0.0.0.0`, v6 `::`) also serves any more specific `from` on that port, the
+ * way a wildcard socket does. [PeerKey.Unknown] as `from` means the only link, when there is exactly one. A datagram for an end
+ * that is none of these has no room ([DatagramOutlet.buffer] is full) or, through [DatagramOutlet.put], is dropped, and either way the
+ * machine is told it was refused ([DatagramRefusal.Address.Unavailable], `peer` [PeerKey.Unknown] when the end was named before any peer).
+ *
+ * Memory: each link gets a [DatagramInbox] and a [DatagramOutbox] of [slots] from [factory], and nothing else is allocated per
+ * datagram. One thread calls a host at a time, the loop's; the machine is called from it only.
+ */
+@InternalIoApi
+class DatagramHost(
+    private val machine: DatagramMachine,
+    private val factory: BufferFactory,
+    private val slots: DatagramSlots = DatagramSlots(),
+    /**
+     * How long a send that a link of [RoomWake.Poll] would not take waits before the next try. A link of [RoomWake.Signalled]
+     * wakes its driver when room appears, and gets no timer.
+     */
+    private val blockedRetry: Duration = 1.milliseconds,
+    /** The most times one turn reads a link and flushes the machine again, so a flood or a machine that always answers cannot hold the loop. */
+    private val maxRounds: Int = 8,
+) {
+    private class Hosted(
+        val local: PeerKey,
+        val link: DatagramLink,
+        val inbox: DatagramInbox,
+        val outbox: DatagramOutbox,
+        val wildcard: Boolean,
+    ) {
+        var lost = false
+        var truncatedSeen = 0L
+    }
+
+    private val hosted = ArrayList<Hosted>()
+    private val byLocal = HashMap<PeerKey, Hosted>()
+    private val outlet = HostOutlet()
+    private var closed = false
+
+    // Peers of datagrams no link could carry, until the machine is told: a ring, so nothing is allocated for one.
+    private val unroutedTo = Array(UNROUTED_CAPACITY) { PeerKey.Unknown }
+    private val unroutedFrom = Array(UNROUTED_CAPACITY) { PeerKey.Unknown }
+    private var unrouted = 0
+
+    // What the host counted since it was made.
+    var datagramsIn: Long = 0L
+        private set
+    var datagramsOut: Long = 0L
+        private set
+    var datagramsRefused: Long = 0L
+        private set
+    var datagramsDropped: Long = 0L
+        private set
+
+    /** Datagrams links cut because they were larger than a receive slot ([DatagramInbox.truncatedCount], summed over every link ever hosted). */
+    var datagramsTruncated: Long = 0L
+        private set
+
+    /**
+     * Whether a hosted link is full and says so ([DatagramLink.isSendBlocked]) and wakes its driver when room appears: the
+     * driver then also waits for that link's socket to take writes, which is what takes the place of the retry timer.
+     */
+    val awaitingRoom: Boolean
+        get() {
+            for (i in hosted.indices) {
+                val entry = hosted[i]
+                if (!entry.lost && entry.link.roomWake == RoomWake.Signalled && entry.link.isSendBlocked) return true
+            }
+            return false
+        }
+
+    /** How many links are hosted and not lost. */
+    val linkCount: Int
+        get() {
+            var n = 0
+            for (i in hosted.indices) if (!hosted[i].lost) n++
+            return n
+        }
+
+    /** Hosts [link] under [local], the key of the socket's own address. */
+    fun add(
+        local: PeerKey,
+        link: DatagramLink,
+    ): LinkAdded {
+        if (local.family == PeerFamily.Unknown) return LinkAdded.NotAnEnd
+        if (byLocal.containsKey(local)) return LinkAdded.Duplicate
+        val entry =
+            Hosted(
+                local,
+                link,
+                DatagramInbox(factory, slots.count, slots.bytes),
+                DatagramOutbox(link, factory, slots.count, slots.bytes),
+                isWildcard(local),
+            )
+        hosted.add(entry)
+        byLocal[local] = entry
+        return LinkAdded.Added
+    }
+
+    /** Stops hosting the link under [local] and closes it; the machine is told [DatagramRefusal.Closed]. Nothing when there is none. */
+    fun remove(
+        local: PeerKey,
+        now: Nanos,
+    ) {
+        val entry = byLocal[local] ?: return
+        lose(entry, DatagramRefusal.Closed, now)
+        byLocal.remove(local)
+        hosted.remove(entry)
+        entry.inbox.free()
+        entry.outbox.free()
+    }
+
+    /** Nothing more will be sent to or expected from [peer]: every link drops what it keeps for it. */
+    fun forget(peer: PeerKey) {
+        for (i in hosted.indices) if (!hosted[i].lost) hosted[i].link.forget(peer)
+    }
+
+    /**
+     * One pass of the loop: receive, flush, send, tell, until nothing is left to do or [maxRounds] passes ran. Answers when to
+     * call again: at the machine's time, or soon when the sockets would not take what it wrote or a flood was left unread.
+     */
+    fun turn(now: Nanos): DatagramWake {
+        if (closed) return DatagramWake.Idle
+        var wake = DatagramWake.Idle
+        var round = 0
+        while (true) {
+            round++
+            val moreToRead = receiveAll(now)
+            wake = machine.onFlush(outlet, now)
+            val told = sendAll(now) + tellUnrouted(now)
+            if (told > 0 && round < maxRounds) continue
+            if (moreToRead) wake = wake.earlier(DatagramWake.at(now))
+            break
+        }
+        if (anyPendingToPoll()) wake = wake.earlier(DatagramWake.at(now.after(blockedRetry)))
+        return wake
+    }
+
+    /** Closes every link and frees their memory; the machine is told each end was lost. A closed host answers every turn [DatagramWake.Idle]. */
+    fun close(now: Nanos) {
+        if (closed) return
+        closed = true
+        for (i in hosted.indices) {
+            val entry = hosted[i]
+            lose(entry, DatagramRefusal.Closed, now)
+            entry.inbox.free()
+            entry.outbox.free()
+        }
+        hosted.clear()
+        byLocal.clear()
+        outlet.free()
+    }
+
+    /** Reads every live link until it is empty. Whether a link was left with datagrams unread (the rounds ran out). */
+    private fun receiveAll(now: Nanos): Boolean {
+        var left = false
+        for (i in hosted.indices) {
+            val entry = hosted[i]
+            if (entry.lost) continue
+            var passes = 0
+            var count = 0
+            while (passes < MAX_RECEIVE_PASSES) {
+                passes++
+                count =
+                    when (val result = entry.link.receive(entry.inbox)) {
+                        is ReceiveResult.Got -> result.count
+                        is ReceiveResult.Backlog -> result.count
+                        ReceiveResult.Empty -> 0
+                        is ReceiveResult.Refused -> {
+                            if (result.refusal != DatagramRefusal.WouldBlock) lose(entry, result.refusal, now)
+                            0
+                        }
+                    }
+                deliver(entry, count, now)
+                if (count == 0) break
+            }
+            // The passes ran out with datagrams still arriving: the next turn reads on.
+            if (count > 0) left = true
+        }
+        return left
+    }
+
+    private fun deliver(
+        entry: Hosted,
+        count: Int,
+        now: Nanos,
+    ) {
+        val inbox = entry.inbox
+        datagramsTruncated += inbox.truncatedCount - entry.truncatedSeen
+        entry.truncatedSeen = inbox.truncatedCount
+        for (n in 0 until count) {
+            val arrived = inbox.arrivedOn(n)
+            machine.onDatagram(
+                inbox.peer(n),
+                if (arrived.family == PeerFamily.Unknown) entry.local else arrived,
+                inbox.view(n),
+                inbox.mark(n),
+                now,
+            )
+        }
+        datagramsIn += count
+        inbox.release()
+    }
+
+    /** Sends what every outbox holds. How many refusals the machine was told. */
+    private fun sendAll(now: Nanos): Int {
+        var told = 0
+        for (i in hosted.indices) {
+            val entry = hosted[i]
+            if (entry.lost) continue
+            val outbox = entry.outbox
+            while (outbox.count > 0) {
+                val before = outbox.count
+                val took =
+                    when (val result = entry.link.send(outbox)) {
+                        is SendResult.Took -> result.count
+                        is SendResult.Refused -> {
+                            if (result.refusal != DatagramRefusal.WouldBlock) lose(entry, result.refusal, now)
+                            0
+                        }
+                    }
+                if (entry.lost) break
+                for (n in 0 until took) {
+                    when (val outcome = outbox.outcome(n)) {
+                        is RecordOutcome.Refused -> {
+                            datagramsRefused++
+                            told++
+                            machine.onPeerRefused(outbox.target(n), entry.local, outcome.reason, now)
+                        }
+                        RecordOutcome.Sent -> datagramsOut++
+                        // A record inside the taken count that was not settled stays settled as nothing: it was consumed.
+                        RecordOutcome.WouldBlock -> datagramsDropped++
+                    }
+                }
+                outbox.consume(took)
+                if (took == 0 || outbox.count == before) break
+            }
+        }
+        return told
+    }
+
+    private fun tellUnrouted(now: Nanos): Int {
+        val n = unrouted
+        for (i in 0 until n) {
+            machine.onPeerRefused(unroutedTo[i], unroutedFrom[i], DatagramRefusal.Address.Unavailable, now)
+            unroutedTo[i] = PeerKey.Unknown
+            unroutedFrom[i] = PeerKey.Unknown
+        }
+        unrouted = 0
+        return n
+    }
+
+    private fun anyPendingToPoll(): Boolean {
+        for (i in hosted.indices) {
+            val entry = hosted[i]
+            if (!entry.lost && entry.outbox.count > 0 && entry.link.roomWake == RoomWake.Poll) return true
+        }
+        return false
+    }
+
+    private fun lose(
+        entry: Hosted,
+        why: DatagramRefusal,
+        now: Nanos,
+    ) {
+        if (entry.lost) return
+        entry.lost = true
+        entry.outbox.clear()
+        entry.link.close()
+        machine.onLinkLost(entry.local, why, now)
+    }
+
+    private fun route(from: PeerKey): Hosted? {
+        if (from.family == PeerFamily.Unknown) {
+            var only: Hosted? = null
+            for (i in hosted.indices) {
+                if (hosted[i].lost) continue
+                if (only != null) return null
+                only = hosted[i]
+            }
+            return only
+        }
+        val exact = byLocal[from]
+        if (exact != null) return if (exact.lost) null else exact
+        for (i in hosted.indices) {
+            val entry = hosted[i]
+            if (!entry.lost && entry.wildcard && entry.local.family == from.family && entry.local.port == from.port) return entry
+        }
+        return null
+    }
+
+    private fun unroutable(
+        to: PeerKey,
+        from: PeerKey,
+    ) {
+        datagramsDropped++
+        if (unrouted < UNROUTED_CAPACITY) {
+            unroutedTo[unrouted] = to
+            unroutedFrom[unrouted] = from
+            unrouted++
+        }
+    }
+
+    private fun isWildcard(key: PeerKey): Boolean =
+        when (key.family) {
+            PeerFamily.V4 -> key.lo == 0L
+            PeerFamily.V6 -> key.hi == 0L && key.lo == 0L
+            PeerFamily.Unknown -> false
+        }
+
+    /** What the machine writes through: routes to the outbox of the link `from` names. */
+    private inner class HostOutlet : DatagramOutlet {
+        private var lent: Hosted? = null
+
+        // A buffer with no room, lent when no link carries `from`: written to, it throws, and the machine sees remaining() == 0 first.
+        private val none = factory.allocate(1.bytes).also { it.setLimit(0) }
+
+        override fun buffer(from: PeerKey): WriteBuffer {
+            val entry = route(from)
+            lent = entry
+            if (entry == null) {
+                // No link carries this end: the machine is told it was refused, and has no room to write into.
+                unroutable(PeerKey.Unknown, from)
+                return none
+            }
+            return entry.outbox.buffer(from)
+        }
+
+        override fun cut(
+            to: PeerKey,
+            mark: EcnMark,
+        ): Put {
+            val entry = lent ?: return Put.Full
+            lent = null
+            return entry.outbox.cut(to, mark)
+        }
+
+        override fun put(
+            to: PeerKey,
+            from: PeerKey,
+            payload: ReadBuffer,
+            mark: EcnMark,
+        ): Put {
+            val entry = route(from)
+            if (entry == null) {
+                unroutable(to, from)
+                return Put.Taken
+            }
+            return entry.outbox.put(to, from, payload, mark)
+        }
+
+        override fun maxPayload(
+            to: PeerKey,
+            from: PeerKey,
+        ): PayloadLimit {
+            val entry = route(from) ?: return PayloadLimit.of(slots.bytes)
+            return entry.outbox.maxPayload(to, from)
+        }
+
+        override fun pathEpoch(from: PeerKey): PathEpoch = route(from)?.link?.pathEpoch ?: PathEpoch.First
+
+        fun free() = none.freeNativeMemory()
+    }
+
+    private companion object {
+        const val MAX_RECEIVE_PASSES = 16
+        const val UNROUTED_CAPACITY = 16
+    }
+}

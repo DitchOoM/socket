@@ -189,12 +189,16 @@ class CoreLoopWritesTests {
     fun aWriteLargerThanTheRoomWaitsWithoutHoldingTheLoop() =
         run { port ->
             val c = connectCore(port, loops = loops).connection.public()
-            withContext(c.dispatcher) {
-                val s = c.open()
-                coroutineScope {
-                    launch { assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(LARGE), policy = WRITE)) }
-                    s.awaitEcho(LARGE)
+            try {
+                withContext(c.dispatcher) {
+                    val s = c.open()
+                    coroutineScope {
+                        launch { assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(LARGE), policy = WRITE)) }
+                        s.awaitEcho(LARGE)
+                    }
                 }
+            } finally {
+                c.close(QuicCloseChoice.Immediate())
             }
         }
 

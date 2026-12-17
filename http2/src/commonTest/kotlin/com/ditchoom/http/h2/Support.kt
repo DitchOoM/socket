@@ -268,8 +268,9 @@ class Rig(
     hello: ByteArray = serverHello,
     /** What the harness holds and keeps between takes: a table that runs a rig per split sizes it to its input. */
     bound: Int = 1 shl 20,
+    watch: com.ditchoom.http.HttpWatch = com.ditchoom.http.HttpWatch.Off,
 ) {
-    val client = H2Client(settings, Scheme.Http, BufferFactory.managed())
+    val client = H2Client(settings, Scheme.Http, BufferFactory.managed(), watch)
     val h = MachineHarness(client, VirtualClock(), bound, bound)
     val log = ArrayList<String>()
     val blocks = BlockReader()

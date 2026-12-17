@@ -1,4 +1,4 @@
-@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class)
+@file:OptIn(com.ditchoom.buffer.InternalBufferApi::class, InternalHttpApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 
 package com.ditchoom.http.h2
 
@@ -18,6 +18,8 @@ import com.ditchoom.http.FieldList
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.HttpLimit
 import com.ditchoom.http.HttpVersion
+import com.ditchoom.http.HttpWatch
+import com.ditchoom.http.InternalHttpApi
 import com.ditchoom.http.Method
 import com.ditchoom.http.NamedFields
 import com.ditchoom.http.ReceivedHead
@@ -29,14 +31,20 @@ import com.ditchoom.http.Scheme
 import com.ditchoom.http.Status
 import com.ditchoom.http.TargetForm
 import com.ditchoom.http.nameIs
+import com.ditchoom.http.targetOf
+import com.ditchoom.http.tell
 import com.ditchoom.http.valueBytes
+import com.ditchoom.http.wants
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.PeerReason
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.Credit
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Inlet
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Machine
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
@@ -45,9 +53,11 @@ import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.Probe
 import com.ditchoom.sansio.Put
 import com.ditchoom.sansio.Want
+import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.after
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.peerReasonOf
+import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * The client role of one HTTP/2 connection (RFC 9113), a sans-io [Machine] over one ordered byte stream: TLS with
@@ -81,6 +91,13 @@ public class H2Client(
     private val scheme: Scheme,
     /** Where the connection's own buffers come from: its HPACK tables and arena, its header block, a GOAWAY's text. */
     private val factory: BufferFactory,
+    /**
+     * Whether this connection tells facts ([Http2]), and as which link. The client never reads a transport's config: whoever
+     * builds it passes `HttpWatch.of(transport.watch(), <a link name of its own per connection>)`, as the HTTP/1.1 pool does for
+     * each connection it opens. Nothing in the library builds an [H2Client] for an application yet, so until something does,
+     * only the builder of a client (a test, a replay's [Http2Protocol]) can switch the facts on; the default tells nothing.
+     */
+    private val watch: HttpWatch = HttpWatch.Off,
 ) : Machine,
     Probe {
     private val decoder = HpackDecoder(settings.headerTableSize.toIntClamped(), settings.headLimits, factory)
@@ -131,6 +148,10 @@ public class H2Client(
     private var ping = PingState.None
     private var probePayload = 0L
     private var probeAt = 0L
+
+    // The time of the turn being run, on the session's clock: stalls and pings tell how long they lasted from it. Turn code only.
+    private var nowRaw = 0L
+    private var pingSentAt = 0L
 
     // ── reading ──────────────────────────────────────────────────────────────────────────────────────────────────
     private var inData = 0
@@ -205,7 +226,9 @@ public class H2Client(
         slot.noContent = if (request.method == Method.Head) Owed.Yes else Owed.No
         slot.expected = -1
         slot.received = 0
+        slot.stalledAt = NOT_STALLED
         active++
+        watch.tell(Http2, Level.Info) { link -> H2StreamOpened(Where.Stream(link, id.toLong()), targetOf(request)) }
         return H2Open.opened(id)
     }
 
@@ -224,8 +247,12 @@ public class H2Client(
     }
 
     /** Closes the connection in order: GOAWAY now, no new streams, the link finished once the streams in flight end. */
-    public fun close() {
+    public fun close(by: CloseAsker = CloseAsker.App) {
         if (conn != Conn.Open && conn != Conn.Preface) return
+        val inFlight = active
+        watch.tell(Http2, Level.Info) { link ->
+            H2CloseAsked(link, by, if (inFlight == 0) CloseWaits.Nothing else CloseWaits.StreamsInFlight, inFlight)
+        }
         conn = Conn.Closing
         goAwayOwed = Owed.Yes
         failCode = H2Code.NoError
@@ -256,6 +283,7 @@ public class H2Client(
         mark: Mark,
         now: Nanos,
     ): Want {
+        nowRaw = now.raw
         if (conn == Conn.Failing || conn == Conn.Failed || conn == Conn.EndedFailed || conn == Conn.Ended) return stopped()
         val b = input.bytes
         while (true) {
@@ -307,6 +335,7 @@ public class H2Client(
         out: Outlet,
         now: Nanos,
     ): Next {
+        nowRaw = now.raw
         when (conn) {
             Conn.Ended, Conn.EndedFailed -> return Next.Idle
             // Finished in order; a link that cannot half-close (or a peer that keeps it) is let go after closeWait.
@@ -375,8 +404,13 @@ public class H2Client(
                 if (stream != 0) return fail(H2Violation.Frame.WrongStreamZero)
                 val payload = b.getLong(start)
                 if (flags and ACK != 0) {
-                    if (ping == PingState.Sent && payload == probePayload) ping = PingState.None
+                    if (ping == PingState.Sent && payload == probePayload) {
+                        ping = PingState.None
+                        val took = (nowRaw - pingSentAt).nanoseconds
+                        watch.tell(Http2, Level.Info) { link -> H2PingAcked(link, took) }
+                    }
                 } else {
+                    watch.tell(Http2, Level.Debug) { link -> H2PingReceived(link) }
                     pongs[(pongFirst + pongCount) % PONGS] = payload
                     pongCount++
                 }
@@ -494,6 +528,7 @@ public class H2Client(
         if (expected == BAD_LENGTH) return streamError(slot, H2Violation.Message.ContentLength)
         if (code == 204 || code == 304) slot.noContent = Owed.Yes
         slot.expected = if (slot.noContent == Owed.Yes) 0 else expected
+        watch.tell(Http2, Level.Info) { link -> H2StreamAnswered(Where.Stream(link, slot.id.toLong()), code) }
         slot.events.head(head)
         if (slot.reset == Owed.Yes || slot.receive == Receive.Done) return STEP_ON
         if (endStream) {
@@ -636,6 +671,7 @@ public class H2Client(
         if (stream != 0) return fail(H2Violation.Frame.WrongStreamZero)
         if (flags and ACK != 0) {
             if (length != 0) return fail(H2Violation.Settings.SettingsAckWithPayload)
+            watch.tell(Http2, Level.Info) { link -> H2SettingsAcked(link, H2Side.Peer) }
             if (ourAcked == Owed.No) {
                 ourAcked = Owed.Yes
                 decoder.sizeLimit = settings.headerTableSize.toIntClamped()
@@ -644,10 +680,13 @@ public class H2Client(
         }
         if (length % 6 != 0) return fail(H2Violation.Frame.FrameSizeForType)
         var i = start
+        // Kept only for an observer that takes it.
+        val seen = if (watch.wants(Http2, Level.Info)) ArrayList<H2Setting>(length / 6) else null
         while (i < start + length) {
             val id = ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
             val value = b.getInt(i + 2).toLong() and 0xFFFF_FFFFL
             i += 6
+            seen?.add(H2Setting(H2SettingId(id), value))
             when (id) {
                 SETTINGS_HEADER_TABLE_SIZE -> encoder.peerTableSize(value)
                 SETTINGS_ENABLE_PUSH -> if (value != 0L) return fail(H2Violation.Settings.SettingValue)
@@ -671,6 +710,7 @@ public class H2Client(
         }
         peerSettings = Owed.Yes
         acksOwed++
+        if (seen != null) watch.tell(Http2, Level.Info) { link -> H2SettingsSent(link, H2Side.Peer, seen) }
         return STEP_ON
     }
 
@@ -689,13 +729,16 @@ public class H2Client(
         if (last < goAwayLast) goAwayLast = last
         if (conn == Conn.Open || conn == Conn.Preface) conn = Conn.Draining
         val refused = End.PeerReset(H2Code.RefusedStream)
+        var cut = 0
         // §6.8: streams above the last id were not processed; any method may be sent again.
         for (slot in slots) {
             if (slot.id > goAwayLast) {
                 if (slot.receive != Receive.Done) endExchange(slot, refused)
                 release(slot)
+                cut++
             }
         }
+        watch.tell(Http2, Level.Warning) { link -> H2GoAwayReceived(link, goAwayLast.toLong(), code, cut) }
         return STEP_ON
     }
 
@@ -726,6 +769,7 @@ public class H2Client(
         slot: Slot,
         code: H2Code,
     ) {
+        watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Peer, code) }
         if (slot.receive != Receive.Done) endExchange(slot, End.PeerReset(code))
         notePeerClosed(slot.id, reset = true)
         // A reset after a whole response (NO_ERROR: §8.1) only stops the request's content.
@@ -757,6 +801,24 @@ public class H2Client(
         val w = out.buffer()
         if (w.remaining() < need) return false
         for (c in PREFACE) w.writeByte(c.code.toByte())
+        watch.tell(Http2, Level.Info) { link ->
+            H2SettingsSent(
+                link,
+                H2Side.Us,
+                listOf(
+                    H2Setting(H2SettingId(SETTINGS_ENABLE_PUSH), 0),
+                    H2Setting(H2SettingId(SETTINGS_INITIAL_WINDOW_SIZE), settings.streamWindow.toIntClamped().toLong()),
+                    H2Setting(H2SettingId(SETTINGS_MAX_FRAME_SIZE), settings.maxFrameSize.toIntClamped().toLong()),
+                    H2Setting(H2SettingId(SETTINGS_HEADER_TABLE_SIZE), settings.headerTableSize.toIntClamped().toLong()),
+                    H2Setting(
+                        H2SettingId(SETTINGS_MAX_HEADER_LIST_SIZE),
+                        settings.headLimits.maxHeadBytes
+                            .toIntClamped()
+                            .toLong(),
+                    ),
+                ),
+            )
+        }
         frameHeader(w, 6 * 5, SETTINGS, 0, 0)
         setting(w, SETTINGS_ENABLE_PUSH, 0)
         setting(w, SETTINGS_INITIAL_WINDOW_SIZE, settings.streamWindow.toIntClamped())
@@ -783,6 +845,7 @@ public class H2Client(
             if (w.remaining() < FRAME_HEADER) return false
             frameHeader(w, 0, SETTINGS, ACK, 0)
             acksOwed--
+            watch.tell(Http2, Level.Info) { link -> H2SettingsAcked(link, H2Side.Us) }
         }
         while (pongCount > 0) {
             val w = out.buffer()
@@ -799,6 +862,8 @@ public class H2Client(
             frameHeader(w, 8, PING, 0, 0)
             w.writeLong(probePayload)
             ping = PingState.Sent
+            pingSentAt = now.raw
+            watch.tell(Http2, Level.Info) { link -> H2PingSent(link) }
             probeAt = now.after(settings.pingWait).raw
         }
         // Half the window owed back, as usual; or, once held pieces pin part of the window, as much owed as the server has
@@ -856,9 +921,26 @@ public class H2Client(
                 if (slot.hasPending == Owed.No || drainPending(slot)) writeContent(slot)
                 writing = NoSlot
             }
+            if (watch !== HttpWatch.Off) noteStall(slot)
             if (slot.send == Send.Done && slot.receive == Receive.Done) release(slot)
         }
         this.out = NoOutlet
+    }
+
+    // Tells when [slot] begins to wait for a window to open, and when it may send again: told only for a watched connection.
+    private fun noteStall(slot: Slot) {
+        val blocked = slot.send == Send.Content && allowed(slot) == 0
+        val which = if (connSend <= 0) H2Window.Connection else H2Window.Stream
+        if (blocked && slot.stalledAt == NOT_STALLED) {
+            slot.stalledAt = nowRaw
+            slot.stalledOn = which
+            watch.tell(Http2, Level.Warning) { link -> H2WindowStalled(Where.Stream(link, slot.id.toLong()), which) }
+        } else if (!blocked && slot.stalledAt != NOT_STALLED) {
+            val took = (nowRaw - slot.stalledAt).nanoseconds
+            val on = slot.stalledOn
+            slot.stalledAt = NOT_STALLED
+            watch.tell(Http2, Level.Info) { link -> H2WindowOpened(Where.Stream(link, slot.id.toLong()), on, took) }
+        }
     }
 
     // The RST_STREAM [slot] owes, and the slot with it; false when [out] has no room yet.
@@ -1103,6 +1185,7 @@ public class H2Client(
         frameHeader(w, 8, GOAWAY, 0, 0)
         w.writeInt(0) // no server-opened stream was ever accepted
         w.writeInt(code.wire.toInt())
+        watch.tell(Http2, Level.Warning) { link -> H2GoAwaySent(link, code) }
         return true
     }
 
@@ -1168,6 +1251,7 @@ public class H2Client(
         code: H2Code,
         end: End,
     ) {
+        watch.tell(Http2, Level.Warning) { link -> H2StreamReset(Where.Stream(link, slot.id.toLong()), H2Side.Us, code) }
         if (slot.receive != Receive.Done) endExchange(slot, end)
         slot.send = Send.Done
         slot.receive = Receive.Done
@@ -1198,6 +1282,7 @@ public class H2Client(
         val to = slot.events
         slot.receive = Receive.Done
         slot.events = NoEvents
+        watch.tell(Http2, Level.Warning) { link -> H2StreamEnded(Where.Stream(link, slot.id.toLong()), end, slot.received.bytes) }
         to.ended(end, trailers)
     }
 
@@ -1330,6 +1415,7 @@ public class H2Client(
     private fun failBound(end: End.Broke): Int {
         if (conn == Conn.Failing || conn == Conn.Failed) return STEP_FAILED
         if (end is End.Truncated || end is End.Overrun) failCode = H2Code.ProtocolError
+        watch.tell(Http2, Level.Problem) { link -> H2Refused(link, end) }
         failure = end
         conn = Conn.Failing
         inData = 0
@@ -1575,7 +1661,13 @@ private class Slot {
     var noContent = Owed.No
     var expected = -1L
     var received = 0L
+
+    // When it began to wait for a send window (a time of the connection's clock), and which one; [NOT_STALLED] when it does not.
+    var stalledAt = NOT_STALLED
+    var stalledOn = H2Window.Stream
 }
+
+private const val NOT_STALLED = -1L
 
 private val NoSlot = Slot()
 

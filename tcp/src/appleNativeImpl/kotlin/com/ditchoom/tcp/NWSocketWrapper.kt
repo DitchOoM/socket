@@ -20,6 +20,7 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
@@ -53,6 +54,8 @@ import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.askedClose
+import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.io.OrderedWrites
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
@@ -381,8 +384,7 @@ open class NWSocketWrapper(
      */
     override suspend fun close() {
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
-        closeNow()
+        scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 
     private suspend fun closeNow() {
@@ -406,6 +408,7 @@ open class NWSocketWrapper(
      * a drain that [close] left running (it cancels through the same release). The writer fails what is parked on it.
      */
     override fun abort() {
+        scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         scopedSends.close()
         closedLocally = true

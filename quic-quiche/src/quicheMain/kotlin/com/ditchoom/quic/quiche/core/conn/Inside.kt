@@ -25,6 +25,7 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.tlsAlert
+import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.trace.TraceSink
 
@@ -51,13 +52,18 @@ internal class Inside(
      * immediate.
      */
     fun close(error: QuicError) =
-        c.close(if (error is QuicError.NoError) life.noError else CloseChoice.Immediate(error), ConnEnd.ByLocal(error), clock.now())
+        c.close(
+            if (error is QuicError.NoError) life.noError else CloseChoice.Immediate(error),
+            ConnEnd.ByLocal(error),
+            clock.now(),
+            CloseAsker.App,
+        )
 
     /** The close point of a close that asks for [choice]. */
-    fun close(choice: CloseChoice) = c.close(choice, ConnEnd.ByLocal(errorOf(choice)), clock.now())
+    fun close(choice: CloseChoice) = c.close(choice, ConnEnd.ByLocal(errorOf(choice)), clock.now(), CloseAsker.App)
 
     /** The close point of the close its server asks for, as the connection's [ConnLife.noError] choice says. */
-    fun closeForServer() = c.close(life.noError, ConnEnd.ServerClosed, clock.now())
+    fun closeForServer() = c.close(life.noError, ConnEnd.ServerClosed, clock.now(), CloseAsker.App)
 
     /**
      * A deadline on the connection's loop that runs [action] when an arming falls due; made once, re-armed in place.

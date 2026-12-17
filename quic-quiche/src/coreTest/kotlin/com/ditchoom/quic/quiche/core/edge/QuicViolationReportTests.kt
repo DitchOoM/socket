@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicPeerViolated
 import com.ditchoom.quic.QuicViolation
@@ -27,7 +28,7 @@ class QuicViolationReportTests {
         val watch = EdgeWatch(Clocks.System.marks)
         val on = Watch.of(Observer { seen += it }, DrainStart { it.drain() })
         assertIs<Watch.On>(on)
-        watch.observe(on, Where.Link("quic#1"))
+        watch.observe(on, Where.Link("quic#1"), BufferPool.io)
         watch.violated(0xA)
         val fact = assertIs<QuicPeerViolated>(seen.single())
         assertEquals(0xAL, assertIs<QuicViolation.EngineClosed>(fact.violation).transportErrorCode)

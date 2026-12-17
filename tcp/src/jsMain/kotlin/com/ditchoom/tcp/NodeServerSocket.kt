@@ -16,6 +16,7 @@ import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.forAccepted
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -78,7 +79,7 @@ class NodeServerSocket(
                             }
                         }
                     untaken.remove(clientSocket)
-                    val nodeSocket = NodeSocket(config)
+                    val nodeSocket = NodeSocket(config.forAccepted())
                     nodeSocket.acceptedTls = negotiated
                     connections.add(nodeSocket)
                     nodeSocket.isClosed = false

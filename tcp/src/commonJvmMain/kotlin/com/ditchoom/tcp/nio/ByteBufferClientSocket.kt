@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp.nio
 
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -9,6 +11,7 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
 import com.ditchoom.sansio.after
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.WriteShutdown
@@ -38,6 +41,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.ditchoom.transport.askedClose
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
 import java.nio.channels.NetworkChannel
@@ -193,6 +197,9 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      * The end of this connection's memory: what TLS keeps and the pools this connection made (reads, write staging) go back to
      * the factory, and what is still out (a read in flight) is freed when it comes back. Once the connection is closed,
      * aborted, or failed to open. The shared pools of the default factory are the process's and stay.
+     *
+     * Known limit: a buffer the app itself frees after the connection closed (a retained read, say) goes back to the closed
+     * pool, because the buffer library's pool has no close; nothing reuses it there. The next buffer release is to close that gap.
      */
     protected fun releaseBuffers() {
         tlsHandler?.release()
@@ -293,8 +300,8 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
     }
 
     override suspend fun close() {
+        scopedReads.askedClose(CloseWaits.Nothing)
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
-        scopedReads.close()
         tlsHandler?.let {
             try {
                 it.closeOutbound()
@@ -305,6 +312,8 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
             socket.aClose()
         }
         releaseBuffers()
+        // The end is told last: after the connection's pools gave their memory back, so what it tells is still held is what is out.
+        scopedReads.close()
         closeState.set(CloseState.Closed)
     }
 
@@ -317,10 +326,11 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
             (scopedReads as? SocketReads)?.goodbye(GoodbyeOutcome.Aborted)
             goodbyeOver.complete(Unit)
         }
+        scopedReads.askedClose(CloseWaits.Immediate)
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
-        scopedReads.close()
         resetNow()
         releaseBuffers()
+        scopedReads.close()
         closeState.set(CloseState.Closed)
     }
 

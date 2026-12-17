@@ -2476,3 +2476,12 @@ A TLS close on JVM and Android now seals and sends `close_notify` after every re
 the caller's turn), and the per-connection read pools are closed with the connection. The hot path gains one atomic load per
 `giveBackRaw`, and `ChunkedSends.sendNow` counts a write once, after the route took it. Not measured yet: no speed A/B, one
 comparison per release on the assembled branch; the allocation gates (`jvmAllocationTest`) are the check for now.
+
+## 2026-12-16: more facts (buffers, close asked, HTTP/1.1, HTTP/2) add flag reads (not measured yet)
+
+Each connection reads one flag at the places that can tell: `BufferSeat.of` once per connection (the factory itself comes back unless
+`Buffers` is observed at Info or finer, so a connection nobody observes has the same buffers as before), `askedClose` once per `close()` and
+`abort()` (a type check on the reads and an atomic flag only when observed), and `HttpWatch.tell` at each HTTP/1.1 and HTTP/2 trace point (one
+type check; nothing built, no clock read, off). An HTTP/2 connection tracks window stalls only when its watch is on. Cost on at Info for the
+buffer seat: +48 bytes per take and give-back (plain 184, seated 232), proven by `BufferSeatAllocationTest`; the off path allocates 0.0 bytes.
+Not measured yet: no speed A/B, one comparison per release on the assembled branch (bisect if slower).

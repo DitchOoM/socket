@@ -1,7 +1,8 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.Published
 import com.ditchoom.outcome.End
@@ -14,6 +15,8 @@ import com.ditchoom.quic.QuicPeerViolated
 import com.ditchoom.quic.QuicViolation
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.BufferSeat
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkTotals
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -34,8 +37,9 @@ internal class EdgeWatch(
     fun observe(
         watch: Watch.On,
         at: Where.Link,
+        memory: BufferFactory,
     ) {
-        state.compareAndSet(Watched.Off, Watched.On(watch, at, marks.markNow(), Totals.None))
+        state.compareAndSet(Watched.Off, Watched.On(watch, at, marks.markNow(), Totals.None, memory))
     }
 
     /** Inside, as the connection ends: whether its byte totals are wanted, for [totals]. */
@@ -47,7 +51,7 @@ internal class EdgeWatch(
         sent: Long,
     ) {
         val now = state.load()
-        if (now is Watched.On) state.compareAndSet(now, Watched.On(now.watch, now.at, now.since, Totals.Read(received, sent)))
+        if (now is Watched.On) state.compareAndSet(now, Watched.On(now.watch, now.at, now.since, Totals.Read(received, sent), now.memory))
     }
 
     fun pathChanged(why: PathChange) {
@@ -94,6 +98,8 @@ internal class EdgeWatch(
     ) {
         if (state.compareAndSet(now, Watched.Told)) {
             now.watch.offer(QuicEnded(end, LinkTotals(received.bytes, sent.bytes), now.since.elapsedNow(), now.at))
+            // What its memory came to, right after its end: the connection's seat, when somebody observes Buffers.
+            BufferSeat.finish(now.memory)
         }
     }
 }
@@ -106,6 +112,7 @@ private sealed interface Watched {
         val at: Where.Link,
         val since: TimeMark,
         val totals: Totals,
+        val memory: BufferFactory,
     ) : Watched
 
     /** The end was told: nothing more is. */

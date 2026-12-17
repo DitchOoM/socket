@@ -453,15 +453,16 @@ sealed interface TraceEvent {
     /**
      * One datagram this endpoint's socket was asked to take, at the time the socket answered: [outcome] is the
      * answer's token (`Sent`, or the refusal's, such as `WouldBlock`), [heldFor] how long the datagram had waited in
-     * its send batch since its connection wrote it, and [tag] its last eight bytes in hex (its AEAD tag), which end the
-     * payload of the `DGRAM_OUT` it is. A datagram refused and sent later has one line per answer. Observation.
+     * its send batch since its connection wrote it, and [tag] its last eight bytes (its AEAD tag), which end the
+     * payload of the `DGRAM_OUT` it is, or [HandOffTag.Unknown] when they are not a tag (a datagram padded after its
+     * last packet ends in zeros). A datagram refused and sent later has one line per answer. Observation.
      */
     data class HandOff(
         override val at: Duration,
         val len: ByteCount,
         val outcome: String,
         val heldFor: Duration,
-        val tag: String,
+        val tag: HandOffTag,
     ) : TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
     }
@@ -579,5 +580,37 @@ sealed interface TraceEvent {
 
         /** Decode a whole trace from newline-joined text. */
         fun parseAll(text: String): List<TraceEvent> = parseAll(text.lines())
+    }
+}
+
+/**
+ * What names a datagram in a [TraceEvent.HandOff]: its last eight bytes in hex ([Known], which two recordings of the
+ * same datagram share), or nothing that tells it from another ([Unknown]): a datagram that is not told apart by it,
+ * so a reader never takes two of them for one.
+ */
+sealed interface HandOffTag {
+    /** The datagram's last eight bytes, as sixteen lower-case hex digits. */
+    data class Known(
+        val hex: String,
+    ) : HandOffTag {
+        override fun toString(): String = hex
+    }
+
+    /** The last eight bytes are not a tag: they are zeros, as padding after the last packet leaves them. */
+    data object Unknown : HandOffTag {
+        override fun toString(): String = UNKNOWN_TEXT
+    }
+
+    companion object {
+        /** How a recording writes [Unknown]. */
+        const val UNKNOWN_TEXT = "unknown"
+
+        private const val ZERO_TAG = "0000000000000000"
+
+        /**
+         * The tag a recording's text names: [UNKNOWN_TEXT], or hex. An all-zero tag is [Unknown] too, which is what old
+         * recordings wrote for it, before a tag could say it was not one.
+         */
+        fun of(text: String): HandOffTag = if (text == UNKNOWN_TEXT || text == ZERO_TAG) Unknown else Known(text)
     }
 }

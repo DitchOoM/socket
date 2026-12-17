@@ -17,6 +17,7 @@ import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.AttemptResult
+import com.ditchoom.transport.BuffersEnded
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.ConnectPhase
@@ -34,6 +35,7 @@ import com.ditchoom.transport.PhaseStarted
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.SocketCloseAsked
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.cancelAndJoin
@@ -58,7 +60,9 @@ class ObserverEventsTests {
     /** Every event the config's observer sees, as it sees them. */
     private class Seen {
         val events = Channel<Observed>(Channel.UNLIMITED)
-        val observer = Observer { events.trySend(it) }
+
+        // The memory and close-asked facts have their own tests (TcpObserveTests); this suite is the connect and end order.
+        val observer = Observer { if (it !is BuffersEnded && it !is SocketCloseAsked) events.trySend(it) }
 
         suspend fun next(): Observed = withTimeout(10.seconds) { events.receive() }
 

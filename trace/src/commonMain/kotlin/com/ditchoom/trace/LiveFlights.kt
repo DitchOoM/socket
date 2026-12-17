@@ -86,12 +86,52 @@ sealed interface LiveWatch {
     data object On : LiveWatch
 }
 
-/** Whether connections that start are listed, and the list. */
+/**
+ * One watch's list of the connections that started during it, from [LiveFlights.start] to its own [end]. Each watch has its
+ * own, so one that ends late ends only itself, never the listing of the test that runs by then.
+ */
+class LiveListing internal constructor() {
+    private val tickets = AtomicReference<Tickets>(Tickets.None)
+
+    internal fun list(flight: LiveFlight): LiveTicket {
+        val ticket = Listed(flight)
+        while (true) {
+            val seen = tickets.load()
+            if (tickets.compareAndSet(seen, Tickets.Then(ticket, seen))) return ticket
+        }
+    }
+
+    /** Every listed connection not yet freed, oldest first. */
+    fun running(): List<LiveFlight> {
+        val found = ArrayList<LiveFlight>()
+        var at = tickets.load()
+        while (true) {
+            when (val node = at) {
+                is Tickets.None -> return found.asReversed()
+                is Tickets.Then -> {
+                    when (val held = node.ticket.held.load()) {
+                        is Held.Running -> found += held.flight
+                        is Held.Freed -> Unit
+                    }
+                    at = node.before
+                }
+            }
+        }
+    }
+
+    /** Ends this listing, if it is still the one connections are listed in, and answers what was running. */
+    fun end(): List<LiveFlight> {
+        LiveFlights.ended(this)
+        return running()
+    }
+}
+
+/** Whether connections that start are listed, and where. */
 private sealed interface Watching {
     data object Off : Watching
 
     class On(
-        val tickets: Tickets,
+        val listing: LiveListing,
     ) : Watching
 }
 
@@ -110,46 +150,25 @@ object LiveFlights {
             is Watching.On -> LiveWatch.On
         }
 
-    /** Starts listing every connection that starts from now on, with an empty list. */
-    fun start() {
-        state.store(Watching.On(Tickets.None))
-    }
+    /** Starts listing every connection that starts from now on, with an empty list: until that listing's [LiveListing.end]. */
+    fun start(): LiveListing = LiveListing().also { state.store(Watching.On(it)) }
 
-    /** Stops listing and forgets the list. */
-    fun stop() {
-        state.store(Watching.Off)
+    internal fun ended(listing: LiveListing) {
+        val seen = state.load()
+        if (seen is Watching.On && seen.listing === listing) state.compareAndSet(seen, Watching.Off)
     }
 
     /** Any thread, when a connection starts: lists [flight] while watching. */
-    fun register(flight: LiveFlight): LiveTicket {
-        val ticket = Listed(flight)
-        while (true) {
-            when (val seen = state.load()) {
-                is Watching.Off -> return LiveTicket.Unwatched
-                is Watching.On -> if (state.compareAndSet(seen, Watching.On(Tickets.Then(ticket, seen.tickets)))) return ticket
-            }
+    fun register(flight: LiveFlight): LiveTicket =
+        when (val seen = state.load()) {
+            is Watching.Off -> LiveTicket.Unwatched
+            is Watching.On -> seen.listing.list(flight)
         }
-    }
 
-    /** Every listed connection not yet freed, oldest first. */
-    fun running(): List<LiveFlight> {
-        val found = ArrayList<LiveFlight>()
-        var at =
-            when (val seen = state.load()) {
-                is Watching.Off -> Tickets.None
-                is Watching.On -> seen.tickets
-            }
-        while (true) {
-            when (val node = at) {
-                is Tickets.None -> return found.asReversed()
-                is Tickets.Then -> {
-                    when (val held = node.ticket.held.load()) {
-                        is Held.Running -> found += held.flight
-                        is Held.Freed -> Unit
-                    }
-                    at = node.before
-                }
-            }
+    /** Every connection listed now and not yet freed, oldest first. */
+    fun running(): List<LiveFlight> =
+        when (val seen = state.load()) {
+            is Watching.Off -> emptyList()
+            is Watching.On -> seen.listing.running()
         }
-    }
 }

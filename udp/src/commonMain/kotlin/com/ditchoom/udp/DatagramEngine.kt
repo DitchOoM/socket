@@ -23,10 +23,16 @@ interface DatagramEngine {
 @InternalDatagramLoopApi
 @OptIn(InternalIoApi::class)
 sealed interface Opened {
-    /** The socket is open: [link] sends and receives, and [paths] opens a second beside it while a client moves. */
+    /**
+     * The socket is open: [link] sends and receives, and [paths] opens a second beside it while a client moves. [local] is the
+     * address the socket is bound to (the port the system chose, when [LinkSpec.local] asked for port 0), and [granted] is
+     * what the system gave for the buffer sizes [LinkSpec.buffers] asked for.
+     */
     data class Link(
         val link: DatagramLink,
         val paths: LinkPaths,
+        val local: PeerKey,
+        val granted: GrantedSocketBuffers,
     ) : Opened
 
     data class Refused(
@@ -94,6 +100,19 @@ sealed interface SocketBufferSizes {
         val send: ByteCount,
         val receive: ByteCount,
     ) : SocketBufferSizes
+}
+
+/** The kernel buffers a socket was given: the system may round or cap what [SocketBufferSizes] asked for. */
+@InternalDatagramLoopApi
+sealed interface GrantedSocketBuffers {
+    /** The platform does not say what it gave. */
+    data object NotReported : GrantedSocketBuffers
+
+    /** The socket holds [send] bytes for sending and [receive] for receiving. */
+    data class Granted(
+        val send: ByteCount,
+        val receive: ByteCount,
+    ) : GrantedSocketBuffers
 }
 
 /**

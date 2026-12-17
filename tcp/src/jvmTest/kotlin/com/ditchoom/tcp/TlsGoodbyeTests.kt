@@ -27,11 +27,14 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.tcp.RawTlsPeer.Seen
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
+import com.ditchoom.transport.Buffers
+import com.ditchoom.transport.BuffersEnded
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.Goodbye
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.SocketCloseAsked
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TlsConfig
@@ -119,6 +122,33 @@ class TlsGoodbyeTests {
             assertEquals(14L, ended.totals.bytesOut.inWholeBytes)
             assertTrue(facts.indexOf(said) < facts.indexOf(ended), "the goodbye is told before the end it belongs to: $facts")
         }
+
+    /** A clean TLS end tells, in this order: the close asked, the goodbye, the end, then the memory, none of it still out. */
+    @Test
+    fun aCleanEndTellsTheAskTheGoodbyeTheEndThenTheMemoryWithNothingStillOut() {
+        val told = Channel<Observed>(Channel.UNLIMITED)
+        val config = TransportConfig.Default.observe(Tcp.Info + Buffers.Info, Observer { told.trySend(it) })
+        withSession(config) { s ->
+            s.client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+            s.client.close()
+            assertEquals(listOf(Seen.Data(14), Seen.CloseNotify, Seen.Fin), s.peerSees())
+            val seen = ArrayList<Observed>()
+            withTimeout(HANG_GUARD) { while (seen.none { it is BuffersEnded }) seen += told.receive() }
+            val order =
+                seen.mapNotNull {
+                    when (it) {
+                        is SocketCloseAsked -> "asked"
+                        is Goodbye -> "goodbye"
+                        is Ended -> "ended"
+                        is BuffersEnded -> "buffers"
+                        else -> null
+                    }
+                }
+            assertEquals(listOf("asked", "goodbye", "ended", "buffers"), order, "$seen")
+            val buffers = seen.filterIsInstance<BuffersEnded>().single()
+            assertTrue(buffers.stillOut.isEmpty, "a clean connection holds nothing when its end is told: $buffers")
+        }
+    }
 
     @Test
     fun closingTwiceSaysGoodbyeOnce() =

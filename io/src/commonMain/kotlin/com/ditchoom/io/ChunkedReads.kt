@@ -237,9 +237,21 @@ open class ChunkedReads(
         )
     }
 
+    /**
+     * Our side asked to close the link: its reads end as ours from now, one place deciding it. A cut the peer makes after the ask, while
+     * a read waits or a goodbye is said, is not told as the end; an end the reads saw before it stays what it was (the first cause wins).
+     * The close itself follows ([close]).
+     */
+    @InternalIoApi
+    fun closing() = turn.close()
+
+    /** [end] as the link's end: ours once our side asked to close, the peer's or the link's before. */
+    private fun asEnd(end: End): End = if (end !is End.ByUs && turn.ourSide == OurSide.Closed) LinkFailures.weClosed else end
+
     /** What a send that threw [thrown] came to: a link its reads already saw lost is closed for that, not by us. */
     final override fun failure(thrown: Throwable): Failure {
-        val failure = failureOf(thrown) ?: throw thrown
+        val told = failureOf(thrown) ?: throw thrown
+        val failure = if (told is End) asEnd(told) else told
         val seen = ending
         return if (failure === LinkFailures.weClosed &&
             ourSide == OurSide.Open &&
@@ -412,7 +424,7 @@ open class ChunkedReads(
     /** The link answered [failure]: this, with the [ending] noted, when it is an end. */
     private fun ended(failure: Failure): Any {
         if (failure !is End) return failure
-        ending = Ending.OfLink(failure)
+        ending = Ending.OfLink(asEnd(failure))
         return this
     }
 
