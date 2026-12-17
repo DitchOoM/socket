@@ -103,8 +103,9 @@ internal class OwnedFactory private constructor(
         begun.incrementAndGet()
         try {
             val buffer = inner.allocate(size, byteOrder)
-            val entry =
-                Live(name, buffer.nativeMemoryAccess?.nativeAddress?.toLong(), buffer.capacity, Thread.currentThread().name, Throwable())
+            val thread = Thread.currentThread().name
+            threads.add(thread)
+            val entry = Live(name, buffer.nativeMemoryAccess?.nativeAddress?.toLong(), buffer.capacity, thread, Throwable())
             live.add(entry)
             return OwnedBuffer(buffer, entry, live)
         } finally {
@@ -198,6 +199,10 @@ internal class OwnedFactory private constructor(
         private val ended = AtomicLong(0)
         private val all = ConcurrentLinkedQueue<OwnedFactory>()
         private val numbers = ConcurrentHashMap<String, AtomicInteger>()
+        private val threads: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        /** The threads that took memory for a connection or listener since [forget]: the ones a run taken by a library thread may be this test's. */
+        fun threadsSeen(): Set<String> = threads.toSet()
 
         /** A new factory over the process's I/O pool, named [role] and a number (`client#17`), remembered until [forget]. */
         fun of(role: String): OwnedFactory =
@@ -252,6 +257,7 @@ internal class OwnedFactory private constructor(
         fun forget() {
             all.clear()
             said.clear()
+            threads.clear()
         }
     }
 }
