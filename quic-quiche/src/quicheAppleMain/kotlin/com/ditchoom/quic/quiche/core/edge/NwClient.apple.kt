@@ -6,6 +6,7 @@ import com.ditchoom.quic.QuicAccessDenial
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.NetworkErrorDomain
 import com.ditchoom.quic.quiche.NetworkRefusal
+import com.ditchoom.quic.quiche.NwChange
 import com.ditchoom.quic.quiche.NwConnection
 import com.ditchoom.quic.quiche.NwCreated
 import com.ditchoom.quic.quiche.PathKey
@@ -69,11 +70,15 @@ internal actual suspend fun NwConnector.connect(
 
 /**
  * Starts this connection and suspends until Network.framework says it is ready or refuses it, as [life] records. A
- * caller's cancellation cancels the connection.
+ * caller's cancellation cancels the connection. [start] is how the connection starts, told every state change; a test
+ * replaces it to start the connection only once the wait is suspended, so the verdict cannot land before it.
  */
-internal suspend fun NwConnection.verdict(life: NwLife): NwVerdict =
+internal suspend fun NwConnection.verdict(
+    life: NwLife,
+    start: (NwConnection, (NwChange) -> Unit) -> Unit = { connection, changed -> connection.start(changed) },
+): NwVerdict =
     suspendCancellableCoroutine { waiting ->
-        start { change ->
+        start(this) { change ->
             when (val settled = life.changed(change)) {
                 is NwSettled.First -> waiting.resume(settled.verdict)
                 is NwSettled.Not -> Unit
