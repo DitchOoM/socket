@@ -20,7 +20,7 @@
 #     hit always carries a marker that matches.
 #   * EVERY file under the native source directories (--lib: only libs/quiche/include), found by glob, sorted by path, path included in the
 #     hash: quic-quiche/src/jni (the quiche JNI shim's C sources),
-#     quic-quiche/src/nativeInterop (cinterop .def files incl. QNet.def, and headers; the QNet klib compiles udp-natives/src/qnet, which is not hashed here),
+#     quic-quiche/src/nativeInterop (cinterop .def files and headers; qnet is compiled once, into :udp's klib, and is not hashed here),
 #     quic-quiche/src/qnetMain (the qnet Kotlin/Native binding),
 #     quic-quiche/libs/quiche/include (the quiche C header the shims compile against) and
 #     quic-quiche-sim/src/jni (the simulation library's entropy pin). A new

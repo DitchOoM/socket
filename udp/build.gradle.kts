@@ -57,9 +57,15 @@ fun KotlinNativeTarget.configureLinuxUdpCinterop(arch: String) {
             defFile("src/nativeInterop/cinterop/UdpSockets.def")
             includeDirs(*systemIncludeDirs.toTypedArray())
         }
-        // The datagram engine's epoll calls: the same C sources the JVM's libditchoom_qnet is built from (:udp-natives, which links
-        // neither quiche nor BoringSSL), compiled into this klib. :quic-quiche still compiles them into a klib of its own; the step
-        // that moves QUIC onto the link drops that one.
+    }
+}
+
+// The ONE Kotlin/Native binding of qnet: the same C sources the JVM's libditchoom_qnet is built from (:udp-natives, which links neither
+// quiche nor BoringSSL), compiled into this klib and nowhere else. :quic-quiche imports it from here (com.ditchoom.udp.qnet) rather than
+// compiling the C into a klib of its own: two klibs defining the same C symbols would both be linked into every binary that uses both.
+// On iOS qnet leaves Darwin's batched calls out (TARGET_OS_IPHONE, in qnet.c).
+fun KotlinNativeTarget.configureQnetCinterop() {
+    compilations["main"].cinterops {
         create("Qnet") {
             defFile("src/nativeInterop/cinterop/Qnet.def")
             includeDirs("../udp-natives/src/qnet")
@@ -140,8 +146,14 @@ kotlin {
     // Linux io_uring UDP (K/N). ARM64 must be cross-compiled from x64 (no prebuilt K/N linux-aarch64
     // compiler); both targets are always registered on Linux x64 for source-set resolution.
     if (linuxTargets) {
-        linuxX64 { configureLinuxUdpCinterop("x64") }
-        linuxArm64 { configureLinuxUdpCinterop("arm64") }
+        linuxX64 {
+            configureLinuxUdpCinterop("x64")
+            configureQnetCinterop()
+        }
+        linuxArm64 {
+            configureLinuxUdpCinterop("arm64")
+            configureQnetCinterop()
+        }
     }
 
     // Apple Network.framework UDP (K/N) — all eleven Apple targets, matching root :socket and
@@ -151,9 +163,18 @@ kotlin {
     // floors are watchos 8.0 / tvos 15.0) and root :socket already ships NWConnection TCP on these same
     // targets.
     if (appleTargets) {
-        macosArm64 { configureNwUdpCinterop() }
-        iosArm64 { configureNwUdpCinterop() }
-        iosSimulatorArm64 { configureNwUdpCinterop() }
+        macosArm64 {
+            configureNwUdpCinterop()
+            configureQnetCinterop()
+        }
+        iosArm64 {
+            configureNwUdpCinterop()
+            configureQnetCinterop()
+        }
+        iosSimulatorArm64 {
+            configureNwUdpCinterop()
+            configureQnetCinterop()
+        }
         tvosArm64 { configureNwUdpCinterop() }
         tvosSimulatorArm64 { configureNwUdpCinterop() }
         watchosDeviceArm64 { configureNwUdpCinterop() }

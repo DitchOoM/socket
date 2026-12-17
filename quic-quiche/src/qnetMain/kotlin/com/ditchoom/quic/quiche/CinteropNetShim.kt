@@ -2,26 +2,26 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_close
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_fd_budget
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_host_has
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_poller_add
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_poller_close
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_poller_modify
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_poller_open
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_poller_ready_at
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_poller_remove
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_poller_wait
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_poller_wake
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_spec_layout
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_udp_capabilities
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_udp_error
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_udp_open_socket
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_udp_recv
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_udp_recv_coalesced
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_udp_send
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_udp_set_dont_fragment
-import com.ditchoom.quic.quiche.cinterop.qnet.qn_udp_set_gro
+import com.ditchoom.udp.qnet.qn_close
+import com.ditchoom.udp.qnet.qn_fd_budget
+import com.ditchoom.udp.qnet.qn_host_has
+import com.ditchoom.udp.qnet.qn_poller_add
+import com.ditchoom.udp.qnet.qn_poller_close
+import com.ditchoom.udp.qnet.qn_poller_modify
+import com.ditchoom.udp.qnet.qn_poller_open
+import com.ditchoom.udp.qnet.qn_poller_ready_at
+import com.ditchoom.udp.qnet.qn_poller_remove
+import com.ditchoom.udp.qnet.qn_poller_wait
+import com.ditchoom.udp.qnet.qn_poller_wake
+import com.ditchoom.udp.qnet.qn_spec_layout
+import com.ditchoom.udp.qnet.qn_udp_capabilities
+import com.ditchoom.udp.qnet.qn_udp_error
+import com.ditchoom.udp.qnet.qn_udp_open_socket
+import com.ditchoom.udp.qnet.qn_udp_recv
+import com.ditchoom.udp.qnet.qn_udp_recv_coalesced
+import com.ditchoom.udp.qnet.qn_udp_send
+import com.ditchoom.udp.qnet.qn_udp_set_dont_fragment
+import com.ditchoom.udp.qnet.qn_udp_set_gro
 import kotlinx.cinterop.ExperimentalForeignApi
 
 /**
