@@ -49,6 +49,22 @@ class OutboxGiveBackTests {
     @AfterTest
     fun closeLoops() = loops.close()
 
+    /**
+     * What the counted factory still holds once the ending is over: nothing when the connection ended, and what the live
+     * connection holds when only the stream's send side did, since the connection's own memory goes at its end.
+     */
+    private sealed interface Stays {
+        fun after(connectionHolds: Int): Int
+
+        data object Nothing : Stays {
+            override fun after(connectionHolds: Int) = 0
+        }
+
+        data object TheConnections : Stays {
+            override fun after(connectionHolds: Int) = connectionHolds
+        }
+    }
+
     private class Ending(
         val connection: QuicConnection,
         val stream: QuicStream,
@@ -59,6 +75,7 @@ class OutboxGiveBackTests {
     private fun rig(
         queued: suspend (QuicStream) -> Unit,
         within: kotlin.time.Duration = 10.seconds,
+        stays: Stays = Stays.Nothing,
         end: suspend Ending.() -> Unit,
     ) = recordedBlocking {
         val tracked = TrackedFactory()
@@ -78,12 +95,14 @@ class OutboxGiveBackTests {
                 connectCore(server.port, loops = loops).connection.close(QuicError.NoError)
                 val connection = connectCore(server.port, loops = loops, factory = tracked).connection.public()
                 val stream = connection.openStream().getOrElse { fail("$it") }
+                // What the connection itself holds (its ids, socket, address and setup memory) is not the queue's.
+                val connectionHolds = tracked.live()
                 queued(stream)
                 assertTrue(tracked.live() > 0, "the send queue holds a chunk before the end, or this proves nothing")
                 Ending(connection, stream, serverSide).end()
                 assertTrue(
-                    eventually(within = within) { tracked.live() == 0 },
-                    "${tracked.live()} chunk(s) of the send queue never went back",
+                    eventually(within = within) { tracked.live() == stays.after(connectionHolds) },
+                    "${tracked.live() - stays.after(connectionHolds)} chunk(s) of the send queue never went back",
                 )
             }
         }
@@ -189,7 +208,7 @@ class OutboxGiveBackTests {
     fun aLittleThenPeerClose() = rig(aLittle) { serverSide.await().close(QuicError.NoError) }
 
     @Test
-    fun aLittleThenStreamReset() = rig(aLittle) { stream.send.reset(QuicAppErrorCode(7L)) }
+    fun aLittleThenStreamReset() = rig(aLittle, stays = Stays.TheConnections) { stream.send.reset(QuicAppErrorCode(7L)) }
 
     @Test
     fun aLittleThenLoopStopped() = rig(aLittle) { loops.close() }
@@ -204,7 +223,7 @@ class OutboxGiveBackTests {
     fun pastTheRoomCancelledThenPeerClose() = rig(pastTheRoom) { serverSide.await().close(QuicError.NoError) }
 
     @Test
-    fun pastTheRoomCancelledThenStreamReset() = rig(pastTheRoom) { stream.send.reset(QuicAppErrorCode(7L)) }
+    fun pastTheRoomCancelledThenStreamReset() = rig(pastTheRoom, stays = Stays.TheConnections) { stream.send.reset(QuicAppErrorCode(7L)) }
 
     @Test
     fun pastTheRoomCancelledThenLoopStopped() = rig(pastTheRoom) { loops.close() }
