@@ -36,8 +36,9 @@ import kotlin.test.assertTrue
 class PoolObservedTests {
     private val recorder = Recorder(1.MiB, WhenFull.DropOldest)
 
-    private fun origin() =
+    private fun origin(limits: PoolLimits = PoolLimits.Default) =
         Origin(
+            limits = limits,
             watching =
                 Watch.of(
                     listOf(Observation.Kept(AllLayers.Debug, recorder)),
@@ -116,8 +117,60 @@ class PoolObservedTests {
             assertTrue(facts.indexOf(lent[1]) < facts.indexOf(cut) && facts.indexOf(cut) < facts.indexOf(lent[2]))
         }
 
+    /** One call that leaves its connection idle, then the clock moves by [later] nanoseconds and a second call is made. */
+    private suspend fun kotlinx.coroutines.test.TestScope.idleThenAnotherCall(
+        o: Origin,
+        later: Long,
+    ) {
+        val first = async { o.get("/a") }
+        runCurrent()
+        val link = o.open()
+        link.requestLine()
+        link.feed(Origin.ok("one"))
+        first.await().value()
+        o.clock.advance(later)
+        val second = async { o.get("/b") }
+        runCurrent()
+        o.open().also {
+            it.requestLine()
+            it.feed(Origin.ok("two"))
+        }
+        second.await().value()
+    }
+
     @Test
     fun aConnectionIdleTooLongIsRetiredByTheReaperWithThatWhy() =
+        runTest {
+            val o = origin()
+            idleThenAnotherCall(o, 10L * 60 * 1_000_000_000)
+            assertEquals(listOf(H1RetiredWhy.IdleTooLong), told().filterIsInstance<H1Retired>().map { it.why })
+        }
+
+    @Test
+    fun aConnectionPastItsLifetimeWhileIdleIsRetiredWhenItIsDueToBeLentWithThatWhy() =
+        runTest {
+            val o = origin(PoolLimits.Default.withLifetime(Lifetime.Bounded(kotlin.time.Duration.parse("1s"))))
+            // Older than its lifetime, but not idle long enough for the reaper: the lend finds it too old.
+            idleThenAnotherCall(o, 2_000_000_000L)
+            assertEquals(listOf(H1RetiredWhy.TooOldToLend), told().filterIsInstance<H1Retired>().map { it.why })
+        }
+
+    @Test
+    fun aConnectionAlreadyPastItsLifetimeWhenItsExchangeEndsIsRetiredWithNoRoomToKeep() =
+        runTest {
+            val o = origin(PoolLimits.Default.withLifetime(Lifetime.Bounded(kotlin.time.Duration.parse("1s"))))
+            val first = async { o.get("/a") }
+            runCurrent()
+            val link = o.open()
+            link.requestLine()
+            o.clock.advance(2_000_000_000L)
+            link.feed(Origin.ok("one"))
+            first.await().value()
+            assertEquals(listOf(H1RetiredWhy.NoRoomToKeep), told().filterIsInstance<H1Retired>().map { it.why })
+        }
+
+    @Test
+    fun anIdleConnectionTheServerClosedIsRetiredWithTheLinkEnded() =
         runTest {
             val o = origin()
             val first = async { o.get("/a") }
@@ -126,18 +179,8 @@ class PoolObservedTests {
             link.requestLine()
             link.feed(Origin.ok("one"))
             first.await().value()
-            o.clock.advance(10L * 60 * 1_000_000_000)
-            val second = async { o.get("/b") }
+            link.finish()
             runCurrent()
-            val why = told().filterIsInstance<H1Retired>().map { it.why }
-            assertTrue(
-                H1RetiredWhy.TooOldToLend in why || H1RetiredWhy.IdleTooLong in why || H1RetiredWhy.LinkEnded in why,
-                "$why",
-            )
-            o.open().also {
-                it.requestLine()
-                it.feed(Origin.ok("two"))
-            }
-            second.await().value()
+            assertEquals(listOf(H1RetiredWhy.LinkEnded), told().filterIsInstance<H1Retired>().map { it.why })
         }
 }
