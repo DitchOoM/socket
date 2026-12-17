@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.leakkit.leaked
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -13,6 +12,7 @@ import com.ditchoom.io.Clocks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.writeFully
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.ServerSocket
@@ -293,7 +293,10 @@ class LinuxDirectTcpTests {
             // A read's room starts at 1 KiB and grows to 2 KiB: 256 KiB is at least 128 reads, two yields' worth.
             val total = 256 * 1024
             withPair(
-                TransportConfig.Default.leaked().withConnectTimeout(5.seconds).withIo(IoTuning.Default.withReadBufferSize(1024.bytes)),
+                TransportConfig.Default
+                    .leaked()
+                    .withConnectTimeout(5.seconds)
+                    .withIo(IoTuning.Default.withReadBufferSize(1024.bytes)),
             ) { client, peer ->
                 val data = BufferFactory.Default.allocate(total.bytes)
                 for (i in 0 until total) data.writeByte((i % 251).toByte())

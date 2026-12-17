@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.leakkit.leaked
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
