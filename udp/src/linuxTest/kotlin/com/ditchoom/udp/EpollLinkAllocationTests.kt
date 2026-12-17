@@ -46,6 +46,7 @@ internal class EpollLinkAllocationTests {
 
     private fun pair(batching: UdpBatching): Pair<LinkRig, LinkRig> {
         val engine = EpollDatagramEngine(BufferFactory.deterministic())
+
         fun open() = LinkRig(openOn(engine, specOf(loopback4(), batching = batching)), slots = 32, slotBytes = 1500).also { rigs += it }
         return open() to open()
     }
@@ -69,15 +70,19 @@ internal class EpollLinkAllocationTests {
             // check, not assertEquals: the assertion helpers make a message object on every call, which is the harness's and not the link's.
             check(a.outbox.put(b.local, PeerKey.Unknown, body, EcnMark.Ect0) == Put.Taken)
         }
-        val sent = a.link.send(a.outbox)
-        check(sent is SendResult.Took)
-        a.outbox.consume(sent.count)
+        // The socket may take fewer than were queued (its send buffer holds only so many until the receiver has read): what it did
+        // not take stays queued, and the next turn of this loop sends it, as the link's contract says. Nothing here waits on a clock.
         var received = 0
         while (received < datagrams) {
+            if (a.outbox.count > 0) {
+                val sent = a.link.send(a.outbox)
+                check(sent is SendResult.Took)
+                a.outbox.consume(sent.count)
+            }
             when (val result = b.link.receive(b.inbox)) {
                 is ReceiveResult.Got -> received += result.count
                 is ReceiveResult.Backlog -> received += result.count
-                ReceiveResult.Empty -> b.awaitReadable()
+                ReceiveResult.Empty -> if (a.outbox.count == 0) b.awaitReadable()
                 is ReceiveResult.Refused -> check(false) { "refused ${result.refusal}" }
             }
             b.inbox.release()
@@ -98,21 +103,6 @@ internal class EpollLinkAllocationTests {
         a.outbox.consume(datagrams)
     }
 
-    /** Staging and the send. */
-    private fun sending(
-        a: LinkRig,
-        b: LinkRig,
-        body: PlatformBuffer,
-        datagrams: Int,
-    ) {
-        for (i in 0 until datagrams) {
-            body.position(0)
-            a.outbox.put(b.local, PeerKey.Unknown, body, EcnMark.Ect0)
-        }
-        val sent = a.link.send(a.outbox)
-        a.outbox.consume((sent as SendResult.Took).count)
-    }
-
     private fun check(
         batching: UdpBatching,
         datagrams: Int,
@@ -124,8 +114,11 @@ internal class EpollLinkAllocationTests {
         val staged = fewestObjects { staging(a, b, body, datagrams) }
         // Receiving what the sends above did not leave: the sends fill the socket, so a window of them alone drains first.
         val full = fewestObjects { pass(a, b, body, datagrams) }
-        println("[epoll link allocation] $batching, $datagrams per pass: staging $staged, send+receive passes $full objects over $OPS passes")
-        assertTrue(full - staged <= SLACK, "$OPS passes of $datagrams made ${full - staged} objects over staging ($full against $staged) on $batching")
+        val made = full - staged
+        println(
+            "[epoll link allocation] $batching, $datagrams per pass: staging $staged, send+receive passes $full objects over $OPS passes",
+        )
+        assertTrue(made <= SLACK, "$OPS passes of $datagrams made $made objects over staging ($full against $staged) on $batching")
     }
 
     @Test

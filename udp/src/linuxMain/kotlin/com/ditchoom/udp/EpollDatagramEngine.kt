@@ -37,7 +37,6 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toLong
 import kotlinx.cinterop.value
@@ -145,8 +144,18 @@ private fun makeSocketOn(
         }
         val sizes = spec.buffers
         if (sizes is SocketBufferSizes.Sized) {
-            putInt(at + QN_SPEC_RCVBUF, sizes.receive.inWholeBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-            putInt(at + QN_SPEC_SNDBUF, sizes.send.inWholeBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            putInt(
+                at + QN_SPEC_RCVBUF,
+                sizes.receive.inWholeBytes
+                    .coerceAtMost(Int.MAX_VALUE.toLong())
+                    .toInt(),
+            )
+            putInt(
+                at + QN_SPEC_SNDBUF,
+                sizes.send.inWholeBytes
+                    .coerceAtMost(Int.MAX_VALUE.toLong())
+                    .toInt(),
+            )
         }
         val fd = qn_udp_open_socket(at)
         if (fd < 0) return@memScoped MadeSocket.Failed(refusalOfOpen(fd))

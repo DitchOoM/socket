@@ -4,6 +4,7 @@ package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ULongVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
@@ -33,10 +34,9 @@ import platform.posix.close
 import platform.posix.errno
 import platform.posix.read
 import platform.posix.write
-import kotlinx.cinterop.ULongVar
 import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.concurrent.atomics.decrementAndFetch
+import kotlin.concurrent.atomics.incrementAndFetch
 
 /** What the kernel refused when the poller was made: [errno] says what. */
 @InternalIoApi
@@ -48,14 +48,23 @@ class EpollFailure(
 /** An epoll descriptor's registration on a [SeatPoller]. Loop thread only. */
 @InternalIoApi
 actual class SeatKey internal constructor(
-    private val poller: SeatPoller?,
+    private val seating: Seating,
     internal val token: Int,
     internal val fd: Int,
 ) {
-    internal var live = poller != null
+    /** Whether the descriptor is on a poller: a key made for a socket that was not seated is not. */
+    internal sealed interface Seating {
+        data object Unseated : Seating
+
+        class On(
+            val poller: SeatPoller,
+        ) : Seating
+    }
+
+    internal var live = seating is Seating.On
     private var wanted = 0
 
-    internal constructor(poller: SeatPoller, token: Int, fd: Int, interest: Int) : this(poller, token, fd) {
+    internal constructor(poller: SeatPoller, token: Int, fd: Int, interest: Int) : this(Seating.On(poller), token, fd) {
         wanted = interest
     }
 
@@ -65,9 +74,10 @@ actual class SeatKey internal constructor(
     actual var interest: Int
         get() = wanted
         set(value) {
-            val owner = poller
-            if (!live || owner == null || value == wanted) return
-            if (owner.rearm(this, wanted, value)) wanted = value else live = false
+            if (!live || value == wanted) return
+            val on = seating
+            if (on !is Seating.On) return
+            if (on.poller.rearm(this, wanted, value)) wanted = value else live = false
         }
 
     internal fun end() {
@@ -93,6 +103,7 @@ actual class SeatPoller : Poller {
     private val epfd: Int
     private val wakefd: Int
     private val events = nativeHeap.allocArray<epoll_event>(EVENTS + 1)
+
     // Read by the loop to drain the eventfd; and the constant one that every waker writes, which nothing ever changes.
     private val drained = nativeHeap.alloc<ULongVar>()
     private val one = nativeHeap.alloc<ULongVar>().also { it.value = 1uL }
@@ -109,7 +120,7 @@ actual class SeatPoller : Poller {
         val created = epoll_create1(EPOLL_CLOEXEC)
         if (created < 0) throw EpollFailure(errno, "epoll_create1 failed: errno=$errno")
         epfd = created
-        val wake = eventfd(0, EFD_NONBLOCK or EFD_CLOEXEC)
+        val wake = eventfd(0.convert(), EFD_NONBLOCK or EFD_CLOEXEC)
         if (wake < 0) {
             val failed = errno
             close(epfd)
@@ -171,9 +182,9 @@ actual class SeatPoller : Poller {
         val fd =
             when (val handle = socket.pollHandle()) {
                 is PollHandle.Descriptor -> handle.fd
-                PollHandle.NotPolled -> return SeatKey(null, token, VACANT)
+                PollHandle.NotPolled -> return SeatKey(SeatKey.Seating.Unseated, token, VACANT)
             }
-        if (ops != 0 && ctl(EPOLL_CTL_ADD, fd, maskOf(ops), token.toULong()) < 0) return SeatKey(null, token, VACANT)
+        if (ops != 0 && ctl(EPOLL_CTL_ADD, fd, maskOf(ops), token.toULong()) < 0) return SeatKey(SeatKey.Seating.Unseated, token, VACANT)
         store(token, fd, ops)
         return SeatKey(this, token, fd, ops)
     }
@@ -227,7 +238,13 @@ actual class SeatPoller : Poller {
         val from = interests[token]
         if (from == wanted) return
         val done =
-            if (from == 0) ctl(EPOLL_CTL_ADD, fds[token], maskOf(wanted), token.toULong()) else ctl(EPOLL_CTL_MOD, fds[token], maskOf(wanted), token.toULong())
+            if (from ==
+                0
+            ) {
+                ctl(EPOLL_CTL_ADD, fds[token], maskOf(wanted), token.toULong())
+            } else {
+                ctl(EPOLL_CTL_MOD, fds[token], maskOf(wanted), token.toULong())
+            }
         if (done >= 0) interests[token] = wanted
     }
 

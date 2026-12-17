@@ -1187,6 +1187,13 @@ final fun (com.ditchoom.udp/SocketAddressCodec).com.ditchoom.udp/encodeToNative(
 final fun com.ditchoom.udp/classifyMultiplexedDatagram(kotlin/Byte): com.ditchoom.udp/MultiplexedProtocol // com.ditchoom.udp/classifyMultiplexedDatagram|classifyMultiplexedDatagram(kotlin.Byte){}[0]
 
 // Targets: [linux]
+final class com.ditchoom.udp/EpollDatagramEngine : com.ditchoom.udp/DatagramEngine { // com.ditchoom.udp/EpollDatagramEngine|null[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory = ..., kotlin/Int = ...) // com.ditchoom.udp/EpollDatagramEngine.<init>|<init>(com.ditchoom.buffer.BufferFactory;kotlin.Int){}[0]
+
+    final fun open(com.ditchoom.udp/LinkSpec): com.ditchoom.udp/Opened // com.ditchoom.udp/EpollDatagramEngine.open|open(com.ditchoom.udp.LinkSpec){}[0]
+}
+
+// Targets: [linux]
 final class com.ditchoom.udp/IoUringUnavailableException : kotlin/RuntimeException { // com.ditchoom.udp/IoUringUnavailableException|null[0]
     constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.udp/IoUringUnavailableException.<init>|<init>(kotlin.Int;kotlin.String){}[0]
 

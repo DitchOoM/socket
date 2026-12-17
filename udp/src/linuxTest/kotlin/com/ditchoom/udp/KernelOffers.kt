@@ -3,12 +3,11 @@
 package com.ditchoom.udp
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
-import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
-import kotlinx.cinterop.IntVar
 import platform.posix.AF_INET
 import platform.posix.SOCK_DGRAM
 import platform.posix.close

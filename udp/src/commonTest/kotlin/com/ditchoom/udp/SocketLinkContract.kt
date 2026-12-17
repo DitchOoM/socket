@@ -1,4 +1,9 @@
-@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
+@file:OptIn(
+    InternalIoApi::class,
+    InternalDatagramLoopApi::class,
+    InternalSocketApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
 
 package com.ditchoom.udp
 
@@ -58,8 +63,7 @@ internal abstract class SocketLinkContract {
         slotBytes: Int = 1500,
         peering: Peering = Peering.Unconnected,
         fragmentation: Fragmentation = Fragmentation.Allowed,
-    ): LinkRig =
-        LinkRig(openOn(engine, spec(local, peering, fragmentation = fragmentation)), slots, slotBytes).also { rigs += it }
+    ): LinkRig = LinkRig(openOn(engine, spec(local, peering, fragmentation = fragmentation)), slots, slotBytes).also { rigs += it }
 
     protected inline fun tidy(block: () -> Unit) =
         try {

@@ -12,9 +12,9 @@ import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.udp.qnet.QN_EAGAIN
+import com.ditchoom.udp.qnet.QN_ECONNREFUSED
 import com.ditchoom.udp.qnet.QN_EMSGSIZE
 import com.ditchoom.udp.qnet.QN_ENOBUFS
-import com.ditchoom.udp.qnet.QN_ECONNREFUSED
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlin.test.AfterTest
 import kotlin.test.Test

@@ -535,6 +535,13 @@ final class com.ditchoom.io.loop/DeadlineQueue { // com.ditchoom.io.loop/Deadlin
     }
 }
 
+final class com.ditchoom.io.loop/EpollFailure : kotlin/RuntimeException { // com.ditchoom.io.loop/EpollFailure|null[0]
+    constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.io.loop/EpollFailure.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+
+    final val errno // com.ditchoom.io.loop/EpollFailure.errno|{}errno[0]
+        final fun <get-errno>(): kotlin/Int // com.ditchoom.io.loop/EpollFailure.errno.<get-errno>|<get-errno>(){}[0]
+}
+
 final class com.ditchoom.io.loop/LatenessCell { // com.ditchoom.io.loop/LatenessCell|null[0]
     constructor <init>() // com.ditchoom.io.loop/LatenessCell.<init>|<init>(){}[0]
 
@@ -618,8 +625,6 @@ final class com.ditchoom.io.loop/Rearmables { // com.ditchoom.io.loop/Rearmables
 }
 
 final class com.ditchoom.io.loop/SeatKey { // com.ditchoom.io.loop/SeatKey|null[0]
-    constructor <init>() // com.ditchoom.io.loop/SeatKey.<init>|<init>(){}[0]
-
     final val isValid // com.ditchoom.io.loop/SeatKey.isValid|{}isValid[0]
         final fun <get-isValid>(): kotlin/Boolean // com.ditchoom.io.loop/SeatKey.isValid.<get-isValid>|<get-isValid>(){}[0]
 
@@ -768,7 +773,6 @@ final object com.ditchoom.io.loop/Ops { // com.ditchoom.io.loop/Ops|null[0]
 final fun (com.ditchoom.io.loop/Nanos).com.ditchoom.io.loop/since(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/Span // com.ditchoom.io.loop/since|since@com.ditchoom.io.loop.Nanos(com.ditchoom.io.loop.Nanos){}[0]
 final fun (com.ditchoom.io.loop/SocketRef).com.ditchoom.io.loop/pollHandle(): com.ditchoom.io.loop/PollHandle // com.ditchoom.io.loop/pollHandle|pollHandle@com.ditchoom.io.loop.SocketRef(){}[0]
 final fun <#A: kotlin/Any?> (kotlinx.coroutines/CancellableContinuation<#A>).com.ditchoom.io.loop/resumeOffThisThread(kotlin/Result<#A>) // com.ditchoom.io.loop/resumeOffThisThread|resumeOffThisThread@kotlinx.coroutines.CancellableContinuation<0:0>(kotlin.Result<0:0>){0§<kotlin.Any?>}[0]
-final fun com.ditchoom.io.loop.edge/epollNotWritten(): kotlin/Nothing // com.ditchoom.io.loop.edge/epollNotWritten|epollNotWritten(){}[0]
 final fun com.ditchoom.io.loop/hostProcessors(): kotlin/Int // com.ditchoom.io.loop/hostProcessors|hostProcessors(){}[0]
 final fun com.ditchoom.io.loop/hostSetting(kotlin/String): com.ditchoom.io.loop/HostSetting // com.ditchoom.io.loop/hostSetting|hostSetting(kotlin.String){}[0]
 final fun com.ditchoom.io.loop/monotonicNanos(): kotlin/Long // com.ditchoom.io.loop/monotonicNanos|monotonicNanos(){}[0]

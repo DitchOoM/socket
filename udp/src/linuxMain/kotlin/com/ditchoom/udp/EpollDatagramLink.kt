@@ -132,7 +132,14 @@ internal class EpollDatagramLink(
         val allowed = spec.batching
         val multi = s.hasMulti && allowed != UdpBatching.OneDatagramPerCall
         val segments = multi && s.hasSegments && allowed != UdpBatching.WithoutSegments
-        sendMode = if (segments) QN_IO_SEGMENT else if (multi) QN_IO_MULTI else QN_IO_ONE
+        sendMode =
+            if (segments) {
+                QN_IO_SEGMENT
+            } else if (multi) {
+                QN_IO_MULTI
+            } else {
+                QN_IO_ONE
+            }
         receiveCoalesced = multi && s.groOn
         receiveMode = if (multi) QN_IO_MULTI else QN_IO_ONE
         capability = capabilityNow(s)
@@ -187,7 +194,8 @@ internal class EpollDatagramLink(
                 stride = records.offset(at + 1) - first
                 if (stride > 0) {
                     run = 2
-                    while (at + run < count && addressable(records, at + run) &&
+                    while (at + run < count &&
+                        addressable(records, at + run) &&
                         records.offset(at + run) - records.offset(at + run - 1) == stride
                     ) {
                         run++
@@ -356,13 +364,28 @@ internal class EpollDatagramLink(
                 continue
             }
             val length = scratch.getInt(record + 8)
-            val from = senders.keyOf(scratch.getInt(record + 16), scratch.getInt(record + 20), scratch.getLong(record + 24), scratch.getLong(record + 32))
+            val from =
+                senders.keyOf(
+                    scratch.getInt(record + 16),
+                    scratch.getInt(record + 20),
+                    scratch.getLong(record + 24),
+                    scratch.getLong(
+                        record + 32,
+                    ),
+                )
             val destinationFamily = scratch.getInt(record + RECORD_DESTINATION)
             val arrived =
                 if (destinationFamily == 0) {
                     PeerKey.Unknown
                 } else {
-                    senders.keyOf(destinationFamily, port, scratch.getLong(record + RECORD_DESTINATION + 8), scratch.getLong(record + RECORD_DESTINATION + 16))
+                    senders.keyOf(
+                        destinationFamily,
+                        port,
+                        scratch.getLong(record + RECORD_DESTINATION + 8),
+                        scratch.getLong(
+                            record + RECORD_DESTINATION + 16,
+                        ),
+                    )
                 }
             val mark =
                 if (word and QN_RECV_ECN_REPORTED != 0) EcnMark.entries[(word shr QN_RECV_ECN_SHIFT) and 3] else EcnMark.Unknown
@@ -532,10 +555,11 @@ internal class Scratch private constructor(
             bytes: Int,
         ): Scratch {
             val buffer = factory.allocate(bytes.bytes)
-            val address = buffer.nativeMemoryAccess?.nativeAddress ?: run {
-                buffer.freeNativeMemory()
-                throw UnsupportedMemory()
-            }
+            val address =
+                buffer.nativeMemoryAccess?.nativeAddress ?: run {
+                    buffer.freeNativeMemory()
+                    throw UnsupportedMemory()
+                }
             return Scratch(buffer, address, bytes)
         }
     }

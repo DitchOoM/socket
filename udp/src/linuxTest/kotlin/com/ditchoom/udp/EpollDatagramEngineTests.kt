@@ -2,8 +2,8 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.EcnMark
