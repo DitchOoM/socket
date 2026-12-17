@@ -1118,14 +1118,113 @@ public final class com/ditchoom/io/datagram/BatchCall : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/datagram/BatchCall;
 }
 
+public final class com/ditchoom/io/datagram/ChannelWait {
+	public fun <init> (Ljava/nio/channels/SelectableChannel;)V
+	public fun <init> (Ljava/util/function/Supplier;)V
+	public final fun channel ()Ljava/nio/channels/SelectableChannel;
+}
+
+public final class com/ditchoom/io/datagram/DatagramHost {
+	public synthetic fun <init> (Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/io/datagram/DatagramSlots;JIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/io/datagram/DatagramSlots;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun add (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/io/datagram/LinkAdded;
+	public final fun close-H1eA7l0 (J)V
+	public final fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
+	public final fun getAwaitingRoom ()Z
+	public final fun getDatagramsDropped ()J
+	public final fun getDatagramsIn ()J
+	public final fun getDatagramsOut ()J
+	public final fun getDatagramsRefused ()J
+	public final fun getDatagramsTruncated ()J
+	public final fun getLinkCount ()I
+	public final fun remove-K7UplKY (Lcom/ditchoom/io/datagram/PeerKey;J)V
+	public final fun turn-2cn4-Tk (J)J
+}
+
+public final class com/ditchoom/io/datagram/DatagramInbox : com/ditchoom/io/datagram/ReceiveRecords {
+	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;II)V
+	public final fun arrival-lBI6nJM (I)J
+	public final fun arrivedOn (I)Lcom/ditchoom/io/datagram/PeerKey;
+	public fun fill-j4XKklg (IIILcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/EcnMark;JI)V
+	public final fun free ()V
+	public fun getCapacity ()I
+	public fun getMemory ()Lcom/ditchoom/buffer/PlatformBuffer;
+	public fun getSlotBytes ()I
+	public final fun getTruncatedCount ()J
+	public final fun hopLimit-iz59AX4 (I)I
+	public final fun length (I)I
+	public final fun mark (I)Lcom/ditchoom/io/datagram/EcnMark;
+	public final fun peer (I)Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun release ()V
+	public fun truncated ()V
+	public final fun view (I)Lcom/ditchoom/buffer/ReadBuffer;
+}
+
 public abstract interface class com/ditchoom/io/datagram/DatagramLink {
 	public abstract fun close ()Lcom/ditchoom/io/datagram/LinkClosed;
 	public abstract fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
 	public abstract fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
+	public fun getPathEpoch-kroWggw ()I
+	public fun getRoomWake ()Lcom/ditchoom/io/datagram/RoomWake;
 	public abstract fun getWaits ()Lcom/ditchoom/io/datagram/LinkWaits;
+	public fun isSendBlocked ()Z
 	public abstract fun maxPayload-3wCwBdA (Lcom/ditchoom/io/datagram/PeerKey;)I
 	public abstract fun receive (Lcom/ditchoom/io/datagram/ReceiveRecords;)Lcom/ditchoom/io/datagram/ReceiveResult;
 	public abstract fun send (Lcom/ditchoom/io/datagram/SendRecords;)Lcom/ditchoom/io/datagram/SendResult;
+}
+
+public final class com/ditchoom/io/datagram/DatagramLink$DefaultImpls {
+	public static fun getPathEpoch-kroWggw (Lcom/ditchoom/io/datagram/DatagramLink;)I
+	public static fun getRoomWake (Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/io/datagram/RoomWake;
+	public static fun isSendBlocked (Lcom/ditchoom/io/datagram/DatagramLink;)Z
+}
+
+public abstract interface class com/ditchoom/io/datagram/DatagramMachine {
+	public abstract fun onDatagram-q_9TSQU (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/datagram/EcnMark;J)V
+	public abstract fun onFlush-4knaK1c (Lcom/ditchoom/io/datagram/DatagramOutlet;J)J
+	public abstract fun onLinkLost-Lu0fVzo (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal;J)V
+	public abstract fun onPeerRefused-XHVPxAM (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal;J)V
+}
+
+public final class com/ditchoom/io/datagram/DatagramOutbox : com/ditchoom/io/datagram/DatagramOutlet, com/ditchoom/io/datagram/SendRecords {
+	public fun <init> (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/buffer/BufferFactory;II)V
+	public fun buffer (Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/buffer/WriteBuffer;
+	public final fun clear ()V
+	public final fun consume (I)V
+	public fun cut-YI6m-ZA (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/EcnMark;)I
+	public final fun free ()V
+	public final fun getCapacity ()I
+	public fun getCount ()I
+	public fun getMemory ()Lcom/ditchoom/buffer/PlatformBuffer;
+	public final fun getSlotBytes ()I
+	public final fun isFull ()Z
+	public fun length (I)I
+	public fun mark (I)Lcom/ditchoom/io/datagram/EcnMark;
+	public fun maxPayload-POhXrOA (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;)I
+	public fun offset (I)I
+	public final fun outcome (I)Lcom/ditchoom/io/datagram/RecordOutcome;
+	public fun pathEpoch-vC77dDU (Lcom/ditchoom/io/datagram/PeerKey;)I
+	public fun put-R5K-oAQ (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/datagram/EcnMark;)I
+	public fun segmentSize (I)I
+	public fun settle (ILcom/ditchoom/io/datagram/RecordOutcome;)V
+	public fun source (I)Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun sourceOf (I)Lcom/ditchoom/io/datagram/PeerKey;
+	public fun target (I)Lcom/ditchoom/io/datagram/PeerKey;
+}
+
+public abstract interface class com/ditchoom/io/datagram/DatagramOutlet {
+	public abstract fun buffer (Lcom/ditchoom/io/datagram/PeerKey;)Lcom/ditchoom/buffer/WriteBuffer;
+	public abstract fun cut-YI6m-ZA (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/EcnMark;)I
+	public static synthetic fun cut-YI6m-ZA$default (Lcom/ditchoom/io/datagram/DatagramOutlet;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/EcnMark;ILjava/lang/Object;)I
+	public abstract fun maxPayload-POhXrOA (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;)I
+	public abstract fun pathEpoch-vC77dDU (Lcom/ditchoom/io/datagram/PeerKey;)I
+	public abstract fun put-R5K-oAQ (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/datagram/EcnMark;)I
+	public static synthetic fun put-R5K-oAQ$default (Lcom/ditchoom/io/datagram/DatagramOutlet;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/datagram/EcnMark;ILjava/lang/Object;)I
+}
+
+public final class com/ditchoom/io/datagram/DatagramOutlet$DefaultImpls {
+	public static synthetic fun cut-YI6m-ZA$default (Lcom/ditchoom/io/datagram/DatagramOutlet;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/EcnMark;ILjava/lang/Object;)I
+	public static synthetic fun put-R5K-oAQ$default (Lcom/ditchoom/io/datagram/DatagramOutlet;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/io/datagram/EcnMark;ILjava/lang/Object;)I
 }
 
 public abstract interface class com/ditchoom/io/datagram/DatagramRefusal {
@@ -1320,6 +1419,36 @@ public final class com/ditchoom/io/datagram/DatagramRefusal$WouldBlock : com/dit
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/io/datagram/DatagramSlots {
+	public fun <init> ()V
+	public fun <init> (II)V
+	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBytes ()I
+	public final fun getCount ()I
+}
+
+public final class com/ditchoom/io/datagram/DatagramWake {
+	public static final field Companion Lcom/ditchoom/io/datagram/DatagramWake$Companion;
+	public static final synthetic fun box-impl (J)Lcom/ditchoom/io/datagram/DatagramWake;
+	public static final fun earlier-ivLKuQM (JJ)J
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (JLjava/lang/Object;)Z
+	public static final fun equals-impl0 (JJ)Z
+	public static final fun fold-impl (JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public fun hashCode ()I
+	public static fun hashCode-impl (J)I
+	public static final fun isIdle-impl (J)Z
+	public static final fun time-KZdvzcA (J)J
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (J)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/io/datagram/DatagramWake$Companion {
+	public final fun at-2cn4-Tk (J)J
+	public final fun getIdle-o_BUS9c ()J
+}
+
 public final class com/ditchoom/io/datagram/EcnMark : java/lang/Enum {
 	public static final field CongestionExperienced Lcom/ditchoom/io/datagram/EcnMark;
 	public static final field Ect0 Lcom/ditchoom/io/datagram/EcnMark;
@@ -1349,6 +1478,30 @@ public final class com/ditchoom/io/datagram/KernelArrival {
 public final class com/ditchoom/io/datagram/KernelArrival$Companion {
 	public final fun getAbsent-a3QygUY ()J
 	public final fun of-lBI6nJM (J)J
+}
+
+public abstract interface class com/ditchoom/io/datagram/LinkAdded {
+}
+
+public final class com/ditchoom/io/datagram/LinkAdded$Added : com/ditchoom/io/datagram/LinkAdded {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/LinkAdded$Added;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/LinkAdded$Duplicate : com/ditchoom/io/datagram/LinkAdded {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/LinkAdded$Duplicate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/LinkAdded$NotAnEnd : com/ditchoom/io/datagram/LinkAdded {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/LinkAdded$NotAnEnd;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/datagram/LinkCapability {
@@ -1382,6 +1535,11 @@ public final class com/ditchoom/io/datagram/LinkWaits$Callbacks : com/ditchoom/i
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/io/datagram/LinkWaits$Channel : com/ditchoom/io/datagram/LinkWaits {
+	public fun <init> (Lcom/ditchoom/io/datagram/ChannelWait;)V
+	public final fun getChannel ()Lcom/ditchoom/io/datagram/ChannelWait;
+}
+
 public final class com/ditchoom/io/datagram/LinkWaits$Completions : com/ditchoom/io/datagram/LinkWaits {
 	public static final field INSTANCE Lcom/ditchoom/io/datagram/LinkWaits$Completions;
 	public fun equals (Ljava/lang/Object;)Z
@@ -1392,6 +1550,24 @@ public final class com/ditchoom/io/datagram/LinkWaits$Completions : com/ditchoom
 public final class com/ditchoom/io/datagram/LinkWaits$Readiness : com/ditchoom/io/datagram/LinkWaits {
 	public fun <init> (I)V
 	public final fun getFd ()I
+}
+
+public final class com/ditchoom/io/datagram/PathEpoch {
+	public static final field Companion Lcom/ditchoom/io/datagram/PathEpoch$Companion;
+	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/datagram/PathEpoch;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public static final fun next-kroWggw (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class com/ditchoom/io/datagram/PathEpoch$Companion {
+	public final fun getFirst-kroWggw ()I
 }
 
 public final class com/ditchoom/io/datagram/PayloadLimit {
@@ -1428,6 +1604,9 @@ public final class com/ditchoom/io/datagram/PeerKey {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFamily ()Lcom/ditchoom/io/datagram/PeerFamily;
 	public final fun getHi ()J
+	public final fun getIpv4-pVg5ArA ()I
+	public final fun getIpv6Hi-s-VKNKU ()J
+	public final fun getIpv6Lo-s-VKNKU ()J
 	public final fun getLo ()J
 	public final fun getPort ()I
 	public final fun getScope ()I
@@ -1438,6 +1617,7 @@ public final class com/ditchoom/io/datagram/PeerKey {
 public final class com/ditchoom/io/datagram/PeerKey$Companion {
 	public final fun getUnknown ()Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun v4 (IJ)Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun v4-Qn1smSk (II)Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun v6 (IJJI)Lcom/ditchoom/io/datagram/PeerKey;
 	public static synthetic fun v6$default (Lcom/ditchoom/io/datagram/PeerKey$Companion;IJJIILjava/lang/Object;)Lcom/ditchoom/io/datagram/PeerKey;
 }
@@ -1475,6 +1655,8 @@ public abstract interface class com/ditchoom/io/datagram/ReceiveRecords {
 	public abstract fun fill-j4XKklg (IIILcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/EcnMark;JI)V
 	public abstract fun getCapacity ()I
 	public abstract fun getMemory ()Lcom/ditchoom/buffer/PlatformBuffer;
+	public abstract fun getSlotBytes ()I
+	public abstract fun truncated ()V
 }
 
 public abstract interface class com/ditchoom/io/datagram/ReceiveResult {
@@ -1522,6 +1704,14 @@ public final class com/ditchoom/io/datagram/RecordOutcome$WouldBlock : com/ditch
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/RoomWake : java/lang/Enum {
+	public static final field Poll Lcom/ditchoom/io/datagram/RoomWake;
+	public static final field Signalled Lcom/ditchoom/io/datagram/RoomWake;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/datagram/RoomWake;
+	public static fun values ()[Lcom/ditchoom/io/datagram/RoomWake;
 }
 
 public abstract interface class com/ditchoom/io/datagram/SendBatching {

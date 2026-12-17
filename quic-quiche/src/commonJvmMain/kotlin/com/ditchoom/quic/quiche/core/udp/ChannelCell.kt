@@ -80,12 +80,12 @@ internal class ChannelCell(
         val was = current.load()
         val old = was.held.channel()
         current.store(Channels(Held.Replacing(old), was.ticket, was.second))
-        return when (val fresh = reopened(old)) {
-            is Opened.Channel -> {
+        return when (val fresh = reopenedChannel(old)) {
+            is ChannelOpened.Channel -> {
                 current.store(Channels(Held.Live(fresh.channel), was.ticket, was.second))
                 Reopened.SameEndpoint
             }
-            is Opened.Refused -> {
+            is ChannelOpened.Refused -> {
                 current.store(Channels(Held.Live(old), was.ticket, was.second))
                 Reopened.Refused(fresh.thrown)
             }
@@ -101,12 +101,12 @@ internal class ChannelCell(
                 is SecondChannel.Left, is SecondChannel.None -> return Reopened.SameEndpoint
             }
         current.store(Channels(was.held, was.ticket, SecondChannel.None))
-        return when (val fresh = reopened(second.channel)) {
-            is Opened.Channel -> {
+        return when (val fresh = reopenedChannel(second.channel)) {
+            is ChannelOpened.Channel -> {
                 current.store(Channels(was.held, was.ticket, SecondChannel.Open(fresh.channel, second.ticket)))
                 Reopened.SameEndpoint
             }
-            is Opened.Refused -> Reopened.Refused(fresh.thrown)
+            is ChannelOpened.Refused -> Reopened.Refused(fresh.thrown)
         }
     }
 
@@ -208,27 +208,27 @@ internal class ChannelCell(
 }
 
 /** What opening a channel in an old one's place made. */
-private sealed interface Opened {
+internal sealed interface ChannelOpened {
     class Channel(
         val channel: DatagramChannel,
-    ) : Opened
+    ) : ChannelOpened
 
     class Refused(
         val thrown: Thrown,
-    ) : Opened
+    ) : ChannelOpened
 }
 
 /**
  * A channel bound to [old]'s local address and port and connected to its peer, with its buffer sizes. [old] is closed
  * first, so its port is free, whether or not the new one opens.
  */
-private fun reopened(old: DatagramChannel): Opened {
+internal fun reopenedChannel(old: DatagramChannel): ChannelOpened {
     val fresh =
         try {
             DatagramChannel.open()
         } catch (refused: IOException) {
             old.close()
-            return Opened.Refused(Thrown(refused))
+            return ChannelOpened.Refused(Thrown(refused))
         }
     return try {
         val local = old.localAddress
@@ -242,11 +242,11 @@ private fun reopened(old: DatagramChannel): Opened {
         fresh.bind(local)
         if (peer is InetSocketAddress) fresh.connect(peer)
         fresh.configureBlocking(false)
-        Opened.Channel(fresh)
+        ChannelOpened.Channel(fresh)
     } catch (refused: IOException) {
         fresh.close()
         old.close()
-        Opened.Refused(Thrown(refused))
+        ChannelOpened.Refused(Thrown(refused))
     }
 }
 

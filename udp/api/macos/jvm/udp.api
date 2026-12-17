@@ -401,6 +401,29 @@ public final class com/ditchoom/udp/Fragmentation : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/udp/Fragmentation;
 }
 
+public abstract interface class com/ditchoom/udp/GrantedSocketBuffers {
+}
+
+public final class com/ditchoom/udp/GrantedSocketBuffers$Granted : com/ditchoom/udp/GrantedSocketBuffers {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun component2-6dmygjs ()J
+	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/udp/GrantedSocketBuffers$Granted;
+	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/udp/GrantedSocketBuffers$Granted;JJILjava/lang/Object;)Lcom/ditchoom/udp/GrantedSocketBuffers$Granted;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReceive-6dmygjs ()J
+	public final fun getSend-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/udp/GrantedSocketBuffers$NotReported : com/ditchoom/udp/GrantedSocketBuffers {
+	public static final field INSTANCE Lcom/ditchoom/udp/GrantedSocketBuffers$NotReported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/udp/HopLimit {
 	public static final field Companion Lcom/ditchoom/udp/HopLimit$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/udp/HopLimit;
@@ -426,6 +449,14 @@ public abstract interface annotation class com/ditchoom/udp/InternalDatagramLoop
 
 public final class com/ditchoom/udp/InternedJvmSocketAddressKt {
 	public static final fun hostOsSockAddrLayout ()Lcom/ditchoom/udp/SockAddrLayout;
+}
+
+public final class com/ditchoom/udp/JdkDatagramEngine : com/ditchoom/udp/DatagramEngine {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;I)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun adopt (Ljava/nio/channels/DatagramChannel;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/udp/Opened$Link;
+	public fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
 }
 
 public final class com/ditchoom/udp/JvmSendErrorsKt {
@@ -663,13 +694,17 @@ public abstract interface class com/ditchoom/udp/Opened {
 }
 
 public final class com/ditchoom/udp/Opened$Link : com/ditchoom/udp/Opened {
-	public fun <init> (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/udp/LinkPaths;)V
+	public fun <init> (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/udp/LinkPaths;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/udp/GrantedSocketBuffers;)V
 	public final fun component1 ()Lcom/ditchoom/io/datagram/DatagramLink;
 	public final fun component2 ()Lcom/ditchoom/udp/LinkPaths;
-	public final fun copy (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/udp/LinkPaths;)Lcom/ditchoom/udp/Opened$Link;
-	public static synthetic fun copy$default (Lcom/ditchoom/udp/Opened$Link;Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/udp/LinkPaths;ILjava/lang/Object;)Lcom/ditchoom/udp/Opened$Link;
+	public final fun component3 ()Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun component4 ()Lcom/ditchoom/udp/GrantedSocketBuffers;
+	public final fun copy (Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/udp/LinkPaths;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/udp/GrantedSocketBuffers;)Lcom/ditchoom/udp/Opened$Link;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/Opened$Link;Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/udp/LinkPaths;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/udp/GrantedSocketBuffers;ILjava/lang/Object;)Lcom/ditchoom/udp/Opened$Link;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGranted ()Lcom/ditchoom/udp/GrantedSocketBuffers;
 	public final fun getLink ()Lcom/ditchoom/io/datagram/DatagramLink;
+	public final fun getLocal ()Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun getPaths ()Lcom/ditchoom/udp/LinkPaths;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

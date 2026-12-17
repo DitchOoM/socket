@@ -1046,6 +1046,57 @@ abstract class com.ditchoom.io.testkit/PeerDrivenByteLinkContract : com.ditchoom
     final fun closingTheLinkEndsAWaitingRead(): kotlinx.coroutines.test.internal/JsPromiseInterfaceForTesting // com.ditchoom.io.testkit/PeerDrivenByteLinkContract.closingTheLinkEndsAWaitingRead|closingTheLinkEndsAWaitingRead(){}[0]
 }
 
+final class com.ditchoom.io.testkit.datagram/VirtualDatagramLink : com.ditchoom.io.datagram/DatagramLink { // com.ditchoom.io.testkit.datagram/VirtualDatagramLink|null[0]
+    final val capability // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.capability|{}capability[0]
+        final fun <get-capability>(): com.ditchoom.io.datagram/LinkCapability // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.capability.<get-capability>|<get-capability>(){}[0]
+    final val local // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.local|{}local[0]
+        final fun <get-local>(): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.local.<get-local>|<get-local>(){}[0]
+    final val waits // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.waits|{}waits[0]
+        final fun <get-waits>(): com.ditchoom.io.datagram/LinkWaits // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.waits.<get-waits>|<get-waits>(){}[0]
+
+    final var isClosed // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.isClosed|{}isClosed[0]
+        final fun <get-isClosed>(): kotlin/Boolean // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.isClosed.<get-isClosed>|<get-isClosed>(){}[0]
+    final var mtu // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.mtu|{}mtu[0]
+        final fun <get-mtu>(): kotlin/Int // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.mtu.<get-mtu>|<get-mtu>(){}[0]
+    final var pathEpoch // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.pathEpoch|{}pathEpoch[0]
+        final fun <get-pathEpoch>(): com.ditchoom.io.datagram/PathEpoch // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.pathEpoch.<get-pathEpoch>|<get-pathEpoch>(){}[0]
+    final var truncatedCount // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.truncatedCount|{}truncatedCount[0]
+        final fun <get-truncatedCount>(): kotlin/Int // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.truncatedCount.<get-truncatedCount>|<get-truncatedCount>(){}[0]
+
+    final fun changeRoute(kotlin/Int) // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.changeRoute|changeRoute(kotlin.Int){}[0]
+    final fun close(): com.ditchoom.io.datagram/LinkClosed // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.close|close(){}[0]
+    final fun forget(com.ditchoom.io.datagram/PeerKey) // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.forget|forget(com.ditchoom.io.datagram.PeerKey){}[0]
+    final fun lowerMtu(kotlin/Int) // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.lowerMtu|lowerMtu(kotlin.Int){}[0]
+    final fun maxPayload(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.datagram/PayloadLimit // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.maxPayload|maxPayload(com.ditchoom.io.datagram.PeerKey){}[0]
+    final fun receive(com.ditchoom.io.datagram/ReceiveRecords): com.ditchoom.io.datagram/ReceiveResult // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.receive|receive(com.ditchoom.io.datagram.ReceiveRecords){}[0]
+    final fun send(com.ditchoom.io.datagram/SendRecords): com.ditchoom.io.datagram/SendResult // com.ditchoom.io.testkit.datagram/VirtualDatagramLink.send|send(com.ditchoom.io.datagram.SendRecords){}[0]
+}
+
+final class com.ditchoom.io.testkit.datagram/VirtualDatagramNet { // com.ditchoom.io.testkit.datagram/VirtualDatagramNet|null[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory, kotlin/Long = ..., kotlin/Int = ..., kotlin/Int = ...) // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.<init>|<init>(com.ditchoom.buffer.BufferFactory;kotlin.Long;kotlin.Int;kotlin.Int){}[0]
+
+    final var dropRule // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.dropRule|{}dropRule[0]
+        final fun <get-dropRule>(): com.ditchoom.io.testkit.datagram/VirtualDatagramNet.DropRule // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.dropRule.<get-dropRule>|<get-dropRule>(){}[0]
+        final fun <set-dropRule>(com.ditchoom.io.testkit.datagram/VirtualDatagramNet.DropRule) // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.dropRule.<set-dropRule>|<set-dropRule>(com.ditchoom.io.testkit.datagram.VirtualDatagramNet.DropRule){}[0]
+    final var latencyNanos // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.latencyNanos|{}latencyNanos[0]
+        final fun <get-latencyNanos>(): kotlin/Long // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.latencyNanos.<get-latencyNanos>|<get-latencyNanos>(){}[0]
+        final fun <set-latencyNanos>(kotlin/Long) // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.latencyNanos.<set-latencyNanos>|<set-latencyNanos>(kotlin.Long){}[0]
+    final var lostCount // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.lostCount|{}lostCount[0]
+        final fun <get-lostCount>(): kotlin/Int // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.lostCount.<get-lostCount>|<get-lostCount>(){}[0]
+    final var now // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.now|{}now[0]
+        final fun <get-now>(): com.ditchoom.sansio/Nanos // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.now.<get-now>|<get-now>(){}[0]
+    final var takenCount // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.takenCount|{}takenCount[0]
+        final fun <get-takenCount>(): kotlin/Int // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.takenCount.<get-takenCount>|<get-takenCount>(){}[0]
+
+    final fun advanceTo(com.ditchoom.sansio/Nanos) // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.advanceTo|advanceTo(com.ditchoom.sansio.Nanos){}[0]
+    final fun link(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.testkit.datagram/VirtualDatagramLink // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.link|link(com.ditchoom.io.datagram.PeerKey){}[0]
+    final fun nextDelivery(): com.ditchoom.io.datagram/DatagramWake // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.nextDelivery|nextDelivery(){}[0]
+
+    abstract fun interface DropRule { // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.DropRule|null[0]
+        abstract fun drops(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/PeerKey, kotlin/Int): kotlin/Boolean // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.DropRule.drops|drops(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.PeerKey;kotlin.Int){}[0]
+    }
+}
+
 final class com.ditchoom.io.testkit.echo/DeviceSignals { // com.ditchoom.io.testkit.echo/DeviceSignals|null[0]
     constructor <init>() // com.ditchoom.io.testkit.echo/DeviceSignals.<init>|<init>(){}[0]
 

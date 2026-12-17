@@ -24,6 +24,8 @@ import com.ditchoom.quic.quiche.core.udp.connectChannel
 import com.ditchoom.quic.quiche.core.udp.forbidFragmentation
 import com.ditchoom.quic.quiche.core.udp.pinned
 import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.link.JdkIoMode
+import com.ditchoom.quic.quiche.link.linkOver
 import com.ditchoom.quic.quiche.toInetSocketAddress
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
@@ -92,6 +94,10 @@ internal actual fun jdkSocketIo(
     sends: List<NativeBytes>,
     maxPeersCached: Int,
 ): SocketIo {
+    if (JdkIoMode.current == JdkIoMode.Link) {
+        val link = linkOver(socket.socket.channel, maxPeersCached)
+        return SocketIo(link, SocketRefs(SocketRef(Supplier { link.channel }), SocketRef(Supplier { link.channel })))
+    }
     val nio = NioOneByOne(socket.socket.channel, sends.map { SendView(it, jdkView(it)) }, socket.loop.receiveViews.views, maxPeersCached)
     return SocketIo(nio, SocketRefs(SocketRef(Supplier { nio.channel }), SocketRef(Supplier { nio.secondChannel })))
 }

@@ -85,10 +85,16 @@ private class UnconnectedLink(
 
 private class Slots : ReceiveRecords {
     override val capacity = 1
+    override val slotBytes = 8
     override val memory: PlatformBuffer = BufferFactory.Default.allocate(8.bytes)
     var mark: EcnMark? = null
     var arrival: KernelArrival? = null
     var hop: ArrivedHopLimit? = null
+    var cut = 0
+
+    override fun truncated() {
+        cut++
+    }
 
     override fun fill(
         index: Int,

@@ -172,6 +172,8 @@ kotlin {
             // RFC unified-harness P1: the transport-neutral FaultSchedule + ImpairmentEngine that the
             // UDP Tier-A sim (ImpairedDatagramPipe) drives. Test-scope only — no production dependency.
             implementation(project(":testkit"))
+            // The virtual datagram net the STUN and ICE proof runs on, with the same body that runs on real loopback.
+            implementation(project(":io-testkit"))
         }
 
         // Shared JVM/Android implementation (NIO DatagramChannel), mirroring root :socket's manually
