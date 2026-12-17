@@ -25,6 +25,13 @@ internal class TapWindow private constructor(
     private val began: Long = System.nanoTime()
     private val installed: Boolean
 
+    /** The threads alive when the window opened: a library thread among them was started by something that ran before this test. */
+    private val runningAtOpen: Set<Long> =
+        Thread.getAllStackTraces().keys.mapTo(HashSet()) {
+            @Suppress("DEPRECATION")
+            it.id
+        }
+
     init {
         PoolTap.open()
         installed = PoolTap.installed()
@@ -73,7 +80,7 @@ internal class TapWindow private constructor(
                 continue
             }
             val frames = frames(take.where)
-            val origin = originOf(frames, take.thread, mine)
+            val origin = originOf(frames, take.thread, mine, alreadyRunning = take.threadId in runningAtOpen)
             seen +=
                 Entry(
                     held.run.poolClass,
@@ -110,6 +117,8 @@ internal class TapWindow private constructor(
         frames: List<StackTraceElement>,
         thread: String,
         mine: Set<String>,
+        /** Whether the taking thread was alive before the window opened: a loop an earlier test started and did not stop. */
+        alreadyRunning: Boolean = false,
     ): TakerOrigin {
         val testFrames = frames.filter { isTestCode(it.className) }
         val own = testFrames.firstOrNull { it.className.substringBefore('$') == thisTest }
@@ -118,8 +127,9 @@ internal class TapWindow private constructor(
         return when {
             own != null -> TakerOrigin.ThisTest(show(own))
             outermost != null -> TakerOrigin.OtherTest(outermost.className.substringBefore('$'), show(outermost))
-            thread in mine -> TakerOrigin.LoopOfThisTest(thread)
-            else -> TakerOrigin.ThreadOfNoConnectionOfThisTest(thread)
+            // A coroutine's name rides on the thread while it runs (`loop @coroutine#7`): the thread's own name is what repeats.
+            thread.substringBefore(" @") in mine.mapTo(HashSet()) { it.substringBefore(" @") } -> TakerOrigin.LoopOfThisTest(thread)
+            else -> TakerOrigin.ThreadOfNoConnectionOfThisTest(thread, alreadyRunning)
         }
     }
 
@@ -214,8 +224,12 @@ internal sealed interface TakerOrigin {
     /** No test frame, and the thread took nothing for a connection or listener of the window's test. */
     class ThreadOfNoConnectionOfThisTest(
         val thread: String,
+        /** Whether the thread was alive before the window opened, so something that ran before this test started it. */
+        val alreadyRunning: Boolean = false,
     ) : TakerOrigin {
-        override val label get() = "FOREIGN, a library thread that served none of this test's connections"
+        override val label get() =
+            "FOREIGN, a library thread that took no memory for this test's connections or listeners, " +
+                if (alreadyRunning) "alive before this test began (a loop an earlier test did not stop)" else "started during this test"
         override val foreign get() = true
     }
 }

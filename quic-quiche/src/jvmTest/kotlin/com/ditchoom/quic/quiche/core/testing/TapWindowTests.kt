@@ -90,4 +90,24 @@ class TapWindowTests {
             assertTrue(other is TakerOrigin.ThreadOfNoConnectionOfThisTest && other.foreign, other.label)
         }
     }
+
+    @Test
+    fun aLibraryThreadAliveBeforeTheWindowOpenedIsToldAsAnEarlierTestsLoop() {
+        TapWindow.open("earlier-loop", TapWindowTests::class.java).use { window ->
+            val loop = listOf(StackTraceElement("com.ditchoom.quic.quiche.core.loop.ServerLoop", "run", "ServerLoop.kt", 10))
+            val earlier = window.originOf(loop, "quic-core-server", emptySet(), alreadyRunning = true)
+            val during = window.originOf(loop, "quic-core-server", emptySet(), alreadyRunning = false)
+            assertTrue(earlier.foreign && earlier.label.contains("alive before this test began"), earlier.label)
+            assertTrue(during.foreign && during.label.contains("started during this test"), during.label)
+        }
+    }
+
+    @Test
+    fun aCoroutinesNameOnTheThreadDoesNotMakeALoopOfThisTestForeign() {
+        TapWindow.open("coroutine-suffix", TapWindowTests::class.java).use { window ->
+            val loop = listOf(StackTraceElement("com.ditchoom.quic.quiche.core.loop.ServerLoop", "run", "ServerLoop.kt", 10))
+            val served = window.originOf(loop, "quic-core-server", setOf("quic-core-server @coroutine#12"))
+            assertTrue(served is TakerOrigin.LoopOfThisTest && !served.foreign, served.label)
+        }
+    }
 }
