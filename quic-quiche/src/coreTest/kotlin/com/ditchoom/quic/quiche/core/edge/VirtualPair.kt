@@ -192,6 +192,9 @@ internal class VirtualPair private constructor(
     /** What [end] sent while held leaves now, in order, and arrives together: one receive batch at the other end. */
     fun release(end: End) = link.release(end)
 
+    /** What [end] sent while held leaves now, last sent first, and arrives together: one receive batch read in the opposite order. */
+    fun releaseReversed(end: End) = link.releaseReversed(end)
+
     /** The first datagram [end] sent while held arrives alone, as a receive batch of its own; the rest stay held. */
     fun releaseFirst(end: End) = link.releaseFirst(end)
 
