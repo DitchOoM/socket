@@ -4,7 +4,7 @@
 #   benchmarks/soak/run-soak.sh <jdk-home> <log-dir> <time-limit-seconds> [key=value ...]
 #
 # Each key=value becomes -Dsoak.<key>=<value> for both programs (phases, phaseSecs, quiesceSecs, longTcp, longTls, longQuic, think,
-# tcpRate, tlsRate, quicRate, workers, bounce, idleSecs, heartbeats, serverNoDelay, capture=site for allocation sites of leaked buffers). The class path comes from
+# tcpRate, tlsRate, quicRate, workers, bounce, idleSecs, heartbeats, serverNoDelay, capture=site for allocation sites of leaked buffers, tcpSendKiB=N for a fixed TCP send buffer). The class path comes from
 # `./gradlew :benchmark-soak:soakClasspath -PsoakOut=<file>`, written to <log-dir>/classpath.txt before this runs.
 # Both programs run the flight recorder (default settings, a disk ring of 250 MB) and write what they see of a stall to <log-dir>/cap-NN.
 # A load note of the machine is written every minute to <log-dir>/load.txt.

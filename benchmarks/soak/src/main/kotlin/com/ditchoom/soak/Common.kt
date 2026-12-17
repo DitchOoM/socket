@@ -2,6 +2,7 @@ package com.ditchoom.soak
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.testkit.Capture
 import com.ditchoom.buffer.testkit.TrackingBufferFactory
@@ -265,8 +266,15 @@ class Memory(
         )
     val tap = FactTap(kind)
 
+    /** `-Dsoak.tcpSendKiB=N`: every TCP and TLS socket asks the kernel for an N KiB send buffer (default: the system's). */
+    private val tcpSendKiB: Int? = System.getProperty("soak.tcpSendKiB")?.toInt()
+
     fun config(base: TransportConfig = TransportConfig.Default): TransportConfig =
-        base.withBufferFactory(factory).withSlowStep(SlowStep.Over(50.milliseconds)).observe(AllLayers.Info, tap)
+        base
+            .withBufferFactory(factory)
+            .withSlowStep(SlowStep.Over(50.milliseconds))
+            .observe(AllLayers.Info, tap)
+            .let { c -> tcpSendKiB?.let { c.withIo(c.io.withSendBuffer(it.KiB)) } ?: c }
 
     fun describe(): String {
         val out = factory.outstanding()
