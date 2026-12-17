@@ -56,6 +56,17 @@ def moved(old, new):
     return old.rpartition(".")[2] == new.rpartition(".")[2]
 
 
+def say(new):
+    return new[1:-1] if new.startswith("(") and new.endswith(")") else f"use {new}"
+
+
+def reported(line, reports):
+    """The `report` rows a line holds. Where one key sits inside a longer one at the same place (HttpFailure.Unavailable in
+    HttpFailure.Unavailable.Later), only the longer is said."""
+    spans = [(m.start(), m.end(), old) for old in reports for m in re.finditer(re.escape(old), line)]
+    return [(old, reports[old]) for a, b, old in spans if not any((c <= a and b <= d) and (c, d) != (a, b) for c, d, _ in spans)]
+
+
 def alternatives(names):
     return "|".join(sorted(map(re.escape, names), key=len, reverse=True))
 
@@ -96,11 +107,12 @@ def main(root, dry):
                     new = names[old]
                     if moved(old, new):
                         return new
-                    manual.append((path, number, f"{old}: " + ("no longer public" if new == "internal" else f"use {new}")))
+                    # "(deleted: …)" is the map's own sentence: say it as it is, not as "use (deleted: …)".
+                    manual.append((path, number, f"{old}: " + ("no longer public" if new == "internal" else new[1:-1] if new.startswith("(") and new.endswith(")") else f"use {new}")))
                     return old
 
                 if kotlin:
-                    manual.extend((path, number, f"{old}: use {new}") for old, new in reports.items() if old in line)
+                    manual.extend((path, number, f"{old}: {say(new)}") for old, new in reported(line, reports))
                 if kotlin and (m := star.match(line)):
                     manual.append((path, number, f"{m.group(1)}.*: {left[m.group(1)]} names left this package; import what you use"))
                 line = name.sub(rename, line)

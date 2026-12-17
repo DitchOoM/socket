@@ -35,7 +35,7 @@ type	com.ditchoom.socket.quic.QuicheRecvInfo	internal
 type	com.ditchoom.socket.quic.QuicheSendInfo	internal
 type	com.ditchoom.socket.quic.QuicheStreamIter	internal
 type	com.ditchoom.socket.quic.ReplySource	internal
-type	com.ditchoom.socket.quic.RouteProbeFailure	com.ditchoom.socket.quic.QuicConnectionEnd.Network
+type	com.ditchoom.socket.quic.RouteProbeFailure	internal
 type	com.ditchoom.socket.quic.SendOutcome	internal
 type	com.ditchoom.socket.quic.SendTarget	internal
 type	com.ditchoom.socket.quic.SessionOffer	internal
@@ -43,11 +43,11 @@ type	com.ditchoom.socket.quic.StreamRecvResult	internal
 type	com.ditchoom.socket.quic.StreamRecvStep	internal
 type	com.ditchoom.socket.quic.StreamSendResult	internal
 type	com.ditchoom.socket.quic.StreamSendStep	internal
-type	com.ditchoom.socket.quic.UnresolvedRouteSourceException	com.ditchoom.socket.quic.QuicConnect.Failed
+type	com.ditchoom.socket.quic.UnresolvedRouteSourceException	internal
 type	com.ditchoom.socket.quic.X509PinFields	internal
 type	com.ditchoom.socket.quic.trace.QuicTraceRecorder	com.ditchoom.quic.trace.QuicTraceCapture
 type	com.ditchoom.socket.quic.trace.StreamLossCause	internal
-type	com.ditchoom.socket.quic.trace.TraceCapture	com.ditchoom.quic.trace.QuicTraceCapture
+type	com.ditchoom.socket.quic.trace.TraceCapture	internal
 type	dalvik.annotation.optimization.FastNative	internal
 member	com.ditchoom.socket.quic.connectQuicOnCore	com.ditchoom.socket.quic.QuicConnection.Companion.connect (host, port, Alpn, options, config)
 member	com.ditchoom.socket.quic.serveQuicOnCore	com.ditchoom.socket.quic.QuicListener.Companion.bind (port, Alpn, tls, options, host)
@@ -366,8 +366,8 @@ type	com.ditchoom.socket.transport.Transport	com.ditchoom.sansio.Transport (a se
 type	com.ditchoom.socket.transport.ReconnectingConnection	com.ditchoom.sansio.Reconnect
 type	com.ditchoom.socket.ReconnectionClassifier	com.ditchoom.sansio.ReconnectDecide
 type	com.ditchoom.socket.DefaultReconnectionClassifier	com.ditchoom.sansio.Reconnect
-type	com.ditchoom.socket.ReconnectDecision	com.ditchoom.sansio.ReconnectDecision
-type	com.ditchoom.socket.transport.OverflowPolicy	com.ditchoom.sansio.Overflow
+type	com.ditchoom.socket.ReconnectDecision	(deleted: the 4.x reconnect classifier is gone; a reconnect plan is sans-io's ReconnectDecide, answering com.ditchoom.sansio.ReconnectDecision.retryAt or GiveUp)
+type	com.ditchoom.socket.transport.OverflowPolicy	(deleted with the 4.x transport package; sans-io's Overflow is a different choice, for a session's held messages)
 type	com.ditchoom.socket.ConnectionState	internal
 type	com.ditchoom.socket.OutboundQueueFullException	internal
 type	com.ditchoom.socket.TransportsExhausted	internal
@@ -660,7 +660,7 @@ type	com.ditchoom.socket.SocketNetwork	com.ditchoom.transport.SocketNetwork
 type	com.ditchoom.socket.SocketObserved	com.ditchoom.transport.SocketObserved
 type	com.ditchoom.socket.SocketTimeoutException	com.ditchoom.transport.SocketTimeoutException
 type	com.ditchoom.socket.SocketUnknownHostException	com.ditchoom.transport.SocketUnknownHostException
-type	com.ditchoom.socket.SocketWriteStalledException	com.ditchoom.transport.SocketWriteStalledException
+type	com.ditchoom.socket.SocketWriteStalledException	(deleted: nothing throws a stall; a write that cannot go on answers a failure in its Outcome)
 type	com.ditchoom.socket.StepHeld	com.ditchoom.transport.StepHeld
 type	com.ditchoom.socket.StepSite	com.ditchoom.transport.StepSite
 type	com.ditchoom.socket.StillWaiting	com.ditchoom.transport.StillWaiting
@@ -756,7 +756,7 @@ type	com.ditchoom.socket.loop.HeapSlot	com.ditchoom.io.loop.HeapSlot
 type	com.ditchoom.socket.loop.HostSetting	com.ditchoom.io.loop.HostSetting
 type	com.ditchoom.socket.loop.InboxItem	com.ditchoom.io.loop.InboxItem
 type	com.ditchoom.socket.loop.InboxLink	com.ditchoom.io.loop.InboxLink
-type	com.ditchoom.socket.loop.InternalSocketLoopApi	com.ditchoom.io.loop.InternalSocketLoopApi
+type	com.ditchoom.socket.loop.InternalSocketLoopApi	com.ditchoom.io.InternalIoApi
 type	com.ditchoom.socket.loop.LatenessCell	com.ditchoom.io.loop.LatenessCell
 type	com.ditchoom.socket.loop.LoopClock	com.ditchoom.io.loop.LoopClock
 type	com.ditchoom.socket.loop.LoopLateness	com.ditchoom.io.loop.LoopLateness
@@ -914,7 +914,7 @@ type	com.ditchoom.socket.quic.QuicUnreadAtClose	com.ditchoom.quic.QuicUnreadAtCl
 type	com.ditchoom.socket.quic.QuicWireConnectionId	com.ditchoom.quic.QuicWireConnectionId
 type	com.ditchoom.socket.quic.QuicWriteTarget	com.ditchoom.quic.QuicWriteTarget
 type	com.ditchoom.socket.quic.QuicheBinding	com.ditchoom.quic.quiche.QuicheBinding
-type	com.ditchoom.socket.quic.RangeWriter	com.ditchoom.quic.RangeWriter
+type	com.ditchoom.socket.quic.RangeWriter	(deleted: write a range with buffer's WriteBuffer.write(source, offset, length))
 type	com.ditchoom.socket.quic.ReadAtLeast	com.ditchoom.quic.ReadAtLeast
 type	com.ditchoom.socket.quic.ReceivedFrame	com.ditchoom.quic.ReceivedFrame
 type	com.ditchoom.socket.quic.ScopedRead	com.ditchoom.quic.ScopedRead
@@ -1662,7 +1662,7 @@ type	com.ditchoom.transport.loop.HeapSlot	com.ditchoom.io.loop.HeapSlot
 type	com.ditchoom.transport.loop.HostSetting	com.ditchoom.io.loop.HostSetting
 type	com.ditchoom.transport.loop.InboxItem	com.ditchoom.io.loop.InboxItem
 type	com.ditchoom.transport.loop.InboxLink	com.ditchoom.io.loop.InboxLink
-type	com.ditchoom.transport.loop.InternalSocketLoopApi	com.ditchoom.io.loop.InternalSocketLoopApi
+type	com.ditchoom.transport.loop.InternalSocketLoopApi	com.ditchoom.io.InternalIoApi
 type	com.ditchoom.transport.loop.LatenessCell	com.ditchoom.io.loop.LatenessCell
 type	com.ditchoom.transport.loop.LoopClock	com.ditchoom.io.loop.LoopClock
 type	com.ditchoom.transport.loop.LoopLateness	com.ditchoom.io.loop.LoopLateness
@@ -1787,3 +1787,152 @@ member	com.ditchoom.quic.QuicConnection.openStream { (send, receive) -> }	openSt
 member	com.ditchoom.quic.QuicConnection.handleStreams { incoming -> }	handleStreams { this: QuicIncomingStream }
 member	com.ditchoom.quic.QuicDatagrams.receiveEach { it: ReadBuffer }	com.ditchoom.quic.QuicDatagrams.receiveEach { this: Lent } (guarded, generation-stamped)
 member	com.ditchoom.http.h3.client.Http3Response.nextBodyChunk	com.ditchoom.http.h3.client.Http3Response.body (ByteIn)
+# alpha05 names with no successor row until alpha07: found by scripts/reorg/api-gaps.py (checked against the code, not the name). A `report` row is text found in a line; the longest key at one place is the one said.
+type	com.ditchoom.sansio.call.Around	com.ditchoom.sansio.call.Interceptor (its method is intercept(call, attempt); Attempt and CallResult lost their failure type parameter)
+type	com.ditchoom.sansio.call.Arounds	com.ditchoom.sansio.call.Interceptors
+report	around(	intercept( (Http.around(x) is Http.intercept(x); an Interceptor implements intercept(call, attempt))
+type	com.ditchoom.sansio.call.CallException	(deleted: a call answers an Outcome and never throws; turn a failure into an exception yourself with orReturn { error(it) })
+type	com.ditchoom.sansio.call.Sent	com.ditchoom.outcome.Outcome<Unit> (a send is Outcome<Unit>: Busy, a Rejected leaf, or the End)
+type	com.ditchoom.sansio.call.Received	com.ditchoom.outcome.Outcome<R> (a receive is Outcome<R>: the value, or the End)
+type	com.ditchoom.http.client.HttpResult	com.ditchoom.outcome.Outcome (a call answers Outcome<T>)
+type	com.ditchoom.http.client.HttpException	(deleted: a call answers an Outcome and never throws; turn a failure into an exception yourself with orReturn { error(it) })
+report	.orThrow(	(deleted: HttpResult and its orThrow are gone; a call answers an Outcome, use orReturn or getOrElse)
+report	.receiveOrThrow(	(deleted: no throwing form; Exchange.read answers an Outcome, use orReturn or getOrElse)
+report	.receiveEachOrThrow(	(deleted: no throwing form; Exchange.readEach answers an Outcome, use orReturn or getOrElse)
+facade	com.ditchoom.http.client.ResultsKt	(deleted: HttpResult and orThrow are gone, a call answers an Outcome)
+type	com.ditchoom.http.HttpFailure	com.ditchoom.outcome.Failure (an HTTP call's failure is HttpUnavailable, HttpRejected, or the connection's End)
+report	HttpFailure.Answered	com.ditchoom.http.Later or com.ditchoom.http.Refused (their evidence is the lent body, where content was a ReadBuffer)
+report	HttpFailure.Unavailable.NotProcessed	com.ditchoom.http.NotProcessed(code), a class now
+report	HttpFailure.Unavailable.NotConnected	the dial's own failure, as the transport answered it (com.ditchoom.transport.Unreachable)
+report	HttpFailure.Unavailable.Busy	com.ditchoom.outcome.Busy(HttpBusy.Connections)
+report	HttpFailure.Unavailable.Interrupted	the connection's End itself, as the call answers it
+report	HttpFailure.Unavailable.Declined	com.ditchoom.sansio.call.RetryBudgetSpent, or an Unavailable of your own; Attempt.failure(kind) is gone
+report	HttpFailure.Unavailable.Later	com.ditchoom.http.Later(status, hint, evidence)
+report	HttpFailure.Unavailable	com.ditchoom.http.HttpUnavailable
+report	HttpFailure.Closed	the connection's End, as the call answers it (there is no HttpFailure.Closed)
+report	HttpFailure.Rejected.Untrusted	com.ditchoom.transport.Untrusted, the dial's own failure
+report	HttpFailure.Rejected.HeadTooLarge	com.ditchoom.http.HeadTooLarge
+report	HttpFailure.Rejected.ContentTooLarge	com.ditchoom.http.ContentTooLarge (allowed is a ByteCount)
+report	HttpFailure.Rejected.Refused	com.ditchoom.http.Refused (evidence is the lent body)
+report	HttpFailure.Rejected.Undecodable	com.ditchoom.http.Undecodable (cause is what the decoder threw)
+report	HttpFailure.Rejected.Unsupported	com.ditchoom.http.Unsupported
+report	HttpFailure.Rejected	com.ditchoom.http.HttpRejected
+type	com.ditchoom.http.Phase	(deleted: nothing says where a cut exchange was; the call fails with the connection's End)
+type	com.ditchoom.http.ConnectionUse	(deleted: nothing says whether a connection was reused; the call fails with the connection's End)
+type	com.ditchoom.http.h1.H1Code	(deleted: an HTTP/1.1 exchange ends with End.PeerFinished, which carries no code; how the response was delimited is the head's Framing)
+type	com.ditchoom.sansio.FailureKind	(deleted: branch on the failure's type, Unavailable, Rejected or End and their leaves; a Failure has no kind)
+type	com.ditchoom.sansio.EndDetail	(deleted: a leaf holds its own typed fields; an End.Violated has code, spec, at, path and evidence)
+type	com.ditchoom.sansio.KindHasItsOwnLeaf	(deleted: the End.Failed Other leaves it guarded are gone)
+type	com.ditchoom.sansio.FrameKind	com.ditchoom.outcome.FrameKind
+type	com.ditchoom.sansio.LimitExceeded	com.ditchoom.outcome.LimitExceeded
+type	com.ditchoom.sansio.Outcome	com.ditchoom.sansio.OpResult (a machine op's result; outcome's Outcome is the call result)
+type	com.ditchoom.sansio.ResetCode	com.ditchoom.outcome.RawCode (the value is wire, not raw; an EndCode is a WireCode or EndCode.None)
+type	com.ditchoom.sansio.ResetCodeOutOfRange	com.ditchoom.outcome.CodeOutOfRange
+type	com.ditchoom.sansio.Failure.Unavailable	com.ditchoom.outcome.Unavailable
+type	com.ditchoom.sansio.Failure.Rejected	com.ditchoom.outcome.Rejected
+type	com.ditchoom.sansio.Failure.Closed	(deleted: a closed link is an End, com.ditchoom.outcome.End)
+type	com.ditchoom.sansio.ChainedBytes	com.ditchoom.buffer.pool.ByteSegments (read inside the scope; keep with retain())
+report	com.ditchoom.sansio.Kept	com.ditchoom.buffer.pool.ByteSegments, what Inlet.keep answers now; its bytes and release are gone, read inside the scope and keep with retain()
+report	End.ByPeer.Finished	End.PeerFinished (no code; trailers come with ResponseEvents.ended(end, trailers))
+report	End.ByPeer.Reset	End.PeerReset(code), or End.PeerClosed(code, reason) for a close with a reason
+report	End.ByUs.Finished	End.WeFinished
+report	End.ByUs.Reset	End.WeReset(code); close() answers End.WeClosed(code)
+report	End.Failed.Link.Lost	End.Lost(why: LossKind)
+report	End.Failed.Link.Unreachable	not an End: the dial's own failure (com.ditchoom.transport.Unreachable)
+report	End.Failed.Link.Refused	not an End: the dial's own Rejected failure (com.ditchoom.transport.Untrusted, NoCommonProtocol)
+report	End.Failed.Link.Other	End.Lost(LossKind.Other), or a LossKind of your own
+report	End.Failed.Protocol.Violation	your protocol's End.Violated type (H1Violation, H2Violation, Http3Violation)
+report	End.Failed.Protocol.Truncated	End.Truncated(at, expectedBytes, receivedBytes)
+report	End.Failed.Protocol.Other	your protocol's End.Violated type
+report	End.Failed.Bound.Overrun	End.Overrun(which, bound)
+report	End.Failed.Bound.Deadline	End.Lost(LossKind.HandshakeUnanswered), KeepAliveUnanswered or IdleTimeout, or your protocol's own LossKind (H1Loss.Head)
+report	End.Failed.Bound.Other	End.Overrun or End.Lost, whichever the old kind named
+report	H2Frame.Settings	(deleted: an unanswered SETTINGS is End.Lost(LossKind.HandshakeUnanswered))
+report	H2Frame.Ping	(deleted: an unanswered PING is End.Lost(LossKind.KeepAliveUnanswered))
+report	H2Frame.GoAway	(deleted: nothing names the GOAWAY wait; a link that does not end within closeWait is let go)
+report	H2Code.Unrecognized	H2Code.Unknown(wire)
+report	H2Code.of(	H2Code.decode(wire) (the companion is a CodeDecoder); raw is wire
+type	com.ditchoom.http.h2.H2Rule	com.ditchoom.http.h2.H2Violation (each old leaf is H2Violation.<Category>.<Leaf>, the code is its code)
+report	H2Rule.FrameTooLarge	H2Violation.Frame.FrameTooLarge
+report	H2Rule.FrameSizeForType	H2Violation.Frame.FrameSizeForType
+report	H2Rule.WrongStreamZero	H2Violation.Frame.WrongStreamZero
+report	H2Rule.PaddingTooLong	H2Violation.Frame.PaddingTooLong
+report	H2Rule.ExpectedContinuation	H2Violation.Frame.ExpectedContinuation
+report	H2Rule.PushDisabled	H2Violation.Frame.PushDisabled
+report	H2Rule.IdleStream	H2Violation.Frame.IdleStream
+report	H2Rule.PrefaceNotSettings	H2Violation.Settings.PrefaceNotSettings
+report	H2Rule.SettingValue	H2Violation.Settings.SettingValue
+report	H2Rule.SettingsAckWithPayload	H2Violation.Settings.SettingsAckWithPayload
+report	H2Rule.WindowOverflow	H2Violation.Flow.WindowOverflow
+report	H2Rule.ZeroWindowIncrement	H2Violation.Flow.ZeroWindowIncrement
+report	H2Rule.WindowExceeded	H2Violation.Flow.WindowExceeded
+report	H2Rule.HpackIndex	H2Violation.Hpack.Index
+report	H2Rule.HpackTruncated	H2Violation.Hpack.Truncated
+report	H2Rule.HpackHuffman	H2Violation.Hpack.Huffman
+report	H2Rule.HpackTableSize	H2Violation.Hpack.TableSize
+report	H2Rule.MalformedFields	H2Violation.Message.MalformedFields
+report	H2Rule.MalformedStatus	H2Violation.Message.MalformedStatus
+report	H2Rule.ContentLength	H2Violation.Message.ContentLength
+report	H2Rule.UnexpectedHeaders	H2Violation.Message.UnexpectedHeaders
+report	H2Rule.UnexpectedData	H2Violation.Message.UnexpectedData
+report	H2Rule.FieldSectionTooLarge	not a violation: End.Overrun(HttpLimit.HeadBytes, bound)
+report	H1Violation.BareLf	H1Violation.Line.BareLf
+report	H1Violation.BareCr	H1Violation.Line.BareCr
+report	H1Violation.InvalidRequestLine	H1Violation.StartLine.InvalidRequestLine
+report	H1Violation.InvalidMethod	H1Violation.StartLine.InvalidMethod
+report	H1Violation.InvalidTarget	H1Violation.StartLine.InvalidTarget
+report	H1Violation.InvalidVersion	H1Violation.StartLine.InvalidVersion
+report	H1Violation.UnsupportedVersion	H1Violation.StartLine.UnsupportedVersion
+report	H1Violation.InvalidStatusLine	H1Violation.StartLine.InvalidStatusLine
+report	H1Violation.WhitespaceBeforeFirstField	H1Violation.Field.WhitespaceBeforeFirstField
+report	H1Violation.ObsFold	H1Violation.Field.ObsFold
+report	H1Violation.InvalidFieldName	H1Violation.Field.InvalidFieldName
+report	H1Violation.WhitespaceBeforeColon	H1Violation.Field.WhitespaceBeforeColon
+report	H1Violation.InvalidFieldValue	H1Violation.Field.InvalidFieldValue
+report	H1Violation.MissingHost	H1Violation.Host.MissingHost
+report	H1Violation.DuplicateHost	H1Violation.Host.DuplicateHost
+report	H1Violation.InvalidHost	H1Violation.Host.InvalidHost
+report	H1Violation.InvalidContentLength	H1Violation.Framing.InvalidContentLength
+report	H1Violation.ContentLengthWithTransferEncoding	H1Violation.Framing.ContentLengthWithTransferEncoding
+report	H1Violation.TransferEncodingInHttp10	H1Violation.Framing.TransferEncodingInHttp10
+report	H1Violation.InvalidTransferEncoding	H1Violation.Framing.InvalidTransferEncoding
+report	H1Violation.ChunkedTwice	H1Violation.Framing.ChunkedTwice
+report	H1Violation.ChunkedNotFinal	H1Violation.Framing.ChunkedNotFinal
+report	H1Violation.UnsupportedTransferCoding	H1Violation.Framing.UnsupportedTransferCoding
+report	H1Violation.InvalidChunkSize	H1Violation.Chunk.InvalidChunkSize
+report	H1Violation.InvalidChunkExtension	H1Violation.Chunk.InvalidChunkExtension
+report	H1Violation.MissingChunkDataEnd	H1Violation.Chunk.MissingChunkDataEnd
+report	H1Violation.UnexpectedResponse	H1Violation.Response.UnexpectedResponse
+report	H1Violation.UnrequestedSwitch	H1Violation.Response.UnrequestedSwitch
+type	com.ditchoom.socket.IoUringManager	com.ditchoom.io.loop.uring.IoUringManager
+type	com.ditchoom.socket.sansio.AcceptedOnce	internal
+report	QuicError.SendRejected	(deleted: nothing produced it)
+report	WebTransportRefusal.NotInThisRelease	(deleted: WebTransport over HTTP/3 is public; a refusal is one of WebTransportRefusal's other leaves)
+type	com.ditchoom.socket.webtransport.WebTransportSessionTransport	(deleted with the 4.x Transport adapters: connect with WebTransportSupport.connect(url) and use its WebTransportSession)
+type	com.ditchoom.socket.webtransport.WebTransportTransport	(deleted with the 4.x Transport adapters: connect with WebTransportSupport.connect(url) and use its WebTransportSession)
+type	com.ditchoom.socket.webtransport.WebTransportStreamMux	(deleted with the 4.x adapters: use com.ditchoom.webtransport.WebTransportByteStreamMux and encode and decode yourself)
+type	com.ditchoom.data.BitKt	(deleted: the Bit helpers, last4Bits, toBooleanArray and toByte, have no replacement)
+member	com.ditchoom.socket.transport.defaultTransportChain	internal
+type	com.ditchoom.socket.nio.BaseClientSocket	(deleted: the JVM TCP transport is the owned selector loops; there is no NIO client class)
+type	com.ditchoom.socket.nio.NioClientSocket	(deleted: the JVM TCP transport is the owned selector loops; there is no NIO client class)
+type	com.ditchoom.socket.nio.NioServerSocket	(deleted: the JVM TCP transport is the owned selector loops; there is no NIO client class)
+type	com.ditchoom.socket.nio.NioServerToClientSocket	(deleted: the JVM TCP transport is the owned selector loops; there is no NIO client class)
+type	com.ditchoom.socket.nio2.AsyncBaseClientSocket	(deleted: NIO2 is deleted; the JVM TCP transport is the owned selector loops)
+type	com.ditchoom.socket.nio2.AsyncClientSocket	(deleted: NIO2 is deleted; the JVM TCP transport is the owned selector loops)
+type	com.ditchoom.socket.nio2.AsyncServerSocket	(deleted: NIO2 is deleted; the JVM TCP transport is the owned selector loops)
+type	com.ditchoom.socket.nio2.AsyncServerToClientSocket	(deleted: NIO2 is deleted; the JVM TCP transport is the owned selector loops)
+type	com.ditchoom.socket.nio2.util.AcceptCompletionHandler	(deleted: NIO2 is deleted)
+facade	com.ditchoom.socket.nio.util.NetworkChannelExtensionsKt	(deleted: the helpers of the 4.x NIO and NIO2 clients)
+facade	com.ditchoom.socket.nio.util.SelectorExtensionsKt	(deleted: the helpers of the 4.x NIO and NIO2 clients)
+facade	com.ditchoom.socket.nio.util.SocketChannelExtensionsKt	(deleted: the helpers of the 4.x NIO and NIO2 clients)
+facade	com.ditchoom.socket.nio2.util.AsyncHandlersKt	(deleted: the helpers of the 4.x NIO and NIO2 clients)
+facade	com.ditchoom.socket.nio2.util.AsynchronousChannelGroupExtensionsKt	(deleted: the helpers of the 4.x NIO and NIO2 clients)
+facade	com.ditchoom.socket.nio2.util.AsynchronousServerSocketChannelExtensionsKt	(deleted: the helpers of the 4.x NIO and NIO2 clients)
+facade	com.ditchoom.socket.nio2.util.AsynchronousSocketChannelExtensionsKt	(deleted: the helpers of the 4.x NIO and NIO2 clients)
+facade	com.ditchoom.socket.nio2.util.ChannelExtensionsKt	(deleted: the helpers of the 4.x NIO and NIO2 clients)
+report	ServerCertificateConstraintSupport.LeafHashOnly	(deleted: unused, an engine either enforces a certificate constraint or is NoQuicEngine)
+report	.processDefault(	NetworkMonitor.shared() (suspend), or NetworkMonitor.open() for a monitor of your own
+report	enumerateNetworkInterfaces(	listNetworkInterfaces() (suspend, com.ditchoom.network)
+report	enableWebTransportLegacy	(deleted: unused; the peer's WebTransport support is wtMaxSessions and h3DatagramEnabled)
+report	.pkcs12Path	(deleted: QuicTlsConfig's PKCS#12 fields were never read)
+report	.pkcs12Password	(deleted: QuicTlsConfig's PKCS#12 fields were never read)

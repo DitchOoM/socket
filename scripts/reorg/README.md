@@ -107,3 +107,13 @@ udp-natives/src/qnet`) and the host and Android build tasks move with the librar
 looked up at load), loaded by `QnetLibrary`, which answers a typed `QnetLoadRefusal`. `quic-quiche`'s `JniNetShim` and
 `FfmNetShim` stay as the `NetShim` adapters over them. The Kotlin/Native `QNet` cinterop stays in `quic-quiche` and
 compiles `../udp-natives/src/qnet`. The host artifacts are `udp-natives-<host>`; each `quic-quiche-natives-<host>` brings its own.
+
+## A release's public API with no migration row
+
+`api-gaps.py [--members] [--tag v5.0.0-alpha05]` compares the checked-in ABI dumps (JVM, Android, klib) at a tag with the working
+tree and lists every public type that is gone and has no row in `docs/migration/5.0-reorg.tsv` (a row of the type, or of an enclosing
+type whose successor really exists; a leaf named by a `report` row; or a name in `docs/migration/*.md` written as `Outer.Inner`).
+`--members` adds the functions and properties of types that are still there. It needs git only, and exits 1 when it lists something;
+`.github/scripts/tests/migrate-consumer.test.sh` runs it. A new gap gets a row in the map: a rename of the package only
+(`type old new`, the script rewrites it), a changed shape (`type` or `report` row whose text says what to use now), or
+`internal` / `(deleted: why)`.
