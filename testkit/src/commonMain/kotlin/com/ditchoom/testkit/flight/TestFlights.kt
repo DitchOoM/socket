@@ -304,6 +304,16 @@ private fun liveFileOf(
 private fun socketsFileOf(sockets: List<OpenedSocket>): String =
     buildString {
         append("each UDP socket the test opened, read at the failure\n")
+        val ports =
+            sockets
+                .mapNotNull {
+                    PORT_OF_LABEL
+                        .find(it.label)
+                        ?.groupValues
+                        ?.get(1)
+                        ?.toIntOrNull()
+                }.toSet()
+        if (ports.isNotEmpty()) append(udpPortOwners(ports)).append('\n')
         for (socket in sockets) {
             append(socket.label).append(": ")
             val read =
@@ -326,6 +336,9 @@ private fun socketsFileOf(sockets: List<OpenedSocket>): String =
             append('\n')
         }
     }
+
+/** A socket's label ends in the port it is bound to: `server :61259`. */
+private val PORT_OF_LABEL = Regex(""":(\d+)$""")
 
 /** The manifest every failed test appends its line to, beside the recordings. */
 private const val MANIFEST = "manifest.jsonl"
