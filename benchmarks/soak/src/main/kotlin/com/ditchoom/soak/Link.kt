@@ -247,7 +247,22 @@ suspend fun <L> serveLink(
             }
         } else if (end is DeadlinePassed) {
             if (st.plan == Plan.ECHO || st.plan == Plan.SINK || !st.helloSeen) {
-                Failures.record("IDLE", "server $kind: no byte for the read deadline, plan ${st.plan} hello=${st.helloSeen}")
+                // The client's reset can be lost by the system (macOS, see Judging.clientResetLostBySystem), only for a link whose client announced
+                // that reset; the kernel is asked only now, once per such idle link.
+                val orphans =
+                    if (Judging.IS_MAC &&
+                        st.plan == Plan.SINK &&
+                        (st.flags and F_EXPECT_RESET) != 0
+                    ) {
+                        KernelView.serverOrphans()
+                    } else {
+                        emptyList()
+                    }
+                if (Judging.clientResetLostBySystem(Judging.IS_MAC, st.plan, st.flags, orphans)) {
+                    Expected.add("ResetLostBySystem.client.$kind")
+                } else {
+                    Failures.record("IDLE", "server $kind: no byte for the read deadline, plan ${st.plan} hello=${st.helloSeen}")
+                }
             }
         }
         if (end is End.PeerFinished) ender.close()

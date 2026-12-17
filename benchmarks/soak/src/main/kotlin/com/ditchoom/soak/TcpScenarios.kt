@@ -222,6 +222,12 @@ class TcpSide(
             )
         Stats.add("cli.$kind.serverEnds.$variant.${why(r.readEnd)}")
         when {
+            !r.helloEchoed &&
+                r.echoed == 0 &&
+                Judging.isAbortBeforeFirstEcho(
+                    variant,
+                    r.readEnd,
+                ) -> Expected.add("AbortBeforeFirstEcho.$kind")
             !r.helloEchoed && r.echoed == 0 ->
                 Suspects.add(
                     kind,
@@ -345,7 +351,7 @@ class TcpSide(
             kind,
             id,
             Plan.SINK,
-            flags = F_ANY_END,
+            flags = F_ANY_END or F_EXPECT_RESET,
             frames = 1 + ThreadLocalRandom.current().nextInt(3),
             maxLen = maxLen(),
             sendBye = false,

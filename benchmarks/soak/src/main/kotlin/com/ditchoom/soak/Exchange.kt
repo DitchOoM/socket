@@ -132,12 +132,12 @@ suspend fun <L> exchange(
                             if (f is DeadlinePassed) {
                                 val waited = (System.nanoTime() - t0) / 1_000_000
                                 FactTap.rings[kind]?.dumpRing("stall conn=$conn plan=$plan variant=$variant")
-                                // Cause (macOS only): a reset sent within about 200 ms of data the peer's kernel has not yet acknowledged is not
+                                // Cause (macOS only; frames still outstanding are part of the abort, SO_LINGER 0 discards them): a reset sent within about 200 ms of data the peer's kernel has not yet acknowledged is not
                                 // exact, so the client's kernel asks for confirmation, and it drops the second reset of the same flow that comes
                                 // within net.inet.tcp.rst_rlc_bucket_ms. The client end stays established, no server end is left. Linux never does
                                 // this, so there the same stall stays a failure (Judging.resetLostBySystem).
                                 val orphans = KernelView.orphans()
-                                if (Judging.resetLostBySystem(Judging.IS_MAC, plan == Plan.SERVER_ENDS, variant, expected.size, orphans)) {
+                                if (Judging.resetLostBySystem(Judging.IS_MAC, plan == Plan.SERVER_ENDS, variant, orphans)) {
                                     Expected.add("ResetLostBySystem.$kind")
                                     Stats.add("cli.$kind.serverEnds.$variant.ResetLostBySystem")
                                     println(
@@ -242,26 +242,42 @@ object KernelView {
     @Volatile
     var ports: Set<String> = emptySet()
 
-    fun orphans(): List<String> =
+    private class Ends(
+        val serverPeers: HashSet<String> = HashSet(),
+        val serverEstablished: ArrayList<Pair<String, String>> = ArrayList(),
+        val clientLocals: HashSet<String> = HashSet(),
+        val clientEstablished: ArrayList<Pair<String, String>> = ArrayList(),
+    )
+
+    private fun read(): Ends? =
         try {
             val p = ProcessBuilder("netstat", "-an").redirectErrorStream(true).start()
             val lines = p.inputStream.bufferedReader().readLines()
             p.waitFor()
-            val server = HashSet<String>()
-            val clients = ArrayList<Pair<String, String>>()
+            val e = Ends()
             for (l in lines) {
                 val c = l.trim().split(Regex("\\s+"))
                 if (c.size < 6 || !c[0].startsWith("tcp")) continue
                 val lp = c[3].substringAfterLast('.').substringAfterLast(':')
                 val fp = c[4].substringAfterLast('.').substringAfterLast(':')
                 if (lp in ports) {
-                    server.add(c[4])
-                } else if (fp in ports && c[5] == "ESTABLISHED") {
-                    clients.add(c[3] to "$lp->$fp")
+                    e.serverPeers.add(c[4])
+                    if (c[5] == "ESTABLISHED") e.serverEstablished.add(c[4] to "$lp<-$fp")
+                } else if (fp in ports) {
+                    e.clientLocals.add(c[3])
+                    if (c[5] == "ESTABLISHED") e.clientEstablished.add(c[3] to "$lp->$fp")
                 }
             }
-            clients.filter { it.first !in server }.map { it.second }
+            e
         } catch (_: Exception) {
-            emptyList()
+            null
         }
+
+    /** Client ends that are established with no server end left, as `clientPort->serverPort`. */
+    fun orphans(): List<String> =
+        read()?.let { e -> e.clientEstablished.filter { it.first !in e.serverPeers }.map { it.second } } ?: emptyList()
+
+    /** The reverse: server ends that are established with no client end left, as `serverPort<-clientPort`. */
+    fun serverOrphans(): List<String> =
+        read()?.let { e -> e.serverEstablished.filter { it.first !in e.clientLocals }.map { it.second } } ?: emptyList()
 }

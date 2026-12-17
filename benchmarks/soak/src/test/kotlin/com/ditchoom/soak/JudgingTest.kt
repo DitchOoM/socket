@@ -73,14 +73,35 @@ class JudgingTest {
     @Test
     fun aLostResetIsNamedOnlyWhenEveryConditionHolds() {
         val orphan = listOf("49533->39102")
-        assertTrue(Judging.resetLostBySystem(true, true, Variant.ABORT, 0, orphan))
-        assertTrue(Judging.resetLostBySystem(true, true, Variant.THROW, 0, orphan))
-        assertFalse(Judging.resetLostBySystem(false, true, Variant.ABORT, 0, orphan), "Linux")
-        assertFalse(Judging.resetLostBySystem(true, false, Variant.ABORT, 0, orphan), "not a server-ends link")
-        assertFalse(Judging.resetLostBySystem(true, true, Variant.CLOSE, 0, orphan))
-        assertFalse(Judging.resetLostBySystem(true, true, Variant.DOUBLE_CLOSE, 0, orphan))
-        assertFalse(Judging.resetLostBySystem(true, true, Variant.ABORT, 1, orphan), "a frame is still outstanding")
-        assertFalse(Judging.resetLostBySystem(true, true, Variant.ABORT, 0, emptyList()), "the kernel holds no client end")
+        assertTrue(Judging.resetLostBySystem(true, true, Variant.ABORT, orphan))
+        assertTrue(Judging.resetLostBySystem(true, true, Variant.THROW, orphan))
+        assertFalse(Judging.resetLostBySystem(false, true, Variant.ABORT, orphan), "Linux")
+        assertFalse(Judging.resetLostBySystem(true, false, Variant.ABORT, orphan), "not a server-ends link")
+        assertFalse(Judging.resetLostBySystem(true, true, Variant.CLOSE, orphan))
+        assertFalse(Judging.resetLostBySystem(true, true, Variant.DOUBLE_CLOSE, orphan))
+        assertFalse(Judging.resetLostBySystem(true, true, Variant.ABORT, emptyList()), "the kernel holds no client end")
+    }
+
+    @Test
+    fun aClientResetLostIsNamedOnlyForALinkThatAnnouncedIt() {
+        val orphan = listOf("39102<-49533")
+        val announced = F_ANY_END or F_EXPECT_RESET
+        assertTrue(Judging.clientResetLostBySystem(true, Plan.SINK, announced, orphan))
+        assertFalse(Judging.clientResetLostBySystem(false, Plan.SINK, announced, orphan), "Linux")
+        assertFalse(Judging.clientResetLostBySystem(true, Plan.SINK, F_EXPECT_BYE, orphan), "a graceful link gone idle")
+        assertFalse(Judging.clientResetLostBySystem(true, Plan.SINK, F_EXPECT_BYE or F_EXPECT_RESET, orphan), "it also expected a BYE")
+        assertFalse(Judging.clientResetLostBySystem(true, Plan.SINK, F_ANY_END, orphan), "no reset announced")
+        assertFalse(Judging.clientResetLostBySystem(true, Plan.ECHO, announced, orphan), "not a SINK link")
+        assertFalse(Judging.clientResetLostBySystem(true, Plan.SINK, announced, emptyList()), "the kernel holds no server end")
+    }
+
+    @Test
+    fun anAbortBeforeTheFirstEchoNeedsAResetEnd() {
+        assertTrue(Judging.isAbortBeforeFirstEcho(Variant.ABORT, End.PeerReset(EndCode.None)))
+        assertFalse(Judging.isAbortBeforeFirstEcho(Variant.THROW, End.PeerReset(EndCode.None)))
+        assertFalse(Judging.isAbortBeforeFirstEcho(Variant.CLOSE, End.PeerReset(EndCode.None)))
+        assertFalse(Judging.isAbortBeforeFirstEcho(Variant.ABORT, End.PeerFinished))
+        assertFalse(Judging.isAbortBeforeFirstEcho(Variant.ABORT, null))
     }
 
     @Test
