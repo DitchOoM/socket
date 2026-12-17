@@ -1634,6 +1634,28 @@ loss our-server unkeyed-1rtt
 expect_rc "server: a packet that reached us before its keys did is not an unacknowledged one" $rc 0
 expect "server: ...and no acknowledge fault is named" "$(grep -c 'OurFault(acknowledge)' <<<"$out")" "0"
 
+# A copy that arrives after its receiver's idle deadline (RFC 9000 §10.1, the effective idle timeout after the later of the
+# last packet the receiver could read and its first ack-eliciting send after that) reached a connection that was gone: it is
+# no delivery. Without the idle timeout in the evidence, or with a copy in time, or with a probe of ours late, nothing changes.
+for direction in our-client our-server; do
+  loss $direction late-copy
+  expect_rc "$direction: every copy before the receiver's idle deadline lost, one after it delivered, is explained" $rc 0
+  expect "$direction: ...the late copy is named with the deadline" "$out" "came after its receiver's idle deadline at"
+  loss $direction timely-copy
+  expect "$direction: a copy delivered before the deadline is a delivery, not explained by the idle deadline" "$(grep -c "idle deadline" <<<"$out")" "0"
+  # The client's has nothing else to explain it; the server's copy reached a peer that never acknowledged it (a PeerFault, reported).
+  if [ "$direction" = our-client ]; then
+    expect_rc "$direction: ...it blocks" $rc 1
+    expect "$direction: ...nothing in the ledger accounts for the failure" "$out" "every datum the failure needed reached its receiver"
+  else
+    expect "$direction: ...the peer's silence is named instead" "$out" "PeerFault(acknowledge)"
+  fi
+  loss $direction late-copy-no-idle
+  expect_rc "$direction: no idle timeout in the evidence, the rule is not applied" $rc 1
+  expect "$direction: ...the failure stays unexplained" "$out" "every datum the failure needed reached its receiver"
+  blocked $direction late-copy-late-probe OurFault "OurFault(probe-on-time)"
+done
+
 # The anti-amplification limit (RFC 9000 §8.1) holds a server's probe back: a late probe it explains is no fault; the same
 # probe is one when the address was validated, when the allowance had room, and always for a client.
 loss our-server amplification

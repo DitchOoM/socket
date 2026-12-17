@@ -682,6 +682,7 @@ def wire_facts(records, side, facts, captures):
         ),
         "peer_packets_unread": unread_packets(records, side, sorted(delivered), len(scid)),
         "key_windows": ack_windows(records, side),
+        "idle_timeout_ms": idle_timeout_ms(records),
         "ours_sent_after_last_rx": ours_sent_after,
         "ours_delivered_after_last_rx": ours_delivered_after,
         "ours_sent": sum(1 for d in our_capture if to_peer(d)),
@@ -752,6 +753,23 @@ def unread_packets(records, side, delivered, short_dcid_length):
                 del logged_rx[space][match]
                 last_read[space] = t
     return sum(1 for space, times in unmatched.items() for t in times if t < last_read.get(space, float("-inf")))
+
+
+def idle_timeout_ms(records):
+    """The connection's effective idle timeout in ms (RFC 9000 §10.1): the smaller non-zero max_idle_timeout of the two
+    endpoints' transport parameters in our qlog, not less than three PTOs (the largest our recovery metrics show, without
+    backoff). None when either side's parameters are not logged or neither asks for an idle timeout."""
+    advertised, pto = {}, 0.0
+    for r in records:
+        data = r.get("data") or {}
+        if r.get("name", "").endswith("parameters_set") and data.get("initiator") in ("local", "remote"):
+            advertised[data["initiator"]] = data.get("max_idle_timeout")
+        elif r.get("name", "").endswith("recovery_metrics_updated") and "smoothed_rtt" in data:
+            pto = max(pto, float(data["smoothed_rtt"]) + max(4 * float(data.get("rtt_variance", 0)), 1.0) + DEFAULT_MAX_ACK_DELAY_MS)
+    if set(advertised) != {"local", "remote"} or not all(isinstance(v, (int, float)) for v in advertised.values()):
+        return None
+    asked = [float(v) for v in advertised.values() if v > 0]
+    return max(min(asked), 3 * pto) if asked else None
 
 
 def probe_detail(records, side):

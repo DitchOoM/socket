@@ -105,6 +105,22 @@ def build(direction, case):
         datagrams.append(dg(70, "peer", "delivered", [pk("1RTT", 5, ("ping",))], size=60))
         datagrams.append(dg(1500, "us", "delivered", [pk("1RTT", 9, ("ping",))], size=60))
         c["wire"]["key_windows"] = {"1RTT": [1000.0 if case == "unkeyed-1rtt" else 10.0, None]}
+    elif case in ("late-copy", "timely-copy", "late-copy-late-probe", "late-copy-no-idle"):
+        # Every copy of the needed data before the receiver's idle deadline is lost; one more arrives either after it (late-*)
+        # or before it (timely). Client: the peer's Handshake CRYPTO, our own deadline (our last ack-eliciting send at 300 ms
+        # and 5 s idle: 5.3 s). Server: our stream, the peer's deadline (its last ack-eliciting send at 1200 ms and 1.5 s idle:
+        # 2.7 s). The copy is sent 10 ms before it arrives (15 ms in flight).
+        idle = 5000.0 if not server else 1500.0
+        sent_at = 3990.0 if case == "timely-copy" and not server else 6000.0
+        if server:
+            sent_at = 1985.0 if case == "timely-copy" else 3490.0
+            datagrams.append(dg(sent_at, "us", "delivered", [pk("1RTT", 4, ("stream", 0, 0, 1024, True))]))
+        else:
+            datagrams.append(dg(sent_at, "peer", "delivered", [pk("handshake", 3, ("crypto", 0, 725))]))
+        if case != "late-copy-no-idle":
+            c["wire"]["idle_timeout_ms"] = idle
+        if case == "late-copy-late-probe":
+            c["late_probes"], c["late_probe_windows"] = 1, [[1000.0, 4000.0]]
     elif case == "truncated-qlog":
         c["qlog_end"] = "truncated"
     elif case == "no-keys":
