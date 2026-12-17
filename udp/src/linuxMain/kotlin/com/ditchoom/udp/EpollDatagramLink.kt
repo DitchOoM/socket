@@ -164,7 +164,7 @@ internal class EpollDatagramLink(
     private fun sendAdmitted(records: SendRecords): SendResult {
         val count = records.count
         if (count == 0) return took(0)
-        val memory = addressOf(records.memory) ?: return SendResult.Refused(DatagramRefusal.Invalid)
+        val memory = (records.memory.nativeMemoryAccess ?: return SendResult.Refused(DatagramRefusal.Invalid)).nativeAddress
         var marked = false
         for (i in 0 until count) if (records.mark(i) != EcnMark.NotEct && records.mark(i) != EcnMark.Unknown) marked = true
         var at = 0
@@ -295,7 +295,7 @@ internal class EpollDatagramLink(
     }
 
     private fun receiveAdmitted(into: ReceiveRecords): ReceiveResult {
-        val memory = addressOf(into.memory) ?: return ReceiveResult.Refused(DatagramRefusal.Invalid)
+        val memory = (into.memory.nativeMemoryAccess ?: return ReceiveResult.Refused(DatagramRefusal.Invalid)).nativeAddress
         val asked = minOf(into.capacity, MAX_BATCH)
         val slot = into.slotBytes
         var retried = false
@@ -438,8 +438,6 @@ internal class EpollDatagramLink(
     val isClosed: Boolean get() = handoff.closed
 
     private fun limitBytes(): Int = if (mtu.isKnown) mtu.bytes.inWholeBytes.toInt() else 0
-
-    private fun addressOf(memory: PlatformBuffer): Long? = memory.nativeMemoryAccess?.nativeAddress
 
     private companion object {
         const val MIN_RECORDS = 16
