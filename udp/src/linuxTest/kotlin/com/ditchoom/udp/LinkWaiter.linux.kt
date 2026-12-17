@@ -8,12 +8,14 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.LinkWaits
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.nativeHeap
+import kotlinx.cinterop.toLong
+import com.ditchoom.udp.qnet.udp_get_i32
+import com.ditchoom.udp.qnet.udp_put_i32
 import kotlinx.cinterop.convert
-import kotlinx.cinterop.get
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.set
 import kotlinx.cinterop.usePinned
 import platform.posix.F_SETFL
 import platform.posix.O_NONBLOCK
@@ -31,7 +33,6 @@ import platform.posix.read
 import platform.posix.write
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.Worker
-import kotlin.test.assertIs
 import kotlin.test.fail
 
 /** `poll(2)` over the link's descriptor and a pipe another thread writes to: the loop's wait, without the loop. */
@@ -52,27 +53,30 @@ private class PollWaiter(
 
     private fun fd(): Int {
         val waits = link.waits
-        assertIs<LinkWaits.Readiness>(waits)
+        check(waits is LinkWaits.Readiness) // not assertIs: that makes a message object on every call
         return waits.fd
     }
 
+    // The descriptors being polled and the sink of the wake pipe live in memory made once, and are read and written as plain
+    // integers, so a wait makes no object: the allocation tests count every wait in a pass, and a wait is the harness's.
+    private val fds = nativeHeap.allocArray<pollfd>(2)
+    private val fdsAddress = fds.toLong()
+    private val sink = nativeHeap.allocArray<ByteVar>(8)
+
     /** Polls the socket and the wake pipe; the number of descriptors ready. */
-    private fun pollOnce(): Int =
-        memScoped {
-            val fds = allocArray<pollfd>(2)
-            fds[0].fd = fd()
-            fds[0].events = POLLIN.convert()
-            fds[1].fd = wakeRead
-            fds[1].events = POLLIN.convert()
-            val ready = poll(fds, 2.convert(), boundMillis)
-            if (fds[1].revents.toInt() != 0) {
-                val sink = ByteArray(8)
-                sink.usePinned { read(wakeRead, it.addressOf(0), 8.convert()) }
-            }
-            // An error or a hang-up is a socket with something to say, as epoll reports it.
-            val socketReady = fds[0].revents.toInt() and (POLLIN or POLLERR or POLLHUP) != 0
-            if (socketReady || fds[1].revents.toInt() != 0) ready else 0
-        }
+    private fun pollOnce(): Int {
+        udp_put_i32(fdsAddress, fd())
+        udp_put_i32(fdsAddress + 4, POLLIN) // events in the low half, revents (zero) in the high half
+        udp_put_i32(fdsAddress + 8, wakeRead)
+        udp_put_i32(fdsAddress + 12, POLLIN)
+        val ready = poll(fds, 2.convert(), boundMillis)
+        val socketRevents = udp_get_i32(fdsAddress + 4) ushr 16
+        val wakeRevents = udp_get_i32(fdsAddress + 12) ushr 16
+        if (wakeRevents != 0) read(wakeRead, sink, 8.convert())
+        // An error or a hang-up is a socket with something to say, as epoll reports it.
+        val socketReady = socketRevents and (POLLIN or POLLERR or POLLHUP) != 0
+        return if (socketReady || wakeRevents != 0) ready else 0
+    }
 
     override fun awaitReadable() {
         if (pollOnce() == 0) fail("nothing became readable in $boundMillis ms")
@@ -95,6 +99,8 @@ private class PollWaiter(
     override fun close() {
         close(wakeRead)
         close(wakeWrite)
+        nativeHeap.free(fds.rawValue)
+        nativeHeap.free(sink.rawValue)
     }
 }
 

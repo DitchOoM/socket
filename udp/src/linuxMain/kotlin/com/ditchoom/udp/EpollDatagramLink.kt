@@ -52,7 +52,11 @@ import com.ditchoom.udp.qnet.qn_close
 import com.ditchoom.udp.qnet.qn_udp_recv
 import com.ditchoom.udp.qnet.qn_udp_recv_coalesced
 import com.ditchoom.udp.qnet.qn_udp_send
+import com.ditchoom.udp.qnet.udp_get_i32
+import com.ditchoom.udp.qnet.udp_get_i64
 import com.ditchoom.udp.qnet.udp_interface_mtu
+import com.ditchoom.udp.qnet.udp_put_i32
+import com.ditchoom.udp.qnet.udp_put_i64
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.allocArray
@@ -194,7 +198,7 @@ internal class EpollDatagramLink(
             }
             if (run * QN_SEND_RECORD > sendRecords.bytes) sendRecords = sendRecords.grown(factory, run * QN_SEND_RECORD)
             val room = sendRecords.address
-            for (k in 0 until run) writeSendRecord(room + k * QN_SEND_RECORD.toLong(), records, at + k, marked)
+            for (k in 0 until run) writeSendRecord(sendRecords, k * QN_SEND_RECORD, records, at + k, marked)
             val result =
                 qn_udp_send(
                     socket.fd,
@@ -256,15 +260,16 @@ internal class EpollDatagramLink(
     }
 
     private fun writeSendRecord(
-        at: Long,
+        room: Scratch,
+        at: Int,
         records: SendRecords,
         index: Int,
         marked: Boolean,
     ) {
-        putInt(at, records.length(index))
-        putInt(at + 4, if (marked) ecnCodepoint(records.mark(index)) else 0)
-        if (connected) putKey(at + 8, PeerKey.Unknown) else putKey(at + 8, records.target(index))
-        putKey(at + QN_SEND_SOURCE, records.source(index))
+        room.putInt(at, records.length(index))
+        room.putInt(at + 4, if (marked) ecnCodepoint(records.mark(index)) else 0)
+        if (connected) room.putKey(at + 8, PeerKey.Unknown) else room.putKey(at + 8, records.target(index))
+        room.putKey(at + QN_SEND_SOURCE, records.source(index))
     }
 
     private fun ecnCodepoint(mark: EcnMark): Int =
@@ -302,7 +307,7 @@ internal class EpollDatagramLink(
         while (true) {
             if (asked * QN_RECV_RECORD > receiveRecords.bytes) receiveRecords = receiveRecords.grown(factory, asked * QN_RECV_RECORD)
             val room = receiveRecords.address
-            for (i in 0 until asked) putLong(room + i * QN_RECV_RECORD.toLong(), memory + i.toLong() * slot)
+            for (i in 0 until asked) receiveRecords.putLong(i * QN_RECV_RECORD, memory + i.toLong() * slot)
             val result =
                 if (receiveCoalesced) {
                     qn_udp_recv_coalesced(socket.fd, room, asked, slot)
@@ -327,14 +332,13 @@ internal class EpollDatagramLink(
                     else -> ReceiveResult.Refused(refusal)
                 }
             }
-            return filled(into, room, memory, received, slot, asked, result and QN_RESULT_BACKLOG != 0L)
+            return filled(into, receiveRecords, received, slot, asked, result and QN_RESULT_BACKLOG != 0L)
         }
     }
 
     private fun filled(
         into: ReceiveRecords,
-        room: Long,
-        memory: Long,
+        scratch: Scratch,
         received: Int,
         slot: Int,
         asked: Int,
@@ -344,21 +348,21 @@ internal class EpollDatagramLink(
         var cut = 0
         val port = socket.local.port
         for (i in 0 until received) {
-            val record = room + i * QN_RECV_RECORD.toLong()
-            val word = getInt(record + QN_RECV_OUTCOME)
+            val record = i * QN_RECV_RECORD
+            val word = scratch.getInt(record + QN_RECV_OUTCOME)
             if (word and QN_RECV_OUTCOME_MASK == QN_RECV_TRUNCATED) {
                 into.truncated()
                 cut++
                 continue
             }
-            val length = getInt(record + 8)
-            val from = senders.keyOf(getInt(record + 16), getInt(record + 20), getLong(record + 24), getLong(record + 32))
-            val destinationFamily = getInt(record + RECORD_DESTINATION)
+            val length = scratch.getInt(record + 8)
+            val from = senders.keyOf(scratch.getInt(record + 16), scratch.getInt(record + 20), scratch.getLong(record + 24), scratch.getLong(record + 32))
+            val destinationFamily = scratch.getInt(record + RECORD_DESTINATION)
             val arrived =
                 if (destinationFamily == 0) {
                     PeerKey.Unknown
                 } else {
-                    senders.keyOf(destinationFamily, port, getLong(record + RECORD_DESTINATION + 8), getLong(record + RECORD_DESTINATION + 16))
+                    senders.keyOf(destinationFamily, port, scratch.getLong(record + RECORD_DESTINATION + 8), scratch.getLong(record + RECORD_DESTINATION + 16))
                 }
             val mark =
                 if (word and QN_RECV_ECN_REPORTED != 0) EcnMark.entries[(word shr QN_RECV_ECN_SHIFT) and 3] else EcnMark.Unknown
@@ -487,6 +491,40 @@ internal class Scratch private constructor(
     }
 
     fun free() = buffer.freeNativeMemory()
+
+    // Reads and writes of the native-endian integers qnet's records are made of, at an offset of this block, as C calls with
+    // plain integers: these make no object, where the buffer's accessors and a typed pointer's make several each time.
+    fun putInt(
+        at: Int,
+        value: Int,
+    ) = udp_put_i32(address + at, value)
+
+    fun getInt(at: Int): Int = udp_get_i32(address + at)
+
+    fun putLong(
+        at: Int,
+        value: Long,
+    ) = udp_put_i64(address + at, value)
+
+    fun getLong(at: Int): Long = udp_get_i64(address + at)
+
+    /** Writes [key] as the address record at [at]; a key of no family is the record of no address. */
+    fun putKey(
+        at: Int,
+        key: PeerKey,
+    ) {
+        putInt(
+            at,
+            when (key.family) {
+                PeerFamily.V4 -> 4
+                PeerFamily.V6 -> 6
+                PeerFamily.Unknown -> 0
+            },
+        )
+        putInt(at + 4, key.port)
+        putLong(at + 8, key.hi)
+        putLong(at + 16, key.lo)
+    }
 
     companion object {
         fun of(

@@ -26,8 +26,6 @@ import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
@@ -68,10 +66,11 @@ internal class EpollLinkAllocationTests {
     ) {
         for (i in 0 until datagrams) {
             body.position(0)
-            assertEquals(Put.Taken, a.outbox.put(b.local, PeerKey.Unknown, body, EcnMark.Ect0))
+            // check, not assertEquals: the assertion helpers make a message object on every call, which is the harness's and not the link's.
+            check(a.outbox.put(b.local, PeerKey.Unknown, body, EcnMark.Ect0) == Put.Taken)
         }
         val sent = a.link.send(a.outbox)
-        assertIs<SendResult.Took>(sent)
+        check(sent is SendResult.Took)
         a.outbox.consume(sent.count)
         var received = 0
         while (received < datagrams) {
@@ -79,7 +78,7 @@ internal class EpollLinkAllocationTests {
                 is ReceiveResult.Got -> received += result.count
                 is ReceiveResult.Backlog -> received += result.count
                 ReceiveResult.Empty -> b.awaitReadable()
-                is ReceiveResult.Refused -> error("refused ${result.refusal}")
+                is ReceiveResult.Refused -> check(false) { "refused ${result.refusal}" }
             }
             b.inbox.release()
         }

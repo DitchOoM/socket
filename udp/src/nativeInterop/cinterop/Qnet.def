@@ -36,3 +36,10 @@ static int32_t udp_interface_mtu(const uint8_t *record) {
     freeifaddrs(all);
     return mtu;
 }
+
+/* Reads and writes of one integer at an address in native memory, for the records the engine fills and reads on every pass: a call
+ * with plain integers makes no object, where a typed pointer's accessors make several each time. */
+static void udp_put_i32(int64_t address, int32_t value) { memcpy((void *)(intptr_t)address, &value, sizeof value); }
+static int32_t udp_get_i32(int64_t address) { int32_t value; memcpy(&value, (const void *)(intptr_t)address, sizeof value); return value; }
+static void udp_put_i64(int64_t address, int64_t value) { memcpy((void *)(intptr_t)address, &value, sizeof value); }
+static int64_t udp_get_i64(int64_t address) { int64_t value; memcpy(&value, (const void *)(intptr_t)address, sizeof value); return value; }
