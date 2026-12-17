@@ -165,6 +165,8 @@ class CoreLeftDrainVirtualTests {
                 pair.runFor(ONE_PASS)
                 assertTrue(pair.leftReads > readBefore, "nothing arriving after the report was read on the left socket")
                 assertEquals(0, pair.leftsClosed)
+                pair.runUntil(within = 10.seconds) { reading.done }
+                assertEquals(DOWNLOAD, reading.got)
             }
         }
 
@@ -196,11 +198,11 @@ class CoreLeftDrainVirtualTests {
         }
 
     /**
-     * A further move closes the left socket for the slot, and reads it empty first: datagrams already in its receive
-     * buffer reach the connection, where a close first would have lost them.
+     * A close of the left socket asked while datagrams sit unread in its receive buffer (a further move asks it the same
+     * way) reads it empty first: they reach the connection, where a close first would have lost them.
      */
     @Test
-    fun aFurtherMoveReadsTheLeftSocketEmptyBeforeClosingIt() =
+    fun aLeftSocketTheConnectionClosesIsReadEmptyBeforeItGoes() =
         VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
             cancellingChildren {
                 val serverSide = pair.accept()
@@ -216,15 +218,14 @@ class CoreLeftDrainVirtualTests {
                 pair.releaseLeft()
                 // The ask arrives while the datagrams sit unread in the socket: the loop's reads came before its work.
                 val loop = pair.client.loop
-                pair.client.parts.loopEndpoint.ask(
-                    MoveEvent.OpenBeside(SocketTicket.FIRST.next().next(), ANY, RttPrior.CONFIGURED, pair.freshNetwork()),
-                    loop.poller,
-                    loop,
-                )
+                pair.client.parts.loopEndpoint
+                    .ask(MoveEvent.CloseSecond(SocketTicket.FIRST), loop.poller, loop)
                 assertEquals(held, pair.leftReads - readBefore, "the datagrams in the left socket's buffer were not read before it closed")
                 assertEquals(1, pair.leftsClosed)
                 pair.runFor(ONE_PASS)
-                assertTrue("LeftClosedFurtherMove" in marks(pair), "the flight does not say why: ${marks(pair)}")
+                assertTrue("LeftClosedMoveGivenUp" in marks(pair), "the flight does not say why: ${marks(pair)}")
+                pair.runUntil(within = 10.seconds) { reading.done }
+                assertEquals(DOWNLOAD, reading.got)
             }
         }
 
@@ -244,7 +245,7 @@ class CoreLeftDrainVirtualTests {
 
     /** A further move closes the left socket first: the sockets stay two, and the move lands. */
     @Test
-    fun aFurtherMoveClosesTheLeftSocketFirst() =
+    fun aFurtherMoveClosesTheLeftSocketFirstAndTheFlightSaysSo() =
         VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
             val serverSide = pair.accept()
             launch { runCatching { while (true) echoOne(serverSide) } }
@@ -257,6 +258,7 @@ class CoreLeftDrainVirtualTests {
             assertEquals(1, pair.leftsClosed, "the first move's left socket was closed for the second move")
             assertEquals(2, pair.mostClientSockets, "a third socket was held")
             assertTrue(pair.clientPort() != firstMove, "the second move landed")
+            assertTrue("LeftClosedFurtherMove" in marks(pair), "the flight does not say why: ${marks(pair)}")
             var echoed = 0
             launch { echoed = echo(pair) }
             pair.runUntil(within = 2.seconds) { echoed > 0 }
