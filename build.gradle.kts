@@ -1714,8 +1714,12 @@ subprojects {
 // timingSensitiveTest (its timings are the assertion) and jvmSimTest (seeded runs, not a lane's evidence).
 // maxsize bounds the repository kept in memory-mapped chunks, so one long-lived fork cannot write an unbounded file.
 val jfrEvidence = providers.gradleProperty("jfrEvidence").isPresent
+
+// `-PoomEvidence` (implied by -PjfrEvidence) alone: a lane that must stay untraced still keeps the heap of a JVM that ran
+// out of it, and the JVM exits at once, where it would collect garbage until the lane's time is up.
+val oomEvidence = jfrEvidence || providers.gradleProperty("oomEvidence").isPresent
 val jfrEvidenceExcluded = setOf("lincheckTest", "timingSensitiveTest", "jvmSimTest")
-if (jfrEvidence) {
+if (oomEvidence) {
     allprojects {
         tasks.withType<Test>().configureEach {
             if (name in jfrEvidenceExcluded || name.contains("Allocation")) return@configureEach
@@ -2079,6 +2083,9 @@ allprojects {
         )
     tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         for ((key, value) in flightSettings(this)) systemProperty("core.flight.$key", value)
+        // The recordings of ended connections go to files on a writer thread as they end, except where a timing or allocation
+        // gate (or a Lincheck model) must see the production path: there they stay in memory, within the same limit.
+        if (name in probeFreeTasks || name == "lincheckTest" || name == "mainThreadSafetyTest") systemProperty("core.flight.spill", "off")
         // A failed recorded test dumps every coroutine (DebugProbes, which allocates per coroutine) and the JVM names
         // threads after their coroutine. The allocation and timing gates stay off both: they measure the production path.
         if (name !in probeFreeTasks && coroutineDump != "off") {
