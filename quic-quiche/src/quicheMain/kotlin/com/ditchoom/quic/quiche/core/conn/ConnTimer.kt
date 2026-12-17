@@ -41,6 +41,9 @@ internal class ConnTimer(
 ) {
     private var deadline: TimerDeadline = TimerDeadline.Unmade
 
+    /** The time the loop's deadline was armed for when it last ran: how late it ran is read against it ([lateBy]). */
+    private var lastDue = 0L
+
     /** A serve ended with the connection open, and may re-arm next. */
     fun served() {
         counts.served()
@@ -83,6 +86,9 @@ internal class ConnTimer(
         port.arm(made, due)
     }
 
+    /** The deadline ran at [now]: how many nanoseconds after the time it was armed for, none for one that ran on time. */
+    fun lateBy(now: Nanos): Long = if (now.value <= lastDue) 0L else now.value - lastDue
+
     /**
      * Makes the deadline with [fire], the action of the connection's every arming, when the connection is built: a
      * first arming made on the loop mid-traffic (a pacing hold) would allocate there.
@@ -95,7 +101,12 @@ internal class ConnTimer(
     private fun made(fire: Runnable): Rearmable =
         when (val d = deadline) {
             is TimerDeadline.Made -> d.deadline
-            is TimerDeadline.Unmade -> port.rearmable { fire.run() }.also { deadline = TimerDeadline.Made(it) }
+            is TimerDeadline.Unmade ->
+                port
+                    .rearmable { due ->
+                        lastDue = due
+                        fire.run()
+                    }.also { deadline = TimerDeadline.Made(it) }
         }
 
     /** When quiche's draining ends, seen at [now]: its timer once it sent a close, or [now] when it has none. */

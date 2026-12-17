@@ -5675,6 +5675,27 @@ final class com.ditchoom.quic/QuicStreamsAlreadyHandledException : kotlin/Illega
     constructor <init>() // com.ditchoom.quic/QuicStreamsAlreadyHandledException.<init>|<init>(){}[0]
 }
 
+final class com.ditchoom.quic/QuicTimerLate : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/QuicTimerLate|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin.time/Duration, com.ditchoom.sansio/Where) // com.ditchoom.quic/QuicTimerLate.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.sansio.Where){}[0]
+
+    final val at // com.ditchoom.quic/QuicTimerLate.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.quic/QuicTimerLate.at.<get-at>|<get-at>(){}[0]
+    final val bound // com.ditchoom.quic/QuicTimerLate.bound|{}bound[0]
+        final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.quic/QuicTimerLate.bound.<get-bound>|<get-bound>(){}[0]
+    final val late // com.ditchoom.quic/QuicTimerLate.late|{}late[0]
+        final fun <get-late>(): kotlin.time/Duration // com.ditchoom.quic/QuicTimerLate.late.<get-late>|<get-late>(){}[0]
+    final val level // com.ditchoom.quic/QuicTimerLate.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/QuicTimerLate.level.<get-level>|<get-level>(){}[0]
+
+    final fun component1(): kotlin.time/Duration // com.ditchoom.quic/QuicTimerLate.component1|component1(){}[0]
+    final fun component2(): kotlin.time/Duration // com.ditchoom.quic/QuicTimerLate.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.quic/QuicTimerLate.component3|component3(){}[0]
+    final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ..., com.ditchoom.sansio/Where = ...): com.ditchoom.quic/QuicTimerLate // com.ditchoom.quic/QuicTimerLate.copy|copy(kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.sansio.Where){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicTimerLate.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicTimerLate.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicTimerLate.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.quic/QuicTlsConfig { // com.ditchoom.quic/QuicTlsConfig|null[0]
     constructor <init>(kotlin/String, kotlin/String, com.ditchoom.quic.session/QuicSessionTicketKeys = ...) // com.ditchoom.quic/QuicTlsConfig.<init>|<init>(kotlin.String;kotlin.String;com.ditchoom.quic.session.QuicSessionTicketKeys){}[0]
 

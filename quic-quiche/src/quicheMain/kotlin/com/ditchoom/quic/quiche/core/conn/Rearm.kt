@@ -1,9 +1,14 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.QuicTimerLate
+import com.ditchoom.quic.quiche.core.observe.warning
 import com.ditchoom.quic.quiche.core.path.PathRead
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import kotlinx.coroutines.Runnable
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The serve's write into [out]: as quiche paces it, unless the connection is not paced. Datagrams queued to send go
@@ -57,10 +62,13 @@ internal fun ConnParts.rearmEnded(
  * expiries. A deadline armed from a turn's start falls due before quiche's timer does; a replay that ran its timer
  * there would probe where this endpoint did nothing.
  */
+@OptIn(InternalQuicApi::class)
 internal fun ConnParts.expired(
     now: Nanos,
     paths: Paths,
 ) {
+    val late = timer.lateBy(now)
+    if (late > TIMER_LATE_NANOS) flight.facts.warning { QuicTimerLate(late.nanoseconds, TIMER_LATE, it) }
     when (timer.quicheDue()) {
         TimerDue.Due -> {
             slots.ack.mustWrite()
@@ -81,3 +89,7 @@ internal fun ConnParts.expired(
         Confirmation.Confirmed -> Unit
     }
 }
+
+/** A deadline that runs this long after its time was held back by its loop's thread: a pass, a send or a step that did not return, or a thread not run. */
+private val TIMER_LATE = 1.seconds
+private val TIMER_LATE_NANOS = TIMER_LATE.inWholeNanoseconds

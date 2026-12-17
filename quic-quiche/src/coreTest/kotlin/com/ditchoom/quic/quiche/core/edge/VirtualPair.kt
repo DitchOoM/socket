@@ -408,6 +408,15 @@ internal class VirtualPair private constructor(
         }
     }
 
+    /**
+     * Moves virtual time on by [length] with no pass in between, then passes both loops once: what fell due meanwhile runs
+     * [length] late, as after a loop thread that was held or not run.
+     */
+    suspend fun stall(length: Duration) {
+        advanceTo(clock.at.value + length.inWholeNanoseconds)
+        settle()
+    }
+
     /** One run's start: the passes it may spend follow from the virtual time and the datagrams since. */
     private inner class PassWindow {
         private val passesAtStart = passes
