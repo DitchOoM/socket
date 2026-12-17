@@ -12,7 +12,8 @@ import kotlin.jvm.JvmInline
  * thread calls it once per wake: [send] what is ready, [receive] what waits, then sleep until [waits] says to wake.
  *
  * One thread uses a link at a time (the loop's, or the caller that holds its lane). A link's [capability] only steps
- * down: a kernel that refuses a batched call is answered by the next simpler one, and never the other way.
+ * down: a kernel that refuses a batched call is answered by the next simpler one, and never the other way. So does
+ * [maxPayload], within one [pathEpoch]: it rises only across an epoch.
  */
 @InternalIoApi
 interface DatagramLink {
@@ -23,9 +24,17 @@ interface DatagramLink {
     val waits: LinkWaits
 
     /**
+     * Which route the link's peers are reached over, as a number that changes when it may have changed: an ICE restart that
+     * nominates another pair, a socket re-opened on another network. A link whose routes never change answers
+     * [PathEpoch.First] for as long as it lives (the default). Read each pass, next to [maxPayload].
+     */
+    val pathEpoch: PathEpoch get() = PathEpoch.First
+
+    /**
      * The most payload one datagram to [peer] carries now: the path's MTU where the platform knows it for that peer, else
-     * the link's configured value. [PeerKey.Unknown] asks for the link-wide value. Read before building a datagram; like
-     * [capability] it only steps down.
+     * the link's configured value. [PeerKey.Unknown] asks for the link-wide value. Read before building a datagram. Within
+     * one [pathEpoch] it only steps down; a new epoch may raise it (a new route can carry more), and a reader that sees the
+     * epoch change reads it again from the start.
      */
     fun maxPayload(peer: PeerKey): PayloadLimit
 
@@ -261,11 +270,18 @@ interface SendRecords {
     )
 }
 
-/** The slots a pass receives into: the link fills them in order and says how many. */
+/**
+ * The slots a pass receives into: the link fills them in order and says how many. Slot `i` is the [slotBytes] bytes of
+ * [memory] that start at `i * slotBytes`; a datagram larger than a slot does not fit it, and the link drops it rather than
+ * cut it. A link writes into [memory] at absolute offsets and leaves its position and limit alone.
+ */
 @InternalIoApi
 interface ReceiveRecords {
     /** How many records the slots take. */
     val capacity: Int
+
+    /** How many bytes each slot holds: the most payload one received datagram can have. */
+    val slotBytes: Int
 
     val memory: PlatformBuffer
 
