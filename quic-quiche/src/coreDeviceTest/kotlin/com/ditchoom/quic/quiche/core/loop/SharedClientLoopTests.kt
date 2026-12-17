@@ -15,15 +15,19 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.ArmedDeadline
+import com.ditchoom.quic.quiche.core.conn.CallerPlace
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.FlightTail
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.QuicheWait
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.edge.CLIENT_FLIGHT
+import com.ditchoom.quic.quiche.core.edge.ChosenCloseWork
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
 import com.ditchoom.quic.quiche.core.edge.CoreClient
+import com.ditchoom.quic.quiche.core.edge.CoreConnection
 import com.ditchoom.quic.quiche.core.edge.CoreLoopsClosed
+import com.ditchoom.quic.quiche.core.edge.EdgeEnd
 import com.ditchoom.quic.quiche.core.edge.FlightDump
 import com.ditchoom.quic.quiche.core.edge.InsideAnswer
 import com.ditchoom.quic.quiche.core.edge.ReceivedBytes
@@ -32,6 +36,7 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.edge.withEchoServer
+import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.CountsSeen
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
@@ -65,6 +70,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicIntegerArray
 import java.util.concurrent.atomic.AtomicLongArray
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -180,7 +186,8 @@ class SharedClientLoopTests {
     fun aSocketThatFailsEndsItsConnectionAndTheOthersOnTheLoopKeepEchoing() =
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                withEchoServer { port ->
+                val served = CopyOnWriteArrayList<CoreConnection>()
+                withEchoServer(onAccepted = { served += it }) { port ->
                     val loops = LoopSet(1, stack = testNetStack)
                     try {
                         val planted = IllegalStateException("planted in receive")
@@ -201,6 +208,7 @@ class SharedClientLoopTests {
                         }
                         assertSame(LoopLife.Alive, broken.loop.life.load(), "the loop itself did not fail")
                         healthy.forEach { it.connection.close(QuicError.NoError) }
+                        endWhatTheVanishedClientLeft(served)
                     } finally {
                         loops.close()
                     }
@@ -256,7 +264,8 @@ class SharedClientLoopTests {
     fun aLoopThatFailsEndsItsConnectionsOnlyAndTheOtherLoopKeepsEchoingAndIsReplaced() =
         recordedBlocking {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
-                withEchoServer { port ->
+                val served = CopyOnWriteArrayList<CoreConnection>()
+                withEchoServer(onAccepted = { served += it }) { port ->
                     val loops = LoopSet(2, stack = testNetStack, placing = LoopPlacing.Spread)
                     // The loop's Error is reported on its thread, not contained; on Android the default handler would
                     // end the test process, so the report is captured here.
@@ -309,6 +318,7 @@ class SharedClientLoopTests {
                         val replaced = withContext(Dispatchers.IO) { connect(port, loops) }
                         assertTrue(replaced.loop !== first.loop, "a connection is not placed on a stopped loop")
                         assertContentEquals(payload, echoOver(replaced.connection.openStream(), payload))
+                        endWhatTheVanishedClientLeft(served)
                     } finally {
                         Thread.setDefaultUncaughtExceptionHandler(previous)
                         loops.close()
@@ -583,6 +593,19 @@ class SharedClientLoopTests {
             loops = loops,
             flight = FlightSize(CLIENT_RING, ops = TEST_OPS),
         )
+
+    /**
+     * The server's connections that are still open when the test's clients are gone: a client whose socket or loop failed
+     * never sent a close, so its server-side connection only ends at its idle timeout (RFC 9000 10.1), which the server's
+     * teardown would wait for: a close with [QuicError.NoError] is the connection's graceful one, which waits for the
+     * peer to acknowledge what it was sent (5 s in the fixture's close of it, then the rest of the 10 s idle timeout in
+     * `server.close()`). This test is not about that wait, so the server ends them now, immediately.
+     */
+    private fun endWhatTheVanishedClientLeft(served: List<CoreConnection>) {
+        served
+            .filter { it.end() is EdgeEnd.Open }
+            .forEach { it.submit(ChosenCloseWork(CloseChoice.Immediate(QuicError.NoError)), CallerPlace.HandToLoop) }
+    }
 
     /** The real socket's io, until a failure is planted: then its next receive throws it. */
     private class FailingIo(

@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.fail
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -239,11 +240,13 @@ internal suspend fun OpenRun.settle(
     idle: OpenSnapshot,
     level: OpenLevel = ending.allowance,
     earlier: OpenSnapshot? = null,
+    /** How long the counts have to settle: a caller that holds them off by hand, from a run that has settled, needs no more than a look. */
+    window: Duration = SETTLE_WITHIN,
 ): OpenSnapshot {
     var last = idle
     var within = false
     val settled =
-        waitFor(SETTLE_WITHIN) {
+        waitFor(window) {
             val now = held()
             // An end that ended is not a reading: the last one that was open is what the failure shows.
             if (now.client != null && now.server != null) last = now
@@ -253,7 +256,7 @@ internal suspend fun OpenRun.settle(
     // What only grew since [earlier] is the caller's to report, with both stages' counts.
     if (!settled && !within) {
         fail(
-            "${ending.name}: still holding after $stage, ${SETTLE_WITHIN.inWholeSeconds} s on:\n  idle:   $idle\n  now:\n  $last\n  allowed: $level\n  noted: ${notes()}",
+            "${ending.name}: still holding after $stage, ${window.inWholeMilliseconds} ms on:\n  idle:   $idle\n  now:\n  $last\n  allowed: $level\n  noted: ${notes()}",
         )
     }
     return last

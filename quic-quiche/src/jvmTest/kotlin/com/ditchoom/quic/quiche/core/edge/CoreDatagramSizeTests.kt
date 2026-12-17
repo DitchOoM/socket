@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicError
@@ -28,6 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** A core endpoint's datagrams start at the 1200 bytes every path carries, and grow only as probes are acknowledged. */
@@ -85,14 +87,30 @@ class CoreDatagramSizeTests {
     fun aProbedClientEchoesOverALinkOf1280BytesAndAConfiguredOneDoesNot() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreDatagramSizeTests::class) {
-                assertTrue(echoesOverTheSmallLink(DatagramSize.Probed), "starting at 1200, the connection fits the link")
-                assertFalse(echoesOverTheSmallLink(DatagramSize.Configured), "the 1350-byte datagrams never cross it")
+                assertTrue(
+                    echoesOverTheSmallLink(DatagramSize.Probed, GUARD, coreTestOptions),
+                    "starting at 1200, the connection fits the link",
+                )
+                // The negative never succeeds at any speed, so its wait is only as long as the bytes need to be seen not to cross;
+                // the exact claim, with a virtual clock, is CoreDatagramSizeVirtualTests.
+                assertFalse(
+                    echoesOverTheSmallLink(
+                        DatagramSize.Configured,
+                        NEGATIVE,
+                        coreTestOptions.copy(idleTimeout = IdleTimeout.After(NEGATIVE_SERVER_IDLE)),
+                    ),
+                    "the 1350-byte datagrams never cross it",
+                )
             }
         }
 
-    private suspend fun echoesOverTheSmallLink(size: DatagramSize): Boolean {
+    private suspend fun echoesOverTheSmallLink(
+        size: DatagramSize,
+        bound: Duration,
+        serverOptions: QuicOptions,
+    ): Boolean {
         var echoed = false
-        withCoreEchoServer { server ->
+        withCoreEchoServer(options = serverOptions) { server ->
             val client =
                 try {
                     coreConnect(
@@ -103,9 +121,9 @@ class CoreDatagramSizeTests {
                         options = coreTestOptions,
                         factory = BufferFactory.Default,
                         api = loadQuicheApi(),
-                        deadline = ConnectDeadline.after(5.seconds),
-                        readPolicy = Deadline.Within(5.seconds),
-                        writePolicy = Deadline.Within(5.seconds),
+                        deadline = ConnectDeadline.after(bound),
+                        readPolicy = Deadline.Within(bound),
+                        writePolicy = Deadline.Within(bound),
                         wrapIo = { SmallLink(it) },
                         flight = TEST_FLIGHT,
                         datagramSize = size,
@@ -114,13 +132,19 @@ class CoreDatagramSizeTests {
                     return@withCoreEchoServer
                 }
             echoed =
-                withTimeoutOrNull(5.seconds) { echoOver(client.connection.openStream(), Random(5).nextBytes(64 * 1024)) } != null
-            client.connection.close(QuicError.NoError)
+                withTimeoutOrNull(bound) { echoOver(client.connection.openStream(), Random(5).nextBytes(64 * 1024)) } != null
+            // A close that waits for what the link never carried to be acknowledged is the wait this test does not measure.
+            if (echoed) client.connection.close(QuicError.NoError) else client.connection.closeNow(QuicError.NoError)
         }
         return echoed
     }
 
     private companion object {
         const val LINK = 1280
+        val GUARD = 5.seconds
+        val NEGATIVE = 1.seconds
+
+        /** The server of the negative run holds the half-open connection of a client that gave up until its idle timeout; its teardown waits for that. */
+        val NEGATIVE_SERVER_IDLE = 2.seconds
     }
 }

@@ -42,6 +42,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -63,10 +65,10 @@ class CoreBusyLaneTests {
                 val connect =
                     withTimeout(
                         HANG_GUARD,
-                    ) { connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig.Default.leaked(), TIMEOUT) }
+                    ) { connectQuicOnCore(peer(UNUSED_PORT), coreTestOptions, TransportConfig.Default.leaked(), HELD_TIMEOUT) }
                 val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
                 assertIs<QuicPreSendHold.SetupQueued>(neverSent.held, "the lane never took the connect: $neverSent")
-                assertTrue(neverSent.waited >= TIMEOUT, "it ended after ${neverSent.waited}, before its own bound of $TIMEOUT")
+                assertTrue(neverSent.waited >= HELD_TIMEOUT, "it ended after ${neverSent.waited}, before its own bound of $HELD_TIMEOUT")
             }
         }
 
@@ -76,11 +78,11 @@ class CoreBusyLaneTests {
             withLaneHeld {
                 val ended =
                     assertFailsWith<QuicCloseException> {
-                        withTimeout(HANG_GUARD) { connect(UNUSED_PORT, BufferPool.io) }
+                        withTimeout(HANG_GUARD) { connect(UNUSED_PORT, BufferPool.io, HELD_TIMEOUT) }
                     }
                 val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(ended.end)
                 assertIs<QuicPreSendHold.SetupQueued>(neverSent.held, "the lane never took the connect: $neverSent")
-                assertTrue(neverSent.waited >= TIMEOUT, "it ended after ${neverSent.waited}, before its own bound of $TIMEOUT")
+                assertTrue(neverSent.waited >= HELD_TIMEOUT, "it ended after ${neverSent.waited}, before its own bound of $HELD_TIMEOUT")
             }
         }
 
@@ -214,6 +216,7 @@ class CoreBusyLaneTests {
     private suspend fun connect(
         port: Int,
         factory: BufferFactory,
+        timeout: Duration = TIMEOUT,
         routeSource: suspend (UdpSocketChannelFactory) -> RouteSource = { it.routeSourceAddress() },
     ): CoreClient =
         withContext(Dispatchers.IO) {
@@ -225,9 +228,9 @@ class CoreBusyLaneTests {
                 options = coreTestOptions,
                 factory = factory,
                 api = platformQuicheApi(),
-                deadline = ConnectDeadline.after(TIMEOUT),
-                readPolicy = Deadline.Within(TIMEOUT),
-                writePolicy = Deadline.Within(TIMEOUT),
+                deadline = ConnectDeadline.after(timeout),
+                readPolicy = Deadline.Within(timeout),
+                writePolicy = Deadline.Within(timeout),
                 loops = loops,
                 flight = TEST_FLIGHT,
                 routeSource = routeSource,
@@ -249,6 +252,12 @@ class CoreBusyLaneTests {
         /** Nothing listens here; a connect that got past the lane would wait out its handshake. */
         const val UNUSED_PORT = 9
         val TIMEOUT = 2.seconds
+
+        /**
+         * The bound of a connect whose lane is held before it starts: nothing it does can reach the lane, so the bound's length
+         * depends on no machine's speed. The tests whose setup must first reach the lane keep [TIMEOUT].
+         */
+        val HELD_TIMEOUT = 500.milliseconds
         val HANG_GUARD = 20.seconds
 
         /** How long a receive waits for a datagram that already arrived, or never will. */
