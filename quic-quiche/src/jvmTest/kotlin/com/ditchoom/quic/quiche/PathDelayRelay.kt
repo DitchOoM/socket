@@ -42,6 +42,7 @@ internal class PathDelayRelay(
     private val lastDue = AtomicLong(Long.MIN_VALUE)
     private val threads = ConcurrentLinkedQueue<Thread>()
     private val towardClients = ConcurrentLinkedQueue<ToClient>()
+    private val log = ConcurrentLinkedQueue<Entry>()
     private val sender = start("path-delay-relay/sender") { sendWhenDue() }
 
     /** The only thread that opens legs, so once it has ended no new leg can appear. */
@@ -65,6 +66,59 @@ internal class PathDelayRelay(
         clientPort: Int,
         sinceNanos: Long,
     ): Int = towardClients.count { it.clientPort == clientPort && it.atNanos - sinceNanos >= 0 }
+
+    /**
+     * Everything the relay did with each datagram, in the order it happened, times in milliseconds after [origin] (a
+     * [System.nanoTime] reading): `queued` when it arrived (with the instant it falls due), `sent` when it left, `dropped`
+     * when its leg was closed first. A failing test writes this, so that it names the side that stopped.
+     */
+    fun record(origin: Long): String {
+        val text = StringBuilder()
+        text.append("relay one way $oneWay, spacing $spacing; client port -> port the server sees: ${upstreamPorts()}\n")
+        val entries = log.toList()
+        for ((key, group) in entries.groupBy { it.clientPort to it.towardClient }) {
+            val sent = group.filter { it.what == What.Sent }
+            text.append("client port ${key.first} ${if (key.second) "toward the client" else "toward the server"}: ")
+            text.append(
+                "${group.count { it.what == What.Queued }} queued, ${sent.size} sent, ${group.count { it.what == What.Dropped }} dropped",
+            )
+            if (sent.isNotEmpty()) {
+                text.append(", first sent at +${ms(sent.first().atNanos - origin)} ms, last at +${ms(sent.last().atNanos - origin)} ms")
+            }
+            text.append('\n')
+        }
+        text.append("datagrams sent per 250 ms, toward the server / toward the client, by client port\n")
+        val sentEntries = entries.filter { it.what == What.Sent }
+        for ((port, group) in sentEntries.groupBy { it.clientPort }) {
+            val buckets = group.groupBy { (it.atNanos - origin) / BUCKET_NANOS }
+            text.append("  port $port:")
+            for (bucket in buckets.keys.sorted()) {
+                val here = buckets.getValue(bucket)
+                text.append(
+                    " ${bucket * BUCKET_NANOS / NANOS_PER_MILLI}:${here.count { !it.towardClient }}/${here.count { it.towardClient }}",
+                )
+            }
+            text.append('\n')
+        }
+        for (entry in entries) {
+            text
+                .append("+")
+                .append(ms(entry.atNanos - origin))
+                .append(" ms ")
+                .append(entry.what.name.lowercase())
+                .append(if (entry.towardClient) " toward client " else " toward server ")
+                .append(entry.clientPort)
+                .append(" ")
+                .append(entry.length)
+                .append(" B first byte 0x")
+                .append(entry.firstByte.toString(16).padStart(2, '0'))
+            if (entry.what == What.Queued) text.append(" due +").append(ms(entry.dueNanos - origin)).append(" ms")
+            text.append('\n')
+        }
+        return text.toString()
+    }
+
+    private fun ms(nanos: Long): String = "%.3f".format(nanos / NANOS_PER_MILLI.toDouble())
 
     override fun close() {
         listen.close()
@@ -92,6 +146,7 @@ internal class PathDelayRelay(
         val earliest = System.nanoTime() + oneWay.inWholeNanoseconds
         val due = lastDue.updateAndGet { last -> maxOf(earliest, last + spacing.inWholeNanoseconds) }
         held.add(Held(due, from, copy))
+        log.add(Entry(What.Queued, System.nanoTime(), due, clientPortOf(from, copy), from === listen, copy.length, firstByteOf(copy)))
         LockSupport.unpark(sender)
     }
 
@@ -113,10 +168,32 @@ internal class PathDelayRelay(
             if (next.from === listen) {
                 towardClients.add(ToClient((next.packet.socketAddress as InetSocketAddress).port, System.nanoTime()))
             }
+            val entry =
+                Entry(
+                    What.Sent,
+                    System.nanoTime(),
+                    next.dueNanos,
+                    clientPortOf(next.from, next.packet),
+                    next.from === listen,
+                    next.packet.length,
+                    firstByteOf(next.packet),
+                )
+            log.add(entry)
             try {
                 next.from.send(next.packet)
             } catch (_: SocketException) {
                 // That leg closed while the datagram was held: it had nowhere to go.
+                log.add(
+                    Entry(
+                        What.Dropped,
+                        System.nanoTime(),
+                        next.dueNanos,
+                        entry.clientPort,
+                        entry.towardClient,
+                        entry.length,
+                        entry.firstByte,
+                    ),
+                )
             }
         }
     }
@@ -144,6 +221,36 @@ internal class PathDelayRelay(
         body: () -> Unit,
     ): Thread = thread(isDaemon = true, name = name, block = body).also { threads.add(it) }
 
+    /** The client port a held datagram belongs to: its destination when it goes to a client, else the leg it came in on. */
+    private fun clientPortOf(
+        from: DatagramSocket,
+        packet: DatagramPacket,
+    ): Int =
+        if (from === listen) {
+            (packet.socketAddress as InetSocketAddress).port
+        } else {
+            legs
+                .get()
+                .entries
+                .firstOrNull { it.value === from }
+                ?.key
+                ?.port ?: -1
+        }
+
+    private fun firstByteOf(packet: DatagramPacket): Int = if (packet.length > 0) packet.data[0].toInt() and 0xff else 0
+
+    private enum class What { Queued, Sent, Dropped }
+
+    private class Entry(
+        val what: What,
+        val atNanos: Long,
+        val dueNanos: Long,
+        val clientPort: Int,
+        val towardClient: Boolean,
+        val length: Int,
+        val firstByte: Int,
+    )
+
     private class ToClient(
         val clientPort: Int,
         val atNanos: Long,
@@ -157,6 +264,8 @@ internal class PathDelayRelay(
 
     private companion object {
         const val MAX_DATAGRAM = 2048
+        const val NANOS_PER_MILLI = 1_000_000L
+        const val BUCKET_NANOS = 250 * NANOS_PER_MILLI
         val JOIN_BUDGET = 2.seconds
     }
 }

@@ -26,8 +26,10 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
 import io.netty.handler.codec.quic.QuicPathEvent
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -58,7 +60,7 @@ class CoreNettyServerMoveTests {
     fun aStreamOpenedBeforeAMoveStaysByteExactAfterItAgainstANettyServer() =
         netty(NETTY_DEFAULT_ID_LIMIT) { server ->
             val mover = RouteMover()
-            val client = connectMoving(mover, server.port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default)
+            val client = connected(mover, server.port)
             val stream = client.connection.openStream()
             assertContentEquals(WARM, echoOver(stream, WARM))
             val before = server.peers()
@@ -185,7 +187,7 @@ class CoreNettyServerMoveTests {
     fun aSecondMoveAgainstAServerWithRoomForTwoPathsLeavesTheConnectionEchoing() =
         netty(NETTY_DEFAULT_ID_LIMIT) { server ->
             val mover = RouteMover()
-            val client = connectMoving(mover, server.port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default)
+            val client = connected(mover, server.port)
             assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
             mover.move()
             client.awaitMigrations(1)
@@ -205,7 +207,7 @@ class CoreNettyServerMoveTests {
         mover: RouteMover,
         moves: Int,
     ): CoreClient {
-        val client = connectMoving(mover, server.port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default)
+        val client = connected(mover, server.port)
         assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
         for (move in 1..moves) {
             val before = server.peers()
@@ -226,19 +228,19 @@ class CoreNettyServerMoveTests {
     ) = netty(NETTY_DEFAULT_ID_LIMIT) { server ->
         val relay = if (oneWay > Duration.ZERO) PathDelayRelay(InetSocketAddress("127.0.0.1", server.port), oneWay) else null
         try {
+            val received = ReceivedBytes(MID_STREAM_BYTES)
             val mover = RouteMover()
             val port = relay?.port ?: server.port
             var left: LeftReads? = null
-            val client =
-                connectMoving(mover, port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default, wrapIo = { io ->
-                    LeftReads(io).also { left = it }
-                })
+            val client = connected(mover, port) { io -> LeftReads(io).also { left = it } }
+            val evidence = checkNotNull(moves)
+            evidence.relay = relay
+            evidence.received = { received.size }
             assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
             val before = server.peers()
 
             val payload = Random(1).nextBytes(MID_STREAM_BYTES)
             val stream = client.connection.openStream()
-            val received = ReceivedBytes(payload.size)
             val reader =
                 async {
                     while (received.size < payload.size) {
@@ -256,8 +258,10 @@ class CoreNettyServerMoveTests {
                     )
                 }
             withTimeout(MOVE_WAIT) { while (received.size < MOVE_AFTER) delay(1.milliseconds) }
+            evidence.mark("the route was moved")
             mover.move()
             client.awaitMigrations(1)
+            evidence.mark("the client's first migration was complete")
             withTimeout(MOVE_WAIT) {
                 writer.await()
                 reader.await()
@@ -296,9 +300,33 @@ class CoreNettyServerMoveTests {
         body: suspend kotlinx.coroutines.CoroutineScope.(NettyQuicEchoServer) -> Unit,
     ) = recordedBlocking {
         skipOnMissingNativeLib(CoreNettyServerMoveTests::class) {
-            NettyQuicEchoServer(certificate("cert.crt"), certificate("cert.key"), ALPN.name, idLimit).use { server -> body(server) }
+            NettyQuicEchoServer(certificate("cert.crt"), certificate("cert.key"), ALPN.name, idLimit).use { server ->
+                val evidence = MoveEvidence(System.nanoTime(), server)
+                evidence.watch(this)
+                moves = evidence
+                try {
+                    body(server)
+                } catch (failed: Throwable) {
+                    withContext(NonCancellable) { evidence.freeze() }
+                    throw failed
+                } finally {
+                    evidence.stop()
+                }
+            }
         }
     }
+
+    /** What the running test leaves behind when it fails; set by [netty]. */
+    private var moves: MoveEvidence? = null
+
+    /** A client moved by [mover], noted in the failure's evidence. */
+    private suspend fun connected(
+        mover: RouteMover,
+        port: Int,
+        wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    ): CoreClient =
+        connectMoving(mover, port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default, wrapIo = wrapIo)
+            .also { moves?.client = it }
 
     private suspend fun eventually(
         what: () -> String,
