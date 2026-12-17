@@ -1,17 +1,30 @@
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.h1.H1Client
+import com.ditchoom.http.h1.H1Lent
+import com.ditchoom.http.h1.H1Retired
+import com.ditchoom.http.h1.H1RetiredWhy
+import com.ditchoom.http.h1.H1Reuse
+import com.ditchoom.http.h1.Http1
 import com.ditchoom.http.h1.Http1Session
+import com.ditchoom.http.tell
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Transport
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.after
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.LinkNames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -43,8 +56,10 @@ internal class Conn(
     replaying: Replaying,
     /** When it was dialled, on the transport's clock. */
     val born: Long,
+    /** Whether it tells facts ([Http1]), and as which link. */
+    val watch: HttpWatch = HttpWatch.Off,
 ) : Slot {
-    private val protocol = Http1Session(settings.h1, memory)
+    private val protocol = Http1Session(settings.h1, memory, watch)
     val machine: H1Client = protocol.client
 
     /** Made with its recorder, when it has one, so a call made before the link is up is kept too. */
@@ -85,6 +100,20 @@ internal class Pool(
 ) {
     private val limits = settings.pool
     val clock: Clock = transport.clock
+
+    // What the transport's config observes, read once: a connection of the pool is named only when somebody watches.
+    private val observed: Watch = transport.watch()
+
+    private fun watchOfNewConnection(): HttpWatch =
+        when (observed) {
+            Watch.Off -> HttpWatch.Off
+            is Watch.On -> HttpWatch.of(observed, LinkNames.next("h1"))
+        }
+
+    private fun retired(
+        conn: Conn,
+        why: H1RetiredWhy,
+    ) = conn.watch.tell(Http1, Level.Info) { link -> H1Retired(link, why) }
 
     /** What keeps each connection's inputs: its settings' recorder, stamped on the transport's clock, copying into its memory. */
     @OptIn(RecordsRealBytes::class)
@@ -191,6 +220,7 @@ internal class Pool(
                         if (now >= idle.retireAt || now - idle.born >= lifetimeNanos) {
                             // Lent to us and too old to lend: retire it under our lease and keep the permit.
                             if (idle.lease.compareAndSet(word + 1, Conn.RETIRED)) {
+                                retired(idle, H1RetiredWhy.TooOldToLend)
                                 idle.abort()
                                 continue
                             }
@@ -198,6 +228,7 @@ internal class Pool(
                             return LOST_PERMIT
                         }
                         into.lent(idle, word + 1, now - idle.idleSince)
+                        idle.watch.tell(Http1, Level.Info) { link -> H1Lent(link, H1Reuse.Reused((now - idle.idleSince).nanoseconds)) }
                         return GOT
                     }
                     continue
@@ -210,7 +241,7 @@ internal class Pool(
                 val conn =
                     when (val d = dial) {
                         is Conn -> d
-                        Slot.Vacant -> Conn(this, settings, transport.memory, replaying, now).also { dial = it }
+                        Slot.Vacant -> Conn(this, settings, transport.memory, replaying, now, watchOfNewConnection()).also { dial = it }
                     }
                 if (slot.compareAndSet(current, conn)) {
                     dialled.incrementAndFetch()
@@ -222,6 +253,7 @@ internal class Pool(
                         }
                     }
                     into.lent(conn, Conn.FIRST_LEASE, FRESH)
+                    conn.watch.tell(Http1, Level.Info) { link -> H1Lent(link, H1Reuse.Dialled) }
                     return GOT
                 }
             }
@@ -253,7 +285,10 @@ internal class Pool(
         val c = oldest
         if (c !is Conn) return
         val word = c.lease.load()
-        if (Conn.isIdle(word) && c.lease.compareAndSet(word, Conn.RETIRED)) c.abort()
+        if (Conn.isIdle(word) && c.lease.compareAndSet(word, Conn.RETIRED)) {
+            retired(c, H1RetiredWhy.NoRoomToKeep)
+            c.abort()
+        }
     }
 
     /**
@@ -291,15 +326,17 @@ internal class Pool(
             }
             return
         }
-        retire(conn, lease)
+        retire(conn, lease, if (reusable) H1RetiredWhy.NoRoomToKeep else H1RetiredWhy.NotReusable)
     }
 
     /** The borrower under [lease] ends [conn]: the link is aborted. False when the connection was no longer its own. */
     fun retire(
         conn: Conn,
         lease: Long,
+        why: H1RetiredWhy = H1RetiredWhy.BorrowerLeft,
     ): Boolean {
         if (!conn.lease.compareAndSet(lease, Conn.RETIRED)) return false
+        retired(conn, why)
         permits.release()
         conn.abort()
         return true
@@ -311,6 +348,7 @@ internal class Pool(
             val word = conn.lease.load()
             if (word == Conn.RETIRED) return
             if (conn.lease.compareAndSet(word, Conn.RETIRED)) {
+                retired(conn, H1RetiredWhy.LinkEnded)
                 if (Conn.isLent(word)) permits.release()
                 return
             }
@@ -331,7 +369,10 @@ internal class Pool(
                     val word = c.lease.load()
                     if (!Conn.isIdle(word)) continue
                     if (now >= c.retireAt) {
-                        if (c.lease.compareAndSet(word, Conn.RETIRED)) c.abort()
+                        if (c.lease.compareAndSet(word, Conn.RETIRED)) {
+                            retired(c, H1RetiredWhy.IdleTooLong)
+                            c.abort()
+                        }
                     } else if (c.retireAt < next) {
                         next = c.retireAt
                     }

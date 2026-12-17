@@ -173,7 +173,7 @@ public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 	public final fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
 	public final fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
-	public final fun closeAfterFlush (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;)Z
+	public final fun closeAfterFlush (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Z
 	protected fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
@@ -664,7 +664,8 @@ public abstract class com/ditchoom/io/ScopedSends {
 	public fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
 	public fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
-	public fun closeAfterFlush (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;)Z
+	public fun closeAfterFlush (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Z
+	public static synthetic fun closeAfterFlush$default (Lcom/ditchoom/io/ScopedSends;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Z
 	public fun flushed (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getMemory ()Lcom/ditchoom/buffer/BufferFactory;
 	public abstract fun sendDone (Lcom/ditchoom/buffer/PlatformBuffer;)V

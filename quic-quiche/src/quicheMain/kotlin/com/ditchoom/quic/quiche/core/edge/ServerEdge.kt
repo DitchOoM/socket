@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.transport.InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -20,6 +20,8 @@ import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.keyLogDirectory
 import com.ditchoom.quic.quiche.toSocketAddress
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.sansio.Watch
+import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +51,8 @@ internal class ServerEdge(
     private val seats: HandlerSeats,
     /** The clocks the connections it accepts are traced, watched and read on. */
     private val clocks: Clocks,
+    /** Who the connections' facts go to: with a route for [com.ditchoom.transport.Buffers], each connection takes its memory through its own seat. */
+    private val watch: Watch,
 ) {
     private val marks: TimeSource get() = clocks.marks
 
@@ -74,11 +78,13 @@ internal class ServerEdge(
         val conn = build.build(edge, capture, QuicSessionId(id))
         val scope = CoroutineScope(SupervisorJob())
         val seat = seats.seat(QuicSessionId(id))
+        // The connection's own place at the server's memory when somebody observes Buffers: told right after its end.
+        val memory = BufferSeat.of(factory, watch, build.link)
         val connection =
             CoreConnection(
                 conn,
                 edge,
-                factory,
+                memory,
                 remoteOf(peer.peer),
                 QuicConnectionIdentity(QuicSessionId(id), QuicWireConnectionId.Known(id)),
                 readPolicy,

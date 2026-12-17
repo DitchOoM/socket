@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, com.ditchoom.transport.InternalSocketApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
@@ -32,6 +32,7 @@ import com.ditchoom.trace.CallbackAllocated
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.LoopCallbackWatch
+import com.ditchoom.transport.BufferSeat
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
@@ -120,6 +121,7 @@ internal class StreamInbox(
             // A receive grew the reads' buffer for a frame and left part of it: this one holds all it kept.
             val bigger = connection.bufferFactory.allocate(kept.bytes)
             val at = addressOf(bigger)
+            BufferSeat.grew(connection.bufferFactory, room.bytes, kept.bytes)
             lent.freeNativeMemory()
             lent = bigger
             address = at

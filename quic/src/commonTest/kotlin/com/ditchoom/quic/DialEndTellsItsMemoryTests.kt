@@ -1,0 +1,158 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, InternalQuicApi::class, ExperimentalCoroutinesApi::class)
+
+package com.ditchoom.quic
+
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.bytes
+import com.ditchoom.quic.trust.PeerCertificateSupport
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.WhenFull
+import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.transport.Buffers
+import com.ditchoom.transport.BuffersEnded
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration
+
+/** A QUIC dial that ends with no connection tells, once, what it took from its memory and did not give back. */
+class DialEndTellsItsMemoryTests {
+    /** An engine whose dial takes a buffer through the config it was given, never gives it back, and then ends as [ending] says. */
+    private class LeakingEngine(
+        private val ending: suspend () -> QuicConnect<Nothing>,
+    ) : QuicEngine {
+        override val peerCertificates: PeerCertificateSupport get() = PeerCertificateSupport.Unavailable
+
+        override suspend fun connect(
+            peer: QuicPeer,
+            options: QuicOptions,
+            transport: TransportConfig,
+            timeout: Duration,
+        ): QuicConnect<QuicConnection> {
+            transport.bufferFactory.allocate(LEAKED)
+            return ending()
+        }
+
+        override suspend fun <R> connect(
+            peer: QuicPeer,
+            options: QuicOptions,
+            transport: TransportConfig,
+            timeout: Duration,
+            block: suspend (QuicConnection) -> R,
+        ): QuicConnect<R> {
+            transport.bufferFactory.allocate(LEAKED)
+            return ending()
+        }
+
+        override suspend fun serve(
+            port: Int,
+            host: String,
+            tls: QuicTlsConfig,
+            options: QuicOptions,
+        ): QuicServe<QuicListener> = error("not dialled")
+
+        override suspend fun <R> serve(
+            port: Int,
+            host: String,
+            tls: QuicTlsConfig,
+            options: QuicOptions,
+            block: suspend (QuicListener) -> R,
+        ): QuicServe<R> = error("not dialled")
+    }
+
+    private val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+    private val config = TransportConfig.Default.observe(Buffers.Info, recorder)
+    private val peer = QuicPeer.Named("example.test", 443)
+    private val alpn = Alpn("test")
+
+    private fun ends() =
+        recorder
+            .recording()
+            .of(Buffers)
+            .map { it.fact }
+            .filterIsInstance<BuffersEnded>()
+
+    private fun assertToldOnceWithTheLeak() {
+        val ended = ends().single()
+        assertEquals(1L, ended.stillOut.count)
+        assertEquals(LEAKED, ended.stillOut.bytes)
+    }
+
+    private val endings: Map<String, suspend () -> QuicConnect<Nothing>> =
+        mapOf(
+            "refused" to {
+                QuicConnect.Refused(QuicRefusal.Option.MaxUdpPayload.TooSmall(100.bytes, 1200.bytes))
+            },
+            "nameNotFound" to { QuicConnect.NameNotFound },
+            "failed" to { QuicConnect.Failed(QuicConnectionEnd.Network.NoUsablePath) },
+        )
+
+    @Test
+    fun aDialThatEndsWithNoConnectionTellsItsLeakOnceInTheConnectionForm() =
+        recordedTest {
+            for ((name, ending) in endings) {
+                val before = ends().size
+                QuicConnection.connect(LeakingEngine(ending), peer, alpn, QuicOptions.Default, config)
+                assertEquals(before + 1, ends().size, name)
+            }
+            assertEquals(endings.size, ends().size)
+            assertEquals(1L, ends().first().stillOut.count)
+        }
+
+    @Test
+    fun aDialThatEndsWithNoConnectionTellsItsLeakOnceInTheBlockForm() =
+        recordedTest {
+            for ((name, ending) in endings) {
+                val before = ends().size
+                QuicConnection.connect(LeakingEngine(ending), peer, alpn, QuicOptions.Default, config) { }
+                assertEquals(before + 1, ends().size, name)
+            }
+            assertToldOnceWithTheLeakAt(0)
+        }
+
+    private fun assertToldOnceWithTheLeakAt(index: Int) {
+        val ended = ends()[index]
+        assertEquals(1L, ended.stillOut.count)
+        assertEquals(LEAKED, ended.stillOut.bytes)
+    }
+
+    @Test
+    fun aDialThatIsCancelledTellsItsLeakOnceInTheConnectionForm() =
+        recordedTest {
+            val dial =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    QuicConnection.connect(LeakingEngine { awaitCancellation() }, peer, alpn, QuicOptions.Default, config)
+                }
+            runCurrent()
+            assertEquals(0, ends().size, "still dialling")
+            dial.cancel()
+            dial.join()
+            assertToldOnceWithTheLeak()
+        }
+
+    @Test
+    fun aDialThatIsCancelledTellsItsLeakOnceInTheBlockForm() =
+        recordedTest {
+            val dial =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    QuicConnection.connect(LeakingEngine { awaitCancellation() }, peer, alpn, QuicOptions.Default, config) { }
+                }
+            runCurrent()
+            assertEquals(0, ends().size, "still dialling")
+            dial.cancel()
+            dial.join()
+            assertToldOnceWithTheLeak()
+        }
+
+    private companion object {
+        val LEAKED: ByteCount = 100.bytes
+    }
+}

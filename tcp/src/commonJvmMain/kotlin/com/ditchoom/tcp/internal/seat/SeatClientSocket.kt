@@ -44,6 +44,7 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.io.notTaken
 import kotlinx.coroutines.NonCancellable
@@ -330,8 +331,7 @@ internal abstract class SeatClientSocket(
     /** The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel, whatever the seat did. */
     override suspend fun close() {
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
-        closeNow()
+        scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 
     private suspend fun closeNow() {

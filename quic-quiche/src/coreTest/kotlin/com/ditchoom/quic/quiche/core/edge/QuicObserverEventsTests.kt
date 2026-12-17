@@ -6,6 +6,8 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.CloseAsked
+import com.ditchoom.quic.CloseHow
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAccepted
@@ -23,11 +25,15 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.sansio.AllLayers
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Where
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.AttemptResult
+import com.ditchoom.transport.Buffers
+import com.ditchoom.transport.BuffersEnded
 import com.ditchoom.transport.ConnectPhase
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PhaseKind
@@ -97,6 +103,83 @@ class QuicObserverEventsTests {
                         "the handshake alone moves bytes: ${ended.totals}",
                     )
                     assertEquals(connected.at, ended.at)
+                    serving.cancel()
+                }.orReturn { fail("not bound: $it") }
+        }
+
+    @Test
+    fun aClientConnectionTellsWhatItsMemoryCameToRightAfterItsEnd() =
+        recordedBlocking {
+            val seen = Seen()
+            QuicListener
+                .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+                    val serving = launch { serve { awaitEnd() } }
+                    QuicConnection
+                        .connect(
+                            Quiche,
+                            LOOPBACK,
+                            port,
+                            ALPN,
+                            options,
+                            TransportConfig.Default.leaked().observe(AllLayers.Info + Buffers.Info, seen.observer),
+                        ) { }
+                        .orReturn { fail("not connected: $it") }
+                    val ended = seen.firstOf<QuicEnded>()
+                    val buffers = seen.firstOf<BuffersEnded>()
+                    assertEquals(ended.at, buffers.at)
+                    serving.cancel()
+                }.orReturn { fail("not bound: $it") }
+        }
+
+    @Test
+    fun anAcceptedConnectionTellsWhatItsMemoryCameToRightAfterItsEnd() =
+        recordedBlocking {
+            val seen = Seen()
+            val bug = IllegalStateException("handler bug")
+            QuicListener
+                .bind(
+                    Quiche,
+                    0,
+                    ALPN,
+                    platformTlsConfig(),
+                    options,
+                    LOOPBACK,
+                    TransportConfig.Default.leaked().observe(AllLayers.Info + Buffers.Info, seen.observer),
+                ) {
+                    val serving = launch { serve { throw bug } }
+                    QuicConnection
+                        .connect(Quiche, LOOPBACK, port, ALPN, options) { withTimeout(WAIT) { awaitEnd() } }
+                        .orReturn { fail("not connected: $it") }
+                    val accepted = seen.firstOf<QuicAccepted>()
+                    val ended = seen.firstOf<QuicEnded>()
+                    val buffers = seen.firstOf<BuffersEnded>()
+                    assertEquals(accepted.at, ended.at)
+                    assertEquals(accepted.at, buffers.at)
+                    serving.cancel()
+                }.orReturn { fail("not bound: $it") }
+        }
+
+    @Test
+    fun aCloseTheAppAsksIsToldWithWhoAskedHowAndWhatItWaitsFor() =
+        recordedBlocking {
+            val seen = Seen()
+            QuicListener
+                .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+                    val serving = launch { serve { awaitEnd() } }
+                    QuicConnection
+                        .connect(
+                            Quiche,
+                            LOOPBACK,
+                            port,
+                            ALPN,
+                            options,
+                            TransportConfig.Default.leaked().observe(AllLayers.Info, seen.observer),
+                        ) { }
+                        .orReturn { fail("not connected: $it") }
+                    val asked = seen.firstOf<CloseAsked>()
+                    assertEquals(CloseAsker.App, asked.by)
+                    assertEquals(CloseHow.Graceful, asked.how)
+                    assertEquals(CloseWaits.PeerAcknowledgement, asked.waits)
                     serving.cancel()
                 }.orReturn { fail("not bound: $it") }
         }

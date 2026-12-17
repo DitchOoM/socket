@@ -9,6 +9,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
+import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.ConnectionFailureReason
@@ -55,8 +56,15 @@ private suspend fun observedDial(
     watch: Watch.On,
 ): Outcome<ClientSocket> {
     val recorder = ConnectRecorder(watch, LinkNames.next("tcp"), port, config.tls != null, config.clocks)
-    val answer = withContext(recorder) { dial(host, port, config) }
-    val socket = answer.getOrElse { failure -> return answer.also { recorder.failed(failure) } }
+    // The connection's own place at the config's memory, when somebody observes [Buffers]; else the config's factory, untouched.
+    val memory = BufferSeat.of(config.bufferFactory, watch, recorder.at)
+    val seated = if (memory === config.bufferFactory) config else config.withBufferFactory(memory)
+    val answer = withContext(recorder) { dial(host, port, seated) }
+    val socket =
+        answer.getOrElse { failure ->
+            BufferSeat.finish(memory)
+            return answer.also { recorder.failed(failure) }
+        }
     recorder.connected(socket.tls)
     socket.scopedReads.let { if (it is SocketReads) it.observe(watch, recorder.at) }
     return answer

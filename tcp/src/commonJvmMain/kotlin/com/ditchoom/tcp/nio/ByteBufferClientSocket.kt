@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
 package com.ditchoom.tcp.nio
 
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -8,6 +10,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.WriteShutdown
@@ -27,6 +30,7 @@ import com.ditchoom.transport.TcpOption
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.askedClose
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
 import java.nio.channels.NetworkChannel
@@ -211,6 +215,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
         }
 
     override suspend fun close() {
+        scopedReads.askedClose(CloseWaits.Nothing)
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
         scopedReads.close()
         tlsHandler?.let {
@@ -231,6 +236,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      * loop runs on its next turn. Nothing is staged for a read or a write; they pay nothing for this being here.
      */
     override fun abort() {
+        scopedReads.askedClose(CloseWaits.Immediate)
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
         scopedReads.close()
         resetNow()

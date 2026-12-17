@@ -20,6 +20,7 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.ClientSocket
@@ -33,6 +34,8 @@ import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.askedClose
+import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.io.OrderedWrites
 import kotlinx.cinterop.*
 import kotlinx.coroutines.yield
@@ -256,8 +259,7 @@ open class LinuxSocketWrapper(
 
     override suspend fun close() {
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
-        closeNow()
+        scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 
     private suspend fun closeNow() {
@@ -268,6 +270,7 @@ open class LinuxSocketWrapper(
 
     /** Resets the connection (see [ClientSocket.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {
+        scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         descriptor.abort()
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))

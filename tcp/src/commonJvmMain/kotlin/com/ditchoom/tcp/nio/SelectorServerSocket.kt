@@ -25,6 +25,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.forAccepted
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -153,7 +154,7 @@ class SelectorServerSocket(
                 val socket =
                     try {
                         offTheAndroidMainThread(onAbandoned = { accepted.channel.closeQuietly() }) {
-                            SeatServerToClientSocket(accepted.channel, config)
+                            SeatServerToClientSocket(accepted.channel, config.forAccepted())
                         }
                     } catch (t: Throwable) {
                         accepted.channel.closeQuietly()
@@ -226,7 +227,7 @@ class SelectorServerSocket(
     private suspend fun handOver(channel: SocketChannel): ClientSocket =
         try {
             currentCoroutineContext().ensureActive()
-            offTheAndroidMainThread(onAbandoned = { channel.closeQuietly() }) { SeatServerToClientSocket(channel, config) }
+            offTheAndroidMainThread(onAbandoned = { channel.closeQuietly() }) { SeatServerToClientSocket(channel, config.forAccepted()) }
         } catch (t: Throwable) {
             channel.closeQuietly()
             throw t

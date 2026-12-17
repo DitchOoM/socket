@@ -112,18 +112,22 @@ public final class com/ditchoom/quic/CertificateHashVerification : java/lang/Enu
 }
 
 public final class com/ditchoom/quic/CloseAsked : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
-	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicError;Lcom/ditchoom/quic/CloseHow;)V
+	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicError;Lcom/ditchoom/quic/CloseHow;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/CloseWaits;)V
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun component2 ()Lcom/ditchoom/quic/QuicError;
 	public final fun component3 ()Lcom/ditchoom/quic/CloseHow;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicError;Lcom/ditchoom/quic/CloseHow;)Lcom/ditchoom/quic/CloseAsked;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/CloseAsked;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicError;Lcom/ditchoom/quic/CloseHow;ILjava/lang/Object;)Lcom/ditchoom/quic/CloseAsked;
+	public final fun component4 ()Lcom/ditchoom/sansio/CloseAsker;
+	public final fun component5 ()Lcom/ditchoom/sansio/CloseWaits;
+	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicError;Lcom/ditchoom/quic/CloseHow;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/CloseWaits;)Lcom/ditchoom/quic/CloseAsked;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/CloseAsked;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/QuicError;Lcom/ditchoom/quic/CloseHow;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/CloseWaits;ILjava/lang/Object;)Lcom/ditchoom/quic/CloseAsked;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getBy ()Lcom/ditchoom/sansio/CloseAsker;
 	public final fun getError ()Lcom/ditchoom/quic/QuicError;
 	public final fun getHow ()Lcom/ditchoom/quic/CloseHow;
 	public fun getLevel-al5wPf0 ()I
+	public final fun getWaits ()Lcom/ditchoom/sansio/CloseWaits;
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }

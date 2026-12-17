@@ -26,6 +26,7 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_send
 import com.ditchoom.io.loop.uring.linux.sockaddr
 import com.ditchoom.io.loop.uring.linux.socklen_t
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.ApplicationProtocol
@@ -65,8 +66,10 @@ import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.agreedOn
+import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.certificateHost
+import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.noneAgreed
 import com.ditchoom.transport.tlsServerName
@@ -980,8 +983,7 @@ class LinuxClientSocket internal constructor(
 
     override suspend fun close() {
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
-        closeNow()
+        scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 
     private suspend fun closeNow() {
@@ -992,6 +994,7 @@ class LinuxClientSocket internal constructor(
 
     /** Resets the connection (see [ClientSocket.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {
+        scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         descriptor.abort()
         closeRequested.complete(Unit)

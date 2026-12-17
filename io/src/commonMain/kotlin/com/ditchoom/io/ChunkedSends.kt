@@ -114,8 +114,9 @@ open class ChunkedSends(
 
     final override fun closeAfterFlush(
         policy: Deadline,
+        owed: () -> Unit,
         then: suspend () -> Unit,
-    ): Boolean = pending.load()?.closeAfterFlush(policy, then) ?: false
+    ): Boolean = pending.load()?.closeAfterFlush(policy, owed, then) ?: false
 
     final override suspend fun flushed(policy: Deadline): Any = pending.load()?.drained(policy) ?: Unit
 

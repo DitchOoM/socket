@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpCall
 import com.ditchoom.http.HttpCalls
+import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RecordedRequest
 import com.ditchoom.http.ReplayedContent
@@ -42,10 +43,12 @@ public class Http2Protocol(
     private val scheme: Scheme = Scheme.Https,
     /** Where the fields of the requests a replay repeats and a connection's own tables come from; nobody gives them back, so a factory that counts leaks is not meant for them. */
     private val heads: BufferFactory = memory,
+    /** Whether each connection tells facts ([Http2]): every connection of the protocol shares the one link name in it. */
+    private val watch: HttpWatch = HttpWatch.Off,
 ) : Protocol(NAME) {
     override val bytesEncoding: BytesEncoding get() = BytesEncoding.Layer("HPACK")
 
-    override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = Http2Session(settings, scheme, heads)
+    override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = Http2Session(settings, scheme, heads, watch)
 
     public companion object {
         /** The call kind of a request this protocol sends, as it is recorded. */
@@ -61,9 +64,11 @@ public class Http2Session(
     scheme: Scheme,
     /** Where the fields of the requests a replay repeats and the connection's own tables come from; nobody gives them back. The replayed content comes from the recording. */
     private val heads: BufferFactory,
+    /** Whether the connection tells facts ([Http2]), and as which link. */
+    watch: HttpWatch = HttpWatch.Off,
 ) : ProtocolSession {
     /** The connection's machine. */
-    public val client: H2Client = H2Client(settings, scheme, heads)
+    public val client: H2Client = H2Client(settings, scheme, heads, watch)
 
     override fun machine(
         session: Session,

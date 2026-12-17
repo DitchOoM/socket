@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.transport.InternalSocketApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
@@ -7,6 +9,7 @@ import com.ditchoom.io.loop.Queue
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReadAddress
+import com.ditchoom.transport.BufferSeat
 
 /**
  * A stream's read buffer and where in it the bytes no block took yet are: [from] until [until]. It is the connection's
@@ -81,6 +84,7 @@ internal class LentBytes(
         val kept = until - from
         if (need > room) {
             val size = maxOf(need, minOf(room * 2, ceiling))
+            BufferSeat.grew(connection.bufferFactory, room.bytes, size.bytes)
             moveTo(ReadStorage.Grown(connection.bufferFactory.allocate(size.bytes)), size, kept)
         } else if (storage is ReadStorage.Grown && kept <= ROOM && need <= ROOM) {
             moveTo(ReadStorage.Pooled(connection.edge.reads.take(ROOM, connection.bufferFactory)), ROOM, kept)

@@ -17,6 +17,7 @@ import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.forAccepted
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.channels.Channel
@@ -169,7 +170,7 @@ class NWServerWrapper(
                 when (state) {
                     3 -> { // ready
                         if (handedOut.compareAndSet(0, 1)) {
-                            val clientSocket = NWSocketWrapper(config)
+                            val clientSocket = NWSocketWrapper(config.forAccepted())
                             clientSocket.adopt(conn, release)
                             clientSocket.connectionReady = true
                             channel.handOut(clientSocket)

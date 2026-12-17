@@ -72,7 +72,10 @@ private class SocketTransport(
     override val memory: BufferFactory get() = config.bufferFactory
 
     override suspend fun run(session: Driven): Failure {
-        val socket = config.allocateClient()
+        val turn = session.turn
+        // This dial's own place at the config's memory when somebody observes Buffers: told right after the link's end.
+        val memory = if (turn is SocketLinkTurn) turn.seated(config.bufferFactory) else config.bufferFactory
+        val socket = (if (memory === config.bufferFactory) config else config.withBufferFactory(memory)).allocateClient()
         try {
             socket.open(port, hostname)
         } catch (e: CancellationException) {
@@ -82,7 +85,6 @@ private class SocketTransport(
             socket.close()
             return dialEnd(e)
         }
-        val turn = session.turn
         val counts =
             if (turn is SocketLinkTurn) {
                 turn.negotiated(socket.tls)
