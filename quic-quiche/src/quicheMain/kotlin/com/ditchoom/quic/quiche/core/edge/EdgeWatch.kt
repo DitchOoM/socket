@@ -20,6 +20,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkTotals
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -32,14 +33,30 @@ internal class EdgeWatch(
     private val marks: TimeSource,
 ) {
     private val state = AtomicReference<Watched>(Watched.Off)
+    private val born: TimeMark = marks.markNow()
 
-    /** Any thread, once the connection is handed out: told to [watch]'s observer as about [at] from now on. */
+    /**
+     * Any thread, once the connection is handed out: told to [watch]'s observer as about [at] from now on. A connection
+     * that ended before it was handed out has its end told here, so a listener's accepted connection, told by its
+     * observer to have begun, is always told to have ended.
+     */
     fun observe(
         watch: Watch.On,
         at: Where.Link,
         memory: BufferFactory,
     ) {
-        state.compareAndSet(Watched.Off, Watched.On(watch, at, marks.markNow(), Totals.None, memory))
+        while (true) {
+            when (val now = state.load()) {
+                Watched.Off -> if (state.compareAndSet(now, Watched.On(watch, at, marks.markNow(), Totals.None, memory))) return
+                is Watched.EndedUnwatched ->
+                    if (state.compareAndSet(now, Watched.Told)) {
+                        // Its byte totals were not read: nobody watched when it ended, so they are told as none.
+                        told(watch, at, now.end, 0L, 0L, now.lifetime, memory)
+                        return
+                    }
+                is Watched.On, Watched.Told -> return
+            }
+        }
     }
 
     /** Inside, as the connection ends: whether its byte totals are wanted, for [totals]. */
@@ -72,11 +89,18 @@ internal class EdgeWatch(
 
     /** Inside: the connection ended with [end], told with the totals read just before. */
     fun ended(end: End) {
-        val now = state.load()
-        if (now !is Watched.On) return
-        when (val totals = now.totals) {
-            is Totals.Read -> told(now, end, totals.received, totals.sent)
-            Totals.None -> told(now, end, 0L, 0L)
+        while (true) {
+            when (val now = state.load()) {
+                is Watched.On ->
+                    when (val totals = now.totals) {
+                        is Totals.Read -> told(now, end, totals.received, totals.sent)
+                        Totals.None -> told(now, end, 0L, 0L)
+                    }
+                // Nobody watches yet: the end waits for whoever does, which is told it when it comes.
+                Watched.Off -> if (state.compareAndSet(now, Watched.EndedUnwatched(end, born.elapsedNow()))) return else continue
+                is Watched.EndedUnwatched, Watched.Told -> Unit
+            }
+            return
         }
     }
 
@@ -96,11 +120,21 @@ internal class EdgeWatch(
         received: Long,
         sent: Long,
     ) {
-        if (state.compareAndSet(now, Watched.Told)) {
-            now.watch.offer(QuicEnded(end, LinkTotals(received.bytes, sent.bytes), now.since.elapsedNow(), now.at))
-            // What its memory came to, right after its end: the connection's seat, when somebody observes Buffers.
-            BufferSeat.finish(now.memory)
-        }
+        if (state.compareAndSet(now, Watched.Told)) told(now.watch, now.at, end, received, sent, now.since.elapsedNow(), now.memory)
+    }
+
+    private fun told(
+        watch: Watch.On,
+        at: Where.Link,
+        end: End,
+        received: Long,
+        sent: Long,
+        lifetime: Duration,
+        memory: BufferFactory,
+    ) {
+        watch.offer(QuicEnded(end, LinkTotals(received.bytes, sent.bytes), lifetime, at))
+        // What its memory came to, right after its end: the connection's seat, when somebody observes Buffers.
+        BufferSeat.finish(memory)
     }
 }
 
@@ -113,6 +147,12 @@ private sealed interface Watched {
         val since: TimeMark,
         val totals: Totals,
         val memory: BufferFactory,
+    ) : Watched
+
+    /** It ended before anyone watched: [end] after [lifetime] waits for [observe], which tells it. */
+    class EndedUnwatched(
+        val end: End,
+        val lifetime: Duration,
     ) : Watched
 
     /** The end was told: nothing more is. */
