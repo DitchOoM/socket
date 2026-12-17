@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioRefusal
@@ -73,7 +73,7 @@ class CoreOptionRefusalTests {
             port = 9,
             serverName = "localhost",
             options = options,
-            factory = BufferPool.io,
+            factory = leakedMemory(),
             api = platformQuicheApi(),
             deadline = ConnectDeadline.after(2.seconds),
             readPolicy = Deadline.Within(2.seconds),
@@ -90,7 +90,7 @@ class CoreOptionRefusalTests {
             bind = loopbackV4(),
             tls = platformTlsConfig(),
             options = options,
-            factory = BufferPool.io,
+            factory = leakedMemory(),
             api = platformQuicheApi(),
             readPolicy = Deadline.Within(2.seconds),
             writePolicy = Deadline.Within(2.seconds),

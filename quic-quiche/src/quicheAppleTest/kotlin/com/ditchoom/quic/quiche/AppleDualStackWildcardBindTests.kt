@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -45,7 +46,7 @@ class AppleDualStackWildcardBindTests {
             assertTrue(holder >= 0, "an AF_INET socket")
             try {
                 val port = boundAnywhere(holder)
-                val served = serveQuicOnCore(port, "::", platformTlsConfig(), OPTIONS) { "served" }
+                val served = serveQuicOnCore(port, "::", platformTlsConfig(), OPTIONS, memory = leakedMemory()) { "served" }
                 val failed = assertIs<QuicServe.Failed>(served, "a serve on [::]:$port while 0.0.0.0:$port is held")
                 assertIs<QuicSocketFault.OpenRefused>(failed.fault)
             } finally {

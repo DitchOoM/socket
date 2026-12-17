@@ -10,6 +10,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.RawCode
 import com.ditchoom.outcome.Unavailable
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.Inlet
@@ -107,6 +108,8 @@ class VirtualTransportTest {
         private val greeters: Greeters,
         private val text: String,
     ) : Op() {
+        override fun save(into: CallBuilder) = Unit
+
         var seq = Seq(-1)
         val log = StringBuilder()
 

@@ -1934,6 +1934,48 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             if (pattern.matcher(code[i]).find()) out.add(new Finding(path, i + 1, "G", raw[i]));
         }
+        out.addAll(entropyConstructors(path, dump, raw, code));
+        return out;
+    }
+
+    /** The one entropy source's class declaration, in a source: its name must be followed by a private constructor that takes nothing. */
+    static final Pattern ENTROPY_CLASS = Pattern.compile("\\bclass\\s+SystemEntropy\\b(?!\\s+private\\s+(?:actual\\s+)?constructor\\s*\\(\\s*\\))");
+
+    /** The entropy source's class opened in an API dump (its companion is another class, so `SystemEntropy` ends the name). */
+    static final Pattern ENTROPY_DUMPED_CLASS = Pattern.compile("\\bclass\\s+(?:\\S*[/.])?SystemEntropy\\s*(?:\\{|$)");
+
+    /** A constructor a dump lists: the one source of entropy has none a caller can reach. */
+    static final Pattern DUMPED_CONSTRUCTOR = Pattern.compile("<init>");
+
+    /**
+     * G, the one entropy source: `SystemEntropy` is the only place the library's ids, tokens and keys are drawn from, so its class must
+     * not gain a constructor a caller can reach (one that takes a seed, a generator or nothing at all). In a source the class is declared
+     * with `private constructor()`; in an API dump the class lists no constructor.
+     */
+    static List<Finding> entropyConstructors(String path, boolean dump, String[] raw, String[] code) {
+        List<Finding> out = new ArrayList<>();
+        if (!dump) {
+            for (int i = 0; i < code.length; i++) {
+                if (ENTROPY_CLASS.matcher(code[i]).find()) out.add(new Finding(path, i + 1, "G", raw[i]));
+            }
+            return out;
+        }
+        int inside = -1;
+        int indent = 0;
+        for (int i = 0; i < raw.length; i++) {
+            String line = raw[i];
+            int lead = line.length() - line.stripLeading().length();
+            if (inside < 0) {
+                if (ENTROPY_DUMPED_CLASS.matcher(line).find()) {
+                    inside = i;
+                    indent = lead;
+                }
+            } else if (line.strip().equals("}") && lead == indent) {
+                inside = -1;
+            } else if (DUMPED_CONSTRUCTOR.matcher(line).find()) {
+                out.add(new Finding(path, i + 1, "G", line));
+            }
+        }
         return out;
     }
 
@@ -2906,7 +2948,12 @@ public class CoreDefaultsCheck {
             Map.entry("public final class QuicheDriver { public fun <init> (Lkotlin/random/Random;)V }", "quic-quiche/api/macos/jvm/quic.api"),
             Map.entry("final fun generateScid(BufferFactory, kotlin.random/Random = ...): PlatformBuffer", "quic-quiche/api/linux/quic.klib.api"),
             Map.entry("public abstract interface class com/ditchoom/quic/quiche/QuicheRandomPin {", "quic-quiche/api/linux/android/quic.api"),
-            Map.entry("val rng = Random(seed)", "testkit/src/commonMain/kotlin/com/ditchoom/testkit/Other.kt"));
+            Map.entry("val rng = Random(seed)", "testkit/src/commonMain/kotlin/com/ditchoom/testkit/Other.kt"),
+            Map.entry("public class SystemEntropy(seed: Long) { public fun nextLong(): Long = seed }", "sans-io/src/jvmMain/kotlin/com/ditchoom/sansio/SystemEntropy.jvm.kt"),
+            Map.entry("public actual class SystemEntropy actual constructor() {", "sans-io/src/linuxMain/kotlin/com/ditchoom/sansio/SystemEntropy.linux.kt"),
+            Map.entry("public expect class SystemEntropy", "sans-io/src/commonMain/kotlin/com/ditchoom/sansio/SystemEntropy.kt"),
+            Map.entry("public final class com/ditchoom/sansio/SystemEntropy {\n\tpublic fun <init> (J)V\n\tpublic final fun nextInt ()I\n}", "sans-io/api/macos/jvm/sans-io.api"),
+            Map.entry("final class SystemEntropy { // com.ditchoom.sansio/SystemEntropy|null[0]\n    constructor <init>() // x\n}", "sans-io/api/macos/sans-io.klib.api"));
         for (var entry : planted.entrySet()) {
             if (ruleGenerator(entry.getValue(), entry.getKey() + "\n").isEmpty()) {
                 System.err.println("SELFTEST: a planted G case was not caught: " + entry.getValue() + "\n" + entry.getKey());
@@ -2921,7 +2968,9 @@ public class CoreDefaultsCheck {
             "private val rng = Random(schedule.seed)", "testkit/src/commonMain/kotlin/com/ditchoom/testkit/fault/ImpairmentEngine.kt",
             "val pin = Random(1)", "quic-quiche-sim/src/main/kotlin/P.kt",
             "val warm = Random(0)", "benchmarks/jvm/src/main/kotlin/Q.kt",
-            "public final class SystemEntropy { public final fun nextLong ()J }", "quic-quiche/api/macos/jvm/quic.api");
+            "public final class SystemEntropy { public final fun nextLong ()J }", "quic-quiche/api/macos/jvm/quic.api",
+            "public actual class SystemEntropy private actual constructor() {\n    public actual fun nextInt(): Int = 1\n}", "sans-io/src/appleMain/kotlin/com/ditchoom/sansio/SystemEntropy.apple.kt",
+            "public final class com/ditchoom/sansio/SystemEntropy {\n\tpublic final fun nextInt ()I\n}\npublic final class com/ditchoom/sansio/Other {\n\tpublic fun <init> (J)V\n}", "sans-io/api/macos/jvm/sans-io.api");
         for (var entry : clean.entrySet()) {
             List<Finding> found = ruleGenerator(entry.getValue(), entry.getKey() + "\n");
             if (!found.isEmpty()) {

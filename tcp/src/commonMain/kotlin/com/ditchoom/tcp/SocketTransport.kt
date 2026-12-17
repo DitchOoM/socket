@@ -22,7 +22,6 @@ import com.ditchoom.sansio.LinkInfo
 import com.ditchoom.sansio.LinkTurn
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
-import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
 import com.ditchoom.tcp.sansio.onOnePumpThread
@@ -97,8 +96,6 @@ private class SocketTransport(
     override fun link(session: Driven): LinkTurn = SocketLinkTurn.of(this, config.watch, config.clocks, "tcp", session)
 
     override fun watch(): Watch = config.watch
-
-    override fun replay(): Replaying = config.replay
 
     override suspend fun idle(
         until: Nanos,

@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -322,7 +323,7 @@ private suspend fun <T> InteropHost.connection(
     val capture = connectionCapture()
     val connect =
         try {
-            connectQuicOnCore(peer, capture.options(options), TransportConfig.Default, CONNECT_TIMEOUT) { connection ->
+            connectQuicOnCore(peer, capture.options(options), TransportConfig.Default.leaked(), CONNECT_TIMEOUT) { connection ->
                 try {
                     block(connection)
                 } catch (failure: Exception) {

@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicRole
@@ -39,7 +40,7 @@ class OutboxFeedSettlesTests {
     private val outbox = StreamOutbox(host, stream, SenderGate())
 
     private class Host : OutboxHost {
-        override val bufferFactory: BufferFactory = BufferPool.io
+        override val bufferFactory: BufferFactory = leakedMemory()
         val handed = ArrayList<ConnWork>()
 
         override fun end(): EdgeEnd = EdgeEnd.Open

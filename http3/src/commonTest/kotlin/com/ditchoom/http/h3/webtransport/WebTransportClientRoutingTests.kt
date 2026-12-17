@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.ThenPeer
 import com.ditchoom.http.h3.countedPool
 import com.ditchoom.http.h3.peerStream
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
@@ -135,7 +136,7 @@ class WebTransportClientRoutingTests {
             rig.arrive(peerStream(3, early))
             runCurrent()
 
-            session.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), FixtureBuffers, TransportConfig.Default))
+            session.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), FixtureBuffers, TransportConfig.Default.leaked()))
             runCurrent()
             assertEquals(Disposition.Reset(buffered), early.disposition)
             assertEquals(0, rig.sessions.size)

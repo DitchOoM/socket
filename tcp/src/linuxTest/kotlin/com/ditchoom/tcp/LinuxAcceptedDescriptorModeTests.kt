@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -23,7 +24,7 @@ class LinuxAcceptedDescriptorModeTests {
     @Test
     fun aPlainAcceptedConnectionsDescriptorIsNonBlocking() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = LinuxServerSocket(TransportConfig.Default)
+            val server = LinuxServerSocket(TransportConfig.Default.leaked())
             val accepted = server.bindLoopback()
             val seen = CompletableDeferred<Boolean>()
             val collecting =
@@ -34,7 +35,7 @@ class LinuxAcceptedDescriptorModeTests {
                         socket.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default)
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked())
             try {
                 client.open(server.port(), "127.0.0.1")
                 assertTrue(withTimeout(10.seconds) { seen.await() }, "the accepted plain connection's descriptor must be O_NONBLOCK")

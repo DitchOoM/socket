@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.PeerCertificateRejection
@@ -30,7 +31,7 @@ class LinuxTlsChainRejectionTests {
             try {
                 val refused =
                     assertFailsWith<ServerCertificateRejectedException> {
-                        val config = TransportConfig.Default.withConnectTimeout(10.seconds)
+                        val config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
                         openOrThrow("127.0.0.1", server.port, config.withTls(TlsConfig.Default)).close()
                     }
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")

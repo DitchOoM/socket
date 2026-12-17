@@ -115,6 +115,8 @@ public final class com/ditchoom/http/client/HttpSettings {
 	public final fun withH1 (Lcom/ditchoom/http/h1/H1Settings;)Lcom/ditchoom/http/client/HttpSettings;
 	public final fun withMaxContentBytes-LRkh7Os (J)Lcom/ditchoom/http/client/HttpSettings;
 	public final fun withPool (Lcom/ditchoom/http/client/PoolLimits;)Lcom/ditchoom/http/client/HttpSettings;
+	public final fun withReplay (Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/SentBytes;)Lcom/ditchoom/http/client/HttpSettings;
+	public static synthetic fun withReplay$default (Lcom/ditchoom/http/client/HttpSettings;Lcom/ditchoom/sansio/Recorder;Lcom/ditchoom/sansio/SentBytes;ILjava/lang/Object;)Lcom/ditchoom/http/client/HttpSettings;
 }
 
 public final class com/ditchoom/http/client/HttpSettings$Companion {

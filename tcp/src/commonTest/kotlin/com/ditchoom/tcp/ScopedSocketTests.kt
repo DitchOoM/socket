@@ -4,6 +4,7 @@ import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
@@ -136,7 +137,7 @@ class ScopedSocketTests {
                     .connect(
                         LOOPBACK,
                         server.port,
-                        (TransportConfig.Default.withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                        (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                     ) {
                         val it = this
                         sendFromMany(it, it)

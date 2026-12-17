@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
@@ -37,7 +37,7 @@ internal suspend fun connectCoreClient(
         port = port,
         serverName = serverName,
         options = options,
-        factory = BufferPool.io,
+        factory = leakedMemory(),
         api = OnSetupLane.run { quicheApi },
         deadline = ConnectDeadline.after(timeout),
         readPolicy = resolveStreamReadPolicy(options),

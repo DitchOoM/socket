@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
@@ -37,7 +38,7 @@ class NodeServerCloseEndsReadsTests {
                     }
                 }
             }
-            val client = ClientSocket.allocate(TransportConfig.Default)
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked())
             client.open(server.port(), "127.0.0.1")
             withTimeout(5.seconds) { reading.await() }
             server.close()
@@ -62,7 +63,7 @@ class NodeServerCloseEndsReadsTests {
                         client.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default)
+            val client = ClientSocket.allocate(TransportConfig.Default.leaked())
             client.open(server.port(), "127.0.0.1")
             withTimeout(5.seconds) { collecting.await() }
             serving.cancel()

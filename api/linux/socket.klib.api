@@ -1,5 +1,6 @@
 // Klib ABI Dump
 // Targets: [js, linuxArm64, linuxX64, wasmJs]
+// Alias: linux => [linuxArm64, linuxX64]
 // Rendering settings:
 // - Signature version: 2
 // - Show manifest properties: true
@@ -3823,8 +3824,6 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
         final fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.transport/TransportConfig.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
     final val redialHints // com.ditchoom.transport/TransportConfig.redialHints|{}redialHints[0]
         final fun <get-redialHints>(): com.ditchoom.transport/RedialHints // com.ditchoom.transport/TransportConfig.redialHints.<get-redialHints>|<get-redialHints>(){}[0]
-    final val replay // com.ditchoom.transport/TransportConfig.replay|{}replay[0]
-        final fun <get-replay>(): com.ditchoom.sansio/Replaying // com.ditchoom.transport/TransportConfig.replay.<get-replay>|<get-replay>(){}[0]
     final val sendBudget // com.ditchoom.transport/TransportConfig.sendBudget|{}sendBudget[0]
         final fun <get-sendBudget>(): com.ditchoom.io.chunk/SendBudget // com.ditchoom.transport/TransportConfig.sendBudget.<get-sendBudget>|<get-sendBudget>(){}[0]
     final val serverTls // com.ditchoom.transport/TransportConfig.serverTls|{}serverTls[0]
@@ -3856,7 +3855,6 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
     final fun withNoDelay(): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withNoDelay|withNoDelay(){}[0]
     final fun withReadPolicy(com.ditchoom.io/Deadline): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withReadPolicy|withReadPolicy(com.ditchoom.io.Deadline){}[0]
     final fun withRedialHints(com.ditchoom.transport/RedialHints): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withRedialHints|withRedialHints(com.ditchoom.transport.RedialHints){}[0]
-    final fun withReplay(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withReplay|withReplay(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>){}[0]
     final fun withSecretsShown(): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withSecretsShown|withSecretsShown(){}[0]
     final fun withSendBudget(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withSendBudget|withSendBudget(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
     final fun withSendBudget(com.ditchoom.io.chunk/SendBudget): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withSendBudget|withSendBudget(com.ditchoom.io.chunk.SendBudget){}[0]
@@ -4058,6 +4056,14 @@ final suspend fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readString
 final suspend fun (com.ditchoom.transport/NameResolution).com.ditchoom.transport/candidatesFor(kotlin/String): kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> // com.ditchoom.transport/candidatesFor|candidatesFor@com.ditchoom.transport.NameResolution(kotlin.String){}[0]
 final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/connectRace(kotlin.collections/List<#A>, com.ditchoom.transport/ConnectPacing, kotlin/Function1<kotlin/Throwable, com.ditchoom.transport/AttemptVerdict>, kotlin.coroutines/SuspendFunction1<#B, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<#A, #B>): #B // com.ditchoom.transport/connectRace|connectRace(kotlin.collections.List<0:0>;com.ditchoom.transport.ConnectPacing;kotlin.Function1<kotlin.Throwable,com.ditchoom.transport.AttemptVerdict>;kotlin.coroutines.SuspendFunction1<0:1,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.transport/reportingStall(com.ditchoom.transport/WaitKind, kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.transport/reportingStall|reportingStall(com.ditchoom.transport.WaitKind;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
+
+// Targets: [linux]
+final class com.ditchoom.transport/IoUringUnavailableException : kotlin/RuntimeException { // com.ditchoom.transport/IoUringUnavailableException|null[0]
+    constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.transport/IoUringUnavailableException.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+
+    final val errno // com.ditchoom.transport/IoUringUnavailableException.errno|{}errno[0]
+        final fun <get-errno>(): kotlin/Int // com.ditchoom.transport/IoUringUnavailableException.errno.<get-errno>|<get-errno>(){}[0]
+}
 
 // Targets: [js]
 final val com.ditchoom.transport/isNodeJs // com.ditchoom.transport/isNodeJs|{}isNodeJs[0]

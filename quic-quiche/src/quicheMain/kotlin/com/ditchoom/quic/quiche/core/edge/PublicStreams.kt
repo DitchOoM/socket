@@ -29,6 +29,7 @@ import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.HandshakeFate
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.observe.readGivenBack
 import com.ditchoom.quic.quiche.core.observe.stopSkipped
 import com.ditchoom.sansio.Clock
 import com.ditchoom.transport.ScopedReads
@@ -87,8 +88,8 @@ internal class CoreReceiveStream(
         wait: Duration,
     ): ReadNext =
         when (val now = reading.load()) {
-            is ReadInbox -> now.next(wait, connection.placeOf(currentCoroutineContext()), now.wanting(atLeast))
-            is Reading.Open -> inboxFrom(now).let { it.next(wait, connection.placeOf(currentCoroutineContext()), it.wanting(atLeast)) }
+            is ReadInbox -> now.next(wait, connection.placeOf(currentCoroutineContext()), wanting(atLeast))
+            is Reading.Open -> inboxFrom(now).let { it.next(wait, connection.placeOf(currentCoroutineContext()), wanting(atLeast)) }
             is Reading.AtEnd -> ReadNext.Ended(now.end)
             is Reading.Gated, is Reading.Receiver, is Reading.Received -> askFirst(atLeast, wait)
         }
@@ -98,7 +99,7 @@ internal class CoreReceiveStream(
         wait: Duration,
     ): ReadNext =
         when (val opened = opened()) {
-            is ReadInbox -> opened.next(wait, connection.placeOf(currentCoroutineContext()), opened.wanting(atLeast))
+            is ReadInbox -> opened.next(wait, connection.placeOf(currentCoroutineContext()), wanting(atLeast))
             is Reading.AtEnd -> ReadNext.Ended(opened.end)
         }
 
@@ -121,7 +122,11 @@ internal class CoreReceiveStream(
     override fun giveBack(
         bytes: ReadBuffer,
         need: Int,
-    ) = done(bytes, Unread.Kept, need, ReadWant.FRAME_MAX_BYTES)
+    ) {
+        // Told here, where the hand-back is: one read that keeps asking for more than it is shown is seen by its repeats.
+        if (bytes.remaining() < need) connection.counts.facts.readGivenBack(id.id, bytes.remaining(), need)
+        done(bytes, Unread.Kept, need, ReadWant.FRAME_MAX_BYTES)
+    }
 
     override fun unreadable() = stop(codes.brokenFrame)
 
@@ -332,5 +337,9 @@ internal class CoreReceiveStream(
 /** A passed deadline, made once. */
 internal val DEADLINE_PASSED = DeadlinePassed(0)
 
-/** What a read waiting for [bytes] asks for, at most all the buffer holds. */
-private fun ReadInbox.wanting(bytes: Int): ReadWant = ReadWant.frame(minOf(bytes, room))
+/**
+ * What a read waiting for [bytes] asks for: all of them, not only what the buffer holds. The loop clamps it to the buffer's room
+ * where it drains ([ReadInbox]); after the end the buffer never grows, and what the end holds is judged against the real need,
+ * or a held piece of exactly the room would answer a want it can never meet and be asked for again without a wait.
+ */
+private fun wanting(bytes: Int): ReadWant = ReadWant.frame(bytes)

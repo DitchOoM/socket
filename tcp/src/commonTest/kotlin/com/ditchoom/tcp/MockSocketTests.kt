@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.testkit.wroteBytes
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
@@ -21,7 +22,7 @@ class MockSocketTests {
     @Test
     fun mockReadReturnsEnqueuedData() =
         runTest {
-            val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(1.seconds))
+            val mock = MockClientToServerSocket(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             mock.open(80, "localhost")
 
             val expected = BufferFactory.Default.allocate(3.bytes)
@@ -41,7 +42,7 @@ class MockSocketTests {
     @Test
     fun mockWriteRecordsData() =
         runTest {
-            val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(1.seconds))
+            val mock = MockClientToServerSocket(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             mock.open(80, "localhost")
 
             val buffer = BufferFactory.Default.allocate(2.bytes)
@@ -62,7 +63,7 @@ class MockSocketTests {
     @Test
     fun mockReadAfterCloseThrows() =
         runTest {
-            val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(1.seconds))
+            val mock = MockClientToServerSocket(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             mock.open(80, "localhost")
             mock.close()
 
@@ -75,7 +76,7 @@ class MockSocketTests {
     @Test
     fun mockReadErrorPropagates() =
         runTest {
-            val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(1.seconds))
+            val mock = MockClientToServerSocket(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             mock.open(80, "localhost")
 
             mock.enqueueReadError(SocketIOException("test error"))
@@ -88,7 +89,7 @@ class MockSocketTests {
     @Test
     fun mockDisconnectInterruptsRead() =
         runTest {
-            val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(1.seconds))
+            val mock = MockClientToServerSocket(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             mock.open(80, "localhost")
 
             mock.simulateDisconnect()
@@ -102,7 +103,7 @@ class MockSocketTests {
     @Test
     fun mockReadBytesConvenience() =
         runTest {
-            val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(1.seconds))
+            val mock = MockClientToServerSocket(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             mock.open(80, "localhost")
 
             mock.enqueueReadBytes(10, 20, 30)
@@ -117,7 +118,7 @@ class MockSocketTests {
     @Test
     fun mockVerifyOpened() =
         runTest {
-            val mock = MockClientToServerSocket(TransportConfig.Default.withConnectTimeout(1.seconds))
+            val mock = MockClientToServerSocket(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             assertFalse(mock.openCalled)
 
             mock.open(80, "localhost")

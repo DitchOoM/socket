@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.H3Stream
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -62,7 +63,7 @@ class WebTransportDatagramDemuxTests {
     )
 
     private fun rig(datagrams: FakeDatagrams = FakeDatagrams()): Rig {
-        val link = QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig.Default)
+        val link = QuicLink(FakeQuicConnection(datagrams = datagrams), TransportConfig.Default.leaked())
         return Rig(datagrams, WebTransportDatagramDemux(link, FixtureBuffers))
     }
 
@@ -261,7 +262,7 @@ class WebTransportDatagramDemuxTests {
             val core = (table.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session
             rig.demux.registerQueued(core)
             assertEquals(1, rig.demux.registered)
-            core.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), FixtureBuffers, TransportConfig.Default))
+            core.notEstablished(H3Stream.both(FakeStream(0, ConnectStreamPeer()), FixtureBuffers, TransportConfig.Default.leaked()))
             assertEquals(0, rig.demux.registered, "a refused session never ends, so its refusal removes it")
         }
 }

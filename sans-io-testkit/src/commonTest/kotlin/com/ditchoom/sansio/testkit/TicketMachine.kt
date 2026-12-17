@@ -7,12 +7,10 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallBuilder
-import com.ditchoom.sansio.Describes
+import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
-import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
@@ -20,13 +18,14 @@ import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.PlayedCall
-import com.ditchoom.sansio.Player
-import com.ditchoom.sansio.Reconnect
-import com.ditchoom.sansio.RecordedCall
+import com.ditchoom.sansio.Protocol
+import com.ditchoom.sansio.ProtocolSession
+import com.ditchoom.sansio.Replaying
+import com.ditchoom.sansio.Reply
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Want
-import com.ditchoom.sansio.Where
 
 /**
  * An app's own session machine, with a bug that can be planted. The peer sends lines, `TICKET 12` or a bare number; the
@@ -37,17 +36,16 @@ import com.ditchoom.sansio.Where
  * meant 1234. The fixed machine waits for the end of the line.
  */
 class TicketMachine(
-    private val session: Session,
     private val bug: Boolean,
     private val broken: () -> Unit = {},
 ) : Machine {
     private var sum = 0L
     private var owed = 0
-    private val asked = ArrayList<Seq>()
+    private val asked = ArrayList<Reply<Long>>()
     private var peerFinished = false
 
-    fun ask(seq: Seq) {
-        asked += seq
+    fun ask(reply: Reply<Long>) {
+        asked += reply
     }
 
     override fun onBytes(
@@ -93,8 +91,8 @@ class TicketMachine(
             owed--
         }
         if (peerFinished && owed == 0) {
-            for (seq in asked) {
-                val _ = session.settle(seq, OpResult(sum))
+            for (reply in asked) {
+                val _ = reply.ok(sum)
             }
             asked.clear()
         }
@@ -115,8 +113,7 @@ class TicketMachine(
 /** The sessions of a [TicketMachine], and what the app was told. */
 class Tickets(
     private val bug: Boolean,
-) : MachineFactory,
-    Player {
+) : Protocol("tickets/1") {
     lateinit var current: TicketMachine
         private set
     private val machines = HashMap<Session, TicketMachine>()
@@ -126,18 +123,45 @@ class Tickets(
     var broken: Int = 0
         private set
 
-    override fun machine(
-        session: Session,
-        link: LinkAttempt,
-    ): Machine =
-        TicketMachine(session, bug) { broken++ }.also {
-            current = it
-            machines[session] = it
-        }
+    /** How many lines were counted as they stood since this was last asked, and none since. */
+    fun takeBroken(): Int = broken.also { broken = 0 }
 
-    override fun verdict(end: Failure): Failure = end
+    /** Plain, unless a test says a layer encodes what the peer sends. */
+    var encoding: BytesEncoding = BytesEncoding.Plain
 
-    fun session(): Session = Session(this, Limits.Default, Reconnect.Never)
+    override val bytesEncoding: BytesEncoding get() = encoding
+
+    /** A recorded call's byte parts after the first (its note) are its body. */
+    override fun contentParts(call: CallParts): IntRange = 1 until call.partCount
+
+    override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = Mine()
+
+    /** A session that records nothing; the transport it runs on decides. */
+    fun session(): Session = Session(Mine(), Replaying.Off)
+
+    /** What the app was told, live. */
+    fun answers(): List<PlayedCall> = told
+
+    private inner class Mine : ProtocolSession {
+        lateinit var machine: TicketMachine
+
+        override fun machine(
+            session: Session,
+            link: LinkAttempt,
+        ): Machine =
+            TicketMachine(bug) { broken++ }.also {
+                machine = it
+                current = it
+                machines[session] = it
+            }
+
+        override fun verdict(end: Failure): Failure = end
+
+        override fun replay(
+            call: CallParts,
+            reply: Reply<Any>,
+        ): Op = Repeated(this, reply)
+    }
 
     /** The app's one call: what the peer's tickets add up to. */
     inner class Total(
@@ -146,8 +170,12 @@ class Tickets(
         private val note: String = "",
         private val body: List<String> = emptyList(),
     ) : Op(),
-        Describes {
-        override fun run(now: Nanos) = machines.getValue(session).ask(place)
+        Reply<Long> {
+        override fun run(now: Nanos) = machines.getValue(session).ask(this)
+
+        override fun ok(value: Long): Settle = session.settle(place, OpResult(value))
+
+        override fun failed(why: Failure): Settle = Settle.AlreadySettled
 
         override fun settled(outcome: OpResult) {
             told += PlayedCall(session.driven.at, place.raw, outcome.raw)
@@ -157,31 +185,31 @@ class Tickets(
             told += PlayedCall(session.driven.at, place.raw, "Failed($end)")
         }
 
-        override fun describe(into: CallBuilder) {
+        override fun save(into: CallBuilder) {
             into.kind("total")
             if (note.isNotEmpty()) into.text(note)
             for (piece in body) into.text(piece)
         }
     }
 
-    // ── Player ───────────────────────────────────────────────────────────────────────────────────────────────────
+    /** A recorded total, asked again of a session's machine. */
+    private inner class Repeated(
+        private val mine: Mine,
+        private val reply: Reply<Any>,
+    ) : Op(),
+        Reply<Long> {
+        override fun run(now: Nanos) = mine.machine.ask(this)
 
-    override val machine: String get() = "tickets/1"
+        override fun ok(value: Long): Settle = reply.ok(value)
 
-    /** Plain, unless a test says a layer encodes what the peer sends. */
-    var encoding: BytesEncoding = BytesEncoding.Plain
+        override fun failed(why: Failure): Settle = reply.failed(why)
 
-    override val bytesEncoding: BytesEncoding get() = encoding
+        override fun settled(outcome: OpResult) = Unit
 
-    override fun session(at: Where.Session): Session = session()
+        override fun ended(end: Failure) {
+            val _ = reply.failed(end)
+        }
 
-    override fun again(
-        session: Session,
-        call: RecordedCall,
-    ): Op = Total(session, call.seq)
-
-    /** A recorded call's byte parts after the first (its note) are its body. */
-    override fun contentParts(call: RecordedCall): IntRange = 1 until call.parts.partCount
-
-    override fun answers(): List<PlayedCall> = told
+        override fun save(into: CallBuilder) = Unit
+    }
 }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.DescriptorBudget
@@ -25,7 +26,7 @@ class FakeBindReportsNoDescriptorsTests {
     fun aBindOnAFakeNetworkIsDoneWhenTheSchedulerIsIdle() =
         runTest {
             val net = FakeNetwork(this)
-            val config = TransportConfig.Default.withNetwork(net)
+            val config = TransportConfig.Default.leaked().withNetwork(net)
             var bound: Outcome<BoundServer>? = null
             backgroundScope.launch { bound = bindOn(DescriptorBudget(), 7000, config) }
             runCurrent()

@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.handleStreams
@@ -36,7 +36,7 @@ internal suspend fun lentClient(
         port = port,
         serverName = "localhost",
         options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
-        factory = BufferPool.io,
+        factory = leakedMemory(),
         api = platformQuicheApi(),
         deadline = ConnectDeadline.after(LENT_WAIT),
         readPolicy = Deadline.Within(LENT_WAIT),
@@ -47,13 +47,16 @@ internal suspend fun lentClient(
 
 /** A listener on [channel] (lent) whose connections echo every stream, and the job running its handlers. */
 internal suspend fun CoroutineScope.echoingListener(channel: AddressedDatagramChannel): Pair<QuicListener, kotlinx.coroutines.Job> {
-    val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(channel, platformTlsConfig(), coreTestOptions)).value
+    val listener =
+        assertIs<QuicServe.Serving<QuicListener>>(
+            serveQuicOnCore(channel, platformTlsConfig(), coreTestOptions, memory = leakedMemory()),
+        ).value
     return listener to launch { listener.serve { handleStreams(::sharedPortEcho) } }
 }
 
 /** A listener on its own loopback socket whose connections echo every stream, and the job running its handlers. */
 internal suspend fun CoroutineScope.echoingOwnedListener(): Pair<QuicListener, kotlinx.coroutines.Job> {
-    val served = serveQuicOnCore(0, LENT_LOOPBACK, platformTlsConfig(), coreTestOptions)
+    val served = serveQuicOnCore(0, LENT_LOOPBACK, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
     val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
     return listener to launch { listener.serve { handleStreams(::sharedPortEcho) } }
 }

@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.SSLProtocolException
@@ -24,7 +25,7 @@ class LinuxTlsTests {
                 .connect(
                     "www.google.com",
                     443,
-                    (TransportConfig.Default.withNoDelay().withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
+                    (TransportConfig.Default.leaked().withNoDelay().withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
                 ) {
                     val socket = this
                     assertTrue(socket.isOpen, "TLS socket should be open")

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioUnavailable
@@ -67,7 +67,7 @@ class CorePinnedRadioDeadlineTests {
                 port = UNUSED_PORT,
                 serverName = "localhost",
                 options = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Cellular)),
-                factory = BufferPool.io,
+                factory = leakedMemory(),
                 api = platformQuicheApi(),
                 deadline = ConnectDeadline.after(TIMEOUT),
                 readPolicy = Deadline.Within(TIMEOUT),

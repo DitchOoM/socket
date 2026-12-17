@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.ServerSocket
@@ -59,7 +60,10 @@ class NWTcpNoDelayTests {
 
             val client =
                 ClientSocket.allocate(
-                    TransportConfig.Default.withIo(IoTuning.Default.withNoDelay()).withConnectTimeout(5.seconds),
+                    TransportConfig.Default
+                        .leaked()
+                        .withIo(IoTuning.Default.withNoDelay())
+                        .withConnectTimeout(5.seconds),
                 )
             client.open(
                 server.port(),

@@ -7,6 +7,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.quiche.MoveOutcome
@@ -136,7 +137,7 @@ class StatelessResetTests {
             bind = bind,
             tls = platformTlsConfig(),
             options = coreTestOptions,
-            factory = BufferPool.io,
+            factory = leakedMemory(),
             api = platformQuicheApi(),
             readPolicy = Deadline.Within(WAIT),
             writePolicy = Deadline.Within(WAIT),

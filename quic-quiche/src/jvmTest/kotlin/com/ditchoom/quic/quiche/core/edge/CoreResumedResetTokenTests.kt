@@ -11,7 +11,6 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.demux.ResetKey
 import com.ditchoom.quic.quiche.core.demux.ResetTokens
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
@@ -27,6 +26,7 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.quic.trace.QlogDeclaration
 import com.ditchoom.quic.trace.QuicConnectionCapture
 import com.ditchoom.quic.trace.QuicTraceCapture
+import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.trace.TraceEvent

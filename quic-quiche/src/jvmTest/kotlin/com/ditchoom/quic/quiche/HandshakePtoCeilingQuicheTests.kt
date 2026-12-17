@@ -2,8 +2,8 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.transport.ApplicationProtocol
@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 class HandshakePtoCeilingQuicheTests {
     private val ms = 1_000_000L
     private val api = loadQuicheApi()
-    private val factory = BufferPool.io
+    private val factory = leakedMemory()
 
     /** What a flight took from the pool, and the connections it made: given back when the test is over. */
     private val buffers = ArrayList<com.ditchoom.buffer.PlatformBuffer>()

@@ -6,6 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.ByteStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.receive
@@ -22,7 +23,7 @@ import kotlin.time.Duration
 
 /** A connected in-memory pair of byte streams: what one writes the other reads. */
 internal object MemoryByteStreams {
-    fun createPair(config: TransportConfig = TransportConfig.Default): Pair<ByteStream, ByteStream> {
+    fun createPair(config: TransportConfig = TransportConfig.Default.leaked()): Pair<ByteStream, ByteStream> {
         val aToB = Channel<ReadBuffer>(Channel.UNLIMITED)
         val bToA = Channel<ReadBuffer>(Channel.UNLIMITED)
         return MemoryByteStream(bToA, aToB, config) to MemoryByteStream(aToB, bToA, config)
@@ -32,7 +33,7 @@ internal object MemoryByteStreams {
 private class MemoryByteStream(
     private val readChannel: Channel<ReadBuffer>,
     private val writeChannel: Channel<ReadBuffer>,
-    private val config: TransportConfig = TransportConfig.Default,
+    private val config: TransportConfig = TransportConfig.Default.leaked(),
 ) : ByteStream {
     private val bufferFactory: BufferFactory = config.bufferFactory
     override val readPolicy: Deadline = config.readPolicy

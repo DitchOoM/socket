@@ -11,6 +11,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readBytes
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.BoundaryCopies
 import com.ditchoom.transport.ClientSocket
@@ -99,7 +100,13 @@ class BuilderWriteZeroCopyTests {
             val accepted = CompletableDeferred<ClientSocket>()
             val scope = CoroutineScope(Dispatchers.Default)
             val job = scope.launch { flow.collect { accepted.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds).withBufferFactory(memory))
+            val client =
+                ClientSocket.allocate(
+                    TransportConfig.Default
+                        .leaked()
+                        .withConnectTimeout(5.seconds)
+                        .withBufferFactory(memory),
+                )
             client.open(server.port(), "127.0.0.1")
             val peer = accepted.await()
             try {

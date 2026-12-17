@@ -9,6 +9,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Abandoned
 import com.ditchoom.sansio.Arrived
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.CloseAsked
 import com.ditchoom.sansio.DialAnswered
@@ -226,6 +227,8 @@ private fun compareAnswers(
 private class Forwarding : Op() {
     var to: Op = Nothing
 
+    override fun save(into: CallBuilder) = to.save(into)
+
     override fun run(now: Nanos) = to.run(now)
 
     override fun settled(outcome: OpResult) = to.settled(outcome)
@@ -235,6 +238,8 @@ private class Forwarding : Op() {
     override fun reached(milestone: OpResult) = to.reached(milestone)
 
     private object Nothing : Op() {
+        override fun save(into: CallBuilder) = Unit
+
         override fun run(now: Nanos) = Unit
 
         override fun settled(outcome: OpResult) = Unit

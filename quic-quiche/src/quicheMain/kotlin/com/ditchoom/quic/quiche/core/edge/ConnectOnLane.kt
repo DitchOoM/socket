@@ -18,7 +18,6 @@ import com.ditchoom.quic.quiche.LocalEndpointSupport
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.quic.quiche.connectionId
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
@@ -43,6 +42,7 @@ import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.wireClientConnectivityTap
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.udp.SocketAddressCodec

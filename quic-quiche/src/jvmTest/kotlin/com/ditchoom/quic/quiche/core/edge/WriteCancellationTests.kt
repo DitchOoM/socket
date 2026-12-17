@@ -4,6 +4,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.QuicByteStream
@@ -176,7 +177,7 @@ class WriteCancellationTests {
     private fun withClient(body: suspend (CoreClient) -> Unit) =
         recordedBlocking {
             skipOnMissingNativeLib(WriteCancellationTests::class) {
-                withEchoServer { port -> body(connectCore(port, factory = BufferPool.io)) }
+                withEchoServer { port -> body(connectCore(port, factory = leakedMemory())) }
             }
         }
 

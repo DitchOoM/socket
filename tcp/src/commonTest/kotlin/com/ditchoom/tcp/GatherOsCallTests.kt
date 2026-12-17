@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.TallySnapshot
 import com.ditchoom.io.chunk.WriteCounting
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
@@ -64,7 +65,7 @@ class GatherOsCallTests {
                             allRead.complete(Unit)
                         }
                     }
-                val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds))
+                val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 client.open(server.port(), "127.0.0.1")
                 val before = counted()
 

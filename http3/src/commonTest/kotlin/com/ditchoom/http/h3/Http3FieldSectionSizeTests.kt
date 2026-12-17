@@ -8,6 +8,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.testkit.flight.recordedTest
@@ -63,7 +64,7 @@ class Http3FieldSectionSizeTests {
                     ArrayDeque<QuicSendStream>(
                         listOf(FakeSend(2, control), FakeSend(6, ScriptedPeer(emptyList())), FakeSend(10, ScriptedPeer(emptyList()))),
                     )
-                bootstrapClient(this, FakeQuicConnection(sinks), TransportConfig.Default)
+                bootstrapClient(this, FakeQuicConnection(sinks), TransportConfig.Default.leaked())
             }
             assertEquals(limit, settingsIn(control.written).entries.single { it.identifier == Http3SettingId.MAX_FIELD_SECTION_SIZE }.value)
         }
@@ -77,7 +78,7 @@ class Http3FieldSectionSizeTests {
                     ArrayDeque<QuicSendStream>(
                         listOf(FakeSend(3, control), FakeSend(7, ScriptedPeer(emptyList())), FakeSend(11, ScriptedPeer(emptyList()))),
                     )
-                val config = TransportConfig.Default
+                val config = TransportConfig.Default.leaked()
                 Http3ServerConnection(
                     this,
                     QuicLink(
@@ -106,7 +107,7 @@ class Http3FieldSectionSizeTests {
     ): ScriptedPeer {
         val peer = ScriptedPeer(pieces)
         coroutineScope {
-            val config = TransportConfig.Default
+            val config = TransportConfig.Default.leaked()
             val connection =
                 FakeQuicConnection(
                     uniSinks(*serverUniIds),
@@ -152,7 +153,7 @@ class Http3FieldSectionSizeTests {
         return coroutineScope {
             val incoming = if (serverSettings.isEmpty()) emptyList() else listOf(H3Wire.control(3, *serverSettings))
             val scope = FakeQuicConnection(uniSinks(*clientUniIds), incoming = incoming, bidi = ArrayDeque(listOf(FakeStream(0, peer))))
-            val connection = bootstrapClient(this, scope, TransportConfig.Default)
+            val connection = bootstrapClient(this, scope, TransportConfig.Default.leaked())
             block(connection, peer)
         }
     }

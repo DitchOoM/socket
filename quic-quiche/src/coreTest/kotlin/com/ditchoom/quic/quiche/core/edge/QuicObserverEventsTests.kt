@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -72,7 +73,14 @@ class QuicObserverEventsTests {
                 .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
                     val serving = launch { serve { awaitEnd() } }
                     QuicConnection
-                        .connect(Quiche, LOOPBACK, port, ALPN, options, TransportConfig.Default.observe(AllLayers.Info, seen.observer)) { }
+                        .connect(
+                            Quiche,
+                            LOOPBACK,
+                            port,
+                            ALPN,
+                            options,
+                            TransportConfig.Default.leaked().observe(AllLayers.Info, seen.observer),
+                        ) { }
                         .orReturn { fail("not connected: $it") }
                     val started = seen.firstOf<QuicPhaseStarted>()
                     assertIs<PhaseKind.Attempt>(started.phase, "an address literal has no resolve phase")
@@ -106,7 +114,7 @@ class QuicObserverEventsTests {
                     platformTlsConfig(),
                     options,
                     LOOPBACK,
-                    TransportConfig.Default.observe(AllLayers.Info, seen.observer),
+                    TransportConfig.Default.leaked().observe(AllLayers.Info, seen.observer),
                 ) {
                     val serving = launch { serve { throw bug } }
                     QuicConnection
@@ -130,7 +138,13 @@ class QuicObserverEventsTests {
     fun aStreamHandlerStepThatHoldsItsThreadPastTheBound_isToldAsHeld() =
         recordedBlocking {
             val seen = Seen()
-            val config = TransportConfig.Default.observe(AllLayers.Info, seen.observer).withSlowStep(SlowStep.Over(20.milliseconds))
+            val config =
+                TransportConfig.Default
+                    .leaked()
+                    .observe(
+                        AllLayers.Info,
+                        seen.observer,
+                    ).withSlowStep(SlowStep.Over(20.milliseconds))
             QuicListener
                 .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK, config) {
                     val serving =
@@ -143,14 +157,13 @@ class QuicObserverEventsTests {
                                 }
                             }
                         }
-                    QuicConnection
-                        .connect(Quiche, LOOPBACK, port, ALPN, options) {
-                            openStream().orFail().send.finishOrFail()
-                            awaitEnd()
-                        }.orReturn { fail("not connected: $it") }
-                    val accepted = seen.firstOf<QuicAccepted>()
-                    // The stream's step and the connection's end race: the held step is told before or after the end.
-                    val held = seen.firstOf<QuicStepHeld>()
+                    // The client leaves once the held step is told, not when the server's connection idles out.
+                    val (accepted, held) =
+                        QuicConnection
+                            .connect(Quiche, LOOPBACK, port, ALPN, options) {
+                                openStream().orFail().send.finishOrFail()
+                                seen.firstOf<QuicAccepted>() to seen.firstOf<QuicStepHeld>()
+                            }.orReturn { fail("not connected: $it") }
                     assertEquals(20.milliseconds, held.bound)
                     assertTrue(held.held >= 60.milliseconds, "held ${held.held}")
                     assertEquals(accepted.at, assertIs<Where.Stream>(held.at).link)

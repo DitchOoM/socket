@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
@@ -63,7 +65,10 @@ class CoreRefusedServerTicketTests {
         cache: RecordingCache,
         verdict: ServerCertVerdict,
     ): QuicConnect<Unit> {
-        val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions)).value
+        val listener =
+            assertIs<QuicServe.Serving<QuicListener>>(
+                serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions, memory = leakedMemory()),
+            ).value
         val serving = launch { listener.serve { awaitEnd() } }
         try {
             val options =
@@ -78,7 +83,7 @@ class CoreRefusedServerTicketTests {
                         ),
                 )
             val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
-            return connectQuicOnCore(peer, options, TransportConfig.Default, WAIT) { }
+            return connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT) { }
         } finally {
             serving.cancel()
             listener.close()

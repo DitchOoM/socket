@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -9,13 +9,16 @@ import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.testkit.flight.recordedBlocking
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.SocketTimeoutException
-import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -58,7 +61,7 @@ class CoreClientSniTests {
     ) = recordedBlocking {
         assumeNativeStack()
         val loops = LoopSet(1, stack = testNetStack as NetStack.Native)
-        val first = AtomicReference<ByteArray?>(null)
+        val first = CompletableDeferred<ByteArray>()
         try {
             DatagramSocket(0, InetAddress.getByName(peer)).use { silent ->
                 silent.soTimeout = 500
@@ -66,10 +69,10 @@ class CoreClientSniTests {
                     thread(isDaemon = true, name = "sni-test-reader") {
                         val packet = DatagramPacket(ByteArray(2048), 2048)
                         repeat(10) {
-                            if (first.get() != null) return@thread
                             try {
                                 silent.receive(packet)
-                                first.set(packet.data.copyOf(packet.length))
+                                first.complete(packet.data.copyOf(packet.length))
+                                return@thread
                             } catch (_: SocketTimeoutException) {
                                 // The client has not sent yet.
                             } catch (_: java.io.IOException) {
@@ -77,33 +80,41 @@ class CoreClientSniTests {
                             }
                         }
                     }
-                try {
-                    withContext(Dispatchers.IO) {
-                        coreConnect(
-                            mismatch = MismatchResponse.Fail,
-                            host = peer,
-                            port = silent.localPort,
-                            serverName = serverName,
-                            options = coreTestOptions,
-                            factory = BufferPool.io,
-                            api = platformQuicheApi(),
-                            deadline = ConnectDeadline.after(2.seconds),
-                            readPolicy = Deadline.Within(1.seconds),
-                            writePolicy = Deadline.Within(1.seconds),
-                            wrapIo = { it },
-                            loops = loops,
-                            flight = TEST_FLIGHT,
-                        )
-                    }
-                } catch (_: Exception) {
-                    // The silent peer never answers: the connect fails at its deadline, and what it sent is the subject.
+                // The silent peer never answers, and its first datagram is the subject: the connect is left as that
+                // datagram arrives, not waited out to its deadline.
+                coroutineScope {
+                    val connecting =
+                        launch(Dispatchers.IO) {
+                            try {
+                                coreConnect(
+                                    mismatch = MismatchResponse.Fail,
+                                    host = peer,
+                                    port = silent.localPort,
+                                    serverName = serverName,
+                                    options = coreTestOptions,
+                                    factory = leakedMemory(),
+                                    api = platformQuicheApi(),
+                                    deadline = ConnectDeadline.after(2.seconds),
+                                    readPolicy = Deadline.Within(1.seconds),
+                                    writePolicy = Deadline.Within(1.seconds),
+                                    wrapIo = { it },
+                                    loops = loops,
+                                    flight = TEST_FLIGHT,
+                                )
+                                Unit
+                            } catch (_: Exception) {
+                                // The connect failed at its deadline without a datagram: reported below.
+                            }
+                        }
+                    withTimeoutOrNull(6.seconds) { first.await() }
+                    connecting.cancelAndJoin()
                 }
                 reader.join(6000)
             }
         } finally {
             loops.close()
         }
-        val datagram = first.get() ?: fail("the client sent no datagram")
+        val datagram = if (first.isCompleted) first.await() else fail("the client sent no datagram")
         assertEquals(expected, serverNameOfInitial(datagram), "the server_name in the ClientHello for $serverName")
         if (expected == null) assertNull(serverNameOfInitial(datagram))
     }

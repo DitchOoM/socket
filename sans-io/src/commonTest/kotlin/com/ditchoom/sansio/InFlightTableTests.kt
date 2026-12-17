@@ -13,6 +13,8 @@ import kotlin.test.assertFailsWith
  */
 class InFlightTableTests {
     private class Calls : Op() {
+        override fun save(into: CallBuilder) = Unit
+
         val log = StringBuilder()
 
         override fun run(now: Nanos) {
@@ -90,6 +92,8 @@ class InFlightTableTests {
         val ops =
             List(3) { k ->
                 object : Op() {
+                    override fun save(into: CallBuilder) = Unit
+
                     override fun run(now: Nanos) {
                         order.append(k)
                     }

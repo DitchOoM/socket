@@ -4,6 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
@@ -92,7 +93,11 @@ class IpLiteralTlsTests {
             if (!tcp() || cannotStartNodeTlsServerHere(IpLiteralTlsTests::class)) return@runTestNoTimeSkipping
             val server = startSessionTlsServer(TlsVersion.Tls13)
             try {
-                val config = TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Insecure)
+                val config =
+                    TransportConfig.Default
+                        .leaked()
+                        .withConnectTimeout(10.seconds)
+                        .withTls(TlsConfig.Insecure)
                 ClientSocket
                     .connect("127.0.0.1", server.port, config) {
                         writeString("hi")
@@ -170,6 +175,7 @@ class IpLiteralTlsTests {
                 try {
                     val config =
                         TransportConfig.Default
+                            .leaked()
                             .withConnectTimeout(10.seconds)
                             .withTls(TlsConfig.Insecure)
                             .withNameResolution(anyNameIsLoopback(TlsConfig.Insecure).nameResolution)

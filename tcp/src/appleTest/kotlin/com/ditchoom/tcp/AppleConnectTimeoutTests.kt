@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
@@ -45,7 +46,7 @@ class AppleConnectTimeoutTests {
                             openOrThrow(
                                 "127.0.0.1",
                                 server.port(),
-                                (TransportConfig.Default.withConnectTimeout(connectTimeout)).withTls(TlsConfig.Default),
+                                (TransportConfig.Default.leaked().withConnectTimeout(connectTimeout)).withTls(TlsConfig.Default),
                             )
                         socket.close()
                         fail("a TLS connect to a server that never answers must not succeed")

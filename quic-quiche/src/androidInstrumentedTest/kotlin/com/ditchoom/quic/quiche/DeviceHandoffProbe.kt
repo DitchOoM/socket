@@ -43,6 +43,7 @@ import com.ditchoom.io.testkit.echo.EchoWrite
 import com.ditchoom.io.testkit.echo.RunLiveness
 import com.ditchoom.io.testkit.echo.SessionEnd
 import com.ditchoom.io.testkit.echo.StreamReply
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.CellularStandby
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.installAndroidApplicationContext
@@ -446,7 +447,7 @@ class DeviceHandoffProbe {
                             connectQuicOnCore(
                                 QuicPeer.Named(target.host, target.port),
                                 options,
-                                TransportConfig.Default,
+                                TransportConfig.Default.leaked(),
                                 IDLE_TIMEOUT,
                             ) { connection ->
                                 laneEmit(

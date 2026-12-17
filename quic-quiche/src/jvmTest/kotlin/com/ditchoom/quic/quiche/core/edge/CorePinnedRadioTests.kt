@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
@@ -217,7 +218,7 @@ class CorePinnedRadioTests {
         com.ditchoom.quic.quiche.connectQuicOnCore(
             QuicPeer.Named(LOOPBACK, UNUSED_PORT),
             options,
-            TransportConfig.Default,
+            TransportConfig.Default.leaked(),
             5.seconds,
         )
 

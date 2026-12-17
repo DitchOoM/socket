@@ -13,6 +13,7 @@ import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
@@ -244,6 +245,8 @@ class NettyInteropTest {
         private val content: RequestContent,
     ) : Op(),
         ResponseEvents<ReceivedHead> {
+        override fun save(into: CallBuilder) = Unit
+
         var seq = Seq(-1)
         val done = CompletableDeferred<Result>()
         val opened = CompletableDeferred<H2Open>()
@@ -328,6 +331,8 @@ class NettyInteropTest {
         suspend fun close(): Failure {
             val op =
                 object : Op() {
+                    override fun save(into: CallBuilder) = Unit
+
                     override fun run(now: Nanos) = factory.client.close()
 
                     override fun settled(outcome: OpResult) = Unit
@@ -437,6 +442,8 @@ class NettyInteropTest {
             val stream = withTimeout(10.seconds) { big.opened.await() }.fold({ it }, { error("busy") }, { error("closed") })
             val cancel =
                 object : Op() {
+                    override fun save(into: CallBuilder) = Unit
+
                     override fun run(now: Nanos) = factory(c).client.cancel(stream)
 
                     override fun settled(outcome: OpResult) = Unit

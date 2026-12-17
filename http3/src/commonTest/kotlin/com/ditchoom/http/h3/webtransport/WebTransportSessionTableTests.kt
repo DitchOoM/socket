@@ -11,6 +11,7 @@ import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.capsule
 import com.ditchoom.http.h3.dataFrame
 import com.ditchoom.http.h3.drainCapsule
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -29,7 +30,7 @@ class WebTransportSessionTableTests {
     @AfterTest
     fun giveBackFixtureBuffers() = FixtureBuffers.releaseAll()
 
-    private val config = TransportConfig.Default
+    private val config = TransportConfig.Default.leaked()
 
     private fun connectStream(
         id: Long,

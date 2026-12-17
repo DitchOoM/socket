@@ -5,12 +5,12 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.testkit.flight.recordedBlocking
 import org.junit.Rule
 import java.net.InetSocketAddress

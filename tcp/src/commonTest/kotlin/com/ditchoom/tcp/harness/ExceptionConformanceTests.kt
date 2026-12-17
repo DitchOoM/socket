@@ -4,6 +4,7 @@ package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.readText
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
@@ -89,7 +90,7 @@ class ExceptionConformanceTests {
                         .connect(
                             harnessHost(),
                             HarnessConfig.toxiproxyEchoPort,
-                            TransportConfig.Default.withConnectTimeout(5.seconds),
+                            TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                         ).orReturn {
                             error("no connection: $it")
                         }
@@ -155,7 +156,7 @@ class ExceptionConformanceTests {
                         .connect(
                             harnessHost(),
                             HarnessConfig.toxiproxyEchoPort,
-                            TransportConfig.Default.withConnectTimeout(5.seconds),
+                            TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                         ).orReturn {
                             error("no connection: $it")
                         }
@@ -233,9 +234,14 @@ class ExceptionConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val socket =
-                ClientSocket.connect(harnessHost(), HarnessConfig.rstPort, TransportConfig.Default.withConnectTimeout(5.seconds)).orReturn {
-                    error("no connection: $it")
-                }
+                ClientSocket
+                    .connect(
+                        harnessHost(),
+                        HarnessConfig.rstPort,
+                        TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
+                    ).orReturn {
+                        error("no connection: $it")
+                    }
             try {
                 coroutineScope {
                     // Park the read in a child coroutine. CoroutineStart.UNDISPATCHED

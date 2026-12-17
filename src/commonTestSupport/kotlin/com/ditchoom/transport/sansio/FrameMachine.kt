@@ -12,6 +12,7 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.RawCode
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Inlet
 import com.ditchoom.sansio.LinkAttempt
@@ -201,6 +202,8 @@ internal class Send(
     private val frames: Frames,
     val body: ReadBuffer,
 ) : Op() {
+    override fun save(into: CallBuilder) = Unit
+
     var seq = Seq(-1)
     val done = CompletableDeferred<String>()
 
@@ -221,6 +224,8 @@ internal class Send(
 internal class Finish(
     private val frames: Frames,
 ) : Op() {
+    override fun save(into: CallBuilder) = Unit
+
     var seq = Seq(-1)
 
     override fun run(now: Nanos) {

@@ -1,6 +1,6 @@
 package com.ditchoom.quic.quiche.core.path
 
-import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -51,7 +51,7 @@ class ServerPathsSprayedAddressesTests {
         override fun connScidsLeft(conn: QuicheConn): Long = 0L
     }
 
-    private val factory = BufferPool.io
+    private val factory = leakedMemory()
     private val server = PathKey(4, 4433, 0L, LOOPBACK)
 
     private fun key(port: Int) = PathKey(4, port, 0L, LOOPBACK)

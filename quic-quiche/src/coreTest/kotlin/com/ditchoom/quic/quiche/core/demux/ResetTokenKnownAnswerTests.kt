@@ -2,9 +2,9 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.sha256Into
+import com.ditchoom.sansio.SystemEntropy
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals

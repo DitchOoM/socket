@@ -16,7 +16,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
-import com.ditchoom.sansio.Describes
 import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
@@ -76,8 +75,7 @@ class ReplayClientTest {
             private val head: RequestHead,
             private val pieces: List<String>,
             private val upgrade: Boolean,
-        ) : Op(),
-            Describes {
+        ) : Op() {
             override fun run(now: Nanos) {
                 val content = if (pieces.isEmpty()) RequestContent.None else ScriptedContent(pieces)
                 val _ =
@@ -88,7 +86,7 @@ class ReplayClientTest {
 
             override fun ended(end: Failure) = Unit
 
-            override fun describe(into: CallBuilder) {
+            override fun save(into: CallBuilder) {
                 into.kind(if (upgrade) "h1.upgrade" else "h1.send").text(head.method.token).text(head.target.text)
                 into.number(head.fields.size.toLong()).number(pieces.size.toLong()).number(head.version.major * 10L + head.version.minor)
                 for (i in 0 until head.fields.size) {

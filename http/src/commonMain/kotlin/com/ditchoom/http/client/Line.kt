@@ -2,12 +2,16 @@ package com.ditchoom.http.client
 
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.ContentOutlet
+import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.ResponseEvents
+import com.ditchoom.http.UploadTap
 import com.ditchoom.http.h1.Begun
+import com.ditchoom.http.h1.Http1Protocol
 import com.ditchoom.http.h1.ReceivedResponse
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
@@ -38,6 +42,7 @@ internal class Line(
     private var servingTurn = Turn(0)
     private var servingLease = 0L
     private var servingSeq = Seq(0)
+    private val tap = UploadTap(conn.session)
 
     /** Takes the place for [reception]'s [turn] under [lease], the connection lent: false when the session has ended. */
     fun place(
@@ -56,6 +61,12 @@ internal class Line(
     }
 
     // ── Op ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /** Says what the attempt that has the place asks, as a recording keeps it: the request, so a replay sends it again. */
+    override fun save(into: CallBuilder) {
+        val r = placed
+        if (r is Reception) HttpCalls.describe(into, Http1Protocol.SEND, r.head, r.hasContent != 0)
+    }
 
     override fun run(now: Nanos) {
         val r = placed
@@ -106,7 +117,8 @@ internal class Line(
 
     override fun writeTo(out: ContentOutlet) {
         val r = serving
-        if (r is Reception) r.writeContent(servingTurn, out) else pool.refuseLate()
+        // While the session records, what the connection takes of the content is kept; otherwise the outlet is the connection's own.
+        if (r is Reception) r.writeContent(servingTurn, tap.over(out, servingSeq)) else pool.refuseLate()
     }
 
     override fun ended(

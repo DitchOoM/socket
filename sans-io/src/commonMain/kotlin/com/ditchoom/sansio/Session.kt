@@ -51,7 +51,7 @@ public interface Transport : LinkMemory {
 
     /**
      * Whether the sessions run on this transport keep every input of their machines in a recorder, to replay them: its config's
-     * `withReplay` ([Replaying.Off] by default: one check at each input, nothing built). A wrapper answers its inner transport's.
+     * replay setting ([Replaying.Off] by default: one check at each input, nothing built). A wrapper answers its inner transport's.
      */
     public fun replay(): Replaying = Replaying.Off
 
@@ -157,6 +157,13 @@ public abstract class Op {
      */
     public open fun reached(milestone: OpResult) {
     }
+
+    /**
+     * Puts what was asked into [into]: the call as a recording keeps it, so a replay can make it again
+     * ([ProtocolSession.replay]). Called on the caller's thread, only while the session records. An operation that asks
+     * nothing a replay needs leaves [into] empty.
+     */
+    public abstract fun save(into: CallBuilder)
 }
 
 /** How an [Op] went, in the protocol's own encoding (a reason code, a milestone). */

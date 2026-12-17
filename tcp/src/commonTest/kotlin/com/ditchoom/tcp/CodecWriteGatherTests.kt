@@ -15,6 +15,7 @@ import com.ditchoom.io.chunk.TallySnapshot
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.TransportConfig
@@ -108,6 +109,7 @@ class CodecWriteGatherTests {
             val job = scope.launch { flow.collect { accepted.complete(it) } }
             val config =
                 TransportConfig.Default
+                    .leaked()
                     .withConnectTimeout(5.seconds)
                     .withNoDelay()
                     .withSendBudget(SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = early))
@@ -167,7 +169,13 @@ class CodecWriteGatherTests {
             val accepted = CompletableDeferred<ClientSocket>()
             val scope = CoroutineScope(Dispatchers.Default)
             val job = scope.launch { flow.collect { accepted.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds).withNoDelay())
+            val client =
+                ClientSocket.allocate(
+                    TransportConfig.Default
+                        .leaked()
+                        .withConnectTimeout(5.seconds)
+                        .withNoDelay(),
+                )
             client.open(server.port(), "127.0.0.1")
             val peer = accepted.await()
             try {

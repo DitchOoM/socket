@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.edge.ConnectDeadline
@@ -54,7 +54,7 @@ class CoreWildcardReplySourceTests {
                         port = server.port,
                         serverName = "localhost",
                         options = coreTestOptions,
-                        factory = BufferPool.io,
+                        factory = leakedMemory(),
                         api = platformQuicheApi(),
                         deadline = ConnectDeadline.after(10.seconds),
                         readPolicy = Deadline.Within(10.seconds),

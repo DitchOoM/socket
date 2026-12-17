@@ -9,6 +9,7 @@ import com.ditchoom.http.h3.client.Http3Response
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerRequest
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
@@ -490,9 +491,9 @@ class Http3MalformedMessageTests {
         val peer = ScriptedPeer(pieces, row.ending)
         var outcome: Outcome = Outcome.NotReached
         val quic = FakeQuicConnection(uniSinks(*clientUniIds), incoming = emptyList(), bidi = ArrayDeque(listOf(FakeStream(0, peer))))
-        val link = QuicLink(quic, TransportConfig.Default)
+        val link = QuicLink(quic, TransportConfig.Default.leaked())
         coroutineScope {
-            val connection = Http3Connection.bootstrap(this, link, TransportConfig.Default, -1)
+            val connection = Http3Connection.bootstrap(this, link, TransportConfig.Default.leaked(), -1)
             outcome =
                 try {
                     val response = connection.request(Http3Request(method = row.method, authority = "h.test", path = "/"))
@@ -612,7 +613,7 @@ class Http3MalformedMessageTests {
                             }
                         },
                 )
-            val config = TransportConfig.Default
+            val config = TransportConfig.Default.leaked()
             link = QuicLink(connection, config)
             Http3ServerConnection(this, link, config, 0.bytes, onRequest = {
                 outcome =

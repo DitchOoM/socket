@@ -9,7 +9,7 @@ import com.ditchoom.buffer.bytes
 import kotlin.time.Duration
 
 /**
- * One change to a recording of real bytes, applied by [edit]: what [cutDown][RecordingEdit] and a scrub are made of. Every
+ * One change to a recording of real bytes, applied by [edit]: what [shrinkRecording][RecordingEdit] and a scrub are made of. Every
  * index counts the recording's replay facts (the facts of [Recording.all] that are [ReplayFact]s), from zero, in order.
  *
  * ```
@@ -77,7 +77,7 @@ public sealed interface RecordingEdit {
 
 /**
  * Which contents a scrub overwrites besides the known secrets: [Keep] none, or [Overwrite] the parts of every call that
- * [Player.contentParts] names. What the peer sent is never "contents": name its secrets as [Secrets].
+ * [Protocol.contentParts] names. What the peer sent is never "contents": name its secrets as [Secrets].
  */
 @ExperimentalSansIoApi
 public sealed interface ScrubContents {
@@ -86,11 +86,11 @@ public sealed interface ScrubContents {
         override fun toString(): String = "ScrubContents.Keep"
     }
 
-    /** The byte parts of each call that [player] says are its contents. */
+    /** The byte parts of each call that [protocol] says are its contents. */
     public class Overwrite(
-        public val player: Player,
+        public val protocol: Protocol,
     ) : ScrubContents {
-        override fun toString(): String = "ScrubContents.Overwrite(${player.machine})"
+        override fun toString(): String = "ScrubContents.Overwrite(${protocol.name})"
     }
 }
 
@@ -161,18 +161,22 @@ public sealed interface SecretForm {
 /**
  * What a scrub looked at: the [searched] forms (none when there were no secrets), the [unmatched] secrets (found in no form
  * anywhere in the recording), and when each failure whose text held a secret was recorded ([failureTexts]): those failures are
- * kept as a stand-in of their branch with the text overwritten, because a protocol's own failure class cannot be rebuilt.
+ * kept as a stand-in of their branch with the text overwritten, because a protocol's own failure class cannot be rebuilt. A secret
+ * found in the bytes the machine wrote ([SentBytes.Keep]) is not overwritten, and the sessions that wrote it are [sentSecret]: the file
+ * would no longer say what the machine writes.
  */
 @ExperimentalSansIoApi
 public class ScrubFindings internal constructor(
     public val searched: List<SecretForm>,
     public val unmatched: Secrets,
     public val failureTexts: List<Nanos>,
+    public val sentSecret: List<Where.Session>,
 ) {
-    override fun toString(): String = "ScrubFindings(searched=$searched, unmatched=$unmatched, failureTexts=${failureTexts.size})"
+    override fun toString(): String =
+        "ScrubFindings(searched=$searched, unmatched=$unmatched, failureTexts=${failureTexts.size}, sentSecret=${sentSecret.size})"
 
     internal companion object {
-        val None = ScrubFindings(emptyList(), Secrets.None, emptyList())
+        val None = ScrubFindings(emptyList(), Secrets.None, emptyList(), emptyList())
     }
 }
 
@@ -268,7 +272,7 @@ public fun Recording<out Replayable>.edit(
 
 /**
  * A copy of this recording as what a file read gives ([ReadBack.Replayable]): its copies are made in [memory], and
- * [ReadBack.Replayable.release] gives them back. [machine] is the player that can play it.
+ * [ReadBack.Replayable.release] gives them back. [machine] is the protocol that can play it.
  */
 @ExperimentalSansIoApi
 public fun Recording<out Replayable>.toReadBack(

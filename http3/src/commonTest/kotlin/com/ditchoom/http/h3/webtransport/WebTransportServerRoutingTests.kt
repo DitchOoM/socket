@@ -11,6 +11,7 @@ import com.ditchoom.http.h3.StalledStream
 import com.ditchoom.http.h3.countedPool
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.testkit.flight.recordedTest
@@ -227,7 +228,7 @@ class WebTransportServerRoutingTests {
             val rig =
                 serverRig(
                     config =
-                        TransportConfig.Default.withReadPolicy(
+                        TransportConfig.Default.leaked().withReadPolicy(
                             com.ditchoom.io.Deadline
                                 .Within(2.seconds),
                         ),

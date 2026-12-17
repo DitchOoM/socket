@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
@@ -123,21 +124,23 @@ class CoreSharedPortTests {
     }
 
     private suspend fun CoroutineScope.sharedPort(): SharedPort {
-        val socket = UdpSocket.bind(LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(this)
+        val socket = UdpSocket.bind(LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
         val stun = Channel<MultiplexedDatagram>(Channel.UNLIMITED)
         launch { socket.datagrams.collect { stun.send(it) } }
         return SharedPort(socket, stun)
     }
 
     private suspend fun serving(server: SharedPort): QuicListener =
-        assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(server.socket.quic, platformTlsConfig(), options)).value
+        assertIs<QuicServe.Serving<QuicListener>>(
+            serveQuicOnCore(server.socket.quic, platformTlsConfig(), options, memory = leakedMemory()),
+        ).value
 
     private suspend fun dial(
         client: SharedPort,
         server: SharedPort,
     ): QuicConnection {
         val at = QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), server.socket.localAddress.port)
-        return connectQuicOnCore(client.socket.quic, at, "localhost", options, WAIT)
+        return connectQuicOnCore(client.socket.quic, at, "localhost", options, WAIT, memory = leakedMemory())
             .getOrElse { throw AssertionError("the client on the shared port did not connect: $it") }
     }
 

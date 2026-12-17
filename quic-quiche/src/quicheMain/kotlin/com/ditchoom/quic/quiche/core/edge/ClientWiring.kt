@@ -9,7 +9,6 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.HandshakeRule
 import com.ditchoom.quic.quiche.core.conn.KeptTicket
@@ -28,6 +27,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import com.ditchoom.quic.quiche.traceRecorderFor
 import com.ditchoom.quic.session.QuicSessionId
+import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CoroutineScope

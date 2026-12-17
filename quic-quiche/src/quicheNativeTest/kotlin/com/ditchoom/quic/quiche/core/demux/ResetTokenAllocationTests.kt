@@ -2,7 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.demux
 
-import com.ditchoom.quic.quiche.SystemEntropy
+import com.ditchoom.sansio.SystemEntropy
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.GCInfo
 import kotlin.native.runtime.NativeRuntimeApi

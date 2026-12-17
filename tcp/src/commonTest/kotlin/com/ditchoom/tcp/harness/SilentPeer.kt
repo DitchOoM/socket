@@ -1,6 +1,7 @@
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.Charset
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.transport.ClientSocket
@@ -85,7 +86,7 @@ class SilentPeer private constructor(
          * accept loop. Returns as soon as the listener is bound; use
          * [awaitAccepted] to synchronize on the client's connection.
          */
-        suspend fun start(config: TransportConfig = TransportConfig.Default): SilentPeer {
+        suspend fun start(config: TransportConfig = TransportConfig.Default.leaked()): SilentPeer {
             val server = ServerSocket.allocate(config)
             val flow = server.bindLoopback()
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())

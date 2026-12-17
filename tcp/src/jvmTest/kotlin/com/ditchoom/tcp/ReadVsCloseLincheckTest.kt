@@ -3,6 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
@@ -195,7 +196,7 @@ private fun readVsCloseOptions(
 private const val INVOCATIONS = 300
 
 /** The loop-seated client, the only JVM transport. */
-private fun nioSelector() = SeatClientToServerSocket(TransportConfig.Default)
+private fun nioSelector() = SeatClientToServerSocket(TransportConfig.Default.leaked())
 
 class NioSelectorSilentPeerReadVsCloseLincheckTest : ReadVsCloseModel(::nioSelector, null, false) {
     @Test

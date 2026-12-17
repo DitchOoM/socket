@@ -7,14 +7,13 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallBuilder
+import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.Credit
-import com.ditchoom.sansio.Describes
 import com.ditchoom.sansio.Inlet
-import com.ditchoom.sansio.Limits
 import com.ditchoom.sansio.LinkAttempt
 import com.ditchoom.sansio.Machine
-import com.ditchoom.sansio.MachineFactory
 import com.ditchoom.sansio.Mark
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Next
@@ -22,11 +21,14 @@ import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Outlet
 import com.ditchoom.sansio.PlayedCall
-import com.ditchoom.sansio.Player
+import com.ditchoom.sansio.Protocol
+import com.ditchoom.sansio.ProtocolSession
 import com.ditchoom.sansio.Reconnect
-import com.ditchoom.sansio.RecordedCall
+import com.ditchoom.sansio.Replaying
+import com.ditchoom.sansio.Reply
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Want
 import com.ditchoom.sansio.Where
 
@@ -35,10 +37,9 @@ import com.ditchoom.sansio.Where
  * starts with `K` under a [Credit] and tells what came back, writes what ops owe, and ticks every 100 ns. Its state is its log.
  */
 class EchoMachine(
-    private val session: Session,
     private val log: StringBuilder,
 ) : Machine {
-    val owed = ArrayDeque<Pair<Seq, String>>()
+    val owed = ArrayDeque<Pair<Reply<Long>, String>>()
     private val kept = ArrayList<ByteSegments>()
     private val credit = Credit()
     private val echo = ArrayDeque<String>()
@@ -76,10 +77,10 @@ class EchoMachine(
             out.cut(Mark.EndOfMessage)
         }
         while (owed.isNotEmpty() && out.buffer().remaining() >= owed.first().second.length) {
-            val (seq, text) = owed.removeFirst()
+            val (reply, text) = owed.removeFirst()
             out.buffer().writeText(text)
             out.cut(Mark.EndOfMessage)
-            check(session.settle(seq, OpResult(text.length.toLong())) == com.ditchoom.sansio.Settle.Settled)
+            check(reply.ok(text.length.toLong()) == Settle.Settled)
         }
         log.append("flush@${now.raw};")
         return Next.wakeAt(Nanos(due))
@@ -99,23 +100,44 @@ class EchoMachine(
     }
 }
 
-/** The sessions of [EchoMachine], as a player: the machine's own log is what the new code did. */
+/** The sessions of [EchoMachine], as a protocol: the machine's own log is what the new code did. */
 class Echoes(
     private val reconnect: Reconnect = Reconnect.Never,
-) : MachineFactory,
-    Player {
+) : Protocol("echo/1") {
     val log = StringBuilder()
     private val machines = HashMap<Session, EchoMachine>()
     private val told = ArrayList<PlayedCall>()
 
-    override fun machine(
-        session: Session,
-        link: LinkAttempt,
-    ): Machine = EchoMachine(session, log).also { machines[session] = it }
+    override val bytesEncoding: BytesEncoding get() = BytesEncoding.Plain
 
-    override fun verdict(end: Failure): Failure = end
+    override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = Mine()
 
-    fun session(): Session = Session(this, Limits.Default, reconnect)
+    fun session(): Session = Session(Mine(), Replaying.Off)
+
+    /** What the app was told, live. */
+    fun answers(): List<PlayedCall> = told
+
+    private inner class Mine : ProtocolSession {
+        lateinit var machine: EchoMachine
+
+        override val reconnect: Reconnect get() = this@Echoes.reconnect
+
+        override fun machine(
+            session: Session,
+            link: LinkAttempt,
+        ): Machine =
+            EchoMachine(log).also {
+                machine = it
+                machines[session] = it
+            }
+
+        override fun verdict(end: Failure): Failure = end
+
+        override fun replay(
+            call: CallParts,
+            reply: Reply<Any>,
+        ): Op = Repeated(this, call.textOf(0), reply)
+    }
 
     /** A line to write; says what it was, so a replay can repeat it. */
     inner class Say(
@@ -124,10 +146,14 @@ class Echoes(
         private val text: String,
         var seq: Seq = Seq(-1),
     ) : Op(),
-        Describes {
+        Reply<Long> {
         override fun run(now: Nanos) {
-            machines.getValue(on).owed.addLast(seq to text)
+            machines.getValue(on).owed.addLast(this to text)
         }
+
+        override fun ok(value: Long): Settle = on.settle(seq, OpResult(value))
+
+        override fun failed(why: Failure): Settle = Settle.AlreadySettled
 
         override fun settled(outcome: OpResult) {
             told += PlayedCall(session, seq.raw, outcome.raw)
@@ -137,9 +163,33 @@ class Echoes(
             told += PlayedCall(session, seq.raw, "ended")
         }
 
-        override fun describe(into: CallBuilder) {
+        override fun save(into: CallBuilder) {
             into.kind("say").text(text)
         }
+    }
+
+    /** A recorded line, asked again of a session's machine. */
+    private inner class Repeated(
+        private val mine: Mine,
+        private val text: String,
+        private val reply: Reply<Any>,
+    ) : Op(),
+        Reply<Long> {
+        override fun run(now: Nanos) {
+            mine.machine.owed.addLast(this to text)
+        }
+
+        override fun ok(value: Long): Settle = reply.ok(value)
+
+        override fun failed(why: Failure): Settle = reply.failed(why)
+
+        override fun settled(outcome: OpResult) = Unit
+
+        override fun ended(end: Failure) {
+            val _ = reply.failed(end)
+        }
+
+        override fun save(into: CallBuilder) = Unit
     }
 
     /** Places and submits a line to write on [session]. */
@@ -152,19 +202,4 @@ class Echoes(
         val _ = session.submit(op.seq)
         return op.seq
     }
-
-    // ── Player ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-    override val machine: String get() = "echo/1"
-
-    override val bytesEncoding: com.ditchoom.sansio.BytesEncoding get() = com.ditchoom.sansio.BytesEncoding.Plain
-
-    override fun session(at: Where.Session): Session = session()
-
-    override fun again(
-        session: Session,
-        call: RecordedCall,
-    ): Op = Say(session, session.driven.at, call.parts.textOf(0), call.seq)
-
-    override fun answers(): List<PlayedCall> = told
 }

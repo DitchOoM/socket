@@ -12,7 +12,6 @@ import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.ReceiveCeiling
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.conn.SlotRules
 import com.ditchoom.quic.quiche.core.demux.Admission
@@ -67,6 +66,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.PassCounter
+import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CompletableDeferred
@@ -216,7 +216,7 @@ internal class ServerSetup(
         moved(SetupOwner.Built(loop, socketIo.io))
         val sendPort = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
         val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
-        val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound)
+        val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound, clock)
         val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, config.clocks)
         val parts =
             ServerParts(

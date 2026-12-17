@@ -6,8 +6,10 @@ package com.ditchoom.sansio
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
+import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
 import kotlin.time.Duration
@@ -65,6 +67,47 @@ internal abstract class ReplayLane {
         now: Nanos,
     )
 
+    /** A copy of [piece] for [uploadSent] (or [uploadDropped]): taken before the connection is offered the piece, which it may close. */
+    abstract fun uploadCopy(piece: ByteSegments): ByteSegments
+
+    /** The connection took the piece of the call at [seq] that [copy] copies. */
+    abstract fun uploadSent(
+        seq: Long,
+        copy: ByteSegments,
+    )
+
+    /** The connection did not take the piece [copy] copies. */
+    abstract fun uploadDropped(copy: ByteSegments)
+
+    /** The connection was offered step [step] of the call at [seq]'s content and did not take it. */
+    abstract fun uploadRefused(
+        seq: Long,
+        step: Int,
+        size: Int,
+    )
+
+    /** The connection took the end of the content of the call at [seq]. */
+    abstract fun uploadEnded(
+        seq: Long,
+        trailers: Fields,
+    )
+
+    /** The ring numbered [ring] settled [seq] as [how]; any thread. */
+    abstract fun handled(
+        ring: Int,
+        seq: Long,
+        how: Settlement,
+    )
+
+    /** An int from [live], kept when this keeps. */
+    abstract fun nextInt(live: RandomSource): Int
+
+    /** [buffer]'s room filled by [live], kept when this keeps. */
+    abstract fun fill(
+        live: RandomSource,
+        buffer: WriteBuffer,
+    )
+
     object Off : ReplayLane() {
         override fun opened(
             rung: RungName,
@@ -110,8 +153,44 @@ internal abstract class ReplayLane {
             end: Failure,
             now: Nanos,
         ) = Unit
+
+        override fun uploadCopy(piece: ByteSegments): ByteSegments = EMPTY
+
+        override fun uploadSent(
+            seq: Long,
+            copy: ByteSegments,
+        ) = Unit
+
+        override fun uploadDropped(copy: ByteSegments) = Unit
+
+        override fun uploadRefused(
+            seq: Long,
+            step: Int,
+            size: Int,
+        ) = Unit
+
+        override fun uploadEnded(
+            seq: Long,
+            trailers: Fields,
+        ) = Unit
+
+        override fun handled(
+            ring: Int,
+            seq: Long,
+            how: Settlement,
+        ) = Unit
+
+        override fun nextInt(live: RandomSource): Int = live.nextInt()
+
+        override fun fill(
+            live: RandomSource,
+            buffer: WriteBuffer,
+        ) = live.fill(buffer)
     }
 }
+
+/** What a copy of no bytes is: no segments (handle 0 is never a real one, and a size of 0 never reads or closes it). */
+private val EMPTY: ByteSegments = byteSegmentsOf(0L)
 
 internal class Keeping(
     private val on: Replaying.On,
@@ -179,7 +258,7 @@ internal class Keeping(
         on.keep(FlushBegan(at, now))
         outlet.begin(out)
         val next = machine.onFlush(outlet, now)
-        on.keep(outlet.ended(at, next))
+        outlet.finish(next)
         return next
     }
 
@@ -200,14 +279,9 @@ internal class Keeping(
             on.recorder.refuse(on.clock.now())
             return
         }
-        val call =
-            if (op is Describes) {
-                val builder = CallBuilder(on.memory, on)
-                op.describe(builder)
-                builder.build()
-            } else {
-                CallParts.None
-            }
+        val builder = CallBuilder(on.memory, on)
+        op.save(builder)
+        val call = builder.build()
         on.keep(Submitted(at, seq, call))
     }
 
@@ -225,6 +299,83 @@ internal class Keeping(
         end: Failure,
         now: Nanos,
     ) = on.keep(DialAnswered(at, now, end))
+
+    override fun uploadCopy(piece: ByteSegments): ByteSegments {
+        val size = piece.size.inWholeBytes.toInt()
+        if (size == 0) return EMPTY
+        if (!on.recorder.admits(size)) {
+            on.recorder.refuse(on.clock.now())
+            return EMPTY
+        }
+        return on.copyOf(piece)
+    }
+
+    override fun uploadSent(
+        seq: Long,
+        copy: ByteSegments,
+    ) {
+        if (copy != EMPTY) on.keep(UploadSent(at, seq, copy, copy.size.inWholeBytes.toInt()))
+    }
+
+    override fun uploadDropped(copy: ByteSegments) {
+        if (copy != EMPTY) copy.close()
+    }
+
+    override fun uploadRefused(
+        seq: Long,
+        step: Int,
+        size: Int,
+    ) = on.keep(UploadRefused(at, seq, step, size))
+
+    override fun uploadEnded(
+        seq: Long,
+        trailers: Fields,
+    ) {
+        var size = 0L
+        for (i in 0 until trailers.size) size += trailers.value(i).remaining()
+        if (!on.recorder.admits(size.toInt())) {
+            on.recorder.refuse(on.clock.now())
+            return
+        }
+        on.keep(UploadEnded(at, seq, KeptFields.copyOf(trailers, on.memory)))
+    }
+
+    override fun handled(
+        ring: Int,
+        seq: Long,
+        how: Settlement,
+    ) = on.keep(MessageHandled(at, ring, seq, how))
+
+    override fun nextInt(live: RandomSource): Int {
+        val value = live.nextInt()
+        if (!on.recorder.admits(Int.SIZE_BYTES)) {
+            on.recorder.refuse(on.clock.now())
+            return value
+        }
+        val chunk = on.memory.allocate(Int.SIZE_BYTES.bytes)
+        chunk.writeInt(value)
+        chunk.resetForRead()
+        on.keep(RandomUsed(at, byteSegmentsOfChunk(chunk), Int.SIZE_BYTES))
+        return value
+    }
+
+    override fun fill(
+        live: RandomSource,
+        buffer: WriteBuffer,
+    ) {
+        val size = buffer.remaining()
+        if (size == 0) return
+        if (!on.recorder.admits(size)) {
+            on.recorder.refuse(on.clock.now())
+            live.fill(buffer)
+            return
+        }
+        val chunk = on.memory.allocate(size.bytes)
+        live.fill(chunk)
+        chunk.resetForRead()
+        buffer.write(chunk, 0, size)
+        on.keep(RandomUsed(at, byteSegmentsOfChunk(chunk), size))
+    }
 
     /**
      * The number [credit] is known by in this recording, in the order the machine made them; its releases are kept from now on.
@@ -275,21 +426,38 @@ internal class Keeping(
         ): ByteSegments = throw NoOfferToKeep()
     }
 
-    /** The machine's outlet: the pump's, with what the machine asked and what it wrote summed up. */
+    /**
+     * The machine's outlet: the pump's, with what the machine asked and what it wrote summed up. What it wrote is one stream, in
+     * the order it is sent: its writes in the buffer, and each body it linked where it was linked. A body a link copies into
+     * the buffer and one it keeps by reference are the same bytes in that stream, so a recording made on one transport is
+     * played on another.
+     */
     private inner class KeepingOutlet : Outlet {
         private var over: Outlet = NoOutlet
         private val written = ArrayList<WriteBuffer>(1)
         private var from = 0
+
+        /** Where the buffer's writes not yet in the stream start. */
+        private var mark = 0
         private var cuts = 0
         private var links = 0
-        private var cutHash = 0L
+        private var hash = 0L
+
+        /** How many bytes the stream holds. */
+        private var count = 0L
+
+        /** The stream's copies, when the recording keeps the bytes: in order, each owned until [finish]. */
+        private val kept = ArrayList<ByteSegments>(2)
+        private val keeps get() = on.sent == SentBytes.Keep
 
         fun begin(out: Outlet) {
             over = out
             written.clear()
             cuts = 0
             links = 0
-            cutHash = 0L
+            hash = 0L
+            count = 0L
+            kept.clear()
         }
 
         override fun buffer(): WriteBuffer {
@@ -297,14 +465,15 @@ internal class Keeping(
             if (written.isEmpty()) {
                 written.add(buffer)
                 from = buffer.position()
+                mark = from
                 on.keep(RoomGiven(at, buffer.remaining()))
             }
             return buffer
         }
 
         override fun cut(mark: Mark) {
-            val place = if (written.isEmpty()) from else written[0].position()
-            cutHash = mix(mix(cutHash, (place - from).toLong()), mark.raw.toLong())
+            val place = count + if (written.isEmpty()) 0 else written[0].position() - this.mark
+            hash = mix(mix(hash, place), mark.raw.toLong())
             cuts++
             over.cut(mark)
         }
@@ -314,28 +483,72 @@ internal class Keeping(
             mark: Mark,
         ): Put {
             val size = body.size.inWholeBytes
+            if (written.isNotEmpty()) seal(written[0].position())
+            // The body is read before the link: a link that takes it may close it at once.
+            var summed = hash
+            body.forEachRun { for (i in it.position() until it.limit()) summed = mix(summed, it[i].toLong()) }
+            val copy = if (keeps && size > 0) on.copyOf(body) else EMPTY
             val put = over.link(body, mark)
             val taken = put == Put.Taken
             links++
-            if (taken) cutHash = mix(mix(cutHash, size), mark.raw.toLong())
+            if (taken) {
+                hash = mix(mix(summed, size), mark.raw.toLong())
+                count += size
+                if (copy != EMPTY) kept.add(copy)
+            } else if (copy != EMPTY) {
+                copy.close()
+            }
+            if (written.isNotEmpty()) this.mark = written[0].position()
             on.keep(LinkAnswered(at, size, put))
             return put
         }
 
-        fun ended(
-            at: Where.Session,
-            next: Next,
-        ): FlushEnded {
-            var wrote = 0
-            var hash = cutHash
-            if (written.isNotEmpty()) {
-                val buffer = written[0]
-                val to = buffer.position()
-                wrote = to - from
-                // Only a buffer that can be read back is summed; the length and the cuts are kept for any.
-                if (wrote > 0 && buffer is ReadBuffer) for (i in from until to) hash = mix(hash, buffer[i].toLong())
+        /** The machine's writes from [mark] to [to] join the stream. */
+        private fun seal(to: Int) {
+            val buffer = written[0]
+            val n = to - mark
+            if (n <= 0) return
+            // Only a buffer that can be read back is summed or kept; the length and the cuts are kept for any.
+            if (buffer is ReadBuffer) {
+                for (i in mark until to) hash = mix(hash, buffer[i].toLong())
+                if (keeps) {
+                    val chunk = on.memory.allocate(n.bytes)
+                    chunk.write(buffer, mark, n)
+                    chunk.resetForRead()
+                    kept.add(byteSegmentsOfChunk(chunk))
+                }
             }
-            return FlushEnded(at, wrote, cuts, links, hash, next)
+            count += n
+            mark = to
+        }
+
+        /** The turn is over: what was written is kept when asked, and what the machine answered. */
+        fun finish(next: Next) {
+            if (written.isNotEmpty()) seal(written[0].position())
+            if (keeps) keepBytes()
+            on.keep(FlushEnded(at, count.toInt(), cuts, links, hash, next))
+        }
+
+        private fun keepBytes() {
+            val total = kept.sumOf { it.size.inWholeBytes }.toInt()
+            if (!on.recorder.admits(total)) {
+                on.recorder.refuse(on.clock.now())
+                for (k in kept) k.close()
+                kept.clear()
+                return
+            }
+            if (total == 0) {
+                on.keep(BytesSent(at, EMPTY, 0))
+                return
+            }
+            val chunk = on.memory.allocate(total.bytes)
+            for (k in kept) {
+                k.forEachRun { chunk.write(it, it.position(), it.remaining()) }
+                k.close()
+            }
+            kept.clear()
+            chunk.resetForRead()
+            on.keep(BytesSent(at, byteSegmentsOfChunk(chunk), total))
         }
     }
 
@@ -356,9 +569,6 @@ internal class Keeping(
             hash: Long,
             value: Long,
         ): Long = (hash xor value) * -0x100000001b3L
-
-        /** What an arrival of no new bytes holds: no segments (handle 0 is never a real one, and a size of 0 never reads or closes it). */
-        val EMPTY: ByteSegments = byteSegmentsOf(0L)
     }
 }
 

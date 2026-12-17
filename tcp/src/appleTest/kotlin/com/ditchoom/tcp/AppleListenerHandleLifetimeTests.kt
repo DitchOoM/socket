@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
@@ -95,7 +96,7 @@ class AppleListenerHandleLifetimeTests {
             server.bindLoopback() // no collector: every arriving connection is queued and never taken
             val clients =
                 List(3) {
-                    ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(5.seconds)).also {
+                    ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds)).also {
                         it.open(server.port(), "127.0.0.1")
                     }
                 }

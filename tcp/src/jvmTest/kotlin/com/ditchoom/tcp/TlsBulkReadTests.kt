@@ -8,6 +8,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.LocalStall
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.ReadBufferSource
@@ -452,4 +453,9 @@ internal const val RECORD_ROOM = 0
 
 /** Plaintext pooled over [factory], each buffer the size the engine asks (no 64 KiB read floor): records overflow it as sized. */
 internal fun plaintextsOf(factory: BufferFactory): ReadBufferSource =
-    ReadBufferSource(TransportConfig.Default.withBufferFactory(factory).withIo(IoTuning.Default.withReadBufferSize(1.bytes)))
+    ReadBufferSource(
+        TransportConfig.Default
+            .leaked()
+            .withBufferFactory(factory)
+            .withIo(IoTuning.Default.withReadBufferSize(1.bytes)),
+    )

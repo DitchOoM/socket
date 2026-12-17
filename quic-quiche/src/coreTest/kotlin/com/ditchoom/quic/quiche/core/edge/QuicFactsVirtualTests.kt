@@ -5,12 +5,15 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.AbortKind
+import com.ditchoom.quic.CloseAsked
 import com.ditchoom.quic.CloseDatagramSent
 import com.ditchoom.quic.CloseNotSent
 import com.ditchoom.quic.CloseNotSentWhy
+import com.ditchoom.quic.DatagramSent
 import com.ditchoom.quic.Doer
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
@@ -20,6 +23,7 @@ import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StopSkipped
 import com.ditchoom.quic.StopSkippedWhy
@@ -30,6 +34,10 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.core.testing.readTestText
+import com.ditchoom.quic.quiche.core.testing.scratchDirectory
+import com.ditchoom.quic.quiche.core.testing.writeTestText
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.sansio.AllLayers
@@ -145,14 +153,30 @@ class QuicFactsVirtualTests {
         )
     }
 
-    @Test
-    fun aCloseThatCouldNotLeaveAServerWhoseHandshakeNeverConfirmedIsToldWithWhy() {
+    /** What one run of an unconfirmed server's close showed: the facts told, and what the link carried from the server around the ask. */
+    private class CloseRun(
+        val facts: List<Observed>,
+        /** Server datagrams on the link when the run ended. */
+        val wireTotal: Int,
+    ) {
+        val asked: Boolean get() = facts.any { it is CloseAsked }
+
+        /**
+         * What the link carried beyond the datagrams told before the ask. Counted in the facts' own order and not as the observer
+         * hears of the ask: it hears on a thread of its own, after the link may already have carried the close.
+         */
+        val leftAfterTheAsk: Int get() = wireTotal - facts.takeWhile { it !is CloseAsked }.count { it is DatagramSent }
+    }
+
+    /**
+     * A server whose first flight went out and whose client's address then went dark runs to its handshake deadline, where it asks
+     * to close with the handshake never confirmed: the only datagrams the close could ride are the ones the link carried after the ask.
+     */
+    private fun unconfirmedServerClosing(tls: QuicTlsConfig = platformTlsConfig()): CloseRun {
+        var wireTotal = 0
         VirtualPair.with(
-            options.copy(
-                keepAlive =
-                    com.ditchoom.quic.KeepAlivePolicy
-                        .Every(2.seconds),
-            ),
+            options.copy(keepAlive = KeepAlivePolicy.Every(2.seconds)),
+            tls = tls,
             serverConfig = ServerConfig(observe = watch()),
             start = PairStart.Started,
         ) { pair ->
@@ -161,14 +185,48 @@ class QuicFactsVirtualTests {
             pair.defaultDark = true
             pair.unbound += pair.clientAddress()
             pair.runFor(60.seconds)
+            wireTotal = pair.sentBy(End.Server).size
         }
         val facts = told { it is CloseNotSent || it is CloseDatagramSent }
-        println("CLOSE COULD NOT LEAVE\n" + facts.joinToString("\n"))
-        // Whether a close finds anything to leave with before the handshake is confirmed depends on the probes in flight, which
-        // differ by quiche build: either way it is told, once, and a close that could not leave says why.
-        val outcome = facts.filter { it is CloseNotSent || it is CloseDatagramSent }
-        assertEquals(1, outcome.size, "the close is told once, sent or not: $facts")
-        val notSent = outcome.single()
-        if (notSent is CloseNotSent) assertEquals(CloseNotSentWhy.AmplificationLimit, notSent.why)
+        println("CLOSE COULD NOT LEAVE (server datagrams on the link: $wireTotal)\n" + facts.joinToString("\n"))
+        return CloseRun(facts, wireTotal)
+    }
+
+    @Test
+    fun aCloseOfAServerWhoseHandshakeNeverConfirmedIsToldSentExactlyWhenADatagramLeftAfterTheAsk() {
+        val run = unconfirmedServerClosing()
+        assertTrue(run.asked, "the close was asked: ${run.facts}")
+        val outcome = run.facts.filter { it is CloseNotSent || it is CloseDatagramSent }
+        assertEquals(1, outcome.size, "the close is told once, sent or not: ${run.facts}")
+        if (run.leftAfterTheAsk > 0) {
+            assertIs<CloseDatagramSent>(outcome.single(), "the link carried ${run.leftAfterTheAsk} server datagram(s) after the ask")
+        } else {
+            val notSent = assertIs<CloseNotSent>(outcome.single(), "the link carried nothing from the server after the ask")
+            assertEquals(CloseNotSentWhy.AmplificationLimit, notSent.why)
+        }
+        assertEquals(
+            run.wireTotal,
+            run.facts.count { it is DatagramSent },
+            "every datagram the server's link carried was told as sent, and none else: ${run.facts}",
+        )
+    }
+
+    @Test
+    fun aCloseOfAServerWhoseFirstFlightSpentTheWholeCreditIsToldNotSentWithTheAmplificationLimit() {
+        // The platform's own certificate repeated far past 3 x 1200 bytes: the first flight spends the whole credit the client's 1200 bytes gave.
+        val own = platformTlsConfig()
+        val chain = readTestText(own.certChainPath)
+        val path = scratchDirectory("quic-facts-chain") + "/chain.crt"
+        writeTestText(path, chain.repeat(40))
+        val run = unconfirmedServerClosing(QuicTlsConfig(certChainPath = path, privKeyPath = own.privKeyPath))
+        assertTrue(run.asked, "the close was asked: ${run.facts}")
+        assertEquals(0, run.leftAfterTheAsk, "nothing could leave once the credit was spent: ${run.facts}")
+        val outcome = run.facts.filter { it is CloseNotSent || it is CloseDatagramSent }
+        val notSent = assertIs<CloseNotSent>(outcome.single(), "told once, as not sent: ${run.facts}")
+        assertEquals(CloseNotSentWhy.AmplificationLimit, notSent.why)
+        assertTrue(
+            run.facts.filterIsInstance<DatagramSent>().sumOf { it.size.inWholeBytes } >= 3 * 1200,
+            "the credit was spent by what the server sent: ${run.facts}",
+        )
     }
 }

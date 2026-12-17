@@ -64,6 +64,8 @@ class SessionAllocationTest {
     private class Pooled(
         private val factory: Factory,
     ) : Op() {
+        override fun save(into: CallBuilder) = Unit
+
         var seq = Seq(0)
         var outcomes = 0L
 

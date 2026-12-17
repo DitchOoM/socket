@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.TlsConfig
@@ -37,7 +38,12 @@ class SniStrictHostsTest {
                     .connect(
                         host,
                         443,
-                        (TransportConfig.Default.withNoDelay().withConnectTimeout(15.seconds)).withTls(TlsConfig.Default),
+                        (
+                            TransportConfig.Default
+                                .leaked()
+                                .withNoDelay()
+                                .withConnectTimeout(15.seconds)
+                        ).withTls(TlsConfig.Default),
                     ) {
                         val socket = this
                         assertTrue(socket.isOpen, "TLS handshake should succeed against $host")

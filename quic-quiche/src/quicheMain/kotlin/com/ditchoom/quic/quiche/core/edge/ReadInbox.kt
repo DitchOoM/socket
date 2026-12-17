@@ -241,9 +241,11 @@ internal class ReadInbox(
                 -> return settledOr()
             }
         val bytes = buffer.bytes
+        // The want is the read's real need; what the buffer can show in one piece is its room, and a read that needs more grows it as it gives back.
+        val need = minOf(waiting.want.need, bytes.room)
         if (bytes.from == bytes.until) {
             bytes.holds(0, 0)
-        } else if (bytes.from + waiting.want.need > bytes.room || bytes.room - bytes.until < bytes.room / 4) {
+        } else if (bytes.from + need > bytes.room || bytes.room - bytes.until < bytes.room / 4) {
             if (bytes.from > 0) bytes.compact()
         }
         end = table.fill(stream, bytes, end)
@@ -251,7 +253,7 @@ internal class ReadInbox(
         val until = bytes.until
         val length = until - from
         val met = end
-        if (length < waiting.want.need) {
+        if (length < need) {
             return when (met) {
                 // A full buffer cannot happen here: a read needs no more than the buffer's room, grown by its caller.
                 is ReadEnd.Open -> Retry.Again

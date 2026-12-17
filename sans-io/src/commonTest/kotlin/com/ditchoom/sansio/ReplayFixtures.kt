@@ -80,8 +80,7 @@ internal class EchoMachine(
 internal class Say(
     private val machines: EchoMachines,
     private val text: String,
-) : Op(),
-    Describes {
+) : Op() {
     var seq = Seq(-1)
 
     override fun run(now: Nanos) {
@@ -96,13 +95,15 @@ internal class Say(
         machines.log.append("ended ${seq.raw};")
     }
 
-    override fun describe(into: CallBuilder) {
+    override fun save(into: CallBuilder) {
         into.kind("say").text(text)
     }
 }
 
 /** An op that does not say what it was. */
 internal class Mute : Op() {
+    override fun save(into: CallBuilder) = Unit
+
     override fun run(now: Nanos) = Unit
 
     override fun settled(outcome: OpResult) = Unit

@@ -6,9 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.QuicheRecvInfo
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.sansio.SystemEntropy
 
 /**
  * What a client's moves spend, and the asks that spend it: the spare ids handed to the peer and read back retired, the

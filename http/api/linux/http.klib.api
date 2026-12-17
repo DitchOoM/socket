@@ -142,6 +142,7 @@ final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/
     final fun withH1(com.ditchoom.http.h1/H1Settings): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withH1|withH1(com.ditchoom.http.h1.H1Settings){}[0]
     final fun withMaxContentBytes(com.ditchoom.buffer/ByteCount): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withMaxContentBytes|withMaxContentBytes(com.ditchoom.buffer.ByteCount){}[0]
     final fun withPool(com.ditchoom.http.client/PoolLimits): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withPool|withPool(com.ditchoom.http.client.PoolLimits){}[0]
+    final fun withReplay(com.ditchoom.sansio/Recorder<out com.ditchoom.sansio/Replayable>, com.ditchoom.sansio/SentBytes = ...): com.ditchoom.http.client/HttpSettings // com.ditchoom.http.client/HttpSettings.withReplay|withReplay(com.ditchoom.sansio.Recorder<out|com.ditchoom.sansio.Replayable>;com.ditchoom.sansio.SentBytes){}[0]
 
     final object Companion { // com.ditchoom.http.client/HttpSettings.Companion|null[0]
         final val Default // com.ditchoom.http.client/HttpSettings.Companion.Default|{}Default[0]

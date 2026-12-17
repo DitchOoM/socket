@@ -5,6 +5,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
@@ -61,7 +62,7 @@ class Http3DockerInteropTests {
             .withHandshakePolicy(HandshakePolicy.Bounded(4.seconds))
 
     // Zero-copy stream I/O reads each buffer's native address ⇒ native-memory factory on K/N.
-    private val connectionOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+    private val connectionOptions = TransportConfig.Default.leaked().withBufferFactory(BufferFactory.deterministic())
 
     @Test
     fun evictingEncoderRoundTripsAgainstAioquic_orSkips() =

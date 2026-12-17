@@ -6,6 +6,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.NotNow
@@ -117,7 +118,7 @@ class DatagramReceiveShapeCounts {
                     withCoreServer(options = ON, onConnection = { echo(it.coreDatagrams, losing = LOST_ECHO) }) { server ->
                         val payload = payloadOf(ECHO_BYTES)
                         for (make in listOf<(CoreConnection) -> Shape>({ Suspending(it.coreDatagrams) }, { Batched(BatchReceiver(it)) })) {
-                            val client = connectCore(server.port, loops = loops, factory = BufferPool.io, options = ON)
+                            val client = connectCore(server.port, loops = loops, factory = leakedMemory(), options = ON)
                             val shape = make(client.connection)
                             val dispatcher = CountingDispatcher("dgram-shape-echo")
                             val before = statsOf(client.connection)
@@ -164,7 +165,7 @@ class DatagramReceiveShapeCounts {
                             { c: CoreConnection -> Batched(BatchReceiver(c)) } to Placement.OwnThread,
                             { c: CoreConnection -> Suspending(c.coreDatagrams) } to Placement.Unconfined,
                         )) {
-                            val client = connectCore(server.port, loops = loops, factory = BufferPool.io, options = ON)
+                            val client = connectCore(server.port, loops = loops, factory = leakedMemory(), options = ON)
                             val sending = client.connection.coreDatagrams
                             // The first datagram makes the server's connection; the receiver starts once it is handed over.
                             payload.position(0)

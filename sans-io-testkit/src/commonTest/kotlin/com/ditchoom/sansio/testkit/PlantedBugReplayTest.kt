@@ -71,7 +71,7 @@ class PlantedBugReplayTest {
         assertTrue(run.isOver)
         assertTrue(tickets.broken == 1, "the bug counted the cut line")
         if (!chatter) assertEquals(53L, tickets.answers().single().answer, "the bug: 12 + 34 + 7, not 1234 + 7")
-        val saved = recorder.recording().encode(memory, tickets.machine, RealBytesOnCi.Allow)
+        val saved = recorder.recording().encode(memory, tickets.name, RealBytesOnCi.Allow)
         recorder.release()
         return saved
     }
@@ -87,7 +87,7 @@ class PlantedBugReplayTest {
         val failure =
             assertFailsWith<AssertionError> {
                 replayTest(recordingOf(file), Tickets(bug = true), memory) { played ->
-                    assertEquals(Course.Followed, played.course, "$played")
+                    assertEquals(ReplayResult.Same, played.result, "$played")
                     theRegressionTest(played)
                 }
             }
@@ -97,7 +97,7 @@ class PlantedBugReplayTest {
         var report = ""
         replayTest(recordingOf(file), Tickets(bug = false), memory) { played ->
             report = "$played"
-            assertIs<Course.Left>(played.course)
+            assertIs<ReplayResult.Different>(played.result)
             theRegressionTest(played)
         }
         assertTrue("recorded:" in report && "played:" in report, report)
@@ -113,13 +113,13 @@ class PlantedBugReplayTest {
         val read = RecordingFile.read(file, memory)
         assertIs<ReadBack.Replayable>(read)
         val played = play(read, Tickets(bug = false), memory)
-        val course = played.course
-        assertIs<Course.Left>(course)
+        val result = played.result
+        assertIs<ReplayResult.Different>(result)
         // The first read ends inside the line: the old code counted it and wrote its OK, the fixed code keeps it unread.
-        assertEquals(1_000, course.at.raw)
-        assertTrue("session#" in course.session.name)
-        assertTrue(course.recorded.startsWith("wanted") || course.recorded.startsWith("wrote"), course.recorded)
-        assertTrue(course.recorded != course.played, "${course.recorded} vs ${course.played}")
+        assertEquals(1_000, result.at.raw)
+        assertTrue("session#" in result.session.name)
+        assertTrue(result.recorded.startsWith("wanted") || result.recorded.startsWith("wrote"), result.recorded)
+        assertTrue(result.recorded != result.played, "${result.recorded} vs ${result.played}")
         played.close()
         read.release()
         file.freeNativeMemory()
@@ -131,8 +131,11 @@ class PlantedBugReplayTest {
     fun aRecordingMadeByAnotherMachineIsRefusedBeforeItsBytesAreRead() {
         val file = failingRunSavedToAFile()
         val other =
-            object : com.ditchoom.sansio.Player by Tickets(bug = false) {
-                override val machine: String get() = "tickets/2"
+            object : com.ditchoom.sansio.Protocol("tickets/2") {
+                private val tickets = Tickets(bug = false)
+                override val bytesEncoding: com.ditchoom.sansio.BytesEncoding get() = tickets.bytesEncoding
+
+                override fun newSession(onMessage: (Any) -> Unit) = tickets.newSession(onMessage)
             }
         val refused = assertFailsWith<ReplayRefused.OtherMachine> { replayTest(recordingOf(file), other, memory) }
         assertEquals("tickets/1", refused.recorded)
@@ -162,7 +165,7 @@ class PlantedBugReplayTest {
         assertIs<ReadBack.Replayable>(read)
         repeat(3) {
             val played = play(read, Tickets(bug = true), BufferFactory.managed())
-            assertEquals(Course.Followed, played.course, "$played")
+            assertEquals(ReplayResult.Same, played.result, "$played")
             played.close()
         }
         read.release()
@@ -178,7 +181,7 @@ class PlantedBugReplayTest {
     private fun withTheFix(): Tickets = Tickets(bug = false).also { played = it }
 
     private fun brokenLines(unused: Played): Verdict<BrokenLines> {
-        val n = played!!.broken
+        val n = played!!.takeBroken()
         return if (n == 0) Verdict.Passes else Verdict.Fails(BrokenLines(n))
     }
 
@@ -199,10 +202,10 @@ class PlantedBugReplayTest {
         val read = RecordingFile.read(original, memory)
         assertIs<ReadBack.Replayable>(read)
 
-        val cut = assertIs<CutDown.Cut<BrokenLines>>(cutDown(read, ::withTheBug, memory, check = ::brokenLines))
+        val cut = assertIs<CutDown.Cut<BrokenLines>>(shrinkRecording(read, withTheBug(), memory, check = ::brokenLines))
         val scrubbed =
             assertIs<Scrubbed.Done<BrokenLines>>(
-                scrubbed(cut.recording, ::withTheBug, Secrets.of(bearer, cookie), memory = memory, check = ::brokenLines),
+                scrubbed(cut.recording, withTheBug(), Secrets.of(bearer, cookie), memory = memory, check = ::brokenLines),
             )
         val saved = scrubbed.recording.encode(memory)
         println(
@@ -219,7 +222,7 @@ class PlantedBugReplayTest {
         // the cookie cut between two arrivals included.
         val whole =
             assertIs<Scrubbed.Done<BrokenLines>>(
-                scrubbed(read, ::withTheBug, Secrets.of(bearer, cookie), memory = memory, check = ::brokenLines),
+                scrubbed(read, withTheBug(), Secrets.of(bearer, cookie), memory = memory, check = ::brokenLines),
             )
         assertEquals((bearer.length + cookie.length).toLong(), whole.overwritten.inWholeBytes)
         val wholeFile = whole.recording.encode(memory)
@@ -233,7 +236,7 @@ class PlantedBugReplayTest {
         val again = RecordingFile.read(saved, memory)
         assertIs<ReadBack.Replayable>(again)
         val buggy = play(again, withTheBug(), memory)
-        assertEquals(Course.Followed, buggy.course, "$buggy")
+        assertEquals(ReplayResult.Same, buggy.result, "$buggy")
         assertEquals(Verdict.Fails(BrokenLines(1)), brokenLines(buggy))
         buggy.close()
         val fixed = play(again, withTheFix(), memory)

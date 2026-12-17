@@ -2,8 +2,8 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QUIC_ISSUED_CONN_ID_LEN
 import com.ditchoom.quic.encodeAlpnList
 import com.ditchoom.testsuite.quic.recordMissingNativeLib
@@ -48,7 +48,7 @@ class JvmCallerClockTests {
 
     private fun drive() {
         val api = loadQuicheApi()
-        val bufferFactory = BufferPool.io
+        val bufferFactory = leakedMemory()
 
         // Fake-but-valid sockaddrs: quiche only seeds its path state with these; no OS socket exists.
         val peerAddr = InetSocketAddress("127.0.0.1", 4433)

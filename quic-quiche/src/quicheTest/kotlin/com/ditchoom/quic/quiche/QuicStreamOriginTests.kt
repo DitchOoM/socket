@@ -6,6 +6,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.testkit.bufferOrNull
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
@@ -32,7 +33,7 @@ import kotlin.time.Duration.Companion.seconds
 class QuicStreamOriginTests {
     /** A stream over an in-memory pair whose peer has already written "hi", gated by [confirmation]. */
     private suspend fun stream(origin: (CompletableDeferred<Unit>) -> QuicStreamOrigin): Pair<QuicByteStream, CompletableDeferred<Unit>> {
-        val (local, peer) = MemoryByteStreams.createPair(TransportConfig.Default.withBufferFactory(BufferFactory.Default))
+        val (local, peer) = MemoryByteStreams.createPair(TransportConfig.Default.leaked().withBufferFactory(BufferFactory.Default))
         peer.writeAvailable(hi())
         val confirmation = CompletableDeferred<Unit>()
         return QuicByteStream(QuicStreamId(0), local, origin(confirmation)) to confirmation

@@ -9,6 +9,7 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.read
 import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
@@ -89,7 +90,12 @@ class ManagedFactoryTests {
                                 }
                             }
                         }
-                    val config = TransportConfig.Default.withBufferFactory(factory).observe(AllLayers.Info, Observer { seen.trySend(it) })
+                    val config =
+                        TransportConfig.Default
+                            .leaked()
+                            .withBufferFactory(
+                                factory,
+                            ).observe(AllLayers.Info, Observer { seen.trySend(it) })
                     // The connection stays open until the listener has drained what was sent: closing it first may drop bytes in flight.
                     result =
                         QuicConnection

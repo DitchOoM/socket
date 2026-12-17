@@ -7,6 +7,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
@@ -74,7 +75,7 @@ internal class ServerEvents {
 internal suspend fun withTlsServer(
     site: KClass<*>,
     tls: TlsServerConfig = testServerTls(),
-    config: TransportConfig = TransportConfig.Default,
+    config: TransportConfig = TransportConfig.Default.leaked(),
     handler: suspend ClientSocket.() -> Unit = { echoUntilEnd() },
     block: suspend CoroutineScope.(port: Int) -> Unit,
 ) {

@@ -3,6 +3,7 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
@@ -82,7 +83,7 @@ class HttpsCutTest {
 
     private fun http(): Http =
         Http(
-            ClientSocket.transport("127.0.0.1", origin.localPort, TransportConfig.Default.withTls(TlsConfig.Insecure)),
+            ClientSocket.transport("127.0.0.1", origin.localPort, TransportConfig.Default.leaked().withTls(TlsConfig.Insecure)),
             Authority("127.0.0.1:${origin.localPort}"),
             BufferFactory.Default,
         )

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
@@ -21,7 +22,7 @@ internal val ClientSocket.negotiated: Tls.Negotiated
 internal suspend fun dialFailure(
     host: String,
     port: Int,
-    config: TransportConfig = TransportConfig.Default,
+    config: TransportConfig = TransportConfig.Default.leaked(),
 ): Failure = ClientSocket.connect(host, port, config) { }.fold({ fail("connected to $host:$port") }, { it })
 
 /** [why] is a TLS handshake that failed: the certificate ([Untrusted]), or the handshake itself. */
@@ -46,7 +47,7 @@ internal fun assertTlsRefused(why: Failure) {
 internal suspend fun openOrThrow(
     host: String,
     port: Int,
-    config: TransportConfig = TransportConfig.Default,
+    config: TransportConfig = TransportConfig.Default.leaked(),
 ): ClientSocket {
     val socket = ClientSocket.allocate(config)
     try {

@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
@@ -88,6 +90,7 @@ class CoreCandidateRaceTests {
                     }
                 val config =
                     TransportConfig.Default
+                        .leaked()
                         .withNameResolution(
                             NameResolution.Via(resolver),
                         ).withConnectPacing(ConnectPacing.Staggered.RECOMMENDED)
@@ -125,7 +128,7 @@ class CoreCandidateRaceTests {
                     )
                 val connected =
                     assertIs<QuicConnect.Connected<QuicConnection>>(
-                        connectQuicOnCore(peer, options, TransportConfig.Default, 30.seconds),
+                        connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), 30.seconds),
                     )
                 val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were offered, so this was a race")
                 assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "the blackhole was still handshaking when loopback won")
@@ -163,7 +166,7 @@ class CoreCandidateRaceTests {
                             connectQuicOnCore(
                                 QuicPeer.Candidates(candidates, "localhost"),
                                 options,
-                                TransportConfig.Default.withConnectPacing(ConnectPacing.Simultaneous),
+                                TransportConfig.Default.leaked().withConnectPacing(ConnectPacing.Simultaneous),
                                 30.seconds,
                             ),
                         )
@@ -214,7 +217,9 @@ class CoreCandidateRaceTests {
                         "localhost",
                     )
                 val connected =
-                    assertIs<QuicConnect.Connected<QuicConnection>>(connectQuicOnCore(peer, resuming, TransportConfig.Default, 30.seconds))
+                    assertIs<QuicConnect.Connected<QuicConnection>>(
+                        connectQuicOnCore(peer, resuming, TransportConfig.Default.leaked(), 30.seconds),
+                    )
                 assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were offered, so this was a race")
                 assertEquals(
                     2,
@@ -247,7 +252,8 @@ class CoreCandidateRaceTests {
         serverOptions: QuicOptions,
         block: suspend (QuicListener) -> Unit,
     ) {
-        val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), serverOptions) { listener -> block(listener) }
+        val served =
+            serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), serverOptions, memory = leakedMemory()) { listener -> block(listener) }
         assertIs<QuicServe.Serving<Unit>>(served)
     }
 

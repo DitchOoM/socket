@@ -37,6 +37,27 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-16 a8/replay-facts: hot paths touched by the replay facts, not measured yet (663a42f95 -> this branch)
+
+Change: uploads, handled messages, random draws and kept sent bytes are now facts of a replay recording. It touches two hot paths: `OrderedRing.settle` (one load and one type check of its keeper before each settle; the keeper is `RingKeeper.None` unless the ring was made with a session's wake) and `Line.writeTo` (one `UploadTap.over` call: it returns the connection's own outlet when the session does not record, and keeps a step count only while it does). The pooled HTTP call with recording off allocates 376 B, the figure pinned before (`PooledCallAllocationTest`, min of 8 rounds of 2,000).
+
+Not measured: no speed comparison was made (the owner wants those at the end). To measure: the pooled-client and sessions-per-second cases of `benchmarks/jvm`, base 663a42f95 against the tip of a8/replay-facts, recording off.
+
+## 2026-12-16 a8/quic-facts-2: QUIC Debug facts, observing off (ed3c92aea -> 918af0358)
+
+Change under test: the per-datagram, per-stream and per-timer fact hooks (`ConnFacts`, `StreamTold`, `ConnCounts`) that merged with a8/quic-facts, with nobody observing. The first check (quicBulk median 1389 -> 1313 MiB/s, quicLongLived64 20083 -> 18928 ops/s) did not decide: the spread was larger than the difference.
+
+Rig: Apple silicon Studio, JDK 25 FFM, loopback, `knbench` JVM dist of each commit (one QUIC connection reused, no connect-heavy case), a fresh JVM per run (3 s warm-up, 5 x 1 s), 80 rounds of four runs per benchmark, the order drawn at random each round as old-new-new-old or new-old-old-new, load average 5 to 22 from other work. Per round: mean of the two runs of each side, ratio new/old; median of the 80 ratios, 95 % interval by bootstrap of the median. CPU per op is the process CPU seconds over the timed iterations (all threads, JIT included) divided by the ops.
+
+| case | metric | old median | new median | paired change, median [95 % interval] |
+|---|---|---|---|---|
+| quicBulk | MiB/s | 886 | 925 | +0.7 % [-2.2, +4.8] |
+| quicBulk | CPU us/op | 34,068 | 33,925 | -0.1 % [-2.3, +2.2] |
+| quicLongLived64 | ops/s | 16,014 | 16,444 | -0.7 % [-3.2, +1.1] |
+| quicLongLived64 | CPU us/op | 60.8 | 60.6 | +0.9 % [-0.8, +3.7] |
+
+Result: all four intervals contain 0 and no median is past 1 %: no cost found, so nothing was changed or profiled. The unpaired medians of the earlier check differed by up to 8 % in either direction between blocks as the load moved; the paired medians do not. Bulk throughput's interval is still about +-3.5 %, wider than the +-3 % aimed for (80 rounds under shared load); a cost under that would not show. Not run: the Linux benchmark lane, Kotlin/Native, observing on, a JFR profile (nothing to find).
+
 ## 2026-12-15 a7/assemble-1215: TCP and file read paths after the memory-leak fixes (7df66d131 -> 57b3fd7c9)
 
 Change under test: lane views and held-bytes views freed with their runs (`DriverLane`, `HeldBytes` peek/read, `ReceiveChunkPool`), and the chunk a positioned file read keeps between reads comes from `BufferFactory.deterministic()` instead of `BufferPool.io` (`ScratchChunks`).
@@ -2442,3 +2463,9 @@ Follow-up (same day), what the first entry did not have:
   tls-client-idle 8,508 / 65,536 -> 8,123 / 0; tls-client-parked-read 9,427 / 65,536 -> 9,021 / 0; tls-server-no-read 9,201 / 65,536 -> 8,892 / 0; tls-server-parked-read 10,210 / 65,536 -> 9,476 / 0.
 - `TcpGatheredRoundTrip` tls=true, JMH sample mode, 1 fork, 3 x 1 s warm-up, 6 x 1 s, old and new alternated for 6 rounds, Mac JDK 25: p50 1 KiB 43.8 [43.5..44.4] -> 43.8 [43.5..44.3] us; 64 KiB 120.1 [114.6..129.7] -> 120.1 [115.2..123.1] us.
 - `:http:jvmTest` TLS/HTTPS tests and every `.github/scripts/tests/*.test.sh` pass.
+
+## 2026-12-16: a read's want is its real need; the loop clamps it to the buffer's room (not measured yet)
+
+`CoreReceiveStream.ask` no longer clamps the want to the buffer's room; `ReadInbox.drain` does (one `minOf` per drain pass), and
+`giveBack` tells a Debug fact only when observing is on and the bytes shown are fewer than the read needs. Not measured yet: no speed
+A/B, one comparison per release on the assembled branch.

@@ -5,6 +5,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.loop.LoopPort
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
@@ -94,7 +96,7 @@ class CoreApplicationCodeTests {
                 val probe = Probe()
                 val options = tracing(probe)
                 val served =
-                    serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options) { listener ->
+                    serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, memory = leakedMemory()) { listener ->
                         val serving =
                             launch {
                                 listener.serve {
@@ -112,7 +114,7 @@ class CoreApplicationCodeTests {
                                 listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)),
                                 "localhost",
                             )
-                        val connected = connectQuicOnCore(peer, options, TransportConfig.Default, WAIT)
+                        val connected = connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT)
                         probe.note("after the connect")
                         val client = assertIs<QuicConnect.Connected<QuicConnection>>(connected).value
                         val echoed = CompletableDeferred<Int>()

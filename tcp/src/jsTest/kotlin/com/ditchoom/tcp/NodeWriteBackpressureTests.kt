@@ -4,6 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.tcp.harness.WriteOutcome
@@ -34,6 +35,7 @@ class NodeWriteBackpressureTests {
 
     private fun clientConfig(policy: Deadline) =
         TransportConfig.Default
+            .leaked()
             .withWritePolicy(
                 policy,
             ).withConnectTimeout(5.seconds)

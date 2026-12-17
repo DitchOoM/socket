@@ -4,6 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.read
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
@@ -170,7 +171,7 @@ class ConnectShapeTests {
     fun aNameWithNoAddressIsUnreachableUnknownHost() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
-            val config = TransportConfig.Default.withNameResolution(NameResolution.Via { Resolution.NoAddress(it) })
+            val config = TransportConfig.Default.leaked().withNameResolution(NameResolution.Via { Resolution.NoAddress(it) })
             assertEquals(ConnectionFailureReason.UnknownHost, assertIs<Unreachable>(dialFailure("nowhere.example", 9, config)).why)
         }
 
@@ -181,6 +182,7 @@ class ConnectShapeTests {
             // TEST-NET-1 (RFC 5737): nothing answers, or the first hop says there is no route.
             val config =
                 TransportConfig.Default
+                    .leaked()
                     .withConnectTimeout(1.seconds)
                     .withNameResolution(NameResolution.Via { Resolution.Resolved(listOf(ResolvedAddress("192.0.2.1", IpFamily.V4))) })
             val why = assertIs<Unreachable>(dialFailure("blackhole.example", 9, config))
@@ -198,7 +200,11 @@ class ConnectShapeTests {
             if (!tcp() || cannotCheckTlsChainHere(ConnectShapeTests::class)) return@runTestNoTimeSkipping
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
-                val config = TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Default)
+                val config =
+                    TransportConfig.Default
+                        .leaked()
+                        .withConnectTimeout(10.seconds)
+                        .withTls(TlsConfig.Default)
                 assertTlsRefused(dialFailure(LOOPBACK, server.port, config))
             } finally {
                 server.close()
@@ -211,7 +217,11 @@ class ConnectShapeTests {
             if (!tcp() || cannotStartNodeTlsServerHere(ConnectShapeTests::class)) return@runTestNoTimeSkipping
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
-                val config = TransportConfig.Default.withConnectTimeout(10.seconds).withTls(TlsConfig.Insecure)
+                val config =
+                    TransportConfig.Default
+                        .leaked()
+                        .withConnectTimeout(10.seconds)
+                        .withTls(TlsConfig.Insecure)
                 val tls = ClientSocket.connect(LOOPBACK, server.port, config) { tls }.orReturn { fail("no connection: $it") }
                 val negotiated = assertIs<Tls.Negotiated>(tls)
                 assertEquals(ProtocolNegotiation.NotOffered, negotiated.alpn)

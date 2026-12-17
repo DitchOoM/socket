@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.sansio.Arrived
 import com.ditchoom.sansio.FlushBegan
-import com.ditchoom.sansio.Player
+import com.ditchoom.sansio.Protocol
 import com.ditchoom.sansio.ReadBack
 import com.ditchoom.sansio.Recording
 import com.ditchoom.sansio.RecordingEdit
@@ -46,7 +46,7 @@ public sealed interface Verdict<out F : Any> {
 }
 
 /**
- * How much work [cutDown] may do: at most [maxTries] plays of a shorter recording. The first play (to see the failure) and the
+ * How much work [shrinkRecording] may do: at most [maxTries] plays of a shorter recording. The first play (to see the failure) and the
  * last (to write the answers the cut recording follows) are not counted.
  */
 public class CutLimits(
@@ -88,7 +88,7 @@ public sealed interface Stopped {
     }
 }
 
-/** What [cutDown] answered. */
+/** What [shrinkRecording] answered. */
 public sealed interface CutDown<out F : Any> {
     /**
      * The smallest recording found that fails the same way ([why]): it follows itself when played, so a test that replays it
@@ -117,35 +117,35 @@ public sealed interface CutDown<out F : Any> {
  * calls, quiet time, and the cuts between pieces that arrived, and goes round again while that helps. The work is
  * deterministic and bounded by [limits]. Every attempt's copies are given back; the answer's are the caller's.
  *
- * [player] makes a fresh player for each play. [check] looks at the played calls and must not throw because a call is
+ * Each play gets a fresh player of [protocol]. [check] looks at the played calls and must not throw because a call is
  * missing: a recording without it does not fail the same way (`played.calls.firstOrNull()`).
  *
  * ```
- * val cut = cutDown(read, { HttpReplay(memory) }) { played ->
+ * val cut = shrinkRecording(read, Http1Protocol(memory)) { played ->
  *     val answer = played.calls.firstOrNull()?.answer
  *     if (answer == "200") Verdict.Passes else Verdict.Fails(answer)
  * }
  * if (cut is CutDown.Cut) println("${cut.before} -> ${cut.after}, stopped: ${cut.stopped}")
  * ```
  */
-public fun <F : Any> cutDown(
+public fun <F : Any> shrinkRecording(
     recording: ReadBack.Replayable,
-    player: () -> Player,
+    protocol: Protocol,
     memory: BufferFactory = BufferFactory.managed(),
     limits: CutLimits = CutLimits.Default,
     tail: Duration = Duration.ZERO,
     check: (Played) -> Verdict<F>,
-): CutDown<F> = Cutting(recording, player, memory, limits, tail, check).run()
+): CutDown<F> = Cutting(recording, protocol, memory, limits, tail, check).run()
 
-/** Plays recordings with fresh players and answers the check's verdict, giving every play back. */
+/** Plays recordings with a fresh player each and answers the check's verdict, giving every play back. */
 internal class Trials<F : Any>(
-    private val player: () -> Player,
+    private val protocol: Protocol,
     private val memory: BufferFactory,
     private val tail: Duration,
     private val check: (Played) -> Verdict<F>,
 ) {
     fun verdict(recording: Recording<out Replayable>): Verdict<F> {
-        val played = play(recording, player(), memory, tail)
+        val played = play(recording, protocol, memory, tail)
         try {
             return check(played)
         } finally {
@@ -156,14 +156,13 @@ internal class Trials<F : Any>(
 
 private class Cutting<F : Any>(
     private val file: ReadBack.Replayable,
-    player: () -> Player,
+    private val protocol: Protocol,
     private val memory: BufferFactory,
     private val limits: CutLimits,
     private val tail: Duration,
     check: (Played) -> Verdict<F>,
 ) {
-    private val trials = Trials(player, memory, tail, check)
-    private val newPlayer = player
+    private val trials = Trials(protocol, memory, tail, check)
     private val owners = ArrayList<com.ditchoom.sansio.Edited>()
     private lateinit var current: Recording<out Replayable>
     private lateinit var target: Verdict.Fails<F>
@@ -182,7 +181,7 @@ private class Cutting<F : Any>(
                 val progressed = round()
             } while (progressed && !hitLimit)
             val last = current
-            val played = play(last, newPlayer(), memory, tail)
+            val played = play(last, protocol, memory, tail)
             try {
                 val rebased = last.edit(memory, RecordingEdit.AnsweredBy(played.replayedRecording(), played::recordedSession))
                 try {

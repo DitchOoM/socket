@@ -1,6 +1,7 @@
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.buffer.Charset
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
@@ -68,7 +69,7 @@ class PartialReadConformanceTests {
                     .connect(
                         harnessHost(),
                         HarnessConfig.toxiproxyEchoPort,
-                        TransportConfig.Default.withConnectTimeout(5.seconds),
+                        TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                     ) {
                         val socket = this
                         socket.writeString(sent, Charset.UTF8, 2.seconds)

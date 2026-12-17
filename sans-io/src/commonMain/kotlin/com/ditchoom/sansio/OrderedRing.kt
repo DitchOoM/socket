@@ -98,7 +98,8 @@ public value class Settle private constructor(
 
 /**
  * Called by [OrderedRing.settle], on the settling thread, when the lane may have stopped at the place just settled: the
- * lane should [OrderedRing.retire] soon. A wake can be spurious; a needed one is never skipped. Must not block.
+ * lane should [OrderedRing.retire] soon. A wake can be spurious; a needed one is never skipped. Must not block. A ring made with a
+ * session's `laneWake` also has each settle of its places recorded ([MessageHandled]), so a replay settles them in the same order.
  */
 @ExperimentalSansIoApi
 public fun interface LaneWake {
@@ -149,6 +150,9 @@ public class OrderedRing internal constructor(
     /** The oldest unretired number as settlers see it; written only by the lane. */
     private val head: AtomicLong
 
+    /** Where what settles a place is told, before it takes effect: the session's recording, when the ring was made with its wake. */
+    private val keeper: RingKeeper
+
     // Lane-confined.
     private var retired: Long
     private var published: Long
@@ -166,6 +170,7 @@ public class OrderedRing internal constructor(
         retired = start
         published = start
         next = start
+        keeper = if (wake is SessionWake) RingKeeper.Of(wake.session, wake.session.ringMade(this)) else RingKeeper.None
     }
 
     /**
@@ -191,6 +196,7 @@ public class OrderedRing internal constructor(
         seq: Seq,
         how: Settlement,
     ): Settle {
+        if (keeper !== RingKeeper.None) keeper.settling(seq, how)
         val s = seq.raw
         val i = (s and mask).toInt()
         val open = word(s, OPEN)
@@ -351,6 +357,31 @@ public class OrderedRing internal constructor(
         private const val STATE_MASK = (1L shl STATE_BITS) - 1
         private const val NEVER = 0
         private const val RESET = 4
+    }
+}
+
+/** What an [OrderedRing] tells about each settle, before it takes effect. */
+internal sealed interface RingKeeper {
+    fun settling(
+        seq: Seq,
+        how: Settlement,
+    )
+
+    object None : RingKeeper {
+        override fun settling(
+            seq: Seq,
+            how: Settlement,
+        ) = Unit
+    }
+
+    class Of(
+        private val session: Session,
+        private val number: Int,
+    ) : RingKeeper {
+        override fun settling(
+            seq: Seq,
+            how: Settlement,
+        ) = session.ringSettled(number, seq, how)
     }
 }
 

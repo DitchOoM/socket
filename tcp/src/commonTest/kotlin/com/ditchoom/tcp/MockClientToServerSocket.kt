@@ -9,6 +9,7 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.InternalSocketApi
@@ -32,7 +33,7 @@ import kotlin.time.Duration
  */
 @OptIn(InternalSocketApi::class)
 class MockClientToServerSocket(
-    private val config: TransportConfig = TransportConfig.Default,
+    private val config: TransportConfig = TransportConfig.Default.leaked(),
 ) : ClientToServerSocket {
     private var open = false
 

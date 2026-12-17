@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.PathKey
@@ -51,7 +51,7 @@ internal suspend fun withCoreEchoServer(
     api: QuicheApi = platformQuicheApi(),
     onAccepted: (CoreConnection) -> Unit = {},
     unsolicited: suspend CoreConnection.() -> Unit = {},
-    factory: BufferFactory = BufferPool.io,
+    factory: BufferFactory = leakedMemory(),
     options: QuicOptions = coreTestOptions,
     sends: SendRule = sendRuleOfThisRuntime,
     body: suspend CoroutineScope.(CoreServer) -> Unit,
@@ -82,7 +82,7 @@ internal suspend fun withCoreStreamServer(
     api: QuicheApi = platformQuicheApi(),
     onAccepted: (CoreConnection) -> Unit = {},
     unsolicited: suspend CoreConnection.() -> Unit = {},
-    factory: BufferFactory = BufferPool.io,
+    factory: BufferFactory = leakedMemory(),
     options: QuicOptions = coreTestOptions,
     sends: SendRule = sendRuleOfThisRuntime,
     opBound: Duration = ECHO_OP_BOUND,

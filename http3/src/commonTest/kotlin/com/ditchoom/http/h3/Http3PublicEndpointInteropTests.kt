@@ -7,6 +7,7 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.withHttp3Connection
 import com.ditchoom.http.h3.webtransport.run
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.getOrElse
@@ -44,7 +45,7 @@ class Http3PublicEndpointInteropTests {
             "www.google.com" to 443,
         )
 
-    private val connectionOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+    private val connectionOptions = TransportConfig.Default.leaked().withBufferFactory(BufferFactory.deterministic())
 
     @Test
     fun getsFromPublicHttp3Endpoints_orSkips() =

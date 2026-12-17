@@ -5,6 +5,8 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.loop.Nanos
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
@@ -24,12 +26,11 @@ import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.StreamSteer
 import com.ditchoom.quic.quiche.core.testing.currentThreadName
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.quic.quiche.core.time.LoopClock
+import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
-import com.ditchoom.testkit.skip.SkipGate
-import com.ditchoom.testkit.skip.SkipReason
-import com.ditchoom.testkit.skip.recordSkip
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
@@ -74,10 +76,12 @@ class CoreStreamPlacementTests {
     private fun run(
         handler: suspend (QuicConnection, QuicStream) -> Unit = { _, s -> serve(s) },
         config: ServerConfig = ServerConfig(handlers = HandlerChoice.Auto),
+        clock: LoopClock = MonotonicClock,
         body: suspend CoroutineScope.(QuicConnection) -> Unit,
     ) = recordedBlocking {
         withCoreServer(
             config = config,
+            clock = clock,
             onConnection = { core ->
                 serverSide.complete(core)
                 val connection = core.public()
@@ -85,38 +89,12 @@ class CoreStreamPlacementTests {
             },
         ) { server ->
             withTimeout(60.seconds) {
-                val connection = connectCore(server.port, loops = loops, factory = BufferPool.io).connection.public()
+                val connection = connectCore(server.port, loops = loops, factory = leakedMemory()).connection.public()
                 warmUp(connection)
                 body(connection)
             }
         }
     }
-
-    /**
-     * Serves the stream; [WITH_SIBLING] gives its handler a second, paced coroutine that steps with it once [RELEASE] is
-     * served, and not before: its short steps are not in a window between long steps the test sends.
-     */
-    private val withSibling: suspend (QuicConnection, QuicStream) -> Unit =
-        { _, stream ->
-            val serving = AtomicInt(0)
-            val released = CompletableDeferred<Unit>()
-            coroutineScope {
-                serve(stream, serving, released) { command ->
-                    // The busy stream's handler has a second coroutine: it moves with the stream, and never runs beside
-                    // its sibling. Paced, so its steps interleave with the sibling's without saturating the loop.
-                    if (command == WITH_SIBLING) {
-                        launch {
-                            released.await()
-                            repeat(300) {
-                                if (serving.incrementAndFetch() != 1) fail("two steps of one stream ran at once")
-                                serving.decrementAndFetch()
-                                delay(1)
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
     /**
      * Serves 8-byte messages until the stream ends: each is a sequence number and a command, and is answered as it came.
@@ -163,7 +141,27 @@ class CoreStreamPlacementTests {
         }
     }
 
+    /** The server's clock in a test that drives it ([DrivenClock]); null where the server reads the real one. */
+    private var driven: DrivenClock? = null
+
+    /** Runs [body] with a server whose loop's clock is the test's: a step is as long, and a window as far on, as the test says. */
+    private fun runDriven(
+        // A step this long is recorded held, which is what the claims count of the spins.
+        config: ServerConfig = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = StreamSteer.LONG_STEP_NANOS.nanoseconds),
+        handler: suspend (QuicConnection, QuicStream) -> Unit = { _, s -> serve(s) },
+        body: suspend CoroutineScope.(QuicConnection, DrivenClock) -> Unit,
+    ) {
+        val clock = DrivenClock().also { driven = it }
+        run(handler = handler, config = config, clock = clock) { c -> body(c, clock) }
+    }
+
+    /**
+     * A step that holds the loop longer than a step may: on the test's clock it takes exactly that long, whatever the
+     * runner's speed; on the real one it burns the time.
+     */
     private fun spin() {
+        val clock = driven
+        if (clock != null) return clock.advance(StreamSteer.LONG_STEP_NANOS * 3 / 2)
         val until = TimeSource.Monotonic.markNow() + (StreamSteer.LONG_STEP_NANOS * 3 / 2).nanoseconds
         while (until.hasNotPassedNow()) Unit
     }
@@ -292,42 +290,41 @@ class CoreStreamPlacementTests {
 
     @Test
     fun aStreamsHandlerStartsOnItsConnectionsLoop() =
-        run { c ->
-            onACalmLoop(c) {
-                val s = c.open()
-                repeat(50) {
-                    s.trip(it)
-                    paced()
-                }
-                val seen = servedNow()
-                // The claim is where the stream STARTS. Echoes alone have no long step, so a stream that began on the loop and
-                // left it later was moved by the hog rule: its loop's last windows were busy, with a quarter of them in handler
-                // steps (a runner pause or a descheduled thread fills them; the steps themselves are tens of microseconds). That
-                // is the loop's load, the run's to repeat like a saturated one, not a stream started elsewhere.
-                val left = seen.indexOf('W')
-                if (left > 0 && seen.drop(left).all { it == 'W' }) {
-                    throw PausedProcess(listOf("began on the loop, moved to the workers after $left echoes: $seen"))
-                }
-                assertEquals("L".repeat(50), seen)
+        runDriven { c, _ ->
+            val s = c.open()
+            repeat(50) {
+                s.trip(it)
             }
+            // Echoes on a clock only the test moves take no time at all: no step is long, no loop is busy, and the stream
+            // stays where it started.
+            assertEquals("L".repeat(50), servedNow(), "${stages(s)}")
         }
 
     @Test
     fun aStreamWhoseStepRunsLongMovesToTheWorkersAndKeepsItsOrder() =
-        run(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = StreamSteer.LONG_STEP_NANOS.nanoseconds)) { c ->
-            onACalmLoop(c) {
-                val s = c.open()
-                repeat(20) {
-                    s.trip(it)
-                    paced()
-                }
-                s.trip(20, SPIN)
-                s.trip(21, SPIN)
-                // Back to back: a stream on the workers returns after calm windows, and paced echoes are calm ones.
-                repeat(20) { s.trip(22 + it) }
-                theStepsAfterTheSpinsRanOnTheWorkersUntilTheStreamCameBack(s)
+        runDriven { c, _ ->
+            val s = c.open()
+            repeat(20) {
+                s.trip(it)
             }
+            s.trip(20, SPIN)
+            s.trip(21, SPIN)
+            // No window passes: a stream on the workers returns after calm windows, and there are none.
+            repeat(20) { s.trip(22 + it) }
+            theStepsAfterTheSpinsRanOnTheWorkers(s)
         }
+
+    /**
+     * After the two long steps (the 22 first, on the loop) every step ran on the workers: the stream returns to the loop only
+     * after [StreamSteer.FIRST_NEED] calm windows, and on the test's clock, which only the spins move, there were not that many.
+     */
+    private suspend fun theStepsAfterTheSpinsRanOnTheWorkers(stream: QuicStream) {
+        val seen = servedNow()
+        assertEquals(2, heldSteps(stream), "exactly the two spins were long steps: ${stages(stream)}")
+        assertEquals("L".repeat(22), seen.take(22), "the long steps themselves ran where the stream was: $seen")
+        assertEquals(listOf(StreamSide.Workers), movesOf(stream), "the long steps moved the stream, once: ${stages(stream)}")
+        assertEquals("W".repeat(seen.length - 22), seen.drop(22), "every step after the second ran on the workers: $seen")
+    }
 
     /**
      * The same stream with its echoes after the move a window apart, which are the calm windows a stream returns after: the
@@ -386,32 +383,12 @@ class CoreStreamPlacementTests {
         }
     }
 
-    /**
-     * The median round trip of [ECHOES] paced echoes: what a step costs on this runner, from above. A claim that a quiet
-     * stream stays on the loop beside a stream the steer moved holds only where a quiet stream's step is far under what
-     * makes a stream the hog of a busy window ([StreamSteer.HOG_STREAM_NANOS]); where one is not (a phone's cores at a
-     * third of their clock), the steer is right to move it, and there is nothing for the claim to say.
-     */
-    private suspend fun echoRoundTripNanos(connection: QuicConnection): Long {
-        val s = connection.open()
-        val trips =
-            List(ECHOES) { n ->
-                val begun = TimeSource.Monotonic.markNow()
-                s.trip(n)
-                begun.elapsedNow().inWholeNanoseconds.also { paced() }
-            }
-        s.send.finish()
-        return trips.sorted()[ECHOES / 2]
-    }
-
-    @Test
-    fun aMovedStreamsOwnCoroutinesNeverOverlapAndTheConnectionsOtherStreamsStayOnTheLoop() =
-        run(handler = { _, stream ->
+    /** The busy stream's handler, with a second coroutine that moves with the stream and never runs beside its sibling. */
+    private val withPacedSibling: suspend (QuicConnection, QuicStream) -> Unit =
+        { _, stream ->
             val serving = AtomicInt(0)
             coroutineScope {
                 serve(stream, serving) { command ->
-                    // The busy stream's handler has a second coroutine: it moves with the stream, and never runs beside
-                    // its sibling. Paced, so its steps interleave with the sibling's without saturating the loop.
                     if (command == WITH_SIBLING) {
                         launch {
                             repeat(300) {
@@ -423,43 +400,62 @@ class CoreStreamPlacementTests {
                     }
                 }
             }
-        }) { c ->
-            val roundTrip = echoRoundTripNanos(c)
-            if (roundTrip > SLOW_RUNNER_NANOS) {
-                recordSkip(
-                    CoreStreamPlacementTests::class,
-                    SkipReason.HostBehaviourDiffers(
-                        "an echo takes ${roundTrip / 1_000} us here, over the ${SLOW_RUNNER_NANOS / 1_000} us under which a quiet " +
-                            "stream's step is far below the ${StreamSteer.HOG_STREAM_NANOS / 1_000} us that makes it a hog",
-                    ),
-                    SkipGate.HostCannotProvideIt("a runner whose steps are short beside the steer's bounds"),
-                )
-                return@run
-            }
-            onACalmLoop(c) {
-                val busy = c.open()
-                val quiet = c.open()
-                busy.trip(0, WITH_SIBLING)
-                quiet.trip(0)
-                busy.trip(1, SPIN)
-                busy.trip(2, SPIN)
-                busy.trip(3, RELEASE)
-                // The loop's windows that the long steps filled pass: a loop that stays saturated moves every stream.
-                delay((LoopCounts.LOAD_WINDOW_NANOS * 3).nanoseconds)
-                repeat(30) {
-                    busy.trip(4 + it)
-                    quiet.trip(1 + it)
-                    paced()
-                }
-                busy.send.finish()
-                quiet.send.finish()
-                val now = served.load()
-                val busySteps = now.of[busy.id.id].orEmpty()
-                val quietSteps = now.of[quiet.id.id].orEmpty()
-                assertTrue(busySteps.substring(3).startsWith("W"), "the busy stream moved after its long steps: $busySteps")
-                assertEquals("L".repeat(31), quietSteps, "the quiet stream stayed on the loop")
-            }
         }
+
+    @Test
+    fun aMovedStreamsOwnCoroutinesNeverOverlapAndTheConnectionsOtherStreamsStayOnTheLoop() =
+        runDriven(handler = withPacedSibling) { c, _ ->
+            val busy = c.open()
+            val quiet = c.open()
+            busy.trip(0, WITH_SIBLING)
+            quiet.trip(0)
+            // Two long steps with no window of short ones between them: the spins take what they say on the loop's clock, and
+            // nothing else moves it, so the windows between them are the test's and the stream moves at the second.
+            busy.trip(1, SPIN)
+            busy.trip(2, SPIN)
+            busy.trip(3, RELEASE)
+            // Read now: the sibling's many steps that follow fill the trail, which keeps the latest of them.
+            assertEquals(2, heldSteps(busy), "exactly the two spins were long steps: ${stages(busy)}")
+            assertEquals(listOf(StreamSide.Workers), movesOf(busy), "the second long step moved the stream: ${stages(busy)}")
+            repeat(30) {
+                busy.trip(4 + it)
+                quiet.trip(1 + it)
+                // Real time only for the sibling's steps to interleave with the stream's; no claim depends on it.
+                delay(10.milliseconds)
+            }
+            busy.send.finish()
+            quiet.send.finish()
+            val now = served.load()
+            val busySteps = now.of[busy.id.id].orEmpty()
+            val quietSteps = now.of[quiet.id.id].orEmpty()
+            assertEquals("LLL", busySteps.take(3), "the long steps ran where the stream was: $busySteps")
+            assertEquals("W".repeat(31), busySteps.drop(3), "the busy stream moved after its long steps and stayed: $busySteps")
+            assertEquals("L".repeat(31), quietSteps, "the quiet stream stayed on the loop")
+        }
+
+    private suspend fun movesOf(stream: QuicStream): List<StreamSide> =
+        serverSide
+            .await()
+            .ops.trail
+            .records()
+            .filter { it.mark.kind == OpKind.Handler && it.stream == stream.id.id }
+            .mapNotNull { (it.stage as? OpStage.Moved)?.to }
+
+    private suspend fun stages(stream: QuicStream): List<String> =
+        serverSide
+            .await()
+            .ops.trail
+            .records()
+            .filter { it.mark.kind == OpKind.Handler && it.stream == stream.id.id }
+            .map { it.stage.said() }
+
+    /** The long steps the server's trail holds for [stream]. */
+    private suspend fun heldSteps(stream: QuicStream): Int =
+        serverSide
+            .await()
+            .ops.trail
+            .records()
+            .count { it.mark.kind == OpKind.Handler && it.stream == stream.id.id && it.stage is OpStage.Held }
 
     @Test
     fun aHandlerInTheConnectionsDispatcherIsPinnedToTheLoop() =
@@ -480,31 +476,23 @@ class CoreStreamPlacementTests {
 
     @Test
     fun theConnectionsTrailRecordsAHeldStepAndAMove() =
-        run(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = 1.milliseconds)) { c ->
-            onACalmLoop(c) {
-                val s = c.open()
-                // A window between the echoes before the spins, as the other claims about long steps: the stream's first step
-                // reads the window the loop closed last, and right after the settling's and the warm-up's echoes that window
-                // is busy with other streams' handler steps (the bundle of a run on an API 36 emulator: busy 720, handler 389,
-                // the stream's own 0), where a first 3 ms step is a hog and moves the stream at once, not after the second.
-                s.trip(0)
-                paced()
-                s.trip(1, SPIN)
-                s.trip(2, SPIN)
-                s.trip(3)
-                onlyTheTwoSpinsRanLong(s)
-                val stages =
-                    serverSide
-                        .await()
-                        .ops.trail
-                        .records()
-                        .filter { it.mark.kind == OpKind.Handler && it.stream == s.id.id }
-                val held = stages.mapNotNull { it.stage as? OpStage.Held }
-                assertEquals(2, held.size, "each long step was recorded held: ${stages.map { it.stage.said() }}")
-                assertTrue(held.all { it.on == StreamSide.Loop && it.nanos >= 1_000_000L }, stages.map { it.stage.said() }.toString())
-                val moved = stages.mapNotNull { it.stage as? OpStage.Moved }
-                assertEquals(listOf(StreamSide.Workers), moved.map { it.to }, "the move was recorded: ${stages.map { it.stage.said() }}")
-            }
+        runDriven(config = ServerConfig(handlers = HandlerChoice.Auto, handlerStallBound = 1.milliseconds)) { c, _ ->
+            val s = c.open()
+            s.trip(0)
+            s.trip(1, SPIN)
+            s.trip(2, SPIN)
+            s.trip(3)
+            val stages =
+                serverSide
+                    .await()
+                    .ops.trail
+                    .records()
+                    .filter { it.mark.kind == OpKind.Handler && it.stream == s.id.id }
+            val held = stages.mapNotNull { it.stage as? OpStage.Held }
+            assertEquals(2, held.size, "each long step was recorded held: ${stages.map { it.stage.said() }}")
+            assertTrue(held.all { it.on == StreamSide.Loop && it.nanos >= 1_000_000L }, stages.map { it.stage.said() }.toString())
+            val moved = stages.mapNotNull { it.stage as? OpStage.Moved }
+            assertEquals(listOf(StreamSide.Workers), moved.map { it.to }, "the move was recorded: ${stages.map { it.stage.said() }}")
         }
 
     private companion object {
@@ -516,14 +504,6 @@ class CoreStreamPlacementTests {
         const val SPIN = 1
         const val WITH_SIBLING = 2
         const val RELEASE = 3
-
-        const val ECHOES = 15
-
-        /**
-         * A round trip over this (ten of the steer's hog bounds) is a runner whose steps are not short beside the steer's
-         * bounds: a Pixel 10a, its cores at a third of their clock between echoes, took 5.9 ms.
-         */
-        const val SLOW_RUNNER_NANOS = StreamSteer.HOG_STREAM_NANOS * 10
 
         /** Runs whose loop saturated before the claim is given up on: each is a runner too short of CPU for it. */
         const val SATURATED_RUNS = 5
@@ -554,4 +534,19 @@ private class Served(
         stream: Long,
         place: Char,
     ) = Served(all + place, of + (stream to (of[stream].orEmpty() + place)))
+}
+
+/** A loop's clock the test drives: it moves only when the test or a spin moves it, and a step on it takes what it is told. */
+private class DrivenClock : LoopClock {
+    private val at = AtomicLong(ORIGIN)
+
+    override fun now(): Nanos = Nanos(at.load())
+
+    fun advance(nanos: Long) {
+        at.addAndFetch(nanos)
+    }
+
+    private companion object {
+        const val ORIGIN = 1_000_000_000L
+    }
 }

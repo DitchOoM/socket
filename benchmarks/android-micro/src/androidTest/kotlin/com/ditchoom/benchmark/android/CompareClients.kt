@@ -36,6 +36,7 @@ import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.session.QuicSessionStore
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.FieldName
 import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.Limits
@@ -262,6 +263,8 @@ internal class OursH2Client(
         private val head: RequestHead,
     ) : Op(),
         ResponseEvents<ReceivedHead> {
+        override fun save(into: CallBuilder) = Unit
+
         @Volatile var seq = Seq(-1)
         val done = CompletableDeferred<Long>()
         private var status = 0
@@ -328,6 +331,8 @@ internal class OursH2Client(
     override fun close() {
         val op =
             object : Op() {
+                override fun save(into: CallBuilder) = Unit
+
                 override fun run(now: Nanos) = factory.client.close()
 
                 override fun settled(outcome: OpResult) = Unit

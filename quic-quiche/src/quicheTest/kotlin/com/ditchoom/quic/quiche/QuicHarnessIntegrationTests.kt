@@ -7,6 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.DatagramReceive
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
@@ -15,6 +16,7 @@ import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicReceiveStream
@@ -98,7 +100,7 @@ class QuicHarnessIntegrationTests {
     // DNS:localhost) so the hostname check passes; other targets use the
     // configured harness host (127.0.0.1).
     private val harnessHost = if (applePinnedTrust) "localhost" else QuicHarnessConfig.host
-    private val connOptions = TransportConfig.Default.withBufferFactory(bufferFactory)
+    private val connOptions = TransportConfig.Default.leaked().withBufferFactory(bufferFactory)
 
     // CI macOS QUIC handshakes against the JVM quic-echo peer run ~3–5s (cold
     // peer + shared-runner load) vs ~30ms locally, so a tight 5s connect timeout
@@ -223,7 +225,16 @@ class QuicHarnessIntegrationTests {
             QuicHarnessAvailability.Available -> Unit
         }
         val peer = QuicPeer.Named(harnessHost, QuicHarnessConfig.quicEchoPort)
-        when (val run = connectQuicOnCore(peer, options, connOptions, connectTimeout, block)) {
+        // A peer that has answered no test and let one whole handshake time out is not there: the other tests skip as that one
+        // did, at once. Once it has answered, a timeout is that test's own, and the next one asks again: CI fails a lane only
+        // when every test skipped, so a single lost connect must never skip the rest.
+        val run =
+            when (val known = harnessPeer) {
+                is HarnessPeer.NeverAnswered -> known.run
+                HarnessPeer.NotAsked, HarnessPeer.Answered ->
+                    connectQuicOnCore(peer, options, connOptions, connectTimeout, block).also { harnessPeer = known.after(it) }
+            }
+        when (run) {
             is QuicConnect.Connected -> println("[QuicHarnessIntegrationTests] harness OK")
             is QuicConnect.NotConnected -> {
                 println("[QuicHarnessIntegrationTests] harness SKIP: $run")
@@ -323,3 +334,25 @@ class QuicHarnessIntegrationTests {
         return text.toString()
     }
 }
+
+/** What this process's tests have learned of the harness's peer: one peer at one port, for all of them. */
+private sealed interface HarnessPeer {
+    data object NotAsked : HarnessPeer
+
+    data object Answered : HarnessPeer
+
+    class NeverAnswered(
+        val run: QuicConnect.Failed,
+    ) : HarnessPeer
+}
+
+private fun HarnessPeer.after(run: QuicConnect<*>): HarnessPeer =
+    when {
+        run is QuicConnect.Connected -> HarnessPeer.Answered
+        this is HarnessPeer.NotAsked && run is QuicConnect.Failed && run.end is QuicConnectionEnd.TimedOut.Handshake ->
+            HarnessPeer.NeverAnswered(run)
+        else -> this
+    }
+
+@kotlin.concurrent.Volatile
+private var harnessPeer: HarnessPeer = HarnessPeer.NotAsked

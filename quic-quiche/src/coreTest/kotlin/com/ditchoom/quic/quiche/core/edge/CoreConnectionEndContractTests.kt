@@ -4,6 +4,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
@@ -174,7 +176,9 @@ class CoreConnectionEndContractTests {
         options: QuicOptions,
         block: suspend (QuicListener) -> Unit,
     ) {
-        assertIs<QuicServe.Serving<Unit>>(serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, block = block))
+        assertIs<QuicServe.Serving<Unit>>(
+            serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, block = block, memory = leakedMemory()),
+        )
     }
 
     private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
@@ -182,13 +186,13 @@ class CoreConnectionEndContractTests {
     private suspend fun connect(
         port: Int,
         options: QuicOptions,
-    ): QuicConnect<QuicConnection> = connectQuicOnCore(peer(port), options, TransportConfig.Default, WAIT)
+    ): QuicConnect<QuicConnection> = connectQuicOnCore(peer(port), options, TransportConfig.Default.leaked(), WAIT)
 
     private suspend fun <R> connectBlock(
         port: Int,
         options: QuicOptions,
         block: suspend (QuicConnection) -> R,
-    ): QuicConnect<R> = connectQuicOnCore(peer(port), options, TransportConfig.Default, WAIT, block)
+    ): QuicConnect<R> = connectQuicOnCore(peer(port), options, TransportConfig.Default.leaked(), WAIT, block)
 
     private fun connected(connect: QuicConnect<QuicConnection>): QuicConnection =
         assertIs<QuicConnect.Connected<QuicConnection>>(connect, "$connect").value

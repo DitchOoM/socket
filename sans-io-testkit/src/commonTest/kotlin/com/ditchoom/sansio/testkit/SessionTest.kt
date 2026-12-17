@@ -23,6 +23,7 @@ import com.ditchoom.outcome.Unavailable
 import com.ditchoom.outcome.WireCode
 import com.ditchoom.outcome.render
 import com.ditchoom.sansio.BudgetSpent
+import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.Carrier
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Credit
@@ -183,6 +184,8 @@ class SessionTest {
         private val chats: Chats,
         private val text: String,
     ) : Op() {
+        override fun save(into: CallBuilder) = Unit
+
         var seq = Seq(-1)
         val log = StringBuilder()
 

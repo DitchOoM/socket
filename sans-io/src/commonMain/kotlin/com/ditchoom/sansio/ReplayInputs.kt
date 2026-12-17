@@ -231,6 +231,51 @@ public class Released internal constructor(
     }
 }
 
+/**
+ * The ring numbered [ring] (in the order the session's rings were made) settled place [seq] as [how]: the app gave a received
+ * message back (its handler returned or gave up), which lets the machine send what it owed for it (an acknowledgement). Any thread.
+ */
+@ExperimentalSansIoApi
+public class MessageHandled internal constructor(
+    at: Where.Session,
+    public val ring: Int,
+    public val seq: Long,
+    public val how: Settlement,
+) : ReplayInput(at) {
+    override fun write(out: FactWriter) {
+        out.put("ring", ring)
+        out.put("seq", seq)
+        out.put("how", Shown(how.toString()))
+    }
+}
+
+/**
+ * The machine drew [size] random bytes (a draw of an int is 4). Holds a copy of the values, counted in the recorder's budget;
+ * never prints them: a key or a mask is real data.
+ */
+@ExperimentalSansIoApi
+public class RandomUsed internal constructor(
+    at: Where.Session,
+    private val copy: ByteSegments,
+    public val size: Int,
+) : ReplayInput(at),
+    HoldsBytes {
+    private val freed = AtomicBoolean(false)
+
+    override val held: ByteCount get() = size.bytes
+
+    /** Writes the values drawn to [out]. */
+    public fun writeTo(out: WriteBuffer) {
+        if (size > 0) copy.forEachRun { out.write(it, it.position(), it.remaining()) }
+    }
+
+    override fun release() {
+        if (size > 0 && freed.compareAndSet(expectedValue = false, newValue = true)) copy.close()
+    }
+
+    override fun write(out: FactWriter): Unit = out.put("bytes", size.bytes)
+}
+
 // ── what the machine answered, to compare ────────────────────────────────────────────────────────────────────────────────
 
 /** The machine answered an offer of bytes with [want]. */
@@ -262,4 +307,32 @@ public class FlushEnded internal constructor(
         out.put("hash", hash)
         out.put("next", Shown(next.toString()))
     }
+}
+
+/**
+ * What the machine wrote in the turn that the next [FlushEnded] ends, byte for byte, in the order it is sent: its writes, with each
+ * body it linked where it was linked. Kept only when the recording asked ([SentBytes.Keep]); a replay says the first byte that
+ * differs. Holds a copy, counted in the recorder's budget; never prints it.
+ */
+@ExperimentalSansIoApi
+public class BytesSent internal constructor(
+    at: Where.Session,
+    private val copy: ByteSegments,
+    public val size: Int,
+) : ReplayAnswer(at),
+    HoldsBytes {
+    private val freed = AtomicBoolean(false)
+
+    override val held: ByteCount get() = size.bytes
+
+    /** Writes the bytes to [out]. */
+    public fun writeTo(out: WriteBuffer) {
+        if (size > 0) copy.forEachRun { out.write(it, it.position(), it.remaining()) }
+    }
+
+    override fun release() {
+        if (size > 0 && freed.compareAndSet(expectedValue = false, newValue = true)) copy.close()
+    }
+
+    override fun write(out: FactWriter): Unit = out.put("bytes", size.bytes)
 }

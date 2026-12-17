@@ -4,6 +4,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
@@ -113,7 +114,7 @@ class QuicImpairedHarnessTests {
         endpointPort: Int,
         payload: String,
     ): String =
-        connectQuicOnCore(QuicPeer.Named(endpointHost, endpointPort), quicOptions, TransportConfig.Default, 60.seconds) {
+        connectQuicOnCore(QuicPeer.Named(endpointHost, endpointPort), quicOptions, TransportConfig.Default.leaked(), 60.seconds) {
             echoOnce(it, payload)
         }.getOrElse { throw AssertionError("not connected through the relay: $it") }
 
