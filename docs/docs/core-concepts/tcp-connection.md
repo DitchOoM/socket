@@ -130,6 +130,34 @@ val localPort: Int = socket.localPort()
 val remotePort: Int = socket.remotePort()
 ```
 
+## Counting what a connection moved
+
+A connection that an observer watches counts what it moved, and `stats()` reads those counts when you ask: from any thread, the main thread included, without suspending. Nothing is pushed to you and nothing is counted for a connection nobody watches, so it answers `LinkStats.NotCounted` (not zero: there is no answer) and costs nothing. The counts are the ones the connection's `Ended` fact carries as its totals, and they stay readable after it ended.
+
+```kotlin top
+import com.ditchoom.sansio.AllLayers
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Observer
+import com.ditchoom.transport.LinkStats
+import com.ditchoom.transport.Tcp
+
+@OptIn(ExperimentalSansIoApi::class)
+suspend fun countedRoundTrip(host: String, port: Int): String? {
+    // One observe call chooses what is seen (every layer at Info, TCP at Debug) and where it goes.
+    val config = TransportConfig.Default.observe(AllLayers.Info + Tcp.Debug, Observer { fact -> println(fact) })
+    var counts: LinkStats = LinkStats.NotCounted
+    TcpConnection.connect(host, port, config) {
+        counts = stats()
+    }
+    return when (val read = counts) {
+        is LinkStats.Counted -> "in ${read.bytesIn} out ${read.bytesOut} over ${read.reads} reads and ${read.writes} writes"
+        LinkStats.NotCounted -> null
+    }
+}
+```
+
+`bytesIn` and `bytesOut` are application bytes (after TLS), as `Ended.totals` reports them; QUIC's `QuicConnection.stats()` answers `QuicStatsRead`, whose bytes are UDP payload bytes. Figures only the kernel knows, such as bytes still unsent in its queue, are not part of `LinkStats`.
+
 ## Closing
 
 ```kotlin given="socket: TcpConnection"

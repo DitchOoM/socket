@@ -65,7 +65,6 @@ import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.readString
-import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
@@ -139,10 +138,12 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
             )
         }
 
+    private fun String.asBuffer() = BufferFactory.Default.wrap(encodeToByteArray())
+
     private suspend fun echoOnce(socket: TcpConnection) {
-        val text = socket.read(TextCodec) { text: String -> text }.orReturn { return }
-        socket.write(text, TextCodec).orReturn { return }
-        socket.read(TextCodec) { _: String -> }
+        val text = socket.read { readString() }.orReturn { return }
+        socket.write(text.asBuffer()).orReturn { return }
+        socket.read { readString() }
     }
 
     /** One text out and back over a TCP server of [serverConfig]; the client's connection, for a look at its counters. Null where the server cannot be built. */
@@ -163,8 +164,8 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 TcpConnection
                     .connect("127.0.0.1", server.port, clientConfig) {
                         client = this
-                        write("hello", TextCodec).orReturn { fail("not sent: $it") }
-                        assertEquals("hello", read(TextCodec) { text: String -> text }.orReturn { fail("not read: $it") })
+                        write("hello".asBuffer()).orReturn { fail("not sent: $it") }
+                        assertEquals("hello", read { readString() }.orReturn { fail("not read: $it") })
                     }.orReturn { fail("not connected: $it") }
                 serving.cancelAndJoin()
             }
@@ -186,7 +187,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                             while (!head.endsWith("\r\n\r\n")) {
                                 head.append(read { readString() }.orReturn { return@serve })
                             }
-                            val answer = BufferFactory.Default.wrap("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".encodeToByteArray())
+                            val answer = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".asBuffer()
                             write(answer).orReturn { return@serve }
                         }
                     }

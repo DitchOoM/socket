@@ -1176,6 +1176,27 @@ public final class com/ditchoom/transport/LinkNames {
 	public final fun next (Ljava/lang/String;)Lcom/ditchoom/sansio/Where$Link;
 }
 
+public abstract interface class com/ditchoom/transport/LinkStats {
+}
+
+public final class com/ditchoom/transport/LinkStats$Counted : com/ditchoom/transport/LinkStats {
+	public synthetic fun <init> (JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytesIn-6dmygjs ()J
+	public final fun getBytesOut-6dmygjs ()J
+	public final fun getReads ()J
+	public final fun getWrites ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/LinkStats$NotCounted : com/ditchoom/transport/LinkStats {
+	public static final field INSTANCE Lcom/ditchoom/transport/LinkStats$NotCounted;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/LinkTotals {
 	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -2015,6 +2036,7 @@ public final class com/ditchoom/transport/SocketReads : com/ditchoom/io/ChunkedR
 	public fun counted (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun goodbye (Lcom/ditchoom/transport/GoodbyeOutcome;)V
 	public final fun observe (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)V
+	public final fun stats ()Lcom/ditchoom/transport/LinkStats;
 	public final fun threw (Ljava/lang/Throwable;)V
 }
 
@@ -2216,6 +2238,7 @@ public final class com/ditchoom/transport/TcpClientConnection$DefaultImpls {
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/transport/TcpClientConnection;)J
 	public static fun getMemory (Lcom/ditchoom/transport/TcpClientConnection;)Lcom/ditchoom/buffer/BufferFactory;
 	public static synthetic fun open$default (Lcom/ditchoom/transport/TcpClientConnection;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun stats (Lcom/ditchoom/transport/TcpClientConnection;)Lcom/ditchoom/transport/LinkStats;
 	public static fun writeAvailable (Lcom/ditchoom/transport/TcpClientConnection;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/transport/TcpClientConnection;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/transport/TcpClientConnection;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2225,6 +2248,7 @@ public abstract interface class com/ditchoom/transport/TcpConnection : com/ditch
 	public static final field Companion Lcom/ditchoom/transport/TcpConnection$Companion;
 	public abstract fun abort ()V
 	public abstract fun getTls ()Lcom/ditchoom/transport/Tls;
+	public fun stats ()Lcom/ditchoom/transport/LinkStats;
 }
 
 public final class com/ditchoom/transport/TcpConnection$Companion {
@@ -2234,6 +2258,7 @@ public final class com/ditchoom/transport/TcpConnection$DefaultImpls {
 	public static fun close (Lcom/ditchoom/transport/TcpConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/transport/TcpConnection;)J
 	public static fun getMemory (Lcom/ditchoom/transport/TcpConnection;)Lcom/ditchoom/buffer/BufferFactory;
+	public static fun stats (Lcom/ditchoom/transport/TcpConnection;)Lcom/ditchoom/transport/LinkStats;
 	public static fun writeAvailable (Lcom/ditchoom/transport/TcpConnection;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/transport/TcpConnection;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/transport/TcpConnection;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
