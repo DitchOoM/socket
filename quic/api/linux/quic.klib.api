@@ -5893,6 +5893,27 @@ final class com.ditchoom.quic/StreamOpened : com.ditchoom.quic/QuicObserved, com
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/StreamOpened.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final class com.ditchoom.quic/StreamReadGivenBack : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/StreamReadGivenBack|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Stream, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic/StreamReadGivenBack.<init>|<init>(com.ditchoom.sansio.Where.Stream;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
+
+    final val at // com.ditchoom.quic/StreamReadGivenBack.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Stream // com.ditchoom.quic/StreamReadGivenBack.at.<get-at>|<get-at>(){}[0]
+    final val had // com.ditchoom.quic/StreamReadGivenBack.had|{}had[0]
+        final fun <get-had>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/StreamReadGivenBack.had.<get-had>|<get-had>(){}[0]
+    final val level // com.ditchoom.quic/StreamReadGivenBack.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/StreamReadGivenBack.level.<get-level>|<get-level>(){}[0]
+    final val needed // com.ditchoom.quic/StreamReadGivenBack.needed|{}needed[0]
+        final fun <get-needed>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/StreamReadGivenBack.needed.<get-needed>|<get-needed>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Stream // com.ditchoom.quic/StreamReadGivenBack.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/StreamReadGivenBack.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/StreamReadGivenBack.component3|component3(){}[0]
+    final fun copy(com.ditchoom.sansio/Where.Stream = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.quic/StreamReadGivenBack // com.ditchoom.quic/StreamReadGivenBack.copy|copy(com.ditchoom.sansio.Where.Stream;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/StreamReadGivenBack.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/StreamReadGivenBack.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/StreamReadGivenBack.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.quic/StreamReceived : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/StreamReceived|null[0]
     constructor <init>(com.ditchoom.sansio/Where.Stream, com.ditchoom.buffer/ByteCount, kotlin/Boolean) // com.ditchoom.quic/StreamReceived.<init>|<init>(com.ditchoom.sansio.Where.Stream;com.ditchoom.buffer.ByteCount;kotlin.Boolean){}[0]
 

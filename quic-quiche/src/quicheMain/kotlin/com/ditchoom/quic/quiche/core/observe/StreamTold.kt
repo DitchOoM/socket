@@ -16,6 +16,7 @@ import com.ditchoom.quic.StreamDiscarded
 import com.ditchoom.quic.StreamOpenWaitEnd
 import com.ditchoom.quic.StreamOpenWaiting
 import com.ditchoom.quic.StreamOpened
+import com.ditchoom.quic.StreamReadGivenBack
 import com.ditchoom.quic.StreamReceived
 import com.ditchoom.quic.StreamWritten
 import com.ditchoom.sansio.Where
@@ -49,6 +50,13 @@ internal fun ConnFacts.delivered(
     bytes: Int,
     fin: Boolean,
 ) = debug { StreamDelivered(at(stream), bytes.bytes, fin) }
+
+/** A read of the stream gave back the [had] bytes it was shown, which are fewer than the [needed] it asks again for. */
+internal fun ConnFacts.readGivenBack(
+    stream: Long,
+    had: Int,
+    needed: Int,
+) = debug { StreamReadGivenBack(at(stream), had.bytes, needed.bytes) }
 
 /** The app offered [offered] bytes and quiche took [taken]; our FIN went with them when [fin]. */
 internal fun ConnFacts.written(
