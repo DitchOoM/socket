@@ -11,8 +11,8 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.edge.withEchoServer
-import com.ditchoom.quic.quiche.core.udp.JdkIoMode
-import com.ditchoom.quic.quiche.core.udp.LinkBatchIo
+import com.ditchoom.quic.quiche.link.JdkIoMode
+import com.ditchoom.quic.quiche.link.LinkBatchIo
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import kotlin.test.Test

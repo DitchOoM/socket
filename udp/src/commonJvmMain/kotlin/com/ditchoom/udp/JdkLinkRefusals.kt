@@ -36,7 +36,14 @@ private fun sendRefusalOf(
     when (val error = jvmSendErrorOf(e, attempted = 0.bytes, limit = limit.bytes)) {
         is DatagramSendError.PortUnreachable -> DatagramRefusal.PortUnreachable
         is DatagramSendError.Unreachable -> DatagramRefusal.NoRoute.Host
-        is DatagramSendError.TooLarge -> if (limit > 0) DatagramRefusal.TooLarge.Over(limit.bytes) else DatagramRefusal.TooLarge.LimitUnknown
+        is DatagramSendError.TooLarge ->
+            if (limit >
+                0
+            ) {
+                DatagramRefusal.TooLarge.Over(limit.bytes)
+            } else {
+                DatagramRefusal.TooLarge.LimitUnknown
+            }
         is DatagramSendError.WouldBlock -> DatagramRefusal.WouldBlock
         is DatagramSendError.NotPermitted -> DatagramRefusal.NotPermitted
         is DatagramSendError.SourceAddressUnavailable -> DatagramRefusal.Address.Unavailable

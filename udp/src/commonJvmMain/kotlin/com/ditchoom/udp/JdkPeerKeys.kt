@@ -12,6 +12,7 @@ import java.net.InetSocketAddress
 @OptIn(InternalIoApi::class)
 internal fun InetSocketAddress.toPeerKey(): PeerKey {
     val ip = address ?: return PeerKey.Unknown
+
     // java.net.InetAddress hands its bytes out only as a ByteArray.
     @Suppress("NoByteArrayInProd")
     val bytes = ip.address

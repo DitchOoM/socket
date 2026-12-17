@@ -1,4 +1,4 @@
-package com.ditchoom.quic.quiche.core.udp
+package com.ditchoom.quic.quiche.link
 
 /**
  * Which sockets a JVM runs QUIC on, chosen once per process by the system property `quiche.test.stack`, which only tests
@@ -9,7 +9,7 @@ internal enum class JdkIoMode {
     /** What ships. */
     Shipping,
 
-    /** The JDK stack with [NioOneByOne]: the control for [Link], and what Windows runs. */
+    /** The JDK stack with [com.ditchoom.quic.quiche.core.udp.NioOneByOne]: the control for [Link], and what Windows runs. */
     JdkNio,
 
     /** The JDK stack with [LinkBatchIo]: QUIC over a [com.ditchoom.io.datagram.DatagramLink]. */

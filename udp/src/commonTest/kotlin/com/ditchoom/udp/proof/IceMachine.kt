@@ -54,6 +54,7 @@ internal class IceMachine(
             .mapIndexed { index, (local, remote) -> CandidatePair(local, remote, 1000 - index) }
 
     private val tieBreaker = random.nextLong()
+
     private class Owed(
         val from: PeerKey,
         val to: PeerKey,
@@ -97,7 +98,12 @@ internal class IceMachine(
         // The username names the receiver first: "<our ufrag>:<theirs>".
         if (message.attributes[MiniStun.USERNAME]?.decodeToString() != "$localUfrag:$remoteUfrag") return
         val mapped = MiniStun.xorMapped(pair.remote, message.tx)
-        owed += Owed(pair.local, pair.remote, MiniStun.encode(MiniStun.BINDING_SUCCESS, message.tx, listOf(MiniStun.XOR_MAPPED_ADDRESS to mapped)))
+        owed +=
+            Owed(
+                pair.local,
+                pair.remote,
+                MiniStun.encode(MiniStun.BINDING_SUCCESS, message.tx, listOf(MiniStun.XOR_MAPPED_ADDRESS to mapped)),
+            )
         if (!controlling && MiniStun.USE_CANDIDATE in message.attributes) {
             pair.useCandidateSeen = true
             settleControlled(pair)

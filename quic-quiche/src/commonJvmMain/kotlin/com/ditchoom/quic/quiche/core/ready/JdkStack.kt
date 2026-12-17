@@ -4,7 +4,7 @@ import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.SelectedKeys
 import com.ditchoom.io.loop.SelectorPoller
 import com.ditchoom.quic.quiche.core.time.WaitResolution
-import com.ditchoom.quic.quiche.core.udp.JdkIoMode
+import com.ditchoom.quic.quiche.link.JdkIoMode
 import com.ditchoom.quic.quiche.loadNetShim
 import java.nio.channels.Selector
 import java.util.function.Consumer

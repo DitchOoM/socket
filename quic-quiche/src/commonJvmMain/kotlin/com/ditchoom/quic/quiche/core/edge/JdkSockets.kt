@@ -12,8 +12,6 @@ import com.ditchoom.quic.quiche.core.udp.ChannelConnect
 import com.ditchoom.quic.quiche.core.udp.DontFragment
 import com.ditchoom.quic.quiche.core.udp.JdkBacked
 import com.ditchoom.quic.quiche.core.udp.JdkBytes
-import com.ditchoom.quic.quiche.core.udp.JdkIoMode
-import com.ditchoom.quic.quiche.core.udp.LinkBatchIo
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.NativeIo
 import com.ditchoom.quic.quiche.core.udp.NioOneByOne
@@ -25,11 +23,10 @@ import com.ditchoom.quic.quiche.core.udp.applyTo
 import com.ditchoom.quic.quiche.core.udp.connectChannel
 import com.ditchoom.quic.quiche.core.udp.forbidFragmentation
 import com.ditchoom.quic.quiche.core.udp.pinned
-import com.ditchoom.quic.quiche.core.udp.reopenedChannel
 import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.link.JdkIoMode
+import com.ditchoom.quic.quiche.link.linkOver
 import com.ditchoom.quic.quiche.toInetSocketAddress
-import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.JdkDatagramEngine
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
 import java.util.function.IntSupplier
@@ -92,15 +89,13 @@ private fun pinFirst(
     }
 }
 
-@OptIn(InternalDatagramLoopApi::class)
 internal actual fun jdkSocketIo(
     socket: StackSocket.Jdk,
     sends: List<NativeBytes>,
     maxPeersCached: Int,
 ): SocketIo {
     if (JdkIoMode.current == JdkIoMode.Link) {
-        val opened = JdkDatagramEngine().adopt(socket.socket.channel) { old -> reopenedChannel(old) }
-        val link = LinkBatchIo(opened, maxPeersCached)
+        val link = linkOver(socket.socket.channel, maxPeersCached)
         return SocketIo(link, SocketRefs(SocketRef(Supplier { link.channel }), SocketRef(Supplier { link.channel })))
     }
     val nio = NioOneByOne(socket.socket.channel, sends.map { SendView(it, jdkView(it)) }, socket.loop.receiveViews.views, maxPeersCached)

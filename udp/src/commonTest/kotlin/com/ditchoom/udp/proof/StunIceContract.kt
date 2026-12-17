@@ -66,7 +66,12 @@ internal abstract class StunIceContract {
         clientMachine.bindingRequest(second.local)
         clientMachine.bindingRequest(first.local)
         assertTrue(net.run(hosts) { clientMachine.results.size == 3 })
-        assertEquals(listOf(first.local, first.local, second.local).sortedBy { it.port }, clientMachine.results.map { (it as StunResult.Done).server }.sortedBy { it.port })
+        assertEquals(
+            listOf(first.local, first.local, second.local).sortedBy {
+                it.port
+            },
+            clientMachine.results.map { (it as StunResult.Done).server }.sortedBy { it.port },
+        )
         assertEquals(2, firstMachine.served)
         assertEquals(1, secondMachine.served)
     }
@@ -90,7 +95,10 @@ internal abstract class StunIceContract {
         assertEquals(a.local, b.remote, "alice's socket is bob's remote")
         assertEquals(a.remote, b.local, "bob's socket is alice's remote")
         // Every datagram alice heard arrived on one of her own sockets, from one of bob's.
-        assertTrue(alice.heard.isNotEmpty() && alice.heard.all { (on, from) -> on in aliceEnds.map { it.local } && from in bobEnds.map { it.local } })
+        assertTrue(
+            alice.heard.isNotEmpty() &&
+                alice.heard.all { (on, from) -> on in aliceEnds.map { it.local } && from in bobEnds.map { it.local } },
+        )
         assertTrue(bob.heard.all { (on, from) -> on in bobEnds.map { it.local } && from in aliceEnds.map { it.local } })
     }
 }

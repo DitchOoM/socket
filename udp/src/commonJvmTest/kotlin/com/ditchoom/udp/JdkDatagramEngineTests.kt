@@ -179,10 +179,11 @@ class JdkDatagramEngineTests {
         rig: LinkRig,
         count: Int,
     ): List<List<Byte>> =
-        (0 until count).map { i ->
-            val view = rig.inbox.view(i)
-            List(view.remaining()) { view.readByte() }
-        }.also { rig.inbox.release() }
+        (0 until count)
+            .map { i ->
+                val view = rig.inbox.view(i)
+                List(view.remaining()) { view.readByte() }
+            }.also { rig.inbox.release() }
 
     @Test
     fun aFullPassOfSeveralSlotsKeepsEveryDatagramIntactIncludingTheLast() =
@@ -228,7 +229,11 @@ class JdkDatagramEngineTests {
     fun aLinkClosedFromAnotherThreadWhileTheLoopWaitsAnswersClosedAndNothingMore() =
         tidy {
             val a = rig()
-            val closer = thread { a.link.close(); a.wake() }
+            val closer =
+                thread {
+                    a.link.close()
+                    a.wake()
+                }
             a.awaitReadableOrWoken()
             closer.join()
             val received = a.link.receive(a.inbox)

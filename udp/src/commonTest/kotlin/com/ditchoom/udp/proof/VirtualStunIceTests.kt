@@ -26,7 +26,9 @@ internal class VirtualStunIceTests : StunIceContract() {
         drop: (Int) -> Boolean = { false },
         extra: (StunClientMachine) -> Unit = {},
     ): Pair<StunClientMachine, StunServerMachine> {
-        virtual.net.dropRule = com.ditchoom.io.testkit.datagram.VirtualDatagramNet.DropRule { _, _, i -> drop(i) }
+        virtual.net.dropRule =
+            com.ditchoom.io.testkit.datagram.VirtualDatagramNet
+                .DropRule { _, _, i -> drop(i) }
         val s = net.endpoint(server)
         val c = net.endpoint(client)
         val clientMachine = StunClientMachine(c.local, Random(7))
@@ -75,13 +77,21 @@ internal class VirtualStunIceTests : StunIceContract() {
         val refused = clientMachine.results.filterIsInstance<StunResult.Refused>().single()
         assertEquals(dead, refused.server)
         assertTrue(refused.why is DatagramRefusal.NoRoute)
-        assertEquals(server, clientMachine.results.filterIsInstance<StunResult.Done>().single().server)
+        assertEquals(
+            server,
+            clientMachine.results
+                .filterIsInstance<StunResult.Done>()
+                .single()
+                .server,
+        )
     }
 
     @Test
     fun iceConnectsThroughTheLossOfTheFirstSixDatagramsAndAcrossFortyMillisecondsOfLatency() {
         latencyMillis = 40
-        virtual.net.dropRule = com.ditchoom.io.testkit.datagram.VirtualDatagramNet.DropRule { _, _, i -> i < 6 }
+        virtual.net.dropRule =
+            com.ditchoom.io.testkit.datagram.VirtualDatagramNet
+                .DropRule { _, _, i -> i < 6 }
         val aliceEnd = net.endpoint(PeerKey.v4(4000, 0x0A000101L))
         val bobEnd = net.endpoint(PeerKey.v4(5000, 0x0A000201L))
         val alice = IceMachine(true, listOf(aliceEnd.local), listOf(bobEnd.local), "a", "b", Random(1))
@@ -102,7 +112,9 @@ internal class VirtualStunIceTests : StunIceContract() {
         val b1 = net.endpoint(PeerKey.v4(5000, 0x0A000201L))
         val b2 = net.endpoint(PeerKey.v4(5001, 0x0A000202L))
         val blocked = setOf(a1.local, b1.local)
-        virtual.net.dropRule = com.ditchoom.io.testkit.datagram.VirtualDatagramNet.DropRule { f, t, _ -> f in blocked && t in blocked }
+        virtual.net.dropRule =
+            com.ditchoom.io.testkit.datagram.VirtualDatagramNet
+                .DropRule { f, t, _ -> f in blocked && t in blocked }
         val alice = IceMachine(true, listOf(a1.local, a2.local), listOf(b1.local, b2.local), "a", "b", Random(1))
         val bob = IceMachine(false, listOf(b1.local, b2.local), listOf(a1.local, a2.local), "b", "a", Random(2))
         val hosts =

@@ -190,9 +190,11 @@ public final class com/ditchoom/io/testkit/datagram/VirtualDatagramLink : com/di
 	public final fun getLocal ()Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun getMtu ()I
 	public fun getPathEpoch-kroWggw ()I
+	public fun getRoomWake ()Lcom/ditchoom/io/datagram/RoomWake;
 	public final fun getTruncatedCount ()I
 	public fun getWaits ()Lcom/ditchoom/io/datagram/LinkWaits;
 	public final fun isClosed ()Z
+	public fun isSendBlocked ()Z
 	public final fun lowerMtu (I)V
 	public fun maxPayload-3wCwBdA (Lcom/ditchoom/io/datagram/PeerKey;)I
 	public fun receive (Lcom/ditchoom/io/datagram/ReceiveRecords;)Lcom/ditchoom/io/datagram/ReceiveResult;

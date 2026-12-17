@@ -1,4 +1,4 @@
-package com.ditchoom.quic.quiche.core.udp
+package com.ditchoom.quic.quiche.link
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
@@ -18,15 +18,34 @@ import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SendTarget
+import com.ditchoom.quic.quiche.core.udp.ArrivedOn
+import com.ditchoom.quic.quiche.core.udp.BatchCapability
+import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.ChannelOpened
+import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.MAX_CACHED_TARGETS
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
+import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
+import com.ditchoom.quic.quiche.core.udp.Reopened
+import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.SocketClosed
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.core.udp.Thrown
+import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.core.udp.reopenedChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.JdkDatagramEngine
 import com.ditchoom.udp.Opened
-import com.ditchoom.udp.Reopened as LinkReopened
 import java.io.IOException
 import java.nio.channels.DatagramChannel
+import com.ditchoom.udp.Reopened as LinkReopened
 
 /**
  * QUIC's [DatagramBatchIo] over a [DatagramLink]: the same socket, one datagram per call, reached through the one datagram
- * seam every other protocol uses. A test switch selects it ([JdkIoMode.Link]); what ships is [NioOneByOne].
+ * seam every other protocol uses. A test switch selects it ([JdkIoMode.Link]); what ships is [com.ditchoom.quic.quiche.core.udp.NioOneByOne].
  *
  * It copies nothing. A send names the batch's own block and the datagram's place in it; a receive lends the link one of the
  * loop's receive buffers as a one-slot block, so the datagram lands where QUIC reads it. One datagram per call means one link
@@ -128,8 +147,12 @@ internal class LinkBatchIo(
 
     companion object {
         /** Datagrams every [LinkBatchIo] of this process sent and received: what a test reads to see its lane really ran on a link. */
-        val datagramsSent = java.util.concurrent.atomic.AtomicLong()
-        val datagramsReceived = java.util.concurrent.atomic.AtomicLong()
+        val datagramsSent =
+            java.util.concurrent.atomic
+                .AtomicLong()
+        val datagramsReceived =
+            java.util.concurrent.atomic
+                .AtomicLong()
     }
 
     private fun peerOf(path: PathKey): PeerKey {
@@ -270,3 +293,19 @@ internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
         DatagramRefusal.Closed -> UdpError.SocketClosed
         else -> UdpError.Unnamed(Thrown(IOException("the link refused: $refusal")))
     }
+
+/** QUIC's io over a link on [channel], which QUIC opened with its own pin, DF and buffer policy; a re-open keeps that policy. */
+@OptIn(InternalDatagramLoopApi::class)
+internal fun linkOver(
+    channel: DatagramChannel,
+    maxCachedPeers: Int,
+): LinkBatchIo =
+    LinkBatchIo(
+        JdkDatagramEngine().adopt(channel) { old ->
+            when (val fresh = reopenedChannel(old)) {
+                is ChannelOpened.Channel -> fresh.channel
+                is ChannelOpened.Refused -> throw IOException("the socket could not be re-opened", fresh.thrown.throwable)
+            }
+        },
+        maxCachedPeers,
+    )

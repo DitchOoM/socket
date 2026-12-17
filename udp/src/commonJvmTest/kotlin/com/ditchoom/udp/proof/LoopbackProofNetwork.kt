@@ -1,4 +1,9 @@
-@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class, InternalDatagramLoopApi::class, com.ditchoom.transport.InternalSocketApi::class)
+@file:OptIn(
+    InternalIoApi::class,
+    ExperimentalSansIoApi::class,
+    InternalDatagramLoopApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+)
 
 package com.ditchoom.udp.proof
 
