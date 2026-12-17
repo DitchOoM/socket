@@ -396,7 +396,7 @@ internal abstract class SeatClientSocket(
     }
 
     /** The seat's own close, which seats the channel's last turn on its loop: the channel is closed there, within [drainLimit]. */
-    override suspend fun closeChannel() {
+    internal override suspend fun closeChannel() {
         if (::seat.isInitialized) {
             val clock = config.clocks.monotonic
             lateinit var timer: Job

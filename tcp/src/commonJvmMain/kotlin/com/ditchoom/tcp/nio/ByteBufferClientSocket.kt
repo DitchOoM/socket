@@ -319,7 +319,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
     }
 
     /** Ends the channel at a close: closed on return, unless a subclass hands it to something that closes it soon after. */
-    protected open suspend fun closeChannel() = socket.aClose()
+    internal open suspend fun closeChannel() = socket.aClose()
 
     /**
      * Resets the connection now (see [ClientSocket.abort]): closed to callers at once, the reset itself a command the owning
