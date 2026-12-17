@@ -10359,7 +10359,7 @@ enum class QuicheJvmBackend(
 // buffer-pool's jar as `scripts/PoolTapPatch.java` writes it: its `IoBufferPool` tells `PoolTap` (test code) about every run it hands
 // out and takes back, so a run still out is named by the stack, thread and time of its take. The patched jar goes first on the test
 // classpath of this module's `jvmTest` only; the published library and every other task keep the stock jar. The writer uses the
-// classfile API of the build's JDK 24+; on an older build JDK no jar is written and the evidence says the tap is not installed.
+// classfile API of a JDK 25 toolchain (the build's own, whichever JDK launches Gradle).
 val buildPoolTapJar =
     tasks.register<Exec>("buildPoolTapJar") {
         val stock =
@@ -10370,11 +10370,14 @@ val buildPoolTapJar =
         inputs.files(stock)
         inputs.file(rootProject.file("scripts/PoolTapPatch.java"))
         outputs.file(tapped)
-        onlyIf { JavaVersion.current() >= JavaVersion.VERSION_24 }
+        val patcher =
+            project.extensions.getByType<JavaToolchainService>().launcherFor {
+                languageVersion.set(JavaLanguageVersion.of(25))
+            }
         doFirst {
             tapped.get().asFile.parentFile.mkdirs()
             commandLine(
-                File(System.getProperty("java.home"), "bin/java").absolutePath,
+                patcher.get().executablePath.asFile.absolutePath,
                 rootProject.file("scripts/PoolTapPatch.java").absolutePath,
                 stock.get().single().absolutePath,
                 tapped.get().asFile.absolutePath,
