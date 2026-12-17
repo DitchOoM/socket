@@ -269,8 +269,10 @@ internal abstract class SendChunks {
         length: Int,
     ) {
         val queued = CopyChunk(chunk, chunk.capacity, length)
-        copying = queued
+        // Open for copies only once it is in the queue: a publish that throws (no memory for a larger queue) leaves the chunk the
+        // caller's to free, and nothing may join it then.
         publish(queued)
+        copying = queued
     }
 
     /** [publishCopy] for a chunk nothing joins: memory adopted, or a copy that fills its chunk; its bytes are [position, position + length). */
