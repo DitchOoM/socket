@@ -2469,3 +2469,12 @@ Follow-up (same day), what the first entry did not have:
 `CoreReceiveStream.ask` no longer clamps the want to the buffer's room; `ReadInbox.drain` does (one `minOf` per drain pass), and
 `giveBack` tells a Debug fact only when observing is on and the bytes shown are fewer than the read needs. Not measured yet: no speed
 A/B, one comparison per release on the assembled branch.
+
+## 2026-12-16: more facts (buffers, close asked, HTTP/1.1, HTTP/2) add flag reads (not measured yet)
+
+Each connection reads one flag at the places that can tell: `BufferSeat.of` once per connection (the factory itself comes back unless
+`Buffers` is observed at Info or finer, so a connection nobody observes has the same buffers as before), `askedClose` once per `close()` and
+`abort()` (a type check on the reads and an atomic flag only when observed), and `HttpWatch.tell` at each HTTP/1.1 and HTTP/2 trace point (one
+type check; nothing built, no clock read, off). An HTTP/2 connection tracks window stalls only when its watch is on. Cost on at Info for the
+buffer seat: +48 bytes per take and give-back (plain 184, seated 232), proven by `BufferSeatAllocationTest`; the off path allocates 0.0 bytes.
+Not measured yet: no speed A/B, one comparison per release on the assembled branch (bisect if slower).

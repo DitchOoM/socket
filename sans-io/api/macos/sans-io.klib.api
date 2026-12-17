@@ -274,6 +274,79 @@ sealed interface com.ditchoom.sansio/BytesEncoding { // com.ditchoom.sansio/Byte
     }
 }
 
+sealed interface com.ditchoom.sansio/CloseAsker { // com.ditchoom.sansio/CloseAsker|null[0]
+    abstract val name // com.ditchoom.sansio/CloseAsker.name|{}name[0]
+        abstract fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseAsker.name.<get-name>|<get-name>(){}[0]
+
+    final object App : com.ditchoom.sansio/CloseAsker { // com.ditchoom.sansio/CloseAsker.App|null[0]
+        final val name // com.ditchoom.sansio/CloseAsker.App.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseAsker.App.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseAsker.App.toString|toString(){}[0]
+    }
+
+    final object Library : com.ditchoom.sansio/CloseAsker { // com.ditchoom.sansio/CloseAsker.Library|null[0]
+        final val name // com.ditchoom.sansio/CloseAsker.Library.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseAsker.Library.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseAsker.Library.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWaits|null[0]
+    abstract val name // com.ditchoom.sansio/CloseWaits.name|{}name[0]
+        abstract fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseWaits.name.<get-name>|<get-name>(){}[0]
+
+    final object ExchangeInFlight : com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWaits.ExchangeInFlight|null[0]
+        final val name // com.ditchoom.sansio/CloseWaits.ExchangeInFlight.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseWaits.ExchangeInFlight.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseWaits.ExchangeInFlight.toString|toString(){}[0]
+    }
+
+    final object Immediate : com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWaits.Immediate|null[0]
+        final val name // com.ditchoom.sansio/CloseWaits.Immediate.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseWaits.Immediate.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseWaits.Immediate.toString|toString(){}[0]
+    }
+
+    final object Nothing : com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWaits.Nothing|null[0]
+        final val name // com.ditchoom.sansio/CloseWaits.Nothing.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseWaits.Nothing.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseWaits.Nothing.toString|toString(){}[0]
+    }
+
+    final object OwedWrites : com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWaits.OwedWrites|null[0]
+        final val name // com.ditchoom.sansio/CloseWaits.OwedWrites.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseWaits.OwedWrites.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseWaits.OwedWrites.toString|toString(){}[0]
+    }
+
+    final object PeerAcknowledgement : com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWaits.PeerAcknowledgement|null[0]
+        final val name // com.ditchoom.sansio/CloseWaits.PeerAcknowledgement.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseWaits.PeerAcknowledgement.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseWaits.PeerAcknowledgement.toString|toString(){}[0]
+    }
+
+    final object PeerClose : com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWaits.PeerClose|null[0]
+        final val name // com.ditchoom.sansio/CloseWaits.PeerClose.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseWaits.PeerClose.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseWaits.PeerClose.toString|toString(){}[0]
+    }
+
+    final object StreamsInFlight : com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWaits.StreamsInFlight|null[0]
+        final val name // com.ditchoom.sansio/CloseWaits.StreamsInFlight.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseWaits.StreamsInFlight.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseWaits.StreamsInFlight.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.sansio/CutWhy { // com.ditchoom.sansio/CutWhy|null[0]
     final class ReadBack : com.ditchoom.sansio/CutWhy { // com.ditchoom.sansio/CutWhy.ReadBack|null[0]
         final val text // com.ditchoom.sansio/CutWhy.ReadBack.text|{}text[0]

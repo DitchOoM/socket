@@ -3,6 +3,8 @@
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -61,7 +63,10 @@ data class HandshakeStepTaken
 /** How the app asked the connection to close. */
 enum class CloseHow { Graceful, Immediate }
 
-/** The app asked the connection [at] to close with [error], [how]. */
+/**
+ * [by] asked the connection [at] to close with [error], [how], and what it waits for before it is over is [waits]: the peer's
+ * acknowledgement of everything written, or the peer's own end, for a graceful one; nothing for an immediate one.
+ */
 @ConsistentCopyVisibility
 data class CloseAsked
     @InternalQuicApi
@@ -69,6 +74,8 @@ data class CloseAsked
         override val at: Where.Link,
         val error: QuicError,
         val how: CloseHow,
+        val by: CloseAsker,
+        val waits: CloseWaits,
     ) : Fact(),
         QuicObserved {
         override val level: Level get() = Level.Info
@@ -76,6 +83,8 @@ data class CloseAsked
         override fun write(out: FactWriter) {
             out.put("error", Shown(error.describe()))
             out.put("how", Shown(how.name))
+            out.put("by", Shown(by.name))
+            out.put("waits", Shown(waits.name))
         }
     }
 

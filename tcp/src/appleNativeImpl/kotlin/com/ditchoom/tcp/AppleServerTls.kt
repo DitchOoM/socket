@@ -38,6 +38,7 @@ import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.forAccepted
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -181,7 +182,7 @@ internal class AppleServerHandshakes(
                     if (settle()) {
                         val socket =
                             try {
-                                NWAcceptedTlsSocket(config, tls.negotiated(conn)).also {
+                                NWAcceptedTlsSocket(config.forAccepted(), tls.negotiated(conn)).also {
                                     it.adopt(conn, release)
                                     it.connectionReady = true
                                 }

@@ -10,6 +10,8 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.BytesIn
 import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Flushed
 import com.ditchoom.sansio.Joined
@@ -28,6 +30,8 @@ import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.transport.Accepted
+import com.ditchoom.transport.Buffers
+import com.ditchoom.transport.BuffersEnded
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.Connected
@@ -42,6 +46,7 @@ import com.ditchoom.transport.PhaseStarted
 import com.ditchoom.transport.Received
 import com.ditchoom.transport.Sent
 import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.SocketCloseAsked
 import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.StepHeld
@@ -164,10 +169,82 @@ class TcpObserveTests {
                         is ConnectFailed -> "connect failed"
                         is Accepted, is HandshakeRefused -> "server"
                         is Ended -> "ended"
-                        is StillWaiting, is StepHeld, is Defect, is DescriptorLimitLow -> "report"
+                        is StillWaiting, is StepHeld, is Defect, is DescriptorLimitLow, is SocketCloseAsked -> "report"
                     }
                 }
             assertTrue("connected" in words && "ended" in words && words.any { it.startsWith("received") }, "$words")
+        }
+
+    @Test
+    fun aClientConnectionTellsWhatItsMemoryCameToRightAfterItsEnd_underTheNameOfItsOtherFacts() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+            roundTrip(TransportConfig.Default.observe(Tcp.Info + Buffers.Info, recorder))
+            val kept = recorder.recording().all.map { it.fact }
+            val ended = kept.indexOfFirst { it is Ended }
+            val buffers = kept.indexOfFirst { it is BuffersEnded }
+            assertTrue(ended >= 0 && buffers == ended + 1, "the memory summary follows the end: $kept")
+            assertEquals(kept[ended].at, kept[buffers].at)
+            // How much the connection took through its factory depends on the platform (Apple and Node hand over memory of their own); the summary is told on all.
+        }
+
+    @Test
+    fun anAcceptedConnectionTellsWhatItsMemoryCameToUnderTheNameOfItsAccept() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val events = Channel<Observed>(Channel.UNLIMITED)
+            val config = TransportConfig.Default.observe(Tcp.Info + Buffers.Info, Observer { events.trySend(it) })
+            val server = ServerSocket.bind(0, config, host = "localhost").orReturn { fail("not bound: $it") }
+            try {
+                val serving = launch { server.serve { echoUntilEnd() } }
+                val frames = Frames()
+                val session = Session(frames, Limits.Default, Reconnect.Never)
+                val closed =
+                    async(Dispatchers.Default) { session.runOn(ClientSocket.transport("localhost", server.port, TransportConfig.Default)) }
+                session.send(frames, body(secretBody))
+                withTimeout(20.seconds) { frames.received.receive() }
+                session.finish(frames)
+                withTimeout(10.seconds) { closed.await() }
+                val seen = ArrayList<Observed>()
+                withTimeout(20.seconds) {
+                    while (seen.none { it is BuffersEnded }) seen += events.receive()
+                }
+                val accepted = seen.filterIsInstance<Accepted>().single()
+                val buffers = seen.filterIsInstance<BuffersEnded>().single()
+                assertEquals(accepted.at, buffers.at)
+                assertTrue(seen.indexOfFirst { it is Ended } < seen.indexOfFirst { it is BuffersEnded }, "$seen")
+                serving.cancel()
+            } finally {
+                server.close()
+            }
+        }
+
+    @Test
+    fun aCloseTheAppAsksIsToldBeforeTheEnd_gracefulWaitingForNothingOrImmediateOnAbort() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            for (abort in listOf(false, true)) {
+                val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+                val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
+                try {
+                    val serving = launch { server.serve { echoUntilEnd() } }
+                    val socket =
+                        ClientSocket
+                            .connect("localhost", server.port, TransportConfig.Default.observe(Tcp.Info, recorder))
+                            .orReturn { fail("not connected: $it") }
+                    if (abort) socket.abort() else socket.close()
+                    val kept = recorder.recording().of(Tcp).map { it.fact }
+                    val asked = kept.filterIsInstance<SocketCloseAsked>().single()
+                    assertEquals(CloseAsker.App, asked.by)
+                    assertEquals(if (abort) CloseWaits.Immediate else CloseWaits.Nothing, asked.waits)
+                    assertTrue(kept.indexOf(asked) > kept.indexOfFirst { it is Connected }, "$kept")
+                    assertEquals(kept.first().at, asked.at)
+                    serving.cancel()
+                } finally {
+                    server.close()
+                }
+            }
         }
 
     @Test

@@ -120,6 +120,68 @@ public final class com/ditchoom/sansio/CloseAsked : com/ditchoom/sansio/ReplayIn
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public abstract interface class com/ditchoom/sansio/CloseAsker {
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/CloseAsker$App : com/ditchoom/sansio/CloseAsker {
+	public static final field INSTANCE Lcom/ditchoom/sansio/CloseAsker$App;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/CloseAsker$Library : com/ditchoom/sansio/CloseAsker {
+	public static final field INSTANCE Lcom/ditchoom/sansio/CloseAsker$Library;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/sansio/CloseWaits {
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/CloseWaits$ExchangeInFlight : com/ditchoom/sansio/CloseWaits {
+	public static final field INSTANCE Lcom/ditchoom/sansio/CloseWaits$ExchangeInFlight;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/CloseWaits$Immediate : com/ditchoom/sansio/CloseWaits {
+	public static final field INSTANCE Lcom/ditchoom/sansio/CloseWaits$Immediate;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/CloseWaits$Nothing : com/ditchoom/sansio/CloseWaits {
+	public static final field INSTANCE Lcom/ditchoom/sansio/CloseWaits$Nothing;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/CloseWaits$OwedWrites : com/ditchoom/sansio/CloseWaits {
+	public static final field INSTANCE Lcom/ditchoom/sansio/CloseWaits$OwedWrites;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/CloseWaits$PeerAcknowledgement : com/ditchoom/sansio/CloseWaits {
+	public static final field INSTANCE Lcom/ditchoom/sansio/CloseWaits$PeerAcknowledgement;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/CloseWaits$PeerClose : com/ditchoom/sansio/CloseWaits {
+	public static final field INSTANCE Lcom/ditchoom/sansio/CloseWaits$PeerClose;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/CloseWaits$StreamsInFlight : com/ditchoom/sansio/CloseWaits {
+	public static final field INSTANCE Lcom/ditchoom/sansio/CloseWaits$StreamsInFlight;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/sansio/Conformance {
 	public abstract fun getLeaves ()Ljava/util/List;
 	public abstract fun getProtocol ()Ljava/lang/String;

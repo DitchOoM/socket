@@ -17,6 +17,7 @@ import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.CertificateCheck
@@ -41,6 +42,7 @@ import com.ditchoom.transport.TlsResumption
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.agreedOn
+import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.io.OrderedWrites
@@ -341,7 +343,8 @@ open class NodeSocket(
 
     override suspend fun close() {
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
+        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return scopedReads.askedClose(CloseWaits.OwedWrites)
+        scopedReads.askedClose(CloseWaits.Nothing)
         closeNow()
     }
 
@@ -357,6 +360,7 @@ open class NodeSocket(
      * destroy, which ends it as a close would. Reads and writes parked on the socket fail closed.
      */
     override fun abort() {
+        scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         val socket = netSocket ?: return
         endIncoming(SocketClosedException.General("Socket closed during read"))

@@ -279,6 +279,31 @@ public final class com/ditchoom/http/HttpVersion$Companion {
 	public final fun of-7LynSaw (II)I
 }
 
+public abstract class com/ditchoom/http/HttpWatch {
+	public static final field Companion Lcom/ditchoom/http/HttpWatch$Companion;
+}
+
+public final class com/ditchoom/http/HttpWatch$Companion {
+	public final fun of (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)Lcom/ditchoom/http/HttpWatch;
+}
+
+public final class com/ditchoom/http/HttpWatch$Off : com/ditchoom/http/HttpWatch {
+	public static final field INSTANCE Lcom/ditchoom/http/HttpWatch$Off;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/HttpWatch$On : com/ditchoom/http/HttpWatch {
+	public final fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun getWatch ()Lcom/ditchoom/sansio/Watch$On;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/HttpWatchKt {
+	public static final fun targetOf (Lcom/ditchoom/sansio/Disclosure;Lcom/ditchoom/http/RequestHead;)Lcom/ditchoom/sansio/Target;
+	public static final fun tell-APAU-p0 (Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/sansio/Layer;ILkotlin/jvm/functions/Function2;)V
+	public static final fun wants-_mNkefg (Lcom/ditchoom/http/HttpWatch;Lcom/ditchoom/sansio/Layer;I)Z
+}
+
 public final class com/ditchoom/http/Huffman {
 	public static final field INSTANCE Lcom/ditchoom/http/Huffman;
 	public static final field INVALID I

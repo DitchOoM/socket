@@ -86,7 +86,7 @@ class QuicViolationEndToEndTests {
             val served = pair.accept()
             val on = Watch.of(Observer { seen += it }, DrainStart { it.drain() })
             assertIs<Watch.On>(on)
-            served.edge.watch.observe(on, Where.Link("quic#server"))
+            served.edge.watch.observe(on, Where.Link("quic#server"), BufferPool.io)
             val first =
                 pair.sent
                     .first { it.from == End.Client }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.outcome.End
@@ -58,6 +59,31 @@ class SocketLinkTurn private constructor(
     private val bytesIn = AtomicLong(0L)
     private val bytesOut = AtomicLong(0L)
     private val state = AtomicReference<State>(State.Dialing)
+    private val memory = AtomicReference<Memory>(Memory.Unseated)
+
+    /** What this dial's memory is: the config's own factory, or the connection's [BufferSeat] over it. */
+    private sealed interface Memory {
+        object Unseated : Memory
+
+        class Seated(
+            val seat: BufferFactory,
+        ) : Memory
+    }
+
+    /**
+     * The memory this dial's connection takes from: [factory] itself unless somebody observes [Buffers], else the connection's own
+     * [BufferSeat] over it, whose totals are told right after this dial's end. Before the dial opens its socket.
+     */
+    fun seated(factory: BufferFactory): BufferFactory {
+        val seat = BufferSeat.of(factory, watch, at)
+        if (seat !== factory) memory.store(Memory.Seated(seat))
+        return seat
+    }
+
+    private fun finished() {
+        val now = memory.load()
+        if (now is Memory.Seated) BufferSeat.finish(now.seat)
+    }
 
     private sealed interface State {
         object Dialing : State
@@ -99,12 +125,14 @@ class SocketLinkTurn private constructor(
                 State.Dialing ->
                     if (state.compareAndSet(seen, State.Done)) {
                         watch.tell { ConnectFailed(end, timing(), at) }
+                        finished()
                         return
                     }
                 is State.Up ->
                     if (state.compareAndSet(seen, State.Done)) {
                         val closed = if (end is End) end else End.Lost(LossKind.Other)
                         watch.tell { Ended(closed, LinkTotals(bytesIn.load().bytes, bytesOut.load().bytes), seen.since.elapsedNow(), at) }
+                        finished()
                         return
                     }
                 State.Done -> return

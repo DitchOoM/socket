@@ -28,6 +28,8 @@ import com.ditchoom.io.loop.uring.linux.socklen_t
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AdaptiveReadSize
+import com.ditchoom.sansio.CloseWaits
+import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.CertificateCheck
@@ -980,7 +982,8 @@ class LinuxClientSocket internal constructor(
 
     override suspend fun close() {
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
+        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return scopedReads.askedClose(CloseWaits.OwedWrites)
+        scopedReads.askedClose(CloseWaits.Nothing)
         closeNow()
     }
 
@@ -992,6 +995,7 @@ class LinuxClientSocket internal constructor(
 
     /** Resets the connection (see [ClientSocket.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {
+        scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         descriptor.abort()
         closeRequested.complete(Unit)

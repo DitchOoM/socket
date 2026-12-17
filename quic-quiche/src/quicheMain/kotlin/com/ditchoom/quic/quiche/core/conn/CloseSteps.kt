@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.life.CloseChoice
 import com.ditchoom.quic.quiche.core.life.CloseOutcome
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.core.life.Ending
 import com.ditchoom.quic.quiche.core.life.Flushed
 import com.ditchoom.quic.quiche.core.life.Holding
@@ -35,6 +36,8 @@ import com.ditchoom.quic.quiche.core.stream.Nobody
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.Foreign
 import com.ditchoom.sansio.Level
 import kotlinx.coroutines.Runnable
@@ -53,11 +56,22 @@ internal fun ConnParts.close(
     choice: CloseChoice,
     end: ConnEnd,
     now: Nanos,
+    by: CloseAsker = CloseAsker.Library,
 ) {
     flight.facts.info {
         when (choice) {
-            is CloseChoice.Graceful -> CloseAsked(it, QuicError.NoError, CloseHow.Graceful)
-            is CloseChoice.Immediate -> CloseAsked(it, choice.error, CloseHow.Immediate)
+            is CloseChoice.Graceful ->
+                CloseAsked(
+                    it,
+                    QuicError.NoError,
+                    CloseHow.Graceful,
+                    by,
+                    when (choice.waits) {
+                        DrainUntil.Acknowledged -> CloseWaits.PeerAcknowledgement
+                        DrainUntil.PeerDone -> CloseWaits.PeerClose
+                    },
+                )
+            is CloseChoice.Immediate -> CloseAsked(it, choice.error, CloseHow.Immediate, by, CloseWaits.Immediate)
         }
     }
     life.close(choice, end, now, streams::closePoint)

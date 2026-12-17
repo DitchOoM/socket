@@ -8,6 +8,7 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DescriptorBudget
@@ -104,7 +105,7 @@ suspend fun <R> QuicConnection.Companion.connect(
             val dial = QuicDial(watch, peer, config)
             val answer =
                 withContext(dial.recorder) {
-                    engine.connect(peer, options.offering(alpn), config, config.connectTimeout) {
+                    engine.connect(peer, options.offering(alpn), dial.seated, config.connectTimeout) {
                         dial.connected(it)
                         it.block()
                     }
@@ -132,6 +133,12 @@ private class QuicDial(
             clocks = config.clocks,
             facts = QuicLinkFacts,
         )
+
+    /** The config the connection is made with: its memory is the connection's own seat when somebody observes [Buffers]. */
+    val seated: TransportConfig =
+        BufferSeat.of(config.bufferFactory, watch, recorder.at).let { memory ->
+            if (memory === config.bufferFactory) config else config.withBufferFactory(memory)
+        }
 
     /** The handshake completed on [connection]: its phase and [QuicConnected]; its path changes and end from now on. */
     fun connected(connection: QuicConnection) {

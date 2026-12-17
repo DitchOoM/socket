@@ -17,6 +17,7 @@ import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.forAccepted
 import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -118,7 +119,7 @@ class LinuxServerSocket internal constructor(
         // The same descriptor mode a client's connect leaves (and the TLS path sets): accept4 hands over a blocking one.
         setNonBlocking(fd)
         applySocketOptions(fd, config.io)
-        val wrapper = LinuxSocketWrapper(config)
+        val wrapper = LinuxSocketWrapper(config.forAccepted())
         wrapper.adopt(fd)
         return wrapper
     }
@@ -145,7 +146,7 @@ class LinuxServerSocket internal constructor(
             closeRaw = { closeSocket(it.fd) },
             handshake = { accepted ->
                 // The socket adopts the descriptor first, so a cancellation at any point after closes it with the socket.
-                val socket = LinuxClientSocket(config)
+                val socket = LinuxClientSocket(config.forAccepted())
                 socket.acceptTls(accepted.fd, tls, config.connectTimeout)
                 socket
             },

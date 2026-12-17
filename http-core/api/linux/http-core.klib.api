@@ -776,6 +776,25 @@ final value class com.ditchoom.http/Status : com.ditchoom.outcome/WireCode { // 
     }
 }
 
+sealed class com.ditchoom.http/HttpWatch { // com.ditchoom.http/HttpWatch|null[0]
+    final class On : com.ditchoom.http/HttpWatch { // com.ditchoom.http/HttpWatch.On|null[0]
+        final val at // com.ditchoom.http/HttpWatch.On.at|{}at[0]
+            final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http/HttpWatch.On.at.<get-at>|<get-at>(){}[0]
+        final val watch // com.ditchoom.http/HttpWatch.On.watch|{}watch[0]
+            final fun <get-watch>(): com.ditchoom.sansio/Watch.On // com.ditchoom.http/HttpWatch.On.watch.<get-watch>|<get-watch>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.http/HttpWatch.On.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.http/HttpWatch.Companion|null[0]
+        final fun of(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link): com.ditchoom.http/HttpWatch // com.ditchoom.http/HttpWatch.Companion.of|of(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]
+    }
+
+    final object Off : com.ditchoom.http/HttpWatch { // com.ditchoom.http/HttpWatch.Off|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/HttpWatch.Off.toString|toString(){}[0]
+    }
+}
+
 final object com.ditchoom.http/FieldNames { // com.ditchoom.http/FieldNames|null[0]
     final val Accept // com.ditchoom.http/FieldNames.Accept|{}Accept[0]
         final fun <get-Accept>(): com.ditchoom.sansio/FieldName // com.ditchoom.http/FieldNames.Accept.<get-Accept>|<get-Accept>(){}[0]
@@ -1008,6 +1027,8 @@ final const val com.ditchoom.http/PORT_OPTIONAL // com.ditchoom.http/PORT_OPTION
 final const val com.ditchoom.http/PORT_REQUIRED // com.ditchoom.http/PORT_REQUIRED|{}PORT_REQUIRED[0]
     final fun <get-PORT_REQUIRED>(): kotlin/Int // com.ditchoom.http/PORT_REQUIRED.<get-PORT_REQUIRED>|<get-PORT_REQUIRED>(){}[0]
 
+final fun (com.ditchoom.http/HttpWatch).com.ditchoom.http/wants(com.ditchoom.sansio/Layer<*>, com.ditchoom.sansio/Level): kotlin/Boolean // com.ditchoom.http/wants|wants@com.ditchoom.http.HttpWatch(com.ditchoom.sansio.Layer<*>;com.ditchoom.sansio.Level){}[0]
+final fun (com.ditchoom.sansio/Disclosure).com.ditchoom.http/targetOf(com.ditchoom.http/RequestHead): com.ditchoom.sansio/Target // com.ditchoom.http/targetOf|targetOf@com.ditchoom.sansio.Disclosure(com.ditchoom.http.RequestHead){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/count(com.ditchoom.sansio/FieldName): kotlin/Int // com.ditchoom.http/count|count@com.ditchoom.sansio.Fields(com.ditchoom.sansio.FieldName){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/nameIs(kotlin/Int, com.ditchoom.sansio/FieldName): kotlin/Boolean // com.ditchoom.http/nameIs|nameIs@com.ditchoom.sansio.Fields(kotlin.Int;com.ditchoom.sansio.FieldName){}[0]
 final fun (com.ditchoom.sansio/Fields).com.ditchoom.http/valueText(kotlin/Int): kotlin/String // com.ditchoom.http/valueText|valueText@com.ditchoom.sansio.Fields(kotlin.Int){}[0]
@@ -1021,6 +1042,7 @@ final fun com.ditchoom.http/latin1Of(com.ditchoom.buffer/ReadBuffer, kotlin/Int,
 final fun com.ditchoom.http/quotedStringEnd(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/Int // com.ditchoom.http/quotedStringEnd|quotedStringEnd(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/unquote(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): kotlin/String // com.ditchoom.http/unquote|unquote(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
 final fun com.ditchoom.http/viewOf(com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int): com.ditchoom.buffer/ReadBuffer // com.ditchoom.http/viewOf|viewOf(com.ditchoom.buffer.ReadBuffer;kotlin.Int;kotlin.Int){}[0]
+final inline fun (com.ditchoom.http/HttpWatch).com.ditchoom.http/tell(com.ditchoom.sansio/Layer<*>, com.ditchoom.sansio/Level, crossinline kotlin/Function2<com.ditchoom.sansio/Disclosure, com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/Fact>) // com.ditchoom.http/tell|tell@com.ditchoom.http.HttpWatch(com.ditchoom.sansio.Layer<*>;com.ditchoom.sansio.Level;kotlin.Function2<com.ditchoom.sansio.Disclosure,com.ditchoom.sansio.Where.Link,com.ditchoom.sansio.Fact>){}[0]
 final inline fun <#A: kotlin/Any?> (com.ditchoom.sansio/Fields).com.ditchoom.http/first(com.ditchoom.sansio/FieldName, kotlin/Function1<kotlin/Int, #A>, kotlin/Function0<#A>): #A // com.ditchoom.http/first|first@com.ditchoom.sansio.Fields(com.ditchoom.sansio.FieldName;kotlin.Function1<kotlin.Int,0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
 final inline fun <#A: kotlin/Any?> (com.ditchoom.sansio/Fields).com.ditchoom.http/valueBytes(kotlin/Int, kotlin/Function3<com.ditchoom.buffer/ReadBuffer, kotlin/Int, kotlin/Int, #A>): #A // com.ditchoom.http/valueBytes|valueBytes@com.ditchoom.sansio.Fields(kotlin.Int;kotlin.Function3<com.ditchoom.buffer.ReadBuffer,kotlin.Int,kotlin.Int,0:0>){0§<kotlin.Any?>}[0]
 final inline fun com.ditchoom.http/authority(kotlin/Int, kotlin/Int, kotlin/Function1<kotlin/Int, kotlin/Int>): kotlin/Boolean // com.ditchoom.http/authority|authority(kotlin.Int;kotlin.Int;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
