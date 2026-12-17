@@ -4,7 +4,6 @@ package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.loop.Confined
-import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.QuicheRecvInfo
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -55,11 +54,8 @@ internal class MoveCosts(
         wanted: MoveWanted,
     ) = ask(SocketAsk.OpenBeside(ticket, wanted))
 
-    /** Asks the loop to carry on the second socket [ticket] from now on, reading the old one for [drain]. */
-    fun promote(
-        ticket: SocketTicket,
-        drain: Span,
-    ) = ask(SocketAsk.Promote(ticket, drain))
+    /** Asks the loop to carry on the second socket [ticket] from now on, reading the old one until an event ends it. */
+    fun promote(ticket: SocketTicket) = ask(SocketAsk.Promote(ticket))
 
     /** Asks the loop to close the second socket [ticket], open or still being made. */
     fun close(ticket: SocketTicket) = ask(SocketAsk.CloseSecond(ticket))

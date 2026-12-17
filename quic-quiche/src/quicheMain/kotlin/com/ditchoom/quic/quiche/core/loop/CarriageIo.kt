@@ -38,6 +38,14 @@ internal class CarriageIo(
     private var carryingInput = ReceiveInput.Maybe
     private var besideInput = ReceiveInput.Maybe
 
+    /** Whether the last read of the second socket found nothing more. */
+    fun besideDrained(): Boolean = besideInput == ReceiveInput.Drained
+
+    /** The second socket may hold datagrams the poller has not reported yet: the next read looks, whatever the last one found. */
+    fun besideMayHold() {
+        if (besideInput != ReceiveInput.Backlog) besideInput = ReceiveInput.Maybe
+    }
+
     fun readable(via: Via) {
         when (via) {
             Via.Carrying -> if (carryingInput != ReceiveInput.Backlog) carryingInput = ReceiveInput.Maybe
@@ -281,6 +289,22 @@ internal class CarriageIo(
         counts.truncated(cut)
         return read
     }
+}
+
+/**
+ * Reads second socket [ticket] until a read finds it empty, however many passes' worth that is, handing each read to
+ * [route]: the last look at a left socket before it is closed, so a datagram already in its receive buffer is not
+ * lost to a loop that was held up. A socket found closed has nothing more to give.
+ */
+internal fun CarriageIo.readBesideEmpty(
+    ticket: SocketTicket,
+    route: Route,
+    batch: ReceiveBatch,
+    counts: LoopCounts,
+    clock: LoopClock,
+) {
+    besideMayHold()
+    while (readBeside(ticket, route, batch, counts, clock) == BesideRead.Read && !besideDrained()) Unit
 }
 
 /**

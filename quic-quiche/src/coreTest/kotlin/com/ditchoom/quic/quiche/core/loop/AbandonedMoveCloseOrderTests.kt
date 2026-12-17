@@ -47,7 +47,7 @@ class AbandonedMoveCloseOrderTests {
                         when (ask) {
                             is SocketAsk.OpenBeside ->
                                 rig.loop.move(rig.endpoint, ask.ticket, ask.wanted.bind, ask.wanted.prior, ask.wanted.network)
-                            is SocketAsk.Promote -> rig.loop.promote(rig.endpoint, ask.ticket, ask.drain)
+                            is SocketAsk.Promote -> rig.loop.promote(rig.endpoint, ask.ticket)
                             is SocketAsk.CloseSecond -> {
                                 rig.loop.closeSecond(rig.endpoint, ask.ticket)
                                 // A caller's flight read arrives while the turn giving the move up is still inside.

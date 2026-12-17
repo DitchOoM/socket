@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.quiche.core.loop.LeftEnd
 import com.ditchoom.quic.quiche.core.path.MoveAnswer
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Promoted
@@ -59,6 +60,20 @@ internal fun ConnParts.secondLost(
             }
         is Paths.Server -> SecondLoss.Stale
     }
+
+/** Inside: the loop closed the socket a landed move left; the flight says why. */
+internal fun ConnParts.leftClosed(
+    now: Nanos,
+    why: LeftEnd,
+) = flight.path(
+    now,
+    when (why) {
+        LeftEnd.SocketFailed -> PathMark.LeftClosedSocketFailed
+        LeftEnd.ConnectionClosed -> PathMark.LeftClosedConnectionClosed
+        LeftEnd.FurtherMove -> PathMark.LeftClosedFurtherMove
+        LeftEnd.MoveGivenUp -> PathMark.LeftClosedMoveGivenUp
+    },
+)
 
 /** Inside: the loop promoted the socket [ticket] names; a landing on it settles, and the old path's flight is resent at once. */
 internal fun ConnParts.promoted(

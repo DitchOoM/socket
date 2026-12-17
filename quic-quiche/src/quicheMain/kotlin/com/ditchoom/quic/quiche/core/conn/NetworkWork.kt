@@ -3,6 +3,7 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.SpareId
+import com.ditchoom.quic.quiche.core.loop.LeftEnd
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -104,6 +105,16 @@ internal class SecondLostWork(
     private val ticket: SocketTicket,
 ) : ConnWork() {
     override fun run(inside: Inside) = inside.secondLost(ticket)
+
+    override fun gone(end: ConnEnd) = Unit
+}
+
+/** Inside: the loop closed the socket [ticket] names, which a landed move left, as [why] says. */
+internal class LeftClosedWork(
+    private val ticket: SocketTicket,
+    private val why: LeftEnd,
+) : ConnWork() {
+    override fun run(inside: Inside) = inside.leftClosed(ticket, why)
 
     override fun gone(end: ConnEnd) = Unit
 }

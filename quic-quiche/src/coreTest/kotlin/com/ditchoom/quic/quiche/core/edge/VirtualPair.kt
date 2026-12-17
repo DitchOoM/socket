@@ -270,6 +270,27 @@ internal class VirtualPair private constructor(
      */
     var leftDeaf = false
 
+    /**
+     * Whether every datagram addressed to the left socket is kept on the link instead, until [releaseLeft]: what the
+     * server sent toward the old address arrives late, by a clock the test does not set but a signal it gives.
+     */
+    var holdLeft = false
+
+    private val heldLeft = ArrayList<Arrived>()
+
+    /** How many datagrams are kept for the left socket now. */
+    fun heldForLeft(): Int = heldLeft.size
+
+    /** The datagrams kept for the left socket reach its receive buffer now, unread, and are no longer kept. */
+    fun releaseLeft() {
+        holdLeft = false
+        waiting.getValue(End.Client).addAll(heldLeft)
+        heldLeft.clear()
+    }
+
+    /** What the left socket's next read fails with, once: the error an io reports for it, whether or not it is final. */
+    var leftFault: UdpError? = null
+
     /** How many datagrams were lost because the left socket was [leftDeaf]. */
     var lostToDeafLeft = 0
         private set
@@ -486,6 +507,10 @@ internal class VirtualPair private constructor(
             lostToDeafLeft++
             return null
         }
+        if (holdLeft && left?.key?.port == datagram.port && datagram.port != clientKey.port && datagram.port != second?.key?.port) {
+            heldLeft += Arrived(datagram.bytes, datagram.port, datagram.source)
+            return null
+        }
         val open = datagram.port == clientKey.port || datagram.port == second?.key?.port || datagram.port == left?.key?.port
         return when {
             open -> datagram.port
@@ -572,6 +597,10 @@ internal class VirtualPair private constructor(
         /** What waits for the socket a landed move left, while the client drains it. */
         private fun receiveLeft(into: ReceiveBatch): ReceiveBatchResult {
             val held = left ?: return ReceiveBatchResult.Nothing
+            leftFault?.let {
+                leftFault = null
+                return ReceiveBatchResult.Failed(it)
+            }
             val got = receiveOn(into, held.key.port)
             if (got is ReceiveBatchResult.Got || got is ReceiveBatchResult.GotLast) leftReads += into.count
             return got

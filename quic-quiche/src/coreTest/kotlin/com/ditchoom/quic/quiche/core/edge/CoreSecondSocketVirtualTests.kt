@@ -21,7 +21,6 @@ import com.ditchoom.quic.quiche.core.loop.closeSecond
 import com.ditchoom.quic.quiche.core.loop.move
 import com.ditchoom.quic.quiche.core.loop.promote
 import com.ditchoom.quic.quiche.core.path.PathNews
-import com.ditchoom.quic.quiche.core.testing.TEST_DRAIN
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.read
@@ -377,9 +376,9 @@ class CoreSecondSocketVirtualTests {
             val loop = pair.client.loop
             val endpoint = pair.client.parts.loopEndpoint
             // The first socket's ticket, and the first move's, which carries now: neither names the open second socket.
-            loop.promote(endpoint, SocketTicket.FIRST, TEST_DRAIN)
+            loop.promote(endpoint, SocketTicket.FIRST)
             loop.closeSecond(endpoint, SocketTicket.FIRST)
-            loop.promote(endpoint, SocketTicket.FIRST.next(), TEST_DRAIN)
+            loop.promote(endpoint, SocketTicket.FIRST.next())
             loop.closeSecond(endpoint, SocketTicket.FIRST.next())
             pair.runFor(ECHO_EVERY)
             assertEquals(2, pair.clientSockets, "the second socket stayed open")

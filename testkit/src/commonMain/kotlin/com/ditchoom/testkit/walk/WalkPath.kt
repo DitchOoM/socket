@@ -15,7 +15,7 @@ import com.ditchoom.transport.trace.TraceEvent
  * | `Held`, `Skipped` | Failed, no spare connection id |
  * | `Refused`, `OpenRefused`, `LentRefused`, `NoSecond`, `Unpinnable`, `PinnedRefused`, `Unconfirmed`, `SecondLost` | Failed, named by the mark |
  * | `RebindGaveUp` | GaveUp: the carrying path answered, the move ended where it started |
- * | network changes, id pushes, silence, challenges, the rest of a rebind's marks | Unrelated |
+ * | network changes, id pushes, silence, challenges, the rest of a rebind's marks, a left socket's closing | Unrelated |
  *
  * A token the table does not name is [Unknown], never [Unrelated], so a mark the core adds is seen. The core has no
  * separate validated mark: a validated path is reported as the move that follows it.
@@ -87,6 +87,7 @@ public sealed interface WalkPath {
                 // Marks of a path or a move that neither open nor end one.
                 "Unpinned", "Reprobed", "Challenged", "PushedOut", "PushAtCapacity", "PushRefused",
                 "Silent", "Answering", "Pinged", "Rebind", "RebindStale", "RebindServed", "RebindHeld", "RebindForbidden",
+                "LeftClosedSocketFailed", "LeftClosedConnectionClosed", "LeftClosedFurtherMove", "LeftClosedMoveGivenUp",
                 -> Unrelated
                 else -> Unknown(token)
             }

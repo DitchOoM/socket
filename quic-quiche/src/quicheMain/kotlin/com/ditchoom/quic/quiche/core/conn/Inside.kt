@@ -12,6 +12,7 @@ import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.ConnLife
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.SpareId
+import com.ditchoom.quic.quiche.core.loop.LeftEnd
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Need
 import com.ditchoom.quic.quiche.core.path.Rebind
@@ -156,6 +157,12 @@ internal class Inside(
             SecondLoss.MoveEnded, SecondLoss.MovedBack, SecondLoss.Stale -> Unit
             SecondLoss.NoPathBack -> end(ConnEnd.LocalAddressGone)
         }
+
+    /** The client's loop closed the left socket [ticket] names, as [why] says: the flight records why. */
+    fun leftClosed(
+        ticket: SocketTicket,
+        why: LeftEnd,
+    ) = c.leftClosed(clock.now(), why)
 
     /** The client's loop promoted the second socket [ticket] names: the connection settles on it. */
     fun promoted(ticket: SocketTicket) = c.promoted(clock.now(), ticket)

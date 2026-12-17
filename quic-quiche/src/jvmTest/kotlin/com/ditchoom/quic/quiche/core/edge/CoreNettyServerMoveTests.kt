@@ -98,19 +98,24 @@ class CoreNettyServerMoveTests {
     /** Whether a mid-stream move must have read anything on the left socket's path. */
     private enum class Drain { Used, MayGoUnused }
 
-    /** What the relay does with the server's datagrams toward the left socket. */
-    private enum class LeftPath { Open, HeldUntilTheSocketIsClosed }
+    /** What the relay does with the datagrams between the client and the server after the landing. */
+    private enum class LeftPath { Open, SwitchHeldBack }
 
     /**
-     * The order that was suspected of stalling a download for good, forced by signals and no clock: from the landing, every
-     * datagram the server sends toward the left socket is kept in the relay, the client closes that socket at the end of its
-     * drain, and only then are they released, to a port nothing listens on. The new path works normally throughout. Netty's
-     * quiche has stream data in flight toward the old address that no one will ever read there; the echo must still finish
-     * byte-exact within [MOVE_WAIT].
+     * The order that stalled a download for good, forced by signals: from the landing the relay keeps what the client sends
+     * from its new address (so the server cannot switch to it) and what the server sends toward the left socket. Only
+     * once the move has outlived what the client used to wait (three PTOs, 150 ms at least, so [PAST_THE_OLD_BOUND]) and
+     * data-sized datagrams are kept for the left socket, they are delivered there, and only after they were read is the
+     * server let hear the new address. Netty's quiche never resends what it sent toward the old address, so the echo
+     * finishes byte-exact only if the left socket was still open and read.
+     *
+     * A stock quiche server does not resend what it sent to an address that disappeared: when the old network is really
+     * gone, and the server switches only afterwards, the download can stop; no client can recover bytes the server never
+     * sends again.
      */
     @Test
-    fun aStreamStaysByteExactWhenWhatNettySentTheLeftSocketArrivesAfterItIsClosed() =
-        movesMidStream(15.milliseconds, Drain.MayGoUnused, LeftPath.HeldUntilTheSocketIsClosed)
+    fun aStreamStaysByteExactWhenTheServerSwitchesLongAfterTheLandingAndWhatItSentTheLeftSocketArrivesFirst() =
+        movesMidStream(15.milliseconds, Drain.MayGoUnused, LeftPath.SwitchHeldBack)
 
     /** The client's io, counting the datagrams read on its second socket once a promotion left the old one there. */
     private class LeftReads(
@@ -118,6 +123,9 @@ class CoreNettyServerMoveTests {
         private val onPromoted: () -> Unit = {},
         private val onLeftClosed: () -> Unit = {},
     ) : DatagramBatchIo by inner {
+        /** Whether the client's loop closed the left socket. */
+        val leftClosed = AtomicBoolean(false)
+
         private val promoted = AtomicBoolean(false)
 
         /** The [System.nanoTime] of the last promotion; 0 before one. */
@@ -136,7 +144,10 @@ class CoreNettyServerMoveTests {
         override fun closeSecond() {
             val wasLeft = promoted.getAndSet(false)
             inner.closeSecond()
-            if (wasLeft) onLeftClosed()
+            if (wasLeft) {
+                leftClosed.set(true)
+                onLeftClosed()
+            }
         }
 
         override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
@@ -259,13 +270,19 @@ class CoreNettyServerMoveTests {
             val port = relay?.port ?: server.port
             var left: LeftReads? = null
             val released = AtomicReference<List<Int>?>(null)
-            val keep = leftPath == LeftPath.HeldUntilTheSocketIsClosed
+            val keep = leftPath == LeftPath.SwitchHeldBack
             val client =
                 connected(mover, port) { io ->
                     LeftReads(
                         io,
-                        onPromoted = { if (keep) relay?.let { it.holdTowardClient(it.clientPorts().first()) } },
-                        onLeftClosed = { if (keep) relay?.let { released.set(it.releaseTowardClient(it.clientPorts().first())) } },
+                        onPromoted = {
+                            if (keep) {
+                                relay?.let {
+                                    it.holdTowardClient(it.clientPorts().first())
+                                    it.holdTowardServer(it.clientPorts().last())
+                                }
+                            }
+                        },
                     ).also { left = it }
                 }
             val evidence = checkNotNull(moves)
@@ -298,11 +315,19 @@ class CoreNettyServerMoveTests {
             client.awaitMigrations(1)
             evidence.mark("the client's first migration was complete")
             if (keep) {
-                eventually({ "the client never closed the left socket" }) { released.get() != null }
-                val lengths = checkNotNull(released.get())
-                val dataSized = lengths.count { it >= DATA_SIZED }
-                evidence.mark("the left socket was closed; ${lengths.size} datagrams released to it, $dataSized data-sized")
-                assertTrue(lengths.any { it >= DATA_SIZED }, "the order was not forced: no data-sized datagram was kept ($lengths)")
+                val held = checkNotNull(relay)
+                val io = assertNotNull(left)
+                val leftPort = held.clientPorts().first()
+                val newPort = held.clientPorts().last()
+                eventually({ "the order was not forced: kept ${held.keptTowardClient(leftPort, DATA_SIZED)} data-sized datagrams for $leftPort" }) {
+                    held.keptTowardClient(leftPort, DATA_SIZED) > 0 &&
+                        System.nanoTime() - io.promotedAtNanos >= PAST_THE_OLD_BOUND.inWholeNanoseconds
+                }
+                assertTrue(!io.leftClosed.get(), "the client closed the left socket while the server had not switched")
+                released.set(held.releaseTowardClient(leftPort))
+                evidence.mark("the left socket still open; ${checkNotNull(released.get()).size} datagrams delivered to it, the server not yet let hear")
+                eventually({ "nothing delivered to the left socket was read there" }) { io.reads.get() > 0 }
+                held.releaseTowardServer(newPort)
             }
             withTimeout(MOVE_WAIT) {
                 writer.await()
@@ -395,6 +420,9 @@ class CoreNettyServerMoveTests {
 
         /** A datagram this long carries stream data: acknowledgements and probes are far shorter. */
         const val DATA_SIZED = 1000
+
+        /** More than three PTOs of the 30 ms round trip: what the client used to wait before closing the left socket. */
+        val PAST_THE_OLD_BOUND = 500.milliseconds
         val WARM = Random(0).nextBytes(500)
         val POLL = 10.milliseconds
 

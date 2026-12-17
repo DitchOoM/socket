@@ -4,7 +4,6 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.testing.ConnRig
 import com.ditchoom.quic.quiche.core.testing.FakeIo
-import com.ditchoom.quic.quiche.core.testing.TEST_DRAIN
 import com.ditchoom.quic.quiche.core.testing.TEST_NETWORK
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.Beside
@@ -86,7 +85,7 @@ class CarriageTableTests {
                     io.besideAnswer = Beside.Opened(LOCAL)
                     rig.loop.move(rig.endpoint, ASKED, BIND, RttPrior.CONFIGURED, TEST_NETWORK)
                     passes(1)
-                    rig.loop.promote(rig.endpoint, ASKED, TEST_DRAIN)
+                    rig.loop.promote(rig.endpoint, ASKED)
                     passes(1)
                 }
                 State.Left -> {
@@ -102,8 +101,8 @@ class CarriageTableTests {
         ) {
             when (event) {
                 Event.OpenBeside -> rig.loop.move(rig.endpoint, ASKED.next(), BIND, RttPrior.CONFIGURED, TEST_NETWORK)
-                Event.Promote -> rig.loop.promote(rig.endpoint, ASKED, TEST_DRAIN)
-                Event.PromoteStale -> rig.loop.promote(rig.endpoint, STALE, TEST_DRAIN)
+                Event.Promote -> rig.loop.promote(rig.endpoint, ASKED)
+                Event.PromoteStale -> rig.loop.promote(rig.endpoint, STALE)
                 Event.CloseSecond -> rig.loop.closeSecond(rig.endpoint, ASKED)
                 Event.CloseStale -> rig.loop.closeSecond(rig.endpoint, STALE)
                 Event.Rehome -> rig.rehome()
@@ -249,7 +248,7 @@ class CarriageTableTests {
         val armed =
             cell.rig.loop.port
                 .deadlinesMade()
-        cell.rig.endpoint.promote(cell.rig.loop.poller, cell.rig.loop, ASKED, TEST_DRAIN)
+        cell.rig.endpoint.promote(cell.rig.loop.poller, cell.rig.loop, ASKED)
         assertEquals(1, cell.io.promotes, "the promotion was not taken: ${cell.seen()}")
         assertEquals(
             armed,

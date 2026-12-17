@@ -69,4 +69,13 @@ internal enum class PathMark {
     RebindHeld,
     RebindForbidden,
     RebindGaveUp,
+
+    /**
+     * The socket a landed move left was closed: reading it failed for good; the connection reached its close point; a
+     * further move needed the slot (it was read empty first); or the connection gave that socket's move up.
+     */
+    LeftClosedSocketFailed,
+    LeftClosedConnectionClosed,
+    LeftClosedFurtherMove,
+    LeftClosedMoveGivenUp,
 }

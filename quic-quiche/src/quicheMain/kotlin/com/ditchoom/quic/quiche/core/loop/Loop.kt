@@ -271,6 +271,9 @@ internal class Loop(
         }
     }
 
+    /** The loop's one receive batch, for a read that happens outside a pass ([Endpoint.ask]'s read of a left socket). */
+    internal fun receiveBatch(): ReceiveBatch = receive
+
     internal fun beginClosing(then: Runnable) {
         when (run) {
             is Run.Running -> run = Run.Closing(then)

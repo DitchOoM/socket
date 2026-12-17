@@ -2,15 +2,13 @@ package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.Poller
-import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import kotlinx.coroutines.Runnable
 
-// A landed move's left socket: read, never written, for a bounded drain, so what the peer had in flight to it arrives.
+// A landed move's left socket: read, never written, until an event ends it, so what the peer had in flight to it arrives.
 // Its transitions; every other state's are in CarriageSteps.kt.
 
 /**
  * The second socket carries from now on, polled as the endpoint's token; the one it leaves keeps this move's slot,
- * [Carriage.Two.token], and is read for the span [left] gives, or closed at once when it gives none.
+ * [Carriage.Two.token], and is read until an event ends it, or closed at once when [left] says so.
  */
 @LoopOnly
 internal fun Carriage.Two.landed(
@@ -22,24 +20,12 @@ internal fun Carriage.Two.landed(
 ): Step.Kept<Carriage> {
     io.promote(poller, endpoint.token, token)
     return when (left) {
-        is LeftRead.For -> {
-            val bound = seats.port.arm(seats.clock.now() + left.span.nanos, DrainBound(seats, endpoint, carrying.ticket))
-            Step.Moves(Carriage.Draining(beside, carrying, token, bound), MoveFact.Promoted(beside.ticket))
-        }
+        is LeftRead.Kept -> Step.Moves(Carriage.Draining(beside, carrying, token), MoveFact.Promoted(beside.ticket))
         is LeftRead.None -> {
             io.dropBeside(poller, seats, token)
             Step.Moves(Carriage.One(beside), MoveFact.Promoted(beside.ticket))
         }
     }
-}
-
-/** Fires on the loop when a drain's bound passes: the left socket [ticket] names is closed, if it still drains. */
-private class DrainBound(
-    private val loop: Loop,
-    private val endpoint: Endpoint,
-    private val ticket: SocketTicket,
-) : Runnable {
-    override fun run() = endpoint.ask(BesideEvent.DrainOver(ticket), loop.poller, loop)
 }
 
 /**
@@ -57,12 +43,11 @@ internal fun Carriage.Draining.drainingOn(
     when (event) {
         is SocketEvent.Rehome -> rehome(event, io, poller, seats, endpoint.token)
         is SocketEvent.CarryingDied -> {
-            drained(io, poller, seats)
+            io.dropBeside(poller, seats, token)
             Step.Ends(Carriage.Dead, event.end)
         }
         // The io's close closes the left socket.
         is SocketEvent.Leave -> {
-            bound.disarm()
             io.unseatBeside(poller, seats, token)
             left(poller, endpoint.token)
         }
@@ -70,8 +55,8 @@ internal fun Carriage.Draining.drainingOn(
     }
 
 /**
- * A new move ends the drain first, so the sockets stay two and the move goes now, not a bound later; the left socket's
- * own ticket closed ends it too.
+ * A further move closes the left socket first, so the sockets stay two and the move goes now; the endpoint has read it
+ * empty ([Endpoint.ask]). The connection's own closing of the left socket's ticket ends it too.
  */
 @LoopOnly
 internal fun Carriage.Draining.drainingOn(
@@ -83,47 +68,55 @@ internal fun Carriage.Draining.drainingOn(
 ): Step.Kept<Carriage> =
     when (event) {
         is MoveEvent.OpenBeside -> {
-            drained(io, poller, seats)
+            closed(LeftEnd.FurtherMove, io, poller, seats, endpoint)
             Carriage.One(carrying).open(event, io, poller, seats, endpoint)
         }
-        is MoveEvent.CloseSecond -> if (event.ticket == left.ticket) over(io, poller, seats) else Step.Same
+        is MoveEvent.CloseSecond ->
+            if (event.ticket == left.ticket) over(LeftEnd.MoveGivenUp, io, poller, seats, endpoint) else Step.Same
         is MoveEvent.Promote -> Step.Same
     }
 
-/** The drain ends at its bound, at the close point, or when the left socket fails. */
+/** The left socket ends at the close point, or when it fails. */
 @LoopOnly
 internal fun Carriage.Draining.drainingOn(
     event: BesideEvent,
     io: CarriageIo,
     poller: Poller,
     seats: Loop,
+    endpoint: Endpoint,
 ): Step.Kept<Carriage> =
     when (event) {
-        is BesideEvent.DrainOver -> if (event.ticket == left.ticket) over(io, poller, seats) else Step.Same
-        is BesideEvent.BesideLost -> if (event.ticket == left.ticket) over(io, poller, seats) else Step.Same
+        is BesideEvent.DrainOver ->
+            if (event.ticket == left.ticket) over(LeftEnd.ConnectionClosed, io, poller, seats, endpoint) else Step.Same
+        is BesideEvent.BesideLost ->
+            if (event.ticket == left.ticket) over(LeftEnd.SocketFailed, io, poller, seats, endpoint) else Step.Same
         is BesideEvent.Made -> Step.Same
     }
 
-/** The left socket is closed, its slot given back, and its bound disarmed. */
+/** The left socket is closed, its slot given back, and the connection told why. */
 @LoopOnly
-internal fun Carriage.Draining.drained(
+internal fun Carriage.Draining.closed(
+    why: LeftEnd,
     io: CarriageIo,
     poller: Poller,
     seats: Loop,
+    endpoint: Endpoint,
 ) {
-    bound.disarm()
     io.dropBeside(poller, seats, token)
+    endpoint.leftClosed(left.ticket, why)
 }
 
-/** The carrying socket carries alone; the connection holds no move on the left one and is told nothing. */
+/** The carrying socket carries alone; the connection holds no move on the left one and is told why it closed. */
 private fun Carriage.Draining.over(
+    why: LeftEnd,
     io: CarriageIo,
     poller: Poller,
     seats: Loop,
+    endpoint: Endpoint,
 ): Step.Kept<Carriage> {
-    drained(io, poller, seats)
+    closed(why, io, poller, seats, endpoint)
     return Step.Moves(Carriage.One(carrying), MoveFact.None)
 }
 
 /** This drain, its carrying socket on another network or reopened there. */
-internal fun Carriage.Draining.carryingOn(carrying: Held): Carriage.Draining = Carriage.Draining(carrying, left, token, bound)
+internal fun Carriage.Draining.carryingOn(carrying: Held): Carriage.Draining = Carriage.Draining(carrying, left, token)

@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.io.loop.LoopPort
-import com.ditchoom.io.loop.Span
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -60,12 +59,11 @@ internal fun Loop.move(
     pin: SocketPin = SocketPin.Default,
 ) = port.submit(MoveWork(this, endpoint, ticket, bind, prior, network, pin))
 
-/** Any thread: [endpoint]'s second socket [ticket] names carries from now on, the left one read for [drain]. */
+/** Any thread: [endpoint]'s second socket [ticket] names carries from now on, the left one read until an event ends it. */
 internal fun Loop.promote(
     endpoint: Endpoint,
     ticket: SocketTicket,
-    drain: Span,
-) = port.submit(PromoteWork(this, endpoint, ticket, drain))
+) = port.submit(PromoteWork(this, endpoint, ticket))
 
 /** Any thread: [endpoint]'s second socket [ticket] names is closed (see [Endpoint.closeSecond]). */
 internal fun Loop.closeSecond(
@@ -94,9 +92,8 @@ internal class PromoteWork(
     private val loop: Loop,
     private val endpoint: Endpoint,
     private val ticket: SocketTicket,
-    private val drain: Span,
 ) : LoopWork() {
-    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.promote(loop.poller, loop, ticket, drain)
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = endpoint.promote(loop.poller, loop, ticket)
 
     override fun gone(end: ConnEnd) = Unit
 }
