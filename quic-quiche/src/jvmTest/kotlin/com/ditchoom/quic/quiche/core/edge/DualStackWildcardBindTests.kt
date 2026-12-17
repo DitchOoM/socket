@@ -25,14 +25,19 @@ import kotlin.time.Duration.Companion.seconds
  */
 class DualStackWildcardBindTests {
     @Test
-    fun aServeOnThePortOfAnIpv4WildcardHolderIsRefusedNotDeaf(): Unit =
+    fun aServeOnThePortOfAnIpv4WildcardHolderIsRefusedNotDeaf(): Unit = refusedWhileHeld("::")
+
+    @Test
+    fun aServeOnTheIpv4WildcardOfAHeldPortIsRefusedNotDeaf(): Unit = refusedWhileHeld("0.0.0.0")
+
+    private fun refusedWhileHeld(host: String): Unit =
         recordedBlocking {
             skipOnMissingNativeLib(DualStackWildcardBindTests::class) {
                 DatagramChannel.open(StandardProtocolFamily.INET).use { holder ->
                     holder.bind(InetSocketAddress("0.0.0.0", 0))
                     val port = (holder.localAddress as InetSocketAddress).port
-                    val served = serveQuicOnCore(port, "::", platformTlsConfig(), OPTIONS, memory = leakedMemory()) { "served" }
-                    val failed = assertIs<QuicServe.Failed>(served, "a serve on [::]:$port while 0.0.0.0:$port is held")
+                    val served = serveQuicOnCore(port, host, platformTlsConfig(), OPTIONS, memory = leakedMemory()) { "served" }
+                    val failed = assertIs<QuicServe.Failed>(served, "a serve on $host port $port while 0.0.0.0:$port is held")
                     assertIs<QuicSocketFault.OpenRefused>(failed.fault)
                 }
             }
