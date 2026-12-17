@@ -104,7 +104,9 @@ object SoakServer {
                 "java.version",
             )}",
         )
+        KernelView.portOf = mapOf("tcp" to tcpPort.toString(), "tls" to tlsPort.toString())
         Watchdog.start(File(logDir, "server-hang-threads.txt"))
+        Watchtower.start("server", logDir)
         val tcpMem = Memory("tcp")
         val tlsMem = Memory("tls")
         val quicMem = Memory("quic")
@@ -189,6 +191,7 @@ object SoakServer {
             var tls = bindTcp(tlsPort, tlsMem, true)
             val quic = bindQuic(quicPort, quicMem)
             var quicB = bindQuic(quicBPort, quicBMem)
+            KernelView.requireReadable()
             println("listening tcp=$tcpPort tls=$tlsPort quic=$quicPort quicB=$quicBPort control=$controlPort bounce=${bounceEvery}s")
 
             if (bounceEvery > 0) {
@@ -198,6 +201,13 @@ object SoakServer {
                         delay(bounceEvery * 1000 / 3)
                         val which = round++ % 3
                         val start = System.currentTimeMillis()
+                        val name = listOf("tcp", "tls", "quicB")[which]
+                        // the window is written down open BEFORE the listener is closed: what the close does to a connection is never earlier
+                        val slot =
+                            synchronized(windows) {
+                                windows.add("$name $start -")
+                                windows.size - 1
+                            }
                         when (which) {
                             0 -> {
                                 tcp.close()
@@ -218,7 +228,7 @@ object SoakServer {
                                 Stats.add("bounce.quicB")
                             }
                         }
-                        windows.add("${listOf("tcp", "tls", "quicB")[which]} $start ${System.currentTimeMillis()}")
+                        windows[slot] = "$name $start ${System.currentTimeMillis()}"
                     }
                 }
             }
@@ -259,13 +269,31 @@ object SoakServer {
                                         out.write("END\n")
                                     }
                                     "CPU" -> out.write("${Resources.cpuSeconds()}\n")
+                                    "PID" -> {
+                                        Watchtower.peerPid = parts.getOrElse(1) { "-1" }.toLongOrNull() ?: -1
+                                        KernelView.otherPid = Watchtower.peerPid
+                                        out.write("OK\n")
+                                    }
+                                    "LIVE" ->
+                                        out.write(
+                                            "quic=${quicMem.tap.live()} quicB=${quicBMem.tap.live()} dropped=${quicMem.tap.dropped.sum() + quicBMem.tap.dropped.sum()}\n",
+                                        )
                                     "BYES" -> {
-                                        ByeLog.ids.forEach { id -> out.write("$id\n") }
+                                        // handed over and forgotten: the client matches them a phase at a time
+                                        val it = ByeLog.ids.iterator()
+                                        while (it.hasNext()) {
+                                            out.write("${it.next()}\n")
+                                            it.remove()
+                                        }
                                         out.write("END\n")
                                     }
                                     "BOUNCES" -> {
                                         synchronized(windows) { windows.forEach { w -> out.write("$w\n") } }
                                         out.write("END\n")
+                                    }
+                                    "JFR" -> {
+                                        Watchtower.dumpJfr("server")
+                                        out.write("OK\n")
                                     }
                                     "QUIT" -> {
                                         out.write("BYE\n")

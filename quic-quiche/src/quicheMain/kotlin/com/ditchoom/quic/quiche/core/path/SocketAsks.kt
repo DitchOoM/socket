@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.path
 
-import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
 /** What a client whose socket is wanted on another address answers. */
@@ -42,12 +41,12 @@ internal sealed interface SocketAsk {
     ) : SocketAsk
 
     /**
-     * The second socket [ticket] names carries from now on, and the old one is read, never written, for [drain]: what the
-     * peer had in flight to it still arrives.
+     * The second socket [ticket] names carries from now on, and the old one is read, never written, until an event ends
+     * it: what the peer had in flight to it still arrives, however long the peer takes to follow the move. A stock quiche
+     * peer never resends what it sent toward an address that disappeared, so no clock may close it.
      */
     class Promote(
         val ticket: SocketTicket,
-        val drain: Span,
     ) : SocketAsk
 
     /** The second socket [ticket] names is closed. */

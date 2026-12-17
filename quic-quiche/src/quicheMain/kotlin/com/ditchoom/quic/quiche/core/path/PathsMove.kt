@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.path
 
 import com.ditchoom.io.loop.Nanos
-import com.ditchoom.io.loop.Span
 import com.ditchoom.quic.quiche.QuicPathStats
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import kotlin.time.Duration
@@ -133,13 +132,6 @@ internal fun QuicheConnRef.cadenceFrom(now: Nanos): Cadence {
  * starting at [now] ([cadenceFrom]) on a path with no RTT sample, so a socket waiting on a path for ever holds no move.
  */
 internal fun QuicheConnRef.openAbandonAt(now: Nanos): Nanos = now + ABANDON_PTOS * maxOf(activeBasePto(), NEW_PATH_PTO_NANOS)
-
-/**
- * How long the socket a landing leaves is still read: [ABANDON_PTOS] of the active path's PTOs ([activeBasePto]), the
- * abandonment bound of RFC 9000 §8.2.4, read while that path is still the active one. What the peer sent toward it
- * before it followed the move arrives well within it.
- */
-internal fun QuicheConnRef.leftDrain(): Span = Span(ABANDON_PTOS * activeBasePto())
 
 /** The base PTO of the path the connection is active on, or kInitialRtt's when quiche reports none. */
 internal fun QuicheConnRef.activeBasePto(): Long {

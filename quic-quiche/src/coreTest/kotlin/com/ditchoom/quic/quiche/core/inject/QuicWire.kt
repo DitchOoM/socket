@@ -29,6 +29,11 @@ object QuicWire {
     /** [count] PADDING frames (RFC 9000 §19.1). */
     fun padding(count: Int): ByteArray = ByteArray(count)
 
+    /**
+     * An ACK frame (RFC 9000 §19.3) that acknowledges the single packet number [largest]: no gap ranges, a delay of zero.
+     */
+    fun ack(largest: Long): ByteArray = byteArrayOf(0x02) + varint(largest) + varint(0) + varint(0) + varint(0)
+
     /** A CRYPTO frame (RFC 9000 §19.6) carrying [data] at [offset] of the crypto stream. */
     fun crypto(
         offset: Long,

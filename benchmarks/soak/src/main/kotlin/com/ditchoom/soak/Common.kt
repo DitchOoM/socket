@@ -2,6 +2,7 @@ package com.ditchoom.soak
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.testkit.Capture
 import com.ditchoom.buffer.testkit.TrackingBufferFactory
@@ -13,6 +14,7 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.EndSummary
+import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -28,6 +30,7 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.LongAdder
 import javax.management.ObjectName
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** Counters by name, safe from any thread. */
@@ -208,7 +211,37 @@ class FactTap(
     val begun = LongAdder()
     val ended = LongAdder()
 
+    /**
+     * The last Info-level facts of the TCP and TLS layers (how a link was closed, how it ended), bounded: the soak writes only warnings to
+     * its facts file, and a stall wants what the library said about the links around it ([dumpRing]).
+     */
+    private val ring = java.util.ArrayDeque<String>()
+
+    init {
+        if (kind != "quic" && kind != "quicB") rings[kind] = this
+    }
+
+    /** Writes the ring to the facts file, headed by [why]: every connection's last events, so the stalled one can be matched by its ids. */
+    fun dumpRing(why: String) {
+        val lines = synchronized(ring) { ring.toList() }
+        Watchtower.factLine("RING ${stamp()} $kind $why: ${lines.size} events")
+        lines.forEach { Watchtower.factLine("RING $kind $it") }
+    }
+
+    private val warned =
+        java.util.concurrent.atomic
+            .AtomicInteger()
+
+    /** Events the observer's lane dropped because it was full: with any, begun and ended are not exact. */
+    val dropped = LongAdder()
+
     override fun seen(event: Observed) {
+        if (kind != "quic" && kind != "quicB" && event.level < Level.Warning) {
+            synchronized(ring) {
+                if (ring.size >= RING_SIZE) ring.removeFirst()
+                ring.addLast("${stamp()} ${event.toString().take(300)}")
+            }
+        }
         when (event) {
             is Accepted, is Connected -> begun.increment()
             else -> if (event::class.simpleName == "QuicAccepted" || event::class.simpleName == "QuicConnected") begun.increment()
@@ -217,14 +250,34 @@ class FactTap(
             ended.increment()
             Stats.add("$kind.end.${event.end::class.simpleName}")
         }
+        if (event is com.ditchoom.sansio.Dropped) {
+            dropped.add(event.count)
+            Stats.add("$kind.fact.dropped", event.count)
+        }
         if (event.level >= Level.Warning) {
             val name = event::class.simpleName ?: "?"
             Stats.add("$kind.fact.${event.level}.$name")
-            if (Stats.get("$kind.fact.${event.level}.$name") <= 3) println("FACT ${stamp()} $kind ${event.level} $event")
+            // every warning, with its time, in the facts file; the log carries the first few of each kind (the buffer warnings are many)
+            val line = "FACT ${stamp()} $kind ${event.level} $event"
+            Watchtower.factLine(line)
+            val count = Stats.get("$kind.fact.${event.level}.$name")
+            if (count <= 3 ||
+                (name != "BuffersEnded" && name != "BuffersGrowing" && name != "CloseNotSent" && warned.incrementAndGet() <= 400)
+            ) {
+                println(line.take(600))
+            }
+            if (event is com.ditchoom.quic.QuicTimerLate) Watchtower.trigger("$kind QuicTimerLate $event")
         }
     }
 
     fun live(): Long = begun.sum() - ended.sum()
+
+    companion object {
+        private const val RING_SIZE = 3000
+
+        /** The TCP and TLS taps of this process, by kind, for the stall report. */
+        val rings = java.util.concurrent.ConcurrentHashMap<String, FactTap>()
+    }
 }
 
 /** The memory of one transport on one side, tracked: what is out when it is quiet is what leaked, or what the open links hold. */
@@ -243,8 +296,15 @@ class Memory(
         )
     val tap = FactTap(kind)
 
+    /** `-Dsoak.tcpSendKiB=N`: every TCP and TLS socket asks the kernel for an N KiB send buffer (default: the system's). */
+    private val tcpSendKiB: Int? = System.getProperty("soak.tcpSendKiB")?.toInt()
+
     fun config(base: TransportConfig = TransportConfig.Default): TransportConfig =
-        base.withBufferFactory(factory).observe(AllLayers.Info, tap)
+        base
+            .withBufferFactory(factory)
+            .withSlowStep(SlowStep.Over(50.milliseconds))
+            .observe(AllLayers.Info, tap)
+            .let { c -> tcpSendKiB?.let { c.withIo(c.io.withSendBuffer(it.KiB)) } ?: c }
 
     fun describe(): String {
         val out = factory.outstanding()
@@ -364,7 +424,7 @@ object Resources {
             "directMB" to (direct?.memoryUsed ?: -1) / (1 shl 20),
             "directBufs" to (direct?.count ?: -1),
             "poolOut" to poolRunsOut(),
-            "rssMB" to rssKb() / 1024,
+            "footprintMB" to (Watchtower.footprint(ProcessHandle.current().pid()).toLongOrNull() ?: -1),
         )
     }
 

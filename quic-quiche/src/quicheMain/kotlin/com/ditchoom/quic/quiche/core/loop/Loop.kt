@@ -271,6 +271,19 @@ internal class Loop(
         }
     }
 
+    /** Reads [endpoint]'s left socket empty before it is closed: what its io throws is that socket's alone, which fails. */
+    internal fun readLeft(
+        endpoint: Endpoint,
+        poller: Poller,
+    ) {
+        try {
+            endpoint.readLeftEmpty(receive, counts, clock)
+        } catch (failure: Exception) {
+            receive.release()
+            endpoint.ioThrew(Thrown(failure), Via.Probing, poller, this)
+        }
+    }
+
     internal fun beginClosing(then: Runnable) {
         when (run) {
             is Run.Running -> run = Run.Closing(then)

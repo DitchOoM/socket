@@ -15,7 +15,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * The 14 h3spec cases that probe QUIC transport behaviour, in process: a real quiche client and server on virtual time, the
+ * The 15 h3spec cases that probe QUIC transport behaviour, in process: a real quiche client and server on virtual time, the
  * client's packets rewritten by the packet injector into the malformed ones h3spec sends (RFC 9000 §7.4, §12.4, §17.2,
  * §17.3.1, §18.2), and what the server did read back from quiche's own `local_error` and from the datagrams it sent.
  *
@@ -69,10 +69,10 @@ internal class H3SpecTransportTable : ConformanceTable<Observed>("h3spec-transpo
         assertIs<QuicError.ProtocolViolation>(H3SpecTransportRowRunner.typed(TransportCode.PROTOCOL_VIOLATION))
     }
 
-    /** Fourteen rows, one id each. */
+    /** Fifteen rows, one id each. */
     @Test
-    fun fourteenRowsEachWithItsOwnId() {
-        assertEquals(14, H3SPEC_TRANSPORT_ROWS.size)
-        assertEquals(14, H3SPEC_TRANSPORT_ROWS.map { it.id }.toSet().size)
+    fun fifteenRowsEachWithItsOwnId() {
+        assertEquals(15, H3SPEC_TRANSPORT_ROWS.size)
+        assertEquals(15, H3SPEC_TRANSPORT_ROWS.map { it.id }.toSet().size)
     }
 }

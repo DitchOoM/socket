@@ -271,6 +271,19 @@ internal class FakeDatagramLink(
         held.getValue(from).clear()
     }
 
+    /**
+     * What [from] sent while held leaves now in the opposite order to the one it was sent in, and arrives together as one
+     * receive batch: the last datagram sent is the first the other end reads.
+     */
+    fun releaseReversed(from: End) {
+        holding -= from
+        val arrives = now() + propagation.getValue(other(from)).inWholeNanoseconds
+        for (datagram in held.getValue(from).asReversed()) {
+            inFlight.add(Wired(arrives, order++, datagram.to, datagram.bytes, datagram.port, datagram.source))
+        }
+        held.getValue(from).clear()
+    }
+
     /** The first datagram [from] sent while held leaves now and arrives alone, as one receive batch; the rest stay held. */
     fun releaseFirst(from: End) {
         val first = held.getValue(from).removeFirstOrNull() ?: return

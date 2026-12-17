@@ -108,6 +108,28 @@ internal class SecondLostWork(
     override fun gone(end: ConnEnd) = Unit
 }
 
+/** Why the loop closed the socket a landed move left. A carrying socket's death or the endpoint leaving ends the connection, and is recorded as that. */
+internal enum class LeftEnd {
+    /** Reading it failed for good: the socket is closed. */
+    SocketFailed,
+
+    /** A further move needed the slot, so at most two sockets are open: it was read empty first. */
+    FurtherMove,
+
+    /** The connection closed the left socket's ticket: read empty first. */
+    MoveGivenUp,
+}
+
+/** Inside: the loop closed the socket [ticket] names, which a landed move left, as [why] says. */
+internal class LeftClosedWork(
+    private val ticket: SocketTicket,
+    private val why: LeftEnd,
+) : ConnWork() {
+    override fun run(inside: Inside) = inside.leftClosed(ticket, why)
+
+    override fun gone(end: ConnEnd) = Unit
+}
+
 /** Inside: the loop promoted the second socket [ticket] names, which carries the connection from now on. */
 internal class PromotedWork(
     private val ticket: SocketTicket,

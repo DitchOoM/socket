@@ -11,6 +11,8 @@ import io.netty.channel.nio.NioIoHandler
 import io.netty.channel.socket.nio.NioDatagramChannel
 import io.netty.handler.codec.quic.InsecureQuicTokenHandler
 import io.netty.handler.codec.quic.QuicChannel
+import io.netty.handler.codec.quic.QuicConnectionPathStats
+import io.netty.handler.codec.quic.QuicConnectionStats
 import io.netty.handler.codec.quic.QuicPathEvent
 import io.netty.handler.codec.quic.QuicServerCodecBuilder
 import io.netty.handler.codec.quic.QuicSslContextBuilder
@@ -35,6 +37,7 @@ internal class NettyQuicEchoServer(
     private val group: EventLoopGroup = MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory())
     private val pathEvents = ConcurrentLinkedQueue<QuicPathEvent>()
     private val connections = ConcurrentLinkedQueue<QuicChannel>()
+    private val timedEvents = ConcurrentLinkedQueue<Pair<Long, String>>()
     private val datagrams: Channel
 
     init {
@@ -53,7 +56,7 @@ internal class NettyQuicEchoServer(
                     object : ChannelInitializer<QuicChannel>() {
                         override fun initChannel(ch: QuicChannel) {
                             connections.add(ch)
-                            ch.pipeline().addLast(PathEventRecorder(pathEvents))
+                            ch.pipeline().addLast(PathEventRecorder(pathEvents, timedEvents))
                         }
                     },
                 ).streamHandler(
@@ -82,6 +85,62 @@ internal class NettyQuicEchoServer(
 
     /** The path events Netty has reported so far, oldest first. */
     fun pathEvents(): List<QuicPathEvent> = pathEvents.toList()
+
+    /**
+     * What Netty's quiche says of each connection and each of its paths now (the paths' address, validation state, loss,
+     * round-trip time, window and bytes), and every path event it reported with its time in milliseconds after [origin] (a
+     * [System.nanoTime] reading). Asked of the connection's own event loop, each answer waited for [STATS_WAIT_MILLIS].
+     */
+    fun report(
+        origin: Long,
+        withEvents: Boolean = true,
+    ): String {
+        val text = StringBuilder()
+        for ((n, channel) in connections.withIndex()) {
+            text.append("connection $n peer ${NettyPeer.of(channel.remoteSocketAddress())} active ${channel.isActive}\n")
+            val whole = answer { channel.collectStats() }
+            var paths = 0
+            if (whole is QuicConnectionStats) {
+                paths = whole.pathsCount().toInt()
+                text.append(
+                    "  connection: recv ${whole.recv()} sent ${whole.sent()} lost ${whole.lost()} retrans ${whole.retrans()} " +
+                        "sentBytes ${whole.sentBytes()} recvBytes ${whole.recvBytes()} lostBytes ${whole.lostBytes()} " +
+                        "streamRetransBytes ${whole.streamRetransBytes()} paths ${whole.pathsCount()}\n",
+                )
+            } else {
+                text.append("  connection: $whole\n")
+            }
+            for (index in 0 until paths) {
+                val path = answer { channel.collectPathStats(index) }
+                if (path is QuicConnectionPathStats) {
+                    text.append(
+                        "  path $index: ${path.localAddress()} <-> ${path.peerAddress()} validation ${path.validationState()} " +
+                            "active ${path.active()} recv ${path.recv()} sent ${path.sent()} lost ${path.lost()} " +
+                            "retrans ${path.retrans()} rtt ${path.rtt() / 1_000_000.0} ms cwnd ${path.cwnd()} " +
+                            "sentBytes ${path.sentBytes()} recvBytes ${path.recvBytes()} lostBytes ${path.lostBytes()} " +
+                            "pmtu ${path.pmtu()} deliveryRate ${path.deliveryRate()}\n",
+                    )
+                } else {
+                    text.append("  path $index: $path\n")
+                }
+            }
+        }
+        if (withEvents) for ((at, event) in timedEvents) text.append("+%.3f ms path event %s\n".format((at - origin) / 1_000_000.0, event))
+        return text.toString()
+    }
+
+    /** What [ask] answers within [STATS_WAIT_MILLIS], or a sentence saying it did not. */
+    private fun answer(ask: () -> io.netty.util.concurrent.Future<*>): Any =
+        try {
+            val future = ask()
+            if (future.await(STATS_WAIT_MILLIS, TimeUnit.MILLISECONDS) && future.isSuccess) {
+                future.now
+            } else {
+                "no answer: ${future.cause() ?: "waited $STATS_WAIT_MILLIS ms"}"
+            }
+        } catch (failed: Throwable) {
+            "no answer: $failed"
+        }
 
     /** The peer Netty currently names for each connection it accepted. */
     fun peers(): List<NettyPeer> = connections.map { NettyPeer.of(it.remoteSocketAddress()) }
@@ -121,12 +180,16 @@ internal class NettyQuicEchoServer(
 
     private class PathEventRecorder(
         private val events: ConcurrentLinkedQueue<QuicPathEvent>,
+        private val timed: ConcurrentLinkedQueue<Pair<Long, String>>,
     ) : ChannelInboundHandlerAdapter() {
         override fun userEventTriggered(
             ctx: ChannelHandlerContext,
             evt: Any,
         ) {
-            if (evt is QuicPathEvent) events.add(evt)
+            if (evt is QuicPathEvent) {
+                timed.add(System.nanoTime() to evt.toString())
+                events.add(evt)
+            }
             ctx.fireUserEventTriggered(evt)
         }
     }
@@ -145,6 +208,7 @@ internal class NettyQuicEchoServer(
     }
 
     private companion object {
+        const val STATS_WAIT_MILLIS = 500L
         const val IDLE_SECONDS = 60L
         const val SHUTDOWN_SECONDS = 2L
         const val CONNECTION_WINDOW = 16L * 1024 * 1024

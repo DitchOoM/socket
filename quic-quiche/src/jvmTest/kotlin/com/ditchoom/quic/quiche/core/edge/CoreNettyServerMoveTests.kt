@@ -26,14 +26,17 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
 import io.netty.handler.codec.quic.QuicPathEvent
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -58,7 +61,7 @@ class CoreNettyServerMoveTests {
     fun aStreamOpenedBeforeAMoveStaysByteExactAfterItAgainstANettyServer() =
         netty(NETTY_DEFAULT_ID_LIMIT) { server ->
             val mover = RouteMover()
-            val client = connectMoving(mover, server.port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default)
+            val client = connected(mover, server.port)
             val stream = client.connection.openStream()
             assertContentEquals(WARM, echoOver(stream, WARM))
             val before = server.peers()
@@ -95,10 +98,34 @@ class CoreNettyServerMoveTests {
     /** Whether a mid-stream move must have read anything on the left socket's path. */
     private enum class Drain { Used, MayGoUnused }
 
+    /** What the relay does with the datagrams between the client and the server after the landing. */
+    private enum class LeftPath { Open, SwitchHeldBack }
+
+    /**
+     * The order that stalled a download for good, forced by signals: from the landing the relay keeps what the client sends
+     * from its new address (so the server cannot switch to it) and what the server sends toward the left socket. Only
+     * once the move has outlived what the client used to wait (three PTOs, 150 ms at least, so [PAST_THE_OLD_BOUND]) and
+     * data-sized datagrams are kept for the left socket, they are delivered there, and only after they were read is the
+     * server let hear the new address. Netty's quiche never resends what it sent toward the old address, so the echo
+     * finishes byte-exact only if the left socket was still open and read.
+     *
+     * A stock quiche server does not resend what it sent to an address that disappeared: when the old network is really
+     * gone, and the server switches only afterwards, the download can stop; no client can recover bytes the server never
+     * sends again.
+     */
+    @Test
+    fun aStreamStaysByteExactWhenTheServerSwitchesLongAfterTheLandingAndWhatItSentTheLeftSocketArrivesFirst() =
+        movesMidStream(15.milliseconds, Drain.MayGoUnused, LeftPath.SwitchHeldBack)
+
     /** The client's io, counting the datagrams read on its second socket once a promotion left the old one there. */
     private class LeftReads(
         private val inner: DatagramBatchIo,
+        private val onPromoted: () -> Unit = {},
+        private val onLeftClosed: () -> Unit = {},
     ) : DatagramBatchIo by inner {
+        /** Whether the client's loop closed the left socket. */
+        val leftClosed = AtomicBoolean(false)
+
         private val promoted = AtomicBoolean(false)
 
         /** The [System.nanoTime] of the last promotion; 0 before one. */
@@ -110,6 +137,17 @@ class CoreNettyServerMoveTests {
             inner.promote()
             promotedAtNanos = System.nanoTime()
             promoted.set(true)
+            onPromoted()
+        }
+
+        /** The left socket is closed first, then [onLeftClosed] runs: a signal of the order, not a wait. */
+        override fun closeSecond() {
+            val wasLeft = promoted.getAndSet(false)
+            inner.closeSecond()
+            if (wasLeft) {
+                leftClosed.set(true)
+                onLeftClosed()
+            }
         }
 
         override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
@@ -185,7 +223,7 @@ class CoreNettyServerMoveTests {
     fun aSecondMoveAgainstAServerWithRoomForTwoPathsLeavesTheConnectionEchoing() =
         netty(NETTY_DEFAULT_ID_LIMIT) { server ->
             val mover = RouteMover()
-            val client = connectMoving(mover, server.port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default)
+            val client = connected(mover, server.port)
             assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
             mover.move()
             client.awaitMigrations(1)
@@ -205,7 +243,7 @@ class CoreNettyServerMoveTests {
         mover: RouteMover,
         moves: Int,
     ): CoreClient {
-        val client = connectMoving(mover, server.port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default)
+        val client = connected(mover, server.port)
         assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
         for (move in 1..moves) {
             val before = server.peers()
@@ -223,22 +261,38 @@ class CoreNettyServerMoveTests {
     private fun movesMidStream(
         oneWay: Duration,
         drain: Drain,
+        leftPath: LeftPath = LeftPath.Open,
     ) = netty(NETTY_DEFAULT_ID_LIMIT) { server ->
         val relay = if (oneWay > Duration.ZERO) PathDelayRelay(InetSocketAddress("127.0.0.1", server.port), oneWay) else null
         try {
+            val received = ReceivedBytes(MID_STREAM_BYTES)
             val mover = RouteMover()
             val port = relay?.port ?: server.port
             var left: LeftReads? = null
+            val released = AtomicReference<List<Int>?>(null)
+            val keep = leftPath == LeftPath.SwitchHeldBack
             val client =
-                connectMoving(mover, port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default, wrapIo = { io ->
-                    LeftReads(io).also { left = it }
-                })
+                connected(mover, port) { io ->
+                    LeftReads(
+                        io,
+                        onPromoted = {
+                            if (keep) {
+                                relay?.let {
+                                    it.holdTowardClient(it.clientPorts().first())
+                                    it.holdTowardServer(it.clientPorts().last())
+                                }
+                            }
+                        },
+                    ).also { left = it }
+                }
+            val evidence = checkNotNull(moves)
+            evidence.relay = relay
+            evidence.received = { received.size }
             assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM))
             val before = server.peers()
 
             val payload = Random(1).nextBytes(MID_STREAM_BYTES)
             val stream = client.connection.openStream()
-            val received = ReceivedBytes(payload.size)
             val reader =
                 async {
                     while (received.size < payload.size) {
@@ -256,8 +310,31 @@ class CoreNettyServerMoveTests {
                     )
                 }
             withTimeout(MOVE_WAIT) { while (received.size < MOVE_AFTER) delay(1.milliseconds) }
+            evidence.mark("the route was moved")
             mover.move()
             client.awaitMigrations(1)
+            evidence.mark("the client's first migration was complete")
+            if (keep) {
+                val held = checkNotNull(relay)
+                val io = assertNotNull(left)
+                val leftPort = held.clientPorts().first()
+                val newPort = held.clientPorts().last()
+                eventually(
+                    { "the order was not forced: kept ${held.keptTowardClient(leftPort, DATA_SIZED)} data-sized datagrams for $leftPort" },
+                ) {
+                    held.keptTowardClient(leftPort, DATA_SIZED) > 0 &&
+                        System.nanoTime() - io.promotedAtNanos >= PAST_THE_OLD_BOUND.inWholeNanoseconds
+                }
+                assertTrue(!io.leftClosed.get(), "the client closed the left socket while the server had not switched")
+                released.set(held.releaseTowardClient(leftPort))
+                evidence.mark(
+                    "the left socket still open; ${checkNotNull(
+                        released.get(),
+                    ).size} datagrams delivered to it, the server not yet let hear",
+                )
+                eventually({ "nothing delivered to the left socket was read there" }) { io.reads.get() > 0 }
+                held.releaseTowardServer(newPort)
+            }
             withTimeout(MOVE_WAIT) {
                 writer.await()
                 reader.await()
@@ -296,9 +373,33 @@ class CoreNettyServerMoveTests {
         body: suspend kotlinx.coroutines.CoroutineScope.(NettyQuicEchoServer) -> Unit,
     ) = recordedBlocking {
         skipOnMissingNativeLib(CoreNettyServerMoveTests::class) {
-            NettyQuicEchoServer(certificate("cert.crt"), certificate("cert.key"), ALPN.name, idLimit).use { server -> body(server) }
+            NettyQuicEchoServer(certificate("cert.crt"), certificate("cert.key"), ALPN.name, idLimit).use { server ->
+                val evidence = MoveEvidence(System.nanoTime(), server)
+                evidence.watch(this)
+                moves = evidence
+                try {
+                    body(server)
+                } catch (failed: Throwable) {
+                    withContext(NonCancellable) { evidence.freeze() }
+                    throw failed
+                } finally {
+                    evidence.stop()
+                }
+            }
         }
     }
+
+    /** What the running test leaves behind when it fails; set by [netty]. */
+    private var moves: MoveEvidence? = null
+
+    /** A client moved by [mover], noted in the failure's evidence. */
+    private suspend fun connected(
+        mover: RouteMover,
+        port: Int,
+        wrapIo: (DatagramBatchIo) -> DatagramBatchIo = { it },
+    ): CoreClient =
+        connectMoving(mover, port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default, wrapIo = wrapIo)
+            .also { moves?.client = it }
 
     private suspend fun eventually(
         what: () -> String,
@@ -322,6 +423,12 @@ class CoreNettyServerMoveTests {
         const val AFTER_MOVE_BYTES = 64 * 1024
         const val MID_STREAM_BYTES = 1024 * 1024
         const val MOVE_AFTER = 64 * 1024
+
+        /** A datagram this long carries stream data: acknowledgements and probes are far shorter. */
+        const val DATA_SIZED = 1000
+
+        /** More than three PTOs of the 30 ms round trip: what the client used to wait before closing the left socket. */
+        val PAST_THE_OLD_BOUND = 500.milliseconds
         val WARM = Random(0).nextBytes(500)
         val POLL = 10.milliseconds
 

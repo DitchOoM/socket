@@ -58,8 +58,12 @@ class PacketInjector(
     /**
      * The client's first flight with its ClientHello replaced by [edit] of it, resealed in Initial packets that keep the
      * original packet numbers and each datagram's size (never under the 1200 bytes RFC 9000 §14.1 asks of a client's Initial).
+     * [extraFrames] ride in the first packet, after its CRYPTO frame.
      */
-    fun rewriteClientHello(edit: (ByteArray) -> ByteArray): List<ByteArray> {
+    fun rewriteClientHello(
+        extraFrames: ByteArray = ByteArray(0),
+        edit: (ByteArray) -> ByteArray = { it },
+    ): List<ByteArray> {
         val original = clientHello
         val rewritten = edit(original)
         val openedLengths =
@@ -74,7 +78,9 @@ class PacketInjector(
             val take = if (last) rewritten.size - offset else minOf(openedLengths[i], rewritten.size - offset)
             check(take >= 0) { "the rewritten ClientHello ends before its packet $i" }
             if (take == 0) break
-            val frame = QuicWire.crypto(offset.toLong(), rewritten.copyOfRange(offset, offset + take))
+            val frame =
+                QuicWire.crypto(offset.toLong(), rewritten.copyOfRange(offset, offset + take)) +
+                    if (i == 0) extraFrames else ByteArray(0)
             val target = maxOf(firstPackets[i].first.size, MIN_CLIENT_INITIAL)
             val overhead = INITIAL_FIXED_OVERHEAD + originalDcid.size + clientScid.size
             val padding = maxOf(0, target - overhead - frame.size)
@@ -94,7 +100,7 @@ class PacketInjector(
 
     /** [rewriteClientHello] with the transport parameters in the ClientHello replaced by [edit] of them. */
     fun rewriteTransportParameters(edit: (TransportParameters) -> TransportParameters): List<ByteArray> =
-        rewriteClientHello { hello -> ClientHello.withTransportParameters(hello, edit(ClientHello.transportParameters(hello))) }
+        rewriteClientHello(edit = { hello -> ClientHello.withTransportParameters(hello, edit(ClientHello.transportParameters(hello))) })
 
     /** A packet level the injector can rewrite in a datagram. */
     enum class Level(

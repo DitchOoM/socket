@@ -130,10 +130,32 @@ suspend fun <L> exchange(
                         if (f != null) {
                             res.readEnd = f
                             if (f is DeadlinePassed) {
-                                Failures.record(
-                                    "ECHO_STALL",
-                                    "client $kind conn=$conn: no echo for ${(System.nanoTime() - t0) / 1_000_000} ms, ${expected.size} outstanding",
-                                )
+                                val waited = (System.nanoTime() - t0) / 1_000_000
+                                FactTap.rings[kind]?.dumpRing("stall conn=$conn plan=$plan variant=$variant")
+                                // Cause (macOS only; frames still outstanding are part of the abort, SO_LINGER 0 discards them): a reset sent within about 200 ms of data the peer's kernel has not yet acknowledged is not
+                                // exact, so the client's kernel asks for confirmation, and it drops the second reset of the same flow that comes
+                                // within net.inet.tcp.rst_rlc_bucket_ms. The client end stays established, no server end is left. Linux never does
+                                // this, so there the same stall stays a failure (Judging.resetLostBySystem).
+                                val orphans = if (Judging.IS_MAC) KernelView.orphans(kind) else emptyList()
+                                if (orphans != null &&
+                                    Judging.resetLostBySystem(Judging.IS_MAC, plan == Plan.SERVER_ENDS, variant, orphans)
+                                ) {
+                                    Expected.add("ResetLostBySystem.$kind")
+                                    Stats.add("cli.$kind.serverEnds.$variant.ResetLostBySystem")
+                                    println(
+                                        "RESET_LOST client $kind conn=$conn variant=$variant waited=$waited ms, kernel still holds: ${orphans.joinToString()}",
+                                    )
+                                } else if (orphans == null) {
+                                    Failures.record(
+                                        "KERNEL_LIST_UNREADABLE",
+                                        "client $kind conn=$conn plan=$plan variant=$variant: no echo for $waited ms, ${expected.size} outstanding, kernel list unreadable",
+                                    )
+                                } else {
+                                    Failures.record(
+                                        "ECHO_STALL",
+                                        "client $kind conn=$conn plan=$plan variant=$variant: no echo for $waited ms, ${expected.size} outstanding, kernel orphans=${orphans.size}",
+                                    )
+                                }
                             }
                             return@launch
                         }
@@ -216,4 +238,137 @@ fun isEnd(f: Failure?) = f is End
 /** Rethrows a cancellation, so a scenario's catch-alls never swallow it. */
 fun Throwable.rethrowCancel() {
     if (this is CancellationException) throw this
+}
+
+/**
+ * The sockets of the soak's own two processes (`lsof -nP -a -p <server>,<client> -iTCP`), read only when a stall or an idle link asks: an
+ * ESTABLISHED socket of one process whose mirror (the same pair seen from the other end) no process of ours holds. A reset that was lost
+ * leaves exactly that, and nothing else in the process can see it.
+ *
+ * What this cannot see: a socket its process has closed but the kernel still keeps (FIN_WAIT, TIME_WAIT, a lingering end) has no descriptor,
+ * so it looks gone, and the other end of it looks like an orphan. That is why the result is used only for the server's ABORT and the client's
+ * abort after writing, where a reset (not a graceful close) ended the link, never for a graceful close. The server's THROW is left out: the
+ * library ends it with a graceful close (it always ended as PeerFinished in the 60-minute run).
+ */
+object KernelView {
+    /** The server port of each kind (`tcp`, `tls`), set by both programs at start. */
+    @Volatile
+    var portOf: Map<String, String> = emptyMap()
+
+    /** The process id of the other program: the client knows the server's from its property, the server learns the client's over the control connection. */
+    @Volatile
+    var otherPid: Long = -1
+
+    private val ports: Set<String> get() = portOf.values.toSet()
+
+    /** One TCP socket of ours as lsof prints it: `local->remote (STATE)` or `local (LISTEN)`. */
+    class Sock(
+        val local: String,
+        val remote: String?,
+        val state: String,
+    ) {
+        val localPort: String get() = local.substringAfterLast(':')
+        val remotePort: String? get() = remote?.substringAfterLast(':')
+    }
+
+    private val NAME = Regex("""TCP\s+(\S+?)(?:->(\S+))?\s+\((\w+)\)""")
+
+    /** The sockets in an `lsof -nP -iTCP` listing (the header and anything else is skipped). */
+    fun parse(lines: List<String>): List<Sock> =
+        lines.mapNotNull { l -> NAME.find(l)?.let { m -> Sock(m.groupValues[1], m.groupValues[2].ifEmpty { null }, m.groupValues[3]) } }
+
+    /** The ports in LISTEN state. */
+    fun listeningPorts(socks: List<Sock>): Set<String> = socks.filter { it.state == "LISTEN" }.map { it.localPort }.toSet()
+
+    /** True when [socks] show every one of [ports] listening: the proof that the list is the real one. */
+    fun showsAllListening(
+        socks: List<Sock>,
+        ports: Set<String>,
+    ): Boolean = ports.isNotEmpty() && listeningPorts(socks).containsAll(ports)
+
+    private fun mirrorHeld(
+        socks: List<Sock>,
+        s: Sock,
+    ): Boolean = socks.any { it.local == s.remote && it.remote == s.local }
+
+    /** Client ends to server port [port] that are ESTABLISHED while no socket of ours holds the server's end, as `clientPort->serverPort`. */
+    fun clientOrphans(
+        socks: List<Sock>,
+        port: String,
+    ): List<String> =
+        socks
+            .filter { it.state == "ESTABLISHED" && it.remotePort == port && it.localPort != port && !mirrorHeld(socks, it) }
+            .map { "${it.localPort}->$port" }
+
+    /** Server ends on [port] that are ESTABLISHED while no socket of ours holds the client's end, as `serverPort<-clientPort`. */
+    fun serverOrphans(
+        socks: List<Sock>,
+        port: String,
+    ): List<String> =
+        socks
+            .filter { it.state == "ESTABLISHED" && it.localPort == port && !mirrorHeld(socks, it) }
+            .map { "$port<-${it.remotePort}" }
+
+    private fun lsof(): List<String>? =
+        try {
+            val own = ProcessHandle.current().pid()
+            val other = otherPid
+            val pids = if (other > 0) "$own,$other" else "$own"
+            val p = ProcessBuilder("lsof", "-nP", "-a", "-p", pids, "-iTCP").redirectErrorStream(true).start()
+            val lines = p.inputStream.bufferedReader().readLines()
+            p.waitFor()
+            lines
+        } catch (_: Exception) {
+            null
+        }
+
+    /** The sockets of ours; null, never an empty list, when the list does not show our own listeners (a bounce stops one at a time). */
+    private fun read(): List<Sock>? {
+        val t0 = System.nanoTime()
+        Stats.add("kernelView.calls")
+        val lines = lsof()
+        Stats.add("kernelView.us", (System.nanoTime() - t0) / 1000)
+        val socks = lines?.let { parse(it) }
+        if (socks == null || otherPid <= 0 || listeningPorts(socks).none { it in ports }) {
+            Stats.add("kernelView.unreadable")
+            return null
+        }
+        return socks
+    }
+
+    /**
+     * Stops the program at once, exit status [EXIT_BLIND], when the list does not show the soak's own listeners (given a few seconds to come
+     * up): a harness that cannot read it would judge every lost reset as "no orphans". The client's check needs the server up; the server's
+     * only its own listeners, as the client is not known yet.
+     */
+    fun requireReadable() {
+        repeat(20) {
+            val socks = lsof()?.let { parse(it) } ?: emptyList()
+            if (showsAllListening(socks, ports)) return
+            Thread.sleep(500)
+        }
+        println("cannot read the kernel's connection list from this shell")
+        System.out.flush()
+        Runtime.getRuntime().halt(EXIT_BLIND)
+    }
+
+    const val EXIT_BLIND = 4
+
+    /** Client ends of [kind] that are orphans; null when unreadable. */
+    fun orphans(kind: String): List<String>? {
+        val port = portOf[kind] ?: return emptyList()
+        return read()?.let { clientOrphans(it, port) }
+    }
+
+    /** Server ends of [kind] that are orphans; null when unreadable. */
+    fun serverOrphans(kind: String): List<String>? {
+        val port = portOf[kind] ?: return emptyList()
+        return read()?.let { serverOrphans(it, port) }
+    }
+
+    /** The count of ESTABLISHED sockets of ours on the tcp and tls ports (both ends), for the phase line; the text says so when unreadable. */
+    fun establishedLine(): String {
+        val socks = read() ?: return "kernel list unreadable"
+        return "est=${socks.count { it.state == "ESTABLISHED" && (it.localPort in ports || it.remotePort in ports) }}"
+    }
 }

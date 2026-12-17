@@ -27,6 +27,9 @@ import kotlin.time.Duration.Companion.seconds
 /** `-Dsoak.split=true`: a QUIC stream is read through its receive half and written through its send half. */
 val SPLIT = System.getProperty("soak.split") == "true"
 
+private val CONNECT_DEADLINE = 10.seconds
+private val CONNECT_SLACK = 30.seconds
+
 class QuicSide(
     val kind: String,
     private val port: Int,
@@ -34,21 +37,47 @@ class QuicSide(
 ) {
     private val cfg: TransportConfig = mem.config(TransportConfig.Default.withConnectTimeout(10.seconds))
 
-    /** Connects and runs [block] on the connection; false when there was no connection. The connection closes gracefully after. */
-    suspend fun connected(block: suspend QuicConnection.() -> Unit): Boolean {
+    /**
+     * Connects and runs [block] on the connection; false when there was no connection. The connection closes gracefully after.
+     *
+     * A scenario's connection lives for its block, so connect and block together get one deadline. A [held] connection is kept for the
+     * whole run on purpose (the long-lived ones and the heartbeats), so the block has no deadline of its own, and what is judged is what the
+     * deadline is for: the time to get connected.
+     */
+    suspend fun connected(
+        held: Boolean = false,
+        block: suspend QuicConnection.() -> Unit,
+    ): Boolean {
         var ok = false
         Stats.add("cli.$kind.dials")
-        deadlined("$kind connect+block", 120.seconds, slack = 30.seconds) {
+        val t0 = System.nanoTime()
+
+        fun judgeConnectTime() {
+            val took = (System.nanoTime() - t0) / 1_000_000
+            if (took > CONNECT_DEADLINE.inWholeMilliseconds + CONNECT_SLACK.inWholeMilliseconds) {
+                Failures.record("DEADLINE", "$kind connect took $took ms, its deadline was ${CONNECT_DEADLINE.inWholeMilliseconds} ms")
+            }
+        }
+
+        suspend fun run() {
             QuicConnection
                 .connect(Quiche, "127.0.0.1", port, ALPN, quicOptions(), cfg) {
                     ok = true
+                    if (held) judgeConnectTime()
                     Stats.add("cli.$kind.connected")
-                    block()
+                    Stats.add("cli.$kind.open")
+                    try {
+                        block()
+                    } finally {
+                        Stats.add("cli.$kind.open", -1)
+                    }
                 }.fold({ }, { f ->
+                    if (held && !ok) judgeConnectTime()
                     Stats.add("cli.$kind.connectFailed.${why(f)}")
                     ConnectLog.add(kind, f.toString())
                 })
         }
+        if (held) run() else deadlined("$kind connect+block", 120.seconds, slack = 30.seconds) { run() }
         return ok
     }
 
@@ -93,8 +122,11 @@ class QuicSide(
             return
         }
         if (!r.byeEchoed) {
-            Failures.record(
+            // a listener that is stopped closes its connections with NO_ERROR: whether this is that is judged against the restart list
+            RestartEnds.add(
+                kind,
                 "ECHO",
+                r.readEnd,
                 "$kind stream conn=$id: did not come back whole: wrote=${why(
                     r.wrote,
                 )} read=${why(r.readEnd)} echoed=${r.echoed}/${r.framesSent}",
@@ -104,10 +136,7 @@ class QuicSide(
         ByeSent.entries.add(ByeSent.Entry(kind, id, System.currentTimeMillis()))
         val end = s.finishAndDrain("$kind stream")
         if (end !is End.PeerFinished) {
-            Failures.record(
-                "STREAM_END",
-                "$kind stream conn=$id: after a clean echo the stream ended as $end, not a FIN",
-            )
+            RestartEnds.add(kind, "STREAM_END", end, "$kind stream conn=$id: after a clean echo the stream ended as $end, not a FIN")
         }
         Stats.add("cli.$kind.streams")
     }

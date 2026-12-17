@@ -160,7 +160,11 @@ class EarlyClientsTests {
     fun anEarlyPlainClientThatSentAndEndedIsReadable() = runTestNoTimeSkipping { sentAndEnded(tls = false) }
 
     @Test
-    fun anEarlyTlsClientThatSentAndEndedIsReadable() = runTestNoTimeSkipping { sentAndEnded(tls = true) }
+    fun anEarlyTlsClientThatSentAndEndedIsReadable() =
+        runTestNoTimeSkipping {
+            if (skippedOnArt(EarlyClientsTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
+            sentAndEnded(tls = true)
+        }
 
     @Test
     fun anEarlyPlainClientThatResetIsNotTheKeepers() = runTestNoTimeSkipping { resetThenKept(tls = false) }

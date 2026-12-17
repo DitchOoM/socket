@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 
 package com.ditchoom.tcp
 
@@ -10,6 +10,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
+import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
@@ -26,17 +27,22 @@ import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -118,22 +124,7 @@ class AcceptedConnectionFailureTests {
                 doomed.abort()
                 val keeper = TcpConnection.connect(LOOPBACK_V4, server.port(), client).orReturn { error("no connection: $it") }
                 // The flow is cold: nothing was accepted before this, so the reset connection waited in the backlog.
-                val serving =
-                    scope.launch {
-                        accepted.collect { connection ->
-                            launch {
-                                // The reset client's connection, where one is accepted at all, fails its echo: that ends it, as a handler would.
-                                try {
-                                    connection.echoUntilEnd()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: SocketException) {
-                                } finally {
-                                    withContext(NonCancellable) { connection.close() }
-                                }
-                            }
-                        }
-                    }
+                val serving = scope.launch { serveEchoing(server, accepted) }
                 keeper.writeString("still served")
                 assertEquals("still served", keeper.readString(deadline = 10.seconds))
                 keeper.close()
@@ -143,4 +134,56 @@ class AcceptedConnectionFailureTests {
                 server.close()
             }
         }
+
+    /**
+     * Echoes every accepted connection on its own coroutine, ending it as a handler would: the reset client's connection, where
+     * one is accepted at all, fails its echo, which ends that connection alone.
+     */
+    private suspend fun serveEchoing(
+        listener: TcpListener,
+        accepted: Flow<TcpConnection>,
+    ) = SocketServer(listener, accepted).serve {
+        try {
+            echoUntilEnd()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: SocketException) {
+        }
+    }
+
+    /**
+     * The order, forced on a stepped scheduler: the accept delivered a connection and the server was stopped before the
+     * coroutine that echoes it had its first turn. That connection is nobody else's to close, so it is closed anyway. Run on the
+     * real sockets, the loser of this order showed as one socket counted open on the Linux lane.
+     */
+    @Test
+    fun aServerStoppedBeforeTheEchoOfAnAcceptedConnectionBeganStillClosesIt() =
+        runTest {
+            val connection = FakeTcpConnection()
+            lateinit var serving: Job
+            val accepted =
+                flow {
+                    emit(connection)
+                    serving.cancel()
+                    awaitCancellation()
+                }
+            serving = launch { serveEchoing(NoListener, accepted) }
+            advanceUntilIdle()
+            assertTrue(serving.isCancelled, "the server was stopped")
+            assertFalse(connection.isOpen, "an accepted connection is closed even when its echo never began")
+        }
+
+    private object NoListener : TcpListener {
+        override suspend fun bind(
+            port: Int,
+            host: String?,
+            backlog: Int,
+        ): Flow<TcpConnection> = error("not bound here")
+
+        override fun isListening(): Boolean = true
+
+        override fun port(): Int = 0
+
+        override suspend fun close() = Unit
+    }
 }

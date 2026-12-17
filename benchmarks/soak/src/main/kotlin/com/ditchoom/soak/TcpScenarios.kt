@@ -74,6 +74,48 @@ object ByeSent {
     val entries = ConcurrentLinkedQueue<Entry>()
 }
 
+/**
+ * Matches the client's graceful ends against the server's list of BYEs that arrived whole, a phase at a time: what is older than the cutoff
+ * is judged and forgotten, so neither side's list grows with the run. The server hands over its list and empties it; an id it reported
+ * that the client has not yet recorded waits for a few rounds.
+ */
+object ByeLedger {
+    private val reported = HashMap<Long, Int>()
+    private var round = 0
+    var sent = 0L
+    var verified = 0L
+    var missingNearBounce = 0L
+    var unexplained = 0L
+    val unexplainedDetails = ArrayList<String>()
+    var windows: List<BounceWindow> = emptyList()
+
+    fun verify(
+        ctl: Control,
+        cutoffMs: Long,
+    ) {
+        round++
+        for (l in ctl.lines("BYES")) l.toLongOrNull()?.let { reported[it] = round }
+        windows = ctl.lines("BOUNCES").mapNotNull { Judging.parseWindow(it) }
+        RestartEnds.judge(windows, cutoffMs)
+        val it = ByeSent.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (e.atMs >= cutoffMs) continue
+            it.remove()
+            sent++
+            if (reported.remove(e.id) != null) {
+                verified++
+            } else if (windows.any { w -> w.kind == e.kind && e.atMs in (w.startMs - 8000)..saturatingPlus(w.endMs, 8000) }) {
+                missingNearBounce++
+            } else {
+                unexplained++
+                if (unexplainedDetails.size < 20) unexplainedDetails.add("${e.kind} id=${e.id} at=${e.atMs}")
+            }
+        }
+        reported.entries.removeIf { round - it.value > 3 }
+    }
+}
+
 /** The TCP or TLS side of the churn: every way to end a connection, each against the server's plan for it. */
 class TcpSide(
     val kind: String,
@@ -180,6 +222,12 @@ class TcpSide(
             )
         Stats.add("cli.$kind.serverEnds.$variant.${why(r.readEnd)}")
         when {
+            !r.helloEchoed &&
+                r.echoed == 0 &&
+                Judging.isAbortBeforeFirstEcho(
+                    variant,
+                    r.readEnd,
+                ) -> Expected.add("AbortBeforeFirstEcho.$kind")
             !r.helloEchoed && r.echoed == 0 ->
                 Suspects.add(
                     kind,
@@ -303,7 +351,7 @@ class TcpSide(
             kind,
             id,
             Plan.SINK,
-            flags = F_ANY_END,
+            flags = F_ANY_END or F_EXPECT_RESET,
             frames = 1 + ThreadLocalRandom.current().nextInt(3),
             maxLen = maxLen(),
             sendBye = false,

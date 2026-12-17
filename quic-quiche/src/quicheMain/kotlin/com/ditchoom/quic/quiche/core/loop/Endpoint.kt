@@ -4,10 +4,10 @@ import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Poller
-import com.ditchoom.io.loop.Span
 import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.conn.Collected
+import com.ditchoom.quic.quiche.core.conn.LeftEnd
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.observe.TraceSection
@@ -175,23 +175,57 @@ internal class Endpoint(
         if (route.runs()) step(SocketEvent.Rehome(ticket, network), poller, seats)
     }
 
-    /** A client's connection asks [event] of its sockets, or a drain's bound passed; a ticket nothing holds is a no-op. */
+    /**
+     * A client's connection asks [event] of its sockets, or its close point passed; a ticket nothing holds is a no-op. An
+     * event that closes the left socket while the connection runs reads it empty first, so a datagram already in its
+     * receive buffer reaches the connection before the socket goes.
+     */
     fun ask(
         event: Asked,
         poller: Poller,
         seats: Loop,
-    ) = step(event, poller, seats)
+    ) {
+        when (val now = seat.carriage()) {
+            is Carriage.Draining -> if (event.closesLeft(now)) seats.readLeft(this, poller)
+            is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
+        }
+        step(event, poller, seats)
+    }
+
+    private fun Asked.closesLeft(now: Carriage.Draining): Boolean =
+        when (this) {
+            is MoveEvent.OpenBeside -> true
+            is MoveEvent.CloseSecond -> ticket == now.left.ticket
+            is BesideEvent.DrainOver -> false
+        }
+
+    /** Reads the left socket until it holds nothing, handing what it holds to the route ([CarriageIo.readBesideEmpty]). */
+    fun readLeftEmpty(
+        batch: ReceiveBatch,
+        counts: LoopCounts,
+        clock: LoopClock,
+    ) {
+        when (val now = seat.carriage()) {
+            is Carriage.Draining -> sockets.readBesideEmpty(now.left.ticket, route, batch, counts, clock)
+            is Carriage.Single, is Carriage.Opening, is Carriage.Two -> Unit
+        }
+    }
+
+    /** The socket a landing left, [ticket], was closed as [why] says: the connection records it. */
+    fun leftClosed(
+        ticket: SocketTicket,
+        why: LeftEnd,
+    ) = route.told(MoveFact.LeftClosed(ticket, why))
 
     /**
-     * The second socket [ticket] names carries from now on and the connection is told; the one it leaves is read for
-     * [drain], or, past the close point, when nothing it holds matters, closed at once.
+     * The second socket [ticket] names carries from now on and the connection is told; the one it leaves is read until an
+     * event ends it, or, past the close point, when nothing it holds matters, closed at once.
      */
     fun promote(
         poller: Poller,
         seats: Loop,
         ticket: SocketTicket,
-        drain: Span,
-    ) = step(MoveEvent.Promote(ticket, if (route.runs()) LeftRead.For(drain) else LeftRead.None), poller, seats)
+    ) = step(MoveEvent.Promote(ticket, if (route.runs()) LeftRead.Kept else LeftRead.None), poller, seats)
 
     /** The io threw on the socket [via] names: a carrying socket's connection ends with it, a second's move. */
     fun ioThrew(
@@ -280,6 +314,7 @@ internal class Endpoint(
             // The carrying token was off the poller, and its write interest with it.
             is MoveFact.Promoted, is MoveFact.CarryingRehomed -> interest = WriteInterest.None
             is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.SecondLost, is MoveFact.BesideRehomed,
+            is MoveFact.LeftClosed,
             is MoveFact.OnNetwork,
             -> Unit
         }

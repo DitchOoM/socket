@@ -64,8 +64,39 @@ internal actual fun runTestNoTimeSkipping(
                 t,
             )
         }
-        assertSocketCountReturnsTo(socketsBefore)
+        try {
+            assertSocketCountReturnsTo(socketsBefore)
+        } catch (leak: AssertionError) {
+            FirstLeak.record(site, leak)
+            throw leak
+        }
     }
+
+/**
+ * The first test of this run that left a socket open, as that test's own report. Every later test fails at its start with "an
+ * earlier test left N", which names no one; with this it names the first, which is the one to read.
+ */
+internal object FirstLeak {
+    private val first = kotlin.concurrent.AtomicReference<String?>(null)
+
+    /** Keeps only the first leak: where the test was started (its frames name it) and what it reported. */
+    fun record(
+        site: Throwable,
+        leak: AssertionError,
+    ) {
+        val frames =
+            site
+                .stackTraceToString()
+                .lines()
+                .take(MAX_FRAMES)
+                .joinToString("\n")
+        first.compareAndSet(null, "the test started at\n$frames\n${leak.message}")
+    }
+
+    fun told(): String = first.value ?: "not recorded: the socket was left by something that is not a test of this run"
+
+    private const val MAX_FRAMES = 12
+}
 
 /**
  * Every socket a test opens it closes, and every close uncounts exactly what an open counted: the ring is
@@ -94,7 +125,8 @@ internal suspend fun awaitSocketsOfEarlierTests() {
     val none = withTimeoutOrNull(SOCKET_COUNT_SETTLE) { while (IoUringManager.activeSockets != 0) delay(10) }
     if (none == null) {
         throw AssertionError(
-            "an earlier test left ${IoUringManager.activeSockets} socket(s) counted open\n${IoUringManager.diagnosticSnapshot()}",
+            "an earlier test left ${IoUringManager.activeSockets} socket(s) counted open\n" +
+                "${IoUringManager.diagnosticSnapshot()}\nThe first leak of this run was ${FirstLeak.told()}",
         )
     }
 }

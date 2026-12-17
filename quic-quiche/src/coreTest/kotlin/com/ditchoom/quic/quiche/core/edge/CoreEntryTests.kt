@@ -248,20 +248,22 @@ class CoreEntryTests {
             }
         }
 
+    /**
+     * What holds over a real socket whichever datagram the network hands the server first, the block's reset or the close
+     * behind it (UDP orders neither; once a loopback pair of them arrived swapped): the finished stream ends as it was
+     * finished, and the open one never reports a clean finish. That the reset is sent, and what each order gives the open
+     * stream's reader, is [CloseOvertakesResetVirtualTests], where the link's order is the test's.
+     */
     @Test
-    fun theBlocksEndResetsItsPlainStreamsAndLeavesFinishedOnesAlone() =
+    fun theBlocksEndLeavesFinishedStreamsAloneWhicheverOfItsResetAndCloseTheServerMeetsFirst() =
         recordedBlocking {
             serving(serverOptions) { listener ->
-                val ends = CompletableDeferred<List<ScopedRead.NoData>>()
+                val ends = Channel<ScopedRead.NoData>(Channel.UNLIMITED)
                 val serving =
                     launch {
                         listener.serve {
                             val server = this
-                            val seen = ArrayList<ScopedRead.NoData>()
-                            server.handleStreams {
-                                val end = receiveOf(this).seam.readEach { }
-                                synchronizedAdd(seen, end, ends)
-                            }
+                            server.handleStreams { ends.trySend(receiveOf(this).seam.readEach { }) }
                         }
                     }
                 val codes = QuicAbortCodes(writeCut = QuicAppErrorCode(CUT_CODE))
@@ -279,10 +281,9 @@ class CoreEntryTests {
                         "returned"
                     }
                 assertEquals("returned", assertIs<QuicConnect.Connected<String>>(ran).value)
-                val seen = withTimeout(WAIT) { ends.await() }
-                assertTrue(ScopedRead.End.PeerFinished in seen, "the finished stream ends as it was finished: $seen")
-                val reset = seen.filterIsInstance<ScopedRead.End.PeerReset>().single()
-                assertEquals(QuicAppErrorCode(CUT_CODE), reset.code, "the open plain stream is reset with the write-cut code")
+                val seen = withTimeout(WAIT) { List(2) { ends.receive() } }
+                assertEquals(1, seen.count { it == ScopedRead.End.PeerFinished }, "the finished stream ends as it was finished: $seen")
+                assertEquals(1, seen.count { it != ScopedRead.End.PeerFinished }, "the open stream ends some other way: $seen")
                 serving.cancel()
             }
         }
@@ -517,14 +518,4 @@ class CoreEntryTests {
             )
         val serverOptions = clientOptions
     }
-}
-
-/** Adds [end] to [seen], completing [all] once two streams have ended; handlers of one connection never run at once. */
-private fun synchronizedAdd(
-    seen: MutableList<ScopedRead.NoData>,
-    end: ScopedRead.NoData,
-    all: CompletableDeferred<List<ScopedRead.NoData>>,
-) {
-    seen += end
-    if (seen.size == 2) all.complete(seen.toList())
 }

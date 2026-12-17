@@ -701,6 +701,7 @@ fun downloadQuicheSource(
     patchQuicheFirstCloseIsInitial(sourceDir)
     patchQuicheTruncatedFrameIsFrameEncodingError(sourceDir)
     patchQuicheReservedBitsMustBeZero(sourceDir)
+    patchQuicheAckBeforeAnySendIsAnError(sourceDir)
 
     // RFC 9001 section 6: this endpoint starts key updates and keeps to the AEAD's confidentiality and integrity limits.
     // Applied last: it edits the send and receive paths the patches above leave alone. Idempotent, fails loudly on
@@ -6230,6 +6231,64 @@ fun patchQuicheReservedBitsMustBeZero(sourceDir: File) {
             """.trimMargin()
     libRs.writeText(text.replaceFirst(hdrAnchor, hdrReplacement).replaceFirst(pktAnchor, pktReplacement))
     logger.lifecycle("Patched quiche source: a packet with a reserved bit set closes with PROTOCOL_VIOLATION")
+}
+
+/**
+ * Patch quiche so an ACK frame is a PROTOCOL_VIOLATION also when this endpoint has sent nothing yet in that packet number
+ * space (RFC 9000 §13.1: "An endpoint SHOULD treat receipt of an acknowledgment for a packet it did not send as a
+ * connection error of type PROTOCOL_VIOLATION").
+ *
+ * **The defect.** The check in `recv_single`'s ACK arm reads `largest_tx_pkt_num.is_some_and(|sent| sent < largest_acked)`.
+ * A space in which nothing has been sent has `None`, so `is_some_and` is false and any ACK passes: the one acknowledgement
+ * that is certainly for a packet never sent. It is reachable by an honest-looking peer on a clean path: a client puts its
+ * first 1-RTT packet in the same datagram as its Finished, and a server sends nothing in 1-RTT until `send` runs after that
+ * datagram, so the 1-RTT packet is read while the server's Application space is still empty. h3spec's "ACK for a packet never
+ * sent" forges an ACK for packet 1000000 into every 1-RTT packet its client builds: when the first one is read before the
+ * server's first 1-RTT send, it slips through, and the connection closes only when a later forged packet arrives after
+ * the server has sent. `AckForUnsentPacketTests` reproduces the first packet being accepted (and the close one packet
+ * later); that this order produced the one CI failure (run 50115681062) is inferred, not seen: the lane kept no server
+ * evidence, so `run-h3spec.sh` now keeps one trace per connection.
+ *
+ * **The fix.** `None` counts as "nothing sent", so the ACK is rejected with `InvalidAckRange`, which closes with
+ * PROTOCOL_VIOLATION (the same error the arm returns today). One `Option` combinator changes; no cost per packet.
+ *
+ * Regression guard, outliving this patch: `AckForUnsentPacketTests` and the "ACK for a packet never sent" h3spec row.
+ * Idempotent and loud in both directions.
+ */
+fun patchQuicheAckBeforeAnySendIsAnError(sourceDir: File) {
+    val marker = "socket-ack-before-any-send"
+    val libRs = sourceDir.resolve("quiche/src/lib.rs")
+    if (!libRs.exists()) return
+    val text = libRs.readText()
+    if (text.contains(marker)) return
+    val anchor =
+        """
+        |                    if self.pkt_num_spaces[epoch]
+        |                        .largest_tx_pkt_num
+        |                        .is_some_and(|largest_sent| largest_sent < largest_acked)
+        |                    {
+        |
+        """.trimMargin()
+    if (text.split(anchor).size != 2) {
+        throw GradleException(
+            "$marker: the `largest_tx_pkt_num.is_some_and(|largest_sent| largest_sent < largest_acked)` check of the ACK arm " +
+                "in quiche/src/lib.rs was not found exactly once. A quiche bump moved it, possibly rejecting an ACK in a space " +
+                "that has sent nothing. If upstream fixed it: DELETE this patch and its call site, and KEEP AckForUnsentPacketTests. " +
+                "Otherwise re-fit the anchor.",
+        )
+    }
+    val replacement =
+        """
+        |                    // $marker: a space that has sent nothing has no largest packet number, and an ACK for it is for
+        |                    // a packet never sent too (RFC 9000 section 13.1).
+        |                    if self.pkt_num_spaces[epoch]
+        |                        .largest_tx_pkt_num
+        |                        .map_or(true, |largest_sent| largest_sent < largest_acked)
+        |                    {
+        |
+        """.trimMargin()
+    libRs.writeText(text.replaceFirst(anchor, replacement))
+    logger.lifecycle("Patched quiche source: an ACK in a space that has sent nothing closes with PROTOCOL_VIOLATION")
 }
 
 /**

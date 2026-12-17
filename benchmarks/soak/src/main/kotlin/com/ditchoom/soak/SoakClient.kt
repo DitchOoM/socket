@@ -62,6 +62,41 @@ object SoakClient {
     private val inflight = AtomicInteger()
     private val rows = ArrayList<String>()
 
+    /**
+     * The library's live QUIC connections, by what its facts said, must be the real number once the churn has stopped: the connections the
+     * harness holds open (long-lived and heartbeats) on this side, the same on the server's, and none at the end. A fact the observer's lane
+     * dropped makes the count inexact and is said so. Asked again for a few seconds before it is judged, since an end's fact arrives after.
+     */
+    private suspend fun judgeLive(
+        label: String,
+        ctl: Control,
+        closed: Boolean,
+        quicMem: Memory,
+        quicBMem: Memory,
+    ) {
+        var last = ""
+        repeat(6) { attempt ->
+            val srv = ctl.line("LIVE").split(' ').associate { kv -> kv.substringBefore('=') to kv.substringAfter('=').toLongOrNull() }
+            val open = Stats.get("cli.quic.open")
+            val openB = Stats.get("cli.quicB.open")
+            val want = if (closed) 0L else open
+            val wantB = if (closed) 0L else openB
+            val exact = quicMem.tap.dropped.sum() + quicBMem.tap.dropped.sum() == 0L && (srv["dropped"] ?: 0L) == 0L
+            last =
+                "client quic=${quicMem.tap.live()} quicB=${quicBMem.tap.live()} open=$open/$openB, " +
+                "server quic=${srv["quic"]} quicB=${srv["quicB"]}, wanted $want/$wantB, facts exact=$exact"
+            val good =
+                quicMem.tap.live() == want && quicBMem.tap.live() == wantB && srv["quic"] == want && srv["quicB"] == wantB
+            if (good || !exact) {
+                println("live[$label] $last${if (good) " OK" else " (inexact: facts were dropped)"}")
+                rows.add("live[$label] $last${if (good) " OK" else " (inexact)"}")
+                return
+            }
+            if (attempt < 5) delay(2000)
+        }
+        Failures.record("QUIC_LIVE", "after $label: $last")
+    }
+
     @JvmStatic
     fun main(args: Array<String>) {
         val prop = { k: String, d: String -> System.getProperty("soak.$k", d) }
@@ -81,13 +116,18 @@ object SoakClient {
         val tlsPort = prop("tls", "39102").toInt()
         val quicPort = prop("quic", "39103").toInt()
         val quicBPort = prop("quicb", "39104").toInt()
+        KernelView.portOf = mapOf("tcp" to tcpPort.toString(), "tls" to tlsPort.toString())
+        KernelView.otherPid = prop("serverPid", "-1").toLong()
         val idleSecs = prop("idleSecs", "60").toLong()
         println(
             "client up pid=${ProcessHandle.current().pid()} cpus=${Runtime.getRuntime().availableProcessors()} jdk=${System.getProperty(
                 "java.version",
             )} phases=1+$phases x ${phaseSecs}s long=$nTcp/$nTls/$nQuic think=$think rates=$tcpRate/$tlsRate/$quicRate",
         )
+        KernelView.requireReadable()
         Watchdog.start(File(logDir, "client-hang-threads.txt"))
+        Watchtower.start("client", logDir)
+        Watchtower.peerPid = prop("serverPid", "-1").toLong()
         val tcpMem = Memory("tcp")
         val tlsMem = Memory("tls")
         val quicMem = Memory("quic")
@@ -105,6 +145,7 @@ object SoakClient {
             }
         }
         val ctl = control ?: error("no control connection to the server")
+        ctl.line("PID ${ProcessHandle.current().pid()}")
         val started = System.currentTimeMillis()
         runBlocking {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -162,7 +203,7 @@ object SoakClient {
                 scope.launch {
                     delay(ThreadLocalRandom.current().nextLong(0, 6000))
                     while (!stopLong) {
-                        quic.connected {
+                        quic.connected(held = true) {
                             val conn = this
                             kotlinx.coroutines.coroutineScope {
                                 launch {
@@ -252,49 +293,36 @@ object SoakClient {
                 2,
             )
 
+            repeat(prop("heartbeats", "4").toInt()) { i ->
+                longJobs.add(
+                    scope.launch {
+                        delay(2000L + 700 * i)
+                        quic.heartbeat(i) { stopLong }
+                    },
+                )
+            }
             repeat(nTcp) { longJobs.add(longTcp(tcp, it)) }
             repeat(nTls) { longJobs.add(longTcp(tls, it)) }
             repeat(nQuic) { longJobs.add(longQuic(it)) }
 
             // ---- phases ------------------------------------------------------------------------------
-            val netstat = {
-                runCatching {
-                    val text =
-                        ProcessBuilder(
-                            "netstat",
-                            "-an",
-                            "-p",
-                            "tcp",
-                        ).redirectErrorStream(true).start().inputStream.bufferedReader().readText()
-                    val ours = text.lineSequence().filter { l -> listOf(tcpPort, tlsPort).any { l.contains(".$it ") } }
-                    "tw=${text.lineSequence().count {
-                        it.contains(
-                            "TIME_WAIT",
-                        )
-                    }} twOurs=${ours.count {
-                        it.contains(
-                            "TIME_WAIT",
-                        )
-                    }} est=${ours.count {
-                        it.contains(
-                            "ESTABLISHED",
-                        )
-                    }} closeWait=${ours.count { it.contains("CLOSE_WAIT") }} finWait=${ours.count { it.contains("FIN_WAIT") }}"
-                }.getOrDefault("netstat?")
-            }
+            val netstat = { KernelView.establishedLine() }
 
             suspend fun snapshot(label: String) {
                 val own = Resources.settled()
                 val hist = Resources.histogram()
                 File(logDir, "client-hist-$label.txt").writeText(hist)
                 val live = mems.joinToString(" ") { m -> "${m.kind}.live=${m.tap.live()} ${m.kind}.${m.describe().replace(' ', '/')}" }
+                val open = "quic.open=${Stats.get("cli.quic.open")} quicB.open=${Stats.get("cli.quicB.open")}"
                 val clientLine = "client[$label] ${Resources.line(
                     own,
-                )} cpuS=${"%.1f".format(
+                )} $open cpuS=${"%.1f".format(
                     Resources.cpuSeconds(),
                 )} $live objects=${Resources.objects(hist)} threadGroups=${Resources.threadGroups()}"
                 val serverLine = "server[$label] ${ctl.line("SNAP $label")}"
                 val net = "net[$label] ${netstat()} failures=${Failures.total()} srvFailuresSeen=see-final"
+                judgeLive(label, ctl, label == "closed", quicMem, quicBMem)
+                ByeLedger.verify(ctl, System.currentTimeMillis() - 25_000)
                 for (l in listOf(clientLine, serverLine, net)) {
                     println(l)
                     rows.add(l)
@@ -377,10 +405,14 @@ object SoakClient {
             alive.set(false)
             scope.coroutineContext[Job]?.cancel()
             finish(logDir, ctl, rows, started, tcpPort)
+            if (prop("jfr", "true") == "true") {
+                ctl.line("JFR")
+                Watchtower.dumpJfr("client")
+            }
         }
         ctl.quit()
         System.out.flush()
-        Runtime.getRuntime().halt(if (Failures.total() == 0L) 0 else 2)
+        Runtime.getRuntime().halt(if (Failures.total() == 0L && serverFailuresSeen == 0L) 0 else 2)
     }
 
     private fun finish(
@@ -400,39 +432,23 @@ object SoakClient {
         val serverStats = ctl.lines("STATS")
         File(logDir, "server-stats.txt").writeText(serverStats.joinToString("\n") + "\n")
         File(logDir, "client-stats.txt").writeText(Stats.all().entries.joinToString("\n") { "${it.key}=${it.value}" } + "\n")
-        val srvFailLine = serverStats.firstOrNull { it.startsWith("FAILURES") } ?: "FAILURES ?"
-        p("client failures: ${Failures.total()} ${Failures.summary()}")
-        p("server failures: $srvFailLine")
-        for ((k, v) in Failures.details()) v.forEach { p("  CLIENT-FAIL $k $it") }
-        serverStats.filter { it.startsWith("DETAIL") }.forEach { p("  SERVER-FAIL ${it.removePrefix("DETAIL ")}") }
         // graceful ends: every one the client made and was told reached the server whole must be in the server's list, unless a listener was stopped around it
-        val got = ctl.lines("BYES").mapNotNull { it.toLongOrNull() }.toSet()
-        val windows =
-            ctl.lines("BOUNCES").mapNotNull { l ->
-                val x = l.split(' ')
-                if (x.size == 3) Triple(x[0], x[1].toLong(), x[2].toLong()) else null
-            }
-        val sent = ByeSent.entries.toList()
-        val missing = sent.filter { it.id !in got }
-        val unexplained =
-            missing.filter { m ->
-                windows.none { (k, s, e) -> (k == m.kind || (k == "quicB" && m.kind == "quicB")) && m.atMs in (s - 8000)..(e + 8000) }
-            }
+        ByeLedger.verify(ctl, Long.MAX_VALUE)
+        val missingTotal = ByeLedger.missingNearBounce + ByeLedger.unexplained
         p(
-            "graceful ends sent by the client and verified whole by the server: ${sent.size - missing.size} of ${sent.size}; missing ${missing.size}, of which near a listener restart ${missing.size - unexplained.size}, unexplained ${unexplained.size}",
+            "graceful ends sent by the client and verified whole by the server: ${ByeLedger.verified} of ${ByeLedger.sent}; missing $missingTotal, of which near a listener restart ${ByeLedger.missingNearBounce}, unexplained ${ByeLedger.unexplained}",
         )
-        unexplained.take(20).forEach { p("  UNEXPLAINED-MISSING-BYE ${it.kind} id=${it.id} at=${it.atMs}") }
-        if (unexplained.isNotEmpty()) {
-            Failures.record(
-                "LOST_BYE",
-                "${unexplained.size} graceful ends the client completed never arrived whole at the server",
-            )
+        ByeLedger.unexplainedDetails.forEach { p("  UNEXPLAINED-MISSING-BYE $it") }
+        if (ByeLedger.unexplained > 0) {
+            Failures.record("LOST_BYE", "${ByeLedger.unexplained} graceful ends the client completed never arrived whole at the server")
         }
+        val srvFailLine = serverStats.firstOrNull { it.startsWith("FAILURES") } ?: "FAILURES ?"
+        val windows = ByeLedger.windows
         // connects that failed
         val refusedOutside =
             ConnectLog.entries.filter { e ->
                 val slack = if (e.kind.startsWith("quic")) 15000 else 4000
-                windows.none { (k, s, en) -> k == e.kind && e.atMs in (s - slack)..(en + slack) }
+                windows.none { w -> w.kind == e.kind && e.atMs in (w.startMs - slack)..saturatingPlus(w.endMs, slack.toLong()) }
             }
         p("connects that failed: ${ConnectLog.entries.size}, outside any listener restart: ${refusedOutside.size}")
         refusedOutside.take(20).forEach { p("  CONNECT-FAILED-OUTSIDE-BOUNCE ${it.kind} ${it.text}") }
@@ -444,7 +460,7 @@ object SoakClient {
         }
         val suspectsKept =
             Suspects.entries.filter { s ->
-                windows.none { (k, st, en) -> k == s.kind && s.atMs in (st - 8000)..(en + 8000) }
+                windows.none { w -> w.kind == s.kind && s.atMs in (w.startMs - 8000)..saturatingPlus(w.endMs, 8000) }
             }
         p("connections that never got going: ${Suspects.entries.size}, of which with no listener restart near: ${suspectsKept.size}")
         suspectsKept.take(20).forEach { p("  NEVER-STARTED-OUTSIDE-BOUNCE ${it.kind} ${it.text}") }
@@ -454,7 +470,26 @@ object SoakClient {
                 "${suspectsKept.size} connections never got going with no listener restart near them: ${suspectsKept.first().text}",
             )
         }
-        p("listener restarts: ${windows.groupingBy { it.first }.eachCount()}")
+        p("listener restarts: ${windows.groupingBy { it.kind }.eachCount()}")
+        // judged last: every failure of the run is recorded by now
+        p("client failures: ${Failures.total()} ${Failures.summary()}")
+        p("server failures: $srvFailLine")
+        for ((k, v) in Failures.details()) v.forEach { p("  CLIENT-FAIL $k $it") }
+        serverStats.filter { it.startsWith("DETAIL") }.forEach { p("  SERVER-FAIL ${it.removePrefix("DETAIL ")}") }
+        p("expected outcomes, counted and named, not failures: ${Expected.all()}")
+        val serverFailures =
+            srvFailLine
+                .removePrefix("FAILURES")
+                .trim()
+                .substringBefore(' ')
+                .toLongOrNull() ?: -1L
+        serverFailuresSeen = serverFailures
+        val verdict = if (Failures.total() == 0L && serverFailures == 0L) "PASS" else "FAIL"
+        p(
+            "VERDICT: $verdict. client failures by kind: ${Failures.summary()}; server failures: ${srvFailLine.removePrefix(
+                "FAILURES",
+            ).trim()}; expected outcomes by kind: ${Expected.all()}",
+        )
         p("---- phases")
         rows.forEach { p(it) }
         p("---- client stats")
@@ -465,6 +500,10 @@ object SoakClient {
         File(logDir, "summary.txt").writeText(out.toString())
     }
 }
+
+/** The server's failure count as the end of the run read it; -1 when it could not be read, which is not a pass. */
+@Volatile
+var serverFailuresSeen = -1L
 
 suspend fun com.ditchoom.quic.QuicConnection.openStreamOrNull(kind: String): com.ditchoom.quic.QuicStream? {
     var s: com.ditchoom.quic.QuicStream? = null
