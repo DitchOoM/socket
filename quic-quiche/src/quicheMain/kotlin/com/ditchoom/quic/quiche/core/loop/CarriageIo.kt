@@ -38,6 +38,14 @@ internal class CarriageIo(
     private var carryingInput = ReceiveInput.Maybe
     private var besideInput = ReceiveInput.Maybe
 
+    /** Whether the last read of the second socket found nothing more. */
+    fun besideDrained(): Boolean = besideInput == ReceiveInput.Drained
+
+    /** The second socket may hold datagrams the poller has not reported yet: the next read looks, whatever the last one found. */
+    fun besideMayHold() {
+        if (besideInput != ReceiveInput.Backlog) besideInput = ReceiveInput.Maybe
+    }
+
     fun readable(via: Via) {
         when (via) {
             Via.Carrying -> if (carryingInput != ReceiveInput.Backlog) carryingInput = ReceiveInput.Maybe
@@ -282,6 +290,32 @@ internal class CarriageIo(
         return read
     }
 }
+
+/**
+ * Reads second socket [ticket] until a read finds it empty, handing each read to [route]: the last look at a left
+ * socket before it is closed, so a datagram already in its receive buffer is not lost to a loop that was held up. A
+ * socket found closed has nothing more to give.
+ *
+ * It stops after [LAST_LOOK_PASSES] reads of [MAX_PER_PASS] datagrams even if the socket still gives, so a sender that
+ * refills it as fast as it is read (a spoofed or hostile source address) cannot hold this loop. The number is what the
+ * receive buffer could have held when the look began, not a clock: the library asks for a receive buffer of a few MiB,
+ * and [LAST_LOOK_PASSES] * [MAX_PER_PASS] = 4096 datagrams is 4 MiB of 1 KiB ones, more than the smallest datagrams the
+ * kernel counts against that size let it hold. What arrives after the look began is not what it is for.
+ */
+internal fun CarriageIo.readBesideEmpty(
+    ticket: SocketTicket,
+    route: Route,
+    batch: ReceiveBatch,
+    counts: LoopCounts,
+    clock: LoopClock,
+) {
+    besideMayHold()
+    var passes = 0
+    while (passes++ < LAST_LOOK_PASSES && readBeside(ticket, route, batch, counts, clock) == BesideRead.Read && !besideDrained()) Unit
+}
+
+/** How many reads of [MAX_PER_PASS] datagrams the last look at a left socket makes at most: see [readBesideEmpty]. */
+internal const val LAST_LOOK_PASSES = 32
 
 /**
  * Per socket and pass, so a flood starves no deadline and, as much, so the ACKs for what a pass read go out at least every

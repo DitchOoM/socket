@@ -117,7 +117,7 @@ internal fun Carriage.Draining.rehome(
             when (val reopened = io.reopenCarrying(poller, carryingToken)) {
                 is Reopened.SameEndpoint -> Step.Moves(now, MoveFact.CarryingRehomed)
                 is Reopened.Refused -> {
-                    drained(io, poller, seats)
+                    io.dropBeside(poller, seats, token)
                     reopenRefused(reopened)
                 }
             }

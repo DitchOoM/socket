@@ -60,6 +60,19 @@ internal fun ConnParts.secondLost(
         is Paths.Server -> SecondLoss.Stale
     }
 
+/** Inside: the loop closed the socket a landed move left; the flight says why. */
+internal fun ConnParts.leftClosed(
+    now: Nanos,
+    why: LeftEnd,
+) = flight.path(
+    now,
+    when (why) {
+        LeftEnd.SocketFailed -> PathMark.LeftClosedSocketFailed
+        LeftEnd.FurtherMove -> PathMark.LeftClosedFurtherMove
+        LeftEnd.MoveGivenUp -> PathMark.LeftClosedMoveGivenUp
+    },
+)
+
 /** Inside: the loop promoted the socket [ticket] names; a landing on it settles, and the old path's flight is resent at once. */
 internal fun ConnParts.promoted(
     now: Nanos,

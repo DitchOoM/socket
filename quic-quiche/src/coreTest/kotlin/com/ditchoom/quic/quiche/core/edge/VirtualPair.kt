@@ -262,6 +262,53 @@ internal class VirtualPair private constructor(
 
     /** Datagrams the client read on the socket a landed move left. */
     var leftReads = 0
+
+    /**
+     * Whether every datagram addressed to the left socket is lost on arrival, as if it came after the socket was closed:
+     * what the server sent toward the old address is never read. Datagrams for the socket while it still carries are
+     * delivered; only the port the landing leaves is deaf.
+     */
+    var leftDeaf = false
+
+    /**
+     * Whether every datagram addressed to the left socket is kept on the link instead, until [releaseLeft]: what the
+     * server sent toward the old address arrives late, by a clock the test does not set but a signal it gives.
+     */
+    var holdLeft = false
+
+    private val heldLeft = ArrayList<Arrived>()
+
+    /** [count] junk datagrams the connection drops join those kept for the left socket: more than a pass reads. */
+    fun keepJunkForLeft(count: Int) {
+        val port = checkNotNull(leftPort()) { "no left socket" }
+        repeat(count) { heldLeft += Arrived(ByteArray(20), port, serverKey) }
+    }
+
+    /** How many datagrams are kept for the left socket now. */
+    fun heldForLeft(): Int = heldLeft.size
+
+    /** The datagrams kept for the left socket reach its receive buffer now, unread, and are no longer kept. */
+    fun releaseLeft() {
+        holdLeft = false
+        waiting.getValue(End.Client).addAll(heldLeft)
+        heldLeft.clear()
+    }
+
+    /**
+     * Whether the left socket always has more to give: every read fills the batch with a datagram the connection
+     * ignores, as a sender refilling the buffer as fast as it is read would.
+     */
+    var floodLeft = false
+
+    /** How many datagrams the flood of [floodLeft] gave the client. */
+    var leftFlooded = 0
+        private set
+
+    /** What the left socket's next read fails with, once: the error an io reports for it, whether or not it is final. */
+    var leftFault: UdpError? = null
+
+    /** How many datagrams were lost because the left socket was [leftDeaf]. */
+    var lostToDeafLeft = 0
         private set
 
     /** Datagrams the client tagged for the socket a landed move left: its io sends none of them. */
@@ -472,6 +519,14 @@ internal class VirtualPair private constructor(
     /** The port a datagram arrives at the client on, or the client port it came from at the server; null when lost. */
     private fun deliveredTo(datagram: FakeDatagramLink.Wired): Int? {
         if (datagram.to == End.Server) return datagram.port
+        if (leftDeaf && left?.key?.port == datagram.port && datagram.port != clientKey.port && datagram.port != second?.key?.port) {
+            lostToDeafLeft++
+            return null
+        }
+        if (holdLeft && left?.key?.port == datagram.port && datagram.port != clientKey.port && datagram.port != second?.key?.port) {
+            heldLeft += Arrived(datagram.bytes, datagram.port, datagram.source)
+            return null
+        }
         val open = datagram.port == clientKey.port || datagram.port == second?.key?.port || datagram.port == left?.key?.port
         return when {
             open -> datagram.port
@@ -558,6 +613,20 @@ internal class VirtualPair private constructor(
         /** What waits for the socket a landed move left, while the client drains it. */
         private fun receiveLeft(into: ReceiveBatch): ReceiveBatchResult {
             val held = left ?: return ReceiveBatchResult.Nothing
+            leftFault?.let {
+                leftFault = null
+                return ReceiveBatchResult.Failed(it)
+            }
+            if (floodLeft && leftFlooded < FLOOD_CAP) {
+                while (true) {
+                    val buffer = into.take()
+                    if (buffer !is ReceiveBuffer) break
+                    for (i in 0 until FLOOD_BYTES) buffer.bytes.putByte(i, 0)
+                    into.received(buffer, FLOOD_BYTES, serverKey, ArrivedOn.Unreported)
+                    leftFlooded++
+                }
+                return ReceiveBatchResult.Got
+            }
             val got = receiveOn(into, held.key.port)
             if (got is ReceiveBatchResult.Got || got is ReceiveBatchResult.GotLast) leftReads += into.count
             return got
@@ -692,6 +761,12 @@ internal class VirtualPair private constructor(
     }
 
     companion object {
+        /** Bytes of each datagram of the left flood: junk the connection drops. */
+        private const val FLOOD_BYTES = 20
+
+        /** The flood ends here, so a loop that never stops reading it fails a test and does not hang it. */
+        const val FLOOD_CAP = 100_000
+
         private const val ORIGIN = 1_000_000_000L
         private const val ANY_PORT = -1
         private const val MOST_PATHS = 16L

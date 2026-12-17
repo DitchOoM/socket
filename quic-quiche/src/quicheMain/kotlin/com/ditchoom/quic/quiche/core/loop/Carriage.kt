@@ -1,10 +1,9 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.io.loop.DeadlineNode
 import com.ditchoom.io.loop.SingleOwner
-import com.ditchoom.io.loop.Span
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.conn.LeftEnd
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.conn.MoveTo
 import com.ditchoom.quic.quiche.core.life.ConnEnd
@@ -64,14 +63,16 @@ internal sealed interface Carriage {
 
     /**
      * A move landed: [carrying] carries, and the socket it left, [left], polled as [token], is still read so what the
-     * peer had in flight to it reaches the connection; nothing is ever sent from it. It is closed when [bound] fires, or
-     * at once on the connection's close point, a new move, its own failure or the carrying socket's end.
+     * peer had in flight to it reaches the connection; nothing is ever sent from it. No clock ends it: a stock server
+     * never resends what it sent toward an address it left, so the socket stays until an event ends it ([LeftEnd]):
+     * its own final failure, the connection's close point, or a further move that needs the slot (it is read empty
+     * first). What the system says of a network is a hint and never ends it. The carrying socket's death or the
+     * endpoint leaving takes it along.
      */
     class Draining(
         val carrying: Held,
         val left: Held,
         val token: Int,
-        val bound: DeadlineNode,
     ) : Carriage
 
     /** The caller's socket, the connection's first: never reopened, replaced or joined by a second. */
@@ -147,13 +148,11 @@ internal sealed interface ClientEvent : CarriageEvent
 /** What [Endpoint.ask] hands on as it is: every client event but a promotion, whose drain the endpoint decides. */
 internal sealed interface Asked : ClientEvent
 
-/** How long a promotion reads the socket it leaves: [For] a span, or not at all ([None]) past the close point. */
+/** Whether a promotion keeps reading the socket it leaves ([Kept]), or closes it at once ([None]) past the close point. */
 internal sealed interface LeftRead {
     data object None : LeftRead
 
-    class For(
-        val span: Span,
-    ) : LeftRead
+    data object Kept : LeftRead
 }
 
 /** What a client's connection asks of its sockets. */
@@ -194,7 +193,7 @@ internal sealed interface BesideEvent : ClientEvent {
         val ticket: SocketTicket,
     ) : BesideEvent
 
-    /** The drain of left socket [ticket] is over: its bound passed, or the connection reached its close point. */
+    /** The connection reached its close point: left socket [ticket] is closed, if it is still read. */
     class DrainOver(
         val ticket: SocketTicket,
     ) : BesideEvent,
@@ -245,6 +244,12 @@ internal sealed interface MoveFact {
     /** Second socket [ticket] was lost; the move it served ends. */
     class SecondLost(
         val ticket: SocketTicket,
+    ) : MoveFact
+
+    /** The socket a landing left, [ticket], was closed, as [why] says; the connection records it. */
+    class LeftClosed(
+        val ticket: SocketTicket,
+        val why: LeftEnd,
     ) : MoveFact
 
     /** The carrying socket was reopened on the network up now. */

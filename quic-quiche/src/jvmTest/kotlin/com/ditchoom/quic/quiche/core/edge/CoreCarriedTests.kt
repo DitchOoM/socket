@@ -92,7 +92,7 @@ class CoreCarriedTests {
             pair.moveHosts.addLast(OTHER_KEY)
             val first = pair.clientPort()
             pair.client.parts.migrate(OTHER_KEY, RttPrior.CONFIGURED, MOVE_NETWORK)
-            pair.runUntil(within = 5.seconds) { pair.clientPort() != first && pair.clientSockets == 1 }
+            pair.runUntil(within = 5.seconds) { pair.clientPort() != first }
             pair.runFor(SETTLED)
             feed.monitor.state.value = NetworkState.Offline
             pair.runFor(SETTLED)
@@ -120,7 +120,7 @@ class CoreCarriedTests {
                 pair.client.parts.carried
                     .read()
             pair.client.parts.migrate(ANY, RttPrior.CONFIGURED, MOVE_NETWORK)
-            pair.runUntil(within = 5.seconds) { pair.clientPort() != first && pair.clientSockets == 1 }
+            pair.runUntil(within = 5.seconds) { pair.clientPort() != first }
             assertTrue(
                 pair.client.parts.carried
                     .read()
@@ -196,7 +196,7 @@ class CoreCarriedTests {
             pair.moveHosts.addLast(OTHER_KEY)
             val first = pair.clientPort()
             pair.client.parts.migrate(OTHER_KEY, RttPrior.CONFIGURED, MOVE_NETWORK)
-            pair.runUntil(within = 5.seconds) { pair.clientPort() != first && pair.clientSockets == 1 }
+            pair.runUntil(within = 5.seconds) { pair.clientPort() != first }
             pair.runFor(SETTLED)
             pair.client.parts.migrate(OTHER_KEY, RttPrior.CONFIGURED, pair.freshNetwork())
             pair.runFor(SETTLED)
@@ -212,7 +212,7 @@ class CoreCarriedTests {
                 pair.client.parts.carried
                     .read()
             pair.client.parts.migrate(ANY, RttPrior.CONFIGURED, MOVE_NETWORK)
-            pair.runUntil(within = 5.seconds) { pair.clientPort() != first && pair.clientSockets == 1 }
+            pair.runUntil(within = 5.seconds) { pair.clientPort() != first }
             pair.runFor(SETTLED)
             val usable = marks(pair).count { it == "Usable" }
             pair.client.parts.rehome(earlier.ticket, MOVE_NETWORK)

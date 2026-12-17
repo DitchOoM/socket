@@ -238,6 +238,11 @@ enum class PathMoveStep {
     RebindHeld,
     RebindForbidden,
     RebindGaveUp,
+
+    /** The socket a landed move left was closed: reading it failed for good, a further move needed the slot (read empty first), or its move was given up. */
+    LeftClosedSocketFailed,
+    LeftClosedFurtherMove,
+    LeftClosedMoveGivenUp,
     ;
 
     /** How much the step matters: a refusal, a failed probe and a silent path are warnings; the rest is told as it happens. */

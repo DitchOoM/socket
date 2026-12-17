@@ -157,6 +157,12 @@ internal class Inside(
             SecondLoss.NoPathBack -> end(ConnEnd.LocalAddressGone)
         }
 
+    /** The client's loop closed the left socket [ticket] names, as [why] says: the flight records why. */
+    fun leftClosed(
+        ticket: SocketTicket,
+        why: LeftEnd,
+    ) = c.leftClosed(clock.now(), why)
+
     /** The client's loop promoted the second socket [ticket] names: the connection settles on it. */
     fun promoted(ticket: SocketTicket) = c.promoted(clock.now(), ticket)
 

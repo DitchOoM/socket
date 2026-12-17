@@ -238,6 +238,21 @@ already accepted, so they can narrow trust but never widen it. The first rejecti
 connect as `Untrusted`, whose `why` (`TrustFailure.Chain` or `TrustFailure.Pin`) says why, and the server is told with the TLS alert the refusal calls for; the connection is never
 handed to your block, so no application data is sent. A resumed connection's trust was settled by the connection that issued its ticket.
 
+## When the connection moves to another network
+
+When a client moves to a new local address (Wi-Fi to cellular, a new port), it opens a second socket, validates the path,
+and carries on there. The socket it leaves is not closed on a clock: it stays open and is read, never written, so what the
+server sent toward the old address before it followed the move still arrives. It is closed only when its own read fails for
+good, when the connection is over, or when a further move needs its place (the client holds two sockets at most), and then
+only after it was read empty. A report that a network is gone or changed shortens timers; it never closes the socket. Each
+close but the last is recorded in the connection's flight as a `LeftClosed...` path step naming why; a close at the
+connection's close point is told by the connection's own end.
+
+**A documented limit.** A stock quiche server (Netty's QUIC codec, for one) does not resend what it sent to an address that
+disappeared. If the old network is really gone, so that those datagrams never arrive on any socket the client holds, a
+download that had data in flight toward it can stop: no client can recover bytes the server never sends again. This
+library's own server resends them on the new path.
+
 ## Error Handling
 
 A connect, an open, a read, a write and a datagram send answer a typed result rather than throw:

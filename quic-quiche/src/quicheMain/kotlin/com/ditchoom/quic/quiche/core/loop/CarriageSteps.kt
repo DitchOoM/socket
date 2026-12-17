@@ -262,7 +262,7 @@ private fun Carriage.besideOn(
                     }
                 is BesideEvent.Made, is BesideEvent.DrainOver -> Step.Same
             }
-        is Carriage.Draining -> drainingOn(event, io, poller, seats)
+        is Carriage.Draining -> drainingOn(event, io, poller, seats, endpoint)
         is Carriage.Single -> Step.Same
     }
 
