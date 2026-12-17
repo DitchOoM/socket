@@ -106,6 +106,7 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferTcpConnection : com/ditchoo
 	protected abstract fun resetNow ()V
 	protected final fun sayGoodbye-VtjQ1oo (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun setSocket (Ljava/nio/channels/NetworkChannel;)V
+	public fun stats ()Lcom/ditchoom/transport/LinkStats;
 	protected final fun tlsPlaintexts ()Lcom/ditchoom/transport/ReadBufferSource;
 	public fun toString ()Ljava/lang/String;
 	public fun writeAvailable (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

@@ -130,6 +130,26 @@ open class ScopedIoAllocationTest {
         }
 
     /**
+     * `stats()` of a link nobody watches is the one shared answer: nothing is allocated asking, and nothing is counted. On a watched
+     * link the reads counted are the reads made, so the counters the gates above run beside do their work and stay at 0 B.
+     */
+    @Test
+    fun statsOfAnUnwatchedLinkAllocatesNothing_andOfAWatchedOneCountsTheReadsMade() =
+        withLink { link, peer ->
+            val fill = ByteBuffer.allocateDirect(OPS * MESSAGE)
+            if (observed) {
+                peer.fill(fill)
+                repeat(OPS) { link.read { skip() }.fold({ }, { error("$it") }) }
+                val counted = link.stats() as com.ditchoom.transport.LinkStats.Counted
+                assertEquals(OPS.toLong(), counted.reads)
+                assertEquals((OPS * MESSAGE).toLong(), counted.bytesIn.inWholeBytes)
+            } else {
+                val rounds = leastPerRound({ }) { repeat(OPS) { check(link.stats() === com.ditchoom.transport.LinkStats.NotCounted) } }
+                nothing("stats", rounds)
+            }
+        }
+
+    /**
      * The same gate with the room adapting: reads that fill the room double it, so a read takes more than one message.
      * Counted in bytes, not reads; the least of the rounds is still nothing (the room's sizes are pooled after warm-up).
      */

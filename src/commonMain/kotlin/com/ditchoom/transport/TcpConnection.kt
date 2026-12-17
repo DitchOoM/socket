@@ -10,7 +10,7 @@ import com.ditchoom.io.ByteOut
  * writes through [com.ditchoom.io.ByteSink]. Buffer allocation and read/write policy are injected once via [TransportConfig]
  * at [TcpClientConnection.open] time, not mutated on the socket.
  */
-@OptIn(InternalSocketApi::class)
+@OptIn(InternalSocketApi::class, com.ditchoom.io.InternalIoApi::class)
 interface TcpConnection :
     SocketController,
     ByteIn,
@@ -26,6 +26,13 @@ interface TcpConnection :
      * works when it is called. On a transport that runs on a loop the reset is a command the loop runs on its next turn.
      */
     fun abort()
+
+    /**
+     * The bytes and operations this connection counted, read now: [LinkStats.Counted] while an observer watches it (the same
+     * counts its [Ended] carries, final once it ended), else [LinkStats.NotCounted]. Reads a few counters, allocates one small
+     * value, never suspends; safe from any thread, including a main thread. Kernel-side figures are not part of it.
+     */
+    fun stats(): LinkStats = (scopedReads as? SocketReads)?.stats() ?: LinkStats.NotCounted
 
     companion object
 }

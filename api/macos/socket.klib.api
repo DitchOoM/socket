@@ -468,6 +468,7 @@ abstract interface com.ditchoom.transport/TcpConnection : com.ditchoom.io/ByteIn
         abstract fun <get-tls>(): com.ditchoom.transport/Tls // com.ditchoom.transport/TcpConnection.tls.<get-tls>|<get-tls>(){}[0]
 
     abstract fun abort() // com.ditchoom.transport/TcpConnection.abort|abort(){}[0]
+    open fun stats(): com.ditchoom.transport/LinkStats // com.ditchoom.transport/TcpConnection.stats|stats(){}[0]
 
     final object Companion // com.ditchoom.transport/TcpConnection.Companion|null[0]
 }
@@ -2078,6 +2079,31 @@ sealed interface com.ditchoom.transport/KernelBuffer { // com.ditchoom.transport
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/KernelBuffer.System.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/KernelBuffer.System.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/KernelBuffer.System.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport/LinkStats { // com.ditchoom.transport/LinkStats|null[0]
+    final class Counted : com.ditchoom.transport/LinkStats { // com.ditchoom.transport/LinkStats.Counted|null[0]
+        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount, kotlin/Long, kotlin/Long) // com.ditchoom.transport/LinkStats.Counted.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;kotlin.Long;kotlin.Long){}[0]
+
+        final val bytesIn // com.ditchoom.transport/LinkStats.Counted.bytesIn|{}bytesIn[0]
+            final fun <get-bytesIn>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/LinkStats.Counted.bytesIn.<get-bytesIn>|<get-bytesIn>(){}[0]
+        final val bytesOut // com.ditchoom.transport/LinkStats.Counted.bytesOut|{}bytesOut[0]
+            final fun <get-bytesOut>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/LinkStats.Counted.bytesOut.<get-bytesOut>|<get-bytesOut>(){}[0]
+        final val reads // com.ditchoom.transport/LinkStats.Counted.reads|{}reads[0]
+            final fun <get-reads>(): kotlin/Long // com.ditchoom.transport/LinkStats.Counted.reads.<get-reads>|<get-reads>(){}[0]
+        final val writes // com.ditchoom.transport/LinkStats.Counted.writes|{}writes[0]
+            final fun <get-writes>(): kotlin/Long // com.ditchoom.transport/LinkStats.Counted.writes.<get-writes>|<get-writes>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/LinkStats.Counted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/LinkStats.Counted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/LinkStats.Counted.toString|toString(){}[0]
+    }
+
+    final object NotCounted : com.ditchoom.transport/LinkStats { // com.ditchoom.transport/LinkStats.NotCounted|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/LinkStats.NotCounted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/LinkStats.NotCounted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/LinkStats.NotCounted.toString|toString(){}[0]
     }
 }
 
@@ -3894,6 +3920,7 @@ final class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads { 
     final fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/SocketReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun goodbye(com.ditchoom.transport/GoodbyeOutcome) // com.ditchoom.transport/SocketReads.goodbye|goodbye(com.ditchoom.transport.GoodbyeOutcome){}[0]
     final fun observe(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/SocketReads.observe|observe(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]
+    final fun stats(): com.ditchoom.transport/LinkStats // com.ditchoom.transport/SocketReads.stats|stats(){}[0]
     final fun threw(kotlin/Throwable) // com.ditchoom.transport/SocketReads.threw|threw(kotlin.Throwable){}[0]
 }
 
