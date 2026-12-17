@@ -24,10 +24,11 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 /**
  * One connection's own place at its config's [BufferFactory]: what the connection takes through it is counted, and what it gives
  * back, by size class, so that at its end [finish] can tell what is still out ([BuffersEnded]), and while it runs a growth in
- * what it holds out, a failed allocation, and at [Level.Debug] each buffer, are told.
+ * what it holds out, a failed allocation, and at [Level.Debug] each buffer, are told. Each fact is told at its own level, and a
+ * route takes it when its level is at or above the one the route asked [Buffers] at.
  *
- * A seat exists only when somebody observes [Buffers] at [Level.Info] or finer: [of] answers the factory itself, unchanged,
- * otherwise, so with no observer nothing is counted, wrapped or allocated, and the connection's hot path has no check at all
+ * A seat exists only when somebody observes [Buffers], at any level: [of] answers the factory itself, unchanged, otherwise, so
+ * with no observer of [Buffers] nothing is counted, wrapped or allocated, and the connection's hot path has no check at all
  * (the factory it was given is the one it uses). With a seat, each buffer is wrapped in one small object that notes its
  * [freeNativeMemory] and each take or give-back is two atomic adds; both are paid only by a connection that is observed.
  *
@@ -144,18 +145,20 @@ class BufferSeat private constructor(
     /** The connection ended: told once, what it took, gave back, and still holds. Any thread; later calls tell nothing. */
     fun finish() {
         if (!finished.compareAndSet(expectedValue = false, newValue = true)) return
-        val took = counts(tookPerClass, tookBytes.load())
-        val back = counts(backPerClass, backBytes.load())
-        val stillOut =
-            if (outBuffers.load() <= 0L) {
-                BufferCounts.None
-            } else {
-                BufferCounts(
-                    LongArray(SizeClass.COUNT) { i -> maxOf(0L, tookPerClass[i].load() - backPerClass[i].load()) },
-                    outBytes.load().coerceAtLeast(0L).bytes,
-                )
-            }
-        told(Level.Warning) { BuffersEnded(it, took, back, stillOut, mostOut.load().bytes) }
+        // A clean end is an Info, one with something still out a Warning: each is built only when a route takes its level.
+        val clean = outBuffers.load() <= 0L
+        told(if (clean) Level.Info else Level.Warning) {
+            val stillOut =
+                if (clean) {
+                    BufferCounts.None
+                } else {
+                    BufferCounts(
+                        LongArray(SizeClass.COUNT) { i -> maxOf(0L, tookPerClass[i].load() - backPerClass[i].load()) },
+                        outBytes.load().coerceAtLeast(0L).bytes,
+                    )
+                }
+            BuffersEnded(it, counts(tookPerClass, tookBytes.load()), counts(backPerClass, backBytes.load()), stillOut, mostOut.load().bytes)
+        }
     }
 
     override fun toString(): String = "BufferSeat(${naming.load()} over $inner)"
@@ -170,7 +173,7 @@ class BufferSeat private constructor(
         val GROWTH_FLOOR: Long = 1L shl 20
 
         /**
-         * The seat of the connection [at] over [factory] when [watch] has a route taking [Buffers] at [Level.Info], else [factory]
+         * The seat of the connection [at] over [factory] when [watch] has a route observing [Buffers] at any level, else [factory]
          * itself. Use what it answers in place of [factory] for the connection; keep a [BufferSeat] to [finish] at its end.
          */
         fun of(
@@ -180,7 +183,7 @@ class BufferSeat private constructor(
         ): BufferFactory =
             when {
                 factory is BufferSeat -> factory
-                watch is Watch.On && watch.wants(Buffers, Level.Info) -> BufferSeat(factory, watch, Naming.Named(at))
+                watch is Watch.On && watch.observesBuffers() -> BufferSeat(factory, watch, Naming.Named(at))
                 else -> factory
             }
 
@@ -192,7 +195,7 @@ class BufferSeat private constructor(
             factory: BufferFactory,
             watch: Watch,
         ): BufferFactory =
-            if (watch is Watch.On && watch.wants(Buffers, Level.Info)) BufferSeat(factory, watch, Naming.Unnamed) else factory
+            if (watch is Watch.On && watch.observesBuffers()) BufferSeat(factory, watch, Naming.Unnamed) else factory
 
         /** [factory] is a seat: its connection is called [at] from now on. Nothing otherwise. */
         fun name(
@@ -218,6 +221,9 @@ class BufferSeat private constructor(
     }
 }
 
+/** Whether some route observes [Buffers] at all: the most severe of its facts is a [Level.Problem], so a route at any level takes some. */
+private fun Watch.On.observesBuffers(): Boolean = wants(Buffers, Level.Problem)
+
 /** A buffer of a [BufferSeat]: it notes, once, that it was given back. */
 private class SeatedBuffer(
     private val delegate: PlatformBuffer,
@@ -240,7 +246,7 @@ private class SeatedBuffer(
 }
 
 /**
- * This config for one accepted connection: with [Buffers] observed at Info or finer, a seat of its own over its factory, named when the
+ * This config for one accepted connection: with [Buffers] observed at any level, a seat of its own over its factory, named when the
  * server tells the accept; otherwise this config itself. Every platform's server calls it where it makes the accepted socket.
  */
 @InternalSocketApi

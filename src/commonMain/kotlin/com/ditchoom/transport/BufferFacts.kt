@@ -25,9 +25,10 @@ import kotlin.jvm.JvmInline
 sealed interface BufferObserved : Observed
 
 /**
- * The layer of a connection's memory facts: `config.observe(Buffers.Info, logger)` tells each connection's totals at its end, with
- * [Level.Warning] when something is still out, and growth and failures as they happen; `Buffers.Debug` also each buffer taken and
- * given back.
+ * The layer of a connection's memory facts, each told at its own level: `Buffers.Problem` a buffer that could not be had,
+ * `Buffers.Warning` also a connection that ends with something still out and one whose outstanding memory keeps growing,
+ * `Buffers.Info` also each connection's totals at a clean end and each growth of a read or send room, `Buffers.Debug` also each
+ * buffer taken and given back. A connection whose config observes none of it pays nothing.
  */
 object Buffers : Layer<BufferObserved>("Buffers", { it is BufferObserved })
 

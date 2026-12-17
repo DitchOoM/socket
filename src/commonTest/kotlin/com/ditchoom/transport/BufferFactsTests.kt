@@ -161,14 +161,76 @@ class BufferFactsTests {
     }
 
     @Test
-    fun withNoObserverOrOneThatAsksForLessThanInfoTheFactoryIsUsedAsItIs() {
+    fun withNoObserverOfBuffersTheFactoryIsUsedAsItIs() {
         val plain = BufferFactory.managed()
         assertSame(plain, BufferSeat.of(plain, TransportConfig.Default.watch, link))
-        val warningOnly = TransportConfig.Default.observe(Buffers.Warning, Recorder(1.MiB, WhenFull.DropOldest))
-        assertSame(plain, BufferSeat.of(plain, warningOnly.watch, link))
+        assertSame(plain, BufferSeat.unnamed(plain, TransportConfig.Default.watch))
         val otherLayer = TransportConfig.Default.observe(Tcp.Debug, Recorder(1.MiB, WhenFull.DropOldest))
         assertSame(plain, BufferSeat.of(plain, otherLayer.watch, link))
         BufferSeat.finish(plain) // not a seat: nothing happens
+    }
+
+    @Test
+    fun aRouteAtAnyLevelOfBuffersGetsASeat() {
+        val plain = BufferFactory.managed()
+        for (level in listOf(Level.Debug, Level.Info, Level.Warning, Level.Problem)) {
+            val config = TransportConfig.Default.observe(Buffers.at(level), Recorder(1.MiB, WhenFull.DropOldest))
+            assertTrue(BufferSeat.of(plain, config.watch, link) is BufferSeat, "$level")
+            assertTrue(BufferSeat.unnamed(plain, config.watch) is BufferSeat, "$level")
+        }
+    }
+
+    /** What a seat at [level] tells for a connection that leaves one buffer out, one that fails to allocate, and one that grows. */
+    private fun leakGrowthAndFailureAt(level: Level): List<BufferObserved> {
+        val failing =
+            object : BufferFactory by BufferFactory.managed() {
+                var fail = false
+
+                override fun allocate(
+                    size: ByteCount,
+                    byteOrder: ByteOrder,
+                ): PlatformBuffer = if (fail) throw IllegalStateException("no memory") else BufferFactory.managed().allocate(size, byteOrder)
+            }
+        val (memory, recorder) = seatAt(level, failing)
+        BufferSeat.grew(memory, 64.bytes, 128.bytes)
+        val big = memory.allocate(BufferSeat.GROWTH_FLOOR.bytes)
+        failing.fail = true
+        assertFailsWith<IllegalStateException> { memory.allocate(8.bytes) }
+        BufferSeat.finish(memory)
+        big.freeNativeMemory()
+        return recorder.facts()
+    }
+
+    @Test
+    fun anObserverAtProblemGetsOnlyTheFailedAllocation() {
+        assertEquals(listOf("BufferNotAllocated"), leakGrowthAndFailureAt(Level.Problem).map { it::class.simpleName })
+    }
+
+    @Test
+    fun anObserverAtWarningGetsTheWarningsAndTheProblemsAndNotTheGrowthOfARoom() {
+        assertEquals(
+            listOf("BuffersGrowing", "BufferNotAllocated", "BuffersEnded"),
+            leakGrowthAndFailureAt(Level.Warning).map { it::class.simpleName },
+        )
+        assertEquals(Level.Warning, leakGrowthAndFailureAt(Level.Warning).last().level)
+    }
+
+    @Test
+    fun anObserverAtInfoAlsoGetsTheGrowthOfARoom() {
+        assertEquals(
+            listOf("BufferGrew", "BuffersGrowing", "BufferNotAllocated", "BuffersEnded"),
+            leakGrowthAndFailureAt(Level.Info).map { it::class.simpleName },
+        )
+    }
+
+    @Test
+    fun aCleanEndIsAnInfoThatAWarningObserverDoesNotGetAndAnInfoObserverDoes() {
+        for (level in listOf(Level.Problem, Level.Warning, Level.Info)) {
+            val (memory, recorder) = seatAt(level)
+            memory.allocate(64.bytes).freeNativeMemory()
+            BufferSeat.finish(memory)
+            assertEquals(if (level == Level.Info) 1 else 0, recorder.facts().size, "$level")
+        }
     }
 
     @Test
