@@ -279,9 +279,13 @@ object KernelView {
             null
         }
 
-    /** Client ends that are established with no server end left, as `clientPort->serverPort`. */
-    fun orphans(): List<String> =
-        read()?.let { e -> e.clientEstablished.filter { it.first !in e.serverPeers }.map { it.second } } ?: emptyList()
+    /** Client ends to the server port of [kind] that are established with no server end left, as `clientPort->serverPort`. */
+    fun orphans(kind: String): List<String> {
+        val port = portOf[kind] ?: return emptyList()
+        return read()?.let { e ->
+            e.clientEstablished.filter { it.first !in e.serverPeers && it.second.endsWith("->$port") }.map { it.second }
+        } ?: emptyList()
+    }
 
     /** The reverse: server ends of [kind] that are established with no client end left, as `serverPort<-clientPort`. */
     fun serverOrphans(kind: String): List<String> {
