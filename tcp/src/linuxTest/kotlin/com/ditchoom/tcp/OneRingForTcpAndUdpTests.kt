@@ -44,6 +44,7 @@ class OneRingForTcpAndUdpTests {
     fun tcpAndUdpOfOneProcessShareOneRingAndOnePoller() =
         runBlocking {
             withTimeout(60.seconds) {
+                awaitSocketsOfEarlierTests()
                 IoUringManager.cleanup()
                 val socketsBefore = IoUringManager.activeSockets
                 val ringsBefore = IoUringManager.ringsCreated.value

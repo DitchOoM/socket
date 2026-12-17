@@ -81,7 +81,7 @@ class LinuxExceptionSubtypeTests {
         }
 
     @Test
-    fun writeAfterPeerClose_isConnectionResetOrBrokenPipe() =
+    fun writeAfterPeerReset_isConnectionResetOrBrokenPipe() =
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
             val serverFlow = server.bindLoopback()
@@ -90,6 +90,8 @@ class LinuxExceptionSubtypeTests {
             val serverJob =
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { client ->
+                        // A graceful close would keep reading and dropping what we write for the goodbye's limit, so no write fails: the reset is the peer's end here.
+                        client.abort()
                         clientConnected.unlock()
                     }
                 }

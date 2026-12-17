@@ -5,6 +5,7 @@ package com.ditchoom.tcp
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.atDescriptorLimit
 import com.ditchoom.transport.ClientSocket
@@ -36,6 +37,7 @@ class LinuxAcceptDescriptorExhaustionTests {
         runTestNoTimeSkipping {
             val server = ServerSocket.allocate()
             val accepted = server.bindLoopback()
+            val bound = IoUringManager.activeSockets
             val ended = CompletableDeferred<Throwable>()
             val firstAccepted = CompletableDeferred<Unit>()
             // The server arms its next accept when the collector returns: not before the limit is lowered.
@@ -57,6 +59,8 @@ class LinuxAcceptDescriptorExhaustionTests {
                 // Warm: one accept sets up what the platform opens once per process.
                 firstAccepted.await()
                 client.close()
+                // The accepted socket's close is a goodbye on the ring: its descriptor is free once the client's FIN came, not before.
+                assertSocketCountReturnsTo(bound)
                 val (limit, thrown) =
                     atDescriptorLimit(spare = 1) { limit ->
                         limitLowered.complete(Unit)

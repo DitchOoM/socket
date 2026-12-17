@@ -2,6 +2,17 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.tcp.harness.HarnessConfig
+import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
+import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.get
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.value
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -9,6 +20,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import platform.posix.IPPROTO_TCP
+import platform.posix.getsockopt
+import platform.posix.ioctl
+import platform.posix.socklen_tVar
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -23,6 +38,7 @@ internal actual fun runTestNoTimeSkipping(
     runBlocking {
         val site = Throwable()
         FailureDetail.clear()
+        awaitSocketsOfEarlierTests()
         val socketsBefore = IoUringManager.activeSockets
         try {
             withTimeout(timeout) {
@@ -66,10 +82,73 @@ internal suspend fun assertSocketCountReturnsTo(before: Int) {
         } else {
             "uncounted ${before - after} socket(s) it never counted"
         }
-    throw AssertionError("this test $drift (io_uring active sockets before=$before after=$after)")
+    throw AssertionError("this test $drift (io_uring active sockets before=$before after=$after)\n${openSocketsReport()}")
 }
 
-private val SOCKET_COUNT_SETTLE = 2.seconds
+/**
+ * A test that counts sockets starts from none: a graceful close returns before its descriptor is gone, so one of an earlier test
+ * could otherwise end while this one counts. One that never ends is a leak, told as the earlier test's.
+ */
+internal suspend fun awaitSocketsOfEarlierTests() {
+    val none = withTimeoutOrNull(SOCKET_COUNT_SETTLE) { while (IoUringManager.activeSockets != 0) delay(10) }
+    if (none == null) {
+        throw AssertionError(
+            "an earlier test left ${IoUringManager.activeSockets} socket(s) counted open\n${IoUringManager.diagnosticSnapshot()}",
+        )
+    }
+}
+
+/**
+ * Which sockets are open, for a count that did not come back: each TCP descriptor of this process with the kernel's state, its
+ * ports and the bytes nobody read (FIN_WAIT2 is a drain waiting for the peer, ESTABLISHED one nobody closed, LISTEN a listener),
+ * and the ring's own state with the operations it still holds.
+ */
+@OptIn(ExperimentalForeignApi::class)
+internal fun openSocketsReport(): String =
+    buildString {
+        appendLine("open TCP sockets of this process:")
+        memScoped {
+            // struct tcp_info starts with tcpi_state, one byte.
+            val info = allocArray<ByteVar>(TCP_INFO_BYTES)
+            val size = alloc<socklen_tVar>()
+            val unread = alloc<IntVar>()
+            for (fd in 0 until DESCRIPTORS_LISTED) {
+                size.value = TCP_INFO_BYTES.convert()
+                if (getsockopt(fd, IPPROTO_TCP, TCP_INFO, info, size.ptr) != 0) continue
+                unread.value = 0
+                ioctl(fd, FIONREAD.convert(), unread.ptr)
+                val number = info[0].toInt()
+                val state = TCP_STATES.getOrElse(number) { "state $number" }
+                appendLine("  fd $fd $state local :${getLocalPort(fd)} peer :${getRemotePort(fd)} unread ${unread.value} B")
+            }
+        }
+        append(IoUringManager.diagnosticSnapshot())
+    }
+
+private const val DESCRIPTORS_LISTED = 4096
+private const val TCP_INFO = 11 // linux/tcp.h
+private const val TCP_INFO_BYTES = 256
+private const val FIONREAD = 0x541B // linux/sockios.h
+
+/** `tcp_info.tcpi_state` by its number (include/net/tcp_states.h). */
+private val TCP_STATES =
+    listOf(
+        "none",
+        "ESTABLISHED",
+        "SYN_SENT",
+        "SYN_RECV",
+        "FIN_WAIT1",
+        "FIN_WAIT2",
+        "TIME_WAIT",
+        "CLOSE",
+        "CLOSE_WAIT",
+        "LAST_ACK",
+        "LISTEN",
+        "CLOSING",
+    )
+
+/** A graceful close may hold its descriptor for [GOODBYE_LIMIT] when the peer never ends; past that, and a little for the ring, it is a leak. */
+private val SOCKET_COUNT_SETTLE = GOODBYE_LIMIT + 2.seconds
 
 actual fun supportsIPv6(): Boolean = true // Linux supports IPv6
 

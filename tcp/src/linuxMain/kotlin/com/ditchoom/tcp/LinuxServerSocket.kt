@@ -17,6 +17,7 @@ import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.forAccepted
 import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +75,24 @@ class LinuxServerSocket internal constructor(
     ): Flow<ClientSocket> {
         // Convert -1 (or any negative port) to 0 to let OS assign an ephemeral port
         val effectivePort = if (port < 0) 0 else port
+        // A name binds the first address it stands for, as on the other platforms; an address is bound as it is.
+        val address = if (host == null || isAddress(host)) host else firstAddressOf(host)
+        bindTo(effectivePort, address, backlog)
+        return accepting()
+    }
 
+    private suspend fun firstAddressOf(name: String): String {
+        val candidates = config.nameResolution.candidatesFor(name)
+        return candidates.first().ip
+    }
+
+    private fun isAddress(host: String): Boolean = ':' in host || host.all { it in '0'..'9' || it == '.' }
+
+    private fun bindTo(
+        effectivePort: Int,
+        host: String?,
+        backlog: Int,
+    ) {
         memScoped {
             // Determine address family from host
             val isIPv6Host = host != null && host.contains(':')
@@ -95,7 +113,9 @@ class LinuxServerSocket internal constructor(
 
             descriptor.withOpenNow { serverFd -> setUp(serverFd, effectivePort, host, useIPv6, backlog) }
         }
+    }
 
+    private suspend fun accepting(): Flow<ClientSocket> {
         val tls = config.serverTls?.let { serverTls -> withContext(Dispatchers.IO) { LinuxServerTls.of(serverTls) } }
         if (tls != null) {
             serverTlsHolder = tls
