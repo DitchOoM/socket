@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, InternalIoApi::class)
 
 package com.ditchoom.tcp
 
@@ -6,8 +6,16 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.codec.Codec
+import com.ditchoom.buffer.codec.DecodeContext
+import com.ditchoom.buffer.codec.EncodeContext
+import com.ditchoom.buffer.codec.WireSize
+import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.Failure
@@ -18,6 +26,7 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.tcp.RawTlsPeer.Seen
+import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.Goodbye
@@ -34,6 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -194,6 +204,88 @@ class TlsGoodbyeTests {
             }
         }
 
+    /** A message of [size] bytes, written to leave in the connection's gather and so owed until the peer reads it. */
+    private class Message(
+        val size: Int,
+    ) : Codec<Int> {
+        override val wireSize: WireSize = WireSize.exact(size.bytes)
+
+        override fun encode(
+            buffer: WriteBuffer,
+            value: Int,
+            context: EncodeContext,
+        ) {
+            buffer.writeInt(value)
+            repeat(size - 4) { buffer.writeByte(value.toByte()) }
+        }
+
+        override fun decode(
+            buffer: ReadBuffer,
+            context: DecodeContext,
+        ): Int = buffer.readInt().also { buffer.position(buffer.position() + size - 4) }
+    }
+
+    private val owedBudget = SendBudget(highBytes = 64 shl 20, lowBytes = 16 shl 20)
+
+    private suspend fun ClientSocket.owe(messages: Int) {
+        val codec = Message(MESSAGE_BYTES)
+        repeat(messages) { write(it, codec).fold({ }, { why -> error("not owed: $why") }) }
+    }
+
+    /**
+     * A reader slower than the goodbye's limit in total still gets every byte, and then the close_notify: the limit counts the
+     * goodbye only, from when the writes still owed are gone, and the owed writes keep the connection's own write policy.
+     */
+    @Test
+    fun aReaderSlowerThanTheGoodbyeLimitGetsEveryByteThenTheCloseNotify() =
+        withSession(TransportConfig.Default.withSendBudget(owedBudget)) { s ->
+            s.client.owe(OWED_MESSAGES)
+            s.client.close()
+            // The peer reads nothing while the goodbye's whole limit passes, and a second more.
+            delay(GOODBYE_LIMIT + 1.seconds)
+            assertEquals(listOf(Seen.Data(OWED_MESSAGES * MESSAGE_BYTES), Seen.CloseNotify, Seen.Fin), s.peerSees())
+            assertEquals(listOf(GoodbyeOutcome.Sent), goodbyes(s.facts()).map { it.outcome })
+        }
+
+    /** The goodbye's limit is read on the connection's clock and begins when the writes owed are gone, not when close was called. */
+    @Test
+    fun theGoodbyeLimitBeginsWhenTheOwedWritesAreGone() {
+        val clock = ControlledClock()
+        val clocks = Clocks(clock, Clocks.System.wall)
+        withSession(TransportConfig.Default.withSendBudget(owedBudget).withClocks(clocks)) { s ->
+            s.client.owe(OWED_MESSAGES)
+            s.client.close()
+            // Far past the goodbye's limit while the peer reads nothing: the bytes owed are still owed, and nothing was cut.
+            clock.advance(100.seconds)
+            val seen = async(Dispatchers.IO) { s.peerSees() }
+            assertEquals(
+                listOf(Seen.Data(OWED_MESSAGES * MESSAGE_BYTES), Seen.CloseNotify, Seen.Fin),
+                withTimeout(HANG_GUARD) { seen.await() },
+            )
+            assertEquals(listOf(GoodbyeOutcome.Sent), goodbyes(s.facts()).map { it.outcome })
+            assertTrue((100.seconds + GOODBYE_LIMIT).inWholeNanoseconds in clock.slept, "the limit began after the writes: ${clock.slept}")
+            assertTrue(clock.slept.none { it == GOODBYE_LIMIT.inWholeNanoseconds }, "the limit began at the close: ${clock.slept}")
+        }
+    }
+
+    /** A peer that never reads cannot hold the goodbye: the write under way is cut at the goodbye's limit, and told so. */
+    @Test
+    fun aPeerThatNeverReadsDoesNotHoldTheGoodbyePastItsLimit() {
+        val clock = ControlledClock()
+        val clocks = Clocks(clock, Clocks.System.wall)
+        withSession(TransportConfig.Default.withClocks(clocks)) { s ->
+            val writing = async(Dispatchers.Default) { runCatching { s.client.writeAll(big()) }.exceptionOrNull() }
+            withContext(Dispatchers.IO) { s.peer.awaitBytes() }
+            s.client.close()
+            // The goodbye waits behind the write under way; the clock reaching its limit gives it up.
+            withTimeout(HANG_GUARD) { clock.awaitSleepUntil(GOODBYE_LIMIT) }
+            clock.advance(GOODBYE_LIMIT)
+            assertEquals(listOf(GoodbyeOutcome.LimitReached), goodbyes(s.facts()).map { it.outcome })
+            assertIs<SocketException>(withTimeout(HANG_GUARD) { writing.await() })
+            assertTrue(!s.client.isOpen)
+        }
+    }
+
     private fun big(): ReadBuffer =
         BufferFactory.Default
             .allocate(
@@ -209,5 +301,9 @@ class TlsGoodbyeTests {
     private companion object {
         val HANG_GUARD = 60.seconds
         val LIMIT: Duration = 300.milliseconds
+        const val MESSAGE_BYTES = 4096
+
+        /** 32 MiB: more than the connection's buffers and the kernel's hold, so it is owed until the peer reads. */
+        const val OWED_MESSAGES = 8192
     }
 }

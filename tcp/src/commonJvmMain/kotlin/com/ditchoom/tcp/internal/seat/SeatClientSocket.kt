@@ -342,13 +342,14 @@ internal abstract class SeatClientSocket(
     }
 
     /**
-     * What the caller's close returns at once and the background finishes: the codec writes still owed, and under TLS the
-     * goodbye (close_notify after every byte written), each within [closeLimit]; then the seat, then the channel.
+     * What the caller's close returns at once and the background finishes: the codec writes still owed, each within the
+     * connection's own write policy, and then the goodbye (under TLS: close_notify after every byte written), within
+     * [goodbyeLimit] counted from the moment the owed writes are gone; then the seat, then the channel.
      */
     override suspend fun close() {
-        val limit = closeLimit(writePolicy)
+        val limit = goodbyeLimit(writePolicy)
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(limit) { closeNow(limit) }) return
+        if (scopedSends.closeAfterFlush(writePolicy) { closeNow(limit) }) return
         markClosing()
         if (tlsHandler == null || reset) return closeNow(limit)
         // Runs in this turn until it must wait (a full send buffer, a write under way), and then on the IO threads: the close returns.
@@ -356,7 +357,7 @@ internal abstract class SeatClientSocket(
     }
 
     /** The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel, whatever the seat did. */
-    private suspend fun closeNow(limit: Deadline) {
+    private suspend fun closeNow(limit: Duration) {
         // The reset command owns the channel (it lingers zero, then closes): a graceful close here could win the race and send a FIN.
         if (reset) return
         try {
@@ -370,12 +371,13 @@ internal abstract class SeatClientSocket(
 }
 
 /**
- * How long a close's background work (the writes still owed, the goodbye) may take: the connection's write policy, and
- * [GOODBYE_LIMIT] when that has no end, so a peer that stopped reading never keeps a closed connection's memory.
+ * How long the TLS goodbye may take once everything written is on its way: the connection's write policy, at most
+ * [GOODBYE_LIMIT], so a peer that stopped reading never keeps a closed connection's memory. It bounds the goodbye only,
+ * never the writes still owed.
  */
-internal fun closeLimit(policy: Deadline): Deadline = if (policy is Deadline.Within) policy else GOODBYE_LIMIT
+internal fun goodbyeLimit(policy: Deadline): Duration = minOf(policy.toDuration(), GOODBYE_LIMIT)
 
-private val GOODBYE_LIMIT = Deadline.Within(5.seconds)
+internal val GOODBYE_LIMIT = 5.seconds
 
 /** The read buffers of every seat on the default factory: what one connection's read gave back, the next one's takes. */
 internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TransportConfig.Default) }

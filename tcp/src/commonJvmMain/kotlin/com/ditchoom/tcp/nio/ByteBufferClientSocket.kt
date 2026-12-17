@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.io.Deadline
+import com.ditchoom.sansio.after
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.WriteShutdown
@@ -29,9 +30,14 @@ import com.ditchoom.transport.TcpOption
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
 import java.nio.channels.NetworkChannel
@@ -39,7 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
-@OptIn(InternalSocketApi::class)
+@OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
 abstract class ByteBufferClientSocket<T : NetworkChannel>(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TransportConfig = TransportConfig.Default,
@@ -238,28 +244,51 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
     /** Whether our goodbye is decided: said by [sayGoodbye], or given up by [abort]. Once. */
     private val goodbyeDecided = AtomicBoolean(false)
 
+    /** Completed when the goodbye is over and told: a second close waits for it, so it never closes the channel under the first's goodbye. */
+    private val goodbyeOver = CompletableDeferred<Unit>()
+
     /** Closed to callers from now: no new write is taken, and [isOpen] is false. The channel closes when [close] finishes. */
     protected fun markClosing() {
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
     }
 
     /**
-     * Our TLS goodbye at a close: close_notify after every byte already written, within [limit] (never waiting for the peer's
-     * own), and the outcome told to the observer. Nothing for a connection without TLS, and once for one.
+     * Our TLS goodbye at a close: close_notify after every byte already written, given up at [limit] on the config's clock
+     * (never waiting for the peer's own), and the outcome told to the observer. Nothing for a connection without TLS, and
+     * once for one.
      */
-    protected suspend fun sayGoodbye(limit: Deadline) {
+    protected suspend fun sayGoodbye(limit: Duration) {
         val handler = tlsHandler ?: return
-        if (!goodbyeDecided.compareAndSet(false, true)) return
+        if (!goodbyeDecided.compareAndSet(false, true)) return withContext(NonCancellable) { goodbyeOver.await() }
+        val clock = config.clocks.monotonic
         val outcome =
             withContext(NonCancellable) {
                 try {
-                    withTimeoutOrNull(limit.toDuration()) { offTheAndroidMainThread { handler.sayGoodbye() } }
-                        ?: GoodbyeOutcome.LimitReached
+                    coroutineScope {
+                        val saying = async(start = CoroutineStart.LAZY) { offTheAndroidMainThread { handler.sayGoodbye() } }
+                        // Sleeping before the goodbye begins, so the limit counts from its first step.
+                        val timer =
+                            launch(start = CoroutineStart.UNDISPATCHED) {
+                                clock.sleepUntil(clock.now().after(limit))
+                                saying.cancel()
+                            }
+                        try {
+                            saying.await()
+                        } catch (_: CancellationException) {
+                            GoodbyeOutcome.LimitReached
+                        } finally {
+                            timer.cancel()
+                        }
+                    }
                 } catch (_: Throwable) {
                     GoodbyeOutcome.PeerGone
                 }
             }
-        (scopedReads as? SocketReads)?.goodbye(outcome)
+        try {
+            (scopedReads as? SocketReads)?.goodbye(outcome)
+        } finally {
+            goodbyeOver.complete(Unit)
+        }
     }
 
     override suspend fun close() {
@@ -283,7 +312,10 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      * loop runs on its next turn. Nothing is staged for a read or a write; they pay nothing for this being here.
      */
     override fun abort() {
-        if (tlsHandler != null && goodbyeDecided.compareAndSet(false, true)) (scopedReads as? SocketReads)?.goodbye(GoodbyeOutcome.Aborted)
+        if (tlsHandler != null && goodbyeDecided.compareAndSet(false, true)) {
+            (scopedReads as? SocketReads)?.goodbye(GoodbyeOutcome.Aborted)
+            goodbyeOver.complete(Unit)
+        }
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
         scopedReads.close()
         resetNow()
