@@ -5,6 +5,26 @@
  * segmented batch arrives as its datagrams with their own lengths and bytes, and the poller wakes and reports.
  */
 #define QN_SELFTEST 1
+
+#include <errno.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
+
+/* The send shim: every sendmsg the library makes goes through here (the real one is called until a test arms a
+ * refusal), counted with its flags. A refusal is armed by naming the call, counted from zero since the last reset, that
+ * fails with `shim_errno`; every later call reaches the kernel again. */
+static int shim_calls, shim_dontwait_calls, shim_fail_at = -1, shim_errno;
+static ssize_t shim_sendmsg(int fd, const struct msghdr *h, int flags) {
+    int n = shim_calls++;
+    if (flags & MSG_DONTWAIT) shim_dontwait_calls++;
+    if (n == shim_fail_at) {
+        errno = shim_errno;
+        return -1;
+    }
+    return sendmsg(fd, h, flags);
+}
+#define sendmsg shim_sendmsg
+
 #include "../qnet.c"
 
 #include <ifaddrs.h>
@@ -1176,28 +1196,89 @@ static void named_batches(void) {
 /* The batched calls are used only after the self-test saw them deliver; one that miscounts or tears is caught by it. */
 static void msg_x_self_test(void) {
     int usable = qn_msg_x_available();
-    printf("sendmsg_x: %s\n", qn_msg_x_state == QN_MSG_X_USABLE           ? "usable, named destinations too"
-                              : qn_msg_x_state == QN_MSG_X_CONNECTED_ONLY ? "usable on connected sockets only"
-                              : qn_msg_x_state == QN_MSG_X_ABSENT         ? "absent"
-                                                                          : "FAILED its self-test");
+    printf("sendmsg_x: %s\n", qn_msg_x_state == QN_MSG_X_USABLE        ? "usable for named destinations"
+                              : qn_msg_x_state == QN_MSG_X_RECEIVE_ONLY ? "not used for sending (named self-test failed)"
+                                                                        : "absent");
     if (!usable) return;
     real_sendmsg_x = qn_sendmsg_x;
     qn_sendmsg_x = short_sendmsg_x;
-    CHECK(!qn_msg_x_pair_works(AF_INET, AF_INET), "a sendmsg_x that sends less than it says passed the self-test");
     CHECK(!qn_msg_x_named_works(AF_INET, AF_INET), "a sendmsg_x that sends less than it says passed the named self-test");
     qn_sendmsg_x = torn_sendmsg_x;
-    CHECK(!qn_msg_x_pair_works(AF_INET6, AF_INET), "a sendmsg_x that tears a datagram passed the self-test");
     CHECK(!qn_msg_x_named_works(AF_INET6, AF_INET), "a sendmsg_x that tears a datagram passed the named self-test");
     qn_sendmsg_x = nameless_sendmsg_x;
     CHECK(!qn_msg_x_named_works(AF_INET6, AF_INET6), "a sendmsg_x that drops each destination passed the named self-test");
     qn_sendmsg_x = real_sendmsg_x;
-    CHECK(qn_msg_x_pair_works(AF_INET, AF_INET) && qn_msg_x_pair_works(AF_INET6, AF_INET6) && qn_msg_x_pair_works(AF_INET6, AF_INET),
-          "the real sendmsg_x failed the self-test");
     CHECK(qn_msg_x_named_works(AF_INET, AF_INET) && qn_msg_x_named_works(AF_INET6, AF_INET6) && qn_msg_x_named_works(AF_INET6, AF_INET),
           "the real sendmsg_x failed the named self-test");
     if (qn_msg_x_state == QN_MSG_X_USABLE) named_batches();
 }
 #endif
+
+#if !(QN_KQUEUE && !QN_PUBLIC_SDK_ONLY)
+static int msg_x_calls;
+#endif
+/* A connected socket's batch goes one plain sendmsg per datagram, each MSG_DONTWAIT, whatever batching mode the socket
+ * has: on Darwin the kernel's batched send on a connected socket sleeps in its packet allocation when network memory is
+ * short, and no flag reaches that wait. A refusal for want of memory (ENOBUFS) or of room (EAGAIN) part way takes the
+ * datagrams before it, names the refusal and sends nothing after it; the caller counts the refused datagram lost and
+ * sends the rest: every datagram is then either received or counted refused, none twice. */
+static void connected_batch_never_sleeps(void) {
+#if QN_KQUEUE && !QN_PUBLIC_SDK_ONLY
+    real_sendmsg_x = qn_sendmsg_x;
+    qn_sendmsg_x = counted_sendmsg_x;
+#endif
+    const int refusals[2] = {ENOBUFS, EAGAIN};
+    const int named[2] = {QN_ENOBUFS, QN_EAGAIN};
+    for (int family = 4; family <= 6; family += 2) {
+        int server = open_socket(spec_b, family, NULL);
+        int client = open_socket(spec_a, family, spec_b + QN_SPEC_LOCAL);
+        CHECK(server >= 0 && client >= 0, "connected batch family %d: open %d %d", family, server, client);
+        for (int32_t i = 0; i < 6; i++) fill(i, 400 + 100 * i);
+        for (int mode = QN_IO_ONE; mode <= QN_IO_MULTI; mode++) {
+            if (mode == QN_IO_MULTI && !(qn_udp_capabilities(client) & QN_CAP_MULTI)) continue;
+            int32_t lengths[64];
+            shim_calls = shim_dontwait_calls = 0;
+            shim_fail_at = -1;
+            msg_x_calls = 0;
+            int64_t r = qn_udp_send(client, family, mode, (int64_t)(uintptr_t)send_base, STRIDE,
+                                    (int64_t)(uintptr_t)send_records, 6, 1);
+            CHECK((r & 0xffffffff) == 6 && ((r >> 32) & 0xffff) == 0, "connected batch family %d mode %d: took %lld", family, mode,
+                  (long long)(r & 0xffffffff));
+            CHECK(shim_calls == 6 && shim_dontwait_calls == 6, "connected batch family %d mode %d: %d sendmsg calls, %d MSG_DONTWAIT, want 6 and 6",
+                  family, mode, shim_calls, shim_dontwait_calls);
+            CHECK(msg_x_calls == 0, "connected batch family %d mode %d: %d sendmsg_x calls on a connected socket", family, mode, msg_x_calls);
+            CHECK(receive_all(0, server, QN_IO_ONE, 6, lengths) == 6, "connected batch family %d mode %d: not all 6 arrived", family, mode);
+            for (int k = 0; k < 2; k++) {
+                /* The 3rd datagram is refused: 2 taken, the refusal named, nothing after it sent. */
+                shim_calls = shim_dontwait_calls = 0;
+                shim_fail_at = 2;
+                shim_errno = refusals[k];
+                r = qn_udp_send(client, family, mode, (int64_t)(uintptr_t)send_base, STRIDE, (int64_t)(uintptr_t)send_records, 6, 1);
+                int32_t taken = (int32_t)(r & 0xffffffff);
+                CHECK(taken == 2 && ((r >> 32) & 0xffff) == named[k], "connected batch family %d mode %d errno %d: took %d code %lld, want 2 and %d",
+                      family, mode, refusals[k], taken, (long long)((r >> 32) & 0xffff), named[k]);
+                CHECK(shim_calls == 3, "connected batch family %d mode %d: %d calls up to a refusal at the 3rd, want 3", family, mode, shim_calls);
+                /* The caller counts that datagram refused and sends what follows it. */
+                int32_t refused = 1, from = taken + refused;
+                shim_fail_at = -1;
+                r = qn_udp_send(client, family, mode, (int64_t)(uintptr_t)(send_base + (size_t)from * STRIDE), STRIDE,
+                                (int64_t)(uintptr_t)(send_records + (size_t)from * QN_SEND_RECORD), 6 - from, 1);
+                CHECK((r & 0xffffffff) == (uint32_t)(6 - from) && ((r >> 32) & 0xffff) == 0, "connected batch family %d mode %d: the rest took %lld",
+                      family, mode, (long long)(r & 0xffffffff));
+                taken += (int32_t)(r & 0xffffffff);
+                CHECK(taken + refused == 6, "connected batch family %d mode %d: %d taken and %d refused, not 6", family, mode, taken, refused);
+                CHECK(receive_all(0, server, QN_IO_ONE, taken, lengths) == taken, "connected batch family %d mode %d errno %d: %d datagrams did not all arrive",
+                      family, mode, refusals[k], taken);
+            }
+        }
+        qn_close(client);
+        qn_close(server);
+    }
+    shim_fail_at = -1;
+#if QN_KQUEUE && !QN_PUBLIC_SDK_ONLY
+    qn_sendmsg_x = real_sendmsg_x;
+#endif
+}
 
 int main(void) {
     errno_codes();
@@ -1212,6 +1293,7 @@ int main(void) {
 #if QN_KQUEUE && !QN_PUBLIC_SDK_ONLY
     msg_x_self_test();
 #endif
+    connected_batch_never_sleeps();
     int caps = 0;
     int probe = open_socket(spec_a, 6, NULL);
     caps = qn_udp_capabilities(probe);

@@ -93,6 +93,34 @@ class SendPortTests {
         assertSame(SocketHealth.Live, socket.health())
     }
 
+    /**
+     * The kernel's network memory ran out (ENOBUFS): each refused datagram is that datagram's alone, counted refused and
+     * recorded as the loop's, and the send goes on with the next, never closing the socket; every datagram of the batch is
+     * either handed to the kernel or counted refused, none stays behind and none is sent twice.
+     */
+    @Test
+    fun aRefusalForWantOfNetworkMemoryLosesOnlyThatDatagramAndEveryDatagramIsAccountedFor() {
+        val batch = batchWith(5)
+        var calls = 0
+        io.onSend = { pending ->
+            calls++
+            // The 1st datagram goes, the 2nd and 3rd are refused for memory, the last two go.
+            when (calls) {
+                1 -> SendBatchResult.Partial(1, UdpError.NoBufferSpace)
+                2 -> SendBatchResult.Partial(0, UdpError.NoBufferSpace)
+                else -> {
+                    assertEquals(2, pending)
+                    SendBatchResult.AllTaken
+                }
+            }
+        }
+        assertEquals(Flushed.Sent, socket.flush(batch, flight, clock.at))
+        assertEquals(0, batch.pending)
+        assertEquals(3, calls)
+        assertEquals(3L, loopCounts.datagramsOut, "the refused datagrams were not handed to the kernel, the others were")
+        assertSame(SocketHealth.Live, socket.health())
+    }
+
     /** The Android case: an unnamed platform error while the channel reports closed. */
     @Test
     fun anUnnamedErrorOnAClosedSocketEndsItOnTheLoopsFlush() {

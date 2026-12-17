@@ -311,7 +311,7 @@ static int64_t qn_send_one(int fd, int family, int source, uint8_t *base, int32_
         }
         ssize_t sent;
         do {
-            sent = sendmsg(fd, &h, 0);
+            sent = sendmsg(fd, &h, MSG_DONTWAIT);
         } while (sent < 0 && errno == EINTR);
         if (sent < 0) return qn_result(i, qn_code(errno), 0);
     }
