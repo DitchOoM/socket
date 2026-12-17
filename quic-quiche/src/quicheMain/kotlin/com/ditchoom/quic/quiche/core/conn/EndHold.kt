@@ -33,12 +33,14 @@ internal class EndHold(
         chunks: ArrayList<PlatformBuffer>,
     ): HeldStream {
         while (true) {
+            // The chunk is the list's from the moment it is made: whatever throws after this, [stream] gives the list back.
             val chunk = factory.allocate(ReadChunk.MAX_BYTES.bytes)
+            chunks.add(chunk)
             val address =
                 when (val at = NativeBytes.addressOf(chunk)) {
                     is ReadAddress.At -> at.address
                     is ReadAddress.NotAddressable -> {
-                        chunk.freeNativeMemory()
+                        chunks.removeAt(chunks.lastIndex).freeNativeMemory()
                         return HeldStream(chunks, HeldEnd.Open)
                     }
                 }
@@ -47,9 +49,8 @@ internal class EndHold(
             if (read > 0) {
                 chunk.position(0)
                 chunk.setLimit(read)
-                chunks.add(chunk)
             } else {
-                chunk.freeNativeMemory()
+                chunks.removeAt(chunks.lastIndex).freeNativeMemory()
             }
             step.fold(
                 more = { if (it == 0) return HeldStream(chunks, HeldEnd.Open) },

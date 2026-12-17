@@ -54,15 +54,30 @@ internal class OutboxFeed(
             Retry.Again -> table.entry(stream).parkWriter(this)
             Retry.Settled -> {
                 table.writerSettled(stream, this)
-                // Settled while the queue is still open: its last chunk stays out of the pool until the queue closes, and
-                // a connection that ends first is the only thing left to close it.
-                val open = outbox.stateNow().let { it is OutboxState.Open || it is OutboxState.FinishAsked }
-                table.queueHeld(stream, this, open)
+                settled(table)
             }
         }
     }
 
-    override fun retry(table: StreamTable): Retry = drain(table).also { leaseSettled() }
+    /**
+     * Inside: the stream was writable again for the feed parked on it. A drain that settles here leaves the queue exactly as
+     * one that settled in [run] does ([settled]): a feed parked on the window, woken and finished with no sender left to run
+     * it again, would otherwise leave its open chunk to nobody when the connection ends.
+     */
+    override fun retry(table: StreamTable): Retry =
+        drain(table).also {
+            if (it == Retry.Settled) settled(table)
+            leaseSettled()
+        }
+
+    /**
+     * Inside, after a drain that settled: while the queue is still open its last chunk stays out of the pool until the queue
+     * closes, and a connection that ends first is the only thing left to close it, so the stream's entry is told to hold it.
+     */
+    private fun settled(table: StreamTable) {
+        val open = outbox.stateNow().let { it is OutboxState.Open || it is OutboxState.FinishAsked }
+        table.queueHeld(stream, this, open)
+    }
 
     /** Inside, after a step that may have answered the sender's wait: the deadline of a wait that left is let go. */
     internal fun leaseSettled() {
