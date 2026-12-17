@@ -281,28 +281,14 @@ internal class LinkBatchIo(
         val known = peers[path]
         if (known != null) return known
         if (peers.size >= maxCachedPeers) peers.clear()
-        val made =
-            when (path.family) {
-                4 -> PeerKey.v4(path.port, path.lo)
-                6 -> PeerKey.v6(path.port, path.hi, path.lo)
-                else -> PeerKey.Unknown
-            }
-        peers[path] = made
-        return made
+        return path.toPeerKey().also { peers[path] = it }
     }
 
     private fun pathOf(peer: PeerKey): PathKey {
         val known = paths[peer]
         if (known != null) return known
         if (paths.size >= maxCachedPeers) paths.clear()
-        val made =
-            when (peer.family) {
-                PeerFamily.V4 -> PathKey(family = 4, port = peer.port, hi = 0L, lo = peer.lo)
-                PeerFamily.V6 -> PathKey(family = 6, port = peer.port, hi = peer.hi, lo = peer.lo)
-                PeerFamily.Unknown -> PathKey(family = 0, port = peer.port, hi = 0L, lo = 0L)
-            }
-        paths[peer] = made
-        return made
+        return peer.toPathKey().also { paths[peer] = it }
     }
 }
 

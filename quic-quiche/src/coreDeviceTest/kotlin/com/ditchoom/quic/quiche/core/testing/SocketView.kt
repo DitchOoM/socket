@@ -1,9 +1,11 @@
 package com.ditchoom.quic.quiche.core.testing
 
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.LinkBatchIo
 import com.ditchoom.quic.quiche.core.udp.NativeIo
 import com.ditchoom.quic.quiche.core.udp.NioOneByOne
 import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.link.channelOf
 import kotlin.test.assertNotSame
 import kotlin.test.fail
 
@@ -25,6 +27,19 @@ internal sealed interface SocketView {
         override fun assertReplaced(before: Any) = assertNotSame(before, io.channel, "a new socket carries the connection")
     }
 
+    /** A client on the JDK engine's links: the channel under the carrying link. */
+    class Link(
+        private val io: LinkBatchIo,
+    ) : SocketView {
+        private fun channel() = channelOf(io.carryingWaits())
+
+        override fun identity(): Any = channel()
+
+        override fun local(): Any = (channel().localAddress as java.net.InetSocketAddress).toPathKey()
+
+        override fun assertReplaced(before: Any) = assertNotSame(before, channel(), "a new socket carries the connection")
+    }
+
     class Native(
         private val io: NativeIo,
     ) : SocketView {
@@ -41,6 +56,7 @@ internal sealed interface SocketView {
             when (io) {
                 is NioOneByOne -> Jdk(io)
                 is NativeIo -> Native(io)
+                is LinkBatchIo -> Link(io)
                 else -> fail("no view of ${io::class}")
             }
     }

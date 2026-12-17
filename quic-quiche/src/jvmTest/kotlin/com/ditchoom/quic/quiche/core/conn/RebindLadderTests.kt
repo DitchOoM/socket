@@ -139,20 +139,17 @@ class RebindLadderTests {
     }
 
     /**
-     * A socket reopened on a new network is a new path: the silence of the one it replaced ends, and the edge is told the
-     * path answers, so a rebind asked for that silence opens nothing; the reopened socket going silent is declared anew.
+     * A rehome is a hint, and the socket it names stays the carrying one: the silence it is in stands (only an answer ends
+     * it), and the rebind the silence asked for still opens its socket.
      */
     @Test
-    fun aRehomedSocketEndsTheSilenceOfTheOneItReplaced() {
+    fun aRehomeHintDoesNotEndTheSilenceOfTheSocketItNames() {
         val f = Fixture()
         f.goSilent()
         f.network(NetworkChange.Rehomed)
-        assertEquals(PathNews.Answering, f.news(), "the reopen left the replaced socket's silence standing")
+        assertEquals(PathNews.Silent, f.news(), "a hint ended the carrying socket's silence")
         f.rebind()
-        assertEquals(0, f.opens(), "a rebind for the replaced socket's silence opened a socket: ${f.marks()}")
-        f.goSilent()
-        f.rebind()
-        assertEquals(1, f.opens(), "the reopened socket's own silence opened nothing: ${f.marks()}")
+        assertEquals(1, f.opens(), "the rebind for the silence opened nothing: ${f.marks()}")
     }
 
     /**
