@@ -140,11 +140,28 @@ object Watchtower {
         return null
     }
 
+    /** The last two minutes, a second apart: time, open descriptors, passes of each loop. */
+    private val ring = java.util.ArrayDeque<String>()
+    private val os =
+        java.lang.management.ManagementFactory
+            .getOperatingSystemMXBean() as com.sun.management.UnixOperatingSystemMXBean
+
+    private fun note() {
+        val line = "${stamp()} fds=${os.openFileDescriptorCount} passes=${loopTallies()?.map { it.first } ?: "?"}"
+        synchronized(ring) {
+            ring.addLast(line)
+            while (ring.size > 120) ring.removeFirst()
+        }
+    }
+
+    private fun ringText(): String = synchronized(ring) { ring.joinToString("\n") }
+
     private fun watch() {
         var tick = 0L
         while (true) {
             Thread.sleep(250)
             tick++
+            if (tick % 4 == 0L) note()
             val now = System.nanoTime()
             for ((name, sent) in pingOut) {
                 val late = (now - sent) / 1_000_000
@@ -254,6 +271,7 @@ object Watchtower {
                 appendLine("failures so far: ${Failures.total()} ${Failures.summary()}")
             },
         )
+        File(dir, "$side-ring.txt").writeText(ringText())
         File(dir, "machine-before.txt").writeText(machine())
         File(dir, "udp-$side.txt").writeText(udp(pids))
         // what the processes are doing in native code and the kernel, which the Java dumps cannot say: user and kernel stacks sampled for 3 s
@@ -293,6 +311,11 @@ object Watchtower {
         File(dir, "$side-flight.txt").writeText(flightText())
         File(dir, "machine-after.txt").writeText(machine())
         File(dir, "udp-$side-after.txt").writeText(udp(pids))
+        // and once more 25 s on, from inside, since what ends a stall may be what a later look finds
+        Thread.sleep(25_000)
+        File(dir, "$side-late-ring.txt").writeText(ringText())
+        File(dir, "$side-late-inproc.txt").writeText(threadDump())
+        File(dir, "udp-$side-late.txt").writeText(udp(pids))
         File(dir, "done.txt").writeText("took ${(System.nanoTime() - t0) / 1_000_000} ms\n")
     }
 
