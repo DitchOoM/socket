@@ -15,6 +15,7 @@ import com.ditchoom.trace.FlightsDropped
 import com.ditchoom.trace.HandOffReport
 import com.ditchoom.trace.KeepStart
 import com.ditchoom.trace.KeptRecord
+import com.ditchoom.trace.LiveFlight
 import com.ditchoom.trace.LiveFlights
 import com.ditchoom.trace.LiveRead
 import com.ditchoom.trace.LoopAnswer
@@ -551,6 +552,7 @@ object TestFlights {
                                         .inWholeSeconds,
                                     reason,
                                 ),
+                                LiveFlights.running(),
                             )
                         now.capture.took(evidence)
                         Captured.Taken(evidence)
@@ -562,20 +564,22 @@ object TestFlights {
     internal fun stalled(
         capture: BodyCapture,
         ran: Duration,
+        live: List<LiveFlight>,
     ) {
-        whileRunning(capture, Moment.Stalled(ran.inWholeSeconds))
+        whileRunning(capture, Moment.Stalled(ran.inWholeSeconds), live)
     }
 
     /**
      * Writes what a failure would while [capture]'s body still runs, named `<method>.<word>.*` by [moment], without
      * taking anything kept away from the failure that may follow: the job tree and the resume trail first, then the
      * coroutines, every thread's stack and, on a device, the heap; the connections that ended and the loops that stopped
-     * so far, and every live connection's recording (`live-client-<n>` / `live-server-<n>`). Its manifest line carries
+     * so far, and the recording of every connection in [live] (`live-client-<n>` / `live-server-<n>`). Its manifest line carries
      * the moment, and one log line names the files. Never fails or stops the body.
      */
     private fun whileRunning(
         capture: BodyCapture,
         moment: Moment.Running,
+        live: List<LiveFlight>,
     ): EvidenceWritten {
         val test = nameOf(capture.site)
         val stem = "${test.method}.${moment.word}"
@@ -583,7 +587,7 @@ object TestFlights {
         val resumes = headed(capture.trail.dump(), moment)
         val kept = FlightEvidence.kept()
         val ended = kept.filterIsInstance<EndedFlight>()
-        val traces = ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) } + liveTraces()
+        val traces = ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) } + liveTraces(live)
         val platform = platformTraces().changedSince(begunWith.load()).map { WrittenFile.Platform(it) }
         val written =
             writeState(test, moment.header, stem)
@@ -613,8 +617,8 @@ object TestFlights {
     }
 
     /** Every live connection's recording: each asked at once, then read once its holder answered or [LIVE_ANSWER] passed. */
-    private fun liveTraces(): List<TraceFile> {
-        val asked = LiveFlights.running().map { it to it.ask() }
+    private fun liveTraces(live: List<LiveFlight>): List<TraceFile> {
+        val asked = live.map { it to it.ask() }
         val until = TimeSource.Monotonic.markNow() + LIVE_ANSWER
         while (asked.any { (_, answer) -> answer.read() is LiveRead.Waiting } && until.hasNotPassedNow()) pauseWatchThread(LIVE_POLL)
         return asked.mapIndexed { n, (flight, answer) ->

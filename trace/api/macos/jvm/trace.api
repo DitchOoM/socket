@@ -194,9 +194,13 @@ public final class com/ditchoom/trace/LiveFlights {
 	public static final field INSTANCE Lcom/ditchoom/trace/LiveFlights;
 	public final fun register (Lcom/ditchoom/trace/LiveFlight;)Lcom/ditchoom/trace/LiveTicket;
 	public final fun running ()Ljava/util/List;
-	public final fun start ()V
+	public final fun start ()Lcom/ditchoom/trace/LiveListing;
 	public final fun state ()Lcom/ditchoom/trace/LiveWatch;
-	public final fun stop ()V
+}
+
+public final class com/ditchoom/trace/LiveListing {
+	public final fun end ()Ljava/util/List;
+	public final fun running ()Ljava/util/List;
 }
 
 public abstract interface class com/ditchoom/trace/LiveLoop {

@@ -399,6 +399,11 @@ final class com.ditchoom.trace/FlightsDropped : com.ditchoom.trace/KeptRecord { 
     final fun toString(): kotlin/String // com.ditchoom.trace/FlightsDropped.toString|toString(){}[0]
 }
 
+final class com.ditchoom.trace/LiveListing { // com.ditchoom.trace/LiveListing|null[0]
+    final fun end(): kotlin.collections/List<com.ditchoom.trace/LiveFlight> // com.ditchoom.trace/LiveListing.end|end(){}[0]
+    final fun running(): kotlin.collections/List<com.ditchoom.trace/LiveFlight> // com.ditchoom.trace/LiveListing.running|running(){}[0]
+}
+
 final class com.ditchoom.trace/LoopTally { // com.ditchoom.trace/LoopTally|null[0]
     constructor <init>(kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long = ..., kotlin/Long = ...) // com.ditchoom.trace/LoopTally.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
 
@@ -553,9 +558,8 @@ final object com.ditchoom.trace/HandOffReport { // com.ditchoom.trace/HandOffRep
 final object com.ditchoom.trace/LiveFlights { // com.ditchoom.trace/LiveFlights|null[0]
     final fun register(com.ditchoom.trace/LiveFlight): com.ditchoom.trace/LiveTicket // com.ditchoom.trace/LiveFlights.register|register(com.ditchoom.trace.LiveFlight){}[0]
     final fun running(): kotlin.collections/List<com.ditchoom.trace/LiveFlight> // com.ditchoom.trace/LiveFlights.running|running(){}[0]
-    final fun start() // com.ditchoom.trace/LiveFlights.start|start(){}[0]
+    final fun start(): com.ditchoom.trace/LiveListing // com.ditchoom.trace/LiveFlights.start|start(){}[0]
     final fun state(): com.ditchoom.trace/LiveWatch // com.ditchoom.trace/LiveFlights.state|state(){}[0]
-    final fun stop() // com.ditchoom.trace/LiveFlights.stop|stop(){}[0]
 }
 
 final object com.ditchoom.trace/LoopCallbackWatch { // com.ditchoom.trace/LoopCallbackWatch|null[0]
