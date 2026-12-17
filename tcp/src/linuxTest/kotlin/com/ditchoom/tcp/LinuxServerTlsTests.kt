@@ -33,7 +33,6 @@ import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -80,7 +79,7 @@ class LinuxServerTlsTests {
 
     @Test
     fun aRequiredClientCertificateIsPresentedAndReportedAsDer() =
-        runBlocking {
+        runTestNoTimeSkipping(timeout = 60.seconds) {
             val seen = CompletableDeferred<PeerCertificates>()
             withTlsServer(LinuxServerTlsTests::class, testServerTls().withClientAuth(requiring()), handler = {
                 seen.complete((tls as Tls.Negotiated).peerCertificates)
@@ -97,7 +96,7 @@ class LinuxServerTlsTests {
 
     @Test
     fun aPkcs12ClientIdentityIsPresentedToo() =
-        runBlocking {
+        runTestNoTimeSkipping(timeout = 60.seconds) {
             withTlsServer(LinuxServerTlsTests::class, testServerTls().withClientAuth(requiring())) { port ->
                 dial(port, connecting(clientP12)) { roundTrip("p12") }
             }
@@ -105,7 +104,7 @@ class LinuxServerTlsTests {
 
     @Test
     fun aPkcs12ServerIdentityServesAClient() =
-        runBlocking {
+        runTestNoTimeSkipping(timeout = 60.seconds) {
             val identity = TlsIdentity.pkcs12(der(LinuxTestIdentities.SERVER_P12_BASE64), LinuxTestIdentities.PASSWORD.toCharArray())
             withTlsServer(LinuxServerTlsTests::class, TlsServerConfig.of(identity)) { port ->
                 dial(port, connecting(null)) { roundTrip("p12 server") }
@@ -114,7 +113,7 @@ class LinuxServerTlsTests {
 
     @Test
     fun aRequiredCertificateThatNeverComesRefusesThatConnectionOnly() =
-        runBlocking {
+        runTestNoTimeSkipping(timeout = 60.seconds) {
             val events = ServerEvents()
             withTlsServer(
                 LinuxServerTlsTests::class,
@@ -132,7 +131,7 @@ class LinuxServerTlsTests {
 
     @Test
     fun aCertificateNoAnchorTrustsIsRefusedAsAnUntrustedChain() =
-        runBlocking {
+        runTestNoTimeSkipping(timeout = 60.seconds) {
             val events = ServerEvents()
             withTlsServer(
                 LinuxServerTlsTests::class,
@@ -149,7 +148,7 @@ class LinuxServerTlsTests {
 
     @Test
     fun anOptionalCertificateMayBeLeftOutAndIsReportedAnonymous() =
-        runBlocking {
+        runTestNoTimeSkipping(timeout = 60.seconds) {
             val seen = CompletableDeferred<PeerCertificates>()
             withTlsServer(LinuxServerTlsTests::class, testServerTls().withClientAuth(requiring(required = false)), handler = {
                 seen.complete((tls as Tls.Negotiated).peerCertificates)
@@ -162,7 +161,7 @@ class LinuxServerTlsTests {
 
     @Test
     fun aClientOfferingNothingTheServerPicksIsRefusedWithTheAlpnAlert() =
-        runBlocking {
+        runTestNoTimeSkipping(timeout = 60.seconds) {
             val events = ServerEvents()
             withTlsServer(
                 LinuxServerTlsTests::class,
@@ -177,7 +176,7 @@ class LinuxServerTlsTests {
 
     @Test
     fun anIdentityThatCannotBeUsedDoesNotBind() =
-        runBlocking {
+        runTestNoTimeSkipping(timeout = 60.seconds) {
             suspend fun fault(identity: TlsIdentity): TlsIdentityFault {
                 val bound = ServerSocket.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(identity))
                 val why = assertIs<NotBound>(bound.fold({ error("bound") }, { it })).why
@@ -196,7 +195,7 @@ class LinuxServerTlsTests {
 
     @Test
     fun aClientIdentityThatCannotBeUsedFailsTheConnectWithATypedReason() =
-        runBlocking {
+        runTestNoTimeSkipping(timeout = 60.seconds) {
             withTlsServer(LinuxServerTlsTests::class) { port ->
                 val junk = TlsIdentity.pem(text("not a certificate"), text(LinuxTestIdentities.CLIENT_KEY_PEM))
                 val failure = ClientSocket.connect("127.0.0.1", port, connecting(junk)).fold({ null }, { it })
@@ -210,7 +209,7 @@ class LinuxServerTlsTests {
     /** Reported, not asserted: handshake time of this library's client against this library's server on loopback. */
     @Test
     fun handshakeTimeOursToOurs() =
-        runBlocking {
+        runTestNoTimeSkipping(timeout = 60.seconds) {
             withTlsServer(LinuxServerTlsTests::class, handler = { echoUntilEnd() }) { port ->
                 val times = ArrayList<Long>()
                 repeat(WARMUP + MEASURED) { n ->
