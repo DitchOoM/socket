@@ -10442,6 +10442,11 @@ afterEvaluate {
         // exclusive, so we choose the log; the core dump (workflow-enabled) is the
         // artifact for deep inspection. CI sets ORG_GRADLE_PROJECT_quicCrashDiag=1 so
         // every jvmTest worker in the job gets this; local runs are unaffected.
+        // RUST_BACKTRACE is set on every run, local or CI: a panic in quiche (panic = abort) kills the JVM, and the backtrace is
+        // all there is to read afterwards. `quiche.currentTest` makes the listener write the running test's name straight to the
+        // process's stderr (and to jvm-logs/current-test-<pid>.txt) the moment it starts, which Gradle's own batched output cannot.
+        environment("RUST_BACKTRACE", "1")
+        systemProperty("quiche.currentTest", File(layout.buildDirectory.get().asFile, "jvm-logs").absolutePath)
         if (providers.gradleProperty("quicCrashDiag").isPresent) {
             jvmArgs("-XX:+ErrorFileToStderr")
             // Same signal CI sets job-wide (ORG_GRADLE_PROJECT_quicCrashDiag=1) → turn on the

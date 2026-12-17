@@ -55,6 +55,8 @@ on:
 # Every job below shares these. Job-level (not a step export) so it covers the FIRST Gradle
 # invocation too — there is no longer a version step to run first.
 env:
+  # A panic in quiche (panic = abort) kills the test process; its backtrace is the only trace left of where.
+  RUST_BACKTRACE: "1"
   # The run's single version, for every Gradle invocation in this workflow; build.gradle.kts fails a
   # CI build that was not handed one. .github/actions/apple-quiche-env asserts it is non-empty
   # ahead of its toolchain setup.

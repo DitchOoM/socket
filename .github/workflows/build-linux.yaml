@@ -75,6 +75,8 @@ on:
 # Every job below shares this. Workflow-level (not a step export, not a per-job repeat) so it covers
 # the FIRST Gradle invocation in each of them — there is no longer a version step to run first.
 env:
+  # A panic in quiche (panic = abort) kills the test process; its backtrace is the only trace left of where.
+  RUST_BACKTRACE: "1"
   # The run's single version, for every Gradle invocation in this workflow; build.gradle.kts fails a
   # CI build that was not handed one. .github/actions/linux-quiche-env asserts it is non-empty
   # ahead of its toolchain setup.
@@ -955,6 +957,7 @@ jobs:
     # the live job log, not just an opaque exit 134. See quic-quiche/build.gradle.kts.
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
       # JDK 25 runs Gradle and the jvmTest suites (the build's default launcher). jvm-jdk21 keeps the 21
@@ -1623,6 +1626,7 @@ jobs:
     # recv_info UAF lifecycle guard on the forked jvmTest worker.
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
       QUIC_MIGRATION_REQUIRE_RUN: "1"
       # Protocol ring (testsuite TraceRing.kt): the last events of every connection the shared
       # QUIC suites open, attached to a failing test's report. On for the JDK 21 / JNI leg only; the FFM leg
@@ -1648,7 +1652,7 @@ jobs:
           - name: "FFM"
             args: ""
             test-launcher-jdk: ""
-            core-dump: "false"
+            core-dump: "true"
             audit: "false"
             ring: "0"
             jfr: "true"
@@ -1984,7 +1988,7 @@ jobs:
           shopt -s nullglob
           cores=(/tmp/cores/core.*)
           if [ ${#cores[@]} -eq 0 ]; then
-            echo "No core dumps captured — the run failed without a native abort (or core_pattern was overridden)."
+            echo "No core dumps captured — the run failed without a native abort, the leg did not arm core capture (core-dump: false), or core_pattern was overridden. Look for hs_err and the TEST RUNNING line above the panic."
             echo "found=false" >>"$GITHUB_OUTPUT"
           else
             echo "found=true" >>"$GITHUB_OUTPUT"
@@ -2265,6 +2269,7 @@ jobs:
     timeout-minutes: 45
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
@@ -3189,6 +3194,7 @@ jobs:
     # recv_info UAF lifecycle guard on the forked jvmTest worker.
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
       # linux-quiche-env, NOT setup-linux-fuzz: this lane is a heap-corruption guard, so it has to
@@ -3259,7 +3265,7 @@ jobs:
           shopt -s nullglob
           cores=(/tmp/cores/core.*)
           if [ ${#cores[@]} -eq 0 ]; then
-            echo "No core dumps captured — the run failed without a native abort (or core_pattern was overridden)."
+            echo "No core dumps captured — the run failed without a native abort, the leg did not arm core capture (core-dump: false), or core_pattern was overridden. Look for hs_err and the TEST RUNNING line above the panic."
             echo "found=false" >>"$GITHUB_OUTPUT"
           else
             echo "found=true" >>"$GITHUB_OUTPUT"
@@ -3366,6 +3372,7 @@ jobs:
     # on the pure-JVM http3 lanes.
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
       # linux-quiche-env, NOT setup-linux-fuzz: the quiche-header leg drives quiche over JNI and
