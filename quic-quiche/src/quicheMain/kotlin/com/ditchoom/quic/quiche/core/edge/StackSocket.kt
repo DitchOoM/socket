@@ -180,7 +180,7 @@ internal fun StackSocket.ioOf(
         }
         is StackSocket.Linked -> {
             val link = socket.io()
-            SocketIo(link, SocketRefs(descriptorOf(link.carryingWaits()), descriptorOf(link.secondWaits())))
+            SocketIo(link, SocketRefs(socket.links.watch(link.carryingWaits()), socket.links.watch(link.secondWaits())))
         }
         is StackSocket.Network -> nwSocketIo(this, wake)
         is StackSocket.Lent -> SocketIo(LentIo(channel, peers, factory, drops, wake), SocketRefs(notPolledRef(), notPolledRef()))

@@ -1,13 +1,12 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.io.loop.PollHandle
 import com.ditchoom.io.loop.SocketRef
-import com.ditchoom.io.loop.socketRefOf
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.ready.ClientIo
@@ -44,6 +43,8 @@ internal sealed interface NativeLinks {
     class Engine(
         val engine: DatagramEngine,
         val probe: LinkProbe,
+        /** What the loop's poller watches for a link's socket. */
+        val watch: (LinkWaits) -> SocketRef,
     ) : NativeLinks
 }
 
@@ -123,7 +124,7 @@ internal fun specOf(
         peering = Peering.Connected(peer.toPeerKey()),
         binding = NetworkBinding.DefaultRoute,
         share = PortShare.Alone,
-        buffers = SocketBufferSizes.Sized(send = ByteCount(buffers.sendBytes.toLong()), receive = ByteCount(buffers.receiveBytes.toLong())),
+        buffers = SocketBufferSizes.Sized(send = buffers.sendBytes.bytes, receive = buffers.receiveBytes.bytes),
         batching = UdpBatching.Newest,
         fragmentation = Fragmentation.Never,
     )
@@ -146,14 +147,3 @@ internal fun LinkedSocket.io(): LinkBatchIo =
         },
         links.probe,
     )
-
-/** The poller's reference to the descriptor under [waits]. */
-@OptIn(InternalIoApi::class)
-internal fun descriptorOf(waits: LinkWaits): SocketRef =
-    when (waits) {
-        is LinkWaits.Readiness -> socketRefOf { PollHandle.Descriptor(waits.fd) }
-        else -> throw IllegalStateException("a linked socket on the native stack waits on its descriptor")
-    }
-
-@OptIn(InternalIoApi::class)
-internal fun PeerKey.isUnknown(): Boolean = this == PeerKey.Unknown
