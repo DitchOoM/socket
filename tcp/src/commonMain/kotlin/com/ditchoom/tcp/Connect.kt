@@ -22,6 +22,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.dialEnd
+import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -59,7 +60,11 @@ private suspend fun observedDial(
     // The connection's own place at the config's memory, when somebody observes [Buffers]; else the config's factory, untouched.
     val memory = BufferSeat.of(config.bufferFactory, watch, recorder.at)
     val seated = if (memory === config.bufferFactory) config else config.withBufferFactory(memory)
-    val answer = withContext(recorder) { dial(host, port, seated) }
+    // A cancel as the dial returns drops its answer: the connected socket is closed then.
+    val answer =
+        heldUntilReturned<ClientSocket, Outcome<ClientSocket>>({ it.close() }) { hold ->
+            withContext(recorder) { dial(host, port, seated).also { dialed -> dialed.fold(hold) { } } }
+        }
     val socket =
         answer.getOrElse { failure ->
             BufferSeat.finish(memory)

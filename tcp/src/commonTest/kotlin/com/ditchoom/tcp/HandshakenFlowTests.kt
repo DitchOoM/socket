@@ -105,6 +105,30 @@ class HandshakenFlowTests {
             assertEquals(3, finished.count { !it.isOpen }, "every socket was closed, delivered or not")
         }
 
+    /** The order a server stopped as a client finished its handshake takes: the socket is made, and nobody is left to be given it. */
+    @Test
+    fun aSocketWhoseHandshakeEndsAsTheCollectorIsCancelledIsClosed() =
+        runTest {
+            val finished = FakeClientSocket()
+            lateinit var collecting: kotlinx.coroutines.Job
+            val flow =
+                handshakenFlow<Int>(
+                    maxPending = 8,
+                    timeout = 5.seconds,
+                    acceptEach = { deliver ->
+                        deliver(1)
+                        awaitCancellation()
+                    },
+                    closeRaw = { },
+                    handshake = { finished.also { collecting.cancel() } },
+                    refused = { _, _ -> },
+                )
+            collecting = launch { flow.collect { } }
+            advanceUntilIdle()
+            assertTrue(collecting.isCancelled)
+            assertTrue(!finished.isOpen, "the socket whose handshake had just ended was dropped open")
+        }
+
     @Test
     fun aHandshakeThatFailsIsReportedAndTheNextConnectionIsStillDelivered() =
         runTest {

@@ -26,6 +26,7 @@ import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
+import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -103,27 +104,29 @@ class SelectorServerSocket(
         // A named port binds host (default localhost), an unnamed one an ephemeral port on every interface that IPv4
         // loopback clients reach (see bindEphemeralServerChannel).
         val server =
-            withContext(Dispatchers.IO) {
-                val channel =
-                    try {
-                        if (port >
-                            0
-                        ) {
-                            bindNamed(InetSocketAddress(host ?: "localhost", port), backlog)
-                        } else {
-                            bindEphemeralServerChannel(backlog)
+            heldUntilReturned<ServerSocketChannel, ServerSocketChannel>({ it.closeQuietly() }) { hold ->
+                withContext(Dispatchers.IO) {
+                    val channel =
+                        try {
+                            if (port >
+                                0
+                            ) {
+                                bindNamed(InetSocketAddress(host ?: "localhost", port), backlog)
+                            } else {
+                                bindEphemeralServerChannel(backlog)
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            throw wrapJvmException(e, host, port)
                         }
-                    } catch (e: CancellationException) {
-                        throw e
+                    try {
+                        channel.configureBlocking(false)
+                        channel.also(hold)
                     } catch (e: Throwable) {
+                        channel.closeQuietly()
                         throw wrapJvmException(e, host, port)
                     }
-                try {
-                    channel.configureBlocking(false)
-                    channel
-                } catch (e: Throwable) {
-                    channel.closeQuietly()
-                    throw wrapJvmException(e, host, port)
                 }
             }
         // A loop that dies under the listener closes it, which ends the flow.
