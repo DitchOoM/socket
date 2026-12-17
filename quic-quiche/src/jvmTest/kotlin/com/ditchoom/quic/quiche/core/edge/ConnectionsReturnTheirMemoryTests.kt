@@ -8,6 +8,7 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.core.conn.CopySlots
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
@@ -186,28 +187,67 @@ internal object PoolRuns {
     fun out(): Int = outByClass().values.sum()
 
     /** The pool's own count of runs out, a loop's cache included. */
-    fun rawOut(): Int = classes().sumOf { it.second.out }
+    fun rawOut(): Int = snapshot().raw.values.sum()
 
     /** What each of the pool's classes has out, by the class's name, less the shared loops' copy slots in it. */
-    fun outByClass(): Map<String, Int> {
-        val cache = sharedLoopCopyRuns()
-        return classes().associate { (name, c) -> name to (c.out - minOf(c.out, cache[name] ?: 0)) }
-    }
+    fun outByClass(): Map<String, Int> = snapshot().out()
 
     fun describe(): String {
-        val cache = sharedLoopCopyRuns()
+        val now = snapshot()
         return classes().joinToString { (name, c) -> "$name out=${c.out} slabs=${c.slabs} idle=${c.idle}" } +
-            "; the shared loops' copy slots made on use, by class: $cache"
+            "; the shared loops' copy slots made on use, by class: ${now.cache}"
     }
+
+    /** The pool's count of runs out by class and the shared loops' copy slots in it, read as one value. */
+    class Snapshot(
+        val raw: Map<String, Int>,
+        val cache: Map<String, Int>,
+    ) {
+        /** What is out, less the loops' own cache. */
+        fun out(): Map<String, Int> = raw.mapValues { (name, out) -> out - minOf(out, cache[name] ?: 0) }
+    }
+
+    /**
+     * The pool's count and the loops' copy slots, one value: neither moved between the two reads. A loop makes a slot's
+     * memory (a pool run) and then enters the slot in its table, so a read of the table and then of the pool, or the other
+     * way, can be a slot apart, and the gates that subtract the one from the other were a slot or several off while
+     * the loops made slots under load. A read is accepted when no loop was making or freeing memory before it, none after,
+     * and each loop's count of changes was the same at both ends; otherwise it is read again, until [CONSISTENT_NANOS] pass.
+     */
+    fun snapshot(): Snapshot {
+        val sets = sharedSets()
+        return consistently(changes = { loopChanges(sets) }) {
+            Snapshot(classes().associate { (name, c) -> name to c.out }, sharedLoopCopyRuns(sets))
+        }
+    }
+
+    /** Reads [read] until [changes] says nothing was moving before it and the same after it. A read that never settles answers the last. */
+    fun <T> consistently(
+        changes: () -> List<Any>,
+        read: () -> T,
+    ): T {
+        val bound = System.nanoTime() + CONSISTENT_NANOS
+        while (true) {
+            val before = changes()
+            val value = read()
+            val after = changes()
+            val settled = before == after && before.none { it is CopySlots.Changes && it.inFlight }
+            if (settled || System.nanoTime() > bound) return value
+            Thread.onSpinWait()
+        }
+    }
+
+    /** Every shared loop's identity and its copy slots' changes, in one list: equal at both ends of a read when nothing moved. */
+    private fun loopChanges(sets: List<LoopSet>): List<Any> =
+        sets.flatMap { set -> runningLoopsOf(set).flatMap { listOf(it, it.shared.slots.changes()) } }
 
     /**
      * The runs the process's shared client loops hold as copy slots made on use, by the pool class of one slot. A burst of
      * datagrams past a loop's own [LoopMemory.COPY_SLOTS] makes slots, each a pool run, and the loop keeps them for its life
      * (at most [LoopMemory.COPY_CAP] less its own slots a loop): they are not a connection's and no connection ends them.
-     * Read from the loops' slot tables, which only the loop thread writes: quiet loops are exact, a busy one may be a slot behind.
+     * Read alone it can be a slot behind a loop that is making one; [snapshot] reads it with the pool's count.
      */
-    fun sharedLoopCopyRuns(): Map<String, Int> {
-        val sets = sharedSets()
+    fun sharedLoopCopyRuns(sets: List<LoopSet> = sharedSets()): Map<String, Int> {
         val made = HashMap<String, Int>()
         for (set in sets) {
             val slots = runningLoopsOf(set).sumOf { it.shared.slots.madeOnUse() }
@@ -255,6 +295,7 @@ internal object PoolRuns {
             else -> "run"
         }
 
+    private const val CONSISTENT_NANOS = 15_000_000_000L
     private const val SMALL2_BYTES = 4 * 1024
     private const val SMALL3_BYTES = 16 * 1024
 }

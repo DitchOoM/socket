@@ -539,7 +539,8 @@ public final class com/ditchoom/testkit/flight/StateNotes {
 
 public final class com/ditchoom/testkit/flight/TestFlights {
 	public static final field INSTANCE Lcom/ditchoom/testkit/flight/TestFlights;
-	public final fun begin ()V
+	public final fun begin (Lcom/ditchoom/testkit/flight/TestName;)V
+	public static synthetic fun begin$default (Lcom/ditchoom/testkit/flight/TestFlights;Lcom/ditchoom/testkit/flight/TestName;ILjava/lang/Object;)V
 	public final fun failed (Lcom/ditchoom/testkit/flight/TestName;)Lcom/ditchoom/testkit/flight/EvidenceWritten;
 	public final fun passed ()V
 	public final fun writeTraces (Lcom/ditchoom/testkit/flight/TestName;Ljava/util/List;)Lcom/ditchoom/testkit/flight/EvidenceWritten;

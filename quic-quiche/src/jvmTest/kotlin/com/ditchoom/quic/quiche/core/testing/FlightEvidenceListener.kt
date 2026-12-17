@@ -16,7 +16,7 @@ import org.junit.platform.launcher.TestIdentifier
  */
 class FlightEvidenceListener : TestExecutionListener {
     override fun executionStarted(testIdentifier: TestIdentifier) {
-        if (testIdentifier.isTest) TestFlights.begin()
+        if (testIdentifier.isTest) TestFlights.begin(nameOf(testIdentifier))
     }
 
     override fun executionFinished(

@@ -2,18 +2,23 @@ package com.ditchoom.testkit.flight
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -25,8 +30,54 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class RingTrailTests {
+    /**
+     * A body that starts thousands of coroutines keeps none of the ended ones, nor what their contexts reach: on CI 2,000 stopped
+     * event loops stayed in memory through them and filled the heap. What the dump says of an ended coroutine stays.
+     */
+    @Test
+    fun anEndedCoroutineIsNamedByTheTrailButNoLongerHeldByIt() =
+        recordedBlocking {
+            val trail = RingTrail(64)
+            val reached = endedAndReached(trail)
+            repeat(GC_TRIES) {
+                if (reached.any { it.get() != null }) {
+                    System.gc()
+                    delay(20.milliseconds)
+                }
+            }
+            val text = assertIs<ResumesDump.Taken>(trail.dump()).text
+            assertTrue(reached.all { it.get() == null }, "the trail still reaches what an ended coroutine's context held: $text")
+            assertTrue(text.lines().any { "#" in it && " done StandaloneCoroutine Completed: " in it }, text)
+            assertTrue(text.lines().any { "#" in it && " cut StandaloneCoroutine Cancelled: " in it }, text)
+        }
+
+    /** Runs one coroutine to its end and cancels another, each with a [Reached] in its context, under [trail]. */
+    private suspend fun endedAndReached(trail: RingTrail): List<WeakReference<Reached>> =
+        withContext(Dispatchers.Default) {
+            // A scope of its own, not the recorded test's: the test's own trail follows what runs under it.
+            val scope = CoroutineScope(trail.element + Dispatchers.Default + Job())
+            val done = Reached()
+            val cut = Reached()
+            scope.launch(CoroutineName("done") + done) { yield() }.join()
+            val parked = CompletableDeferred<Unit>()
+            val waiter =
+                scope.launch(CoroutineName("cut") + cut) {
+                    parked.complete(Unit)
+                    awaitCancellation()
+                }
+            parked.await()
+            waiter.cancelAndJoin()
+            scope.cancel()
+            listOf(WeakReference(done), WeakReference(cut))
+        }
+
+    private class Reached : AbstractCoroutineContextElement(Reached) {
+        companion object Key : CoroutineContext.Key<Reached>
+    }
+
     @Test
     fun aCoroutineWhoseEventsLeftTheRingStillShowsItsLastSuspension() =
         recordedBlocking {
@@ -260,3 +311,6 @@ private class LeaveHeld(
         oldState: Unit,
     ) = leave.await()
 }
+
+/** Collections asked for at most while a weak reference is awaited: 5 s. */
+private const val GC_TRIES = 250

@@ -30,7 +30,11 @@ import kotlin.time.Duration.Companion.seconds
  * went quiet or the poller lost a wake-up. The wait is answered by [HandshakeSeam], so no test waits a real bound.
  */
 class LinuxHandshakeStallTests {
-    private val tls = TransportConfig.Default.leaked().withConnectTimeout(10.seconds).withTls(TlsConfig.Insecure)
+    private val tls =
+        TransportConfig.Default
+            .leaked()
+            .withConnectTimeout(10.seconds)
+            .withTls(TlsConfig.Insecure)
 
     private suspend fun stalledClient(port: Int): String {
         FailureDetail.clear()
@@ -98,7 +102,11 @@ class LinuxHandshakeStallTests {
             try {
                 withTlsServer(
                     LinuxHandshakeStallTests::class,
-                    config = TransportConfig.Default.leaked().withConnectTimeout(1.seconds).observe(AllLayers.Info, events.observer),
+                    config =
+                        TransportConfig.Default
+                            .leaked()
+                            .withConnectTimeout(1.seconds)
+                            .observe(AllLayers.Info, events.observer),
                 ) { port ->
                     val silent = ClientSocket.connect("127.0.0.1", port).fold({ it }, { error("no connection: $it") })
                     val refusal = withTimeout(10.seconds) { events.next<HandshakeRefused>() }.failure

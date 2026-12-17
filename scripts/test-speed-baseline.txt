@@ -94,8 +94,6 @@ tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatDeadlineAllocationTest
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SeatReaderUnreadTest.kt|allocation read outside AllocationWindows: val before = threads.getThreadAllocatedBytes(id)
 tcp/src/jvmTest/kotlin/com/ditchoom/tcp/internal/seat/SharedSeatReadsAllocationTest.kt|allocation read outside AllocationWindows: val before = threads.getThreadAllocatedBytes(id)
 tcp/src/linuxTest/kotlin/com/ditchoom/tcp/LinuxCloseDuringConnectTests.kt|delay(PREMISE_WAIT)  // then assertTrue(
-testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicIdleTimeoutTestSuite.kt|assertTrue( waited < STALLED_HANDSHAKE_IDLE, "the bound that fired must be the establishment deadline ($bound), not the idle timer, which is " + "$STALLED_HANDSHAKE_IDLE away; it took $waited", )
-testsuite/src/commonMain/kotlin/com/ditchoom/testsuite/quic/QuicIdleTimeoutTestSuite.kt|assertTrue( waited >= RESUMED_BOUND - DEADLINE_SLACK, "only the establishment deadline ($RESUMED_BOUND) may end it: its idle timer is $STALLED_HANDSHAKE_IDLE " + "away, and the $REMEMBERED_IDLE of the ticket's server (qu
 testsuite/src/jvmTest/kotlin/com/ditchoom/testsuite/quic/StallDumpTests.kt|Thread.sleep(400)  // then assertFalse("STALL-DUMP" in printed, "a disarmed dump printed:\n$printed")
 udp/src/jvmTest/kotlin/com/ditchoom/transport/SocketAddressAllocationTest.kt|allocation read outside AllocationWindows: val before = bean.getThreadAllocatedBytes(tid)
 udp/src/jvmTest/kotlin/com/ditchoom/udp/DatagramValueClassAllocationTest.kt|allocation read outside AllocationWindows: val before = bean.getThreadAllocatedBytes(tid)

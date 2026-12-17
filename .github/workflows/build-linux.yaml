@@ -75,6 +75,8 @@ on:
 # Every job below shares this. Workflow-level (not a step export, not a per-job repeat) so it covers
 # the FIRST Gradle invocation in each of them — there is no longer a version step to run first.
 env:
+  # A panic in quiche (panic = abort) kills the test process; its backtrace is the only trace left of where.
+  RUST_BACKTRACE: "1"
   # The run's single version, for every Gradle invocation in this workflow; build.gradle.kts fails a
   # CI build that was not handed one. .github/actions/linux-quiche-env asserts it is non-empty
   # ahead of its toolchain setup.
@@ -949,12 +951,15 @@ jobs:
     needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # The compile step's lid (45) + the test step's lid (55) + 15 for the setup before them + 10 for the evidence and uploads
+    # after: a job lid that arrives first keeps no log and runs no upload.
+    timeout-minutes: 125
     # Every jvmTest worker in this job mirrors its JVM fatal-error log (hs_err) to
     # stderr so a native crash (the intermittent JNI SIGABRT) is fully visible in
     # the live job log, not just an opaque exit 134. See quic-quiche/build.gradle.kts.
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
       # JDK 25 runs Gradle and the jvmTest suites (the build's default launcher). jvm-jdk21 keeps the 21
@@ -1175,7 +1180,9 @@ jobs:
         shell: bash
         run: bash .github/scripts/runner-facts.sh start build/jvm-logs/runner-facts.txt
       - name: Run checks and tests
-        timeout-minutes: 45
+        # 55: the watchdog below fires at 42 minutes into the step at the latest (15 minutes of silence before that) and
+        # its evidence takes at most 262 s (test-hang-evidence.sh), so the step ends by itself with room to spare.
+        timeout-minutes: 55
         env:
           # Inventory came back empty on this lane; a skip here means a broken environment, not an
           # accommodation. See .github/actions/skip-inventory.
@@ -1205,9 +1212,9 @@ jobs:
                   date -u
                   echo "== processes =="
                   ps -eo pid,rss,etimes,comm,args | grep -E 'GradleWorkerMain|GradleDaemon|test\.kexe|java|kotlin' | grep -v grep || true
-                  for p in $(pgrep -f 'GradleWorkerMain' 2>/dev/null); do
-                    echo "===== jstack (JVM worker) pid=$p ====="; jstack -l "$p" 2>&1 || true
-                  done
+                  # The JVM workers: threads, heap histogram, recording and (heap nearly full) heap into build/jvm-logs,
+                  # then stopped. The same script as the other lanes keep, not a second copy of it.
+                  .github/scripts/test-hang-evidence.sh 0 build/jvm-logs 2>&1 || true
                   for p in $(pgrep -f 'test\.kexe' 2>/dev/null); do
                     echo "===== gdb backtrace (native) pid=$p ====="
                     sudo gdb -p "$p" -batch -ex 'thread apply all bt' 2>&1 | head -500 || true
@@ -1615,14 +1622,15 @@ jobs:
     needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    # 40, not 25: the step lid below is now 24 (see its note on QUIC_TEST_TIME_SCALE=3), and a job
-    # timeout at or below the step timeout would fire first, which is the failure mode the step lid
-    # exists to prevent — the job dies without ever running the report-upload steps.
-    timeout-minutes: 40
+    # The steps before the tests have lids of 5 and 12 minutes, 10 more for the rest of the setup, the test step's lid is 28
+    # and 10 are left after it for the evidence and the uploads: a job timeout that arrives first keeps no log and runs no
+    # upload, which is the failure mode the step lid exists to prevent.
+    timeout-minutes: 65
     # quicCrashDiag mirrors any JVM fatal-error log (hs_err) to stderr and arms the
     # recv_info UAF lifecycle guard on the forked jvmTest worker.
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
       QUIC_MIGRATION_REQUIRE_RUN: "1"
       # Protocol ring (testsuite TraceRing.kt): the last events of every connection the shared
       # QUIC suites open, attached to a failing test's report. On for the JDK 21 / JNI leg only; the FFM leg
@@ -1648,7 +1656,7 @@ jobs:
           - name: "FFM"
             args: ""
             test-launcher-jdk: ""
-            core-dump: "false"
+            core-dump: "true"
             audit: "false"
             ring: "0"
             jfr: "true"
@@ -1817,7 +1825,8 @@ jobs:
         with:
           artifact: test-reports-linux-quiche-jvm-${{ strategy.job-index }}
       - name: Run quic JVM tests (${{ matrix.leg.name }})
-        timeout-minutes: 24
+        # 28: the hang evidence starts at 20 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        timeout-minutes: 28
         env:
           # Every leg builds its own natives and inventoried zero skips.
           SOCKET_REQUIRE_ALL_TESTS: "1"
@@ -1826,7 +1835,7 @@ jobs:
           # test worker's threads into this log before the step lid kills them without a trace. The wait
           # is shortened to what is left of the job's 40 minutes, so a slow setup cannot let the job
           # timeout arrive first.
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 1200 40)" &
+          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 1200 65)" &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           if [ "${{ matrix.leg.core-dump }}" = "true" ]; then
@@ -1984,7 +1993,7 @@ jobs:
           shopt -s nullglob
           cores=(/tmp/cores/core.*)
           if [ ${#cores[@]} -eq 0 ]; then
-            echo "No core dumps captured — the run failed without a native abort (or core_pattern was overridden)."
+            echo "No core dumps captured — the run failed without a native abort, the leg did not arm core capture (core-dump: false), or core_pattern was overridden. Look for hs_err and the TEST RUNNING line above the panic."
             echo "found=false" >>"$GITHUB_OUTPUT"
           else
             echo "found=true" >>"$GITHUB_OUTPUT"
@@ -2090,6 +2099,9 @@ jobs:
   # the last had completed 54 classes, 74 minutes of test time, when the 35-minute jstack caught a class five seconds
   # after it started, not hung), so the five classes of 290 s or more (ReadWaitCancel 769 s, SendChunks 402 s,
   # DatagramQueue 309 s, ReadHoldCell 299 s, CopySlots 292 s; ~34 minutes of test time) form the `slow reads` shard.
+  # Lincheck 4.0 checks the relaxed Java memory model, which made SendChunksWrapAround 20 s -> 941 to 1154 s and the rest 2 to 4x slower (runs
+  # 49898410642 and 49923242354), past the 35-minute budget in run 49944284510: it, LoopLaneStop, LaneRing and SenderGateOwed (41 of the
+  # 87 minutes of test time) form the `wrap and stop` shard.
   # The checks need no quiche natives (plain Kotlin state) but the job still takes them like jvm-jdk21, so
   # the module configures exactly as it does in checks-tests.
   lincheck-quiche:
@@ -2097,7 +2109,8 @@ jobs:
     needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -2106,8 +2119,10 @@ jobs:
             args: "--tests '*SendChunksEncodeLincheckTest' --tests '*HandlerLaneLincheckTest' --tests '*FinishWaitLincheckTest'"
           - name: "slow reads"
             args: "--tests '*ReadWaitCancelLincheckTest' --tests '*SendChunksLincheckTest' --tests '*DatagramQueueLincheckTest' --tests '*ReadHoldCellLincheckTest' --tests '*CopySlotsLincheckTest'"
+          - name: "wrap and stop"
+            args: "--tests '*SendChunksWrapAroundLincheckTest' --tests '*LoopLaneStopLincheckTest' --tests '*LaneRingLincheckTest' --tests '*SenderGateOwedLincheckTest'"
           - name: "rest"
-            args: "-PlincheckExclude=*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest,*FinishWaitLincheckTest,*ReadWaitCancelLincheckTest,*SendChunksLincheckTest,*DatagramQueueLincheckTest,*ReadHoldCellLincheckTest,*CopySlotsLincheckTest"
+            args: "-PlincheckExclude=*SendChunksWrapAroundLincheckTest,*LoopLaneStopLincheckTest,*LaneRingLincheckTest,*SenderGateOwedLincheckTest,*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest,*FinishWaitLincheckTest,*ReadWaitCancelLincheckTest,*SendChunksLincheckTest,*DatagramQueueLincheckTest,*ReadHoldCellLincheckTest,*CopySlotsLincheckTest"
     steps:
       - uses: actions/checkout@v7
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
@@ -2125,11 +2140,12 @@ jobs:
       # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
       # before the step lid kills them without a trace.
       - name: Run the Lincheck model checks
-        timeout-minutes: 38
+        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 45)" &
+          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh :quic-quiche:lincheckTest ${{ matrix.shard.args }} \
@@ -2185,7 +2201,8 @@ jobs:
     needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -2212,11 +2229,12 @@ jobs:
       # A shard still going at 35 of its 38 minutes is hung: print every test worker's threads into this log
       # before the step lid kills them without a trace.
       - name: Run the Lincheck model checks
-        timeout-minutes: 38
+        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 45)" &
+          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh ${{ matrix.shard.tasks }} \
@@ -2262,9 +2280,11 @@ jobs:
     needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
+    timeout-minutes: 75
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
@@ -2320,11 +2340,12 @@ jobs:
       # A run still going at 35 minutes (or 3 before the job's 45 run out) is hung; a healthy one takes about 10. Its
       # test workers' threads go into the log and build/jvm-logs, then the workers are stopped so the upload runs.
       - name: Run JVM tests on JDK 21
-        timeout-minutes: 38
+        # 45: the hang evidence starts at 35 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        timeout-minutes: 45
         env:
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 45)" &
+          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 2100 75)" &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           .github/scripts/gradle-retry.sh \
@@ -2405,7 +2426,8 @@ jobs:
     # the 4.x WebTransport, and 5.0 answers a WebTransport connect with a typed refusal until then.
     if: ${{ false && !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # 10 for the setup, the test step's lid is 20, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
+    timeout-minutes: 40
     env:
       # JVM + JS/Wasm only: no module declares the Linux K/N targets (see quiche-jvm's test step).
       ORG_GRADLE_PROJECT_linuxTargets: "false"
@@ -3135,7 +3157,8 @@ jobs:
     needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The steps have lids of 10 and 15 minutes, 5 for the setup, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
+    timeout-minutes: 40
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
@@ -3184,11 +3207,13 @@ jobs:
     # 40, not 20: the step lid below is now 24 (QUIC_TEST_TIME_SCALE=3 — see its note). A job
     # timeout at or below the step lid fires first and takes the core-dump post-mortem steps with
     # it, which are the entire point of this lane.
-    timeout-minutes: 40
+    # Steps before the tests have lids of 12 minutes, 10 for the rest of the setup, the test step's lid is 24, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
+    timeout-minutes: 60
     # quicCrashDiag mirrors any JVM fatal-error log (hs_err) to stderr and arms the
     # recv_info UAF lifecycle guard on the forked jvmTest worker.
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
       # linux-quiche-env, NOT setup-linux-fuzz: this lane is a heap-corruption guard, so it has to
@@ -3259,7 +3284,7 @@ jobs:
           shopt -s nullglob
           cores=(/tmp/cores/core.*)
           if [ ${#cores[@]} -eq 0 ]; then
-            echo "No core dumps captured — the run failed without a native abort (or core_pattern was overridden)."
+            echo "No core dumps captured — the run failed without a native abort, the leg did not arm core capture (core-dump: false), or core_pattern was overridden. Look for hs_err and the TEST RUNNING line above the panic."
             echo "found=false" >>"$GITHUB_OUTPUT"
           else
             echo "found=true" >>"$GITHUB_OUTPUT"
@@ -3336,7 +3361,8 @@ jobs:
     needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # 5 for the setup, the fuzz step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -3366,6 +3392,7 @@ jobs:
     # on the pure-JVM http3 lanes.
     env:
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
     steps:
       - uses: actions/checkout@v7
       # linux-quiche-env, NOT setup-linux-fuzz: the quiche-header leg drives quiche over JNI and
@@ -3499,7 +3526,8 @@ jobs:
     needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # The build before the fuzz step is cached; its lid is 12, 10 for the uploads, 8 for the setup: a job timeout that arrives first keeps no log and runs no upload.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -3576,7 +3604,8 @@ jobs:
     needs: natives
     if: ${{ !inputs.natives-only }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # 5 for the setup, the step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-linux-fuzz

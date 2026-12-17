@@ -37,9 +37,10 @@ internal class RecordingIo(
 /** Echoes every stream the core server accepts, for the length of [body], which gets the server's port. */
 internal suspend fun withEchoServer(
     unsolicited: suspend CoreConnection.() -> Unit = {},
+    onAccepted: (CoreConnection) -> Unit = {},
     body: suspend CoroutineScope.(port: Int) -> Unit,
 ) {
-    withCoreEchoServer(unsolicited = unsolicited) { server -> body(server.port) }
+    withCoreEchoServer(unsolicited = unsolicited, onAccepted = onAccepted) { server -> body(server.port) }
 }
 
 /**

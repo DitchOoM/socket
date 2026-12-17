@@ -55,6 +55,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # A panic in quiche (panic = abort) kills the test process; its backtrace is the only trace left of where.
+  RUST_BACKTRACE: "1"
   # build.gradle.kts refuses a CI build with no version. Nothing here is published.
   ORG_GRADLE_PROJECT_version: "0.0.0-deepchecks"
   # The budget the PR lanes run their QUIC tests under (see build-linux.yaml, build-apple.yaml).

@@ -145,3 +145,10 @@ internal actual fun dumpHeap(
     }
 
 internal actual fun captureHeavyIds(): String = jvmSetting("core.capture.heavy", "CORE_CAPTURE_HEAVY")
+
+internal actual fun newFlightSpill(
+    test: TestName,
+    directory: String,
+): com.ditchoom.trace.FlightSpill? = null
+
+internal actual fun flightLimitBytes(): Long = com.ditchoom.trace.FlightEvidence.DEFAULT_LIMIT_BYTES

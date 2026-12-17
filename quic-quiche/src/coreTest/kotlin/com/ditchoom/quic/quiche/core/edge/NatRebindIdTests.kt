@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
@@ -96,27 +97,47 @@ class NatRebindIdTests {
     }
 }
 
-/** The server's quiche connection, read for its count of the client's spare ids. */
+/**
+ * The server's quiche connection, read for its count of the client's spare ids.
+ *
+ * The handle is dropped the moment the core frees the connection: a read of freed quiche memory is undefined (it crashed the
+ * test JVM from inside `Mode::network_model` once the freed bytes were reused), so what a test still wants to know after the free
+ * is read first and kept ([pathsAtFree], [localErrorAtFree]), and every read after it answers from those.
+ */
 internal class ServerConn {
     @Volatile private var conn: QuicheConn? = null
     private lateinit var api: QuicheApi
 
+    @Volatile private var pathsAtFree: Int? = null
+
+    @Volatile private var localErrorAtFree: QuicError? = null
+
     fun spareIds(): Long = conn?.let { api.connAvailableDcids(it) } ?: -1L
 
-    /** quiche's counts for the server's path [index], or none when it holds no such path. */
+    /** quiche's counts for the server's path [index], or none when it holds no such path or the connection is freed. */
     fun pathStats(index: Long): com.ditchoom.quic.quiche.QuicPathStats? = conn?.let { api.connPathStats(it, index) }
 
+    /** How many paths the server's connection holds (as many as were read of it before the core freed it), at most [MAX_PATHS]. */
+    fun paths(): Int = pathsAtFree ?: conn?.let { countPaths(it) } ?: 0
+
     /** quiche's own error, once it closed the connection itself; null while it has not. */
-    fun localError() = conn?.let { api.connLocalError(it) }
+    fun localError(): QuicError? = conn?.let { api.connLocalError(it) } ?: localErrorAtFree
 
     /** How many times the core freed the server's quiche connection. */
     @Volatile var freed = 0
         private set
 
+    private fun countPaths(handle: QuicheConn): Int = (0L until MAX_PATHS).count { api.connPathStats(handle, it) != null }
+
     fun over(inner: QuicheApi): QuicheApi {
         api = inner
         return object : QuicheApi by inner {
             override fun connFree(conn: QuicheConn) {
+                if (conn == this@ServerConn.conn) {
+                    pathsAtFree = countPaths(conn)
+                    localErrorAtFree = inner.connLocalError(conn)
+                    this@ServerConn.conn = null
+                }
                 freed++
                 inner.connFree(conn)
             }
@@ -127,9 +148,14 @@ internal class ServerConn {
                 bufLen: Int,
                 info: QuicheRecvInfo,
             ): Int {
+                if (this@ServerConn.conn != conn) pathsAtFree = null
                 this@ServerConn.conn = conn
                 return inner.connRecv(conn, buf, bufLen, info)
             }
         }
+    }
+
+    private companion object {
+        const val MAX_PATHS = 4L
     }
 }

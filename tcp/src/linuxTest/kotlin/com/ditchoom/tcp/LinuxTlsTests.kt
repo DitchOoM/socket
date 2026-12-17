@@ -25,7 +25,12 @@ class LinuxTlsTests {
                 .connect(
                     "www.google.com",
                     443,
-                    (TransportConfig.Default.leaked().withNoDelay().withConnectTimeout(10.seconds)).withTls(TlsConfig.Default),
+                    (
+                        TransportConfig.Default
+                            .leaked()
+                            .withNoDelay()
+                            .withConnectTimeout(10.seconds)
+                    ).withTls(TlsConfig.Default),
                 ) {
                     val socket = this
                     assertTrue(socket.isOpen, "TLS socket should be open")

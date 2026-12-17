@@ -660,17 +660,12 @@ allprojects {
 }
 
 // The leak kit (test-shared/leak-kit): every config a test opens connections with gets its own tracked buffer factory, and at the
-// end of each test what a factory still holds is named by where it was taken. OFF unless `-PleakKit` is given together with
-// `-PbufferVersion=<a buffer 7.0 built after buffer #471, publishToMavenLocal>`: its test kit (buffer-testkit) is not on Maven
-// Central yet, and it needs the buffer built with it (the pool's reference counts it reads are not in 7.0.0-alpha06). Off, the
-// tests compile `leaked()` as the identity and nothing else changes. On: JVM tests (and macOS, for the common part).
+// end of each test what a factory still holds is named by where it was taken. OFF unless `-PleakKit` is given: off, the tests
+// compile `leaked()` as the identity and nothing else changes. On: JVM tests (and macOS, for the common part). It uses the
+// buffer-testkit of the buffer version this build uses (`-PbufferVersion` included).
 // `-PleakKitReport=<file>` also sets where the report goes (default: build/reports/leakkit/report.txt).
 val leakKitOn = providers.gradleProperty("leakKit").isPresent
-if (leakKitOn) {
-    check(providers.gradleProperty("bufferVersion").isPresent) {
-        "-PleakKit needs -PbufferVersion=<buffer with buffer-testkit, from publishToMavenLocal>"
-    }
-}
+val leakKitBufferVersion = providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer)
 allprojects {
     if (this != rootProject && name !in setOf("tcp", "udp", "quic-quiche", "http", "http3")) return@allprojects
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
@@ -680,7 +675,7 @@ allprojects {
                 kotlin.srcDir(kit.dir("commonTest/kotlin"))
                 if (leakKitOn) {
                     dependencies {
-                        implementation("com.ditchoom:buffer-testkit:${providers.gradleProperty("bufferVersion").get()}")
+                        implementation("com.ditchoom:buffer-testkit:${leakKitBufferVersion.get()}")
                     }
                 }
             }
@@ -1714,8 +1709,12 @@ subprojects {
 // timingSensitiveTest (its timings are the assertion) and jvmSimTest (seeded runs, not a lane's evidence).
 // maxsize bounds the repository kept in memory-mapped chunks, so one long-lived fork cannot write an unbounded file.
 val jfrEvidence = providers.gradleProperty("jfrEvidence").isPresent
+
+// `-PoomEvidence` (implied by -PjfrEvidence) alone: a lane that must stay untraced still keeps the heap of a JVM that ran
+// out of it, and the JVM exits at once, where it would collect garbage until the lane's time is up.
+val oomEvidence = jfrEvidence || providers.gradleProperty("oomEvidence").isPresent
 val jfrEvidenceExcluded = setOf("lincheckTest", "timingSensitiveTest", "jvmSimTest")
-if (jfrEvidence) {
+if (oomEvidence) {
     allprojects {
         tasks.withType<Test>().configureEach {
             if (name in jfrEvidenceExcluded || name.contains("Allocation")) return@configureEach
@@ -1731,16 +1730,23 @@ if (jfrEvidence) {
                             .relativize(logs.get().asFile.toPath())
                             .toString()
                             .replace('\\', '/')
-                    // The recorder's chunks go to the uploaded directory as they are written, so a killed JVM leaves them. A JVM
-                    // out of heap writes the heap and exits at once, where it would collect garbage until the lane's time is up.
-                    listOf(
-                        "-XX:StartFlightRecording=filename=$dir/jfr-$task-%p.jfr,settings=default,dumponexit=true,maxsize=64m",
-                        "-XX:FlightRecorderOptions=repository=$dir/jfr-chunks",
-                        "-XX:+HeapDumpOnOutOfMemoryError",
-                        "-XX:HeapDumpPath=$dir",
-                        "-XX:HeapDumpGzipLevel=1",
-                        "-XX:+ExitOnOutOfMemoryError",
-                    )
+                    // The recorder's chunks go to the uploaded directory as they are written, so a killed JVM leaves them.
+                    val recorder =
+                        if (jfrEvidence) {
+                            listOf(
+                                "-XX:StartFlightRecording=filename=$dir/jfr-$task-%p.jfr,settings=default,dumponexit=true,maxsize=64m",
+                                "-XX:FlightRecorderOptions=repository=$dir/jfr-chunks",
+                            )
+                        } else {
+                            emptyList()
+                        }
+                    recorder +
+                        listOf(
+                            "-XX:+HeapDumpOnOutOfMemoryError",
+                            "-XX:HeapDumpPath=$dir",
+                            "-XX:HeapDumpGzipLevel=1",
+                            "-XX:+ExitOnOutOfMemoryError",
+                        )
                 },
             )
         }
@@ -2072,6 +2078,9 @@ allprojects {
         )
     tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         for ((key, value) in flightSettings(this)) systemProperty("core.flight.$key", value)
+        // The recordings of ended connections go to files on a writer thread as they end, except where a timing or allocation
+        // gate (or a Lincheck model) must see the production path: there they stay in memory, within the same limit.
+        if (name in probeFreeTasks || name == "lincheckTest" || name == "mainThreadSafetyTest") systemProperty("core.flight.spill", "off")
         // A failed recorded test dumps every coroutine (DebugProbes, which allocates per coroutine) and the JVM names
         // threads after their coroutine. The allocation and timing gates stay off both: they measure the production path.
         if (name !in probeFreeTasks && coroutineDump != "off") {
