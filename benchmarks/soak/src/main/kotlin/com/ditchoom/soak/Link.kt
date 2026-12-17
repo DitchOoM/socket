@@ -12,6 +12,7 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import kotlinx.coroutines.yield
 import java.util.concurrent.ThreadLocalRandom
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -334,6 +335,9 @@ private suspend fun <L> push(
         }
         seq++
         Stats.add("srv.$kind.pushed")
+        // On loopback every write completes inline, so this loop never suspends: a few of them held every processor of the server and
+        // the TLS handshakes waited 10 s for a turn.
+        yield()
     }
     Stats.add("srv.$kind.pushMs", (System.nanoTime() - t0) / 1_000_000)
 }
