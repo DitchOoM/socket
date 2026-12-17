@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.tcp.harness.HarnessConfig
+import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -23,6 +24,7 @@ internal actual fun runTestNoTimeSkipping(
     runBlocking {
         val site = Throwable()
         FailureDetail.clear()
+        awaitSocketsOfEarlierTests()
         val socketsBefore = IoUringManager.activeSockets
         try {
             withTimeout(timeout) {
@@ -69,7 +71,17 @@ internal suspend fun assertSocketCountReturnsTo(before: Int) {
     throw AssertionError("this test $drift (io_uring active sockets before=$before after=$after)")
 }
 
-private val SOCKET_COUNT_SETTLE = 2.seconds
+/**
+ * A test that counts sockets starts from none: a graceful close returns before its descriptor is gone, so one of an earlier test
+ * could otherwise end while this one counts. One that never ends is a leak, told as the earlier test's.
+ */
+internal suspend fun awaitSocketsOfEarlierTests() {
+    val none = withTimeoutOrNull(SOCKET_COUNT_SETTLE) { while (IoUringManager.activeSockets != 0) delay(10) }
+    if (none == null) throw AssertionError("an earlier test left ${IoUringManager.activeSockets} socket(s) counted open")
+}
+
+/** A graceful close may hold its descriptor for [GOODBYE_LIMIT] when the peer never ends; past that, and a little for the ring, it is a leak. */
+private val SOCKET_COUNT_SETTLE = GOODBYE_LIMIT + 2.seconds
 
 actual fun supportsIPv6(): Boolean = true // Linux supports IPv6
 
