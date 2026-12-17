@@ -189,4 +189,55 @@ class EpollSeatPollerTests {
         assertSame(WakeCause.Readable, poller.await(NextDue.None, ready, now()))
         assertEquals(200, ready.tokenAt(0))
     }
+
+    /** Closes [a]'s first end under the poller and makes the next pair, which takes the number just freed. */
+    private fun closeAndReuse(a: IntArray): IntArray {
+        val freed = a[0]
+        close(a[0])
+        a[0] = -1
+        val b = pair()
+        assertEquals(freed, b[0], "the kernel gives the lowest free number, which is the one just closed")
+        return b
+    }
+
+    @Test
+    fun unseatingAKeyWhoseDescriptorWasClosedAndReusedLeavesTheSocketThatHoldsTheNumberSeated() {
+        val a = pair()
+        val stale = poller.seat(refOf(a[0]), Ops.READ, 1)
+        val b = closeAndReuse(a)
+        poller.seat(refOf(b[0]), Ops.READ, 2)
+        poller.unseat(stale)
+        put(b[1])
+        // A wait with a deadline that has passed returns what is ready now, with no sleep.
+        assertSame(WakeCause.Readable, poller.await(NextDue.at(now().value), ready, now()))
+        assertEquals(1, ready.count)
+        assertEquals(2, ready.tokenAt(0))
+    }
+
+    @Test
+    fun changingTheInterestOfAKeyWhoseDescriptorWasClosedAndReusedReadsInvalidAndLeavesTheOtherSeatAlone() {
+        val a = pair()
+        val stale = poller.seat(refOf(a[0]), Ops.READ, 1)
+        val b = closeAndReuse(a)
+        poller.seat(refOf(b[0]), Ops.READ, 2)
+        stale.interest = Ops.READ or Ops.WRITE
+        assertFalse(stale.isValid)
+        put(b[1])
+        assertSame(WakeCause.Readable, poller.await(NextDue.at(now().value), ready, now()))
+        assertEquals(1, ready.count)
+        assertEquals(2, ready.tokenAt(0))
+        assertEquals(Ops.READ, ready.opsAt(0), "the socket that holds the number asked for reads only")
+    }
+
+    @Test
+    fun removingATokenWhoseDescriptorWasClosedAndReusedLeavesTheSocketThatHoldsTheNumberSeated() {
+        val a = pair()
+        poller.add(refOf(a[0]), 1)
+        val b = closeAndReuse(a)
+        poller.add(refOf(b[0]), 2)
+        poller.remove(1)
+        put(b[1])
+        assertSame(WakeCause.Readable, poller.await(NextDue.at(now().value), ready, now()))
+        assertEquals(2, ready.tokenAt(0))
+    }
 }

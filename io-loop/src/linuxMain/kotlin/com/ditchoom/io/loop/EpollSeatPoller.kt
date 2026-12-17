@@ -112,6 +112,33 @@ actual class SeatPoller : Poller {
     private var fds = IntArray(INITIAL_TOKENS) { VACANT }
     private var interests = IntArray(INITIAL_TOKENS)
 
+    // Per descriptor number: the token that holds it now; -1 is a number no seat holds. A descriptor the OS closed under the loop leaves
+    // the kernel's set by itself, and the process may give its number to another socket that is seated: a stale key's next change, or
+    // its unseat, must not reach the socket that holds the number now, so every change to the kernel's set first asks who holds it.
+    private var holders = IntArray(INITIAL_DESCRIPTORS) { VACANT }
+
+    private fun holderOf(fd: Int): Int = if (fd in holders.indices) holders[fd] else VACANT
+
+    private fun hold(
+        fd: Int,
+        token: Int,
+    ) {
+        if (fd >= holders.size) {
+            var size = holders.size
+            while (size <= fd) size *= 2
+            val old = holders
+            holders = IntArray(size) { if (it < old.size) old[it] else VACANT }
+        }
+        holders[fd] = token
+    }
+
+    private fun release(
+        fd: Int,
+        token: Int,
+    ) {
+        if (holderOf(fd) == token) holders[fd] = VACANT
+    }
+
     // The state of a poller shared with the threads that wake it: whoever writes the eventfd is counted in, and close waits them out.
     private val closed = AtomicInt(0)
     private val waking = AtomicInt(0)
@@ -171,6 +198,7 @@ actual class SeatPoller : Poller {
         }
         fds[token] = fd
         interests[token] = interest
+        hold(fd, token)
     }
 
     /** Seats [socket] for [ops], reported as [token]; a socket the OS refuses (closed, or not a descriptor) takes no token. */
@@ -192,7 +220,8 @@ actual class SeatPoller : Poller {
     /** Ends [key]'s seat and returns the token it was reported as. */
     actual fun unseat(key: SeatKey): Int {
         if (key.live) {
-            if (interests[key.token] != 0) ctl(EPOLL_CTL_DEL, key.fd, 0u, 0uL)
+            if (interests[key.token] != 0 && holderOf(key.fd) == key.token) ctl(EPOLL_CTL_DEL, key.fd, 0u, 0uL)
+            release(key.fd, key.token)
             key.end()
         }
         if (key.token < fds.size) fds[key.token] = VACANT
@@ -205,6 +234,8 @@ actual class SeatPoller : Poller {
         from: Int,
         to: Int,
     ): Boolean {
+        // The number was closed and given to another seat: this key's socket is gone, whatever the kernel would answer for the number.
+        if (holderOf(key.fd) != key.token) return false
         val done =
             when {
                 to == 0 -> ctl(EPOLL_CTL_DEL, key.fd, 0u, 0uL)
@@ -225,7 +256,8 @@ actual class SeatPoller : Poller {
 
     actual override fun remove(token: Int) {
         if (token >= fds.size || fds[token] == VACANT) return
-        if (interests[token] != 0) ctl(EPOLL_CTL_DEL, fds[token], 0u, 0uL)
+        if (interests[token] != 0 && holderOf(fds[token]) == token) ctl(EPOLL_CTL_DEL, fds[token], 0u, 0uL)
+        release(fds[token], token)
         fds[token] = VACANT
     }
 
@@ -233,7 +265,7 @@ actual class SeatPoller : Poller {
         token: Int,
         write: WriteInterest,
     ) {
-        if (token >= fds.size || fds[token] == VACANT) return
+        if (token >= fds.size || fds[token] == VACANT || holderOf(fds[token]) != token) return
         val wanted = if (write == WriteInterest.Wanted) Ops.READ or Ops.WRITE else Ops.READ
         val from = interests[token]
         if (from == wanted) return
@@ -343,6 +375,7 @@ actual class SeatPoller : Poller {
     private companion object {
         const val EVENTS = 1024
         const val INITIAL_TOKENS = 64
+        const val INITIAL_DESCRIPTORS = 256
         const val VACANT = -1
         const val NANOS_PER_MILLI = 1_000_000L
         const val MAX_WAIT_MILLIS = 0x7fffffffL

@@ -221,8 +221,16 @@ kotlin {
             named("linuxMain") { dependencies { implementation(project(":io-loop")) } }
         }
 
-        val commonJvmTest by creating {
+        // The link contract (LinkRig, SocketLinkContract) and what it needs from a platform (a waiter, native or JDK memory), written once
+        // for the targets that have a datagram engine: JVM, Android and Linux. Apple, JS and wasm have none, so they do not compile it.
+        val linkContractTest by creating {
             dependsOn(commonTest.get())
+        }
+        if (linuxTargets) {
+            named("linuxTest") { dependsOn(linkContractTest) }
+        }
+        val commonJvmTest by creating {
+            dependsOn(linkContractTest)
         }
         jvmTest.get().dependsOn(commonJvmTest)
         val androidUnitTest by getting

@@ -343,7 +343,7 @@ static int qn_same_target(const uint8_t *a, const uint8_t *b, int ecn) {
 /* sendmmsg, each message one datagram or (with `segments` > 1) one UDP_SEGMENT group: consecutive datagrams to the
  * same target, all of one length but the last, which may be shorter. A message the kernel took is taken whole, so
  * the count of datagrams taken is exact. */
-static int64_t qn_send_multi(int fd, int family, int32_t ecn, uint8_t *base, int32_t stride, uint8_t *records, int32_t count,
+static int64_t qn_send_multi(int fd, int family, int source, int32_t ecn, uint8_t *base, int32_t stride, uint8_t *records, int32_t count,
                              int32_t segments) {
     struct mmsghdr msgs[QN_MAX_BATCH];
     struct iovec iov[QN_MAX_BATCH];
@@ -399,7 +399,7 @@ static int64_t qn_send_multi(int fd, int family, int32_t ecn, uint8_t *base, int
                 memcpy(CMSG_DATA(c), &gso, sizeof gso);
                 used = (socklen_t)CMSG_SPACE(sizeof(uint16_t));
             }
-            used = qn_put_source(control[nmsgs].buf, used, first + QN_SEND_SOURCE);
+            if (source == QN_SOURCE_NAMED) used = qn_put_source(control[nmsgs].buf, used, first + QN_SEND_SOURCE);
             if (ecn >= 0) {
                 int32_t mark;
                 memcpy(&mark, first + 4, 4);
@@ -483,8 +483,8 @@ QN_EXPORT int64_t qn_udp_send(int32_t fd, int32_t family_of_socket, int32_t mode
     int32_t ecn = (mode & QN_SEND_ECN) ? ((mode & QN_SEND_ECN_MAPPED) ? 1 : 0) : -1;
     mode &= QN_IO_MASK;
 #if QN_EPOLL
-    if (mode == QN_IO_MULTI) return qn_send_multi(fd, family, ecn, qn_at(base), stride, qn_at(records), count, 1);
-    if (mode == QN_IO_SEGMENT) return qn_send_multi(fd, family, ecn, qn_at(base), stride, qn_at(records), count, segments);
+    if (mode == QN_IO_MULTI) return qn_send_multi(fd, family, source, ecn, qn_at(base), stride, qn_at(records), count, 1);
+    if (mode == QN_IO_SEGMENT) return qn_send_multi(fd, family, source, ecn, qn_at(base), stride, qn_at(records), count, segments);
 #else
     (void)segments;
     if (mode != QN_IO_ONE && qn_msg_x_available()) return qn_send_x(fd, family, source, qn_at(base), stride, qn_at(records), count);

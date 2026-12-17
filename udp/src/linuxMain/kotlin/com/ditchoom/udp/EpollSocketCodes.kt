@@ -31,8 +31,8 @@ import com.ditchoom.udp.qnet.QN_EUNPINNABLE
 
 /**
  * What a qnet call said went wrong, once, in the link vocabulary: [code] is a (positive) `QN_E*` code. [limit] is the most a
- * datagram carries here, for a refusal as too large (zero where the link does not know it). A code qnet has no leaf for keeps
- * its number, so nothing is guessed.
+ * datagram carries here, for a refusal as too large (zero where the link does not know it). A code qnet itself has no number for
+ * (it answers `QN_OTHER`) is [DatagramRefusal.Os] with no number (`-1`), so nothing is guessed.
  */
 @OptIn(InternalIoApi::class)
 internal fun refusalOfQnet(

@@ -68,7 +68,8 @@ class EpollDatagramEngine(
     override fun open(spec: LinkSpec): Opened {
         if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
-        if (spec.peering is Peering.Connected && (spec.peering as Peering.Connected).peer.family == PeerFamily.Unknown) {
+        val peering = spec.peering
+        if (peering is Peering.Connected && peering.peer.family == PeerFamily.Unknown) {
             return Opened.Refused(DatagramRefusal.Address.Unavailable)
         }
         val first =
@@ -82,6 +83,10 @@ class EpollDatagramEngine(
             } catch (unsupported: UnsupportedMemory) {
                 qn_close(first.fd)
                 return Opened.Refused(DatagramRefusal.Unsupported)
+            } catch (failed: Throwable) {
+                // Whatever else stopped the link being made, the socket opened for it is not left open.
+                qn_close(first.fd)
+                throw failed
             }
         val granted = GrantedSocketBuffers.Granted(send = first.grantedSend.bytes, receive = first.grantedReceive.bytes)
         return Opened.Link(link, EpollLinkPaths(link), first.local, granted)

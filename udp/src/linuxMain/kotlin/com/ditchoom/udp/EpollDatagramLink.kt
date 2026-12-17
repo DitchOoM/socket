@@ -52,11 +52,7 @@ import com.ditchoom.udp.qnet.qn_close
 import com.ditchoom.udp.qnet.qn_udp_recv
 import com.ditchoom.udp.qnet.qn_udp_recv_coalesced
 import com.ditchoom.udp.qnet.qn_udp_send
-import com.ditchoom.udp.qnet.udp_get_i32
-import com.ditchoom.udp.qnet.udp_get_i64
 import com.ditchoom.udp.qnet.udp_interface_mtu
-import com.ditchoom.udp.qnet.udp_put_i32
-import com.ditchoom.udp.qnet.udp_put_i64
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.allocArray
@@ -86,6 +82,11 @@ internal class EpollDatagramLink(
     maxCachedPeers: Int,
 ) : DatagramLink {
     private var socket: MadeSocket.Ready = first
+
+    // False between a re-open closing the old descriptor and the new one being made, and after the last party released it: so a
+    // descriptor is closed once, and never by the number the process may have given to another socket. Read and written only by a
+    // party inside the link, or the one that is last out, which the handoff orders.
+    private var descriptorOpen = true
 
     @Volatile private var handoff = LastOutHandoff()
 
@@ -248,10 +249,16 @@ internal class EpollDatagramLink(
         return took(count)
     }
 
+    // An unconnected record is addressable when its key names an address this socket can reach: an IPv6 key is out of reach of a socket
+    // of IPv4 (the kernel would answer EAFNOSUPPORT, a refusal of that peer and not of the socket).
     private fun addressable(
         records: SendRecords,
         index: Int,
-    ): Boolean = connected || records.target(index).family != PeerFamily.Unknown
+    ): Boolean {
+        if (connected) return true
+        val family = records.target(index).family
+        return family == PeerFamily.V4 || (family == PeerFamily.V6 && socket.family == 6)
+    }
 
     private val unaddressable = RecordOutcome.Refused(DatagramRefusal.NoRoute.Host)
 
@@ -416,18 +423,20 @@ internal class EpollDatagramLink(
     override fun close(): LinkClosed {
         val held = handoff
         if (held.close() === LastOutHandoff.Closing.AlreadyClosed) return LinkClosed.Closed
-        val fd = socket.fd
-        val last = held.exit() === LastOutHandoff.Departure.LastOut
-        return if (last) release(fd) else LinkClosed.Closed
+        return leaving(held) ?: LinkClosed.Closed
     }
 
+    /** One party out: the last one out releases the socket, and that is the only call that says how closing went. */
     private fun leave() {
-        if (handoff.exit() === LastOutHandoff.Departure.LastOut) release(socket.fd)
+        leaving(handoff)
     }
 
-    /** Closes the descriptor and frees the scratch, once: by whichever party is last out. */
-    private fun release(fd: Int): LinkClosed {
-        val closed = qn_close(fd)
+    private fun leaving(held: LastOutHandoff): LinkClosed? = if (held.exit() === LastOutHandoff.Departure.LastOut) release() else null
+
+    /** Closes the descriptor if it is still open and frees the scratch, once: by whichever party is last out. */
+    private fun release(): LinkClosed {
+        val closed = if (descriptorOpen) qn_close(socket.fd) else 0
+        descriptorOpen = false
         sendRecords.free()
         receiveRecords.free()
         return if (closed < 0) LinkClosed.Failed(refusalOfQnet(-closed, 0)) else LinkClosed.Closed
@@ -436,30 +445,34 @@ internal class EpollDatagramLink(
     /**
      * Replaces the socket with a new one on the same address, as a socket re-opened on another network: a new [PathEpoch]. The old
      * socket goes first, because the new one binds the same port; when no new one can be opened the link is closed. The loop calls it
-     * with the descriptor out of its poller, and no other thread is in a call.
+     * with the descriptor out of its poller. It is a party in the link like a send or a receive: a [close] from another thread that
+     * comes meanwhile waits for it to be out, and so never meets the descriptor number it closed and the process may have reused.
      */
     fun reopen(): DatagramRefusal? {
-        val old = handoff
-        if (old.closed) return DatagramRefusal.Closed
+        val held = handoff
+        if (held.enter() === LastOutHandoff.Admission.Refused) return DatagramRefusal.Closed
         qn_close(socket.fd)
-        val fresh =
+        descriptorOpen = false
+        val refusal =
             when (val made = makeSocket(spec, socket.local)) {
                 is MadeSocket.Failed -> {
-                    old.close()
-                    old.exit()
-                    sendRecords.free()
-                    receiveRecords.free()
-                    return made.refusal
+                    // No socket to carry on with: the link is closed, and whoever is last out frees the scratch.
+                    if (held.close() === LastOutHandoff.Closing.Admitted) held.exit()
+                    made.refusal
                 }
-                is MadeSocket.Ready -> made
+                is MadeSocket.Ready -> {
+                    socket = made
+                    descriptorOpen = true
+                    waits = LinkWaits.Readiness(made.fd)
+                    chooseBatching()
+                    mtu = limitOf(made.local)
+                    pathEpoch = pathEpoch.next()
+                    isSendBlocked = false
+                    null
+                }
             }
-        socket = fresh
-        waits = LinkWaits.Readiness(fresh.fd)
-        chooseBatching()
-        mtu = limitOf(fresh.local)
-        pathEpoch = pathEpoch.next()
-        isSendBlocked = false
-        return null
+        leave()
+        return refusal
     }
 
     val isClosed: Boolean get() = handoff.closed
@@ -515,39 +528,26 @@ internal class Scratch private constructor(
 
     fun free() = buffer.freeNativeMemory()
 
-    // Reads and writes of the native-endian integers qnet's records are made of, at an offset of this block, as C calls with
-    // plain integers: these make no object, where the buffer's accessors and a typed pointer's make several each time.
+    // The records' integers and addresses at an offset of this block: the one set of accessors, in QnetRecords.
     fun putInt(
         at: Int,
         value: Int,
-    ) = udp_put_i32(address + at, value)
+    ) = putInt(address + at, value)
 
-    fun getInt(at: Int): Int = udp_get_i32(address + at)
+    fun getInt(at: Int): Int = getInt(address + at)
 
     fun putLong(
         at: Int,
         value: Long,
-    ) = udp_put_i64(address + at, value)
+    ) = putLong(address + at, value)
 
-    fun getLong(at: Int): Long = udp_get_i64(address + at)
+    fun getLong(at: Int): Long = getLong(address + at)
 
     /** Writes [key] as the address record at [at]; a key of no family is the record of no address. */
     fun putKey(
         at: Int,
         key: PeerKey,
-    ) {
-        putInt(
-            at,
-            when (key.family) {
-                PeerFamily.V4 -> 4
-                PeerFamily.V6 -> 6
-                PeerFamily.Unknown -> 0
-            },
-        )
-        putInt(at + 4, key.port)
-        putLong(at + 8, key.hi)
-        putLong(at + 16, key.lo)
-    }
+    ) = putKey(address + at, key)
 
     companion object {
         fun of(
