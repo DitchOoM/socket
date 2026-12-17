@@ -170,6 +170,15 @@ dump_stacks() { # <outdir>
     (
       if command -v jcmd >/dev/null 2>&1; then
         bounded 30 jcmd "$pid" Thread.print -l >"$out/jvm-threads-$pid.txt" 2>&1
+        # What the heap holds, the recorder's recording so far and, when the heap is nearly full, the heap itself: a worker
+        # that ran out of memory has threads that say little. Each bounded; the longest sum is 270 s a worker, in parallel.
+        bounded 60 jcmd "$pid" GC.class_histogram >"$out/jvm-histogram-$pid.txt" 2>&1
+        bounded 60 jcmd "$pid" JFR.dump "filename=$out/jfr-hang-$pid.jfr" >"$out/jfr-dump-$pid.stdout" 2>&1
+        used=$(bounded 30 jcmd "$pid" GC.heap_info 2>/dev/null | sed -nE 's/.*total( reserved)? ([0-9]+)K.*used ([0-9]+)K.*/\3/p' | head -1)
+        max=$(bounded 30 jcmd "$pid" VM.flags 2>/dev/null | tr ' ' '\n' | sed -nE 's/^-XX:MaxHeapSize=([0-9]+)$/\1/p')
+        if [ -n "$used" ] && [ -n "$max" ] && [ $((used * 1024 * 100 / max)) -ge "${CAPTURE_HEAP_DUMP_AT:-85}" ]; then
+          bounded 120 jcmd "$pid" GC.heap_dump -gz=1 "$out/heap-$pid.hprof.gz" >"$out/heap-dump-$pid.stdout" 2>&1
+        fi
       elif command -v jstack >/dev/null 2>&1; then
         bounded 30 jstack -l "$pid" >"$out/jvm-threads-$pid.txt" 2>&1
       fi
@@ -614,13 +623,15 @@ collect() { # <dir> <out> [udid]
   [ -f "$out/hang/hang-errors.txt" ] && sed 's/^/hang note: /' "$out/hang/hang-errors.txt"
 
   # Total cap: drop the biggest log first, never the crash reports or stacks.
-  n=$(du -sk "$out" | cut -f1)
+  # A heap dump (only taken when a worker's heap was nearly full) is the evidence of an out-of-memory run and is not counted.
+  capped_kb() { echo $(( $(du -sk "$out" | cut -f1) - $(find "$out" -name '*.hprof.gz' -exec du -sk {} + 2>/dev/null | awk '{s += $1} END {print s + 0}') )); }
+  n=$(capped_kb)
   while [ "$n" -gt "$TOTAL_CAP_KB" ]; do
     big=$(find "$out/logs" -type f -print0 2>/dev/null | xargs -0 ls -S 2>/dev/null | head -1)
     [ -n "$big" ] || break
     echo "artifact over ${TOTAL_CAP_KB} KB: dropping $big"
     rm -f "$big"
-    n=$(du -sk "$out" | cut -f1)
+    n=$(capped_kb)
   done
   (cd "$out" && find . -type f -exec ls -l {} + | awk '{print $5, $9}') >"$out/MANIFEST.txt" 2>/dev/null
   echo "capture finished in $(($(date +%s) - t0)) s: $(find "$out" -type f | wc -l | tr -d ' ') files, $(du -sk "$out" | cut -f1) KB"

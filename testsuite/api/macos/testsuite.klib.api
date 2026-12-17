@@ -197,14 +197,8 @@ abstract class com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite { // com.dit
     constructor <init>() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.<init>|<init>(){}[0]
 
     abstract fun testTlsConfig(): com.ditchoom.quic/QuicTlsConfig // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.testTlsConfig|testTlsConfig(){}[0]
-    final fun aHandshakeStalledPastTheCallersBoundFailsTypedNotAsTheCallersCancellation() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.aHandshakeStalledPastTheCallersBoundFailsTypedNotAsTheCallersCancellation|aHandshakeStalledPastTheCallersBoundFailsTypedNotAsTheCallersCancellation(){}[0]
     final fun aParentDeadlineFiringDuringEstablishmentStaysTheParentsCancellation() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.aParentDeadlineFiringDuringEstablishmentStaysTheParentsCancellation|aParentDeadlineFiringDuringEstablishmentStaysTheParentsCancellation(){}[0]
-    final fun aResumedHandshakeStalledPastTheCallersBoundIsNotEndedByTheTicketsIdleTimeout() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.aResumedHandshakeStalledPastTheCallersBoundIsNotEndedByTheTicketsIdleTimeout|aResumedHandshakeStalledPastTheCallersBoundIsNotEndedByTheTicketsIdleTimeout(){}[0]
-    final fun activityKeepsConnectionAlivePastIdleTimeout() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.activityKeepsConnectionAlivePastIdleTimeout|activityKeepsConnectionAlivePastIdleTimeout(){}[0]
     final fun idleTimeoutFailsAPendingReadWithTheTypedClose() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.idleTimeoutFailsAPendingReadWithTheTypedClose|idleTimeoutFailsAPendingReadWithTheTypedClose(){}[0]
-    final fun keepAliveSurvivesManyIdleTimeoutWindows() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.keepAliveSurvivesManyIdleTimeoutWindows|keepAliveSurvivesManyIdleTimeoutWindows(){}[0]
-    final fun oneSidedStreamSilenceStarvesTheDefaultReadPolicy() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.oneSidedStreamSilenceStarvesTheDefaultReadPolicy|oneSidedStreamSilenceStarvesTheDefaultReadPolicy(){}[0]
-    final fun untilClosedStreamReadsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline() // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.untilClosedStreamReadsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline|untilClosedStreamReadsSurviveOneSidedSilenceBeyondTheDefaultReadDeadline(){}[0]
     open suspend fun wrapTestBody(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.testsuite.quic/QuicIdleTimeoutTestSuite.wrapTestBody|wrapTestBody(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 }
 

@@ -163,7 +163,12 @@ class CoreNettyServerMoveTests {
             val client = movesLand(server, mover, STOCK_LIMIT.toInt() - 1)
             assertTrue("PushedOut" in client.pathMarks(), "the left path's id was never pushed out: ${client.pathMarks()}")
             mover.move()
-            withTimeoutOrNull(MOVE_WAIT) { while ("Abandoned" !in client.pathMarks()) delay(POLL) }
+            // The refused move resolves when quiche gives up validating its path (ProbeFailed, about 3 s after the move). The test used
+            // to wait the whole MOVE_WAIT for Abandoned, which comes only after more backoff and never came in it: its answer was ignored.
+            assertTrue(
+                withTimeoutOrNull(MOVE_WAIT) { while ("ProbeFailed" !in client.pathMarks()) delay(POLL) } != null,
+                "the refused move's probe never failed: ${client.pathMarks()}",
+            )
             assertEquals(STOCK_LIMIT.toInt() - 1, client.pathMarks().count { it == "Migrated" }, "${client.pathMarks()}")
             val payload = Random(STOCK_LIMIT.toInt()).nextBytes(ECHO_BYTES)
             assertContentEquals(payload, echoOver(client.connection.openStream(), payload), "the echo after the refused move")

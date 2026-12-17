@@ -33,6 +33,12 @@ abstract fun interface com.ditchoom.trace/WatchedSocket { // com.ditchoom.trace/
     abstract fun read(): com.ditchoom.trace/SocketRead // com.ditchoom.trace/WatchedSocket.read|read(){}[0]
 }
 
+abstract interface com.ditchoom.trace/FlightSpill { // com.ditchoom.trace/FlightSpill|null[0]
+    abstract fun delete(kotlin/String) // com.ditchoom.trace/FlightSpill.delete|delete(kotlin.String){}[0]
+    abstract fun flush() // com.ditchoom.trace/FlightSpill.flush|flush(){}[0]
+    abstract fun write(kotlin/Long, com.ditchoom.trace/FlightSide, kotlin/String, kotlin/Boolean): com.ditchoom.trace/SpillWrite // com.ditchoom.trace/FlightSpill.write|write(kotlin.Long;com.ditchoom.trace.FlightSide;kotlin.String;kotlin.Boolean){}[0]
+}
+
 abstract interface com.ditchoom.trace/LiveFlight { // com.ditchoom.trace/LiveFlight|null[0]
     abstract val side // com.ditchoom.trace/LiveFlight.side|{}side[0]
         abstract fun <get-side>(): com.ditchoom.trace/FlightSide // com.ditchoom.trace/LiveFlight.side.<get-side>|<get-side>(){}[0]
@@ -259,6 +265,30 @@ sealed interface com.ditchoom.trace/SocketDropsRead { // com.ditchoom.trace/Sock
     }
 }
 
+sealed interface com.ditchoom.trace/SpillWrite { // com.ditchoom.trace/SpillWrite|null[0]
+    final class Queued : com.ditchoom.trace/SpillWrite { // com.ditchoom.trace/SpillWrite.Queued|null[0]
+        constructor <init>(kotlin/String, kotlin/String) // com.ditchoom.trace/SpillWrite.Queued.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+        final val label // com.ditchoom.trace/SpillWrite.Queued.label|{}label[0]
+            final fun <get-label>(): kotlin/String // com.ditchoom.trace/SpillWrite.Queued.label.<get-label>|<get-label>(){}[0]
+        final val path // com.ditchoom.trace/SpillWrite.Queued.path|{}path[0]
+            final fun <get-path>(): kotlin/String // com.ditchoom.trace/SpillWrite.Queued.path.<get-path>|<get-path>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.trace/SpillWrite.Queued.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.trace/SpillWrite.Queued.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ...): com.ditchoom.trace/SpillWrite.Queued // com.ditchoom.trace/SpillWrite.Queued.copy|copy(kotlin.String;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/SpillWrite.Queued.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.trace/SpillWrite.Queued.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.trace/SpillWrite.Queued.toString|toString(){}[0]
+    }
+
+    final object Refused : com.ditchoom.trace/SpillWrite { // com.ditchoom.trace/SpillWrite.Refused|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/SpillWrite.Refused.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.trace/SpillWrite.Refused.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.trace/SpillWrite.Refused.toString|toString(){}[0]
+    }
+}
+
 final class com.ditchoom.trace/BlockedLoop : com.ditchoom.trace/KeptRecord { // com.ditchoom.trace/BlockedLoop|null[0]
     constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin.time/Duration) // com.ditchoom.trace/BlockedLoop.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.time.Duration){}[0]
 
@@ -307,10 +337,12 @@ final class com.ditchoom.trace/CallbackAllocated : com.ditchoom.trace/KeptRecord
 }
 
 final class com.ditchoom.trace/EndedFlight : com.ditchoom.trace/KeptRecord { // com.ditchoom.trace/EndedFlight|null[0]
-    constructor <init>(com.ditchoom.trace/FlightSide, kotlin.collections/List<com.ditchoom.transport.trace/TraceEvent>, kotlin/String) // com.ditchoom.trace/EndedFlight.<init>|<init>(com.ditchoom.trace.FlightSide;kotlin.collections.List<com.ditchoom.transport.trace.TraceEvent>;kotlin.String){}[0]
+    constructor <init>(com.ditchoom.trace/FlightSide, kotlin.collections/List<com.ditchoom.transport.trace/TraceEvent>, kotlin/String, kotlin/Boolean = ...) // com.ditchoom.trace/EndedFlight.<init>|<init>(com.ditchoom.trace.FlightSide;kotlin.collections.List<com.ditchoom.transport.trace.TraceEvent>;kotlin.String;kotlin.Boolean){}[0]
 
     final val end // com.ditchoom.trace/EndedFlight.end|{}end[0]
         final fun <get-end>(): kotlin/String // com.ditchoom.trace/EndedFlight.end.<get-end>|<get-end>(){}[0]
+    final val errored // com.ditchoom.trace/EndedFlight.errored|{}errored[0]
+        final fun <get-errored>(): kotlin/Boolean // com.ditchoom.trace/EndedFlight.errored.<get-errored>|<get-errored>(){}[0]
     final val events // com.ditchoom.trace/EndedFlight.events|{}events[0]
         final fun <get-events>(): kotlin.collections/List<com.ditchoom.transport.trace/TraceEvent> // com.ditchoom.trace/EndedFlight.events.<get-events>|<get-events>(){}[0]
     final val side // com.ditchoom.trace/EndedFlight.side|{}side[0]
@@ -319,7 +351,8 @@ final class com.ditchoom.trace/EndedFlight : com.ditchoom.trace/KeptRecord { // 
     final fun component1(): com.ditchoom.trace/FlightSide // com.ditchoom.trace/EndedFlight.component1|component1(){}[0]
     final fun component2(): kotlin.collections/List<com.ditchoom.transport.trace/TraceEvent> // com.ditchoom.trace/EndedFlight.component2|component2(){}[0]
     final fun component3(): kotlin/String // com.ditchoom.trace/EndedFlight.component3|component3(){}[0]
-    final fun copy(com.ditchoom.trace/FlightSide = ..., kotlin.collections/List<com.ditchoom.transport.trace/TraceEvent> = ..., kotlin/String = ...): com.ditchoom.trace/EndedFlight // com.ditchoom.trace/EndedFlight.copy|copy(com.ditchoom.trace.FlightSide;kotlin.collections.List<com.ditchoom.transport.trace.TraceEvent>;kotlin.String){}[0]
+    final fun component4(): kotlin/Boolean // com.ditchoom.trace/EndedFlight.component4|component4(){}[0]
+    final fun copy(com.ditchoom.trace/FlightSide = ..., kotlin.collections/List<com.ditchoom.transport.trace/TraceEvent> = ..., kotlin/String = ..., kotlin/Boolean = ...): com.ditchoom.trace/EndedFlight // com.ditchoom.trace/EndedFlight.copy|copy(com.ditchoom.trace.FlightSide;kotlin.collections.List<com.ditchoom.transport.trace.TraceEvent>;kotlin.String;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/EndedFlight.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.trace/EndedFlight.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.trace/EndedFlight.toString|toString(){}[0]
@@ -345,6 +378,25 @@ final class com.ditchoom.trace/EndedLoop : com.ditchoom.trace/KeptRecord { // co
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/EndedLoop.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.trace/EndedLoop.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.trace/EndedLoop.toString|toString(){}[0]
+}
+
+final class com.ditchoom.trace/FlightsDropped : com.ditchoom.trace/KeptRecord { // com.ditchoom.trace/FlightsDropped|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long, kotlin/Long) // com.ditchoom.trace/FlightsDropped.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+
+    final val count // com.ditchoom.trace/FlightsDropped.count|{}count[0]
+        final fun <get-count>(): kotlin/Long // com.ditchoom.trace/FlightsDropped.count.<get-count>|<get-count>(){}[0]
+    final val limitBytes // com.ditchoom.trace/FlightsDropped.limitBytes|{}limitBytes[0]
+        final fun <get-limitBytes>(): kotlin/Long // com.ditchoom.trace/FlightsDropped.limitBytes.<get-limitBytes>|<get-limitBytes>(){}[0]
+    final val refused // com.ditchoom.trace/FlightsDropped.refused|{}refused[0]
+        final fun <get-refused>(): kotlin/Long // com.ditchoom.trace/FlightsDropped.refused.<get-refused>|<get-refused>(){}[0]
+
+    final fun component1(): kotlin/Long // com.ditchoom.trace/FlightsDropped.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // com.ditchoom.trace/FlightsDropped.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // com.ditchoom.trace/FlightsDropped.component3|component3(){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.trace/FlightsDropped // com.ditchoom.trace/FlightsDropped.copy|copy(kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/FlightsDropped.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.trace/FlightsDropped.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.trace/FlightsDropped.toString|toString(){}[0]
 }
 
 final class com.ditchoom.trace/LoopTally { // com.ditchoom.trace/LoopTally|null[0]
@@ -435,6 +487,34 @@ final class com.ditchoom.trace/SocketRead { // com.ditchoom.trace/SocketRead|nul
     final fun toString(): kotlin/String // com.ditchoom.trace/SocketRead.toString|toString(){}[0]
 }
 
+final class com.ditchoom.trace/SpilledFlight : com.ditchoom.trace/KeptRecord { // com.ditchoom.trace/SpilledFlight|null[0]
+    constructor <init>(com.ditchoom.trace/FlightSide, kotlin/String, kotlin/Boolean, kotlin/String, kotlin/String, kotlin/Long) // com.ditchoom.trace/SpilledFlight.<init>|<init>(com.ditchoom.trace.FlightSide;kotlin.String;kotlin.Boolean;kotlin.String;kotlin.String;kotlin.Long){}[0]
+
+    final val bytes // com.ditchoom.trace/SpilledFlight.bytes|{}bytes[0]
+        final fun <get-bytes>(): kotlin/Long // com.ditchoom.trace/SpilledFlight.bytes.<get-bytes>|<get-bytes>(){}[0]
+    final val end // com.ditchoom.trace/SpilledFlight.end|{}end[0]
+        final fun <get-end>(): kotlin/String // com.ditchoom.trace/SpilledFlight.end.<get-end>|<get-end>(){}[0]
+    final val errored // com.ditchoom.trace/SpilledFlight.errored|{}errored[0]
+        final fun <get-errored>(): kotlin/Boolean // com.ditchoom.trace/SpilledFlight.errored.<get-errored>|<get-errored>(){}[0]
+    final val label // com.ditchoom.trace/SpilledFlight.label|{}label[0]
+        final fun <get-label>(): kotlin/String // com.ditchoom.trace/SpilledFlight.label.<get-label>|<get-label>(){}[0]
+    final val path // com.ditchoom.trace/SpilledFlight.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ditchoom.trace/SpilledFlight.path.<get-path>|<get-path>(){}[0]
+    final val side // com.ditchoom.trace/SpilledFlight.side|{}side[0]
+        final fun <get-side>(): com.ditchoom.trace/FlightSide // com.ditchoom.trace/SpilledFlight.side.<get-side>|<get-side>(){}[0]
+
+    final fun component1(): com.ditchoom.trace/FlightSide // com.ditchoom.trace/SpilledFlight.component1|component1(){}[0]
+    final fun component2(): kotlin/String // com.ditchoom.trace/SpilledFlight.component2|component2(){}[0]
+    final fun component3(): kotlin/Boolean // com.ditchoom.trace/SpilledFlight.component3|component3(){}[0]
+    final fun component4(): kotlin/String // com.ditchoom.trace/SpilledFlight.component4|component4(){}[0]
+    final fun component5(): kotlin/String // com.ditchoom.trace/SpilledFlight.component5|component5(){}[0]
+    final fun component6(): kotlin/Long // com.ditchoom.trace/SpilledFlight.component6|component6(){}[0]
+    final fun copy(com.ditchoom.trace/FlightSide = ..., kotlin/String = ..., kotlin/Boolean = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Long = ...): com.ditchoom.trace/SpilledFlight // com.ditchoom.trace/SpilledFlight.copy|copy(com.ditchoom.trace.FlightSide;kotlin.String;kotlin.Boolean;kotlin.String;kotlin.String;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.trace/SpilledFlight.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.trace/SpilledFlight.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.trace/SpilledFlight.toString|toString(){}[0]
+}
+
 final class com.ditchoom.trace/StartedLoop : com.ditchoom.trace/KeptRecord { // com.ditchoom.trace/StartedLoop|null[0]
     constructor <init>(kotlin/String, com.ditchoom.trace/LiveLoop) // com.ditchoom.trace/StartedLoop.<init>|<init>(kotlin.String;com.ditchoom.trace.LiveLoop){}[0]
 
@@ -452,11 +532,18 @@ final class com.ditchoom.trace/StartedLoop : com.ditchoom.trace/KeptRecord { // 
 }
 
 final object com.ditchoom.trace/FlightEvidence { // com.ditchoom.trace/FlightEvidence|null[0]
+    final const val DEFAULT_LIMIT_BYTES // com.ditchoom.trace/FlightEvidence.DEFAULT_LIMIT_BYTES|{}DEFAULT_LIMIT_BYTES[0]
+        final fun <get-DEFAULT_LIMIT_BYTES>(): kotlin/Long // com.ditchoom.trace/FlightEvidence.DEFAULT_LIMIT_BYTES.<get-DEFAULT_LIMIT_BYTES>|<get-DEFAULT_LIMIT_BYTES>(){}[0]
+
     final fun add(com.ditchoom.trace/KeptRecord) // com.ditchoom.trace/FlightEvidence.add|add(com.ditchoom.trace.KeptRecord){}[0]
+    final fun addEnded(com.ditchoom.trace/FlightSide, kotlin/String, kotlin/Boolean, kotlin/Function1<com.ditchoom.transport.trace/TraceSink, kotlin/Unit>) // com.ditchoom.trace/FlightEvidence.addEnded|addEnded(com.ditchoom.trace.FlightSide;kotlin.String;kotlin.Boolean;kotlin.Function1<com.ditchoom.transport.trace.TraceSink,kotlin.Unit>){}[0]
     final fun current(): com.ditchoom.trace/Evidence // com.ditchoom.trace/FlightEvidence.current|current(){}[0]
+    final fun discard() // com.ditchoom.trace/FlightEvidence.discard|discard(){}[0]
     final fun keep(): com.ditchoom.trace/KeepStart // com.ditchoom.trace/FlightEvidence.keep|keep(){}[0]
     final fun kept(): kotlin.collections/List<com.ditchoom.trace/KeptRecord> // com.ditchoom.trace/FlightEvidence.kept|kept(){}[0]
+    final fun limitBytes(kotlin/Long) // com.ditchoom.trace/FlightEvidence.limitBytes|limitBytes(kotlin.Long){}[0]
     final fun release(): kotlin.collections/List<com.ditchoom.trace/KeptRecord> // com.ditchoom.trace/FlightEvidence.release|release(){}[0]
+    final fun spillTo(com.ditchoom.trace/FlightSpill?) // com.ditchoom.trace/FlightEvidence.spillTo|spillTo(com.ditchoom.trace.FlightSpill?){}[0]
 }
 
 final object com.ditchoom.trace/HandOffReport { // com.ditchoom.trace/HandOffReport|null[0]

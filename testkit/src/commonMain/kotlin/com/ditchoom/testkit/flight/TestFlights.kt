@@ -10,6 +10,8 @@ import com.ditchoom.trace.EndedLoop
 import com.ditchoom.trace.Evidence
 import com.ditchoom.trace.FlightEvidence
 import com.ditchoom.trace.FlightSide
+import com.ditchoom.trace.FlightSpill
+import com.ditchoom.trace.FlightsDropped
 import com.ditchoom.trace.HandOffReport
 import com.ditchoom.trace.KeepStart
 import com.ditchoom.trace.KeptRecord
@@ -22,6 +24,7 @@ import com.ditchoom.trace.LoopTally
 import com.ditchoom.trace.OpenedSocket
 import com.ditchoom.trace.Recording
 import com.ditchoom.trace.SocketDropsRead
+import com.ditchoom.trace.SpilledFlight
 import com.ditchoom.trace.StartedLoop
 import com.ditchoom.transport.trace.TraceEvent
 import kotlinx.coroutines.Job
@@ -201,6 +204,14 @@ internal sealed interface WrittenFile {
         override val path: String,
     ) : WrittenFile {
         override val holds: String get() = "datagrams for text2pcap (heavy capture)"
+    }
+
+    /** How many recordings of ended connections a test's limit dropped or refused. */
+    class Dropped(
+        override val path: String,
+        val count: Long,
+    ) : WrittenFile {
+        override val holds: String get() = "$count recordings dropped over the limit"
     }
 
     /** A qlog file or TLS key log the platform wrote while the test ran. */
@@ -401,16 +412,25 @@ object TestFlights {
     private val begunWith = AtomicReference<PlatformTraces>(PlatformTraces.None)
     private val running = AtomicReference<Recorded>(Recorded.Idle)
 
-    /** A test runner's hook: starts keeping for the test about to run. */
-    fun begin() {
-        FlightEvidence.keep()
+    /**
+     * A test runner's hook: starts keeping for the test about to run. Where the platform has files and [test] is named, every
+     * connection's recording is written under [flightDirectory] as the connection ends, and only a line about it stays in memory.
+     */
+    fun begin(test: TestName? = null) {
+        FlightEvidence.limitBytes(flightLimitBytes())
+        if (FlightEvidence.keep() == KeepStart.Started) spillFor(test)
         begunWith.store(platformTraces())
         KernelBaseline.ask()
     }
 
-    /** A test runner's hook: the test passed or was skipped, and what was kept is dropped. */
+    /** Recordings of [test]'s connections go to files as they end, where the platform has them. */
+    private fun spillFor(test: TestName?) {
+        FlightEvidence.spillTo(if (test == null) null else newFlightSpill(test, flightDirectory()))
+    }
+
+    /** A test runner's hook: the test passed or was skipped, and what was kept is dropped, the files written with it. */
     fun passed() {
-        FlightEvidence.release()
+        FlightEvidence.discard()
     }
 
     /**
@@ -453,6 +473,7 @@ object TestFlights {
                         val traces = ended.mapIndexed { n, flight -> TraceFile(nameOf(flight, n), flight.end, flight.events) }
                         writeLoops(test, loops, askLoops(kept), traces)
                             .then { writeTraces(test, traces) }
+                            .then { writeSpilled(test, kept) }
                             .then { writeSockets(test, kept) }
                     }
                 }
@@ -502,6 +523,7 @@ object TestFlights {
         val written =
             writeLoops(test, kept.filterIsInstance<EndedLoop>(), askLoops(kept), traces)
                 .then { writeTraces(test, traces) }
+                .then { writeSpilled(test, kept) }
                 .then { writeSockets(test, kept) }
         manifest(test, written)
         return when (written) {
@@ -572,6 +594,7 @@ object TestFlights {
                 .then { writeHeap(test, stem) }
                 .then { writeLoops(test, kept.filterIsInstance<EndedLoop>(), askLoops(kept), traces, stem) }
                 .then { writeTraces(test, traces, stem) }
+                .then { writeSpilled(test, kept, stem) }
                 .then { writeSockets(test, kept, stem) }
         val evidence =
             when (written) {
@@ -826,6 +849,32 @@ object TestFlights {
         return EvidenceWritten.Files(listOf(WrittenFile.Sockets(socketsPath), WrittenFile.Kernel(kernelPath)))
     }
 
+    /**
+     * The recordings that were written as their connections ended, named in the bundle where they are, and when the limit
+     * dropped any, `<stem>.flights-dropped.txt` with how many.
+     */
+    private fun writeSpilled(
+        test: TestName,
+        kept: List<KeptRecord>,
+        stem: String = test.method,
+    ): EvidenceWritten {
+        val files = ArrayList<WrittenFile>()
+        for (flight in kept.filterIsInstance<SpilledFlight>()) files += WrittenFile.Trace(flight.path, flight.label, flight.end)
+        val dropped = kept.filterIsInstance<FlightsDropped>().firstOrNull()
+        if (dropped != null) {
+            val directory = flightDirectory() + "/" + test.testClass
+            if (!makeDirectories(directory)) return EvidenceWritten.Unwritable(directory)
+            val path = "$directory/$stem.flights-dropped.txt"
+            val text =
+                "${dropped.count} recording(s) of ended connections dropped, the oldest of the ordinary ends first, because the ones " +
+                    "kept passed ${dropped.limitBytes} bytes; the newest and every one that ended in an error were kept.\n" +
+                    "${dropped.refused} more were not written because the writer's queue was full.\n"
+            if (!writeTextFile(path, text)) return EvidenceWritten.Unwritable(directory)
+            files += WrittenFile.Dropped(path, dropped.count + dropped.refused)
+        }
+        return if (files.isEmpty()) EvidenceWritten.NoConnections else EvidenceWritten.Files(files)
+    }
+
     /** These files followed by what [next] wrote, or the first directory that could not be written. */
     private inline fun EvidenceWritten.then(next: () -> EvidenceWritten): EvidenceWritten =
         when (this) {
@@ -928,8 +977,10 @@ object TestFlights {
         watch: WatchHold,
     ): Entry =
         if (open.fetchAndIncrement() == 0) {
+            FlightEvidence.limitBytes(flightLimitBytes())
             val start = FlightEvidence.keep()
             if (start == KeepStart.Started) {
+                spillFor((testNameOf(capture.site) as? SiteName.Found)?.name)
                 begunWith.store(platformTraces())
                 KernelBaseline.ask()
             }
@@ -1117,6 +1168,18 @@ internal expect fun pauseWatchThread(pause: Duration)
 
 /** Where failed tests' flight recordings go on this platform. */
 internal expect fun flightDirectory(): String
+
+/**
+ * Where [test]'s connections' recordings are written as they end, under [directory], or null where this platform has no files
+ * to write to, or the spill is off for the task (`core.flight.spill=off`: allocation, speed and Lincheck tasks).
+ */
+internal expect fun newFlightSpill(
+    test: TestName,
+    directory: String,
+): FlightSpill?
+
+/** The most bytes of connection recordings a test keeps (`core.flight.limit.bytes`), the oldest ordinary ones dropped first. */
+internal expect fun flightLimitBytes(): Long
 
 /** Creates [path] and its parents; false when it could not be created. */
 internal expect fun makeDirectories(path: String): Boolean

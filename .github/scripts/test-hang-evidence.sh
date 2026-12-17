@@ -3,23 +3,43 @@
 #
 #   test-hang-evidence.sh <seconds to wait> [output dir]
 #
-# Run in the background beside the Gradle call, with a wait shorter than the step's timeout-minutes. After the wait,
-# for every Gradle test worker, each bounded so a JVM that cannot answer costs time and not the evidence of the next:
+# Run in the background beside the Gradle call, with a wait shorter than the step's timeout-minutes by at least
+# EVIDENCE_TOTAL + EVIDENCE_GRACE + a minute. After the wait, for every Gradle test worker (a JVM `jcmd -l` lists, so it
+# works in Git Bash on Windows as on Linux), each command bounded so a JVM that cannot answer costs time and not the
+# evidence of the next, all of them together bounded by EVIDENCE_TOTAL seconds (default 240):
 #   threads-<pid>.txt    every thread with its locks (also printed into the job's log)
 #   histogram-<pid>.txt  what the heap holds, by class
 #   jfr-hang-<pid>.jfr   the running Flight Recorder recording, when there is one
 #   heap-<pid>.hprof.gz  the heap, only when over HEAP_DUMP_AT percent (default 85) of it is used
-# A worker still alive EVIDENCE_GRACE seconds (default 20) after TERM is killed: one short of memory never exits.
+# A worker still alive EVIDENCE_GRACE seconds (default 20) after TERM (Windows: after taskkill) is killed: one short of
+# memory never exits.
 set -u
 wait_for=${1:?seconds to wait}
 out=${2:-build/jvm-logs}
 pattern=${EVIDENCE_PATTERN:-GradleWorkerMain}
 bound=${EVIDENCE_BOUND:-90}
+total=${EVIDENCE_TOTAL:-240}
 sleep "$wait_for"
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
-ask() { timeout -k 5 "$bound" jcmd "$@"; }
-pids=$(pgrep -f "$pattern" || true)
+deadline=$(( $(date +%s) + total ))
+# One jcmd command, bounded by what is left of the total: once it is used up, nothing more is asked.
+ask() {
+  local left=$(( deadline - $(date +%s) ))
+  [ "$left" -ge 1 ] || { echo "(evidence budget of ${total}s used up: not asked: $*)" >&2; return 1; }
+  local cap=$bound
+  [ "$left" -lt "$cap" ] && cap=$left
+  # Windows has a timeout.exe of its own that is not this one: only GNU's is used.
+  if timeout --version > /dev/null 2>&1; then timeout -k 5 "$cap" jcmd "$@"; else jcmd "$@"; fi
+}
+# The Gradle test workers, by the JVMs jcmd lists: a pid and its main class and arguments on a line.
+workers() { jcmd -l 2>/dev/null | grep -E -- "$pattern" | grep -v -- "jcmd" | awk '{print $1}'; }
+alive() { jcmd -l 2>/dev/null | awk -v p="$1" '$1 == p { found = 1 } END { exit !found }'; }
+# TERM where there is one; Git Bash's kill cannot name a Windows pid, taskkill can.
+stop() {
+  if command -v taskkill > /dev/null 2>&1; then taskkill //PID "$1" //T //F > /dev/null 2>&1 || true; else kill -"${2:-TERM}" "$1" 2>/dev/null || true; fi
+}
+pids=$(workers || true)
 for p in $pids; do
   echo "===== HANG: worker pid=$p ====="
   ask "$p" Thread.print -l 2>&1 | tee "$out/threads-$p.txt"
@@ -35,15 +55,13 @@ for p in $pids; do
   fi
 done
 [ -z "$pids" ] && exit 0
-# shellcheck disable=SC2086
-kill -TERM $pids 2>/dev/null
+for p in $pids; do stop "$p" TERM; done
 for _ in $(seq 1 "${EVIDENCE_GRACE:-20}"); do
-  alive=0
-  for p in $pids; do kill -0 "$p" 2>/dev/null && alive=1; done
-  [ $alive = 0 ] && exit 0
+  left=0
+  for p in $pids; do alive "$p" && left=1; done
+  [ $left = 0 ] && exit 0
   sleep 1
 done
 echo "workers still alive after TERM: killed"
-# shellcheck disable=SC2086
-kill -KILL $pids 2>/dev/null
+for p in $pids; do stop "$p" KILL; done
 exit 0
