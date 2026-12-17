@@ -4,12 +4,19 @@ package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Observation
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.WhenFull
 import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -122,14 +129,38 @@ class DatagramHostAllocationTest {
     }
 
     @Test
-    fun aDatagramInAndOutOfAHostAllocatesNothing() {
+    fun aDatagramInAndOutOfAHostAllocatesNothing() = pingsThrough(Watch.Off, Watch.Off)
+
+    /**
+     * A host that is watched, at a level nothing on a clean pass reaches (Warning), adds nothing either: the Debug facts of a batch
+     * are one check each and are never built, and the counting is plain numbers. This is the layer's "off costs 0 B per pass".
+     */
+    @Test
+    fun aWatchedHostAtWarningAllocatesNothingOnACleanPass() {
+        val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+        val clock =
+            object : Clock {
+                override fun now(): Nanos = Nanos(1L)
+
+                override suspend fun sleepUntil(time: Nanos) = Unit
+            }
+
+        fun watch() = Watch.of(listOf(Observation.Kept(Udp.Warning, recorder)), DrainStart { error("nothing is delivered live") }, clock)
+        pingsThrough(watch(), watch())
+        assertEquals(0, recorder.recording().all.size, "a clean pass tells nothing at Warning")
+    }
+
+    private fun pingsThrough(
+        pingWatch: Watch,
+        echoWatch: Watch,
+    ) {
         val a = PeerKey.v4(5000, 0x0A000001u)
         val b = PeerKey.v4(3478, 0x0A000009u)
         val net = VirtualDatagramNet(BufferFactory.Default, latencyNanos = 0L)
         val pinger = Pinger(b, a, BURST)
         val echo = Echo()
-        val pingHost = DatagramHost(pinger, BufferFactory.Default)
-        val echoHost = DatagramHost(echo, BufferFactory.Default)
+        val pingHost = DatagramHost(pinger, BufferFactory.Default, watch = pingWatch)
+        val echoHost = DatagramHost(echo, BufferFactory.Default, watch = echoWatch)
         pingHost.add(a, net.link(a))
         echoHost.add(b, net.link(b))
         var now = 0L

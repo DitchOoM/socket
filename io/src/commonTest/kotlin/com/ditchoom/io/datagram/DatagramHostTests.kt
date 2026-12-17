@@ -271,6 +271,34 @@ class DatagramHostTests {
     }
 
     @Test
+    fun aFullInterfaceQueueIsWaitedOutOnTheLoopsTimerInOrderAndWithABoundedNumberOfPasses() {
+        val n = 5
+        val net = VirtualDatagramNet(memory)
+        val received = net.link(Rig.SERVER)
+        // A link that signals room: before, the host called this a socket with no room and the driver watched the socket for writes,
+        // which a socket that takes writes answers at once, turn after turn, until the queue drained.
+        val queue = QueueFull(net.link(Rig.CLIENT_A), answers = n)
+        val host = DatagramHost(Numbered(Rig.SERVER, 3), memory)
+        host.add(Rig.CLIENT_A, queue)
+        var now = Nanos(0)
+        var turns = 0
+        while (host.datagramsOut < 3) {
+            val wake = host.turn(now)
+            turns++
+            assertTrue(!host.awaitingRoom, "the socket is not what is full: no write wait (turn $turns)")
+            assertTrue(turns <= n + 1, "one turn per answer, then it goes: $turns turns")
+            // Virtual time: the loop sleeps until the host's wake, which must be a time and not "when the socket takes writes".
+            now = wake.fold({ if (host.datagramsOut == 3L) now else error("a full queue asks for a timer, not for room") }, { it })
+        }
+        assertEquals(n + 1, turns)
+        assertEquals(n + 1, queue.sends)
+        assertTrue(now.raw >= n * 1_000_000L, "the retries waited on the clock, ${now.raw} ns")
+        val into = DatagramInbox(memory, 8, 1500)
+        assertEquals(3, (received.receive(into) as ReceiveResult.Got).count)
+        assertEquals(listOf(0L, 1L, 2L), (0 until 3).map { into.view(it).readLong() })
+    }
+
+    @Test
     fun datagramsLargerThanASlotAreCountedAndNeverHandedToTheMachine() {
         val net = VirtualDatagramNet(memory, slotBytes = 600)
         val probe = Probe()
@@ -409,11 +437,39 @@ class DatagramHostTests {
     ) : DatagramLink by inner {
         var blocked = false
 
-        override val isSendBlocked: Boolean get() = blocked
+        override val sendWait: SendWait get() = if (blocked) SendWait.SocketFull else SendWait.Open
 
         override fun send(records: SendRecords): SendResult {
             if (!blocked) return inner.send(records)
             records.settle(0, RecordOutcome.WouldBlock)
+            return SendResult.Took(0)
+        }
+    }
+
+    /**
+     * A link whose interface queue is full for [answers] sends (`ENOBUFS`) although its socket takes writes: it answers
+     * [RecordOutcome.NoBuffers] and [SendWait.QueueFull] each time, then sends as the inner link does. [sends] counts the calls.
+     */
+    private class QueueFull(
+        private val inner: VirtualDatagramLink,
+        private var answers: Int,
+        override val roomWake: RoomWake = RoomWake.Signalled,
+    ) : DatagramLink by inner {
+        var sends = 0
+            private set
+        private var waiting = SendWait.Open
+
+        override val sendWait: SendWait get() = waiting
+
+        override fun send(records: SendRecords): SendResult {
+            sends++
+            if (answers == 0) {
+                waiting = SendWait.Open
+                return inner.send(records)
+            }
+            answers--
+            waiting = SendWait.QueueFull
+            records.settle(0, RecordOutcome.NoBuffers)
             return SendResult.Took(0)
         }
     }

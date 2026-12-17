@@ -7,17 +7,31 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.GrantedSocketBuffers
+import com.ditchoom.io.datagram.LinkBindRefused
+import com.ditchoom.io.datagram.LinkOpened
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.RoomWake
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.Udp
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.DrainStart
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Observation
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import kotlin.test.Test
@@ -152,6 +166,20 @@ internal abstract class SocketLinkContract {
             val outcomes = a.flush()
             val refused = assertIs<RecordOutcome.Refused>(outcomes[0])
             assertSame(DatagramRefusal.NoRoute.Host, refused.reason)
+            assertSame(RecordOutcome.Sent, outcomes[1])
+            assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
+        }
+
+    @Test
+    fun anIpv6TargetOfAnIpv4SocketIsRefusedForThatPeerAloneAndTheNextRecordStillGoes() =
+        tidy {
+            val a = rig()
+            val b = rig()
+            a.queue(loopback6(b.local.port), bytesOf(1))
+            a.queue(b.local, bytesOf(2))
+            val outcomes = a.flush()
+            val refused = assertIs<RecordOutcome.Refused>(outcomes[0])
+            assertTrue(refused.reason is DatagramRefusal.PerPeer, "${refused.reason}")
             assertSame(RecordOutcome.Sent, outcomes[1])
             assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
         }
@@ -350,6 +378,37 @@ internal abstract class SocketLinkContract {
             assertSame(DatagramRefusal.Pin.Unpinnable, (pinned as Opened.Refused).refusal)
             val beside = engine.open(spec(loopback4(), share = PortShare.BesideWildcard))
             assertSame(DatagramRefusal.Unsupported, (beside as Opened.Refused).refusal)
+        }
+
+    @Test
+    fun theEngineTellsItsObserverWhatItOpenedAndWhatItRefused() =
+        tidy {
+            val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+            val clock =
+                object : Clock {
+                    override fun now(): Nanos = Nanos(1L)
+
+                    override suspend fun sleepUntil(time: Nanos) = Unit
+                }
+            val watch = Watch.of(listOf(Observation.Kept(Udp.Info, recorder)), DrainStart { error("nothing is delivered live") }, clock)
+            val at = Where.Link("udp#7")
+            val opened = engine.open(specOf(loopback4(), batching = batching, watch = watch, at = at)) as Opened.Link
+            val taken = engine.open(specOf(opened.local, batching = batching, watch = watch, at = Where.Link("udp#8")))
+            assertIs<Opened.Refused>(taken)
+            opened.link.close()
+            val facts = recorder.recording().of(Udp).map { it.fact }
+            val told = assertIs<LinkOpened>(facts[0])
+            assertEquals(opened.local, told.local)
+            assertEquals(opened.granted, told.granted)
+            assertEquals(opened.link.capability.send::class, told.send::class)
+            assertEquals(at, told.at)
+            assertEquals(Level.Info, told.level)
+            val refused = assertIs<LinkBindRefused>(facts[1])
+            assertSame(DatagramRefusal.Address.InUse, refused.why)
+            assertEquals(Level.Warning, refused.level)
+            assertEquals(2, facts.size)
+            // What it tells shows the address and the sizes, nothing else of the socket.
+            assertTrue(facts[0].toString().contains("127.0.0.1:${opened.local.port}"), facts[0].toString())
         }
 
     @Test

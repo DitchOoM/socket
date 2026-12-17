@@ -27,11 +27,13 @@ interface DatagramLink {
     val roomWake: RoomWake get() = RoomWake.Poll
 
     /**
-     * Whether the last send ended on [RecordOutcome.WouldBlock] and none since took a record: the socket is full. On a link
-     * whose [roomWake] is [RoomWake.Signalled] the loop watches for the socket to take writes while this is true, and not
-     * otherwise (a socket that is almost always writable would wake the loop for nothing). Read each pass.
+     * Why the link's sends wait, if they do: [SendWait.SocketFull] after a send ended on [RecordOutcome.WouldBlock] (the loop of a
+     * link whose [roomWake] is [RoomWake.Signalled] watches for the socket to take writes while this holds), [SendWait.QueueFull]
+     * after one ended on [RecordOutcome.NoBuffers] (the socket takes writes but the interface queue does not: the host asks again on
+     * its own timer, because a write wait would fire at once and spin), else [SendWait.Open]. Ends when a send takes a record.
+     * Read each pass.
      */
-    val isSendBlocked: Boolean get() = false
+    val sendWait: SendWait get() = SendWait.Open
 
     /**
      * Which route the link's peers are reached over, as a number that changes when it may have changed: an ICE restart that
@@ -103,13 +105,29 @@ sealed interface ReceiveBatching {
     ) : ReceiveBatching
 }
 
+/** Why a link's sends wait now, and so what ends the wait. */
+@InternalIoApi
+enum class SendWait {
+    /** Nothing waits: the last send took its records. */
+    Open,
+
+    /** The socket has no room: the wait ends when it takes writes again. A link of [RoomWake.Signalled] says when. */
+    SocketFull,
+
+    /**
+     * The system has no buffer for the datagram (`ENOBUFS`: the interface queue is full) although the socket takes writes: a wait
+     * for writability would end at once, so the wait ends on the loop's timer ([DatagramHost]'s blocked retry), whatever the link's [RoomWake].
+     */
+    QueueFull,
+}
+
 /** How a send that would block is tried again. */
 @InternalIoApi
 enum class RoomWake {
     /** The link says nothing when room appears: whoever drives it tries again on a timer. */
     Poll,
 
-    /** The link's [DatagramLink.waits] fires when room appears (while [DatagramLink.isSendBlocked]): no timer is needed. */
+    /** The link's [DatagramLink.waits] fires when room appears (while [DatagramLink.sendWait] is [SendWait.SocketFull]): no timer is needed. */
     Signalled,
 }
 
@@ -123,7 +141,7 @@ sealed interface LinkWaits {
 
     /**
      * The loop waits on the platform channel [channel] (a JDK `SelectableChannel`) with its own selector, for reads, and for
-     * writes while [DatagramLink.isSendBlocked].
+     * writes while [DatagramLink.sendWait] is [SendWait.SocketFull].
      */
     class Channel(
         val channel: ChannelWait,
@@ -254,6 +272,13 @@ sealed interface RecordOutcome {
     data object WouldBlock : RecordOutcome
 
     /**
+     * The system had no buffer for the record now (`ENOBUFS`, a full interface queue): it stays, and so does every record after it,
+     * as for [WouldBlock], but the socket still takes writes, so the retry is the loop's timer and not the socket's writability
+     * ([DatagramLink.sendWait] says [SendWait.QueueFull]).
+     */
+    data object NoBuffers : RecordOutcome
+
+    /**
      * This peer will not take the record, for [reason]: the record is consumed (the caller does not retry it) and the
      * records for other peers go on. It is the only outcome that allocates, and it is made when a peer is refused.
      */
@@ -290,7 +315,7 @@ interface SendRecords {
 
     /**
      * The link says what became of record [index]. Records are settled in order, each at most once a pass, into storage the
-     * caller owns and reuses, so a pass allocates nothing for [RecordOutcome.Sent] and [RecordOutcome.WouldBlock].
+     * caller owns and reuses, so a pass allocates nothing for [RecordOutcome.Sent], [RecordOutcome.WouldBlock] and [RecordOutcome.NoBuffers].
      */
     fun settle(
         index: Int,
@@ -337,7 +362,7 @@ interface ReceiveRecords {
 sealed interface SendResult {
     /**
      * The first [count] records are consumed: each was settled [RecordOutcome.Sent] or [RecordOutcome.Refused], and the
-     * caller drops them all. A record after them, settled [RecordOutcome.WouldBlock] or not reached, stays. A refused
+     * caller drops them all. A record after them, settled [RecordOutcome.WouldBlock] or [RecordOutcome.NoBuffers] or not reached, stays. A refused
      * record never holds up the ones after it, so on an unconnected socket one dead peer blocks no other.
      */
     class Took(
