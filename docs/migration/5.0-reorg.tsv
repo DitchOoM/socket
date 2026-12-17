@@ -1787,6 +1787,7 @@ member	com.ditchoom.quic.QuicConnection.openStream { (send, receive) -> }	openSt
 member	com.ditchoom.quic.QuicConnection.handleStreams { incoming -> }	handleStreams { this: QuicIncomingStream }
 member	com.ditchoom.quic.QuicDatagrams.receiveEach { it: ReadBuffer }	com.ditchoom.quic.QuicDatagrams.receiveEach { this: Lent } (guarded, generation-stamped)
 member	com.ditchoom.http.h3.client.Http3Response.nextBodyChunk	com.ditchoom.http.h3.client.Http3Response.body (ByteIn)
+member	com.ditchoom.http.h3.server.Http3ServerRequest.nextBodyChunk	com.ditchoom.http.h3.server.Http3ServerRequest.body (ByteIn)
 # alpha05 names with no successor row until alpha07: found by scripts/reorg/api-gaps.py (checked against the code, not the name). A `report` row is text found in a line; the longest key at one place is the one said.
 type	com.ditchoom.sansio.call.Around	com.ditchoom.sansio.call.Interceptor (its method is intercept(call, attempt); Attempt and CallResult lost their failure type parameter)
 type	com.ditchoom.sansio.call.Arounds	com.ditchoom.sansio.call.Interceptors
