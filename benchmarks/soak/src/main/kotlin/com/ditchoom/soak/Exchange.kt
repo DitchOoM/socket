@@ -1,0 +1,219 @@
+package com.ditchoom.soak
+
+import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.ByteIn
+import com.ditchoom.io.ByteOut
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
+import com.ditchoom.io.write
+import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ThreadLocalRandom
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/** `-Dsoak.lateReader=true`: the reader starts after the HELLO is written, not before. */
+val LATE_READER = System.getProperty("soak.lateReader") == "true"
+
+val connIds = AtomicLong(1)
+
+/** A link id that says which transport it is for, so the server's list of the ids it saw end gracefully can be matched back. */
+fun nextConn(kind: String): Long = (kindIndex(kind).toLong() shl 40) or connIds.getAndIncrement()
+
+fun kindIndex(kind: String): Int =
+    when (kind) {
+        "tcp" -> 1
+        "tls" -> 2
+        "quic" -> 3
+        else -> 4
+    }
+
+class Exp(
+    val type: Int,
+    val seq: Long,
+    val len: Int,
+    val extra: Long,
+)
+
+class ExchangeResult {
+    var wrote: Failure? = null
+    var readEnd: Failure? = null
+    var framesSent = 0
+    var bytesSent = 0L
+    var echoed = 0
+    var byeSent = false
+    var byeEchoed = false
+    var helloEchoed = false
+}
+
+/**
+ * One conversation over any link: HELLO with [plan], then [frames] DATA frames (or until [stop] says so), at most [window] of them
+ * unanswered, then a BYE when [sendBye]. When [expectEcho] every frame comes back and is checked in order and by content; with
+ * [readUntilEnd] the reader goes on to the link's end (the server ends it). The caller ends the link.
+ */
+suspend fun <L> exchange(
+    link: L,
+    kind: String,
+    conn: Long,
+    plan: Int,
+    variant: Int = 0,
+    flags: Int = 0,
+    n: Long = 0,
+    frames: Int,
+    maxLen: Int = MAX_LEN,
+    thinkMs: Int = 0,
+    window: Int = 3,
+    sendBye: Boolean,
+    expectEcho: Boolean,
+    readUntilEnd: Boolean = false,
+    stop: () -> Boolean = { false },
+    ioLimit: Duration = 30.seconds,
+    ins: ByteIn = link,
+    outs: ByteOut = link,
+): ExchangeResult where L : ByteIn, L : ByteOut {
+    val res = ExchangeResult()
+    val expected = ConcurrentLinkedQueue<Exp>()
+    val slots = Semaphore(window)
+    val verifier =
+        FrameVerifier(
+            "client $kind conn=$conn",
+            onHeader = { h ->
+                val e = if (plan == Plan.SERVER_ENDS && h.type == T_BYE) null else expected.poll()
+                when {
+                    plan == Plan.SERVER_ENDS && h.type == T_BYE ->
+                        if (h.seq == res.bytesSent && h.extra == res.framesSent.toLong() && h.len == 0) {
+                            null
+                        } else {
+                            "the server's BYE says ${h.extra} frames and ${h.seq} bytes, ${res.framesSent} and ${res.bytesSent} were sent"
+                        }
+                    e == null -> "frame came back that was never sent"
+                    e.type != h.type || e.seq != h.seq || e.len != h.len || (e.type == T_BYE && e.extra != h.extra) ->
+                        "came back type=${h.type} seq=${h.seq} len=${h.len} extra=${h.extra}, expected type=${e.type} seq=${e.seq} len=${e.len} extra=${e.extra}"
+                    else -> null
+                }
+            },
+            onFrame = { h ->
+                when (h.type) {
+                    T_HELLO -> res.helloEchoed = true
+                    T_DATA -> {
+                        res.echoed++
+                        Stats.add("cli.$kind.echoed")
+                        Stats.add("cli.$kind.echoedBytes", h.len.toLong())
+                        slots.release()
+                    }
+                    T_BYE -> res.byeEchoed = true
+                }
+            },
+        )
+    coroutineScope {
+        val readerGo = kotlinx.coroutines.CompletableDeferred<Unit>()
+        if (!LATE_READER) readerGo.complete(Unit)
+        val reader =
+            if (expectEcho) {
+                launch {
+                    readerGo.await()
+                    while (true) {
+                        var failed: Failure? = null
+                        val t0 = System.nanoTime()
+                        ins
+                            .read(Deadline.Within(ioLimit)) { verifier.feed(unguarded()) }
+                            .fold({ }, { failed = it })
+                        val f = failed
+                        if (f != null) {
+                            res.readEnd = f
+                            if (f is DeadlinePassed) {
+                                Failures.record(
+                                    "ECHO_STALL",
+                                    "client $kind conn=$conn: no echo for ${(System.nanoTime() - t0) / 1_000_000} ms, ${expected.size} outstanding",
+                                )
+                            }
+                            return@launch
+                        }
+                        if (verifier.broken) return@launch
+                        if (res.byeEchoed && !readUntilEnd) return@launch
+                    }
+                }
+            } else {
+                null
+            }
+
+        suspend fun put(
+            type: Int,
+            seq: Long,
+            len: Int,
+            extra: Long,
+        ): Boolean {
+            val f = buildFrame(type, conn, seq, len, extra)
+            if (expectEcho) expected.add(Exp(type, seq, len, extra))
+            val w = deadlined("client $kind write", ioLimit) { outs.write(f, Deadline.Within(ioLimit)) }
+            f.freeIfNeeded()
+            var failed: Failure? = null
+            w.fold({ }, { failed = it })
+            if (failed != null) {
+                res.wrote = failed
+                if (failed is DeadlinePassed) {
+                    Failures.record(
+                        "WRITE_STALL",
+                        "client $kind conn=$conn: a write of $len bytes was not taken in $ioLimit",
+                    )
+                }
+                return false
+            }
+            return true
+        }
+
+        var ok = put(T_HELLO, 0, 0, helloExtra(plan, variant, flags, n))
+        readerGo.complete(Unit)
+        var seq = 1L
+        while (ok && res.framesSent < frames && !stop()) {
+            if (expectEcho) {
+                var gotSlot = false
+                while (!gotSlot) {
+                    gotSlot = kotlinx.coroutines.withTimeoutOrNull(1000) {
+                        slots.acquire()
+                        true
+                    } ?: false
+                    if (!gotSlot && (res.readEnd != null || verifier.broken)) {
+                        ok = false
+                        break
+                    }
+                }
+                if (!ok) break
+            }
+            val len = minOf(maxLen, randomSize())
+            res.framesSent++
+            res.bytesSent += len
+            ok = put(T_DATA, seq, len, 0)
+            if (ok) {
+                seq++
+                Stats.add("cli.$kind.sent")
+                Stats.add("cli.$kind.sentBytes", len.toLong())
+                if (thinkMs > 0) delay(ThreadLocalRandom.current().nextLong(0, 2L * thinkMs + 1))
+            }
+        }
+        if (ok && sendBye) {
+            ok = put(T_BYE, res.bytesSent, 0, res.framesSent.toLong())
+            res.byeSent = ok
+        }
+        if (!ok) reader?.cancel() else reader?.join()
+    }
+    return res
+}
+
+/** The class name of why a link ended, for counting. */
+fun why(f: Failure?): String = if (f == null) "none" else (f::class.simpleName ?: "?")
+
+fun isEnd(f: Failure?) = f is End
+
+/** Rethrows a cancellation, so a scenario's catch-alls never swallow it. */
+fun Throwable.rethrowCancel() {
+    if (this is CancellationException) throw this
+}
