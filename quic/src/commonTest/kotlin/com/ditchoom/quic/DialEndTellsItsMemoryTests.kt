@@ -9,8 +9,9 @@ import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
-import com.ditchoom.transport.BuffersEnded
+import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.Buffers
+import com.ditchoom.transport.BuffersEnded
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineStart
@@ -18,7 +19,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
@@ -73,7 +73,12 @@ class DialEndTellsItsMemoryTests {
     private val peer = QuicPeer.Named("example.test", 443)
     private val alpn = Alpn("test")
 
-    private fun ends() = recorder.recording().of(Buffers).map { it.fact }.filterIsInstance<BuffersEnded>()
+    private fun ends() =
+        recorder
+            .recording()
+            .of(Buffers)
+            .map { it.fact }
+            .filterIsInstance<BuffersEnded>()
 
     private fun assertToldOnceWithTheLeak() {
         val ended = ends().single()
@@ -92,7 +97,7 @@ class DialEndTellsItsMemoryTests {
 
     @Test
     fun aDialThatEndsWithNoConnectionTellsItsLeakOnceInTheConnectionForm() =
-        runTest {
+        recordedTest {
             for ((name, ending) in endings) {
                 val before = ends().size
                 QuicConnection.connect(LeakingEngine(ending), peer, alpn, QuicOptions.Default, config)
@@ -104,7 +109,7 @@ class DialEndTellsItsMemoryTests {
 
     @Test
     fun aDialThatEndsWithNoConnectionTellsItsLeakOnceInTheBlockForm() =
-        runTest {
+        recordedTest {
             for ((name, ending) in endings) {
                 val before = ends().size
                 QuicConnection.connect(LeakingEngine(ending), peer, alpn, QuicOptions.Default, config) { }
@@ -121,7 +126,7 @@ class DialEndTellsItsMemoryTests {
 
     @Test
     fun aDialThatIsCancelledTellsItsLeakOnceInTheConnectionForm() =
-        runTest {
+        recordedTest {
             val dial =
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     QuicConnection.connect(LeakingEngine { awaitCancellation() }, peer, alpn, QuicOptions.Default, config)
@@ -135,7 +140,7 @@ class DialEndTellsItsMemoryTests {
 
     @Test
     fun aDialThatIsCancelledTellsItsLeakOnceInTheBlockForm() =
-        runTest {
+        recordedTest {
             val dial =
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     QuicConnection.connect(LeakingEngine { awaitCancellation() }, peer, alpn, QuicOptions.Default, config) { }

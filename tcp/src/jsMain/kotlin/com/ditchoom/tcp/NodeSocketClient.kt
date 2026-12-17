@@ -43,8 +43,8 @@ import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.askedClose
-import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.candidatesFor
+import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.noneAgreed

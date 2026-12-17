@@ -68,7 +68,11 @@ suspend fun QuicConnection.Companion.connect(
         is Watch.On -> {
             val dial = QuicDial(watch, peer, config)
             dial.answered(
-                dial.dialing { withContext(dial.recorder) { engine.connect(peer, options.offering(alpn), dial.seated, config.connectTimeout) } },
+                dial.dialing {
+                    withContext(
+                        dial.recorder,
+                    ) { engine.connect(peer, options.offering(alpn), dial.seated, config.connectTimeout) }
+                },
                 alpn,
             ) {
                 dial.connected(it)

@@ -189,7 +189,8 @@ class BufferFactsTests {
                 override fun allocate(
                     size: ByteCount,
                     byteOrder: ByteOrder,
-                ): PlatformBuffer = if (fail) throw IllegalStateException("no memory") else BufferFactory.managed().allocate(size, byteOrder)
+                ): PlatformBuffer =
+                    if (fail) throw IllegalStateException("no memory") else BufferFactory.managed().allocate(size, byteOrder)
             }
         val (memory, recorder) = seatAt(level, failing)
         BufferSeat.grew(memory, 64.bytes, 128.bytes)

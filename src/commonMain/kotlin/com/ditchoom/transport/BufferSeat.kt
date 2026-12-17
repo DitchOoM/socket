@@ -194,8 +194,7 @@ class BufferSeat private constructor(
         fun unnamed(
             factory: BufferFactory,
             watch: Watch,
-        ): BufferFactory =
-            if (watch is Watch.On && watch.observesBuffers()) BufferSeat(factory, watch, Naming.Unnamed) else factory
+        ): BufferFactory = if (watch is Watch.On && watch.observesBuffers()) BufferSeat(factory, watch, Naming.Unnamed) else factory
 
         /** [factory] is a seat: its connection is called [at] from now on. Nothing otherwise. */
         fun name(
