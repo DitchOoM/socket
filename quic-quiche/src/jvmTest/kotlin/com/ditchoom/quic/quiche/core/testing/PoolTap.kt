@@ -108,7 +108,11 @@ object PoolTap {
     }
 
     /** The runs out now, grouped by the stack that took them; the runs taken in [endedClass] first. */
-    fun holders(endedClass: String): String {
+    fun holders(
+        endedClass: String,
+        maxGroups: Int = MAX_GROUPS,
+        classesShown: Int = 4,
+    ): String {
         val now = System.nanoTime()
         val recs = out.values.toList()
         val groups = recs.groupBy { r -> frames(r).take(KEY_FRAMES).joinToString("|") + "#" + r.size }
@@ -116,7 +120,7 @@ object PoolTap {
         for ((_, g) in groups.entries
             .sortedByDescending { e ->
                 e.value.count { it.takenIn == endedClass } * 100000 + e.value.size
-            }.take(MAX_GROUPS)) {
+            }.take(maxGroups)) {
             val first = g.first()
             sb.append(
                 "  x${g.size} (taken during $endedClass: ${g.count { it.takenIn == endedClass }}) size=${first.size} " +

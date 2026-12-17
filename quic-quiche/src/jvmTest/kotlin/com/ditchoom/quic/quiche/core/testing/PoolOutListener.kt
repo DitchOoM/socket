@@ -185,6 +185,16 @@ class PoolOutListener : TestExecutionListener {
         if (total > TOTAL_LIMIT) {
             violationsFile?.appendText("the run ended with $total runs out, over $TOTAL_LIMIT: ${PoolRuns.describe()}\n")
         }
+        // A traced run (the tap on for the whole run) names every run still out at the end by the place that took it, in a file under
+        // jvm-logs that is written here, whatever the total: the runs that classes left, grouped by take site with the classes in
+        // which they were taken.
+        if (PoolTap.enabled) {
+            System.getProperty("quiche.currentTest")?.let(::File)?.let { dir ->
+                dir.mkdirs()
+                File(dir, "pool-out-at-end-${ProcessHandle.current().pid()}.txt")
+                    .writeText(PoolTap.holders("(the end of the run)", maxGroups = END_GROUPS, classesShown = END_CLASSES_SHOWN))
+            }
+        }
         val checkMs = spent / 1_000_000 - waitedOnViolators
         report(
             "GATE-COST ${"%.2f".format(100.0 * checkMs / wall)} % of the run's $wall ms is the check ($checkMs ms); " +
