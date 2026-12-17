@@ -12,10 +12,10 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientCertificateRejectedException
+import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection

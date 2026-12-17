@@ -38,7 +38,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -159,11 +158,12 @@ class TlsGoodbyeTests {
     @Test
     fun aCloseWhileAWriteIsUnderWayReturnsAtOnceAndGivesUpAtItsLimit() =
         withSession(TransportConfig.Default.withWritePolicy(Deadline.Within(LIMIT))) { s ->
-            val writing = async(Dispatchers.Default) { s.client.writeAll(big()) }
+            // The write's failure is its own to report: left to fail the async, it would cancel the test's scope.
+            val writing = async(Dispatchers.Default) { runCatching { s.client.writeAll(big()) }.exceptionOrNull() }
             withContext(Dispatchers.IO) { s.peer.awaitBytes() }
             s.client.close()
             assertEquals(listOf(GoodbyeOutcome.LimitReached), goodbyes(s.facts()).map { it.outcome })
-            assertFailsWith<SocketException> { withTimeout(HANG_GUARD) { writing.await() } }
+            assertIs<SocketException>(withTimeout(HANG_GUARD) { writing.await() })
             assertTrue(!s.client.isOpen)
         }
 
@@ -195,10 +195,16 @@ class TlsGoodbyeTests {
         }
 
     private fun big(): ReadBuffer =
-        BufferFactory.Default.allocate(64.MiB.inWholeBytes.toInt().bytes).also {
-            it.position(it.limit())
-            it.resetForRead()
-        }
+        BufferFactory.Default
+            .allocate(
+                64
+                    .MiB.inWholeBytes
+                    .toInt()
+                    .bytes,
+            ).also {
+                it.position(it.limit())
+                it.resetForRead()
+            }
 
     private companion object {
         val HANG_GUARD = 60.seconds

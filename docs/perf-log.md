@@ -2469,3 +2469,10 @@ Follow-up (same day), what the first entry did not have:
 `CoreReceiveStream.ask` no longer clamps the want to the buffer's room; `ReadInbox.drain` does (one `minOf` per drain pass), and
 `giveBack` tells a Debug fact only when observing is on and the bytes shown are fewer than the read needs. Not measured yet: no speed
 A/B, one comparison per release on the assembled branch.
+
+## 2026-12-16: TLS close sends close_notify; TLS buffers go back to the injected factory (not measured yet)
+
+A TLS close on JVM and Android now seals and sends `close_notify` after every record already written (one `writeOrder` hold, off
+the caller's turn), and the per-connection read pools are closed with the connection. The hot path gains one atomic load per
+`giveBackRaw`, and `ChunkedSends.sendNow` counts a write once, after the route took it. Not measured yet: no speed A/B, one
+comparison per release on the assembled branch; the allocation gates (`jvmAllocationTest`) are the check for now.

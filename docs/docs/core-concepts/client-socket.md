@@ -136,6 +136,12 @@ val remotePort: Int = socket.remotePort()
 socket.close()
 ```
 
+`close()` returns at once. Over TLS (JVM and Android) the close then sends `close_notify` after every byte already written, so
+the peer can tell a finished stream from a cut one, and then the connection ends. That wait is bounded by the connection's write
+policy (five seconds when the policy has no end): a peer that stops reading never keeps a closed connection's memory. `abort()` sends
+nothing more, and a write that was cancelled half way is never followed by a `close_notify`: the peer sees a cut. A TLS connection
+that observes tells a `Goodbye` fact (`Sent`, `AlreadySent`, `Cut`, `Aborted`, `PeerGone` or `LimitReached`) before its `Ended`.
+
 Or use the block form for automatic cleanup:
 
 ```kotlin given="host: String, port: Int"

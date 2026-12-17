@@ -64,8 +64,11 @@ open class ChunkedSends(
             !bytes.hasRemaining() -> Unit
             pending.load()?.owes() == true -> NotNow // bytes appended before this one leave first
             policy == Deadline.UntilClosed -> {
-                counted(bytes)
-                settled(route.now(bytes))
+                // Counted when the route took them: an answer of NotNow takes nothing, and [sendWaiting] counts them then.
+                val owed = bytes.remaining().toLong()
+                val answer = route.now(bytes)
+                if (answer !== NotNow && answer !is Throwable) counted(owed)
+                settled(answer)
             }
             else -> NotNow
         }
@@ -129,7 +132,10 @@ open class ChunkedSends(
     final override fun sendDone(bytes: PlatformBuffer) = staging.giveBack(bytes)
 
     /** [bytes] are handed to the link: a transport counts them for its observer. */
-    protected open fun counted(bytes: ReadBuffer) {}
+    protected open fun counted(bytes: ReadBuffer) = counted(bytes.remaining().toLong())
+
+    /** [count] bytes are handed to the link, once each however the write went: a transport counts them for its observer. */
+    protected open fun counted(count: Long) {}
 
     private fun settled(answer: Any): Any =
         when (answer) {

@@ -15,8 +15,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
-import com.ditchoom.io.Deadline
 import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.Deadline
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
@@ -255,7 +255,15 @@ internal abstract class SeatClientSocket(
         readMutex.withLock {
             offTheAndroidMainThread {
                 val bytes = seat.reader.takeAheadOr { awaitBytes(timeout) }
-                val n = bytes.moveInto(room.room())
+                val into =
+                    try {
+                        room.room()
+                    } catch (e: Throwable) {
+                        // No room for them: the bytes stay the seat's (read again, or freed when it closes), never dropped.
+                        seat.reader.unread(bytes)
+                        throw e
+                    }
+                val n = bytes.moveInto(into)
                 if (bytes.hasRemaining()) seat.reader.unread(bytes) else seat.chunks.giveBack(bytes)
                 n
             }

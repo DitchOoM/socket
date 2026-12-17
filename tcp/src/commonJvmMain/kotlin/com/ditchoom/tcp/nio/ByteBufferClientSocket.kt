@@ -54,7 +54,8 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      * `readRaw` reuses buffers instead of allocating a fresh GC-reclaimed one per read (see
      * [ReadBufferSource]).
      */
-    protected val readBufferSource: ReadBufferSource by lazy { ReadBufferSource(config) }
+    private val ownReads = lazy { ReadBufferSource(config) }
+    protected val readBufferSource: ReadBufferSource by ownReads
 
     /**
      * Where TLS puts what it opens for a scoped read: with the default factory the process's shared read pool, so a
@@ -116,7 +117,8 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
     ): Int
 
     /** Pooled direct staging for the buffers [writeAny] cannot hand to the channel as they are. */
-    private val writeStaging: ReadBufferSource by lazy { ReadBufferSource(config) }
+    private val stagings = lazy { ReadBufferSource(config) }
+    private val writeStaging: ReadBufferSource by stagings
 
     /**
      * Sends [buffer] through [send], which takes a JVM buffer. A JVM buffer goes as it is, zero-copy, and the channel
@@ -171,8 +173,25 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
                 partials = tlsPartials(),
                 ciphertextBytes = readChunk,
             )
-        handler.handshake(timeout)
+        try {
+            handler.handshake(timeout)
+        } catch (e: Throwable) {
+            // A failed or cancelled handshake leaves no connection to close the handler: what it holds goes back here.
+            handler.release()
+            throw e
+        }
         this.tlsHandler = handler
+    }
+
+    /**
+     * The end of this connection's memory: what TLS keeps and the pools this connection made (reads, write staging) go back to
+     * the factory, and what is still out (a read in flight) is freed when it comes back. Once the connection is closed,
+     * aborted, or failed to open. The shared pools of the default factory are the process's and stay.
+     */
+    protected fun releaseBuffers() {
+        tlsHandler?.release()
+        if (ownReads.isInitialized()) ownReads.value.close()
+        if (stagings.isInitialized()) stagings.value.close()
     }
 
     /**
@@ -234,7 +253,8 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
         val outcome =
             withContext(NonCancellable) {
                 try {
-                    withTimeoutOrNull(limit.toDuration()) { offTheAndroidMainThread { handler.sayGoodbye() } } ?: GoodbyeOutcome.LimitReached
+                    withTimeoutOrNull(limit.toDuration()) { offTheAndroidMainThread { handler.sayGoodbye() } }
+                        ?: GoodbyeOutcome.LimitReached
                 } catch (_: Throwable) {
                     GoodbyeOutcome.PeerGone
                 }
@@ -254,7 +274,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
         if (isSocketInitialized) {
             socket.aClose()
         }
-        tlsHandler?.release()
+        releaseBuffers()
         closeState.set(CloseState.Closed)
     }
 
@@ -267,7 +287,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
         closeState.compareAndSet(CloseState.Open, CloseState.Closing)
         scopedReads.close()
         resetNow()
-        tlsHandler?.release()
+        releaseBuffers()
         closeState.set(CloseState.Closed)
     }
 

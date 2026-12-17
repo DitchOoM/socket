@@ -66,6 +66,7 @@ internal class SeatClientToServerSocket(
         } catch (e: Throwable) {
             won.close()
             won.nio.close()
+            releaseBuffers()
             throw e
         }
     }
@@ -104,7 +105,12 @@ internal class SeatServerToClientSocket(
                 ciphertextBytes = readChunk,
                 side = TlsSide.Server(tls),
             )
-        handler.handshake(timeout)
+        try {
+            handler.handshake(timeout)
+        } catch (e: Throwable) {
+            handler.release()
+            throw e
+        }
         tlsHandler = handler
     }
 }

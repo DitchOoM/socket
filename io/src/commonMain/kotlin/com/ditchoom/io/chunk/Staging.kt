@@ -14,6 +14,8 @@ import com.ditchoom.buffer.pool.ChainedWriteBuffer
 import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.io.InternalIoApi
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * A factory whose buffers are runs of [pool]: staging takes and gives back through that pool itself, because a pool made over
@@ -31,18 +33,42 @@ interface PoolBackedMemory {
  * factory is put behind a pool of its own memory (as `ReadBufferSource` does for reads), so a plain factory costs no
  * allocation per send either: staging over it allocated 336 B per encoded-value send (`ScopedIoAllocationTest`).
  */
-@InternalIoApi class Staging(
+@OptIn(ExperimentalAtomicApi::class)
+@InternalIoApi
+class Staging(
     private val memory: BufferFactory,
 ) {
-    private val pool: BufferPool =
-        memory as? BufferPool
-            ?: (memory as? PoolBackedMemory)?.pool
-            ?: BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = STAGING_BYTES, factory = memory)
+    /** The pool staging made over a plain factory is its own: a pool it was given belongs to whoever gave it. */
+    private val own: BufferPool? =
+        if (memory is BufferPool || memory is PoolBackedMemory) {
+            null
+        } else {
+            BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = STAGING_BYTES, factory = memory)
+        }
+
+    private val pool: BufferPool = own ?: memory as? BufferPool ?: (memory as PoolBackedMemory).pool
+
+    /** Whether staging still keeps buffers for reuse: after [close] it keeps none of its own pool's. */
+    private enum class Life { Open, Closed }
+
+    private val life = AtomicReference(Life.Open)
 
     /** A write-ready buffer of at least [size] bytes; back with [giveBack], once. */
     fun take(size: Int): PlatformBuffer = pool.acquireRaw(size.bytes)
 
-    fun giveBack(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
+    fun giveBack(buffer: PlatformBuffer) {
+        pool.releaseRaw(buffer)
+        if (own != null && life.load() === Life.Closed) own.trim()
+    }
+
+    /**
+     * The link ended: what its own pool keeps idle goes back to the factory, and a buffer still out is freed when it is given
+     * back. Nothing for a pool staging was given. Safe to call again.
+     */
+    fun close() {
+        life.store(Life.Closed)
+        own?.trim()
+    }
 
     /** A chain over this memory to build one write in ([com.ditchoom.io.write] with a builder); sealed, its runs leave as they are. */
     fun chain(): ChainedWriteBuffer = ChainedWriteBuffer(pool)

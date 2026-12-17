@@ -7,6 +7,7 @@ import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.TransportConfig
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -27,7 +28,15 @@ class AdaptiveChunksTest {
         }
     }
 
-    private fun source() = ReadBufferSource(TransportConfig.Default.leaked())
+    private val sources = ArrayList<ReadBufferSource>()
+
+    private fun source() = ReadBufferSource(TransportConfig.Default.leaked()).also { sources += it }
+
+    /** The pools these tests made give their idle buffers back to the factory: nothing is left held when a test ends. */
+    @AfterTest
+    fun closeSources() {
+        sources.forEach { it.close() }
+    }
 
     private fun readAll(
         chunks: ChannelChunks,

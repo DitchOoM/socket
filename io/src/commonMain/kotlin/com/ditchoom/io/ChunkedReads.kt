@@ -60,7 +60,8 @@ open class ChunkedReads(
     private val stripe = leases.stripe()
 
     // Everything below belongs to whoever has the turn.
-    private val held = HeldChunk(source, Staging(memory))
+    private val staging = Staging(memory)
+    private val held = HeldChunk(source, staging)
     private val turn = ReadTurn(held)
 
     // A block that keeps what it was lent takes the link's own buffer when the link lets it go, and a copy otherwise.
@@ -227,6 +228,7 @@ open class ChunkedReads(
 
     final override fun close() {
         turn.close()
+        staging.close()
         closed(
             when (val seen = ending) {
                 is Ending.Over -> seen.end

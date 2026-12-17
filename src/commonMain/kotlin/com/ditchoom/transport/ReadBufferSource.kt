@@ -5,6 +5,8 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.buffer.pool.ThreadingMode
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * The single, per-connection source of socket **read** buffers.
@@ -27,9 +29,15 @@ import com.ditchoom.buffer.pool.ThreadingMode
  * [ThreadingMode.MultiThreaded]: a buffer is acquired on the read coroutine but freed on the consumer
  * coroutine, which may run on a different thread.
  */
+@OptIn(ExperimentalAtomicApi::class)
 class ReadBufferSource(
     config: TransportConfig,
 ) {
+    /** Whether the source still keeps buffers for reuse: after [close] it keeps none, so each one given back is freed. */
+    private enum class Life { Open, Closed }
+
+    private val life = AtomicReference(Life.Open)
+
     private val pool: BufferPool =
         BufferPool(
             threadingMode = ThreadingMode.MultiThreaded,
@@ -57,7 +65,22 @@ class ReadBufferSource(
     /** Returns a buffer from [takeRaw], once; the caller must not touch it after. */
     @OptIn(RawPoolApi::class)
     @InternalSocketApi
-    fun giveBackRaw(buffer: PlatformBuffer) = pool.releaseRaw(buffer)
+    fun giveBackRaw(buffer: PlatformBuffer) {
+        pool.releaseRaw(buffer)
+        if (life.load() === Life.Closed) pool.trim()
+    }
+
+    /**
+     * Gives every idle buffer back to the factory it came from, and keeps none from now on: a buffer that is out now is freed
+     * when it is given back with [giveBackRaw]. For the end of the connection this source belongs to, with a factory that
+     * frees by hand. Safe to call again, and from any thread. A buffer from [acquire] that its holder frees later goes back to
+     * the pool and stays there: free those before the connection ends.
+     */
+    @InternalSocketApi
+    fun close() {
+        life.store(Life.Closed)
+        pool.trim()
+    }
 
     /** Buffers this source has had to allocate: what reusing them saved shows as a count that stops growing. */
     @InternalSocketApi

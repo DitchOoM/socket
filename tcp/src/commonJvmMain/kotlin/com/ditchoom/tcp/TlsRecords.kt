@@ -2,14 +2,11 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.ReadBuffer.Companion.EMPTY_BUFFER
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.isPooledChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
@@ -79,15 +76,16 @@ internal class TlsRecords(
     private var held: PlatformBuffer? = null
 
     /**
-     * Whether a record failed: sealing or sending one (a write cut half way, a write cancelled), or opening the peer's. Our
-     * end is then a cut, and a close_notify would make it look like a normal end.
+     * Whether our direction is still whole: a record that failed (sealing or sending one, a write cut half way or cancelled
+     * mid-record, or opening the peer's) makes it [Outbound.Cut], and a close_notify after it would make the cut look like a
+     * normal end.
      */
     @Volatile
-    private var cut = false
+    private var outbound: Outbound = Outbound.Whole
 
-    /** Whether the connection is closed, so nothing more is kept. */
+    /** Whether the connection is closed, so nothing more is kept: what a read in flight holds goes back when it ends. */
     @Volatile
-    private var closed = false
+    private var life: Life = Life.Open
 
     /** What [unwrap]'s next pass starts with; touched only under [readOrder]. */
     private var nextPass = NextPass.Read
@@ -122,7 +120,7 @@ internal class TlsRecords(
             }
             return BytesWritten(plaintextConsumed)
         } catch (e: Throwable) {
-            cut = true
+            outbound = Outbound.Cut
             throw e
         } finally {
             writeOrder.unlock()
@@ -137,21 +135,23 @@ internal class TlsRecords(
     suspend fun sendHandshake(timeout: Duration) {
         writeOrder.withLock {
             // Its own and freed here, not lent: a server answering a thousand handshakes at once would each hold a pooled
-            // chunk (64 KiB) for the length of its flight, past what the pool keeps.
-            val flight = allocateBuffer(engine.session.packetBufferSize * FLIGHT_RECORDS)
+            // chunk (64 KiB) for the length of its flight, past what the pool keeps. What the factory made is what is freed,
+            // never the storage under it: a factory that counts or hands out by hand sees that free.
+            val flight = bufferFactory.allocate((engine.session.packetBufferSize * FLIGHT_RECORDS).bytes)
             try {
+                val sealed = storage(flight)
                 val empty = emptyPlainText()
                 val packet = engine.session.packetBufferSize
                 do {
-                    val produced = seal(empty, flight).bytesProduced()
+                    val produced = seal(empty, sealed).bytesProduced()
                 } while (produced > 0 &&
                     engine.handshakeStatus == SSLEngineResult.HandshakeStatus.NEED_WRAP &&
-                    flight.byteBuffer.remaining() >= packet
+                    sealed.byteBuffer.remaining() >= packet
                 )
-                flight.resetForRead()
-                while (flight.hasRemaining()) rawWrite(flight, timeout)
+                sealed.resetForRead()
+                while (sealed.hasRemaining()) rawWrite(sealed, timeout)
             } finally {
-                flight.freeIfNeeded()
+                flight.freeNativeMemory()
             }
         }
     }
@@ -187,7 +187,7 @@ internal class TlsRecords(
      */
     suspend fun sayGoodbye(): GoodbyeOutcome =
         writeOrder.withLock {
-            if (cut) return GoodbyeOutcome.Cut
+            if (outbound === Outbound.Cut) return GoodbyeOutcome.Cut
             if (engine.isOutboundDone) return GoodbyeOutcome.AlreadySent
             try {
                 engine.closeOutbound()
@@ -197,10 +197,10 @@ internal class TlsRecords(
                 }
                 GoodbyeOutcome.Sent
             } catch (e: CancellationException) {
-                cut = true
+                outbound = Outbound.Cut
                 throw e
             } catch (_: Throwable) {
-                cut = true
+                outbound = Outbound.Cut
                 GoodbyeOutcome.PeerGone
             }
         }
@@ -267,10 +267,11 @@ internal class TlsRecords(
         working = lease
         val into = storage(lease)
         into.resetForWrite()
-        // The part of a record that came before: the rest of it comes next.
+        // The part of a record that came before: the rest of it comes next. It stays owned (held) until it is copied, so a copy
+        // that fails leaves it to the close, never lost.
         held?.let { partial ->
-            held = null
             into.write(storage(partial))
+            held = null
             partials.giveBackRaw(partial)
         }
         return into
@@ -285,7 +286,7 @@ internal class TlsRecords(
         val lease = working ?: return
         working = null
         val buffer = storage(lease)
-        if (!buffer.hasRemaining() || closed || inbound is Inbound.Failed || engine.isInboundDone) {
+        if (!buffer.hasRemaining() || life === Life.Closed || inbound is Inbound.Failed || engine.isInboundDone) {
             plaintexts.giveBackRaw(lease)
             return
         }
@@ -302,17 +303,25 @@ internal class TlsRecords(
         held = partial
     }
 
-    /** The connection closed: what is kept goes back to the pool, now or when a read in flight ends. */
+    /**
+     * The connection closed: what is kept goes back to the pool, now, or by the read in flight when it ends (its last act,
+     * under [readOrder]). Either one gives it back, never both: only the holder of [readOrder] touches it.
+     */
     fun release() {
-        closed = true
+        life = Life.Closed
         if (!readOrder.tryLock()) return
         try {
-            val lease = held ?: return
-            held = null
-            (if (nextPass == NextPass.Open) plaintexts else partials).giveBackRaw(lease)
+            giveBackHeld()
         } finally {
             readOrder.unlock()
         }
+    }
+
+    /** What waits in [held] goes back to the pool it came from. Only under [readOrder]. */
+    private fun giveBackHeld() {
+        val lease = held ?: return
+        held = null
+        (if (nextPass == NextPass.Open) plaintexts else partials).giveBackRaw(lease)
     }
 
     /**
@@ -358,6 +367,8 @@ internal class TlsRecords(
             }
         } finally {
             settle()
+            // A close that came while this read waited found the lock taken and left what is held to this read.
+            if (life === Life.Closed) giveBackHeld()
             readOrder.unlock()
         }
     }
@@ -383,10 +394,10 @@ internal class TlsRecords(
                     try {
                         engine.unwrap(ciphertext.byteBuffer, plainTextReadBuffer.byteBuffer)
                     } catch (e: javax.net.ssl.SSLHandshakeException) {
-                        cut = true
+                        outbound = Outbound.Cut
                         throw failed(SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e))
                     } catch (e: javax.net.ssl.SSLException) {
-                        cut = true
+                        outbound = Outbound.Cut
                         throw failed(SSLProtocolException(e.message ?: "TLS unwrap error", e))
                     }
                 when (checkNotNull(result.status)) {
@@ -439,6 +450,12 @@ internal class TlsRecords(
     /** Where [unwrap] starts a pass: reading when every byte read was opened, opening when the engine may hold more. */
     private enum class NextPass { Read, Open }
 
+    /** Whether our direction is still whole ([outbound]). */
+    private enum class Outbound { Whole, Cut }
+
+    /** Whether the connection is still open to keep memory ([life]). */
+    private enum class Life { Open, Closed }
+
     /** The peer's direction: open (or ended by its close_notify, which the engine knows), or failed. */
     private sealed interface Inbound {
         data object Open : Inbound
@@ -459,8 +476,6 @@ internal class TlsRecords(
 
     /** The storage a lease from [plaintexts] or [partials] names: never what goes back to the pool, which is the lease. */
     private fun storage(lease: PlatformBuffer): BaseJvmBuffer = lease.unwrapFully() as BaseJvmBuffer
-
-    private fun allocateBuffer(size: Int): BaseJvmBuffer = connectionLong(bufferFactory).allocate(size.bytes).unwrapFully() as BaseJvmBuffer
 
     /** [plain] in read mode; none at all when it holds nothing (the stream ended), [plain] then back in the pool. */
     private fun handOver(plain: PlatformBuffer): ReadBuffer {
@@ -491,13 +506,6 @@ internal interface CiphertextRoom {
     /** A buffer in write mode, holding the ciphertext kept from before; the read adds what arrived. */
     fun room(): BaseJvmBuffer
 }
-
-/**
- * The memory for a buffer that lives as long as its connection and is dropped, never returned: TLS's ciphertext room and its
- * handshake flight. A pool's buffers must be handed back (the pool is the memory's owner, so nothing reclaims one dropped), and
- * no teardown point is safe from a read still waiting on the buffer, so a pooled [factory] gives way to garbage-collected memory here.
- */
-internal fun connectionLong(factory: BufferFactory): BufferFactory = if (factory is BufferPool) BufferFactory.Default else factory
 
 internal fun emptyPlainText(): BaseJvmBuffer = EMPTY_BUFFER.unwrapFully() as BaseJvmBuffer
 
