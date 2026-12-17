@@ -13,6 +13,7 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.EndSummary
+import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.LongAdder
 import javax.management.ObjectName
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** Counters by name, safe from any thread. */
@@ -208,6 +210,13 @@ class FactTap(
     val begun = LongAdder()
     val ended = LongAdder()
 
+    private val warned =
+        java.util.concurrent.atomic
+            .AtomicInteger()
+
+    /** Events the observer's lane dropped because it was full: with any, begun and ended are not exact. */
+    val dropped = LongAdder()
+
     override fun seen(event: Observed) {
         when (event) {
             is Accepted, is Connected -> begun.increment()
@@ -217,10 +226,23 @@ class FactTap(
             ended.increment()
             Stats.add("$kind.end.${event.end::class.simpleName}")
         }
+        if (event is com.ditchoom.sansio.Dropped) {
+            dropped.add(event.count)
+            Stats.add("$kind.fact.dropped", event.count)
+        }
         if (event.level >= Level.Warning) {
             val name = event::class.simpleName ?: "?"
             Stats.add("$kind.fact.${event.level}.$name")
-            if (Stats.get("$kind.fact.${event.level}.$name") <= 3) println("FACT ${stamp()} $kind ${event.level} $event")
+            // every warning, with its time, in the facts file; the log carries the first few of each kind (the buffer warnings are many)
+            val line = "FACT ${stamp()} $kind ${event.level} $event"
+            Watchtower.factLine(line)
+            val count = Stats.get("$kind.fact.${event.level}.$name")
+            if (count <= 3 ||
+                (name != "BuffersEnded" && name != "BuffersGrowing" && name != "CloseNotSent" && warned.incrementAndGet() <= 400)
+            ) {
+                println(line.take(600))
+            }
+            if (event is com.ditchoom.quic.QuicTimerLate) Watchtower.trigger("$kind QuicTimerLate $event")
         }
     }
 
@@ -244,7 +266,7 @@ class Memory(
     val tap = FactTap(kind)
 
     fun config(base: TransportConfig = TransportConfig.Default): TransportConfig =
-        base.withBufferFactory(factory).observe(AllLayers.Info, tap)
+        base.withBufferFactory(factory).withSlowStep(SlowStep.Over(50.milliseconds)).observe(AllLayers.Info, tap)
 
     fun describe(): String {
         val out = factory.outstanding()
@@ -364,7 +386,7 @@ object Resources {
             "directMB" to (direct?.memoryUsed ?: -1) / (1 shl 20),
             "directBufs" to (direct?.count ?: -1),
             "poolOut" to poolRunsOut(),
-            "rssMB" to rssKb() / 1024,
+            "footprintMB" to (Watchtower.footprint(ProcessHandle.current().pid()).toLongOrNull() ?: -1),
         )
     }
 

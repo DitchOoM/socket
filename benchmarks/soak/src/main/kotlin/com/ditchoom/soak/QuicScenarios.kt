@@ -43,7 +43,12 @@ class QuicSide(
                 .connect(Quiche, "127.0.0.1", port, ALPN, quicOptions(), cfg) {
                     ok = true
                     Stats.add("cli.$kind.connected")
-                    block()
+                    Stats.add("cli.$kind.open")
+                    try {
+                        block()
+                    } finally {
+                        Stats.add("cli.$kind.open", -1)
+                    }
                 }.fold({ }, { f ->
                     Stats.add("cli.$kind.connectFailed.${why(f)}")
                     ConnectLog.add(kind, f.toString())

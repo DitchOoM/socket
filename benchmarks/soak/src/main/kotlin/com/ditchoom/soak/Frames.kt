@@ -46,6 +46,7 @@ object Variant {
 const val F_EXPECT_BYE = 1 // the client ends gracefully after a BYE: a FIN with no BYE seen is lost data
 const val F_EXPECT_RESET = 2 // the client ends with an abort: a reset is the expected end
 const val F_ANY_END = 4 // the client ends however it likes (cancel, truncate): no judgement on the end
+const val F_HEARTBEAT = 8 // a heartbeat of the watchtower: every DATA frame is a ping the watchtower is told of
 
 fun helloExtra(
     plan: Int,

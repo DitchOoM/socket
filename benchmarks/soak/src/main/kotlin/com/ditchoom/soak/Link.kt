@@ -115,6 +115,7 @@ suspend fun <L> serveLink(
             onFrame = { h ->
                 when (h.type) {
                     T_DATA -> {
+                        if ((st.flags and F_HEARTBEAT) != 0) Watchtower.pingSeen(st.conn)
                         st.dataFrames++
                         st.dataBytes += h.len
                         Stats.add("srv.$kind.frames")
@@ -267,6 +268,7 @@ suspend fun <L> serveLink(
         }
         throw e
     } finally {
+        if ((st.flags and F_HEARTBEAT) != 0) Watchtower.pingGone(st.conn)
         Stats.add("srv.active", -1)
         val ms = (System.nanoTime() - t0) / 1_000_000
         Stats.add("srv.$kind.lifeMs", ms)
