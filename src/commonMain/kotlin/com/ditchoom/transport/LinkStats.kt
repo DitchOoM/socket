@@ -27,7 +27,8 @@ sealed interface LinkStats {
             override fun equals(other: Any?): Boolean =
                 other is Counted && other.bytesIn == bytesIn && other.bytesOut == bytesOut && other.reads == reads && other.writes == writes
 
-            override fun hashCode(): Int = ((31 * bytesIn.hashCode() + bytesOut.hashCode()) * 31 + reads.hashCode()) * 31 + writes.hashCode()
+            override fun hashCode(): Int =
+                ((31 * bytesIn.hashCode() + bytesOut.hashCode()) * 31 + reads.hashCode()) * 31 + writes.hashCode()
 
             override fun toString(): String = "in=${bytesIn.inWholeBytes} B/$reads reads out=${bytesOut.inWholeBytes} B/$writes writes"
         }
