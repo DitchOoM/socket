@@ -1,0 +1,188 @@
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class)
+
+package com.ditchoom.tcp
+
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.write
+import com.ditchoom.tcp.RawTlsPeer.Seen
+import com.ditchoom.tcp.internal.seat.SeatClientSocket
+import com.ditchoom.tcp.internal.seat.SeatServerToClientSocket
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.bytesOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
+import java.nio.channels.ServerSocketChannel
+import java.nio.channels.SocketChannel
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A graceful close loses nothing, even with bytes the peer sent that this side never read. Closing a socket with unread bytes
+ * resets the connection (RFC 1122 4.2.2.13, RFC 2525 2.17), and a reset lets the peer's stack throw away what it has not yet
+ * read: our data, our close_notify. The order is forced, with no timing: the peer's bytes have arrived (the kernel says so) and
+ * stay unread, this side writes and closes, and only then does the peer read.
+ */
+class CloseLosesNothingTests {
+    /** Returns once the kernel holds bytes for [channel] that nobody read: a second selector on it, which reads nothing. */
+    private fun awaitUnread(channel: SocketChannel) {
+        Selector.open().use { selector ->
+            val key = channel.register(selector, SelectionKey.OP_READ)
+            check(selector.select(HANG_GUARD.inWholeMilliseconds) == 1) { "the peer's bytes never arrived" }
+            key.cancel()
+            selector.selectNow()
+        }
+    }
+
+    /** What a plain peer read once it began: every byte, and whether the connection then ended or was reset. */
+    private data class PlainSeen(
+        val bytes: Int,
+        val reset: Boolean,
+    )
+
+    private fun readPlain(peer: Socket): PlainSeen {
+        var bytes = 0
+        val into = ByteArray(1 shl 14)
+        try {
+            while (true) {
+                val n = peer.getInputStream().read(into)
+                if (n < 0) return PlainSeen(bytes, reset = false)
+                bytes += n
+            }
+        } catch (_: SocketException) {
+            return PlainSeen(bytes, reset = true)
+        }
+    }
+
+    @Test
+    fun aPlainClientClosedWithUnreadBytesDeliversEverythingThenTheEnd() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { listener ->
+                val accepting = async(Dispatchers.IO) { listener.accept() }
+                val client =
+                    ClientSocket
+                        .connect("127.0.0.1", listener.localPort, TransportConfig.Default)
+                        .fold({ it }, { why -> error("no connection: $why") })
+                withContext(Dispatchers.IO) {
+                    val peer = withTimeout(HANG_GUARD) { accepting.await() }
+                    peer.use {
+                        peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
+                        peer.getOutputStream().flush()
+                        awaitUnread((client as SeatClientSocket).nioChannel)
+                        client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                        client.close()
+                        assertEquals(PlainSeen(14, reset = false), readPlain(peer))
+                    }
+                }
+            }
+        }
+
+    @Test
+    fun aPlainAcceptedSocketClosedWithUnreadBytesDeliversEverythingThenTheEnd() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            ServerSocketChannel.open().use { listener ->
+                listener.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
+                val port = (listener.localAddress as InetSocketAddress).port
+                withContext(Dispatchers.IO) {
+                    Socket(InetAddress.getByName("127.0.0.1"), port).use { peer ->
+                        val accepted = listener.accept()
+                        val server = SeatServerToClientSocket(accepted, TransportConfig.Default)
+                        peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
+                        peer.getOutputStream().flush()
+                        awaitUnread(server.nioChannel)
+                        server.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                        server.close()
+                        assertEquals(PlainSeen(14, reset = false), readPlain(peer))
+                    }
+                }
+            }
+        }
+
+    @Test
+    fun aTlsClientClosedWithUnreadBytesDeliversEverythingThenTheCloseNotifyThenTheEnd() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            RawTlsPeer().use { peer ->
+                val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
+                val client =
+                    ClientSocket
+                        .connect("127.0.0.1", peer.port, TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
+                        .fold({ it }, { why -> error("no connection: $why") })
+                withTimeout(HANG_GUARD) { handshaking.await() }
+                withContext(Dispatchers.IO) {
+                    peer.sendData(UNREAD)
+                    awaitUnread((client as SeatClientSocket).nioChannel)
+                    client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                    client.close()
+                    assertEquals(listOf(Seen.Data(14), Seen.CloseNotify, Seen.Fin), withTimeout(HANG_GUARD) { peer.readAll() })
+                }
+            }
+        }
+
+    @Test
+    fun aTlsAcceptedSocketClosedWithUnreadBytesDeliversEverythingThenTheEnd() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val closed = CompletableDeferred<Unit>()
+            withTlsServer(
+                CloseLosesNothingTests::class,
+                handler = {
+                    awaitUnread((this as SeatClientSocket).nioChannel)
+                    write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                    close()
+                    closed.complete(Unit)
+                },
+            ) { port ->
+                val seen =
+                    withContext(Dispatchers.IO) {
+                        trustingContext().socketFactory.createSocket("127.0.0.1", port).use { raw ->
+                            val peer = raw as SSLSocket
+                            peer.soTimeout = HANG_GUARD.inWholeMilliseconds.toInt()
+                            peer.startHandshake()
+                            peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
+                            peer.getOutputStream().flush()
+                            withTimeout(HANG_GUARD) { closed.await() }
+                            readPlain(peer)
+                        }
+                    }
+                assertEquals(PlainSeen(14, reset = false), seen)
+            }
+        }
+
+    private fun trustingContext(): SSLContext =
+        SSLContext.getInstance("TLS").apply {
+            init(
+                null,
+                arrayOf<TrustManager>(
+                    object : X509TrustManager {
+                        override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) = Unit
+
+                        override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) = Unit
+
+                        override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
+                    },
+                ),
+                null,
+            )
+        }
+
+    private companion object {
+        val HANG_GUARD = 60.seconds
+        const val UNREAD = 2_000
+    }
+}

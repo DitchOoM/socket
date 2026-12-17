@@ -106,6 +106,9 @@ internal abstract class SeatClientSocket(
         this.seat = seat
     }
 
+    /** The connection's channel, for a test that must know what the kernel holds for it. */
+    internal val nioChannel: SocketChannel get() = socket
+
     override suspend fun remotePort() = (socket.remoteAddressOrNull() as? InetSocketAddress)?.port ?: -1
 
     final override val scopedReads = ScopedReads(SeatChunks(), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
