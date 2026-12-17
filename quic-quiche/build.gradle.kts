@@ -10356,9 +10356,45 @@ enum class QuicheJvmBackend(
     FFM("ffm"),
 }
 
+// buffer-pool's jar as `scripts/PoolTapPatch.java` writes it: its `IoBufferPool` tells `PoolTap` (test code) about every run it hands
+// out and takes back, so a run still out is named by the stack, thread and time of its take. The patched jar goes first on the test
+// classpath of this module's `jvmTest` only; the published library and every other task keep the stock jar. The writer uses the
+// classfile API of a JDK 25 toolchain (the build's own, whichever JDK launches Gradle).
+val buildPoolTapJar =
+    tasks.register<Exec>("buildPoolTapJar") {
+        val stock =
+            provider {
+                configurations
+                    .getByName("jvmTestRuntimeClasspath")
+                    .files
+                    .filter { it.name.startsWith("buffer-pool-jvm-") }
+            }
+        val tapped = layout.buildDirectory.file("pool-tap/buffer-pool-tapped.jar")
+        inputs.files(stock)
+        inputs.file(rootProject.file("scripts/PoolTapPatch.java"))
+        outputs.file(tapped)
+        val patcher =
+            project.extensions.getByType<JavaToolchainService>().launcherFor {
+                languageVersion.set(JavaLanguageVersion.of(25))
+            }
+        val script = rootProject.file("scripts/PoolTapPatch.java")
+        doFirst {
+            val out = tapped.get().asFile
+            out.parentFile.mkdirs()
+            val java = patcher.get().executablePath.asFile
+            commandLine(
+                java.absolutePath,
+                script.absolutePath,
+                stock.get().single().absolutePath,
+                out.absolutePath,
+            )
+        }
+    }
+
 afterEvaluate {
     tasks.named<Test>("jvmTest").configure {
-        dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources")
+        dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources", buildPoolTapJar)
+        classpath = files(layout.buildDirectory.file("pool-tap/buffer-pool-tapped.jar")) + classpath
         // Put staged natives on the test runtime classpath so NativeLibLoader
         // can extract them as classloader resources.
         classpath += files(stagedNativeResourcesDir)
