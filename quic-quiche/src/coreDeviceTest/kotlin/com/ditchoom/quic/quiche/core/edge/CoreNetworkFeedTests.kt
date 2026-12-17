@@ -17,7 +17,6 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
-import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.SocketView
 import com.ditchoom.quic.quiche.core.udp.Beside
@@ -49,7 +48,6 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -389,7 +387,7 @@ class CoreNetworkFeedTests {
         }
 
     @Test
-    fun aClientThatDoesNotMoveOnItsOwnEndsAtOnceAsLocalAddressGoneWhenANewAddressTakesTheRoute() =
+    fun aClientThatDoesNotMoveOnItsOwnKeepsItsSocketAndItsConnectionWhenANewAddressTakesTheRoute() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
                 withEchoServer { port ->
@@ -405,16 +403,16 @@ class CoreNetworkFeedTests {
                     monitor.state.value = NetworkState.Routable(AFTER, InternetAccess.Observed.Pending)
                     delay(300)
                     assertIs<EdgeEnd.Open>(client.connection.end(), "no route yet is ridden out")
-                    // ...and is validated with a new privacy address: the bound one is gone.
+                    // ...and is validated with a new privacy address: the bound one is not on it.
                     source = RouteSource.Resolved("192.0.2.7")
                     monitor.state.value = NetworkState.Routable(AFTER, InternetAccess.Observed.Confirmed)
 
-                    val ended =
-                        withTimeout(2.seconds) {
-                            while (client.connection.end() is EdgeEnd.Open) delay(10)
-                            assertIs<EdgeEnd.Ended>(client.connection.end()).end
-                        }
-                    assertSame(ConnEnd.LocalAddressGone, ended, "not an idle timeout read as NetworkLost later")
+                    // The report is a hint: the bound address still carries here, so the connection lives and delivers.
+                    delay(300)
+                    assertIs<EdgeEnd.Open>(client.connection.end(), "a route from another address ended the connection")
+                    val payload = Random(11).nextBytes(2_000)
+                    assertContentEquals(payload, withTimeout(5.seconds) { echoOver(client.connection.openStream(), payload) })
+                    client.connection.close(QuicError.NoError)
                 }
             }
         }

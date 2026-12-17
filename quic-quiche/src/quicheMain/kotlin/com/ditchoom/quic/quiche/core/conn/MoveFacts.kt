@@ -33,7 +33,12 @@ internal fun ConnParts.follow(
             MoveAnswer.Refused, MoveAnswer.NoUsablePath -> PathMark.Refused
             MoveAnswer.Stale -> return answer
         }
-    network.moved()
+    when (answer) {
+        MoveAnswer.Following, MoveAnswer.NoUsablePath -> network.moved()
+        // The peer did not take the move: the socket stays, and is probed at once, as the report that asked for the move is a hint.
+        MoveAnswer.Refused -> probeNow()
+        MoveAnswer.Stale -> Unit
+    }
     slots.ack.mustWrite()
     flight.path(now, mark)
     pushMark(now, client.pushed())

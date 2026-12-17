@@ -4,6 +4,7 @@ import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkObservation
 import com.ditchoom.network.NetworkState
+import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -24,30 +25,37 @@ internal fun sightOf(
         is FirstPin.Radio -> NetworkSight.Watched(NetworkObservation.Unsequenced(attachedOf(pin)), clock)
     }
 
-/** Whether a pinned connection has been told its radio's network is gone. */
+/** Whether a pinned connection has been told its radio's network is gone, and not told since that it is back. */
 private enum class LossTold { No, Yes }
 
 /**
  * Watches a pinned connection's radio on [context] while this scope runs: each state goes into [sight] (attached, or
- * offline once lost), and the first loss is told through [lost], once: the socket is on a network that is gone, and
- * nothing moves a pinned connection off it.
+ * offline once lost), and each change of it is told through [tell] once: [NetworkChange.PinnedLost] when the platform
+ * reports the network gone, [NetworkChange.Usable] when it reports it attached again. Both are hints: the pinned socket
+ * stays on its network whatever is told, nothing moves it, and the connection ends only by its own ends.
  */
 internal fun CoroutineScope.watchRadio(
     pin: FirstPin.Radio,
     sight: NetworkSight,
     context: CoroutineContext = setupLane,
-    lost: () -> Unit,
+    tell: (NetworkChange) -> Unit,
 ) {
     launch(context + CoroutineName("quic-core/pinned-radio")) {
         var told = LossTold.No
         pin.states.collect { now ->
             when (now) {
-                RadioNow.Attached -> sight.saw(attachedOf(pin))
+                RadioNow.Attached -> {
+                    sight.saw(attachedOf(pin))
+                    if (told == LossTold.Yes) {
+                        told = LossTold.No
+                        tell(NetworkChange.Usable)
+                    }
+                }
                 RadioNow.Lost -> {
                     sight.saw(NetworkState.Offline)
                     if (told == LossTold.No) {
                         told = LossTold.Yes
-                        lost()
+                        tell(NetworkChange.PinnedLost)
                     }
                 }
             }

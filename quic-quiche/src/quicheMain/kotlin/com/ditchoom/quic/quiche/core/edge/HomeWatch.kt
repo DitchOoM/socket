@@ -29,7 +29,10 @@ internal enum class HomeStep {
     /** No usable network, or no route to the peer yet: the connection waits, bounded by its idle timeout. */
     Gone,
 
-    /** The route to the peer leaves from another address, and the connection does not follow it: it ends. */
+    /**
+     * The route to the peer leaves from another address, and the connection does not follow it: it keeps its socket and
+     * probes it. The report is a hint: the socket may carry still, and if not, its own error or the idle timeout ends it.
+     */
     Moved,
 
     /** The route to the peer leaves from another address: the socket moves there and the connection migrates. */
@@ -50,15 +53,15 @@ internal enum class OnMove {
     /** Its socket moves there and the connection migrates with it. */
     Migrate,
 
-    /** The connection ends: it does not move on its own. */
-    End,
+    /** The connection stays on its socket: it does not move on its own, and the report ends nothing. */
+    Stay,
 }
 
 /** A client moves on its own only under [MigrationPolicy.Automatic]. */
 internal fun onMoveOf(policy: MigrationPolicy): OnMove =
     when (policy) {
         is MigrationPolicy.Automatic -> OnMove.Migrate
-        is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Pinned -> OnMove.End
+        is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Pinned -> OnMove.Stay
     }
 
 /**
@@ -70,7 +73,7 @@ internal fun silenceOf(
     monitor: NetworkMonitor,
 ): Silence =
     when (onMoveOf(policy)) {
-        OnMove.End -> Silence.Off
+        OnMove.Stay -> Silence.Off
         OnMove.Migrate -> if (monitor === NetworkMonitor.AlwaysAvailable) Silence.Off else Silence.On
     }
 
@@ -127,7 +130,7 @@ internal class HomeWatch(
 
     /** The connection's path went silent while the route to the peer leaves from [source]: a fresh port there. */
     fun silent(source: RouteSource): HomeStep {
-        if (onMove == OnMove.End || told != Told.Usable) return HomeStep.Stay
+        if (onMove == OnMove.Stay || told != Told.Usable) return HomeStep.Stay
         return when (source) {
             is RouteSource.Resolved, is RouteSource.PlatformAssigned -> HomeStep.Rebind
             is RouteSource.Unresolved -> HomeStep.Stay
@@ -136,9 +139,8 @@ internal class HomeWatch(
 
     private fun moved(): HomeStep =
         when (onMove) {
-            OnMove.End -> tell(Told.Moved)
+            OnMove.Stay -> tell(Told.Moved)
             OnMove.Migrate -> {
-                if (told == Told.Moved) return HomeStep.Stay
                 told = Told.Usable
                 HomeStep.Migrate
             }
@@ -148,7 +150,6 @@ internal class HomeWatch(
         id: NetworkId,
         carried: Carried,
     ): HomeStep {
-        if (told == Told.Moved) return HomeStep.Stay
         // A pinned socket is never reopened: it stays on its network until a move takes the connection off it.
         if (id == carried.network || carried.pin is SocketPin.Network) return tell(Told.Usable)
         // The loop tells the connection it can send, reopened or not.
@@ -157,7 +158,7 @@ internal class HomeWatch(
     }
 
     private fun tell(now: Told): HomeStep {
-        if (told == now || told == Told.Moved) return HomeStep.Stay
+        if (told == now) return HomeStep.Stay
         told = now
         return when (now) {
             Told.Usable -> HomeStep.Usable

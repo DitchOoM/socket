@@ -253,6 +253,23 @@ disappeared. If the old network is really gone, so that those datagrams never ar
 download that had data in flight toward it can stop: no client can recover bytes the server never sends again. This
 library's own server resends them on the new path.
 
+### What the system says about the network is a hint
+
+A report that a network changed, was lost, or no longer has the socket's address never ends a connection. The report is
+already old when the library acts on it, and data may still flow. It makes the connection react sooner: an immediate probe on
+the socket it has, a shorter judgement of the path, a move to another network where `MigrationPolicy.Automatic` allows one.
+Only the socket's own final error, the connection's close, the peer, or the idle timeout end a connection.
+
+- A client that does not move on its own (`MigrationPolicy.Forbidden` or `Manual`) that is told the route now leaves from
+  another address keeps its socket, probes it at once, and waits. If the old address still works, the peer answers and nothing
+  changed. If it does not, the idle timeout ends it as `Network.LocalAddressGone`. The same holds where the peer forbids
+  migration: the move is refused, the socket stays, and it is probed.
+- A connection pinned to a network (`MigrationPolicy.Pinned`) never leaves it, and never sends on another network. When the
+  platform reports that network lost, it probes its socket and waits until the socket fails for good, the network returns, or
+  the idle timeout ends it as `Network.Lost`.
+- Any datagram from the peer shows the network is there: the reason an idle timeout gets goes back to the plain one
+  (`TimedOut.Idle`).
+
 ## Error Handling
 
 A connect, an open, a read, a write and a datagram send answer a typed result rather than throw:

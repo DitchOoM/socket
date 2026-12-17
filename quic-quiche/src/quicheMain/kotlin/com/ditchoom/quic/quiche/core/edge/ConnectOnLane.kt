@@ -24,7 +24,6 @@ import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.ClientTokens
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.sendsAccess
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.loop.Loops
@@ -213,7 +212,7 @@ internal suspend fun OnSetupLane.connectOnLane(
             )
         // The connection holds all of it, unstarted: the hand delivers it to the caller, who starts it, or releases it here
         // if the caller left. A pinned connection stays on its radio's network whatever the default route does: no feed
-        // moves it, and the loss of that network ends it.
+        // moves it, and a report that network is lost is a hint that has it probe, not an end.
         setup = ClientSetup.Established
         return UnstartedClient(started, built) {
             when (pin) {
@@ -223,7 +222,7 @@ internal suspend fun OnSetupLane.connectOnLane(
                         scope.feedNetwork(monitor, ClientFeed(connection, built), { ask.probe(route) }, onMoveOf(options.migration))
                     }
                 }
-                is FirstPin.Radio -> scope.watchRadio(pin, sight) { connection.network(NetworkChange.PinnedLost) }
+                is FirstPin.Radio -> scope.watchRadio(pin, sight, tell = connection::network)
             }
         }
     } finally {

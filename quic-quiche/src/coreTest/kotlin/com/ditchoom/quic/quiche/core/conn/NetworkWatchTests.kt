@@ -35,8 +35,27 @@ class NetworkWatchTests {
         assertSame(idleEnd, watch.endOf(idleEnd))
     }
 
+    /** A report of a network without the bound address, or of a pinned network gone, probes the socket and ends nothing. */
     @Test
-    fun aNetworkWithoutTheBoundAddressEnds() {
-        assertEquals(NetworkStep.End, watch.changed(NetworkChange.Moved))
+    fun aNetworkWithoutTheBoundAddressOrAGonePinnedNetworkProbesAndIsNamedAtAnIdleEnd() {
+        assertEquals(NetworkStep.Probe, watch.changed(NetworkChange.Moved))
+        assertSame(ConnEnd.LocalAddressGone, watch.endOf(idleEnd))
+        assertIs<ConnEnd.ByPeerTransport>(watch.endOf(ConnEnd.ByPeerTransport(QuicError.NoError)), "a peer's close says itself")
+        assertEquals(NetworkStep.Probe, watch.changed(NetworkChange.PinnedLost))
+        assertSame(ConnEnd.NetworkLost, watch.endOf(idleEnd))
+    }
+
+    /** A datagram from the peer, or a usable network, shows the network is there: an idle timeout is an idle timeout again. */
+    @Test
+    fun aSignOfLifeTakesTheStateBack() {
+        watch.changed(NetworkChange.PinnedLost)
+        watch.heard()
+        assertSame(idleEnd, watch.endOf(idleEnd))
+        watch.changed(NetworkChange.Moved)
+        watch.changed(NetworkChange.Usable)
+        assertSame(idleEnd, watch.endOf(idleEnd))
+        watch.changed(NetworkChange.Gone)
+        watch.heard()
+        assertSame(idleEnd, watch.endOf(idleEnd))
     }
 }

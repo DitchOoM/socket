@@ -15,7 +15,6 @@ import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.udp.PinHandle
@@ -34,6 +33,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -163,24 +163,30 @@ class CoreNetworkAtCloseTests {
         }
     }
 
-    /** A pinned connection whose radio is lost ends at once as the network lost, on virtual time, its radio offline. */
+    /**
+     * A pinned connection whose radio is reported lost, on a path that carries nothing: the report ends nothing, the idle
+     * limit does, as the network lost, its radio offline; before that limit it is open.
+     */
     @Test
-    fun aLostPinnedRadioEndsTheConnectionAtOnceAsNetworkLost() {
+    fun aLostPinnedRadioKeepsTheConnectionUntilItsIdleTimeoutEndsItAsNetworkLost() {
         val states = MutableStateFlow(RadioNow.Attached)
         val pin = FirstPin.Radio(NetworkKind.Wifi, SocketPin.Network(wifi, PinHandle.NetworkHandle(1L)), states)
         lateinit var sight: NetworkSight
         VirtualPair.with(options, sight = { clock -> sightOf(pin, NetworkMonitor.AlwaysAvailable, clock).also { sight = it } }) { pair ->
             val watching = Job(coroutineContext[Job])
-            CoroutineScope(coroutineContext + watching).watchRadio(pin, sight, coroutineContext + watching) {
-                pair.client.connection.network(NetworkChange.PinnedLost)
-            }
+            CoroutineScope(coroutineContext + watching).watchRadio(pin, sight, coroutineContext + watching, pair.client.connection::network)
             settle()
             pair.runFor(2.seconds)
+            pair.defaultDark = true
+            val lostAt = pair.now()
             states.value = RadioNow.Lost
             settle()
-            pair.runUntil(within = 1.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
+            pair.runFor(10.seconds)
+            assertIs<EdgeEnd.Open>(pair.client.connection.end(), "a lost radio's report ended the connection")
+            pair.runUntil(within = 40.seconds) { pair.client.connection.end() is EdgeEnd.Ended }
             val ended = assertIs<EdgeEnd.Ended>(pair.client.connection.end())
-            assertSame(ConnEnd.NetworkLost, ended.end, "a lost radio ends the connection at once, well before its 30 s idle timeout")
+            assertSame(ConnEnd.NetworkLost, ended.end, "the idle timeout, named for the radio it lost")
+            assertTrue(pair.now() - lostAt <= 32.seconds.inWholeNanoseconds, "later than the idle limit")
             val atEnd = assertIs<NetworkAtClose.Observed>(ended.network)
             assertEquals(NetworkState.Offline, atEnd.observation.state)
             watching.cancel()

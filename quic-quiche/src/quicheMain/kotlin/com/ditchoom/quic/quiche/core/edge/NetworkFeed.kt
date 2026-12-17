@@ -120,7 +120,7 @@ internal class ClientFeed(
  * the route to the peer asked afresh: the same address on another network reopens the socket there
  * ([FeedTarget.rehome]) and the connection sends from it in that pass, no fresh port asked for a silence declared before
  * the reopen; a usable network back on the same one has it send at once; a route from another address asks the
- * connection to move there ([FeedTarget.migrate]), or ends it under [OnMove.End]; no usable network is ridden out,
+ * connection to move there ([FeedTarget.migrate]), or has it probe its socket under [OnMove.Stay]; no usable network is ridden out,
  * bounded by the idle timeout. Each time the connection declares its path silent it asks for a fresh port on the route's
  * address ([FeedTarget.rebind]), however many declarations came while the feed was busy, and the connection takes it
  * only if the path is still silent when the ask arrives.

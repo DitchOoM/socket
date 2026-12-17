@@ -3,7 +3,11 @@ package com.ditchoom.quic.quiche.core.conn
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 
-/** What the network monitor said, as a connection is told it. */
+/**
+ * What the operating system said about the network, as a connection is told it. Each is a hint: it may make the
+ * connection probe or judge its path sooner, and never ends it. The report is already old when it is acted on, and data
+ * may still flow.
+ */
 internal enum class NetworkChange {
     /** A usable network appeared where there was none. */
     Usable,
@@ -17,14 +21,14 @@ internal enum class NetworkChange {
     /** A usable network without the local address the connection's socket is bound to, which it does not follow. */
     Moved,
 
-    /** The network the connection's socket is pinned to is gone: the socket carries nothing more, and nothing moves it. */
+    /** The network the connection's socket is pinned to is reported gone: the pinned socket stays, and nothing moves it. */
     PinnedLost,
 
     /** A move's second socket was reopened on the network up now, at the same address and port; the carrying one stays. */
     SecondRehomed,
 }
 
-/** What a connection does about a change. */
+/** What a connection does about a change. None of it ends the connection. */
 internal enum class NetworkStep {
     /** Have quiche send its probes at once: what the outage lost is resent now and answered in one round trip. */
     Nudge,
@@ -32,24 +36,38 @@ internal enum class NetworkStep {
     /** [Nudge], from a carrying socket reopened in the old one's place: its path is judged afresh. */
     NudgeAfresh,
 
+    /**
+     * Probe the socket it has, at once: a peer that answers shows the report was stale, and a socket that cannot send fails
+     * on its own, which ends the connection. Nothing moves and no other network is used.
+     */
+    Probe,
+
     /** Keep the connection: the idle timeout still bounds an outage, and a usable network nudges it. */
     Wait,
-
-    /** The connection cannot go on from its socket: it ends now. */
-    End,
-
-    /** The network its pinned socket is on is gone: it ends now, as [ConnEnd.NetworkLost]. */
-    Lost,
 }
 
-/** Whether the network monitor last reported a usable network. */
-private enum class Watch { Usable, Unusable }
+/** What the connection last heard about its network, and what an idle timeout then says. */
+private enum class Watch {
+    /** A usable network, or a datagram arrived since the last report: an idle timeout is an idle timeout. */
+    Usable,
+
+    /** No usable network was reported: an idle timeout ends as [ConnEnd.NetworkLost]. */
+    NoNetwork,
+
+    /** A usable network without the socket's address was reported: an idle timeout ends as [ConnEnd.LocalAddressGone]. */
+    AddressAbsent,
+
+    /** The network the socket is pinned to was reported gone: an idle timeout ends as [ConnEnd.NetworkLost]. */
+    PinnedGone,
+}
 
 /**
- * Whether the connection has a usable network. No usable network does not end it: a flap is ridden out, and a usable
- * network nudges it to send at once. Only an idle timeout that passes with no usable network ends it, and then as
- * [ConnEnd.NetworkLost], which says why the peer went silent. A socket moved to a new local address is on a usable
- * network ([moved]).
+ * What the connection knows of its network. Every report is a hint and ends nothing: a flap is ridden out, a usable
+ * network nudges the connection to send at once, a network without the socket's address or a pinned network gone has the
+ * connection probe the socket it has. Only the socket's own final error, the connection's close, the peer or the idle
+ * timeout end it. An idle timeout that passes while the last report was bad ends as the reason it says: [ConnEnd.NetworkLost]
+ * for no usable network or a pinned one gone, [ConnEnd.LocalAddressGone] for a network without the socket's address. A
+ * datagram from the peer, or a socket moved to a new local address, shows the network is there: the state goes back.
  */
 @Confined
 internal class NetworkWatch {
@@ -66,13 +84,16 @@ internal class NetworkWatch {
                 NetworkStep.NudgeAfresh
             }
             NetworkChange.Gone -> {
-                watch = Watch.Unusable
+                watch = Watch.NoNetwork
                 NetworkStep.Wait
             }
-            NetworkChange.Moved -> NetworkStep.End
+            NetworkChange.Moved -> {
+                watch = Watch.AddressAbsent
+                NetworkStep.Probe
+            }
             NetworkChange.PinnedLost -> {
-                watch = Watch.Unusable
-                NetworkStep.Lost
+                watch = Watch.PinnedGone
+                NetworkStep.Probe
             }
         }
 
@@ -81,10 +102,18 @@ internal class NetworkWatch {
         watch = Watch.Usable
     }
 
-    /** The end quiche reported, named [ConnEnd.NetworkLost] when it is an idle timeout with no usable network. */
-    fun endOf(quiche: ConnEnd): ConnEnd =
-        when (watch) {
+    /** A datagram arrived from the peer: whatever was reported, the network carries. */
+    fun heard() {
+        watch = Watch.Usable
+    }
+
+    /** The end quiche reported, named for the last report when it is an idle timeout after a bad one. */
+    fun endOf(quiche: ConnEnd): ConnEnd {
+        if (quiche !is ConnEnd.IdleTimeout) return quiche
+        return when (watch) {
             Watch.Usable -> quiche
-            Watch.Unusable -> if (quiche is ConnEnd.IdleTimeout) ConnEnd.NetworkLost else quiche
+            Watch.NoNetwork, Watch.PinnedGone -> ConnEnd.NetworkLost
+            Watch.AddressAbsent -> ConnEnd.LocalAddressGone
         }
+    }
 }
