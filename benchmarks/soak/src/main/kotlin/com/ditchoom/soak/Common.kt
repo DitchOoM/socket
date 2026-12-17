@@ -211,6 +211,23 @@ class FactTap(
     val begun = LongAdder()
     val ended = LongAdder()
 
+    /**
+     * The last Info-level facts of the TCP and TLS layers (how a link was closed, how it ended), bounded: the soak writes only warnings to
+     * its facts file, and a stall wants what the library said about the links around it ([dumpRing]).
+     */
+    private val ring = java.util.ArrayDeque<String>()
+
+    init {
+        if (kind != "quic" && kind != "quicB") rings[kind] = this
+    }
+
+    /** Writes the ring to the facts file, headed by [why]: every connection's last events, so the stalled one can be matched by its ids. */
+    fun dumpRing(why: String) {
+        val lines = synchronized(ring) { ring.toList() }
+        Watchtower.factLine("RING ${stamp()} $kind $why: ${lines.size} events")
+        lines.forEach { Watchtower.factLine("RING $kind $it") }
+    }
+
     private val warned =
         java.util.concurrent.atomic
             .AtomicInteger()
@@ -219,6 +236,12 @@ class FactTap(
     val dropped = LongAdder()
 
     override fun seen(event: Observed) {
+        if (kind != "quic" && kind != "quicB" && event.level < Level.Warning) {
+            synchronized(ring) {
+                if (ring.size >= RING_SIZE) ring.removeFirst()
+                ring.addLast("${stamp()} ${event.toString().take(300)}")
+            }
+        }
         when (event) {
             is Accepted, is Connected -> begun.increment()
             else -> if (event::class.simpleName == "QuicAccepted" || event::class.simpleName == "QuicConnected") begun.increment()
@@ -248,6 +271,13 @@ class FactTap(
     }
 
     fun live(): Long = begun.sum() - ended.sum()
+
+    companion object {
+        private const val RING_SIZE = 3000
+
+        /** The TCP and TLS taps of this process, by kind, for the stall report. */
+        val rings = java.util.concurrent.ConcurrentHashMap<String, FactTap>()
+    }
 }
 
 /** The memory of one transport on one side, tracked: what is out when it is quiet is what leaked, or what the open links hold. */

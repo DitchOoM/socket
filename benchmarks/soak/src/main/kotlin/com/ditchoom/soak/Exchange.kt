@@ -131,6 +131,7 @@ suspend fun <L> exchange(
                             res.readEnd = f
                             if (f is DeadlinePassed) {
                                 val waited = (System.nanoTime() - t0) / 1_000_000
+                                FactTap.rings[kind]?.dumpRing("stall conn=$conn plan=$plan variant=$variant")
                                 // A server that resets sends its reset once and the system never repeats it: when the server's abort or throw
                                 // ended it, every frame came back, and the kernel still holds our end as established with no server end
                                 // left, the reset was lost by the system. That is its own named outcome, neither a pass nor our failure.
