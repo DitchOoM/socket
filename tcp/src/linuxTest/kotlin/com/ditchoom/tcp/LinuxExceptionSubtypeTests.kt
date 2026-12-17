@@ -86,10 +86,13 @@ class LinuxExceptionSubtypeTests {
             val server = ServerSocket.allocate()
             val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
+            val connectAnswered = Mutex(locked = true)
 
             val serverJob =
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { client ->
+                        // A reset that arrives while the connect is still being answered fails the connect, not a write.
+                        connectAnswered.lockWithTimeout()
                         // A graceful close would keep reading and dropping what we write for the goodbye's limit, so no write fails: the reset is the peer's end here.
                         client.abort()
                         clientConnected.unlock()
@@ -98,6 +101,7 @@ class LinuxExceptionSubtypeTests {
 
             val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
+            connectAnswered.unlock()
             clientConnected.lockWithTimeout()
             kotlinx.coroutines.delay(200)
 
