@@ -44,12 +44,7 @@ internal class SeatReadDeadline(
     /** Reads are one at a time, so the last due named is the reader's own. */
     private var last = 0L
 
-    override fun dueIn(timeout: Duration): Long {
-        val wanted = loop.now().value + timeout.inWholeNanoseconds.coerceAtLeast(0L)
-        // Strictly increasing: a deadline that fires late for an earlier wait never names this one.
-        last = maxOf(wanted, last + 1)
-        return last
-    }
+    override fun dueIn(timeout: Duration): Long = dueOfWait(last, loop.now().value, timeout).also { last = it }
 
     override fun arm(due: Long) = loop.port.arm(deadline, Nanos(due))
 
@@ -57,6 +52,22 @@ internal class SeatReadDeadline(
     override fun disarm() {
         if (deadline.wanted() != Wanted.None) deadline.disarm()
     }
+}
+
+/**
+ * The due of a read wait that begins at [now] (nanoseconds on the loop's clock) and lasts [timeout], after one named [last].
+ * A due names its wait by value (the loop's fire reports it back), so it has to differ from [last] and is otherwise the time
+ * the wait asked for, never later. Held strictly above every earlier due instead, a short read after a long one (a handshake's
+ * connect-timeout read, then a read within 500 ms) was due when the long one was, and a TLS read ignored its own deadline
+ * until the connect timeout had passed.
+ */
+internal fun dueOfWait(
+    last: Long,
+    now: Long,
+    timeout: Duration,
+): Long {
+    val wanted = now + timeout.inWholeNanoseconds.coerceAtLeast(0L)
+    return if (wanted == last) wanted + 1 else wanted
 }
 
 /** How a write that waited for the loop ended when its deadline passed first; [stall] is what the loop showed. */

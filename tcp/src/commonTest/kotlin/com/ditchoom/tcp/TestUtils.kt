@@ -10,9 +10,9 @@ import com.ditchoom.testkit.scaled
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import kotlinx.coroutines.CoroutineScope
@@ -74,7 +74,7 @@ internal fun skippedOnArt(
  * write-timeout contract, RFC_WRITE_TIMEOUT_CONTRACT.md).
  *
  * `false` on Node/JS (and browser/Wasm): a Node `net.Socket` switches to flowing mode the moment a
- * `'data'` listener is attached — which our `ServerSocket` does on accept — so the OS receive buffer is
+ * `'data'` listener is attached — which our `TcpListener` does on accept — so the OS receive buffer is
  * always drained into an unbounded channel and the client never back-pressures. Node also has no
  * OS-level writer suspension, only cooperative `highWaterMark` `'drain'`. The Node write path is covered
  * separately by a raw-`net`, paused-peer test in `jsTest` (`NodeWriteBackpressureTests`). `true`
@@ -228,7 +228,7 @@ internal expect fun harnessHost(): String
 internal suspend fun isHarnessAvailable(): Boolean {
     if (!networkCapabilities().transports.contains(TransportKind.TCP)) return false
     return try {
-        ClientSocket
+        TcpConnection
             .connect(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds)) {
                 // immediate close — we just needed to know the listener is alive
             }.orReturn { error("no connection: $it") }
@@ -275,7 +275,7 @@ private val BLACKHOLE_PROBE_BUDGET = 5.seconds
  * A deadline expiry answers [Unreachable] with [ConnectionFailureReason.Timeout] on every platform.
  */
 internal suspend fun probeNetemBlackhole(): BlackholeProbe =
-    ClientSocket
+    TcpConnection
         .connect(
             HarnessConfig.netemBlackholeHost,
             HarnessConfig.netemBlackholePort,

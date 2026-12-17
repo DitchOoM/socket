@@ -1,4 +1,4 @@
-public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/transport/ClientSocket {
+public class com/ditchoom/testkit/FakeTcpConnection : com/ditchoom/transport/TcpConnection {
 	public fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;)V
 	public synthetic fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Deadline;Lcom/ditchoom/io/Clocks;)V
@@ -25,7 +25,7 @@ public class com/ditchoom/testkit/FakeClientSocket : com/ditchoom/transport/Clie
 	public final fun sentText ()Ljava/lang/String;
 	public final fun stallReads ()V
 	public final fun stallSends-LRkh7Os (J)V
-	public static synthetic fun stallSends-LRkh7Os$default (Lcom/ditchoom/testkit/FakeClientSocket;JILjava/lang/Object;)V
+	public static synthetic fun stallSends-LRkh7Os$default (Lcom/ditchoom/testkit/FakeTcpConnection;JILjava/lang/Object;)V
 	public fun writeAvailable (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeAvailable-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun writeGathered-ZI32KNc (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -870,8 +870,8 @@ public final class com/ditchoom/testkit/net/FakeDatagramPort {
 public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/transport/SocketNetwork {
 	public fun <init> (Lkotlinx/coroutines/test/TestScope;)V
 	public final fun addressOf (Ljava/lang/String;)Ljava/lang/String;
-	public fun allocateClient (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/ClientToServerSocket;
-	public fun allocateServer (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/ServerSocket;
+	public fun allocateClient (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TcpClientConnection;
+	public fun allocateServer (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TcpListener;
 	public final fun changeNetwork ()V
 	public final fun dials (Ljava/lang/String;)I
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;

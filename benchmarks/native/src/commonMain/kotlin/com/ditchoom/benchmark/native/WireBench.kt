@@ -28,10 +28,10 @@ import com.ditchoom.quic.write
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.ConnectedDatagramChannel
@@ -356,12 +356,12 @@ internal class WireUdpWindow(
 
 /** TCP bulk over the wire: 16 MiB a connection in 64 KiB writes to the server's sink, the op ends at its one-byte acknowledgement. */
 internal class WireTcpBulk : WireBench("wireTcpBulk", Kind.Throughput, unitsPerOp = BULK_MIB, unit = "MiB") {
-    private lateinit var client: ClientSocket
+    private lateinit var client: TcpConnection
     private lateinit var chunk: PlatformBuffer
 
     override suspend fun setUp(config: Config) {
         val (host, port) = config.peer()
-        client = ClientSocket.connect(host, port + 2).orReturn { error("no tcp connection: $it") }
+        client = TcpConnection.connect(host, port + 2).orReturn { error("no tcp connection: $it") }
         chunk = BufferFactory.Default.allocate(CHUNK.bytes)
         repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
     }
@@ -399,7 +399,7 @@ internal suspend fun serveWire(
     val host = bind ?: "::"
     coroutineScope {
         launch(Dispatchers.Default) {
-            val tcp = ServerSocket.bind(port + 2, host = bind ?: "::").orReturn { error("tcp not bound: $it") }
+            val tcp = TcpListener.bind(port + 2, host = bind ?: "::").orReturn { error("tcp not bound: $it") }
             tcp.serve {
                 val peer = this
                 var seen = 0L

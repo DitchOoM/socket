@@ -3,7 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.tcp.internal.nio.util.LoopbackReach
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
 import com.ditchoom.tcp.internal.nio.util.loopbackReach
-import com.ditchoom.tcp.nio.SelectorServerSocket
+import com.ditchoom.tcp.nio.SelectorTcpListener
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -95,9 +95,9 @@ class EphemeralListenerTests {
         }
 
     @Test
-    fun anEphemeralServerSocketAcceptsAnIpv4LoopbackClient() =
+    fun anEphemeralTcpListenerAcceptsAnIpv4LoopbackClient() =
         runBlocking {
-            val server = SelectorServerSocket()
+            val server = SelectorTcpListener()
             server.bindLoopback()
             try {
                 val port = server.port()

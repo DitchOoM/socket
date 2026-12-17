@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
-import com.ditchoom.tcp.nio.SelectorServerSocket
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
+import com.ditchoom.tcp.nio.SelectorTcpListener
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertIs
@@ -19,15 +19,15 @@ class JvmTcpTransportTest {
 
     @Test
     fun allocateBuildsTheLoopSeatedClientAndListener() {
-        assertIs<SeatClientToServerSocket>(ClientSocket.allocate())
-        assertIs<SelectorServerSocket>(ServerSocket.allocate())
+        assertIs<SeatTcpClientConnection>(TcpConnection.allocate())
+        assertIs<SelectorTcpListener>(TcpListener.allocate())
     }
 
     /** `-Dsocket.jvm.tcp=nio2` was a transport switch; it is gone, and a leftover one neither chooses nor breaks anything. */
     @Test
     fun aLeftoverNio2PropertyIsIgnored() {
         System.setProperty("socket.jvm.tcp", "nio2")
-        assertIs<SeatClientToServerSocket>(ClientSocket.allocate())
-        assertIs<SelectorServerSocket>(ServerSocket.allocate())
+        assertIs<SeatTcpClientConnection>(TcpConnection.allocate())
+        assertIs<SelectorTcpListener>(TcpListener.allocate())
     }
 }

@@ -9,7 +9,7 @@ import com.ditchoom.tcp.dialFailure
 import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.isHarnessAvailable
 import com.ditchoom.tcp.runTestNoTimeSkipping
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -73,7 +73,7 @@ class TlsConformanceTests {
     fun tlsHarnessValidPassesWithDefault() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket
+            TcpConnection
                 .connect(
                     harnessHost(),
                     HarnessConfig.tlsValidPort,
@@ -101,7 +101,7 @@ class TlsConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val prefix =
-                ClientSocket
+                TcpConnection
                     .connect(
                         harnessHost(),
                         HarnessConfig.tlsValidPort,
@@ -151,7 +151,7 @@ class TlsConformanceTests {
     fun tlsHarnessSelfSignedPassesWithInsecure() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket
+            TcpConnection
                 .connect(
                     harnessHost(),
                     HarnessConfig.tlsSelfSignedPort,
@@ -191,7 +191,7 @@ class TlsConformanceTests {
     fun tlsHarnessExpiredPassesWithInsecure() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket
+            TcpConnection
                 .connect(
                     harnessHost(),
                     HarnessConfig.tlsExpiredPort,
@@ -236,7 +236,7 @@ class TlsConformanceTests {
             // trusted CA. Even after CI's CA-injection makes the harness root trusted, a
             // hostname-verify-only relaxation API isn't exposed on SocketOptions today;
             // the full TlsConfig.Insecure preset is the only available knob for this scenario.
-            ClientSocket
+            TcpConnection
                 .connect(
                     harnessHost(),
                     HarnessConfig.tlsWrongHostPort,
@@ -276,7 +276,7 @@ class TlsConformanceTests {
     fun tlsHarnessUntrustedRootPassesWithInsecure() =
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
-            ClientSocket
+            TcpConnection
                 .connect(
                     harnessHost(),
                     HarnessConfig.tlsUntrustedPort,

@@ -10356,9 +10356,42 @@ enum class QuicheJvmBackend(
     FFM("ffm"),
 }
 
+// buffer-pool's jar as `scripts/PoolTapPatch.java` writes it: its `IoBufferPool` tells `PoolTap` (test code) about every run it hands
+// out and takes back, so a run still out is named by the stack, thread and time of its take. The patched jar goes first on the test
+// classpath of this module's `jvmTest` only; the published library and every other task keep the stock jar. The writer uses the
+// classfile API of a JDK 25 toolchain (the build's own, whichever JDK launches Gradle).
+val poolTapToolchains = project.extensions.getByType<JavaToolchainService>()
+val compilePoolTapPatch =
+    tasks.register<JavaCompile>("compilePoolTapPatch") {
+        source(rootProject.file("scripts/PoolTapPatch.java"))
+        classpath = files()
+        destinationDirectory.set(layout.buildDirectory.dir("pool-tap/patcher"))
+        javaCompiler.set(poolTapToolchains.compilerFor { languageVersion.set(JavaLanguageVersion.of(25)) })
+        options.release.set(25)
+    }
+val buildPoolTapJar =
+    tasks.register<JavaExec>("buildPoolTapJar") {
+        val stock =
+            provider {
+                configurations
+                    .getByName("jvmTestRuntimeClasspath")
+                    .files
+                    .filter { it.name.startsWith("buffer-pool-jvm-") }
+            }
+        val tapped = layout.buildDirectory.file("pool-tap/buffer-pool-tapped.jar")
+        inputs.files(stock)
+        outputs.file(tapped)
+        classpath(compilePoolTapPatch.map { it.destinationDirectory })
+        mainClass.set("PoolTapPatch")
+        javaLauncher.set(poolTapToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
+        // Gradle makes the output file's directory before the task runs.
+        argumentProviders.add(CommandLineArgumentProvider { listOf(stock.get().single().absolutePath, tapped.get().asFile.absolutePath) })
+    }
+
 afterEvaluate {
     tasks.named<Test>("jvmTest").configure {
-        dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources")
+        dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources", buildPoolTapJar)
+        classpath = files(layout.buildDirectory.file("pool-tap/buffer-pool-tapped.jar")) + classpath
         // Put staged natives on the test runtime classpath so NativeLibLoader
         // can extract them as classloader resources.
         classpath += files(stagedNativeResourcesDir)

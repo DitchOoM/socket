@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.leakkit.leakedMemory
@@ -134,7 +135,12 @@ class WriteCancellationTests {
         stream.writeAvailable(payload, 10.seconds)
         val back = stream.read(10.seconds)
         val backBytes = back.bufferOrNull() ?: fail("the stream echoed nothing after a cancelled write: $back")
-        assertEquals(PAYLOAD, backBytes.remaining())
+        try {
+            assertEquals(PAYLOAD, backBytes.remaining())
+        } finally {
+            // A read hands its buffer to the caller, who frees it.
+            backBytes.freeIfNeeded()
+        }
     }
 
     /** The waiter parked as the writer of [stream], read inside the connection after every work queued before. */

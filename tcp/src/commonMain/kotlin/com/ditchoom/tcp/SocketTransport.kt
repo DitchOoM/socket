@@ -25,10 +25,10 @@ import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
 import com.ditchoom.tcp.sansio.onOnePumpThread
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkCounts
 import com.ditchoom.transport.SocketLinkTurn
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
@@ -44,7 +44,7 @@ import kotlin.time.Duration
  *
  * ```
  * val session = Session(LineMachines(), Limits.Default, Reconnect.with(Reconnect.Exponential))
- * val closed = session.runOn(ClientSocket.transport("example.com", 7000, TransportConfig.Default))
+ * val closed = session.runOn(TcpConnection.transport("example.com", 7000, TransportConfig.Default))
  * ```
  *
  * While the session waits to dial again, the transport waits on [TransportConfig.redialHints]: the plan's backoff alone by
@@ -55,7 +55,7 @@ import kotlin.time.Duration
  * reset `End.PeerReset`; our own code throwing, `End.Threw`. The link's codes are [Unit]: TCP carries none.
  */
 @ExperimentalSansIoApi
-fun ClientSocket.Companion.transport(
+fun TcpConnection.Companion.transport(
     host: String,
     port: Int,
     config: TransportConfig,
@@ -112,11 +112,11 @@ private class SocketTransport(
 internal fun TransportConfig.sessionLimits(): Limits = Limits.Default.withMaxHeldBytes(heldBytes)
 
 /**
- * A [ByteLink] over a [ClientSocket]: each read is a scoped one, its lent bytes copied into the pump's chunk; what does
+ * A [ByteLink] over a [TcpConnection]: each read is a scoped one, its lent bytes copied into the pump's chunk; what does
  * not fit stays the socket's, for the next read (its held bytes), so nothing here holds a buffer between reads.
  */
 internal class ByteStreamLink(
-    private val stream: ClientSocket,
+    private val stream: TcpConnection,
     private val counts: LinkCounts = LinkCounts.Off,
 ) : ByteLink {
     override val info: LinkInfo get() = LinkInfo.ByteStream

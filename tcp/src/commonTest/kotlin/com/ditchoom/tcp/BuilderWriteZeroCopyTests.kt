@@ -14,9 +14,9 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.BoundaryCopies
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
@@ -95,13 +95,13 @@ class BuilderWriteZeroCopyTests {
         val memory = RecordingMemory()
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val flow = server.bind(-1, "127.0.0.1", 0)
-            val accepted = CompletableDeferred<ClientSocket>()
+            val accepted = CompletableDeferred<TcpConnection>()
             val scope = CoroutineScope(Dispatchers.Default)
             val job = scope.launch { flow.collect { accepted.complete(it) } }
             val client =
-                ClientSocket.allocate(
+                TcpConnection.allocate(
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(5.seconds)

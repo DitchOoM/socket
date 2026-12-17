@@ -17,9 +17,9 @@ import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,13 +38,13 @@ internal class TcpRoundTrip(
 ) : Bench("tcpRoundTrip$size", Bench.Kind.Latency) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var server: BoundServer
-    private lateinit var client: ClientSocket
+    private lateinit var client: TcpConnection
     private lateinit var request: PlatformBuffer
 
     override suspend fun setUp(config: Config) {
-        server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('r'.code.toByte()) }
         request.resetForRead()
@@ -72,7 +72,7 @@ internal class TcpRoundTrip(
         }
     }
 
-    private suspend fun echo(peer: ClientSocket) {
+    private suspend fun echo(peer: TcpConnection) {
         try {
             while (true) {
                 peer
@@ -93,14 +93,14 @@ internal class TcpGatheredRoundTrip(
 ) : Bench("tcpGathered$size", Bench.Kind.Latency) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var server: BoundServer
-    private lateinit var client: ClientSocket
+    private lateinit var client: TcpConnection
     private lateinit var header: PlatformBuffer
     private lateinit var request: PlatformBuffer
 
     override suspend fun setUp(config: Config) {
-        server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }
         header.resetForRead()
@@ -133,7 +133,7 @@ internal class TcpGatheredRoundTrip(
         }
     }
 
-    private suspend fun echo(peer: ClientSocket) {
+    private suspend fun echo(peer: TcpConnection) {
         try {
             while (true) {
                 peer
@@ -160,16 +160,16 @@ internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp 
     private val size = 16
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var server: BoundServer
-    private lateinit var client: ClientSocket
+    private lateinit var client: TcpConnection
     private val received = AtomicLong(0)
     private lateinit var messages: Array<PlatformBuffer>
 
     override val allocationOps: Int = 50
 
     override suspend fun setUp(config: Config) {
-        server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { drain(this) } }
-        client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         messages =
             Array(WRITERS * PER_WRITER) {
                 BufferFactory.Default.allocate(size.bytes).also { b ->
@@ -204,7 +204,7 @@ internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp 
         while (received.load() < target) yield()
     }
 
-    private suspend fun drain(peer: ClientSocket) {
+    private suspend fun drain(peer: TcpConnection) {
         try {
             while (true) {
                 received.addAndFetch(

@@ -462,20 +462,22 @@ jobs:
         with:
           java-version: '21'
       - name: HTTP/3 loopback against the published jar
+        # 20, under the job's 30: a hang ends here, with the crash file and the reports still to print and upload.
+        timeout-minutes: 20
         run: |
           ./gradlew -p .ci/consumer-smoke jvmTest --tests LoopbackSmokeTest \
             -PsocketVersion="$RESOLVED_VERSION" -PmavenRepoPath="$MERGED_REPO" -PsmokeBackend=${{ matrix.backend }} --no-daemon
       # A test JVM that died leaves only "exit value N" above; the phase markers and a native abort's frames are
       # in the log, and a JVM crash's hs_err file is printed here and kept with the test results.
       - name: Print the test JVM's crash file
-        if: failure()
+        if: ${{ failure() || cancelled() }}
         run: |
           shopt -s nullglob
           crashes=(.ci/consumer-smoke/build/jvm-crash/hs_err_pid*.log)
           [ ${#crashes[@]} -gt 0 ] || { echo "No hs_err file: the test JVM did not end in the JVM's own crash handler."; exit 0; }
           for crash in "${crashes[@]}"; do echo "=== $crash"; cat "$crash"; done
       - name: Keep the test JVM's evidence
-        if: failure()
+        if: ${{ failure() || cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: windows-consumer-${{ matrix.backend }}-evidence

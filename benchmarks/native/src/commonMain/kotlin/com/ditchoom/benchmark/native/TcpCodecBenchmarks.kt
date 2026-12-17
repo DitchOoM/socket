@@ -22,9 +22,9 @@ import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,13 +84,13 @@ internal class TcpCodecEcho(
 ) : Bench("tcpCodecEcho$payload", Bench.Kind.Latency) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var server: BoundServer
-    private lateinit var client: ClientSocket
+    private lateinit var client: TcpConnection
     private val message = Blob(1, payload)
 
     override suspend fun setUp(config: Config) {
-        server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
     }
 
     override suspend fun tearDown() {
@@ -104,7 +104,7 @@ internal class TcpCodecEcho(
         client.read(BlobCodec) { it.payload }.orReturn { error("receive failed: $it") }
     }
 
-    private suspend fun echo(peer: ClientSocket) {
+    private suspend fun echo(peer: TcpConnection) {
         try {
             while (true) {
                 val got = peer.read(BlobCodec) { it }.fold({ it }, { break })
@@ -122,12 +122,12 @@ internal class TcpCodecEcho(
 internal class WireTcpCodecEcho(
     private val payload: Int,
 ) : WireBench("wireTcpCodecEcho$payload", Kind.Latency) {
-    private lateinit var client: ClientSocket
+    private lateinit var client: TcpConnection
     private val message = Blob(1, payload)
 
     override suspend fun setUp(config: Config) {
         val (host, port) = config.peer()
-        client = ClientSocket.connect(host, port + 3).orReturn { error("no tcp connection: $it") }
+        client = TcpConnection.connect(host, port + 3).orReturn { error("no tcp connection: $it") }
     }
 
     override suspend fun tearDown() {
@@ -145,7 +145,7 @@ internal suspend fun serveCodecEcho(
     bind: String?,
     port: Int,
 ) {
-    val tcp = ServerSocket.bind(port, host = bind ?: "::").orReturn { error("tcp codec echo not bound: $it") }
+    val tcp = TcpListener.bind(port, host = bind ?: "::").orReturn { error("tcp codec echo not bound: $it") }
     tcp.serve {
         val peer = this
         try {

@@ -10,7 +10,6 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.MinimumTlsVersion
@@ -18,7 +17,8 @@ import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
@@ -104,7 +104,7 @@ class ServerTlsJvmTests {
     private suspend fun <R> serving(
         tls: TlsServerConfig,
         events: ServerEvents = ServerEvents(),
-        handler: suspend ClientSocket.() -> Unit = { echoUntilEnd() },
+        handler: suspend TcpConnection.() -> Unit = { echoUntilEnd() },
         block: suspend (port: Int, events: ServerEvents) -> R,
     ): R {
         var result: R? = null
@@ -374,7 +374,7 @@ class ServerTlsJvmTests {
                         .withConnectTimeout(10.seconds)
                         .withTls(TlsConfig.Insecure)
                 repeat(2) {
-                    ClientSocket
+                    TcpConnection
                         .connect("127.0.0.1", port, client) {
                             writeString("r")
                             assertEquals("r", readString(deadline = 5.seconds))
@@ -387,7 +387,7 @@ class ServerTlsJvmTests {
 
     private suspend fun unbindable(tls: TlsServerConfig): TlsIdentityFault {
         val why =
-            ServerSocket.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(tls)).fold({
+            TcpListener.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(tls)).fold({
                 it.close()
                 error("bound")
             }, { it })

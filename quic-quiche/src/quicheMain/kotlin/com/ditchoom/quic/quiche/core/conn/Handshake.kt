@@ -128,11 +128,7 @@ internal class Handshake(
             is Phase.Pending -> Unit
         }
         val was = pending.progress
-        if (was == Progress.Handshaking && q.api.connIsEstablished(q.handle)) {
-            pending.progress = Progress.Established
-            told = Told.Due
-            facts.info { HandshakeStepTaken(it, HandshakeMilestone.Established, HandshakeWait.PeerConfirmation) }
-        }
+        noticeCompletion()
         val reached = pending.progress
         val just = if (was == Progress.Handshaking) HandshakeStep.JustEstablished else HandshakeStep.Established
         if (reached == Progress.Established && q.api.connIsHandshakeConfirmed(q.handle)) {
@@ -148,6 +144,23 @@ internal class Handshake(
         return when (reached) {
             Progress.Handshaking -> HandshakeStep.Handshaking
             Progress.Established -> just
+        }
+    }
+
+    /**
+     * Notes that quiche completed the handshake, once, whoever asks first: a [step] of the serve, or the end of a connection
+     * whose serve never reached its step (the end came with the work before it, or with a datagram that failed). The
+     * completion is then still due to be announced, so no end can leave a completed handshake unannounced.
+     */
+    fun noticeCompletion() {
+        when (phase) {
+            is Phase.Confirmed, is Phase.TimedOut -> return
+            is Phase.Pending -> Unit
+        }
+        if (pending.progress == Progress.Handshaking && q.api.connIsEstablished(q.handle)) {
+            pending.progress = Progress.Established
+            told = Told.Due
+            facts.info { HandshakeStepTaken(it, HandshakeMilestone.Established, HandshakeWait.PeerConfirmation) }
         }
     }
 

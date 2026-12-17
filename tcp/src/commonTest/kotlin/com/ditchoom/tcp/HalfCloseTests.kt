@@ -7,8 +7,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class HalfCloseTests {
     /** The listener each test serves on; a platform's own test swaps in another of its servers. */
-    internal var newServer: () -> ServerSocket = { ServerSocket.allocate() }
+    internal var newServer: () -> TcpListener = { TcpListener.allocate() }
 
     @Test
     fun aClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd() =
@@ -47,7 +47,7 @@ class HalfCloseTests {
                         }
                     }
                 }
-            val client = ClientSocket.allocate()
+            val client = TcpConnection.allocate()
             client.open(server.port(), LOOPBACK)
             client.writeFully(ascii("ping"))
             assertEquals(WriteShutdown.Sent, client.shutdownWrite())
@@ -75,7 +75,7 @@ class HalfCloseTests {
                         }
                     }
                 }
-            val client = ClientSocket.allocate()
+            val client = TcpConnection.allocate()
             client.open(server.port(), LOOPBACK)
             assertEquals("hello", withTimeout(10.seconds) { readToEnd(client) })
             client.writeFully(ascii("back"))
@@ -92,7 +92,7 @@ class HalfCloseTests {
             if (skippedOnArt(HalfCloseTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
-                ClientSocket
+                TcpConnection
                     .connect(
                         LOOPBACK,
                         server.port,
@@ -111,7 +111,7 @@ class HalfCloseTests {
             }
         }
 
-    private suspend fun readToEnd(socket: ClientSocket): String {
+    private suspend fun readToEnd(socket: TcpConnection): String {
         val text = StringBuilder()
         while (true) {
             val b = socket.readCopyOrNull() ?: return text.toString()
@@ -120,7 +120,7 @@ class HalfCloseTests {
         }
     }
 
-    private suspend fun ClientSocket.writeFully(buffer: ReadBuffer) {
+    private suspend fun TcpConnection.writeFully(buffer: ReadBuffer) {
         while (buffer.hasRemaining()) writeAvailable(buffer, Duration.INFINITE)
     }
 

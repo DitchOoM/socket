@@ -1,6 +1,6 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 
 /** What [shutdownWrite] did. */
 internal enum class WriteShutdown {
@@ -19,7 +19,7 @@ internal enum class WriteShutdown {
  * The one seam each platform's sockets implement: JVM and Android `shutdownOutput` (after `SSLEngine` close_notify),
  * Node `end()`, Network.framework's final send, Linux `shutdown(SHUT_WR)` (after OpenSSL's close_notify).
  */
-internal suspend fun ClientSocket.shutdownWrite(): WriteShutdown = platformShutdownWrite()
+internal suspend fun TcpConnection.shutdownWrite(): WriteShutdown = platformShutdownWrite()
 
 /** [shutdownWrite] for this platform's own sockets; [WriteShutdown.Unsupported] for any other. */
-internal expect suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown
+internal expect suspend fun TcpConnection.platformShutdownWrite(): WriteShutdown

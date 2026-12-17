@@ -367,7 +367,7 @@ services:
     environment:
       # Bind the wildcard interface INSIDE the container — docker-proxy
       # reaches the container via its bridge IP, not loopback. (The library's
-      # ServerSocket binds loopback when no host is given.)
+      # TcpListener binds loopback when no host is given.)
       CONTROLLER_BIND: 0.0.0.0
     ports:
       - "127.0.0.1:14100:14100"

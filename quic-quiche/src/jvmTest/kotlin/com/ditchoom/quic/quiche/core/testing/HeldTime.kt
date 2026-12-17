@@ -47,9 +47,12 @@ internal class HeldTime(
 
     override fun base(): ClockBase = ClockBase.Own
 
-    /** From now on the clock moves only by [advance]. */
+    /**
+     * From now on the clock moves only by [advance]. A clock already held stays where it is: set to the host's time again, it
+     * would jump by however long the work since the first [hold] took here, past the idle timeout on a loaded host.
+     */
     fun hold() {
-        held.set(monotonicNanos())
+        held.compareAndSet(UNHELD, monotonicNanos())
     }
 
     fun advance(by: Duration) {

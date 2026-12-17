@@ -6,9 +6,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -42,7 +42,7 @@ class ErrorHandlingTests {
             // A port nothing listens on and no test listener can be handed: see REFUSED_PORT.
             val port = REFUSED_PORT
             try {
-                val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
+                val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
                 socket.open(port = port, hostname = "127.0.0.1")
                 // Nothing listens on REFUSED_PORT; a host where something does gets a vacuous pass
                 socket.close()
@@ -71,7 +71,7 @@ class ErrorHandlingTests {
     @Test
     fun readTimeoutOnNoData() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
@@ -88,7 +88,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -112,7 +112,7 @@ class ErrorHandlingTests {
     @Test
     fun writeToClosedSocket() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
@@ -125,7 +125,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             clientConnected.lockWithTimeout()
 
@@ -167,7 +167,7 @@ class ErrorHandlingTests {
     @Test
     fun readFromClosedSocket() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
@@ -180,7 +180,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             clientConnected.lockWithTimeout()
 
@@ -204,15 +204,15 @@ class ErrorHandlingTests {
     @Test
     fun serverClosedWhileClientConnected() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
-            var serverClientSocket: ClientSocket? = null
+            var serverTcpConnection: TcpConnection? = null
 
             val serverJob =
                 launch(Dispatchers.Default) {
                     serverFlow.collect { client ->
-                        serverClientSocket = client
+                        serverTcpConnection = client
                         clientConnected.unlock()
                         // Close the client-side of connection from server
                         // This ensures the flow exits after handling one connection
@@ -220,7 +220,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             clientConnected.lockWithTimeout()
 
@@ -235,7 +235,7 @@ class ErrorHandlingTests {
     @Test
     fun multipleCloseCalls() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
 
             val serverJob =
@@ -245,7 +245,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
 
             // Multiple close calls should not throw
@@ -266,7 +266,7 @@ class ErrorHandlingTests {
             // 10.255.255.1 is typically non-routable and should timeout
             // Use 1 second timeout to complete before test framework timeout
             try {
-                val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
+                val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
                 socket.open(port = 80, hostname = "10.255.255.1")
                 socket.close()
                 // If connection succeeded, the address was routable in this network
@@ -280,7 +280,7 @@ class ErrorHandlingTests {
     @Test
     fun zeroLengthWrite() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
             var receivedData = ""
@@ -300,7 +300,7 @@ class ErrorHandlingTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
 
             // Write empty buffer - should succeed without error
@@ -322,13 +322,13 @@ class ErrorHandlingTests {
     @Test
     fun serverBindToUsedPort() =
         runTestNoTimeSkipping {
-            val server1 = ServerSocket.allocate()
+            val server1 = TcpListener.allocate()
             server1.bindLoopback()
             val port = server1.port()
 
             // Try to bind another server to the same port
             try {
-                val server2 = ServerSocket.allocate()
+                val server2 = TcpListener.allocate()
                 server2.bindLoopback(port = port)
                 // If we get here, the OS allowed it (unlikely)
                 server2.close()
@@ -356,7 +356,7 @@ class ErrorHandlingTests {
     @Test
     fun clientSocketNotOpenedYet() =
         runTestNoTimeSkipping {
-            val client = ClientSocket.allocate()
+            val client = TcpConnection.allocate()
 
             // isOpen should return false before opening
             assertFalse(client.isOpen, "Socket should not be open before connect")

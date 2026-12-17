@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.Callable
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipFile
 
@@ -660,29 +661,43 @@ allprojects {
 }
 
 // The leak kit (test-shared/leak-kit): every config a test opens connections with gets its own tracked buffer factory, and at the
-// end of each test what a factory still holds is named by where it was taken. OFF unless `-PleakKit` is given: off, the tests
-// compile `leaked()` as the identity and nothing else changes. On: JVM tests (and macOS, for the common part). It uses the
-// buffer-testkit of the buffer version this build uses (`-PbufferVersion` included).
-// `-PleakKitReport=<file>` also sets where the report goes (default: build/reports/leakkit/report.txt).
-val leakKitOn = providers.gradleProperty("leakKit").isPresent
+// end of each test what a factory still holds is named by where it was taken. JVM test tasks named `jvmTest` only; every other
+// target and task (allocation, speed, soak, malloc-check, simulation) runs the common stub, whose `leaked()` is the identity.
+//
+// WHERE IT IS DECIDED: here, `leakKitOn`, and nowhere else (no flag in a workflow step).
+//   - `-PleakKit` turns it on, `-PleakKit=false` turns it off, whatever the environment.
+//   - Neither given: on when the environment says CI (`CI=true`, which GitHub sets), unless the build was asked for a measured or
+//     instrumented run (`leakKitUnmeasured`: the soak/measure tests, glibc malloc-check, the pool-out tap, the fuzz runs), where
+//     the kit's bookkeeping is allocation and a different memory path than the one being measured.
+//   - Locally, neither given: off, and the tests compile `leaked()` as the identity.
+// The kit's JUnit listener writes `build/jvm-logs/leakkit/report-<pid>.txt` (and `violations-<pid>.txt`) as it goes, one file per
+// test process, bounded; `leakKitVerdict` (finalizer of jvmTest) merges them into `report.txt` and fails on LEAK or HELD.
+// `build/jvm-logs` is what every lane already uploads. `-PleakKitGuardSeconds=<n>` changes how long a held buffer is waited for.
+val leakKitUnmeasured =
+    listOf("runMeasureTests", "quicMallocCheck", "poolOutPlant", "poolOutSites", "poolTapJar", "quicFuzzSeconds")
+        .any { providers.gradleProperty(it).isPresent }
+val leakKitExplicit = providers.gradleProperty("leakKit").orNull
+val leakKitOn =
+    when {
+        leakKitExplicit == "false" -> false
+        leakKitExplicit != null -> true
+        else -> providers.environmentVariable("CI").orNull == "true" && !leakKitUnmeasured
+    }
+val leakKitModules = setOf("tcp", "udp", "quic-quiche", "http", "http3")
 val leakKitBufferVersion = providers.gradleProperty("bufferVersion").orElse(libs.versions.buffer)
 allprojects {
-    if (this != rootProject && name !in setOf("tcp", "udp", "quic-quiche", "http", "http3")) return@allprojects
+    if (this != rootProject && name !in leakKitModules) return@allprojects
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
         extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
-            val kit = rootProject.layout.projectDirectory.dir("test-shared/leak-kit/${if (leakKitOn) "withKit" else "noKit"}")
+            val kit = rootProject.layout.projectDirectory.dir("test-shared/leak-kit")
             sourceSets.matching { it.name == "commonTest" }.configureEach {
-                kotlin.srcDir(kit.dir("commonTest/kotlin"))
-                if (leakKitOn) {
-                    dependencies {
-                        implementation("com.ditchoom:buffer-testkit:${leakKitBufferVersion.get()}")
-                    }
-                }
+                kotlin.srcDir(kit.dir("common/commonTest/kotlin"))
             }
             if (leakKitOn) {
                 sourceSets.matching { it.name == "jvmTest" }.configureEach {
-                    kotlin.srcDir(kit.dir("jvmTest/kotlin"))
+                    kotlin.srcDir(kit.dir("withKit/jvmTest/kotlin"))
                     dependencies {
+                        implementation("com.ditchoom:buffer-testkit:${leakKitBufferVersion.get()}")
                         implementation("org.junit.platform:junit-platform-launcher:1.11.4")
                         // The listener runs only on the JUnit Platform; JUnit 4 tests (the default for a jvm test task) run on it through the vintage engine.
                         runtimeOnly("org.junit.vintage:junit-vintage-engine:5.11.4")
@@ -701,7 +716,7 @@ allprojects {
                     // A module with a listener list of its own gets the kit's added in the processed copy (below): two files of
                     // one name in one resources directory would replace each other.
                     if (!file("src/jvmTest/resources/META-INF/services/org.junit.platform.launcher.TestExecutionListener").exists()) {
-                        resources.srcDir(kit.dir("jvmTest/resources"))
+                        resources.srcDir(kit.dir("withKit/jvmTest/resources"))
                     }
                 }
             }
@@ -726,40 +741,60 @@ allprojects {
                 }
             }
         }
-        // An allocation gate counts the bytes a thread allocates, and the kit's own bookkeeping (a tracked factory per config, a stack
-        // captured per buffer) allocates on that thread: 6,111 B against a pinned 1,525 B in HandlerAllocationTests. A gate is never
-        // measured with the kit on, so each task that runs gates (jvmAllocationTest, coreAllocationTest, http3AllocationTest) is
-        // skipped under -PleakKit; run them without it.
-        tasks.withType<Test>().matching { it.name.contains("Allocation") }.configureEach {
-            onlyIf("allocation gates are not measured with -PleakKit: the kit's bookkeeping is allocation on the measured thread") { false }
-        }
-        tasks.withType<Test>().matching { it.name == "jvmTest" }.configureEach {
+        // Only a task named jvmTest runs the kit: the allocation gates (jvmAllocationTest, coreAllocationTest, http3AllocationTest),
+        // timing, simulation, diagnostic and Lincheck tasks are given no `leakkit.dir`, so the listener stays idle and `leaked()`
+        // stays the identity there. An allocation gate counts the bytes a thread allocates, and the kit's bookkeeping (a tracked
+        // factory per config, a stack captured per buffer) allocates on that thread.
+        val dir = layout.buildDirectory.dir("jvm-logs/leakkit")
+        val jvmTests = tasks.withType<Test>().matching { it.name == "jvmTest" }
+        jvmTests.configureEach {
             useJUnitPlatform()
-            val dir =
-                layout.buildDirectory
-                    .dir("reports/leakkit")
-                    .get()
-                    .asFile
-            val report = providers.gradleProperty("leakKitReport").map(::File).getOrElse(File(dir, "report.txt"))
-            val violations = File(dir, "violations.txt")
-            systemProperty("leakkit.report", report.absolutePath)
-            systemProperty("leakkit.violations", violations.absolutePath)
+            val out = dir.get().asFile
+            systemProperty("leakkit.dir", out.absolutePath)
             providers.gradleProperty("leakKitGuardSeconds").orNull?.let { systemProperty("leakkit.guard.seconds", it) }
             doFirst {
-                dir.mkdirs()
-                report.parentFile.mkdirs()
-                report.delete()
-                violations.delete()
-            }
-            doLast {
-                if (violations.exists()) {
-                    val lines = violations.readLines().filter { it.isNotBlank() }
-                    throw GradleException(
-                        "${lines.size} connection(s) ended still holding buffers:\n" + lines.joinToString("\n") { "  $it" },
-                    )
-                }
+                out.mkdirs()
+                out.listFiles { f -> f.name.startsWith("report") || f.name.startsWith("violations") }?.forEach { it.delete() }
             }
         }
+        // The verdict runs after jvmTest passes or fails (a finalizer), so a red test does not hide a leak and a leak does not hide
+        // a red test. It merges what each test process wrote, then fails on LEAK and HELD, naming the test, the connection, the
+        // take site and the age of each. A process that wrote no TOTAL line died or was stopped before its end: said, not failed
+        // on (the task that ran it has failed already).
+        val verdict =
+            tasks.register("leakKitVerdict") {
+                val out = dir.get().asFile
+                outputs.upToDateWhen { false }
+                doLast {
+                    val reports = out.listFiles { f -> f.name.startsWith("report-") }?.sortedBy { it.name }.orEmpty()
+                    if (reports.isEmpty()) return@doLast
+                    val merged = File(out, "report.txt")
+                    merged.writeText(reports.joinToString("\n") { "== ${it.name} ==\n" + it.readText() })
+                    val unfinished = reports.filter { r -> r.readLines().none { it.startsWith("TOTAL") } }
+                    unfinished.forEach {
+                        logger.warn(
+                            "leak kit: ${it.name} has no TOTAL line: its test process ended before the end of its tests",
+                        )
+                    }
+                    val bad =
+                        out
+                            .listFiles { f -> f.name.startsWith("violations-") }
+                            ?.sortedBy { it.name }
+                            .orEmpty()
+                            .flatMap { f -> f.readLines().filter { it.isNotBlank() } }
+                    val totals = reports.flatMap { r -> r.readLines().filter { it.startsWith("TOTAL") } }
+                    logger.lifecycle(
+                        "leak kit (${project.path}): ${totals.joinToString("; ").ifEmpty { "no process finished" }}; merged report $merged",
+                    )
+                    if (bad.isNotEmpty()) {
+                        throw GradleException(
+                            "${bad.size} LEAK or HELD finding(s) in ${project.path}:jvmTest (merged report: $merged):\n" +
+                                bad.joinToString("\n") { "  $it" },
+                        )
+                    }
+                }
+            }
+        jvmTests.configureEach { finalizedBy(verdict) }
     }
 }
 
@@ -779,6 +814,12 @@ ktlint {
 // dependency. Registered before the io_uring addition below, which appends to the same source.
 allprojects {
     plugins.withId("org.jlleitschuh.gradle.ktlint") {
+        // A lint result is never taken from or put into the build cache: its report names the absolute paths of the worktree that
+        // made it, and a result made over one set of source folders (the leak kit's on or off) answered for another's in a
+        // second worktree. Linting is cheap beside what a wrong answer costs.
+        tasks.withType<org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask>().configureEach {
+            outputs.doNotCacheIf("a lint report holds absolute paths and the source folders differ by build options") { true }
+        }
         plugins.withId("org.jetbrains.kotlin.multiplatform") {
             val buildDir = layout.buildDirectory.get().asFile
             val rootBuildDir =
@@ -790,12 +831,30 @@ allprojects {
                 .sourceSets
                 .configureEach {
                     val dirs = kotlin
+                    // The leak kit's JVM sources are linted with the kit on or off (off, they are in no source set to compile).
+                    val kitSources =
+                        if (name == "jvmTest" && !leakKitOn && (project === rootProject || project.name in leakKitModules)) {
+                            listOf(
+                                rootProject.layout.projectDirectory
+                                    .dir("test-shared/leak-kit/withKit/jvmTest/kotlin")
+                                    .asFile,
+                            )
+                        } else {
+                            emptyList()
+                        }
                     val suffix = name.replaceFirstChar { it.uppercase() } + "SourceSet"
                     tasks
                         .withType<org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask>()
                         .matching { it.name == "runKtlintCheckOver$suffix" || it.name == "runKtlintFormatOver$suffix" }
                         .configureEach {
-                            setSource(files(Callable { dirs.srcDirs.filterNot { it.startsWith(buildDir) || it.startsWith(rootBuildDir) } }))
+                            setSource(
+                                files(
+                                    Callable {
+                                        dirs.srcDirs.filterNot { it.startsWith(buildDir) || it.startsWith(rootBuildDir) } +
+                                            kitSources
+                                    },
+                                ),
+                            )
                         }
                 }
         }
@@ -2148,8 +2207,20 @@ fun runHarnessCmd(args: List<String>): Int {
                 .directory(harnessDir.asFile)
                 .redirectErrorStream(true)
                 .start()
-        proc.inputStream.bufferedReader().forEachLine { logger.lifecycle("harness: $it") }
-        proc.waitFor()
+        // A pull stalled on a dead connection must not hold every test that wants the harness: past the limit the command is
+        // ended and the stack counts as not up, so those tests skip as they do when Docker is missing.
+        val reader = Thread { proc.inputStream.bufferedReader().forEachLine { logger.lifecycle("harness: $it") } }
+        reader.isDaemon = true
+        reader.start()
+        if (proc.waitFor(15, TimeUnit.MINUTES)) {
+            reader.join()
+            proc.exitValue()
+        } else {
+            logger.lifecycle("harness: `${args.joinToString(" ")}` gave no answer in 15 minutes; ended — tests will skip harness scenarios")
+            proc.descendants().forEach { it.destroyForcibly() }
+            proc.destroyForcibly()
+            1
+        }
     } catch (e: Exception) {
         logger.lifecycle("harness: skipped — ${e.message}")
         0

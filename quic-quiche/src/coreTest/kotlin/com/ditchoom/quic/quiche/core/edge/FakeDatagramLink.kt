@@ -271,6 +271,13 @@ internal class FakeDatagramLink(
         held.getValue(from).clear()
     }
 
+    /** The first datagram [from] sent while held leaves now and arrives alone, as one receive batch; the rest stay held. */
+    fun releaseFirst(from: End) {
+        val first = held.getValue(from).removeFirstOrNull() ?: return
+        val arrives = now() + propagation.getValue(other(from)).inWholeNanoseconds
+        inFlight.add(Wired(arrives, order++, first.to, first.bytes, first.port, first.source))
+    }
+
     /** What [from] sent while held, taken off the link in order for a caller to hand its socket at once. */
     fun takeHeld(from: End): List<Wired> {
         holding -= from

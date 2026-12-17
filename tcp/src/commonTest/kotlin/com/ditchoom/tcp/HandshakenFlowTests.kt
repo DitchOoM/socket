@@ -2,7 +2,7 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.testkit.FakeClientSocket
+import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
@@ -74,7 +74,7 @@ class HandshakenFlowTests {
     @Test
     fun aSocketBufferedWhenTheCollectorIsCancelledIsClosed() =
         runTest {
-            val finished = ArrayList<FakeClientSocket>()
+            val finished = ArrayList<FakeTcpConnection>()
             val delivered = CompletableDeferred<Unit>()
             lateinit var collecting: kotlinx.coroutines.Job
             val flow =
@@ -87,7 +87,7 @@ class HandshakenFlowTests {
                         awaitCancellation()
                     },
                     closeRaw = { },
-                    handshake = { FakeClientSocket().also { finished += it } },
+                    handshake = { FakeTcpConnection().also { finished += it } },
                     refused = { _, _ -> },
                 )
             collecting =
@@ -105,11 +105,35 @@ class HandshakenFlowTests {
             assertEquals(3, finished.count { !it.isOpen }, "every socket was closed, delivered or not")
         }
 
+    /** The order a server stopped as a client finished its handshake takes: the socket is made, and nobody is left to be given it. */
+    @Test
+    fun aSocketWhoseHandshakeEndsAsTheCollectorIsCancelledIsClosed() =
+        runTest {
+            val finished = FakeTcpConnection()
+            lateinit var collecting: kotlinx.coroutines.Job
+            val flow =
+                handshakenFlow<Int>(
+                    maxPending = 8,
+                    timeout = 5.seconds,
+                    acceptEach = { deliver ->
+                        deliver(1)
+                        awaitCancellation()
+                    },
+                    closeRaw = { },
+                    handshake = { finished.also { collecting.cancel() } },
+                    refused = { _, _ -> },
+                )
+            collecting = launch { flow.collect { } }
+            advanceUntilIdle()
+            assertTrue(collecting.isCancelled)
+            assertTrue(!finished.isOpen, "the socket whose handshake had just ended was dropped open")
+        }
+
     @Test
     fun aHandshakeThatFailsIsReportedAndTheNextConnectionIsStillDelivered() =
         runTest {
             val refusals = ArrayList<Pair<Int, SSLSocketException>>()
-            val good = FakeClientSocket()
+            val good = FakeTcpConnection()
             val flow =
                 handshakenFlow<Int>(
                     maxPending = 8,
@@ -177,7 +201,7 @@ class HandshakenFlowTests {
                     closeRaw = { it.closed = true },
                     handshake = {
                         release.await()
-                        FakeClientSocket()
+                        FakeTcpConnection()
                     },
                     refused = { _, _ -> },
                 )
@@ -192,7 +216,7 @@ class HandshakenFlowTests {
     @Test
     fun aSocketHandedToACollectorStaysOpen() =
         runTest {
-            val socket = FakeClientSocket()
+            val socket = FakeTcpConnection()
             val flow =
                 handshakenFlow<Int>(
                     maxPending = 8,

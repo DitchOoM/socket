@@ -1,11 +1,11 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketUnknownHostException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -33,7 +33,7 @@ class JvmExceptionSubtypeTests {
             val ex =
                 try {
                     // Windows retries a refused SYN before it reports the refusal (about 2 s), so the bound sits well past it.
-                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(15.seconds))
+                    val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(15.seconds))
                     socket.open(port = port, hostname = "127.0.0.1")
                     socket.close()
                     fail("Should have thrown for connection refused")
@@ -47,7 +47,7 @@ class JvmExceptionSubtypeTests {
     @Test
     fun readAfterPeerClose_isEndOfStream() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
@@ -59,7 +59,7 @@ class JvmExceptionSubtypeTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -86,7 +86,7 @@ class JvmExceptionSubtypeTests {
         runTestNoTimeSkipping {
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                    val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                     socket.open(
                         port = 80,
                         hostname = "nonexistent.jvm.test.invalid",

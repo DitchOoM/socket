@@ -39,7 +39,7 @@ A connect never throws for a network outcome. It answers an `Outcome`: the socke
 
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
-ClientSocket.connect("example.com", 443, config) {
+TcpConnection.connect("example.com", 443, config) {
     write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n") }
         .fold({ read { readString() } }, { Outcome.failed(it) })
 }.fold(
@@ -62,7 +62,7 @@ ClientSocket.connect("example.com", 443, config) {
 | `Unreachable(ConnectionFailureReason.Timeout)` | no answer within `TransportConfig.connectTimeout` |
 | `Untrusted(rejection)` | the server's certificate chain or name was not trusted |
 | `NoCommonProtocol(offered)` | TLS ALPN: the server speaks none of the protocols offered |
-| `NotBound(port, why)` | `ServerSocket.bind`: the port could not be had |
+| `NotBound(port, why)` | `TcpListener.bind`: the port could not be had |
 
 ## After the connect
 
@@ -76,7 +76,7 @@ A read or a write on an open socket answers an `Outcome` too. Its failure says h
 | `End.WeClosed(code)` | this side closed the socket |
 | `DeadlinePassed(bytesTaken)` | the read or write bound passed; the socket is still open for a read |
 
-```kotlin given="socket: ClientSocket"
+```kotlin given="socket: TcpConnection"
 socket.read { readString() }.fold(
     { text -> println(text) },
     { why ->
@@ -96,7 +96,7 @@ To throw instead, convert the failure: `why.asReadException(deadline)` and `why.
 Over TLS, a peer ends its stream with `close_notify`. A connection that ends without it may have been cut short or not, so once
 the bytes that arrived are read, reads fail with `End.Lost` and `LossKind.EndUnconfirmed` (`SocketClosedException.EndUnconfirmed` as an exception)
 instead of the clean end. JVM, Android and Linux tell the two apart; Apple and Node do not. Closing a connection sends our own `close_notify` on JVM and
-Android (after everything written, within the close's bound; not yet on Windows or with `-Dsocket.jvm.tcp=nio2`) and on Linux (one best-effort `SSL_shutdown` as the descriptor is freed);
+Android (after everything written, within the close's bound, on every OS) and on Linux (one best-effort `SSL_shutdown` as the descriptor is freed);
 an aborted or failed connection sends none, so the peer sees a cut, not a finished stream.
 
 Once this side has asked to close, the end is ours: a read that was waiting, or one that comes after, answers `End.WeClosed` even when the peer's cut

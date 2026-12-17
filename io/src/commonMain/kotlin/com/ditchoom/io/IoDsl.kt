@@ -1,13 +1,13 @@
 package com.ditchoom.io
 
 /**
- * Marks the receiver of a handle's block: a connection (`ClientSocket.connect { }`, `serve { }`, `QuicConnection.connect { }`),
+ * Marks the receiver of a handle's block: a connection (`TcpConnection.connect { }`, `serve { }`, `QuicConnection.connect { }`),
  * a stream (`openStream { }`), a file scope (`fs.read(path) { }`). Inside a nested block, the outer handle's members are
  * not reachable without a label, so a call never lands on the wrong file or socket by accident.
  *
  * ```
- * ClientSocket.connect("a.example", 7000) a@{
- *     ClientSocket.connect("b.example", 7000) {
+ * TcpConnection.connect("a.example", 7000) a@{
+ *     TcpConnection.connect("b.example", 7000) {
  *         close()          // b, the innermost
  *         this@a.close()   // a, named on purpose
  *     }

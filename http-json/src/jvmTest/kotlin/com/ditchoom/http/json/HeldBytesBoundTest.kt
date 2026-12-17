@@ -10,8 +10,8 @@ import com.ditchoom.http.client.Route
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -79,7 +79,7 @@ class HeldBytesBoundTest {
                     out.flush()
                 }
             }
-        val http = Http(ClientSocket.transport("127.0.0.1", server.localPort, config), Authority("127.0.0.1"), BufferFactory.managed())
+        val http = Http(TcpConnection.transport("127.0.0.1", server.localPort, config), Authority("127.0.0.1"), BufferFactory.managed())
         try {
             val gate = CompletableDeferred<Unit>()
             var read = 0L

@@ -22,6 +22,7 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportConfig
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -103,7 +104,8 @@ class WebTransportObservedTests {
     @Test
     fun withNoObserverASessionTellsNothingAndBuildsNoName() =
         recordedTest {
-            val rig = serverRig()
+            // Not leaked(): the leak kit's tracked config carries an observer, and this test is about a config with none.
+            val rig = serverRig(config = TransportConfig.Default)
             val session = open(rig.admitted(0), Runs { })
             session.end.await()
             assertEquals(H3Watch.Off, rig.sessions.link.watch)

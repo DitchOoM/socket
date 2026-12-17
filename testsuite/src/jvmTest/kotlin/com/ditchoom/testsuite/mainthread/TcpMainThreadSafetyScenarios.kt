@@ -4,8 +4,8 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
@@ -21,8 +21,8 @@ abstract class TcpMainThreadSafetyScenarios {
     @Test
     fun serverBindAcceptAndClientRoundTrip() =
         runOnMainLike {
-            val server = ServerSocket.bind(0, host = "localhost").orReturn { error("not bound: $it") }
-            assertOnMainLike("ServerSocket.bind")
+            val server = TcpListener.bind(0, host = "localhost").orReturn { error("not bound: $it") }
+            assertOnMainLike("TcpListener.bind")
             val served = CompletableDeferred<Unit>()
             val echo =
                 launch {
@@ -33,10 +33,10 @@ abstract class TcpMainThreadSafetyScenarios {
                         served.complete(Unit)
                     }
                 }
-            ClientSocket
+            TcpConnection
                 .connect("localhost", server.port) {
                     val socket = this
-                    assertOnMainLike("ClientSocket.connect")
+                    assertOnMainLike("TcpConnection.connect")
                     socket.writeString("hello")
                     assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
                     assertOnMainLike("read")
@@ -45,7 +45,7 @@ abstract class TcpMainThreadSafetyScenarios {
             served.await()
             echo.cancelAndJoin()
             server.close()
-            assertOnMainLike("ServerSocket.close")
+            assertOnMainLike("TcpListener.close")
         }
 }
 

@@ -8,9 +8,9 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.read
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.consume
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -150,12 +150,12 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             // Keeps the open-socket count above zero: a last close asks the held poller to release its ring
             // and would wait on it.
-            val keeper = ServerSocket.allocate()
+            val keeper = TcpListener.allocate()
             keeper.bindLoopback()
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val connections = server.bindLoopback()
             val number = listenerDescriptorOf(server.port())
-            val emitted = Channel<ClientSocket>(Channel.UNLIMITED)
+            val emitted = Channel<TcpConnection>(Channel.UNLIMITED)
             val hold = PollerHold.engage()
             val (other, collector) =
                 try {
@@ -225,13 +225,13 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
     }
 
     /** A connected client and its accepted socket, both closed after [body]. */
-    private suspend fun withConnection(body: suspend CoroutineScope.(client: ClientSocket, serverSide: ClientSocket) -> Unit) =
+    private suspend fun withConnection(body: suspend CoroutineScope.(client: TcpConnection, serverSide: TcpConnection) -> Unit) =
         coroutineScope {
-            val server = ServerSocket.allocate()
-            val accepted = Channel<ClientSocket>(Channel.UNLIMITED)
+            val server = TcpListener.allocate()
+            val accepted = Channel<TcpConnection>(Channel.UNLIMITED)
             val connections = server.bindLoopback()
             val acceptJob = launch(Dispatchers.Default) { connections.collect { accepted.send(it) } }
-            val client = ClientSocket.allocate()
+            val client = TcpConnection.allocate()
             try {
                 client.open(server.port(), "127.0.0.1")
                 val serverSide = withTimeout(5.seconds) { accepted.receive() }
@@ -307,7 +307,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
                     check(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0) { "socketpair failed: errno $errno" }
                     moveOnto(fds[0], number)
                     val mark = MARK.encodeToByteArray()
-                    check(send(fds[1], mark.refTo(0), mark.size.convert(), 0) == mark.size.toLong())
+                    check(send(fds[1], mark.refTo(0), mark.size.convert(), MSG_NOSIGNAL) == mark.size.toLong())
                     return Impostor(number, fds[1])
                 }
             }
@@ -433,3 +433,6 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
         }
     }
 }
+
+/** A write to a closed peer must be an error, never the SIGPIPE that ends the process: `MSG_NOSIGNAL` of bits/socket.h. */
+private const val MSG_NOSIGNAL = 0x4000

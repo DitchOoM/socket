@@ -5,13 +5,14 @@ package com.ditchoom.tcp
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
+import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.atDescriptorLimit
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -34,8 +35,9 @@ class LinuxAcceptDescriptorExhaustionTests {
     @Test
     fun anAcceptWithNoDescriptorLeftEndsTheFlowWithTheProcessLimit() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
+            val bound = IoUringManager.activeSockets
             val ended = CompletableDeferred<Throwable>()
             val firstAccepted = CompletableDeferred<Unit>()
             // The server arms its next accept when the collector returns: not before the limit is lowered.
@@ -52,16 +54,18 @@ class LinuxAcceptDescriptorExhaustionTests {
                         ended.complete(thrown)
                     }
                 }
-            val client = ClientSocket.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
             try {
                 // Warm: one accept sets up what the platform opens once per process.
                 firstAccepted.await()
                 client.close()
+                // The accepted socket's close is a goodbye on the ring: its descriptor is free once the client's FIN came, not before.
+                assertSocketCountReturnsTo(bound)
                 val (limit, thrown) =
                     atDescriptorLimit(spare = 1) { limit ->
                         limitLowered.complete(Unit)
                         // The client takes the one spare descriptor; the accept that follows has none.
-                        val second = ClientSocket.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
+                        val second = TcpConnection.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
                         try {
                             limit to ended.await()
                         } finally {

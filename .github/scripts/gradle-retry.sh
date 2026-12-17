@@ -77,6 +77,17 @@ probe_plugin_portal() {
       done
     done
 }
+# Gradle's own race while it configures: two threads isolate the parameters of the Kotlin incremental-compilation
+# build service at once and one dies with a ConcurrentModificationException, before any of our code compiles
+# (docs job, 2026-12-17: ":outcome:compileKotlinJs ... Could not isolate value ...IncrementalModuleInfoBuildService").
+# Gradle words it on two lines; the exception must be the cause printed directly beneath "Could not isolate value".
+# A ConcurrentModificationException anywhere else (a test, our code) matches nothing here.
+isolate_race() {
+  awk '/Could not isolate value/ { isolating = 1; next }
+       isolating && /^[[:space:]]*> java\.util\.ConcurrentModificationException/ { found = 1; exit }
+       { isolating = 0 }
+       END { exit !found }' "$1"
+}
 backoff_unit="${GRADLE_RETRY_BACKOFF_SECONDS:-30}"
 # Gradle words the server's answer either on the request's own line ("Could not HEAD '…'. Received
 # status code 403 …") or, for an artifact download, on the line beneath it ("> Received status code 403
@@ -114,7 +125,7 @@ for i in $(seq 1 "$attempts"); do
   # Folded once: piping into `grep -q` under pipefail fails the pipeline when grep exits before awk
   # finishes writing, which would read a transient failure as non-transient.
   folded="$(fold_status_lines "$log")"
-  if ! grep -qE "$transient" <<<"$folded"; then
+  if ! grep -qE "$transient" <<<"$folded" && ! isolate_race "$log"; then
     echo "::error::gradle failed for a non-transient reason — not retrying. See the output above."
     exit 1
   fi

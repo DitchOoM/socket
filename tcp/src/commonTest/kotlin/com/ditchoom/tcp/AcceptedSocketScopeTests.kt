@@ -3,10 +3,10 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CompletableDeferred
@@ -31,7 +31,7 @@ class AcceptedSocketScopeTests {
     fun aHandlerCancelledMidReadStillClosesItsAcceptedSocket() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bind(host = "127.0.0.1")
             val handling = CompletableDeferred<Unit>()
             val serverJob =
@@ -42,7 +42,7 @@ class AcceptedSocketScopeTests {
                     }
                 }
             try {
-                ClientSocket
+                TcpConnection
                     .connect("127.0.0.1", server.port()) {
                         handling.await()
                         serverJob.cancelAndJoin()
@@ -63,7 +63,7 @@ class AcceptedSocketScopeTests {
     fun aHandlerWhoseReadOurOwnCloseEndedLeavesNoUncaughtException() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bind(host = "127.0.0.1")
             val handling = CompletableDeferred<Unit>()
             val uncaught = CompletableDeferred<Throwable>()
@@ -76,7 +76,7 @@ class AcceptedSocketScopeTests {
                     }
                 }
             try {
-                ClientSocket
+                TcpConnection
                     .connect("127.0.0.1", server.port()) {
                         handling.await()
                     }.orReturn { error("no connection: $it") }

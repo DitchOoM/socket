@@ -55,6 +55,9 @@ internal class FreeCountingFactory(
         SockAddr({ it.methodName == "encodeToNative" }),
         AddressTokens({ it.className == "com.ditchoom.quic.quiche.core.demux.AddressTokens" }),
         EndHold({ it.className == "com.ditchoom.quic.quiche.core.conn.EndHold" }),
+
+        /** The read buffer a stream's inbox takes when it is made (and the connection's idle one, when a stream gave it back). */
+        IdleRead({ it.className == "com.ditchoom.quic.quiche.core.edge.IdleRead" }),
         ConnectArgs({ it.methodName == "nullTerminated" || it.methodName == "connectionId" }),
 
         /** Any allocation the core makes. */

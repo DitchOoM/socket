@@ -7,7 +7,7 @@ import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -30,7 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A TLS [ClientSocket.write] reports the PLAINTEXT bytes it consumed from the caller's buffer, as the
+ * A TLS [TcpConnection.write] reports the PLAINTEXT bytes it consumed from the caller's buffer, as the
  * `ByteSink` contract requires — never the size of the ciphertext it put on the wire. `writeFully`
  * resumes from `position-before-write + count`, so a count that includes the TLS record overhead
  * moves the cursor past the buffer's limit (the write throws) or skips plaintext bytes (the peer
@@ -145,8 +145,8 @@ open class JvmTlsWriteTests {
          * the server's unread bytes still queued makes Windows reset the connection, discarding data the
          * server has not read yet.
          */
-        suspend fun connectClient(writes: suspend (ClientSocket) -> Unit) =
-            ClientSocket
+        suspend fun connectClient(writes: suspend (TcpConnection) -> Unit) =
+            TcpConnection
                 .connect(
                     LOOPBACK,
                     port,

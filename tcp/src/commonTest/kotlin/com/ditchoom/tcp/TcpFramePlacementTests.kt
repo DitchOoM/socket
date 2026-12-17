@@ -28,8 +28,8 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -124,11 +124,11 @@ class TcpFramePlacementTests {
         times: DecodeTimes,
     ): List<Int> {
         val config = TransportConfig.Default.leaked().withClocks(Clocks(times, kotlin.time.Clock.System))
-        val server = ServerSocket.allocate(config)
-        val accepted = CompletableDeferred<ClientSocket>()
+        val server = TcpListener.allocate(config)
+        val accepted = CompletableDeferred<TcpConnection>()
         val flow = server.bindLoopback()
         val serving = Dispatchers.Default.let { kotlinx.coroutines.CoroutineScope(it).launch { flow.collect { accepted.complete(it) } } }
-        val client = ClientSocket.allocate(config)
+        val client = TcpConnection.allocate(config)
         client.open(server.port(), LOOPBACK_V4)
         val served = withTimeout(10.seconds) { accepted.await() }
         try {

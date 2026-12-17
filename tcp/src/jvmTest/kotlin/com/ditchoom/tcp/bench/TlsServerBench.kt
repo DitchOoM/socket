@@ -16,8 +16,8 @@ import com.ditchoom.tcp.echoUntilEnd
 import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.tcp.testServerTlsContext
 import com.ditchoom.tcp.writeAll
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
@@ -146,7 +146,7 @@ private class TlsServerBench(
             val port: Int
             if (oursServer) {
                 val bound =
-                    ServerSocket
+                    TcpListener
                         .bind(
                             0,
                             TransportConfig.Default.withServerTls(TlsServerConfig.of(testServerIdentity())).withNoDelay(),
@@ -259,7 +259,7 @@ private class TlsServerBench(
         samples: LongArray? = null,
     ) {
         if (oursClient) {
-            ClientSocket
+            TcpConnection
                 .connect("127.0.0.1", port, clientConfig) {
                     val socket = this
                     val message = BufferFactory.managed().allocate(size.bytes)

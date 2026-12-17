@@ -43,5 +43,5 @@ internal actual fun isAndroidRuntime(): Boolean = false
 internal actual fun harnessHost(): String = HarnessConfig.host
 
 // A Node socket pauses after each data event until a read wants more, so an accepted connection nobody reads
-// stops draining once its OS receive buffer fills: our ServerSocket is a non-draining peer here too.
+// stops draining once its OS receive buffer fills: our TcpListener is a non-draining peer here too.
 actual fun nonDrainingPeerIsReliable(): Boolean = true

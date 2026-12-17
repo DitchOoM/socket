@@ -9,7 +9,7 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
@@ -83,7 +83,7 @@ class HttpsCutTest {
 
     private fun http(): Http =
         Http(
-            ClientSocket.transport("127.0.0.1", origin.localPort, TransportConfig.Default.leaked().withTls(TlsConfig.Insecure)),
+            TcpConnection.transport("127.0.0.1", origin.localPort, TransportConfig.Default.leaked().withTls(TlsConfig.Insecure)),
             Authority("127.0.0.1:${origin.localPort}"),
             BufferFactory.Default,
         )

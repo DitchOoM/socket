@@ -1,11 +1,11 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.transport.CertificateCheck
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TcpClientConnection
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
@@ -75,7 +75,7 @@ class HostnameCheckTests {
         check: CertificateCheck,
     ): HandshakeSeen = client(anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))).handshakeAs(OTHER_NAME, server.port)
 
-    private val systemTrust = TestClients { ClientSocket.allocate(it) }
+    private val systemTrust = TestClients { TcpConnection.allocate(it) }
 
     private val resumed = if (reconnectsOver(TlsVersion.Tls13) == Reconnects.NotResumed) TlsVersion.Tls12 else TlsVersion.Tls13
 
@@ -100,7 +100,7 @@ class HostnameCheckTests {
 
 /** Makes a client socket with a config; what it trusts is its maker's. */
 internal fun interface TestClients {
-    fun client(config: TransportConfig): ClientToServerSocket
+    fun client(config: TransportConfig): TcpClientConnection
 }
 
 /**

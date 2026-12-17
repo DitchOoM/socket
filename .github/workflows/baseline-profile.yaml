@@ -40,19 +40,22 @@ jobs:
           rustup target add x86_64-linux-android aarch64-linux-android armv7-linux-androideabi
           cargo install cargo-ndk
 
+      # 30 + 20: under the job's 75 with the setup and the upload, so a hang ends in its step with the results still to upload.
       - name: Generate and distribute the profiles
+        timeout-minutes: 30
         run: |
           ./gradlew :benchmark-android-app:generateReleaseBaselineProfile :benchmark-android-app:distributeBaselineProfile \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --no-configuration-cache
 
       - name: Measure first requests with and without the profile
+        timeout-minutes: 20
         run: |
           ./gradlew :benchmark-baselineprofile:pixel6Api34BenchmarkReleaseAndroidTest \
             -Pandroid.testInstrumentationRunnerArguments.class=com.ditchoom.benchmark.baselineprofile.FirstRequestBenchmark \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect --no-configuration-cache
 
       - name: Upload profiles and results
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
           name: baseline-profile

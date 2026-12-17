@@ -11,9 +11,9 @@ import com.ditchoom.tcp.TransportKind
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.withTimeoutOrNull
@@ -69,7 +69,7 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 val outcome = client.readOutcome(deadline, watchdog)
                 assertTrue(
@@ -96,7 +96,7 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 // First read times out (peer is silent).
                 val first = client.readOutcome(deadline, watchdog)
@@ -136,7 +136,7 @@ class ReadTimeoutContractTests {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
             val client =
-                ClientSocket
+                TcpConnection
                     .connect(
                         "localhost",
                         peer.port,
@@ -172,7 +172,7 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 val enclosing =
                     runCatching {
@@ -203,7 +203,7 @@ class ReadTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = SilentPeer.start()
-            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 val first = client.readOutcome(deadline, watchdog)
                 assertTrue(first is ReadOutcome.Threw, "precondition: first read should time out; got $first")

@@ -12,8 +12,8 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.write
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -53,7 +53,7 @@ class PlainCloseKeepsOwedDataTests {
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { listener ->
                 val accepting = async(Dispatchers.IO) { listener.accept() }
                 val client =
-                    ClientSocket
+                    TcpConnection
                         .connect(
                             "127.0.0.1",
                             listener.localPort,

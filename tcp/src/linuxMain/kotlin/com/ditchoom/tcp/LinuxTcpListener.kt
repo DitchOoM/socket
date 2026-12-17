@@ -1,0 +1,385 @@
+package com.ditchoom.tcp
+
+import com.ditchoom.io.loop.uring.linux.io_uring_prep_accept
+import com.ditchoom.io.loop.uring.linux.sockaddr
+import com.ditchoom.io.loop.uring.linux.sockaddr_storage
+import com.ditchoom.io.loop.uring.linux.socklen_t
+import com.ditchoom.io.loop.uring.linux.socklen_tVar
+import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.tell
+import com.ditchoom.tcp.linux.*
+import com.ditchoom.transport.HandshakeRefused
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.SSLHandshakeFailedException
+import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.candidatesFor
+import com.ditchoom.transport.forAccepted
+import kotlinx.cinterop.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import platform.posix.AF_INET
+import platform.posix.AF_INET6
+import platform.posix.EAGAIN
+import platform.posix.EBADF
+import platform.posix.ECANCELED
+import platform.posix.EINTR
+import platform.posix.EINVAL
+import platform.posix.EMFILE
+import platform.posix.ENFILE
+import platform.posix.EWOULDBLOCK
+import platform.posix.SOCK_STREAM
+import platform.posix.SOMAXCONN
+import platform.posix.close
+import platform.posix.listen
+import platform.posix.memset
+import platform.posix.socket
+import kotlin.concurrent.AtomicInt
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
+
+/**
+ * Server socket implementation using io_uring for async accept operations.
+ *
+ * io_uring provides true async I/O with zero-copy support on Linux 5.1+.
+ * Uses IoUringManager for proper completion dispatch and io_uring async cancel
+ * for immediate cancellation instead of timeout polling.
+ */
+@OptIn(ExperimentalForeignApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalSocketApi::class)
+class LinuxTcpListener internal constructor(
+    private val config: TransportConfig,
+    /** Where an accept that leaves the closed listener empty releases it; see [SocketDescriptor]. */
+    releaseContext: CoroutineContext,
+) : TcpListener,
+    TlsTerminatingServer {
+    constructor(config: TransportConfig = TransportConfig.Default) : this(config, Dispatchers.Default)
+
+    private val descriptor = SocketDescriptor(clocks = { config.clocks }, releaseContext = releaseContext)
+    private var boundPort: Int = -1
+
+    // Atomic flag for thread-safe listening state checks across coroutines
+    private val listening = AtomicInt(0) // 0 = not listening, 1 = listening
+
+    override suspend fun bind(
+        port: Int,
+        host: String?,
+        backlog: Int,
+    ): Flow<TcpConnection> {
+        // Convert -1 (or any negative port) to 0 to let OS assign an ephemeral port
+        val effectivePort = if (port < 0) 0 else port
+        // A name binds the first address it stands for, as on the other platforms; an address is bound as it is.
+        val address = if (host == null || isAddress(host)) host else firstAddressOf(host)
+        bindTo(effectivePort, address, backlog)
+        // A bind that fails after the descriptor was adopted (the TLS identity cannot be used) is not bound: the listener goes with it,
+        // or it would stay open and counted with nothing left that could close it. Cancellation included.
+        try {
+            return accepting()
+        } catch (e: Throwable) {
+            withContext(NonCancellable) { close() }
+            throw e
+        }
+    }
+
+    private suspend fun firstAddressOf(name: String): String {
+        val candidates = config.nameResolution.candidatesFor(name)
+        return candidates.first().ip
+    }
+
+    private fun isAddress(host: String): Boolean = ':' in host || host.all { it in '0'..'9' || it == '.' }
+
+    private fun bindTo(
+        effectivePort: Int,
+        host: String?,
+        backlog: Int,
+    ) {
+        memScoped {
+            // Determine address family from host
+            val isIPv6Host = host != null && host.contains(':')
+            val useIPv6 = isIPv6Host || host == null || host == "::" || host == "0.0.0.0"
+
+            // Create socket (prefer IPv6 for dual-stack support)
+            val fd =
+                if (useIPv6 && !isIPv6Host && (host == null || host == "0.0.0.0")) {
+                    // Use IPv6 dual-stack socket to accept both IPv4 and IPv6
+                    socket(AF_INET6, SOCK_STREAM, 0)
+                } else if (isIPv6Host || host == "::") {
+                    socket(AF_INET6, SOCK_STREAM, 0)
+                } else {
+                    socket(AF_INET, SOCK_STREAM, 0)
+                }
+            checkSocketResult(fd, "socket")
+            descriptor.adopt(fd)
+
+            descriptor.withOpenNow { serverFd -> setUp(serverFd, effectivePort, host, useIPv6, backlog) }
+        }
+    }
+
+    private suspend fun accepting(): Flow<TcpConnection> {
+        val tls = config.serverTls?.let { serverTls -> withContext(Dispatchers.IO) { LinuxServerTls.of(serverTls) } }
+        if (tls != null) {
+            serverTlsHolder = tls
+            return handshaken(tls)
+        }
+        // Return a flow that accepts connections using io_uring
+        return flow {
+            while (coroutineContext.isActive && listening.value == 1) {
+                val fd = acceptWithIoUring() ?: continue
+                // A failure of this connection alone (its options, a peer already gone) closes it and goes on to the next accept.
+                val remotePort = getRemotePort(fd)
+                config.preparingAccepted(remotePort, ::port) { adoptPlain(fd) }?.let { handOff(it) }
+            }
+        }
+    }
+
+    private var serverTlsHolder: LinuxServerTls? = null
+
+    private fun adoptPlain(fd: Int): TcpConnection {
+        // Apply the server's injected config so accepted sockets obey the same read/write policy + buffer factory as clients.
+        // The same descriptor mode a client's connect leaves (and the TLS path sets): accept4 hands over a blocking one.
+        val wrapper =
+            orClosed(fd) {
+                setNonBlocking(fd)
+                applySocketOptions(fd, config.io)
+                LinuxSocketWrapper(config.forAccepted())
+            }
+        wrapper.adopt(fd)
+        return wrapper
+    }
+
+    /** Runs [prepare] on an accepted descriptor no socket holds yet: a failure closes it, as nothing else ever would. */
+    private inline fun <T> orClosed(
+        fd: Int,
+        prepare: () -> T,
+    ): T {
+        var prepared = false
+        try {
+            return prepare().also { prepared = true }
+        } finally {
+            if (!prepared) closeSocket(fd)
+        }
+    }
+
+    /**
+     * Accepted connections as they finish their TLS handshakes: each runs its own on its own coroutine, so one slow or hostile
+     * client holds up nobody, and a failed one is closed and reported ([HandshakeRefused]) while the listener goes on. At most
+     * [MAX_PENDING_HANDSHAKES] are in flight; a connection past that is closed unread.
+     */
+    private fun handshaken(tls: LinuxServerTls): Flow<TcpConnection> =
+        handshakenFlow<AcceptedFd>(
+            maxPending = MAX_PENDING_HANDSHAKES,
+            timeout = config.connectTimeout,
+            acceptEach = { deliver ->
+                while (coroutineContext.isActive && listening.value == 1) {
+                    val fd = acceptWithIoUring() ?: continue
+                    // The TLS library reads and writes the descriptor itself, and waits on io_uring only when it says so (want read /
+                    // want write): a blocking descriptor would park a thread in SSL_accept.
+                    // A failure of this connection alone closes it (orClosed) and goes on to the next accept.
+                    val accepted =
+                        config.preparingAccepted(getRemotePort(fd), ::port) {
+                            orClosed(fd) {
+                                setNonBlocking(fd)
+                                applySocketOptions(fd, config.io)
+                                AcceptedFd(fd, getRemotePort(fd))
+                            }
+                        }
+                    if (accepted != null) deliver(accepted)
+                }
+            },
+            closeRaw = { closeSocket(it.fd) },
+            handshake = { accepted ->
+                // The socket adopts the descriptor first, so a cancellation at any point after closes it with the socket.
+                val socket = LinuxTcpConnection(config.forAccepted())
+                socket.acceptTls(accepted.fd, tls, config.connectTimeout)
+                socket
+            },
+            refused = { accepted, failure -> refused(accepted.remotePort, failure) },
+        )
+
+    /** An accepted descriptor and the peer's port, read before anything can close it. */
+    private class AcceptedFd(
+        val fd: Int,
+        val remotePort: Int,
+    )
+
+    private fun refused(
+        remotePort: Int,
+        failure: Throwable,
+    ) {
+        val typed = failure as? SSLSocketException ?: SSLHandshakeFailedException(failure.message ?: "TLS handshake failed", failure)
+        config.watch.tell { HandshakeRefused(remotePort, typed, Where.Server(boundPort)) }
+    }
+
+    /** Options, bind and listen on the adopted [serverFd]; a failure closes the socket. */
+    private fun setUp(
+        serverFd: Int,
+        effectivePort: Int,
+        host: String?,
+        useIPv6: Boolean,
+        backlog: Int,
+    ) {
+        memScoped {
+            try {
+                // Set socket options
+                setReuseAddr(serverFd)
+                setNonBlocking(serverFd)
+
+                // For IPv6 sockets, enable dual-stack (accept both IPv4 and IPv6)
+                if (useIPv6 && (host == null || host == "0.0.0.0")) {
+                    setIPv6Only(serverFd, false)
+                }
+
+                // Prepare address and bind
+                val addrLen: socklen_t
+                val addrPtr: CPointer<sockaddr>
+
+                if (serverFd != -1 && isSocketIPv6(serverFd)) {
+                    val addr = alloc<sockaddr_in6>()
+                    memset(addr.ptr, 0, sizeOf<sockaddr_in6>().convert())
+                    addr.sin6_family = AF_INET6.convert()
+                    addr.sin6_port = htons(effectivePort.toUShort())
+
+                    if (host != null && host != "::" && host != "0.0.0.0") {
+                        val result = inet_pton(AF_INET6, host, addr.sin6_addr.ptr)
+                        if (result != 1) {
+                            throw SocketIOException("Invalid IPv6 address: $host")
+                        }
+                    }
+                    // sin6_addr is already zeroed (in6addr_any equivalent)
+
+                    addrLen = sizeOf<sockaddr_in6>().convert()
+                    addrPtr = addr.ptr.reinterpret()
+                } else {
+                    val addr = alloc<sockaddr_in>()
+                    memset(addr.ptr, 0, sizeOf<sockaddr_in>().convert())
+                    addr.sin_family = AF_INET.convert()
+                    addr.sin_port = htons(effectivePort.toUShort())
+
+                    if (host != null && host != "0.0.0.0") {
+                        val result = inet_pton(AF_INET, host, addr.sin_addr.ptr)
+                        if (result != 1) {
+                            throw SocketIOException("Invalid IPv4 address: $host")
+                        }
+                    } else {
+                        addr.sin_addr.s_addr = htonl(INADDR_ANY.convert())
+                    }
+
+                    addrLen = sizeOf<sockaddr_in>().convert()
+                    addrPtr = addr.ptr.reinterpret()
+                }
+
+                // Bind
+                val bindResult = socket_bind(serverFd, addrPtr, addrLen)
+                checkSocketResult(bindResult, "bind")
+
+                // Get actual bound port (useful when port=0)
+                boundPort = getLocalPort(serverFd)
+
+                // Listen
+                val effectiveBacklog = if (backlog <= 0) SOMAXCONN else backlog
+                val listenResult = listen(serverFd, effectiveBacklog)
+                checkSocketResult(listenResult, "listen")
+
+                listening.value = 1
+            } catch (e: Exception) {
+                // Clean up on bind/listen failure
+                listening.value = 0
+                descriptor.close()
+                throw e
+            }
+        }
+    }
+
+    private suspend fun acceptWithIoUring(): Int? {
+        if (listening.value == 0) return null
+        return try {
+            descriptor.withOpen(::acceptOn)
+        } catch (_: SocketClosedException) {
+            // Closed before this accept named the descriptor.
+            listening.value = 0
+            null
+        }
+    }
+
+    private suspend fun acceptOn(serverFd: Int): Int? {
+        // Allocate storage that persists through the async operation
+        val clientAddr = nativeHeap.alloc<sockaddr_storage>()
+        val clientAddrLen = nativeHeap.alloc<socklen_tVar>()
+        clientAddrLen.value = sizeOf<sockaddr_storage>().convert()
+
+        try {
+            val addrPtr = clientAddr.ptr.reinterpret<sockaddr>()
+            val addrLenPtr = clientAddrLen.ptr
+
+            // A close cancels this accept once the poller has prepared it, and refuses it before then.
+            val result =
+                descriptor.submit(
+                    serverFd,
+                    SocketDescriptor.Lane.Read,
+                    timeout = null,
+                    // Accepted for a caller cancelled meanwhile, which will never adopt it.
+                    abandoned = { accepted -> closeSocket(accepted) },
+                ) { sqe, open ->
+                    io_uring_prep_accept(sqe, open, addrPtr, addrLenPtr, 0)
+                }
+
+            return when {
+                result >= 0 -> result
+                else -> {
+                    val err = -result
+                    when (err) {
+                        EAGAIN, EWOULDBLOCK, EINTR -> {
+                            // No connection ready, return null
+                            null
+                        }
+                        ECANCELED -> {
+                            // Operation was cancelled via close()
+                            listening.value = 0
+                            null
+                        }
+                        EBADF, EINVAL -> {
+                            // Socket closed
+                            listening.value = 0
+                            null
+                        }
+                        // No descriptor for the connection: named, not "none ready", which asked again at once.
+                        EMFILE, ENFILE -> throw mapErrnoToException(err, "accept")
+                        else -> {
+                            // Other error - could throw or return null
+                            null
+                        }
+                    }
+                }
+            }
+        } finally {
+            nativeHeap.free(clientAddr)
+            nativeHeap.free(clientAddrLen)
+        }
+    }
+
+    override fun isListening(): Boolean = listening.value == 1 && descriptor.isOpen
+
+    override fun port(): Int = boundPort
+
+    /** Stops listening and cancels a pending accept; the last one out closes the descriptor. */
+    override suspend fun close() {
+        listening.value = 0
+        descriptor.close()
+        boundPort = -1
+        serverTlsHolder?.release()
+        serverTlsHolder = null
+    }
+
+    private companion object {
+        /** Handshakes a server runs at once; a connection past it is closed before it is read. */
+        const val MAX_PENDING_HANDSHAKES = 1024
+    }
+}

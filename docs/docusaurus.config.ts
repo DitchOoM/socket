@@ -100,7 +100,7 @@ const config: Config = {
             },
             {
               label: 'Core Concepts',
-              to: '/core-concepts/client-socket',
+              to: '/core-concepts/tcp-connection',
             },
           ],
         },

@@ -1,0 +1,193 @@
+@file:OptIn(ExperimentalAtomicApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.transport.InternalSocketApi::class)
+
+package com.ditchoom.leakkit
+
+import com.ditchoom.buffer.testkit.Capture
+import com.ditchoom.buffer.testkit.Origin
+import com.ditchoom.buffer.testkit.OutRun
+import com.ditchoom.buffer.testkit.TrackingBufferFactory
+import com.ditchoom.buffer.testkit.tracked
+import com.ditchoom.sansio.AllLayers
+import com.ditchoom.sansio.Observer
+import com.ditchoom.transport.Ended
+import com.ditchoom.transport.TransportConfig
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
+import kotlin.time.TimeSource
+
+/**
+ * The leak kit is on: this config, with its own tracked factory in place of the one it had. Every buffer a connection, server
+ * or listener made from it takes is counted and named by where it was taken. The name is the module and a number
+ * (`tcp#3`, `quic#12`). A test that makes a config makes a new one, so each `leaked()` gives each connection its own name unless
+ * the test shares the config on purpose.
+ */
+internal object JvmLeakHook : LeakKitHook {
+    override fun wrap(config: TransportConfig): TransportConfig {
+        if (config.bufferFactory is TrackingBufferFactory) return config
+        val entry = LeakRegistry.open(kindOfCaller(), config.bufferFactory)
+        // A connection of this config that publishes its end is counted: only a hold of an entry whose connection ended is a leak.
+        // QUIC's end is a type of its own module, which not every module with the kit depends on, so it is known by its name.
+        val ends = Observer { if (it is Ended || it::class.simpleName == "QuicEnded") entry.noteEnd() }
+        return config.withBufferFactory(entry.factory).observe(AllLayers.Info, ends)
+    }
+
+    override fun memory(): com.ditchoom.buffer.BufferFactory =
+        LeakRegistry.open(kindOfCaller(), TransportConfig.Default.bufferFactory).factory
+}
+
+/** One tracked factory: what a config of one test hands to what it opens. */
+class LeakEntry internal constructor(
+    val name: String,
+    val scope: String,
+    val factory: TrackingBufferFactory,
+) {
+    private val ends = AtomicInt(0)
+    private val opened = TimeSource.Monotonic.markNow()
+
+    /** How long ago this entry's config was made. */
+    val age: Duration get() = opened.elapsedNow()
+
+    internal fun noteEnd() {
+        ends.fetchAndAdd(1)
+    }
+
+    /** True once a connection of this entry's config published its end; memory-only entries (a listener's, a lent channel's) never say. */
+    val sawEnd: Boolean get() = ends.load() > 0
+}
+
+/** What a settled entry holds. */
+class LeakFinding internal constructor(
+    val entry: LeakEntry,
+    val kind: Kind,
+    val runs: List<OutRun>,
+    /** Real time from the test's end until the last buffer came back; for [Kind.Leaked], how long was waited. */
+    val waited: Duration,
+    /** How old the entry's config was when its test ended. */
+    val age: Duration,
+) {
+    enum class Kind { Leaked, LateGiveBack, LoopHeld }
+
+    fun describe(): String {
+        val (loop, own) = runs.partition { isLoop(it) }
+        val shown = if (kind == Kind.LoopHeld) loop else own
+        return buildString {
+            val what =
+                when (kind) {
+                    Kind.Leaked -> "${shown.size} out after ${waited.inWholeMilliseconds} ms"
+                    Kind.LateGiveBack -> "${shown.size} out when its test ended, all back after ${waited.inWholeMilliseconds} ms"
+                    Kind.LoopHeld -> "${shown.size} out, held by a loop and not by the connection"
+                }
+            val ended = if (entry.sawEnd) "ended" else "no end seen: never closed, or its end is not observable here"
+            val test = entry.scope.substringAfterLast('/')
+            append("${entry.name} ($ended, $test): $what, its config was ${age.inWholeMilliseconds} ms old when the test ended, ")
+            append("taken at ${sites(shown)}")
+            shown.firstOrNull()?.handles?.firstOrNull()?.origin?.let { o ->
+                if (o is Origin.Stack) append("\n").append(o.frames.take(8).joinToString("\n") { "      at $it" })
+            }
+        }
+    }
+
+    private fun sites(runs: List<OutRun>): String =
+        runs
+            .groupingBy { siteOf(it) }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .take(4)
+            .joinToString("; ") { (site, n) -> "$site x$n" }
+}
+
+internal fun frameOf(run: OutRun): List<String> = (run.handles.firstOrNull()?.origin as? Origin.Stack)?.frames.orEmpty()
+
+internal fun siteOf(run: OutRun): String {
+    val frames = frameOf(run)
+    val ours = frames.firstOrNull { it.startsWith("com.ditchoom.") } ?: frames.firstOrNull() ?: return "(not recorded)"
+    return Regex("""\(([^)]*)\)""").find(ours)?.groupValues?.get(1) ?: ours
+}
+
+private val loopFrame = Regex("""\.loop\.|Loop[A-Z]|Loop\.""")
+
+/** A frame of a test's own code: a class named for a test, or one of its coroutine or lambda classes. */
+private val testFrame = Regex("""(Tests?|Suite)(\$|$)""")
+
+/**
+ * Memory a loop took for its own life is the loop's, not a connection's: it is named, and does not fail a test. The walk goes from the
+ * top of the stack down and stops at the first frame of a test's own code: a test that calls the API from a continuation the loop
+ * resumed has loop frames far below it, and what it took is the test's to give back.
+ */
+internal fun isLoop(run: OutRun): Boolean {
+    for (frame in frameOf(run)) {
+        val method = frame.substringBefore('(')
+        if (loopFrame.containsMatchIn(method)) return true
+        if (testFrame.containsMatchIn(method.substringBeforeLast('.'))) return false
+    }
+    return false
+}
+
+internal fun kindOfCaller(): String {
+    val frames = Throwable().stackTraceToString().lineSequence().map { it.trim().removePrefix("at ") }
+    val ours = frames.firstOrNull { it.startsWith("com.ditchoom.") && !it.startsWith("com.ditchoom.leakkit.") } ?: return "conn"
+    return when (val module = ours.removePrefix("com.ditchoom.").substringBefore('.')) {
+        "http" -> "http"
+        "socket", "transport", "testkit" -> "socket"
+        else -> module
+    }
+}
+
+/** Every tracked factory the process's tests made, with the test each was made in. */
+object LeakRegistry {
+    private val all = AtomicReference<List<LeakEntry>>(emptyList())
+    private val counts = AtomicReference<Map<String, Int>>(emptyMap())
+
+    /** The test (or class) that is running: set by the JUnit listener; what an entry made now belongs to. */
+    @kotlin.concurrent.Volatile
+    var scope: String = "(outside a test)"
+
+    internal fun open(
+        kind: String,
+        delegate: com.ditchoom.buffer.BufferFactory,
+    ): LeakEntry {
+        var n: Int
+        while (true) {
+            val seen = counts.load()
+            n = (seen[kind] ?: 0) + 1
+            if (counts.compareAndSet(seen, seen + (kind to n))) break
+        }
+        val entry = LeakEntry("$kind#$n", scope, delegate.tracked(Capture.Site))
+        while (true) {
+            val seen = all.load()
+            if (all.compareAndSet(seen, seen + entry)) break
+        }
+        return entry
+    }
+
+    fun entriesOf(scope: String): List<LeakEntry> = all.load().filter { it.scope == scope }
+
+    /**
+     * The test or class [scope] is over: waits, to [within] in real time and woken by each give-back (never a sleep), for what its
+     * entries still hold, and answers one finding per entry that held anything when it ended.
+     */
+    suspend fun settle(
+        scope: String,
+        within: Duration,
+    ): List<LeakFinding> {
+        val findings = ArrayList<LeakFinding>()
+        for (entry in entriesOf(scope)) {
+            val atEnd = entry.factory.outstanding().runs
+            if (atEnd.isEmpty()) continue
+            val age = entry.age
+            val began = TimeSource.Monotonic.markNow()
+            val after = entry.factory.awaitReturned(within).runs
+            val waited = began.elapsedNow()
+            val loop = atEnd.filter { isLoop(it) }
+            when {
+                after.any { !isLoop(it) } -> findings += LeakFinding(entry, LeakFinding.Kind.Leaked, after, waited, age)
+                atEnd.any { !isLoop(it) } -> findings += LeakFinding(entry, LeakFinding.Kind.LateGiveBack, atEnd, waited, age)
+            }
+            if (loop.isNotEmpty() && after.any { isLoop(it) }) findings += LeakFinding(entry, LeakFinding.Kind.LoopHeld, after, waited, age)
+        }
+        return findings
+    }
+}

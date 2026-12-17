@@ -9,9 +9,9 @@ import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * The write-side analogue of [SilentPeer]: an in-process [ServerSocket] that accepts a single
+ * The write-side analogue of [SilentPeer]: an in-process [TcpListener] that accepts a single
  * client connection and then **never reads it and never closes it**. A peer that never `recv()`s
  * lets its socket receive buffer fill and advertise a zero window, so the *client's* writes
  * back-pressure — the deterministic "non-draining peer" the write-timeout contract needs
@@ -48,9 +48,9 @@ import kotlin.time.TimeSource
  * than leaking past the test.
  */
 class NonDrainingPeer private constructor(
-    private val server: ServerSocket,
+    private val server: TcpListener,
     private val scope: CoroutineScope,
-    private val accepted: CompletableDeferred<ClientSocket>,
+    private val accepted: CompletableDeferred<TcpConnection>,
 ) {
     /** Ephemeral port the non-draining peer is listening on. */
     val port: Int get() = server.port()
@@ -60,7 +60,7 @@ class NonDrainingPeer private constructor(
      * [timeout] for the accept to land. The test rarely needs this — the peer's whole job is to hold
      * the connection open while never reading it — but it synchronizes on the accept.
      */
-    suspend fun awaitAccepted(timeout: Duration = 5.seconds): ClientSocket = withTimeout(timeout) { accepted.await() }
+    suspend fun awaitAccepted(timeout: Duration = 5.seconds): TcpConnection = withTimeout(timeout) { accepted.await() }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun close() {
@@ -80,10 +80,10 @@ class NonDrainingPeer private constructor(
          * as soon as the listener is bound; use [awaitAccepted] to synchronize on the connection.
          */
         suspend fun start(config: TransportConfig = peerConfig()): NonDrainingPeer {
-            val server = ServerSocket.allocate(config)
+            val server = TcpListener.allocate(config)
             val flow = server.bindLoopback()
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-            val accepted = CompletableDeferred<ClientSocket>()
+            val accepted = CompletableDeferred<TcpConnection>()
             scope.launch {
                 flow.collect { serverToClient ->
                     // Capture the first accepted socket and hold it: no read, ever. That silence on
@@ -159,7 +159,7 @@ sealed interface WriteOutcome {
  * first; only a suspending (or non-enforcing) platform reaches the watchdog.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-suspend fun ClientSocket.writeOutcome(
+suspend fun TcpConnection.writeOutcome(
     deadline: Duration,
     watchdog: Duration,
     chunkBytes: Int = 256 * 1024,

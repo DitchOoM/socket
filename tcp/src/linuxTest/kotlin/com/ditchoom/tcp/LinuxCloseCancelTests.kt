@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.io.loop.uring.IoUringManager
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -16,13 +16,13 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Deterministic tests for issue #83: [LinuxClientSocket.close] must promptly cancel a
+ * Deterministic tests for issue #83: [LinuxTcpConnection.close] must promptly cancel a
  * concurrently-parked io_uring recv so the read surfaces [SocketClosedException] instead
  * of running out its full timeout (the Linux ARM64 prompt-cancel gap; JVM/NIO2 already
  * raises AsynchronousCloseException immediately).
  *
  * Determinism: the test waits until the recv is *observably* parked
- * ([LinuxClientSocket.parkedReadUserDataForTest] != 0) before closing, and asserts on a
+ * ([LinuxTcpConnection.parkedReadUserDataForTest] != 0) before closing, and asserts on a
  * cancel-submission counter — never on wall-clock timing. The 5s [withTimeout] is only a
  * watchdog against a hang. This is the deliberate replacement for the timing-based
  * LinuxConcurrentCloseTests removed in #82.
@@ -31,7 +31,7 @@ class LinuxCloseCancelTests {
     @Test
     fun closeSubmitsCancelForParkedReadAndCompletesPromptly() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val acceptedClientFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
@@ -48,7 +48,7 @@ class LinuxCloseCancelTests {
                     }
                 }
 
-            val client = ClientSocket.allocate() as LinuxClientSocket
+            val client = TcpConnection.allocate() as LinuxTcpConnection
             client.open(server.port())
             clientConnected.lockWithTimeout()
 

@@ -35,7 +35,7 @@ internal class RawTcpListener private constructor(
     fun acceptAndSend(bytes: ByteArray) {
         accepted = accept(fd, null, null)
         check(accepted >= 0) { "accept failed" }
-        bytes.usePinned { send(accepted, it.addressOf(0), bytes.size.convert(), 0) }
+        bytes.usePinned { send(accepted, it.addressOf(0), bytes.size.convert(), MSG_NOSIGNAL) }
     }
 
     fun close() {
@@ -65,3 +65,6 @@ internal class RawTcpListener private constructor(
         }
     }
 }
+
+/** A write to a peer that reset must be an error, never the SIGPIPE that ends the process: `MSG_NOSIGNAL` of bits/socket.h. */
+private const val MSG_NOSIGNAL = 0x4000

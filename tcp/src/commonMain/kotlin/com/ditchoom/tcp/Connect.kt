@@ -10,7 +10,6 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.BufferSeat
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
@@ -18,10 +17,12 @@ import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.SocketReads
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.dialEnd
+import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -29,20 +30,20 @@ import kotlinx.coroutines.withContext
 
 /**
  * Connects to [host]:[port] with [config] (TLS when [TransportConfig.withTls] set it) and answers the socket, which is the
- * caller's to [close][ClientSocket.close]; or why there is none: [Unreachable] (refused, no route, no such name, no answer
+ * caller's to [close][TcpConnection.close]; or why there is none: [Unreachable] (refused, no route, no such name, no answer
  * within [TransportConfig.connectTimeout], a handshake that failed), [Untrusted] (the certificate), or [NoCommonProtocol]
  * (the server took none of the offered ALPN protocols). Only a cancellation raises.
  *
  * ```
- * val socket = ClientSocket.connect("example.com", 7000).orReturn { return it }
+ * val socket = TcpConnection.connect("example.com", 7000).orReturn { return it }
  * ```
  */
 @InternalSocketApi
-suspend fun ClientSocket.Companion.connect(
+suspend fun TcpConnection.Companion.connect(
     host: String,
     port: Int,
     config: TransportConfig = TransportConfig.Default,
-): Outcome<ClientSocket> =
+): Outcome<TcpConnection> =
     when (val watch = config.watch) {
         Watch.Off -> dial(host, port, config)
         is Watch.On -> observedDial(host, port, config, watch)
@@ -54,12 +55,16 @@ private suspend fun observedDial(
     port: Int,
     config: TransportConfig,
     watch: Watch.On,
-): Outcome<ClientSocket> {
+): Outcome<TcpConnection> {
     val recorder = ConnectRecorder(watch, LinkNames.next("tcp"), port, config.tls != null, config.clocks)
     // The connection's own place at the config's memory, when somebody observes [Buffers]; else the config's factory, untouched.
     val memory = BufferSeat.of(config.bufferFactory, watch, recorder.at)
     val seated = if (memory === config.bufferFactory) config else config.withBufferFactory(memory)
-    val answer = withContext(recorder) { dial(host, port, seated) }
+    // A cancel as the dial returns drops its answer: the connected socket is closed then.
+    val answer =
+        heldUntilReturned<TcpConnection, Outcome<TcpConnection>>({ it.close() }) { hold ->
+            withContext(recorder) { dial(host, port, seated).also { dialed -> dialed.fold(hold) { } } }
+        }
     val socket =
         answer.getOrElse { failure ->
             BufferSeat.finish(memory)
@@ -74,7 +79,7 @@ private suspend fun dial(
     host: String,
     port: Int,
     config: TransportConfig,
-): Outcome<ClientSocket> {
+): Outcome<TcpConnection> {
     val socket = config.allocateClient()
     try {
         socket.open(port, host)
@@ -100,17 +105,17 @@ private suspend fun dial(
  * that returns an `End` answers `Outcome<End>`. What [block] throws reaches the caller as it is.
  *
  * ```
- * val end = ClientSocket.connect("example.com", 7000) {
+ * val end = TcpConnection.connect("example.com", 7000) {
  *     send("HELLO\n", LineCodec).orReturn { return@connect it }
  *     readEach { readInto(file) }
  * }.orReturn { why -> return log("no connection: $why") }
  * ```
  */
-suspend fun <R> ClientSocket.Companion.connect(
+suspend fun <R> TcpConnection.Companion.connect(
     host: String,
     port: Int,
     config: TransportConfig = TransportConfig.Default,
-    block: @IoDsl suspend ClientSocket.() -> R,
+    block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R> {
     val socket = connect(host, port, config).orReturn { return Outcome.failed(it) }
     return try {

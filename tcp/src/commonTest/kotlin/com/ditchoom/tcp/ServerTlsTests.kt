@@ -14,11 +14,11 @@ import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
@@ -53,7 +53,7 @@ class ServerTlsTests {
                 seen.complete(negotiated)
                 echoUntilEnd()
             }) { port ->
-                ClientSocket
+                TcpConnection
                     .connect(LOOPBACK, port, client()) {
                         writeString("ping")
                         assertEquals("ping", readString(deadline = 5.seconds))
@@ -74,7 +74,7 @@ class ServerTlsTests {
                 seen.complete(negotiated)
                 echoUntilEnd()
             }) { port ->
-                ClientSocket
+                TcpConnection
                     .connect(LOOPBACK, port, client(listOf(ApplicationProtocol.Http1, ApplicationProtocol.Http2))) {
                         assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.Http2), negotiated.alpn)
                         writeString("x")
@@ -112,7 +112,7 @@ class ServerTlsTests {
                 writeString("pong:$got")
                 shutdownWrite()
             }) { port ->
-                ClientSocket
+                TcpConnection
                     .connect(LOOPBACK, port, client()) {
                         writeString("ping")
                         assertEquals(WriteShutdown.Sent, shutdownWrite())
@@ -127,7 +127,7 @@ class ServerTlsTests {
             if (skippedOnArt(ServerTlsTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
             val size = 2 * 1024 * 1024
             withTlsServer(ServerTlsTests::class) { port ->
-                ClientSocket
+                TcpConnection
                     .connect(LOOPBACK, port, client()) {
                         val socket = this
                         val writing =
@@ -170,7 +170,7 @@ class ServerTlsTests {
                     (0 until 32)
                         .map { n ->
                             async {
-                                ClientSocket
+                                TcpConnection
                                     .connect(LOOPBACK, port, client()) {
                                         writeString("hello $n")
                                         readString(deadline = 10.seconds)
@@ -190,13 +190,13 @@ class ServerTlsTests {
                 config = TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
                 // Bytes that are not a ClientHello.
-                val plain = ClientSocket.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
+                val plain = TcpConnection.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
                 plain.writeString("GET / HTTP/1.0\r\n\r\n")
                 val refused = events.next<HandshakeRefused>()
                 assertIs<SSLSocketException>(refused.failure)
                 plain.close()
                 // The next client is served.
-                ClientSocket
+                TcpConnection
                     .connect(LOOPBACK, port, client()) {
                         writeString("still here")
                         assertEquals("still here", readString(deadline = 5.seconds))
@@ -208,8 +208,8 @@ class ServerTlsTests {
     fun aClientThatConnectsAndSaysNothingHoldsUpNoOneElse() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withTlsServer(ServerTlsTests::class) { port ->
-                val silent = ClientSocket.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
-                ClientSocket
+                val silent = TcpConnection.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
+                TcpConnection
                     .connect(LOOPBACK, port, client()) {
                         writeString("served")
                         assertEquals("served", readString(deadline = 5.seconds))
@@ -231,13 +231,13 @@ class ServerTlsTests {
                         .withConnectTimeout(1.seconds)
                         .observe(AllLayers.Info, events.observer),
             ) { port ->
-                val silent = ClientSocket.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
+                val silent = TcpConnection.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
                 assertIs<SSLSocketException>(events.next<HandshakeRefused>().failure)
                 silent.close()
             }
         }
 
-    private suspend fun ClientSocket.readToEndString(): String {
+    private suspend fun TcpConnection.readToEndString(): String {
         val text = StringBuilder()
         while (true) {
             val b =

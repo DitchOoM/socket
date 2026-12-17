@@ -21,9 +21,9 @@ import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
+import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AdaptiveReadSize
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ScopedReads
@@ -31,6 +31,7 @@ import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
@@ -54,7 +55,7 @@ import kotlin.time.Duration
 open class LinuxSocketWrapper(
     /** The injected transport configuration, fixed for the socket's life: its reads keep the clock and the memory they were made with. */
     protected val config: TransportConfig = TransportConfig.Default,
-) : ClientSocket {
+) : TcpConnection {
     override val tls: Tls get() = Tls.None
 
     /**
@@ -268,16 +269,22 @@ open class LinuxSocketWrapper(
         scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 
+    /**
+     * The goodbye: after everything written (and the TLS close_notify, sent as the descriptor is released) the FIN, then what the
+     * peer still sends is read and dropped on the ring until its end or [goodbyeLimit] on the config's clock, and only then the
+     * descriptor closes. A close with bytes the peer sent unread would otherwise reset the connection, and a reset lets the
+     * peer's stack throw away what it has not read: our data and our close_notify. Nothing waits here; [abort] still resets.
+     */
     private suspend fun closeNow() {
         scopedSends.close()
-        closeInternal()
+        descriptor.closeGracefully(goodbyeLimit(writePolicy))
         releaseBuffers()
         // Told last: the end, then what the connection still holds once its pools gave their memory back.
         scopedReads.close()
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
 
-    /** Resets the connection (see [ClientSocket.abort]): the descriptor lingers zero, then closes as [close] does. */
+    /** Resets the connection (see [TcpConnection.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedSends.close()

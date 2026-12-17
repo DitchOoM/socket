@@ -11,14 +11,14 @@ import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * A sans-io [Transport] over a connection this side accepted (one a `ServerSocket.bind()` flow emitted): its first
+ * A sans-io [Transport] over a connection this side accepted (one a `TcpListener.bind()` flow emitted): its first
  * [Transport.run] pumps the session over the connection until it ends, through the same pump as a dialled one, and
  * closes it. [config] is what the server socket was allocated with; one read's room is its `io.readBufferSize`.
  *
@@ -32,7 +32,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * and touches nothing, so run its session with `Reconnect.Never`. Ends are typed as for a dialled link.
  */
 @ExperimentalSansIoApi
-fun ClientSocket.transport(config: TransportConfig): Transport = AcceptedTransport(this, config)
+fun TcpConnection.transport(config: TransportConfig): Transport = AcceptedTransport(this, config)
 
 /** Why a run of an accepted connection's [Transport] after its first did not run: the connection was already used. */
 internal object AcceptedOnce : Unavailable {
@@ -40,7 +40,7 @@ internal object AcceptedOnce : Unavailable {
 }
 
 private class AcceptedTransport(
-    private val socket: ClientSocket,
+    private val socket: TcpConnection,
     private val config: TransportConfig,
 ) : Transport {
     private val runs = AtomicInt(0)

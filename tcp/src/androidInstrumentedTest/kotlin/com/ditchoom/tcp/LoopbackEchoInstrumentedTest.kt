@@ -5,8 +5,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
@@ -27,7 +27,7 @@ class LoopbackEchoInstrumentedTest {
     fun loopbackEchoRoundTrip() =
         runBlocking {
             withTimeout(10.seconds) {
-                val server = ServerSocket.allocate()
+                val server = TcpListener.allocate()
                 val acceptedClientFlow = server.bind(host = "127.0.0.1")
                 val serverDone = Mutex(locked = true)
                 val serverJob =
@@ -51,7 +51,7 @@ class LoopbackEchoInstrumentedTest {
                 assertTrue("server port should be > 0", port > 0)
 
                 val text = "loopback-echo-android-instrumented"
-                val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 client.open(port, hostname = "127.0.0.1")
                 client.writeString(text, deadline = 5.seconds)
                 val echoed = client.read(Deadline.Within(5.seconds)) { readString() }.orReturn { error("no echo: $it") }

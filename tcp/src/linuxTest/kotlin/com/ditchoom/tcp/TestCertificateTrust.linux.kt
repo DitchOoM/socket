@@ -16,7 +16,7 @@ internal actual suspend fun startTrustedNameServer(version: TlsVersion): Session
 internal actual suspend fun trustingTheTestCertificate(block: suspend (TestClients) -> Unit) {
     val trust = TestTrust()
     try {
-        block(TestClients { LinuxClientSocket(it, trust.contexts) })
+        block(TestClients { LinuxTcpConnection(it, trust.contexts) })
     } finally {
         trust.close()
     }
@@ -43,7 +43,7 @@ internal class TestTrust {
         port: Int,
         host: String = "localhost",
         tls: TlsConfig = TlsConfig.Default,
-    ): HandshakeSeen = LinuxClientSocket(anyNameIsLoopback(tls), contexts).handshakeAs(host, port)
+    ): HandshakeSeen = LinuxTcpConnection(anyNameIsLoopback(tls), contexts).handshakeAs(host, port)
 
     fun close() {
         remove(file)

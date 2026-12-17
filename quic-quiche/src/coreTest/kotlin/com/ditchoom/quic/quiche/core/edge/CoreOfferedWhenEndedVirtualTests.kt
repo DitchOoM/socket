@@ -1,0 +1,256 @@
+@file:OptIn(ExperimentalDatagramApi::class)
+
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.writeFully
+import com.ditchoom.quic.DatagramSupport
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.PmtuDiscovery
+import com.ditchoom.quic.QuicCloseException
+import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.ScopedReadResult
+import com.ditchoom.quic.quiche.core.life.CloseChoice
+import com.ditchoom.quic.quiche.core.life.DrainUntil
+import com.ditchoom.quic.quiche.read
+import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.DatagramReadResult
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A server connection whose handshake completed is offered to the application exactly once, whether it ended in the pass
+ * that completed it or later, and the application reads what arrived before the end and learns the typed end. The client's
+ * packets are held on the link and handed to the server either all in one receive batch (one pass) or one per pass; the
+ * application sees the same either way.
+ */
+class CoreOfferedWhenEndedVirtualTests {
+    private val options =
+        QuicOptions(
+            applicationProtocols = listOf(ApplicationProtocol("test")),
+            peerVerification = PeerVerification.Skipped,
+            idleTimeout = IdleTimeout.After(30.seconds),
+            pmtuDiscovery = PmtuDiscovery.Off,
+            datagrams = DatagramSupport.Enabled(),
+        )
+
+    /** How the held packets of the client reach the server. */
+    private enum class Delivery { OnePass, OnePerPass, ServerStopsInThePass }
+
+    /** What the application sees of an offered connection. */
+    data class Seen(
+        val end: String,
+        val datagrams: List<Int>,
+        val streamBytes: Int,
+        val streamEnd: String,
+    )
+
+    private fun immediate(error: QuicError) = CloseChoice.Immediate(error)
+
+    private val closeAtOnce: suspend (CoreConnection) -> Unit = { it.close(immediate(QuicError.ApplicationError(CODE))) }
+    private val sendDatagram: suspend (CoreConnection) -> Unit = { it.datagramChannel().send(payload(DATAGRAM)) }
+    private val streamWithFin: suspend (CoreConnection) -> Unit = {
+        val stream = it.openStream()
+        stream.writeFully(payload(STREAM), 1.hours)
+        stream.finishWriting()
+    }
+
+    @Test
+    fun aClientThatClosesAtOnceIsOfferedEndedWithItsCode() {
+        val seen = sameBoth("closes at once", closeAtOnce)
+        assertEquals("ByPeerApplication", seen.end)
+    }
+
+    @Test
+    fun aClientThatSendsADatagramThenClosesIsOfferedEndedAndItsDatagramIsRead() {
+        val seen = sameBoth("datagram then close", sendDatagram, closeAtOnce)
+        assertEquals("ByPeerApplication", seen.end)
+        assertEquals(listOf(DATAGRAM), seen.datagrams, "the datagram delivered before the close is read after it")
+    }
+
+    @Test
+    fun aClientThatFinishesAStreamThenClosesAtOnceIsOfferedEndedAndItsStreamIsRead() {
+        val seen = sameBoth("stream with FIN then close at once", streamWithFin, closeAtOnce)
+        assertEquals("ByPeerApplication", seen.end)
+        assertEquals(STREAM, seen.streamBytes)
+        assertEquals("Finished", seen.streamEnd)
+    }
+
+    @Test
+    fun aClientThatFinishesAStreamThenClosesGracefullyIsOfferedAndItsStreamIsRead() {
+        val graceful: suspend (CoreConnection) -> Unit = {
+            it.close(CloseChoice.Graceful(CloseChoice.DEFAULT_LIMIT_NANOS, DrainUntil.Acknowledged))
+        }
+        val seen = sameBoth("stream with FIN then graceful close", streamWithFin, graceful)
+        assertEquals(STREAM, seen.streamBytes)
+        assertEquals("Finished", seen.streamEnd)
+    }
+
+    @Test
+    fun aClientThatEndsWithATransportErrorIsOfferedEndedWithIt() {
+        val seen = sameBoth("transport error", { it.close(immediate(QuicError.ProtocolViolation)) })
+        assertEquals("ByPeerTransport", seen.end)
+    }
+
+    @Test
+    fun aClientThatSendsADatagramAndAStreamThenClosesHasBothRead() {
+        val seen = sameBoth("datagram and stream then close", sendDatagram, streamWithFin, closeAtOnce)
+        assertEquals(listOf(DATAGRAM), seen.datagrams)
+        assertEquals(STREAM, seen.streamBytes)
+    }
+
+    @Test
+    fun aServerThatStopsInThePassThatCompletedAHandshakeStillOffersItEnded() {
+        val seen = seen(Delivery.ServerStopsInThePass, listOf(sendDatagram))
+        assertEquals(listOf(DATAGRAM), seen.datagrams)
+        assertEquals("ServerClosed", seen.end)
+    }
+
+    @Test
+    fun anEndedConnectionNobodyAcceptedIsGivenBackWhenTheListenerStops() {
+        VirtualPair.with(options, start = PairStart.Started) { pair ->
+            pair.hold(End.Client)
+            pair.runUntil { pair.heldFrom(End.Client) > 0 }
+            pair.release(End.Client)
+            pair.hold(End.Client)
+            pair.runUntil { pair.client.connection.state.value is ConnectionPhase.Established }
+            launch { closeAtOnce(pair.client.connection) }
+            pair.runFor(SETTLE)
+            pair.release(End.Client)
+            pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
+            pair.runFor(PASS)
+            pair.stopServer()
+            assertIs<ServerNext.Stopped>(withTimeout(OFFER_WAIT) { pair.server.next() }, "nothing is left queued once the listener stopped")
+        }
+    }
+
+    private fun sameBoth(
+        what: String,
+        vararg steps: suspend (CoreConnection) -> Unit,
+    ): Seen {
+        val onePass = seen(Delivery.OnePass, steps.toList())
+        val perPass = seen(Delivery.OnePerPass, steps.toList())
+        assertEquals(perPass, onePass, "$what: the application sees the same whether the packets come in one pass or one per pass")
+        return onePass
+    }
+
+    private fun seen(
+        delivery: Delivery,
+        steps: List<suspend (CoreConnection) -> Unit>,
+    ): Seen {
+        var seen: Seen? = null
+        VirtualPair.with(options, start = PairStart.Started) { pair ->
+            val client = pair.client.connection
+            // The client's first flight leaves; every packet it sends after that waits on the link.
+            pair.hold(End.Client)
+            pair.runUntil { pair.heldFrom(End.Client) > 0 }
+            pair.release(End.Client)
+            pair.hold(End.Client)
+            pair.runUntil { client.state.value is ConnectionPhase.Established }
+            // Each step leaves the client's connection and is let to write its packets before the next: a close that waits
+            // on the peer is not awaited, the packets it leaves are held.
+            for (step in steps) {
+                launch { step(client) }
+                pair.runFor(SETTLE)
+            }
+            val held = pair.heldFrom(End.Client)
+            assertTrue(held >= 2, "the handshake's last flight and what the client did are held: $held")
+            when (delivery) {
+                Delivery.OnePass -> pair.release(End.Client)
+                Delivery.ServerStopsInThePass -> {
+                    // The packets are at the server's socket and its stop is asked before its next pass reads them.
+                    pair.deliverHeldNow(End.Client)
+                    pair.server.parts.beginShutdown()
+                }
+                Delivery.OnePerPass -> {
+                    while (pair.heldFrom(End.Client) > 0) {
+                        pair.releaseFirst(End.Client)
+                        pair.runFor(PASS)
+                    }
+                    pair.release(End.Client)
+                }
+            }
+            pair.runUntil { client.end() is EdgeEnd.Ended }
+            pair.runFor(PASS)
+            val server =
+                try {
+                    withTimeout(OFFER_WAIT) { pair.accept() }
+                } catch (never: TimeoutCancellationException) {
+                    throw AssertionError("$delivery: the server connection was never offered, the handshake completed", never)
+                }
+            var read: Seen? = null
+            launch { read = read(server) }
+            pair.runUntil { read != null }
+            seen = read
+        }
+        return assertNotNull(seen)
+    }
+
+    private suspend fun read(server: CoreConnection): Seen {
+        val ended = assertIs<EdgeEnd.Ended>(server.end(), "the offered connection has ended")
+        val datagrams = ArrayList<Int>()
+        val channel = server.datagramChannel()
+        while (true) {
+            val result =
+                try {
+                    channel.receive()
+                } catch (closed: QuicCloseException) {
+                    break
+                }
+            when (result) {
+                is DatagramReadResult.Received -> datagrams += result.datagram.payload.remaining()
+                is DatagramReadResult.Closed -> break
+            }
+        }
+        var bytes = 0
+        var streamEnd = "NoStream"
+        try {
+            val stream = server.acceptStream()
+            streamEnd = "Open"
+            while (true) {
+                when (val got = stream.read(1.hours) { bytes += it.remaining() }) {
+                    is ScopedReadResult.Data<*> -> Unit
+                    is ScopedReadResult.End -> {
+                        streamEnd = "Finished"
+                        break
+                    }
+                    is ScopedReadResult.Reset -> {
+                        streamEnd = "Reset"
+                        break
+                    }
+                }
+            }
+        } catch (closed: QuicCloseException) {
+            if (streamEnd == "Open") streamEnd = "ClosedBeforeFin"
+        }
+        return Seen(ended.end::class.simpleName.orEmpty(), datagrams, bytes, streamEnd)
+    }
+
+    private fun payload(size: Int) =
+        BufferPool.io.allocate(size.bytes).also {
+            it.position(size)
+            it.resetForRead()
+        }
+
+    private companion object {
+        const val CODE = 7L
+        const val DATAGRAM = 40
+        const val STREAM = 2_000
+        val SETTLE = 5.milliseconds
+        val PASS = 100.milliseconds
+        val OFFER_WAIT = 20.seconds
+    }
+}

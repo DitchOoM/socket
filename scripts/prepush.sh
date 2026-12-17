@@ -440,7 +440,7 @@ linux_side() { # <rdir> <sha> <tree> <phase: cheap|lanes> <lanes csv> <load poli
     mkdir -p "$R/wt/$(lane_wt "$lane")/test-harness/tls/certs"
     cp -p "$R/certs/"* "$R/certs/.generated" "$R/wt/$(lane_wt "$lane")/test-harness/tls/certs/"
   done
-  # K/N and Node read hard-coded paths under /etc/ssl/certs (LinuxClientSocket, DefaultTrustAnchors.linux,
+  # K/N and Node read hard-coded paths under /etc/ssl/certs (LinuxTcpConnection, DefaultTrustAnchors.linux,
   # NodeSocketClient), so the harness root reaches them per process: each lane runs in a user + mount
   # namespace where /etc/ssl/certs is the system store plus that root. The box's own store is untouched.
   TRUST_VIEW="$R/trust-view"

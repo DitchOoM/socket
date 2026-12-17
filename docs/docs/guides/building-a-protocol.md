@@ -15,7 +15,7 @@ This guide walks through building a real protocol client using the full DitchOoM
 ├──────────────────────────────────┤
 │  buffer-compression (optional)   │  compress()/decompress() on PlatformBuffer
 ├──────────────────────────────────┤
-│  ClientSocket / ServerSocket     │  read { }, readEach { }, write { }
+│  TcpConnection / TcpListener     │  read { }, readEach { }, write { }
 │  ├─ BufferPool.io  ← pooled native memory, lent to reads
 │  └─ Outcome        ← every call answers a value or a Failure
 ├──────────────────────────────────┤
@@ -41,7 +41,7 @@ The simplest use: connect, write, read, close. The block scope handles cleanup:
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val response: Outcome<String> =
-    ClientSocket.connect("api.example.com", 443, config) {
+    TcpConnection.connect("api.example.com", 443, config) {
         write { writeText("GET /health HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }
@@ -62,7 +62,7 @@ For connections that stay open (event streams, pub/sub, log tailing), use `readE
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    ClientSocket.connect("broker.example.com", 8883, config) {
+    TcpConnection.connect("broker.example.com", 8883, config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -78,7 +78,7 @@ Wrap the connection in a cold Flow. The socket opens when collection starts and 
 fun streamEvents(host: String): Flow<String> =
     flow {
         val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        ClientSocket.connect(host, 8883, config) {
+        TcpConnection.connect(host, 8883, config) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -122,7 +122,7 @@ Read and write simultaneously using coroutines. A write may be called from many 
 
 ```kotlin given="host: String, port: Int, commands: ReceiveChannel<String>"
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
-ClientSocket.connect(host, port, config) {
+TcpConnection.connect(host, port, config) {
     coroutineScope {
         // Writer: send commands
         launch {
@@ -142,7 +142,7 @@ ClientSocket.connect(host, port, config) {
 When your protocol has a header + payload pattern, build both in one `write { }`. The bytes are written in the socket's own
 memory and sent as one write, so no other caller's bytes land between the header and the payload:
 
-```kotlin given="socket: ClientSocket, messageType: Int, payload: ReadBuffer"
+```kotlin given="socket: TcpConnection, messageType: Int, payload: ReadBuffer"
 socket.write {
     writeInt(messageType)
     writeInt(payload.remaining())
@@ -167,7 +167,7 @@ For protocols that exchange many messages, put a length in front of each frame. 
 ```kotlin
 import com.ditchoom.buffer.compression.*
 
-suspend fun ClientSocket.sendCompressed(text: String): Outcome<Unit> {
+suspend fun TcpConnection.sendCompressed(text: String): Outcome<Unit> {
     // The compressed buffer is yours, so free it in `finally`.
     val compressed = compress(text.toReadBuffer(), CompressionAlgorithm.Gzip).getOrThrow()
     try {
@@ -186,7 +186,7 @@ Read the length, then the frame. A read leaves the bytes it does not take for th
 ```kotlin
 import com.ditchoom.buffer.compression.*
 
-suspend fun ClientSocket.receiveCompressed(): Outcome<String> {
+suspend fun TcpConnection.receiveCompressed(): Outcome<String> {
     val length = read(atLeast = 4) { readInt() }.orReturn { return Outcome.failed(it) }
     val frame = BufferFactory.Default.allocate(length.bytes)
     try {
@@ -212,7 +212,7 @@ suspend fun ClientSocket.receiveCompressed(): Outcome<String> {
 Process millions of records with backpressure. While a read block runs, nothing more is read, so a slow consumer slows the sender instead of filling memory:
 
 ```kotlin given="host: String, port: Int"
-ClientSocket.connect(host, port) {
+TcpConnection.connect(host, port) {
     readEach { process(readString()) }
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -222,7 +222,7 @@ ClientSocket.connect(host, port) {
 The same APIs work for servers:
 
 ```kotlin
-ServerSocket.bind(9000) {
+TcpListener.bind(9000) {
     serve {
         readEach { write(this) }               // the bytes are lent: sent in place, never copied
     }
@@ -235,7 +235,7 @@ The key value of this stack is what you **don't** have to write:
 
 | Concern | Without this library | With socket + buffer |
 |---------|---------------------|---------------------|
-| **Platform I/O** | Separate implementations for NIO, NWConnection, io_uring, net.Socket | One `ClientSocket.connect()` call |
+| **Platform I/O** | Separate implementations for NIO, NWConnection, io_uring, net.Socket | One `TcpConnection.connect()` call |
 | **QUIC backend** | Bind quiche (or another stack) per platform yourself | One `QuicConnection.connect()` call — quiche everywhere |
 | **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, and Node tls module separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `PlatformBuffer` everywhere |

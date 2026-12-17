@@ -14,7 +14,7 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.transport.DescriptorLimitLow
 import com.ditchoom.transport.DescriptorLimitPolicy
 import com.ditchoom.transport.LOW_DESCRIPTOR_LIMIT
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -42,7 +42,7 @@ class ServerBindDescriptorLimitTests {
                         .withDescriptorLimit(
                             policy,
                         ).observe(AllLayers.Info, Observer { told.trySend(it) })
-                val server = ServerSocket.bindLoopback(0, config).orReturn { error("not bound: $it") }
+                val server = TcpListener.bindLoopback(0, config).orReturn { error("not bound: $it") }
                 try {
                     // The observer is told off the caller's thread, in order: wait for a quiet lane.
                     delay(QUIET.milliseconds)

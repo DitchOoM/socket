@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.TcpListener
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
@@ -56,7 +56,7 @@ class AppleListenerIpv4PortTests {
         runTestNoTimeSkipping {
             val (holder, port) = holderFactory()
             try {
-                val server = ServerSocket.allocate()
+                val server = TcpListener.allocate()
                 val error =
                     try {
                         server.bind(port = port)

@@ -12,7 +12,7 @@ answers a new value.
 ```kotlin 
 // TLS with certificate validation, a 5 s connect bound, Nagle off
 val config = TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds).withNoDelay()
-ClientSocket.connect("example.com", 443, config) { /* the socket is this */ }
+TcpConnection.connect("example.com", 443, config) { /* the socket is this */ }
 
 // TLS with all validation disabled (development only)
 TransportConfig.Default.withTls(TlsConfig.Insecure)
@@ -33,7 +33,7 @@ val config =
             .withSendBuffer(64.KiB),     // 64 KiB send buffer
     )
 
-ClientSocket.connect("example.com", 80, config) { /* the socket is this */ }.orReturn { return Outcome.failed(it) }
+TcpConnection.connect("example.com", 80, config) { /* the socket is this */ }.orReturn { return Outcome.failed(it) }
 ```
 
 ## Option Details

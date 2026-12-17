@@ -7,7 +7,7 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.testServerTlsContext
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -53,7 +53,7 @@ fun main(args: Array<String>) {
         }
     }
     runBlocking {
-        ClientSocket
+        TcpConnection
             .connect(host, server.localPort, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                 val socket = this
                 val message = BufferFactory.Default.allocate(size.bytes)

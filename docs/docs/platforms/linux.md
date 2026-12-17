@@ -70,8 +70,8 @@ The Linux implementation uses io_uring, a modern async I/O interface that:
 
 Key components:
 - `IoUringManager` - manages the shared io_uring ring and completion dispatch
-- `LinuxClientSocket` - client socket with io_uring-based connect/read/write
-- `LinuxServerSocket` - server socket with io_uring-based accept
+- `LinuxTcpConnection` - the connection, with io_uring-based connect/read/write
+- `LinuxTcpListener` - the listener, with io_uring-based accept
 
 ### OpenSSL TLS
 

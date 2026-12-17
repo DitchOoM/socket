@@ -357,19 +357,6 @@ abstract interface com.ditchoom.transport/BoundaryCopies { // com.ditchoom.trans
     abstract fun copied(kotlin/Int) // com.ditchoom.transport/BoundaryCopies.copied|copied(kotlin.Int){}[0]
 }
 
-abstract interface com.ditchoom.transport/ClientSocket : com.ditchoom.io/ByteIn, com.ditchoom.io/ByteOut, com.ditchoom.transport/SocketController { // com.ditchoom.transport/ClientSocket|null[0]
-    abstract val tls // com.ditchoom.transport/ClientSocket.tls|{}tls[0]
-        abstract fun <get-tls>(): com.ditchoom.transport/Tls // com.ditchoom.transport/ClientSocket.tls.<get-tls>|<get-tls>(){}[0]
-
-    abstract fun abort() // com.ditchoom.transport/ClientSocket.abort|abort(){}[0]
-
-    final object Companion // com.ditchoom.transport/ClientSocket.Companion|null[0]
-}
-
-abstract interface com.ditchoom.transport/ClientToServerSocket : com.ditchoom.transport/ClientSocket { // com.ditchoom.transport/ClientToServerSocket|null[0]
-    abstract suspend fun open(kotlin/Int, kotlin/String? = ...) // com.ditchoom.transport/ClientToServerSocket.open|open(kotlin.Int;kotlin.String?){}[0]
-}
-
 abstract interface com.ditchoom.transport/ConnectStep : com.ditchoom.sansio/Observed // com.ditchoom.transport/ConnectStep|null[0]
 
 abstract interface com.ditchoom.transport/ConnectSummary : com.ditchoom.sansio/Observed { // com.ditchoom.transport/ConnectSummary|null[0]
@@ -446,15 +433,6 @@ abstract interface com.ditchoom.transport/LinkFacts { // com.ditchoom.transport/
     }
 }
 
-abstract interface com.ditchoom.transport/ServerSocket { // com.ditchoom.transport/ServerSocket|null[0]
-    abstract fun isListening(): kotlin/Boolean // com.ditchoom.transport/ServerSocket.isListening|isListening(){}[0]
-    abstract fun port(): kotlin/Int // com.ditchoom.transport/ServerSocket.port|port(){}[0]
-    abstract suspend fun bind(kotlin/Int = ..., kotlin/String? = ..., kotlin/Int = ...): kotlinx.coroutines.flow/Flow<com.ditchoom.transport/ClientSocket> // com.ditchoom.transport/ServerSocket.bind|bind(kotlin.Int;kotlin.String?;kotlin.Int){}[0]
-    abstract suspend fun close() // com.ditchoom.transport/ServerSocket.close|close(){}[0]
-
-    final object Companion // com.ditchoom.transport/ServerSocket.Companion|null[0]
-}
-
 abstract interface com.ditchoom.transport/SocketAddress { // com.ditchoom.transport/SocketAddress|null[0]
     abstract val family // com.ditchoom.transport/SocketAddress.family|{}family[0]
         abstract fun <get-family>(): com.ditchoom.transport/AddressFamily // com.ditchoom.transport/SocketAddress.family.<get-family>|<get-family>(){}[0]
@@ -476,9 +454,31 @@ abstract interface com.ditchoom.transport/SocketController : com.ditchoom.io/Byt
 }
 
 abstract interface com.ditchoom.transport/SocketNetwork { // com.ditchoom.transport/SocketNetwork|null[0]
-    abstract fun allocateClient(com.ditchoom.transport/TransportConfig): com.ditchoom.transport/ClientToServerSocket // com.ditchoom.transport/SocketNetwork.allocateClient|allocateClient(com.ditchoom.transport.TransportConfig){}[0]
-    abstract fun allocateServer(com.ditchoom.transport/TransportConfig): com.ditchoom.transport/ServerSocket // com.ditchoom.transport/SocketNetwork.allocateServer|allocateServer(com.ditchoom.transport.TransportConfig){}[0]
+    abstract fun allocateClient(com.ditchoom.transport/TransportConfig): com.ditchoom.transport/TcpClientConnection // com.ditchoom.transport/SocketNetwork.allocateClient|allocateClient(com.ditchoom.transport.TransportConfig){}[0]
+    abstract fun allocateServer(com.ditchoom.transport/TransportConfig): com.ditchoom.transport/TcpListener // com.ditchoom.transport/SocketNetwork.allocateServer|allocateServer(com.ditchoom.transport.TransportConfig){}[0]
     open fun disclosure(com.ditchoom.sansio/Disclosure): com.ditchoom.sansio/Disclosure // com.ditchoom.transport/SocketNetwork.disclosure|disclosure(com.ditchoom.sansio.Disclosure){}[0]
+}
+
+abstract interface com.ditchoom.transport/TcpClientConnection : com.ditchoom.transport/TcpConnection { // com.ditchoom.transport/TcpClientConnection|null[0]
+    abstract suspend fun open(kotlin/Int, kotlin/String? = ...) // com.ditchoom.transport/TcpClientConnection.open|open(kotlin.Int;kotlin.String?){}[0]
+}
+
+abstract interface com.ditchoom.transport/TcpConnection : com.ditchoom.io/ByteIn, com.ditchoom.io/ByteOut, com.ditchoom.transport/SocketController { // com.ditchoom.transport/TcpConnection|null[0]
+    abstract val tls // com.ditchoom.transport/TcpConnection.tls|{}tls[0]
+        abstract fun <get-tls>(): com.ditchoom.transport/Tls // com.ditchoom.transport/TcpConnection.tls.<get-tls>|<get-tls>(){}[0]
+
+    abstract fun abort() // com.ditchoom.transport/TcpConnection.abort|abort(){}[0]
+
+    final object Companion // com.ditchoom.transport/TcpConnection.Companion|null[0]
+}
+
+abstract interface com.ditchoom.transport/TcpListener { // com.ditchoom.transport/TcpListener|null[0]
+    abstract fun isListening(): kotlin/Boolean // com.ditchoom.transport/TcpListener.isListening|isListening(){}[0]
+    abstract fun port(): kotlin/Int // com.ditchoom.transport/TcpListener.port|port(){}[0]
+    abstract suspend fun bind(kotlin/Int = ..., kotlin/String? = ..., kotlin/Int = ...): kotlinx.coroutines.flow/Flow<com.ditchoom.transport/TcpConnection> // com.ditchoom.transport/TcpListener.bind|bind(kotlin.Int;kotlin.String?;kotlin.Int){}[0]
+    abstract suspend fun close() // com.ditchoom.transport/TcpListener.close|close(){}[0]
+
+    final object Companion // com.ditchoom.transport/TcpListener.Companion|null[0]
 }
 
 sealed interface com.ditchoom.transport.trace.net/TracedBlockReason { // com.ditchoom.transport.trace.net/TracedBlockReason|null[0]
@@ -3172,6 +3172,27 @@ final class com.ditchoom.transport.trace/TracePathStats { // com.ditchoom.transp
     final fun toString(): kotlin/String // com.ditchoom.transport.trace/TracePathStats.toString|toString(){}[0]
 }
 
+final class com.ditchoom.transport/AcceptFailed : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/AcceptFailed|null[0]
+    constructor <init>(kotlin/Int, com.ditchoom.outcome/Failure, com.ditchoom.sansio/Where) // com.ditchoom.transport/AcceptFailed.<init>|<init>(kotlin.Int;com.ditchoom.outcome.Failure;com.ditchoom.sansio.Where){}[0]
+
+    final val at // com.ditchoom.transport/AcceptFailed.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport/AcceptFailed.at.<get-at>|<get-at>(){}[0]
+    final val failure // com.ditchoom.transport/AcceptFailed.failure|{}failure[0]
+        final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.transport/AcceptFailed.failure.<get-failure>|<get-failure>(){}[0]
+    final val level // com.ditchoom.transport/AcceptFailed.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport/AcceptFailed.level.<get-level>|<get-level>(){}[0]
+    final val remotePort // com.ditchoom.transport/AcceptFailed.remotePort|{}remotePort[0]
+        final fun <get-remotePort>(): kotlin/Int // com.ditchoom.transport/AcceptFailed.remotePort.<get-remotePort>|<get-remotePort>(){}[0]
+
+    final fun component1(): kotlin/Int // com.ditchoom.transport/AcceptFailed.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.outcome/Failure // com.ditchoom.transport/AcceptFailed.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.transport/AcceptFailed.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., com.ditchoom.outcome/Failure = ..., com.ditchoom.sansio/Where = ...): com.ditchoom.transport/AcceptFailed // com.ditchoom.transport/AcceptFailed.copy|copy(kotlin.Int;com.ditchoom.outcome.Failure;com.ditchoom.sansio.Where){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/AcceptFailed.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/AcceptFailed.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/AcceptFailed.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.transport/Accepted : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/Accepted|null[0]
     constructor <init>(kotlin/Int, com.ditchoom.sansio/Where) // com.ditchoom.transport/Accepted.<init>|<init>(kotlin.Int;com.ditchoom.sansio.Where){}[0]
 
@@ -4328,6 +4349,7 @@ final suspend fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readString
 final suspend fun (com.ditchoom.io/ScopedSends).com.ditchoom.transport/closeGracefully(com.ditchoom.io/ScopedReads, com.ditchoom.io/Deadline, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.transport/closeGracefully|closeGracefully@com.ditchoom.io.ScopedSends(com.ditchoom.io.ScopedReads;com.ditchoom.io.Deadline;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 final suspend fun (com.ditchoom.transport/NameResolution).com.ditchoom.transport/candidatesFor(kotlin/String): kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> // com.ditchoom.transport/candidatesFor|candidatesFor@com.ditchoom.transport.NameResolution(kotlin.String){}[0]
 final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/connectRace(kotlin.collections/List<#A>, com.ditchoom.transport/ConnectPacing, kotlin/Function1<kotlin/Throwable, com.ditchoom.transport/AttemptVerdict>, kotlin.coroutines/SuspendFunction1<#B, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<#A, #B>): #B // com.ditchoom.transport/connectRace|connectRace(kotlin.collections.List<0:0>;com.ditchoom.transport.ConnectPacing;kotlin.Function1<kotlin.Throwable,com.ditchoom.transport.AttemptVerdict>;kotlin.coroutines.SuspendFunction1<0:1,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/heldUntilReturned(kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<kotlin/Function1<#A, kotlin/Unit>, #B>): #B // com.ditchoom.transport/heldUntilReturned|heldUntilReturned(kotlin.coroutines.SuspendFunction1<0:0,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<kotlin.Function1<0:0,kotlin.Unit>,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.transport/reportingStall(com.ditchoom.transport/WaitKind, kotlin.coroutines/SuspendFunction0<#A>): #A // com.ditchoom.transport/reportingStall|reportingStall(com.ditchoom.transport.WaitKind;kotlin.coroutines.SuspendFunction0<0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [js]

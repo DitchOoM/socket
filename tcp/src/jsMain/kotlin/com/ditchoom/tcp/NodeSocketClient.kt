@@ -18,11 +18,11 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
+import com.ditchoom.sansio.after
+import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.CertificateCheck
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
@@ -34,6 +34,8 @@ import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpClientConnection
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpOption
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
@@ -49,13 +51,18 @@ import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.noneAgreed
 import com.ditchoom.transport.tlsServerName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
+import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
 /**
  * System CA certificate paths for common Linux distributions.
- * Same paths used by LinuxClientSocket for native TLS.
+ * Same paths used by LinuxTcpConnection for native TLS.
  */
 private val SYSTEM_CA_PATHS =
     arrayOf(
@@ -127,11 +134,32 @@ private fun String.substringFrom(marker: String): String {
     return if (idx >= 0) substring(idx) else this
 }
 
+/** The property of a Node TLS socket that holds the TCP socket beneath it, the one a reset must reach. */
+internal const val TRANSPORT = "ditchoomTransport"
+
+/**
+ * Resets this connection where Node allows it, else destroys it. A `TLSSocket` cannot be reset (Node throws "This handle type
+ * cannot be sent"), so its TCP socket beneath is reset instead; that socket's close then ends the TLS socket on its own. The TLS
+ * socket itself must not be destroyed in the same turn: Node crashes (a segmentation fault) on it. A connection already gone
+ * is left as it is.
+ */
+internal fun Socket.resetOrDestroy() {
+    val transport = asDynamic()[TRANSPORT]?.unsafeCast<Socket>() ?: this
+    val node = transport.asDynamic()
+    when {
+        node.resetAndDestroy == undefined -> destroy()
+        node.destroyed != true -> node.resetAndDestroy()
+    }
+}
+
+/** The goodbye timers of the connections that are ending: one child each while it runs, none once the connection is gone. */
+internal val closeTimers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
 @OptIn(InternalSocketApi::class)
 open class NodeSocket(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TransportConfig = TransportConfig.Default,
-) : ClientSocket {
+) : TcpConnection {
     override val tls: Tls get() = acceptedTls
 
     /** What the handshake of a connection a server accepted settled; set once, before the connection is handed over. */
@@ -330,16 +358,95 @@ open class NodeSocket(
         return WriteShutdown.Sent
     }
 
+    /**
+     * How the socket's life ends, in one place: it is destroyed exactly once, whichever of a failure, a drain's end, its limit or an
+     * [abort] comes first. A socket destroyed with bytes the peer sent unread resets the connection, and a reset lets the peer's
+     * system throw away what it has not read: our last message and our TLS close_notify. So a graceful close does not destroy: it
+     * ends our direction (`end()`: the close_notify under TLS, then a FIN), reads and drops what the peer still sends until the
+     * peer's end, an error or the goodbye's limit on the connection's own clock, and only then destroys.
+     */
+    private sealed interface Ending {
+        /** Nothing ended it yet. */
+        data object Open : Ending
+
+        /** Our direction ended and the peer's bytes are read and dropped; [timer] is the limit, running on the connection's clock. */
+        class Draining(
+            val timer: Job,
+        ) : Ending
+
+        /** Destroyed (or reset): nothing more happens to the socket. */
+        data object Ended : Ending
+    }
+
+    private var ending: Ending = Ending.Open
+
+    /** Told once, when the socket is gone: a server forgets the connection then. */
+    internal var onReleased: (() -> Unit)? = null
+
+    /** A failure (a read error, a write deadline blown, the peer's close): the socket is destroyed at once, and reads already have their cause. */
     fun cleanSocket(socket: Socket) {
         endIncoming(SocketClosedException.General("Socket closed during read"))
-        socket.removeAllListeners()
-        // A write still queued fails once more as the socket goes (EPIPE behind a peer's end): reads already have
-        // their cause, and an `error` with no listener would be thrown at the process.
-        socket.on("error") { _ -> }
-        socket.end {}
-        socket.destroy()
-        socket.unref()
+        release(socket, reset = false)
+    }
+
+    /**
+     * A graceful close: ends our direction after everything written, then drops what the peer still sends until its end, an error
+     * or [goodbyeLimit] on the connection's clock, and destroys the socket. Returns at once. A close of a socket already closing or
+     * gone changes nothing.
+     */
+    internal fun endGracefully(socket: Socket) {
+        if (ending != Ending.Open) return
+        endIncoming(SocketClosedException.General("Socket closed during read"))
         isClosed = true
+        if (socket.asDynamic().destroyed == true) {
+            release(socket, reset = false)
+            return
+        }
+        val clock = config.clocks.monotonic
+        val limit = goodbyeLimit(writePolicy)
+        // Whatever the open socket listened for is replaced: reads have their end, and what arrives now is dropped, not kept.
+        socket.removeAllListeners()
+        socket.on("data") { _ -> }
+        socket.on("end") { _ -> release(socket, reset = false) }
+        socket.on("error") { _ -> release(socket, reset = false) }
+        socket.on("close") { _ -> release(socket, reset = false) }
+        ending =
+            Ending.Draining(
+                closeTimers.launch {
+                    clock.sleepUntil(clock.now().after(limit))
+                    release(socket, reset = false)
+                },
+            )
+        // A draining socket does not hold the process open (its timer is Node's own and does, for at most the limit).
+        socket.unref()
+        socket.end {}
+        // A paused stream never ends: reading goes on, and the bytes go nowhere.
+        socket.resume()
+    }
+
+    /** Destroys [socket] (a reset when [reset] and Node can) unless it is already gone. */
+    private fun release(
+        socket: Socket,
+        reset: Boolean,
+    ) {
+        val before = ending
+        if (before == Ending.Ended) return
+        ending = Ending.Ended
+        if (before is Ending.Draining) before.timer.cancel()
+        isClosed = true
+        socket.removeAllListeners()
+        // A write still queued fails once more as the socket goes (EPIPE behind a peer's end), even after its `close`, and an `error`
+        // with no listener would be thrown at the process: this one listener, which keeps nothing, is all that stays.
+        socket.on("error") { _ -> }
+        // Before the socket goes: a TLS socket whose transport was reset is not touched again, so it is told first.
+        socket.unref()
+        // A reset asked while our `end()` is still being sent is refused by libuv and leaves the handle open for good (the process
+        // then never exits), so that one window only destroys: the FIN is on its way already.
+        val node = socket.asDynamic()
+        val shutdownInFlight = node.writableEnded == true && node.writableFinished != true
+        if (reset && !shutdownInFlight) socket.resetOrDestroy() else socket.destroy()
+        onReleased?.invoke()
+        onReleased = null
     }
 
     override suspend fun close() {
@@ -351,34 +458,38 @@ open class NodeSocket(
         scopedReads.close()
         scopedSends.close()
         val socket = netSocket ?: return
-        cleanSocket(socket)
+        endGracefully(socket)
         packer?.close(SocketClosedException.General("Socket is closed"))
     }
 
     /**
-     * Resets the connection: `resetAndDestroy()` (Node 18.3+) drops what is queued and sends an RST; an older Node can only
-     * destroy, which ends it as a close would. Reads and writes parked on the socket fail closed.
+     * Resets the connection: the TCP socket is reset (`resetAndDestroy()`, Node 18.3+), which drops what is queued and sends an
+     * RST, plain or under TLS alike; a Node without it can only destroy, which ends the connection as a close would. Node refuses
+     * `resetAndDestroy()` on a `TLSSocket` (its handle is the TLS layer, not a TCP handle), so a TLS connection keeps the TCP socket
+     * beneath it ([TRANSPORT]): the client makes it itself and hands it to `tls.connect`, a server pairs it with the TLS socket
+     * by the peer's address. Reads and writes parked on the socket fail closed. Never throws; a second abort changes nothing.
+     * One window only destroys, so the peer sees an end and not a reset: our own `end()` still being sent (a close just asked).
      */
     override fun abort() {
+        val socket = netSocket
+        // The reset comes first: failing a write whose bytes are in flight tears the socket down by a plain destroy ([NodeGatherSink]),
+        // and a socket already destroyed cannot be reset any more.
+        if (socket != null) {
+            endIncoming(SocketClosedException.General("Socket closed during read"))
+            release(socket, reset = true)
+        }
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         scopedSends.close()
-        val socket = netSocket ?: return
-        endIncoming(SocketClosedException.General("Socket closed during read"))
-        socket.removeAllListeners()
-        socket.on("error") { _ -> }
-        if (socket.asDynamic().resetAndDestroy != undefined) socket.asDynamic().resetAndDestroy() else socket.destroy()
-        socket.unref()
-        isClosed = true
-        packer?.close(SocketClosedException.General("Socket is closed"))
+        if (socket != null) packer?.close(SocketClosedException.General("Socket is closed"))
     }
 }
 
-class NodeClientSocket internal constructor(
+class NodeTcpConnection internal constructor(
     config: TransportConfig,
     private val trust: NodeTrust,
 ) : NodeSocket(config),
-    ClientToServerSocket {
+    TcpClientConnection {
     constructor(config: TransportConfig = TransportConfig.Default) : this(config, NodeTrust.Process)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
@@ -449,7 +560,7 @@ class NodeClientSocket internal constructor(
                 }
         }
         isClosed = false
-        this@NodeClientSocket.netSocket = netSocket
+        this@NodeTcpConnection.netSocket = netSocket
         if (TcpOption.NoDelay in config.io.options) {
             netSocket.setNoDelay(true)
         }

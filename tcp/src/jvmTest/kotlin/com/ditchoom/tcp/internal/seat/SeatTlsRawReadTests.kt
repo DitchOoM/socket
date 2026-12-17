@@ -18,7 +18,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * TLS's raw read on the loop ([SeatClientSocket.read] into a buffer) asks for one record's worth at a time. Records
+ * TLS's raw read on the loop ([SeatTcpConnection.read] into a buffer) asks for one record's worth at a time. Records
  * already waiting in the socket must all arrive, in order and whole, however the seat's chunks cut across the record
  * boundaries: what a chunk holds beyond the record asked for stays the seat's for the next ask.
  */
@@ -35,7 +35,7 @@ class SeatTlsRawReadTests {
                             Thread.sleep(30_000)
                         }
                     }
-                val client = SeatClientToServerSocket(TransportConfig.Default.leaked())
+                val client = SeatTcpClientConnection(TransportConfig.Default.leaked())
                 try {
                     client.open(server.localPort, InetAddress.getLoopbackAddress().hostAddress)
                     val record = BufferFactory.Default.allocate(RECORD.bytes).unwrapFully() as BaseJvmBuffer

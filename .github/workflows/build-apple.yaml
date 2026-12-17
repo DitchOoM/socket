@@ -686,7 +686,7 @@ jobs:
           ${{ matrix.shard.tasks }}
           -Psocket.skipNativeMetadata=true
           ${{ matrix.shard.testArgs }}
-          --no-configuration-cache ${{ inputs.gradle-args }}
+          --continue --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The simulator shards are the reason this exists: `wrapTestBody` early-returns there, and on
       # Kotlin/Native an early return is reported as a PASS, so the iOS/tvOS/watchOS lanes were
@@ -842,9 +842,11 @@ jobs:
             args: "-PquicheJvmBackend=jni -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
             jfr: "false"
             test-launcher-jdk: "21"
+          # No leak kit on this leg (it is on by default in CI, build.gradle.kts `leakKitOn`): the one QUIC lane of this OS that runs
+          # the memory path an app gets, with the idle read bank in use.
           - name: "JDK 21 / FFM"
             slug: "JDK21-FFM"
-            args: "-PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
+            args: "-PleakKit=false -PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"
             jfr: "false"
             test-launcher-jdk: "21"
     env:

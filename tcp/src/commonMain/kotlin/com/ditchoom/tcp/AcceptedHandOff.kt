@@ -1,9 +1,18 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.tell
+import com.ditchoom.transport.AcceptFailed
+import com.ditchoom.transport.ConnectionFailure
+import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.dialEnd
+import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -28,7 +37,7 @@ import kotlin.time.Duration
  * coroutine is cancelled, before any collector holds it, and nobody else ever will. A collection cancelled after the
  * collector received it ends that socket's handling too, so it is closed the same way.
  */
-internal suspend fun FlowCollector<ClientSocket>.handOff(accepted: ClientSocket) {
+internal suspend fun FlowCollector<TcpConnection>.handOff(accepted: TcpConnection) {
     try {
         emit(accepted)
     } catch (e: CancellationException) {
@@ -36,6 +45,32 @@ internal suspend fun FlowCollector<ClientSocket>.handOff(accepted: ClientSocket)
         throw e
     }
 }
+
+/**
+ * Prepares one accepted connection with [prepare] (its options, its seat on a loop, its wrapper), and answers it, or null
+ * when preparing it failed: **a failure that belongs to one connection ends that connection only.** [prepare] has closed
+ * what it was given, the observer is told [AcceptFailed], and the listener goes on with the next accept; the handler is never
+ * called for it, as no connection ever reached it and a handler given a dead one could only race its close. A cancellation
+ * passes up, and so does an exhausted descriptor table, which is the listener's own: it ends the server as it always has.
+ * [typed] turns a platform's raw exception into the typed one the observer and the exhaustion check read.
+ */
+@OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+internal inline fun <T : Any> TransportConfig.preparingAccepted(
+    remotePort: Int,
+    serverPort: () -> Int,
+    typed: (Exception) -> Exception = { it },
+    prepare: () -> T,
+): T? =
+    try {
+        prepare()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val failure = typed(e)
+        if ((failure as? ConnectionFailure)?.reason is ConnectionFailureReason.DescriptorsExhausted) throw failure
+        watch.tell { AcceptFailed(remotePort, dialEnd(failure), Where.Server(serverPort())) }
+        null
+    }
 
 /**
  * Accepted connections as they finish their TLS handshakes, with the one rule about who owns what: **every connection is
@@ -56,14 +91,14 @@ internal fun <Raw> handshakenFlow(
     timeout: Duration,
     acceptEach: suspend (deliver: (Raw) -> Unit) -> Unit,
     closeRaw: (Raw) -> Unit,
-    handshake: suspend (Raw) -> ClientSocket,
+    handshake: suspend (Raw) -> TcpConnection,
     refused: (Raw, SSLSocketException) -> Unit,
-): Flow<ClientSocket> =
+): Flow<TcpConnection> =
     flow {
         coroutineScope {
             val owner = this
             val ready =
-                Channel<ClientSocket>(Channel.BUFFERED) { undelivered ->
+                Channel<TcpConnection>(Channel.BUFFERED) { undelivered ->
                     owner.launch(start = CoroutineStart.ATOMIC) { withContext(NonCancellable) { undelivered.close() } }
                 }
             val pending = AtomicInt(0)
@@ -79,7 +114,10 @@ internal fun <Raw> handshakenFlow(
                                 try {
                                     val socket =
                                         try {
-                                            withTimeout(timeout) { handshake(raw) }
+                                            // A cancel or the timeout as the handshake returns drops its socket: it is closed here.
+                                            heldUntilReturned<TcpConnection, TcpConnection>({ it.close() }) { hold ->
+                                                withTimeout(timeout) { handshake(raw).also(hold) }
+                                            }
                                         } catch (e: TimeoutCancellationException) {
                                             val late = Exception("The TLS handshake did not finish within $timeout", e)
                                             refused(raw, SSLHandshakeFailedException(late))

@@ -82,6 +82,15 @@ internal class StreamTable(
         }
     }
 
+    /** [waiter] is [id]'s reader for the connection's end to find, if the stream still has an entry; none is made for a stream without one. */
+    fun parkReader(
+        id: QuicStreamId,
+        waiter: Waiter,
+    ) {
+        val entry = entries.getOrDefault(id.id, absent)
+        if (entry !== absent) entry.parkReader(waiter)
+    }
+
     /** Clears [waiter] from [id]'s entry, if the stream still has one. */
     fun unpark(
         id: QuicStreamId,

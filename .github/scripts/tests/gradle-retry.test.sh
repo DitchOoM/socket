@@ -252,6 +252,46 @@ if grep -qF -- "--refresh-dependencies" <<<"$OUT"; then echo "FAIL: an attempt r
 run "$fixtures/big-429" 1
 check "a transient failure in a large log is retried" 0 2 "$RC" "$N" "$OUT" "transient repository failure"
 
+# Verbatim from the docs job (run 154192089538, 2026-12-17), timestamps stripped: Gradle's own configuration race, before
+# any of our code compiled.
+cat >"$fixtures/isolate-race" <<'EOF'
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':outcome:compileKotlinJs' (registered in build file 'outcome/build.gradle.kts').
+> Failed to query the value of task ':outcome:compileKotlinJs' property 'incrementalModuleInfoProvider'.
+   > Could not isolate value org.jetbrains.kotlin.gradle.incremental.IncrementalModuleInfoBuildService$Parameters_Decorated@76bb62db of type IncrementalModuleInfoBuildService.Parameters
+      > java.util.ConcurrentModificationException (no error message)
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+BUILD FAILED in 5m 56s
+EOF
+run "$fixtures/isolate-race" 1
+check "Gradle's isolate-value ConcurrentModificationException is retried" 0 2 "$RC" "$N" "$OUT" "transient repository failure"
+
+# A ConcurrentModificationException that is not Gradle isolating a value (a failing test, our own code) is a real failure.
+cat >"$fixtures/cme-in-test" <<'EOF'
+* What went wrong:
+Execution failed for task ':tcp:jvmTest'.
+> There were failing tests. See the report at: file:///build/reports/tests/jvmTest/index.html
+com.ditchoom.tcp.SomeTests > aTest FAILED
+    java.util.ConcurrentModificationException
+BUILD FAILED in 40s
+EOF
+run "$fixtures/cme-in-test" 1
+check "a ConcurrentModificationException in a test is not retried" 1 1 "$RC" "$N" "$OUT" "non-transient"
+
+# Could not isolate a value for another reason is not this race either.
+cat >"$fixtures/isolate-other" <<'EOF'
+* What went wrong:
+> Could not isolate value Foo$Parameters_Decorated@1 of type Foo.Parameters
+   > java.lang.IllegalStateException: no value
+BUILD FAILED in 4s
+EOF
+run "$fixtures/isolate-other" 1
+check "an isolate-value failure with another cause is not retried" 1 1 "$RC" "$N" "$OUT" "non-transient"
+
 echo "---"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

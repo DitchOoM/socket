@@ -681,6 +681,8 @@ def wire_facts(records, side, facts, captures):
             for space, _, _ in wire_packets(payload, len(scid)) if readable(windows, space, t)
         ),
         "peer_packets_unread": unread_packets(records, side, sorted(delivered), len(scid)),
+        "key_windows": ack_windows(records, side),
+        "idle_timeout_ms": idle_timeout_ms(records),
         "ours_sent_after_last_rx": ours_sent_after,
         "ours_delivered_after_last_rx": ours_delivered_after,
         "ours_sent": sum(1 for d in our_capture if to_peer(d)),
@@ -715,6 +717,22 @@ def readable(windows, space, t):
     return space in windows and windows[space][0] < t <= windows[space][1]
 
 
+def ack_windows(records, side):
+    """{space: [from, to or None]} in qlog ms: a packet of the peer's that reached us outside its space's window was never
+    ours to acknowledge, we held no key to read it (RFC 9001 §5.7: an endpoint may drop it, or keep it until the keys come).
+    Those of key_windows, except a server's 1-RTT window starts at its first 1-RTT receipt: it sends 1-RTT packets before
+    it holds the keys to read them (it has the client's Finished only afterwards)."""
+    windows = dict(key_windows(records, side))
+    if side == "server" and "1RTT" in windows:
+        received = [
+            float(r["time"]) for r in records
+            if r.get("name", "").endswith("packet_received") and isinstance(r.get("time"), (int, float))
+            and ((r.get("data") or {}).get("header") or {}).get("packet_type") == "1RTT"
+        ]
+        windows["1RTT"] = (min(received, default=float("inf")), windows["1RTT"][1])
+    return {space: [lo, None if hi == float("inf") else hi] for space, (lo, hi) in windows.items()}
+
+
 def unread_packets(records, side, delivered, short_dcid_length):
     """How many packets of the peer's reached us unchanged while we held their space's keys, without a logged
     receipt of that space within READ_LAG_MS (our endpoint's own scheduling), while a later packet of the same space
@@ -735,6 +753,23 @@ def unread_packets(records, side, delivered, short_dcid_length):
                 del logged_rx[space][match]
                 last_read[space] = t
     return sum(1 for space, times in unmatched.items() for t in times if t < last_read.get(space, float("-inf")))
+
+
+def idle_timeout_ms(records):
+    """The connection's effective idle timeout in ms (RFC 9000 §10.1): the smaller non-zero max_idle_timeout of the two
+    endpoints' transport parameters in our qlog, not less than three PTOs (the largest our recovery metrics show, without
+    backoff). None when either side's parameters are not logged or neither asks for an idle timeout."""
+    advertised, pto = {}, 0.0
+    for r in records:
+        data = r.get("data") or {}
+        if r.get("name", "").endswith("parameters_set") and data.get("initiator") in ("local", "remote"):
+            advertised[data["initiator"]] = data.get("max_idle_timeout")
+        elif r.get("name", "").endswith("recovery_metrics_updated") and "smoothed_rtt" in data:
+            pto = max(pto, float(data["smoothed_rtt"]) + max(4 * float(data.get("rtt_variance", 0)), 1.0) + DEFAULT_MAX_ACK_DELAY_MS)
+    if set(advertised) != {"local", "remote"} or not all(isinstance(v, (int, float)) for v in advertised.values()):
+        return None
+    asked = [float(v) for v in advertised.values() if v > 0]
+    return max(min(asked), 3 * pto) if asked else None
 
 
 def probe_detail(records, side):

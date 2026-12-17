@@ -54,9 +54,9 @@ import com.ditchoom.quic.write
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -104,12 +104,12 @@ class MainActivity : Activity() {
 
     private suspend fun workload() =
         coroutineScope {
-            val tcpServer = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            val tcpServer = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
             val tcpEcho = launch { tcpServer.serve { echo(this) } }
-            val codecServer = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            val codecServer = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
             val codecEcho = launch { codecServer.serve { echoFrames(this) } }
-            val codecClient = ClientSocket.connect("127.0.0.1", codecServer.port).orReturn { error("no connection: $it") }
-            val client = ClientSocket.connect("127.0.0.1", tcpServer.port).orReturn { error("no connection: $it") }
+            val codecClient = TcpConnection.connect("127.0.0.1", codecServer.port).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect("127.0.0.1", tcpServer.port).orReturn { error("no connection: $it") }
             val tcpRequest = filled(BufferFactory.Default, 64, ECHO)
             try {
                 roundTrip(client, tcpRequest)
@@ -170,7 +170,7 @@ class MainActivity : Activity() {
             }
         }
 
-    private suspend fun echo(peer: ClientSocket) {
+    private suspend fun echo(peer: TcpConnection) {
         val scratch = BufferFactory.Default.allocate(SCRATCH_BYTES.bytes)
         try {
             while (true) {
@@ -204,7 +204,7 @@ class MainActivity : Activity() {
     }
 
     /** A TCP peer that echoes whole frames through the codec: receive (decode placement), then send (encode). */
-    private suspend fun echoFrames(peer: ClientSocket) {
+    private suspend fun echoFrames(peer: TcpConnection) {
         try {
             while (true) {
                 var failed = false
@@ -222,7 +222,7 @@ class MainActivity : Activity() {
     }
 
     /** A frame sent and received through [FrameCodec] on a TCP link: the codec's encode, the placed decode, and the echo's both. */
-    private suspend fun framesRoundTrip(link: ClientSocket) {
+    private suspend fun framesRoundTrip(link: TcpConnection) {
         link.write(Frame(1, FRAME_PAYLOAD), FrameCodec, Deadline.Within(TIMEOUT)).orReturn { error("frame not sent: $it") }
         link
             .read(
@@ -267,7 +267,7 @@ class MainActivity : Activity() {
     }
 
     private suspend fun roundTrip(
-        stream: ClientSocket,
+        stream: TcpConnection,
         request: PlatformBuffer,
     ) {
         request.position(0)
@@ -276,7 +276,7 @@ class MainActivity : Activity() {
     }
 
     private suspend fun drain(
-        source: ClientSocket,
+        source: TcpConnection,
         expected: Int,
     ): Int {
         var got = 0

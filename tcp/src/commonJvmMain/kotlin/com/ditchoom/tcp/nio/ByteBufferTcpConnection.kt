@@ -1,0 +1,367 @@
+@file:OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+
+package com.ditchoom.tcp.nio
+
+import com.ditchoom.buffer.BaseJvmBuffer
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.unwrapFully
+import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.Deadline
+import com.ditchoom.sansio.CloseWaits
+import com.ditchoom.sansio.after
+import com.ditchoom.tcp.CiphertextRoom
+import com.ditchoom.tcp.JvmTlsHandler
+import com.ditchoom.tcp.WriteShutdown
+import com.ditchoom.tcp.internal.nio.util.aClose
+import com.ditchoom.tcp.internal.nio.util.localAddressOrNull
+import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
+import com.ditchoom.tcp.internal.seat.sharedPartialRecords
+import com.ditchoom.tcp.internal.seat.sharedSeatReads
+import com.ditchoom.tcp.offTheAndroidMainThread
+import com.ditchoom.transport.GoodbyeOutcome
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.KernelBuffer
+import com.ditchoom.transport.ReadBufferSource
+import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketReads
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpOption
+import com.ditchoom.transport.Tls
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.askedClose
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.InetSocketAddress
+import java.net.StandardSocketOptions
+import java.nio.channels.NetworkChannel
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration
+
+@OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
+abstract class ByteBufferTcpConnection<T : NetworkChannel>(
+    /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
+    protected val config: TransportConfig = TransportConfig.Default,
+) : TcpConnection {
+    protected lateinit var socket: T
+    internal var tlsHandler: JvmTlsHandler? = null
+
+    override val tls: Tls get() = tlsHandler?.settled ?: Tls.None
+
+    /**
+     * The single per-connection source of receive buffers — a pool over [config]'s buffer factory, so
+     * `readRaw` reuses buffers instead of allocating a fresh GC-reclaimed one per read (see
+     * [ReadBufferSource]).
+     */
+    private val ownReads = lazy { ReadBufferSource(config) }
+    protected val readBufferSource: ReadBufferSource by ownReads
+
+    /**
+     * Where TLS puts what it opens for a scoped read: with the default factory the process's shared read pool, so a
+     * connection holds no plaintext between reads; else this connection's own.
+     */
+    protected fun tlsPlaintexts(): ReadBufferSource =
+        if (config.bufferFactory === TransportConfig.Default.bufferFactory) sharedSeatReads else readBufferSource
+
+    /**
+     * Where TLS keeps the part of a record that has not all arrived: with the default factory the process's shared pool of
+     * record-sized buffers, so a connection waiting for the rest of one holds that much and no more; else the same pool as
+     * [tlsPlaintexts].
+     */
+    internal fun tlsPartials(): ReadBufferSource =
+        if (config.bufferFactory === TransportConfig.Default.bufferFactory) sharedPartialRecords else readBufferSource
+
+    /**
+     * TLS's raw read: the next ciphertext into the buffer [room] gives, which is asked for once bytes are there when the
+     * link can wait without one. This default (NIO2 owns a buffer while it waits) asks first.
+     */
+    internal open suspend fun readCiphertext(
+        room: CiphertextRoom,
+        timeout: Duration,
+    ): Int = read(room.room(), timeout)
+
+    /** Read buffers this connection's own pool allocated: what it keeps once its reads are done. */
+    internal val ownReadBuffersAllocated: Long get() = readBufferSource.allocated
+
+    override val readPolicy: Deadline get() = config.readPolicy
+    override val maxFrameBytes: ByteCount get() = config.maxFrameBytes
+    override val writePolicy: Deadline get() = config.writePolicy
+
+    protected val isSocketInitialized: Boolean
+        get() = ::socket.isInitialized
+
+    /** False from the moment [close] begins, not from when the channel finishes closing: a read ended by that close sees it. */
+    override val isOpen: Boolean
+        get() =
+            try {
+                closeState.get() == CloseState.Open && isSocketInitialized && socket.isOpen
+            } catch (e: Throwable) {
+                false
+            }
+
+    override suspend fun localPort(): Int = (socket.localAddressOrNull() as? InetSocketAddress)?.port ?: -1
+
+    abstract suspend fun read(
+        buffer: BaseJvmBuffer,
+        timeout: Duration,
+    ): Int
+
+    /**
+     * Raw socket write bypassing TLS handler dispatch.
+     * Used by JvmTlsHandler to send encrypted data directly to the socket.
+     */
+    internal abstract suspend fun rawSocketWrite(
+        buffer: BaseJvmBuffer,
+        timeout: Duration,
+    ): Int
+
+    /** Pooled direct staging for the buffers [writeAny] cannot hand to the channel as they are. */
+    private val stagings = lazy { ReadBufferSource(config) }
+    private val writeStaging: ReadBufferSource by stagings
+
+    /**
+     * Sends [buffer] through [send], which takes a JVM buffer. A JVM buffer goes as it is, zero-copy, and the channel
+     * moves its position. Any other [ReadBuffer] is copied by absolute index, [WRITE_STAGING_CHUNK] bytes at a time,
+     * into a pooled buffer that [send] takes; the source is only read, and its position moves once per chunk, past
+     * the bytes [send] took. A chunk [send] took only part of ends the write.
+     */
+    internal suspend fun writeAny(
+        buffer: ReadBuffer,
+        send: suspend (BaseJvmBuffer) -> BytesWritten,
+    ): BytesWritten {
+        val jvm = buffer.unwrapFully()
+        if (jvm is BaseJvmBuffer) return send(jvm)
+        var total = 0
+        while (buffer.hasRemaining()) {
+            val chunk = minOf(buffer.remaining(), WRITE_STAGING_CHUNK)
+            val staged = writeStaging.acquire(chunk.bytes)
+            val taken =
+                try {
+                    val target = staged.unwrapFully() as BaseJvmBuffer
+                    val from = buffer.position()
+                    val into = target.byteBuffer
+                    into.clear()
+                    target.set(0, buffer, from, chunk)
+                    into.limit(chunk)
+                    send(target).count
+                } finally {
+                    staged.freeNativeMemory()
+                }
+            buffer.position(buffer.position() + taken)
+            total += taken
+            if (taken < chunk) break
+        }
+        return BytesWritten(total)
+    }
+
+    protected suspend fun initTls(
+        hostname: String?,
+        port: Int,
+        config: TlsConfig,
+        timeout: Duration,
+    ) {
+        val handler =
+            JvmTlsHandler(
+                config = config,
+                hostname = hostname,
+                port = port,
+                rawRead = { room, t -> this.readCiphertext(room, t) },
+                rawWrite = { buf, t -> this.rawSocketWrite(buf, t) },
+                bufferFactory = this.config.bufferFactory,
+                plaintexts = tlsPlaintexts(),
+                partials = tlsPartials(),
+                ciphertextBytes = readChunk,
+            )
+        try {
+            handler.handshake(timeout)
+        } catch (e: Throwable) {
+            // A failed or cancelled handshake leaves no connection to close the handler: what it holds goes back here.
+            handler.release()
+            throw e
+        }
+        this.tlsHandler = handler
+    }
+
+    /**
+     * The end of this connection's memory: what TLS keeps and the pools this connection made (reads, write staging) go back to
+     * the factory, and what is still out (a read in flight) is freed when it comes back. Once the connection is closed,
+     * aborted, or failed to open. The shared pools of the default factory are the process's and stay.
+     *
+     * Known limit: a buffer the app itself frees after the connection closed (a retained read, say) goes back to the closed
+     * pool, because the buffer library's pool has no close; nothing reuses it there. The next buffer release is to close that gap.
+     */
+    protected fun releaseBuffers() {
+        tlsHandler?.release()
+        scopedSends.close()
+        if (ownReads.isInitialized()) ownReads.value.close()
+        if (stagings.isInitialized()) stagings.value.close()
+    }
+
+    /**
+     * The most bytes one read takes, and so what a pending read holds: [IoTuning.readBufferSize], never the socket's
+     * SO_RCVBUF. Each connection with a read outstanding pins its buffer, and SO_RCVBUF is the kernel's window, not a
+     * read's size: 2 MB on a Pixel, where ART keeps direct buffers in the Java heap, ran 128 connections out of memory.
+     */
+    internal val readChunk: Int get() = config.io.readBufferSize.toIntClamped()
+
+    protected fun applySocketOptions(io: IoTuning) = socket.applyTcpOptions(io)
+
+    private sealed interface CloseState {
+        data object Open : CloseState
+
+        data object Closing : CloseState
+
+        data object Closed : CloseState
+    }
+
+    private val closeState = AtomicReference<CloseState>(CloseState.Open)
+
+    /**
+     * What a read that saw end of stream failed with. Closing shuts the input down first, which ends a parked
+     * read exactly as a peer's FIN does; the state is set before that shutdown, so only a FIN that arrived
+     * while the socket was still open is [SocketClosedException.EndOfStream].
+     */
+    internal fun endOfStream(detail: String): SocketClosedException =
+        when (closeState.get()) {
+            CloseState.Open -> SocketClosedException.EndOfStream(detail)
+            CloseState.Closing, CloseState.Closed -> SocketClosedException.General("Socket closed during read")
+        }
+
+    /** The socket's state, for a test failure that needs to say what this side was doing. */
+    override fun toString() = "${this::class.simpleName}(close=${closeState.get()}, open=$isOpen, tls=${tlsHandler != null})"
+
+    /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
+    internal suspend fun shutdownWrite(): WriteShutdown =
+        offTheAndroidMainThread {
+            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+            tlsHandler?.sendCloseNotify(Duration.INFINITE)
+            socket.shutdownOutputNow()
+        }
+
+    /** Whether our goodbye is decided: said by [sayGoodbye], or given up by [abort]. Once. */
+    private val goodbyeDecided = AtomicBoolean(false)
+
+    /** Completed when the goodbye is over and told: a second close waits for it, so it never closes the channel under the first's goodbye. */
+    private val goodbyeOver = CompletableDeferred<Unit>()
+
+    /** Closed to callers from now: no new write is taken, and [isOpen] is false. The channel closes when [close] finishes. */
+    protected fun markClosing() {
+        closeState.compareAndSet(CloseState.Open, CloseState.Closing)
+    }
+
+    /**
+     * Our TLS goodbye at a close: close_notify after every byte already written, given up at [limit] on the config's clock
+     * (never waiting for the peer's own), and the outcome told to the observer. Nothing for a connection without TLS, and
+     * once for one.
+     */
+    protected suspend fun sayGoodbye(limit: Duration) {
+        val handler = tlsHandler ?: return
+        if (!goodbyeDecided.compareAndSet(false, true)) return withContext(NonCancellable) { goodbyeOver.await() }
+        val clock = config.clocks.monotonic
+        val outcome =
+            withContext(NonCancellable) {
+                try {
+                    coroutineScope {
+                        val saying = async(start = CoroutineStart.LAZY) { offTheAndroidMainThread { handler.sayGoodbye() } }
+                        // Sleeping before the goodbye begins, so the limit counts from its first step.
+                        val timer =
+                            launch(start = CoroutineStart.UNDISPATCHED) {
+                                clock.sleepUntil(clock.now().after(limit))
+                                saying.cancel()
+                            }
+                        try {
+                            saying.await()
+                        } catch (_: CancellationException) {
+                            GoodbyeOutcome.LimitReached
+                        } finally {
+                            timer.cancel()
+                        }
+                    }
+                } catch (_: Throwable) {
+                    GoodbyeOutcome.PeerGone
+                }
+            }
+        try {
+            (scopedReads as? SocketReads)?.goodbye(outcome)
+        } finally {
+            goodbyeOver.complete(Unit)
+        }
+    }
+
+    /**
+     * Whether a close already took the channel's end. A later close is only another ask: the first one's goodbye and drain go
+     * on, and a channel closed under them with bytes unread would reset the connection and cost the peer what it had not read.
+     */
+    private val channelEnding = AtomicBoolean(false)
+
+    override suspend fun close() {
+        scopedReads.askedClose(CloseWaits.Nothing)
+        closeState.compareAndSet(CloseState.Open, CloseState.Closing)
+        tlsHandler?.let {
+            try {
+                it.closeOutbound()
+            } catch (_: Throwable) {
+            }
+        }
+        try {
+            if (isSocketInitialized && channelEnding.compareAndSet(false, true)) closeChannel()
+        } finally {
+            releaseBuffers()
+            // The end is told last: after the connection's pools gave their memory back, so what it tells is still held is what is out.
+            scopedReads.close()
+            closeState.set(CloseState.Closed)
+        }
+    }
+
+    /** Ends the channel at a close: closed on return, unless a subclass hands it to something that closes it soon after. */
+    internal open suspend fun closeChannel() = socket.aClose()
+
+    /**
+     * Resets the connection now (see [TcpConnection.abort]): closed to callers at once, the reset itself a command the owning
+     * loop runs on its next turn. Nothing is staged for a read or a write; they pay nothing for this being here.
+     */
+    override fun abort() {
+        if (tlsHandler != null && goodbyeDecided.compareAndSet(false, true)) {
+            (scopedReads as? SocketReads)?.goodbye(GoodbyeOutcome.Aborted)
+            goodbyeOver.complete(Unit)
+        }
+        scopedReads.askedClose(CloseWaits.Immediate)
+        closeState.compareAndSet(CloseState.Open, CloseState.Closing)
+        resetNow()
+        releaseBuffers()
+        scopedReads.close()
+        closeState.set(CloseState.Closed)
+    }
+
+    /** Ends the channel with a reset, whatever its owner is: the seat queues it for its loop. */
+    protected abstract fun resetNow()
+
+    private companion object {
+        /** The most bytes [writeAny] stages at once, so a large foreign buffer never holds a large pooled buffer. */
+        const val WRITE_STAGING_CHUNK = 64 * 1024
+    }
+}
+
+/** The TCP options of [io] on this channel: a connecting socket's, and an accepted one's (`withNoDelay` is a server's too). */
+internal fun NetworkChannel.applyTcpOptions(io: IoTuning) {
+    for (option in io.options) {
+        when (option) {
+            TcpOption.NoDelay -> setOption(StandardSocketOptions.TCP_NODELAY, true)
+            TcpOption.ReuseAddress -> setOption(StandardSocketOptions.SO_REUSEADDR, true)
+            TcpOption.KeepAlive -> setOption(StandardSocketOptions.SO_KEEPALIVE, true)
+        }
+    }
+    (io.receiveBuffer as? KernelBuffer.Bytes)?.let { setOption(StandardSocketOptions.SO_RCVBUF, it.size.toIntClamped()) }
+    (io.sendBuffer as? KernelBuffer.Bytes)?.let { setOption(StandardSocketOptions.SO_SNDBUF, it.size.toIntClamped()) }
+}

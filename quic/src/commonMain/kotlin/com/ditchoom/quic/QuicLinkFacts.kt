@@ -158,6 +158,29 @@ data class QuicStepHeld
         }
     }
 
+/**
+ * A QUIC connection's deadline ran [late] after the time it was armed for, over [bound]: the thread of its loop was held (by a
+ * pass, a send or a step) or was not run at all for that long. Every connection on the loop is told the same, at the same
+ * moment, so one occurrence over many connections names one stalled loop; a connection that idled out in the meantime says
+ * so in its own end.
+ */
+@ConsistentCopyVisibility
+data class QuicTimerLate
+    @InternalQuicApi
+    constructor(
+        val late: Duration,
+        val bound: Duration,
+        override val at: Where,
+    ) : Fact(),
+        QuicObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("late", late)
+            out.put("bound", bound)
+        }
+    }
+
 /** The library's own machinery threw [cause] and went on, on a QUIC connection: a bug of ours, never the app's. */
 @ConsistentCopyVisibility
 data class QuicDefect

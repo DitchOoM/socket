@@ -8,7 +8,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
+import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import kotlinx.coroutines.CoroutineScope
@@ -32,7 +32,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The client seated on the owned loops ([SeatClientToServerSocket]) used from both directions at once. A read parked on the socket must be
+ * The client seated on the owned loops ([SeatTcpClientConnection]) used from both directions at once. A read parked on the socket must be
  * woken by the peer's bytes however the writer waits for OP_WRITE in the meantime: reader and writer
  * share one channel, hence one `SelectionKey`, and neither may erase or steal the other's interest or
  * readiness.
@@ -61,7 +61,7 @@ class NioFullDuplexTests {
         }
     }
 
-    private suspend fun SeatClientToServerSocket.connectTo(port: Int) = open(port, "127.0.0.1")
+    private suspend fun SeatTcpClientConnection.connectTo(port: Int) = open(port, "127.0.0.1")
 
     private fun payload(
         size: Int,
@@ -88,7 +88,7 @@ class NioFullDuplexTests {
         }.use { peer ->
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             try {
-                val socket = SeatClientToServerSocket(TransportConfig.Default.leaked())
+                val socket = SeatTcpClientConnection(TransportConfig.Default.leaked())
                 runBlocking { socket.connectTo(peer.port) }
                 // Undispatched: the read runs here until it parks on OP_READ, so it is parked before the write starts.
                 val read = scope.async(start = CoroutineStart.UNDISPATCHED) { socket.read(Deadline.Within(30.seconds)) { consume() } }
@@ -123,7 +123,7 @@ class NioFullDuplexTests {
         }.use { peer ->
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             try {
-                val socket = SeatClientToServerSocket(TransportConfig.Default.leaked())
+                val socket = SeatTcpClientConnection(TransportConfig.Default.leaked())
                 runBlocking { socket.connectTo(peer.port) }
                 val total = messages.toLong() * size
                 val received =
@@ -165,7 +165,7 @@ class NioFullDuplexTests {
             }.use { peer ->
                 val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
                 try {
-                    val socket = SeatClientToServerSocket(TransportConfig.Default.leaked())
+                    val socket = SeatTcpClientConnection(TransportConfig.Default.leaked())
                     runBlocking { socket.connectTo(peer.port) }
                     val read = scope.async { socket.read(Deadline.Within(30.seconds)) { consume() } }
                     Thread.sleep(20.milliseconds.inWholeMilliseconds)

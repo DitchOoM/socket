@@ -4,8 +4,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -86,14 +86,14 @@ class ReadEndsTruthfullyTests {
             assertEquals(LinkFailures.weClosed, why)
         }
 
-    private fun withAcceptedRawPeer(block: suspend kotlinx.coroutines.CoroutineScope.(ClientSocket, RawTcpPeer) -> Unit) =
+    private fun withAcceptedRawPeer(block: suspend kotlinx.coroutines.CoroutineScope.(TcpConnection, RawTcpPeer) -> Unit) =
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val connections = server.bindLoopback()
             // Keep collecting: on some backends (Node) ending the accept flow's collection closes the
             // connections it accepted.
-            val first = CompletableDeferred<ClientSocket>()
+            val first = CompletableDeferred<TcpConnection>()
             val accepting = launch { connections.collect { first.complete(it) } }
             try {
                 val peer = connectRawTcpPeer(server.port())
@@ -111,7 +111,7 @@ class ReadEndsTruthfullyTests {
         }
 
     /** Reads until something other than data; the bytes read, and the [End] or failure it ended with. */
-    private suspend fun readUntilEnd(socket: ClientSocket): Pair<ByteArray, Any> {
+    private suspend fun readUntilEnd(socket: TcpConnection): Pair<ByteArray, Any> {
         var bytes = ByteArray(0)
         while (true) {
             val chunk = socket.read(Deadline.Within(5.seconds)) { copy() }.fold({ it }, { return bytes to it })

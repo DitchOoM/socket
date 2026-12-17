@@ -24,8 +24,8 @@ import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CoroutineScope
@@ -104,7 +104,7 @@ class CodecWriteAb {
         val high: Int,
         val low: Int,
     ) {
-        lateinit var link: ClientSocket
+        lateinit var link: TcpConnection
         val factory = RunCounting(SendBudget.RUN_BYTES)
 
         fun config(): TransportConfig {
@@ -171,7 +171,7 @@ class CodecWriteAb {
             dialPort = port
         } else {
             host = "127.0.0.1"
-            val server = ServerSocket.allocate(TransportConfig.Default.leaked().withNoDelay())
+            val server = TcpListener.allocate(TransportConfig.Default.leaked().withNoDelay())
             val flow = server.bind(-1, host, 0)
             dialPort = server.port()
             scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, localAcks) } } }
@@ -183,7 +183,7 @@ class CodecWriteAb {
         try {
             val acks = HashMap<Variant, Channel<TimeSource.Monotonic.ValueTimeMark>>()
             for (v in variants) {
-                v.link = ClientSocket.allocate(v.config()).also { it.open(dialPort, host) }
+                v.link = TcpConnection.allocate(v.config()).also { it.open(dialPort, host) }
                 val channel = Channel<TimeSource.Monotonic.ValueTimeMark>(Channel.UNLIMITED)
                 acks[v] = channel
                 scope.launch {
@@ -313,7 +313,7 @@ class CodecWriteAb {
 
     /** The sink on [peer] until it or the run ends; the accepted socket is closed either way, so the run leaves no socket open. */
     private suspend fun servePeer(
-        peer: ClientSocket,
+        peer: TcpConnection,
         acksSent: AtomicInt?,
     ) {
         try {
@@ -325,7 +325,7 @@ class CodecWriteAb {
 
     /** The acknowledging sink of one connection: a header (bursts, burst bytes, first bytes, magic), then the bursts. */
     private suspend fun sink(
-        peer: ClientSocket,
+        peer: TcpConnection,
         acksSent: AtomicInt?,
     ) {
         val header = IntArray(4)
@@ -385,7 +385,7 @@ class CodecWriteAb {
         seconds: Int,
     ) {
         val scope = CoroutineScope(Dispatchers.Default)
-        val server = ServerSocket.allocate(TransportConfig.Default.leaked().withNoDelay())
+        val server = TcpListener.allocate(TransportConfig.Default.leaked().withNoDelay())
         val flow = server.bind(port, bind, 0)
         println("AB\tserving ${server.port()}")
         scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, null) } } }

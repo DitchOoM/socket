@@ -9,8 +9,8 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
@@ -85,7 +85,7 @@ class ServerTlsPerfTest {
         when (kind) {
             Server.Ours -> {
                 val bound =
-                    ServerSocket
+                    TcpListener
                         .bind(
                             0,
                             TransportConfig.Default.withServerTls(TlsServerConfig.of(testServerIdentity())).withNoDelay(),
@@ -144,7 +144,7 @@ class ServerTlsPerfTest {
     ) {
         when (client) {
             Client.Ours ->
-                ClientSocket
+                TcpConnection
                     .connect("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                         val socket = this
                         val message = BufferFactory.managed().allocate(size.bytes)
@@ -252,7 +252,7 @@ class ServerTlsPerfTest {
         val size = 64
         when (client) {
             Client.Ours ->
-                ClientSocket
+                TcpConnection
                     .connect("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                         val socket = this
                         val message = BufferFactory.managed().allocate(size.bytes)

@@ -11,9 +11,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import kotlinx.coroutines.runBlocking
@@ -95,7 +95,7 @@ class ReadBufferSizeBenchmark {
                         .withBufferFactory(
                             counting,
                         ).withIo(IoTuning.Default.withNoDelay().withReadBufferSize(readBufferSize.bytes))
-                val socket = ClientSocket.connect("127.0.0.1", port, config).orReturn { error("no connection: $it") }
+                val socket = TcpConnection.connect("127.0.0.1", port, config).orReturn { error("no connection: $it") }
                 val mark = TimeSource.Monotonic.markNow()
                 try {
                     loop@ while (true) {

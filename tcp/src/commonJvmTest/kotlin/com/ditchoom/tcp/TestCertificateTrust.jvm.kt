@@ -1,6 +1,6 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsVersion
 import java.io.File
 import java.security.KeyStore
@@ -9,7 +9,7 @@ import java.security.cert.CertificateFactory
 internal actual suspend fun startTrustedNameServer(version: TlsVersion): SessionTlsServer = startSessionTlsServer(version)
 
 internal actual suspend fun trustingTheTestCertificate(block: suspend (TestClients) -> Unit) =
-    trusting(AlpnTestCertificate.CERT_PEM) { block(TestClients { ClientSocket.allocate(it) }) }
+    trusting(AlpnTestCertificate.CERT_PEM) { block(TestClients { TcpConnection.allocate(it) }) }
 
 /** Runs [block] with the system trust store holding [pem] alone (`javax.net.ssl.trustStore`). */
 internal suspend fun trusting(

@@ -10,9 +10,9 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ProtocolNegotiation
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
@@ -46,7 +46,7 @@ class AlpnInstrumentedTest {
             }
             val tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http2))
             val socket =
-                ClientSocket.connect(host, port, (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)).orReturn {
+                TcpConnection.connect(host, port, (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)).orReturn {
                     error("no connection: $it")
                 }
             try {

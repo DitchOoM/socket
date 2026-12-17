@@ -7,9 +7,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,7 +32,7 @@ internal class TlsCutProxy(
     private val plaintext: Int,
     private val cutAfter: Int,
 ) {
-    private val server = ServerSocket.allocate()
+    private val server = TcpListener.allocate()
     private val started = TimeSource.Monotonic.markNow()
     private val trailLock = Mutex()
     private val trail = ArrayList<String>()
@@ -79,8 +79,8 @@ internal class TlsCutProxy(
 
     suspend fun close() = server.close()
 
-    private suspend fun serve(front: ClientSocket) {
-        val back = ClientSocket.allocate()
+    private suspend fun serve(front: TcpConnection) {
+        val back = TcpConnection.allocate()
         note("client taken")
         try {
             back.open(upstream, "127.0.0.1")
@@ -110,8 +110,8 @@ internal class TlsCutProxy(
     }
 
     private suspend fun down(
-        front: ClientSocket,
-        back: ClientSocket,
+        front: TcpConnection,
+        back: TcpConnection,
     ) {
         var held = ByteArray(0)
         var left = -1
@@ -146,7 +146,7 @@ internal class TlsCutProxy(
     }
 
     private suspend fun eachChunk(
-        from: ClientSocket,
+        from: TcpConnection,
         block: suspend (ByteArray) -> Unit,
     ) {
         while (true) {
@@ -157,7 +157,7 @@ internal class TlsCutProxy(
     }
 
     private suspend fun send(
-        to: ClientSocket,
+        to: TcpConnection,
         bytes: ByteArray,
     ) {
         val buffer = BufferFactory.Default.allocate(bytes.size.bytes)

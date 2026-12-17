@@ -9,10 +9,10 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.tcp.harness.WriteOutcome
 import com.ditchoom.tcp.harness.writeOutcome
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
@@ -24,7 +24,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Node's write-timeout contract (RFC_WRITE_TIMEOUT_CONTRACT.md) against a **raw** `net` server whose accepted sockets
  * get no `'data'` listener and so never read; the common [com.ditchoom.tcp.harness.WriteTimeoutContractTests] run the
- * same contract against our own `ServerSocket`, whose connections pause until a read wants more. Proves:
+ * same contract against our own `TcpListener`, whose connections pause until a read wants more. Proves:
  *  - the `UntilClosed`/infinite default **suspends** on back-pressure (RFC §1);
  *  - an opt-in `Bounded(d)` write **throws [SocketTimeoutException] and auto-closes** (RFC §2–§4).
  */
@@ -61,7 +61,7 @@ class NodeWriteBackpressureTests {
         runTestNoTimeSkipping {
             val (server, port) = startPausedPeer()
             val client =
-                ClientSocket
+                TcpConnection
                     .connect(
                         "localhost",
                         port,
@@ -85,7 +85,7 @@ class NodeWriteBackpressureTests {
         runTestNoTimeSkipping {
             val (server, port) = startPausedPeer()
             val client =
-                ClientSocket
+                TcpConnection
                     .connect(
                         "localhost",
                         port,

@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -23,15 +23,15 @@ import kotlin.time.Duration.Companion.seconds
  * exactly between the recv's completion and the reader's resumption.
  */
 class LinuxCancelledReadKeepsBytesTests {
-    /** The connecting side's read ([LinuxClientSocket]). */
+    /** The connecting side's read ([LinuxTcpConnection]). */
     @Test
     fun aClientReadCancelledAfterItsRecvCompletedLeavesTheBytesForTheNextRead() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
-            val serverSide = CompletableDeferred<ClientSocket>()
+            val serverSide = CompletableDeferred<TcpConnection>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 client.open(server.port(), "127.0.0.1")
                 val peer = serverSide.await()
@@ -48,11 +48,11 @@ class LinuxCancelledReadKeepsBytesTests {
     @Test
     fun anAcceptedSocketReadCancelledAfterItsRecvCompletedLeavesTheBytesForTheNextRead() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
-            val serverSide = CompletableDeferred<ClientSocket>()
+            val serverSide = CompletableDeferred<TcpConnection>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 client.open(server.port(), "127.0.0.1")
                 val peer = serverSide.await()
@@ -66,8 +66,8 @@ class LinuxCancelledReadKeepsBytesTests {
         }
 
     private suspend fun assertCancelledReadKeepsBytes(
-        reader: ClientSocket,
-        writer: ClientSocket,
+        reader: TcpConnection,
+        writer: TcpConnection,
     ) {
         val stepped = SteppedDispatcher()
         val cancelled = CoroutineScope(stepped).async { reader.readBuffer(10.seconds) }

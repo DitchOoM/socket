@@ -12,7 +12,7 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
@@ -26,10 +26,10 @@ import kotlinx.coroutines.withContext
  * a platform that cannot answers [NotBound] with [ConnectionFailureReason.TlsIdentityUnusable].
  *
  * ```
- * val server = ServerSocket.bind(0).orReturn { return it }
+ * val server = TcpListener.bind(0).orReturn { return it }
  * ```
  */
-suspend fun ServerSocket.Companion.bind(
+suspend fun TcpListener.Companion.bind(
     port: Int,
     config: TransportConfig = TransportConfig.Default,
     host: String? = null,
@@ -72,12 +72,12 @@ internal suspend fun bindOn(
  * Answers [block]'s value, or why nothing was bound.
  *
  * ```
- * ServerSocket.bind(7000) {
+ * TcpListener.bind(7000) {
  *     serve { receiveEach(LineCodec) { line -> send(line.uppercase(), LineCodec) } }
  * }.orReturn { why -> return log(why) }
  * ```
  */
-suspend fun <R> ServerSocket.Companion.bind(
+suspend fun <R> TcpListener.Companion.bind(
     port: Int,
     config: TransportConfig = TransportConfig.Default,
     host: String? = null,

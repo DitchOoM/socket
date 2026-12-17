@@ -3,13 +3,13 @@ package com.ditchoom.tcp
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.TcpClientConnection
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsResumption
@@ -150,7 +150,7 @@ internal suspend fun handshakeWith(
     port: Int,
     tls: TlsConfig,
 ): Pair<HandshakeSeen, ProtocolNegotiation> =
-    ClientSocket
+    TcpConnection
         .connect("127.0.0.1", port, (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)) {
             val socket = this
             socket.writeString("hi")
@@ -159,7 +159,7 @@ internal suspend fun handshakeWith(
 
 /** What the server saw of a connection to [port], and what the client says of it. */
 private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption> =
-    ClientSocket
+    TcpConnection
         .connect(
             "127.0.0.1",
             port,
@@ -173,7 +173,7 @@ private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption
         }.orReturn { error("no connection: $it") }
 
 /** [handshakeWith] through this unopened socket, whose config is [anyNameIsLoopback]'s. */
-internal suspend fun ClientToServerSocket.handshakeAs(
+internal suspend fun TcpClientConnection.handshakeAs(
     host: String,
     port: Int,
 ): HandshakeSeen =

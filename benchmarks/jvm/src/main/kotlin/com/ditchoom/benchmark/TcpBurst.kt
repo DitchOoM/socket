@@ -15,9 +15,9 @@ import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,16 +53,16 @@ open class TcpBurst {
 
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var server: BoundServer
-    private lateinit var client: ClientSocket
+    private lateinit var client: TcpConnection
     private val received = AtomicLong()
     private lateinit var messages: Array<PlatformBuffer>
 
     @Setup(Level.Trial)
     fun setUp() {
         runBlocking {
-            server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { drain(this) } }
-            client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+            client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         }
         messages =
             Array(WRITERS * PER_WRITER) {
@@ -103,7 +103,7 @@ open class TcpBurst {
         while (received.get() < target) Thread.onSpinWait()
     }
 
-    private suspend fun drain(peer: ClientSocket) {
+    private suspend fun drain(peer: TcpConnection) {
         try {
             while (true) {
                 received.addAndGet(

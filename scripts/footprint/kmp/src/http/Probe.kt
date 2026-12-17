@@ -11,7 +11,7 @@ import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 // One HTTP/1.1 GET of "/" on a plain TCP transport: the HTTP client a consumer links (Http, Route, Bodies.Text).
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        val http = Http(ClientSocket.transport(s, n, TransportConfig.Default), Authority(s), BufferFactory.managed())
+        val http = Http(TcpConnection.transport(s, n, TransportConfig.Default), Authority(s), BufferFactory.managed())
         val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
         ex.path("/")
         ex.receive(Bodies.Text)

@@ -33,7 +33,7 @@ Connect, write a request, read the response, close. Every call answers an `Outco
 
 ```kotlin
 val reply: Outcome<String> =
-    ClientSocket.connect("example.com", 80) {      // this: ClientSocket, closed when the block ends
+    TcpConnection.connect("example.com", 80) {      // this: TcpConnection, closed when the block ends
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }       // why there is no connection
@@ -49,7 +49,7 @@ For connections that stay open and emit data continuously, use `readEach`. It re
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    ClientSocket.connect("broker.example.com", 8883, config) {
+    TcpConnection.connect("broker.example.com", 8883, config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -64,7 +64,7 @@ Or return a cold Flow. The socket opens when collection starts:
 fun streamEvents(host: String): Flow<String> =
     flow {
         val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        ClientSocket.connect(host, 8883, config) {
+        TcpConnection.connect(host, 8883, config) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -82,8 +82,8 @@ streamEvents("broker.example.com")
 ## Echo Server
 
 ```kotlin
-ServerSocket.bind(7000) {                  // this: BoundServer; unbound when the block returns
-    serve {                                // this: ClientSocket, one per accepted connection
+TcpListener.bind(7000) {                  // this: BoundServer; unbound when the block returns
+    serve {                                // this: TcpConnection, one per accepted connection
         readEach { write(this) }           // echo each read back, in place
     }                                      // a handler that throws ends only its own connection
 }.orReturn { return Outcome.failed(it) }   // NotBound(port, why)
@@ -91,8 +91,8 @@ ServerSocket.bind(7000) {                  // this: BoundServer; unbound when th
 
 ## Next Steps
 
-- [Client Socket](./core-concepts/client-socket) — Detailed client API with streaming patterns
-- [Server Socket](./core-concepts/server-socket) — Server bind and accept
+- [TCP Connection](./core-concepts/tcp-connection) — Detailed client API with streaming patterns
+- [TCP Listener](./core-concepts/tcp-listener) — Server bind and accept
 - [TLS](./core-concepts/tls) — Encrypted connections
 - [Socket Options](./core-concepts/socket-options) — TCP tuning
 - [Memory: who owns a buffer](./core-concepts/memory-ownership) — which calls free a buffer for you and which leave it to you

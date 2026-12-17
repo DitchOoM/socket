@@ -56,7 +56,7 @@ class SeatCloseTests {
     private class Probe(
         channel: SocketChannel,
         chunks: ChunkSource,
-    ) : SeatClientSocket(TransportConfig.Default.leaked()) {
+    ) : SeatTcpConnection(TransportConfig.Default.leaked()) {
         init {
             channel.configureBlocking(false)
             seated(TcpSeat(channel, TcpSeat.loops.next(), chunks))

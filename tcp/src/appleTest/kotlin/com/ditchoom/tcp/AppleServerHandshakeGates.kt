@@ -4,7 +4,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
@@ -35,7 +35,7 @@ class AppleServerHandshakeGates {
         runBlocking {
             withTlsServer(AppleServerHandshakeGates::class) { port ->
                 suspend fun handshake() {
-                    ClientSocket
+                    TcpConnection
                         .connect("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                             writeString("x")
                             assertTrue(readString(deadline = 10.seconds) == "x")
@@ -56,7 +56,7 @@ class AppleServerHandshakeGates {
                 )
                 // wall: 2000 echoes of 1 byte on one connection, the JVM perf test's round-trip figure
                 val trips = LongArray(TRIPS)
-                ClientSocket
+                TcpConnection
                     .connect("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                         for (i in 0 until TRIPS) {
                             val began = TimeSource.Monotonic.markNow()

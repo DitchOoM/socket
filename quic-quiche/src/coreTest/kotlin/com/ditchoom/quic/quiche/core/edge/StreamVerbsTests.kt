@@ -31,7 +31,6 @@ import com.ditchoom.transport.framed
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -204,9 +203,10 @@ class StreamVerbsTests {
         check: (Failure) -> Unit,
     ) = bothEnds { ends ->
         val (near, far) = ends.stream()
-        val first = async(start = CoroutineStart.UNDISPATCHED) { near.send.untilFailed() }
-        val behind = async(start = CoroutineStart.UNDISPATCHED) { near.send.untilFailed() }
-        delay(SETTLE)
+        // Each write is more than the stream can ever take with nobody reading: the first holds the sender from its call on, the second
+        // stands in line behind it. Both are waiting when their launch returns, so nothing is timed.
+        val first = async(start = CoroutineStart.UNDISPATCHED) { near.send.oneWriteThatWaits() }
+        val behind = async(start = CoroutineStart.UNDISPATCHED) { near.send.oneWriteThatWaits() }
         event(At(ends, near, far))
         check(first.await())
         check(behind.await())
@@ -257,8 +257,9 @@ class StreamVerbsTests {
     fun aSendWhoseTurnNeverComesIsCutByItsDeadlineOrItsCancel() =
         bothEnds { ends ->
             val (near, far) = ends.stream()
-            val ahead = launch(start = CoroutineStart.UNDISPATCHED) { near.send.untilFailed(Deadline.UntilClosed) }
-            delay(SETTLE)
+            // One write of more than the stream can ever take with nobody reading holds the sender from its call on, so it is waiting
+            // when the launch returns; the deadline below expires for certain, since nothing can end that write but the stop further down.
+            val ahead = launch(start = CoroutineStart.UNDISPATCHED) { near.send.oneWriteThatWaits() }
             assertSays(DeadlinePassed(0), near.send.write(bytesOf("x"), Deadline.Within(SETTLE)).failed())
             launch(start = CoroutineStart.UNDISPATCHED) { near.send.write(bytesOf("x")) }.cancelAndJoin()
             assertSays(Busy(BusyKind.Sender), near.send.trySend(bytesOf("x")).failed())
@@ -290,6 +291,16 @@ class StreamVerbsTests {
                 // A write borrows the buffer it is given: the sender copies what it keeps, and the caller gives the run back.
                 chunk.freeNativeMemory()
             }
+        }
+    }
+
+    /** One write of more than the outbox and the peer's window hold, with nobody reading: it waits for room until something ends the stream. */
+    private suspend fun QuicSendStream.oneWriteThatWaits(): Failure {
+        val chunk = big(BIG * 4)
+        try {
+            return write(chunk, Deadline.UntilClosed).failed()
+        } finally {
+            chunk.freeNativeMemory()
         }
     }
 

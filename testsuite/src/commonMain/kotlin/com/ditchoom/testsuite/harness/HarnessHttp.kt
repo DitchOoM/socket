@@ -3,26 +3,26 @@ package com.ditchoom.testsuite.harness
 import com.ditchoom.buffer.Charset
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /*
- * Minimal HTTP/1.1 exchange over the library's own multiplatform `ClientSocket` —
+ * Minimal HTTP/1.1 exchange over the library's own multiplatform `TcpConnection` —
  * generalized from the proven root-module `Toxiproxy.kt` client (which stays in the
  * root's commonTest untouched: the root module cannot depend on :testsuite
  * without a project cycle).
  *
  * Why hand-rolled: this lives in a MAIN source set of a consumer-facing test-support
  * module, so a third-party HTTP client would become a transitive dependency of every
- * consumer's test classpath. `ClientSocket` is already there, and the payloads are
+ * consumer's test classpath. `TcpConnection` is already there, and the payloads are
  * tiny ASCII JSON (character length == byte length, so Content-Length is exact).
  *
  * Works on every :testsuite target (JVM/Android/Linux/Apple) because it is
- * plain common code over `ClientSocket`. Browser targets are future work: the module
+ * plain common code over `TcpConnection`. Browser targets are future work: the module
  * has no js/wasmJs target today, and a browser cannot open raw TCP — when a browser
  * target is added, this seam is where a `fetch`-based control transport plugs in
  * (the controller already sends CORS headers in anticipation).
@@ -61,7 +61,7 @@ internal suspend fun harnessHttpExchange(
             if (requestBody != null) append(requestBody)
         }
     return try {
-        ClientSocket
+        TcpConnection
             .connect(host, port, TransportConfig.Default.withConnectTimeout(connectTimeout)) {
                 val socket = this
                 socket.writeString(request, Charset.UTF8, ioTimeout)

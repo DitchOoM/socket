@@ -1,0 +1,212 @@
+---
+sidebar_position: 1
+title: TCP Connection
+---
+
+# TCP Connection
+
+The `TcpConnection` interface is the primary API for connecting to remote servers. It extends `Reader` and `Writer`.
+
+## Connecting
+
+`TcpConnection.connect(host, port, config)` answers an `Outcome`: the block's value, or why there is no connection (`Unreachable`,
+`Untrusted`, `NoCommonProtocol`). The block form runs with the socket as its receiver and closes it when the block
+returns, throws or is cancelled. A socket exists only inside its block: there is no long-lived handle.
+
+```kotlin
+val config = TransportConfig.Default.withConnectTimeout(15.seconds)
+val text: Outcome<String> =
+    TcpConnection.connect("example.com", 80, config) { read { readString() } }
+        .orReturn { return Outcome.failed(it) }
+```
+
+The failure of `connect` is only the dial's. What the block returns, here the `Outcome` of the read, is its own value.
+
+## Reading
+
+A read lends you the socket's own bytes, valid only inside the block. Read what you need there, or `copy()` it; see
+[Memory: who owns a buffer](./memory-ownership).
+
+```kotlin given="socket: TcpConnection, file: WriteBuffer"
+// One read: wait for 4 bytes, decode them in place.
+val length = socket.read(atLeast = 4) { readInt() }.orReturn { return Outcome.failed(it) }
+
+// Keep bytes past the block: copy() gives you a buffer you own and must free.
+val kept = socket.read { copy() }.orReturn { return Outcome.failed(it) }
+try {
+    process(kept)
+} finally {
+    kept.freeIfNeeded()
+}
+
+// Read until the stream ends.
+val end = socket.readEach { readInto(file) }
+```
+
+## Streaming Patterns
+
+### Persistent Streaming
+
+Keep a connection open and process data as it arrives. `readEach` reads again and again until the connection ends and answers how it ended:
+
+```kotlin
+val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val ended: Failure =
+    TcpConnection.connect("broker.example.com", 8883, config) {
+        write { writeText("SUBSCRIBE events\n") }
+            .fold({ readEach { println(readString()) } }, { it })
+    }.orReturn { return Outcome.failed(it) }
+```
+
+A read gives you the bytes that have arrived, which need not be a whole message. For messages with a boundary, pass a decoder: `readEach(decoder) { message -> ... }`.
+
+### Returning a Flow
+
+Wrap a connection in a cold Flow. The socket opens when collection starts and closes when collection ends:
+
+```kotlin
+fun streamEvents(host: String): Flow<String> =
+    flow {
+        val config = TransportConfig.Default.withTls(TlsConfig.Default)
+        TcpConnection.connect(host, 8883, config) {
+            write { writeText("SUBSCRIBE events\n") }
+                .fold({ readEach { emit(readString()) } }, { it })
+        }.orReturn { error("no connection: $it") }
+    }
+```
+
+```kotlin
+// Compose with Flow operators
+streamEvents("broker.example.com")
+    .filter { "critical" in it }
+    .take(100) // cancels the collection, and so closes the socket, after 100 events
+    .collect { println(it) }
+```
+
+### Large Data with Constant Memory
+
+Process millions of records without accumulating them. While a read block runs, nothing more is read and the peer is held
+back, so a slow consumer slows the sender instead of filling memory:
+
+```kotlin given="host: String, port: Int"
+TcpConnection.connect(host, port) {
+    readEach { process(readString()) }
+}.orReturn { return Outcome.failed(it) }
+```
+
+## Writing
+
+```kotlin given="socket: TcpConnection, value: Ping, buffer: PlatformBuffer"
+// Build a message in place: the library owns the memory and frees it.
+socket.write { writeInt(42); writeText("hello") }.orReturn { return Outcome.failed(it) }
+
+// Send a typed value; nothing to free.
+socket.write(value, PingEncoder).orReturn { return Outcome.failed(it) }
+
+// Send a buffer you own: it is borrowed until the call returns, then you free it.
+try {
+    socket.write(buffer).orReturn { return Outcome.failed(it) }
+} finally {
+    buffer.freeNativeMemory()
+}
+```
+
+Each call sends all of its bytes whole, and may be called from many coroutines. See
+[Memory: who owns a buffer](./memory-ownership) for which calls free for you.
+
+## Buffer Factory
+
+The config's `bufferFactory` controls how the socket's read and write buffers are allocated. The default is `BufferPool.io`, which provides native memory with explicit cleanup, required for I/O paths that need `nativeAddress` (TLS handler, NIO channels, io_uring).
+
+```kotlin
+val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+```
+
+## Connection State
+
+```kotlin given="socket: TcpConnection"
+val isOpen: Boolean = socket.isOpen
+val localPort: Int = socket.localPort()
+val remotePort: Int = socket.remotePort()
+```
+
+## Closing
+
+```kotlin given="socket: TcpConnection"
+socket.close()
+```
+
+`close()` returns at once. Everything already written still goes out, under the connection's own write
+policy. Over TLS (JVM on every OS, Windows included, and Android) the close then sends `close_notify`, so the peer can tell a finished stream
+from a cut one, and the connection ends. The `close_notify` itself may take as long as the write policy allows, at most five
+seconds. After the last byte (and the `close_notify`) the connection ends its output (the FIN), and the connection's loop then
+reads and drops what the peer still sends until the peer's own end, or until that same five seconds pass, and only then closes
+the socket: closing with bytes unread would reset the connection, and a reset lets the peer's stack throw away data it has not
+read yet. Nothing waits for this and no thread is held. `abort()` resets at once and sends
+nothing more, and a write that was cancelled half way is never followed by a `close_notify`: the peer sees a cut. On Node.js the reset
+is the TCP socket's own (`resetAndDestroy()`); Node refuses it on a TLS socket, so a TLS connection keeps the TCP socket beneath it (the
+client makes it and hands it to `tls.connect`, a server pairs it with the accepted TLS socket) and resets that one. A Node without
+`resetAndDestroy()` (before 18.3) only destroys the socket, which the peer sees as an end. After the library's own end was sent (a `close()`
+still being sent or sent) the socket is destroyed and the system decides whether a reset still follows. A TLS connection
+that observes tells a `Goodbye` fact (`Sent`, `AlreadySent`, `Cut`, `Aborted`, `PeerGone` or `LimitReached`) before its `Ended`.
+
+Or use the block form for automatic cleanup:
+
+```kotlin given="host: String, port: Int"
+val result: Outcome<String> =
+    TcpConnection.connect(host, port) {
+        write { writeText("request") }
+            .fold({ read { readString() } }, { Outcome.failed(it) })
+    }.orReturn { return Outcome.failed(it) } // socket closed when the block returns
+```
+
+## Compression
+
+For compression over socket connections, add the optional `buffer-compression` module:
+
+```kotlin skip="Gradle build script"
+dependencies {
+    implementation("com.ditchoom:buffer-compression:<version>")
+}
+```
+
+It supports Gzip and Deflate and works with any `PlatformBuffer`:
+
+```kotlin given="socket: TcpConnection"
+import com.ditchoom.buffer.compression.*
+
+// Compress before writing: the compressed buffer is yours, and write(buffer) only borrows it.
+val payload = "Hello, World!".toReadBuffer()
+val compressed = compress(payload, CompressionAlgorithm.Gzip).getOrThrow()
+try {
+    socket.write(compressed).orReturn { return Outcome.failed(it) }
+} finally {
+    compressed.freeIfNeeded()
+}
+
+// Decompress what you read: copy the bytes out of the block, then free both buffers.
+val received = socket.read { copy() }.orReturn { return Outcome.failed(it) }
+try {
+    val decompressed = decompress(received, CompressionAlgorithm.Gzip).getOrThrow()
+    try {
+        process(decompressed)
+    } finally {
+        decompressed.freeIfNeeded()
+    }
+} finally {
+    received.freeIfNeeded()
+}
+```
+
+This works with any socket configuration (plaintext or TLS).
+
+## Allocation
+
+For more control, allocate a socket manually and then open it. You close it yourself:
+
+```kotlin
+val socket = TcpConnection.allocate()
+socket.open(port = 80, hostname = "example.com")
+// ... use socket ...
+socket.close()
+```

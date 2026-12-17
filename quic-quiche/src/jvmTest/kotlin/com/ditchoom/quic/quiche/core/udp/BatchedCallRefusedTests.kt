@@ -19,7 +19,7 @@ import kotlin.test.assertIs
 /**
  * A kernel that refuses the batched send call itself (a seccomp filter denying `sendmmsg`, a Darwin without
  * `sendmsg_x` taking what it was given) while it takes a datagram sent alone: the socket sends the refused batch one
- * datagram per call in the same send, keeps every datagram in order and byte for byte, and makes no batched call again.
+ * datagram per call in the same send, hands them to the kernel in order, loses none and tears none, and makes no batched call again.
  * A refusal the lone datagram meets too is that datagram's, and leaves the socket batching.
  */
 class BatchedCallRefusedTests {
@@ -28,6 +28,12 @@ class BatchedCallRefusedTests {
     private val opened = ArrayList<NativeIo>()
     private val batchedCalls = AtomicInteger()
     private val loneCalls = AtomicInteger()
+
+    /** The send buffers the test filled: a lone call's datagrams are read back out of them, to name each as the kernel was given it. */
+    private val filled = ArrayList<SendBatch>()
+
+    /** The datagram numbers the kernel was given by lone calls, in the order of the calls and of the datagrams within each. */
+    private val handedToKernel = ArrayList<Int>()
 
     @AfterTest
     fun freeAll() {
@@ -53,6 +59,8 @@ class BatchedCallRefusedTests {
             ): Long {
                 if (mode == ONE_BY_ONE) {
                     loneCalls.incrementAndGet()
+                    val storage = filled.map { it.storage }.single { base >= it.address && base < it.address + it.capacity }
+                    for (i in 0 until count) handedToKernel.add(storage.byteAt((base - storage.address).toInt() + i * stride))
                     if (lone != null) return lone.code.toLong() shl CODE_SHIFT
                     return real.udpSend(fd, family, mode, base, stride, records, count, segments)
                 }
@@ -65,6 +73,7 @@ class BatchedCallRefusedTests {
     fun aRefusedBatchedCallSendsEveryDatagramAloneInOrderAndTheSocketStaysOnOnePerCall() {
         listOf(SocketRefusal.ENoSys, SocketRefusal.EPerm, SocketRefusal.EInval, SocketRefusal.Unmapped).forEach { code ->
             batchedCalls.set(0)
+            handedToKernel.clear()
             val shim = refusing(code)
             val (client, server) = pair(shim, UdpBatching.Newest)
             val sizes = List(BATCH) { if (it % 5 == 4) 700 else 1200 }
@@ -77,9 +86,19 @@ class BatchedCallRefusedTests {
             sizes.forEachIndexed { i, size -> second.put(BATCH + i, size) }
             assertEquals(SendBatchResult.AllTaken, client.send(second), "$code")
             assertEquals(1, batchedCalls.get(), "$code: no batched call after the refusal")
+            val numbers = List(2 * BATCH) { it }
+            // What our code did, apart from what the network then did: each datagram went to the kernel once, in its own order.
+            assertEquals(numbers, handedToKernel.toList(), "$code: the order the datagrams were handed to the kernel")
             val got = receiveAll(server, 2 * BATCH)
-            assertEquals(sizes + sizes, got.map { it.first }, "$code: lengths in order")
-            assertEquals(List(2 * BATCH) { it }, got.map { it.second }, "$code: each datagram's own bytes, in order")
+            val arrived = got.map { it.second }
+            val lost = numbers - arrived.toSet()
+            val twice = arrived.groupBy { it }.filterValues { it.size > 1 }.keys
+            val wrongLength = got.filter { (length, number) -> number in numbers && length != (sizes + sizes)[number] }.map { it.second }
+            assertEquals(emptyList(), lost, "$code: datagrams that never arrived")
+            assertEquals(emptySet(), twice, "$code: datagrams that arrived twice")
+            assertEquals(emptyList(), wrongLength, "$code: datagrams that arrived with another length than they were sent with")
+            // The order the datagrams arrive in is not asserted: UDP does not promise it, and on Linux a thread that moves to another CPU
+            // between two sends can be overtaken on loopback. The order that is ours, the one handed to the kernel, is asserted above.
         }
     }
 
@@ -150,7 +169,7 @@ class BatchedCallRefusedTests {
         return io
     }
 
-    private fun sendBatch(): SendBatch = SendBatch(native(BATCH * DATAGRAM), BatchLimits(BATCH, DATAGRAM))
+    private fun sendBatch(): SendBatch = SendBatch(native(BATCH * DATAGRAM), BatchLimits(BATCH, DATAGRAM)).also { filled.add(it) }
 
     /** Datagram [index]: [length] bytes, each the value [index], so a torn, lost or reordered one shows. */
     private fun SendBatch.put(

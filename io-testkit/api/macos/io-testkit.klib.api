@@ -1089,6 +1089,7 @@ final class com.ditchoom.io.testkit.datagram/VirtualDatagramNet { // com.ditchoo
         final fun <get-takenCount>(): kotlin/Int // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.takenCount.<get-takenCount>|<get-takenCount>(){}[0]
 
     final fun advanceTo(com.ditchoom.sansio/Nanos) // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.advanceTo|advanceTo(com.ditchoom.sansio.Nanos){}[0]
+    final fun close() // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.close|close(){}[0]
     final fun link(com.ditchoom.io.datagram/PeerKey): com.ditchoom.io.testkit.datagram/VirtualDatagramLink // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.link|link(com.ditchoom.io.datagram.PeerKey){}[0]
     final fun nextDelivery(): com.ditchoom.io.datagram/DatagramWake // com.ditchoom.io.testkit.datagram/VirtualDatagramNet.nextDelivery|nextDelivery(){}[0]
 

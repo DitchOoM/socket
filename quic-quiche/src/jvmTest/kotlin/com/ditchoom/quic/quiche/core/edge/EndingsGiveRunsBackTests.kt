@@ -39,6 +39,8 @@ import com.ditchoom.quic.quiche.core.demux.AddressValidation
 import com.ditchoom.quic.quiche.core.demux.AdmissionBounds
 import com.ditchoom.quic.quiche.core.demux.FutureTokens
 import com.ditchoom.quic.quiche.core.demux.ServerConfig
+import com.ditchoom.quic.quiche.core.testing.AnotherTestsStillRunning
+import com.ditchoom.quic.quiche.core.testing.TapWindow
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.session.QuicResumption
 import com.ditchoom.quic.session.QuicSessionCache
@@ -54,6 +56,7 @@ import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
@@ -89,8 +92,17 @@ import kotlin.time.Duration.Companion.seconds
  * and without datagrams sent both ways and never read. `ENDINGS_N` sets `n` for a bigger run.
  */
 class EndingsGiveRunsBackTests {
+    /** The window of this test's span: every run taken from the process's pool in it and still out is told by its take (`jvm-logs/unnamed-runs-*`). */
+    private lateinit var window: TapWindow
+
     @Test
     fun everyWayAConnectionEndsGivesItsRunsBack() =
+        TapWindow.open("endings", EndingsGiveRunsBackTests::class.java).use { opened ->
+            window = opened
+            endings()
+        }
+
+    private fun endings() =
         recordedBlocking(Dispatchers.IO) {
             OwnedFactory.forget()
             val only = System.getenv("ENDINGS_ONLY")
@@ -126,6 +138,7 @@ class EndingsGiveRunsBackTests {
                     }}${together?.over?.let { if (it.isEmpty()) "" else "; over: $it" } ?: ""}; " +
                     "${(together?.last?.owners ?: PoolOwners.snapshot()).let {
                         it.describe() + "\n" +
+                            window.record("after the last phase", it, NAMED_IN_THE_MESSAGE) + "\n" +
                             it.agreement(
                                 OwnedFactory.seatsSaid(),
                             )
@@ -226,12 +239,25 @@ class EndingsGiveRunsBackTests {
                 }.awaitAll()
         }
         val base = reading().unnamed
+        window.line("phase 1 (warm-up) begins; $base unnamed runs out before it")
         phase(WARM_UP, 0)
         val warm = quiet()
+        window.record("after the warm-up", warm.owners, NAMED_IN_THE_LOG)
         phase(N, WARM_UP)
         val afterN = quiet()
-        phase(3 * N, WARM_UP + N)
+        window.record("after phase 2 ($N connections each)", afterN.owners, NAMED_IN_THE_LOG)
+        // The last phase, with the runs a planted taker adds to it when asked (the proof that such a run is named): one taken outside
+        // any factory by this test, or one taken by a coroutine of another test class.
+        coroutineScope {
+            when (PLANT) {
+                "last" -> planted += BufferPool.io.allocate(64.bytes)
+                "foreign" -> AnotherTestsStillRunning().also { foreign = it }.leakOneIn(GlobalScope).join()
+            }
+            phase(3 * N, WARM_UP + N)
+        }
+        window.record("when the last phase ended, before settling", reading().owners, NAMED_IN_THE_LOG)
         val last = settle(afterN)
+        window.record("after the last phase settled", last.owners, NAMED_IN_THE_LOG)
         return Row(
             name = endings.singleOrNull()?.name ?: "all ${endings.size}",
             warm = warm.takers + warm.unnamed - base,
@@ -991,9 +1017,14 @@ class EndingsGiveRunsBackTests {
         val ROUND_BOUND = 120.seconds
         const val STILL = 8
         const val MAX_NAMED = 3
+
+        /** Unnamed runs taken in the window that a failure's message lists; the log has every one. */
+        const val NAMED_IN_THE_MESSAGE = 40
+        const val NAMED_IN_THE_LOG = 0
         const val SLOW_MS = 1500
 
         /**
+         * `ENDINGS_PLANT=last|foreign` plants one run outside every factory in the last phase, taken by this test or by a coroutine of another test class: the proof that such a run is named, with its place, and told as foreign or not.
          * `ENDINGS_PLANT=client|server` leaks one pool buffer per connection on that side (a connection dialled, or one accepted):
          * the proof that this test goes red on a leak of one buffer per connection. Never set in a normal run.
          */
@@ -1001,6 +1032,9 @@ class EndingsGiveRunsBackTests {
 
         /** Where the planted leak is held, so nothing frees it. */
         val planted = java.util.concurrent.CopyOnWriteArrayList<Any>()
+
+        /** The planted taker of another test, kept so its run stays held. */
+        @Volatile var foreign: AnotherTestsStillRunning? = null
         const val SETTLE_NANOS = 15_000_000_000L
     }
 }

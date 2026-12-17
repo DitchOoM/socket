@@ -5,8 +5,8 @@ package com.ditchoom.tcp
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
@@ -43,10 +43,10 @@ class TlsBuffersReturnedTests {
     private suspend fun CoroutineScope.connected(
         peer: RawTlsPeer,
         config: TransportConfig,
-    ): ClientSocket {
+    ): TcpConnection {
         val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
         val client =
-            ClientSocket
+            TcpConnection
                 .connect("127.0.0.1", peer.port, config)
                 .fold({ it }, { why -> error("no connection: $why") })
         withTimeout(HANG_GUARD) { handshaking.await() }
@@ -119,7 +119,7 @@ class TlsBuffersReturnedTests {
     fun aFailedHandshakeReturnsEveryBuffer() =
         withPeer { peer, factory, config ->
             val accepting = async(Dispatchers.IO) { peer.accept().also { peer.awaitBytes() } }
-            val client = ClientSocket.allocate(config)
+            val client = TcpConnection.allocate(config)
             val opening = async(Dispatchers.Default) { runCatching { client.open(peer.port, "127.0.0.1") } }
             withTimeout(HANG_GUARD) { accepting.await() }
             peer.reset()
@@ -132,7 +132,7 @@ class TlsBuffersReturnedTests {
     fun aCancelledDialReturnsEveryBuffer() =
         withPeer { peer, factory, config ->
             val accepting = async(Dispatchers.IO) { peer.accept().also { peer.awaitBytes() } }
-            val client = ClientSocket.allocate(config)
+            val client = TcpConnection.allocate(config)
             val opening = async(Dispatchers.Default) { runCatching { client.open(peer.port, "127.0.0.1") } }
             withTimeout(HANG_GUARD) { accepting.await() }
             // The ClientHello is out and unanswered: the dial is in its handshake.

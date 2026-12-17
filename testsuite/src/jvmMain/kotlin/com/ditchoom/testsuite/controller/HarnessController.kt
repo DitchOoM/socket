@@ -4,8 +4,8 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.bind
 import com.ditchoom.testsuite.harness.readText
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.seconds
@@ -13,7 +13,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * W6 harness control-plane controller (RFC_DETERMINISTIC_SIMULATION §7).
  *
- * A tiny hand-rolled HTTP/1.1 server over the library's own [ServerSocket] (the
+ * A tiny hand-rolled HTTP/1.1 server over the library's own [TcpListener] (the
  * server-side mirror of the root module's `Toxiproxy.kt` client technique — no
  * third-party HTTP dependency, no JSON library; the manifest is pure ASCII so
  * `Content-Length` in characters equals bytes). Runs as the `controller` service in
@@ -101,14 +101,14 @@ object HarnessController {
         port: Int,
     ) {
         val manifest = manifestJson()
-        val server = ServerSocket.bind(port, host = bindHost).orReturn { error("[HarnessController] not bound: $it") }
+        val server = TcpListener.bind(port, host = bindHost).orReturn { error("[HarnessController] not bound: $it") }
         println("[HarnessController] listening on $bindHost:${server.port}")
         // A connection's failure (client hangup, malformed request, read timeout) ends only that connection.
         server.serve { handle(this, manifest) }
     }
 
     private suspend fun handle(
-        socket: ClientSocket,
+        socket: TcpConnection,
         manifest: String,
     ) {
         val head = readRequestHead(socket) ?: return
@@ -132,7 +132,7 @@ object HarnessController {
      * body-less, so the head is the whole request). Returns null on a client that
      * disconnects or floods before finishing its head.
      */
-    private suspend fun readRequestHead(socket: ClientSocket): String? {
+    private suspend fun readRequestHead(socket: TcpConnection): String? {
         val head = StringBuilder()
         while (!head.endsWithHeaderBoundary()) {
             if (head.length > MAX_HEAD_CHARS) return null

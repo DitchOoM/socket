@@ -3,8 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +49,7 @@ class NodeZeroCopyReadTests {
     @Test
     fun serverReadIsTheChunkRangeAndAliasesIt() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val flow = server.bindLoopback()
             val accepted = CompletableDeferred<NodeSocket>()
             val release = CompletableDeferred<Unit>()
@@ -60,7 +60,7 @@ class NodeZeroCopyReadTests {
                         release.await()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked())
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked())
             client.open(server.port(), "127.0.0.1")
             assertDeliveredZeroCopy(accepted.await(), slabChunk())
             release.complete(Unit)
@@ -72,14 +72,14 @@ class NodeZeroCopyReadTests {
     @Test
     fun clientReadIsTheChunkRangeAndAliasesIt() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val flow = server.bindLoopback()
             val release = CompletableDeferred<Unit>()
             val serverJob =
                 launch(Dispatchers.Default) {
                     flow.collect { release.await() }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked())
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked())
             client.open(server.port(), "127.0.0.1")
             assertDeliveredZeroCopy(client as NodeSocket, slabChunk())
             release.complete(Unit)

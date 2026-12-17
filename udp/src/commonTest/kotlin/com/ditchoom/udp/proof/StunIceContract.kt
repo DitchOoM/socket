@@ -22,10 +22,15 @@ internal abstract class StunIceContract {
     protected abstract fun network(): ProofNetwork
 
     protected val net: ProofNetwork by lazy { network() }
-    @AfterTest
-    fun closeNetwork() = net.close()
+    private val hosts = mutableListOf<DatagramHost>()
 
-    protected fun host(machine: com.ditchoom.io.datagram.DatagramMachine) = DatagramHost(machine, net.factory)
+    @AfterTest
+    fun closeNetwork() {
+        hosts.forEach { it.close(net.now) }
+        net.close()
+    }
+
+    protected fun host(machine: com.ditchoom.io.datagram.DatagramMachine) = DatagramHost(machine, net.factory).also { hosts += it }
 
     @Test
     fun aBindingRequestIsAnsweredWithTheAddressTheServerSawAndTheClientLearnsItsOwn() {

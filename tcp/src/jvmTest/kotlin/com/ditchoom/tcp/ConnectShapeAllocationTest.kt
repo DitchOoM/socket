@@ -4,9 +4,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.evidence.PerfEvidence
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.launch
@@ -35,13 +35,13 @@ class ConnectShapeAllocationTest {
     @Test
     fun theBlockFormCostsNextToNothingOverTheLongLivedForm() =
         runBlocking {
-            val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
+            val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
             val serving = launch { server.serve { writeString(readString(deadline = 5.seconds)) } }
             try {
                 val port = server.port
 
                 suspend fun block() {
-                    ClientSocket
+                    TcpConnection
                         .connect(LOOPBACK, port) {
                             writeString("ping")
                             readString(deadline = 5.seconds)
@@ -49,7 +49,7 @@ class ConnectShapeAllocationTest {
                 }
 
                 suspend fun longLived() {
-                    val socket = ClientSocket.connect(LOOPBACK, port).orReturn { fail("no connection: $it") }
+                    val socket = TcpConnection.connect(LOOPBACK, port).orReturn { fail("no connection: $it") }
                     socket.writeString("ping")
                     socket.readString(deadline = 5.seconds)
                     socket.close()

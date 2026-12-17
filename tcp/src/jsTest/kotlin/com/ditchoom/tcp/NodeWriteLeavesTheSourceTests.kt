@@ -10,8 +10,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.isNodeJs
 import kotlinx.coroutines.CompletableDeferred
@@ -46,7 +46,7 @@ class NodeWriteLeavesTheSourceTests {
                 }
             server.listen(port = 0, host = "127.0.0.1") { portReady.complete(server.address()!!.port) }
             val client =
-                ClientSocket
+                TcpConnection
                     .connect(
                         "localhost",
                         portReady.await(),

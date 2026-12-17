@@ -14,11 +14,11 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.nonDrainingPeerIsReliable
 import com.ditchoom.tcp.runTestNoTimeSkipping
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
@@ -90,7 +90,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable() || !nonDrainingPeerIsReliable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = ClientSocket.connect("localhost", peer.port, suspendConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect("localhost", peer.port, suspendConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val outcome = client.writeOutcome(deadline = kotlin.time.Duration.INFINITE, watchdog = suspendObservation)
@@ -114,7 +114,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable() || !nonDrainingPeerIsReliable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val outcome = client.writeOutcome(deadline, watchdog)
@@ -143,7 +143,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable() || !nonDrainingPeerIsReliable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val outcome = client.writeOutcome(deadline, watchdog)
@@ -173,7 +173,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable() || !nonDrainingPeerIsReliable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = ClientSocket.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val first = client.writeOutcome(deadline, watchdog)
@@ -230,7 +230,7 @@ class WriteTimeoutContractTests {
                     .withWritePolicy(Deadline.Within(watchdog))
                     .withConnectTimeout(5.seconds)
                     .withIo(clientIo())
-            val client = ClientSocket.connect("localhost", peer.port, config).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect("localhost", peer.port, config).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val chunk = BufferFactory.Default.allocate((256 * 1024).bytes)

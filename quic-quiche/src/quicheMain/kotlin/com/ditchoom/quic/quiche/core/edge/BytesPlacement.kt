@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.freeIfNeeded
 
 /**
  * Inside the sender's gate: copies all [length] bytes of [bytes] from their position, or none, never moving them, taken
@@ -24,16 +25,29 @@ internal inline fun SendChunks.copyWhole(
     if (joining > 0) {
         joinOpen(bytes, from, joining)
     }
+    // A chunk is the sender's until the queue has it: a copy or a publish that throws gives it back here.
     if (rest > OUTBOX_CAPACITY) {
         val own = fresh(rest)
-        copyInto(bytes, from, own, rest)
-        own.setLimit(rest)
-        own.position(0)
-        publishOwn(own, rest)
+        var queued = false
+        try {
+            copyInto(bytes, from, own, rest)
+            own.setLimit(rest)
+            own.position(0)
+            publishOwn(own, rest)
+            queued = true
+        } finally {
+            if (!queued) own.freeIfNeeded()
+        }
     } else if (rest > 0) {
         val chunk = fresh(rest)
-        copyInto(bytes, from + joining, chunk, rest)
-        publishCopy(chunk, rest)
+        var queued = false
+        try {
+            copyInto(bytes, from + joining, chunk, rest)
+            publishCopy(chunk, rest)
+            queued = true
+        } finally {
+            if (!queued) chunk.freeIfNeeded()
+        }
     }
     return Queued.All
 }

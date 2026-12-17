@@ -4,9 +4,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /** What this socket's TLS handshake settled; fails the test on a plaintext socket. */
-internal val ClientSocket.negotiated: Tls.Negotiated
+internal val TcpConnection.negotiated: Tls.Negotiated
     get() = tls as? Tls.Negotiated ?: fail("expected a TLS connection, got $tls")
 
 /** Why connecting to [host]:[port] with [config] made no connection; fails the test when it connected. */
@@ -23,7 +23,7 @@ internal suspend fun dialFailure(
     host: String,
     port: Int,
     config: TransportConfig = TransportConfig.Default.leaked(),
-): Failure = ClientSocket.connect(host, port, config) { }.fold({ fail("connected to $host:$port") }, { it })
+): Failure = TcpConnection.connect(host, port, config) { }.fold({ fail("connected to $host:$port") }, { it })
 
 /** [why] is a TLS handshake that failed: the certificate ([Untrusted]), or the handshake itself. */
 internal fun assertTlsRefused(why: Failure) {
@@ -48,8 +48,8 @@ internal suspend fun openOrThrow(
     host: String,
     port: Int,
     config: TransportConfig = TransportConfig.Default.leaked(),
-): ClientSocket {
-    val socket = ClientSocket.allocate(config)
+): TcpConnection {
+    val socket = TcpConnection.allocate(config)
     try {
         socket.open(port, host)
     } catch (e: Throwable) {

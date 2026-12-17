@@ -14,8 +14,8 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.flush
 import com.ditchoom.io.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
@@ -36,7 +36,7 @@ import kotlin.test.assertEquals
 class CodecWriteAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
 
-    private fun withLink(test: suspend (ClientSocket, SocketChannel) -> Unit) =
+    private fun withLink(test: suspend (TcpConnection, SocketChannel) -> Unit) =
         runBlocking {
             ServerSocketChannel.open().use { server ->
                 server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
@@ -46,7 +46,7 @@ class CodecWriteAllocationTest {
                         .withBufferFactory(
                             OwnFactory,
                         ).withIo(IoTuning.Default.withReadBufferSize(MESSAGE.bytes))
-                val link = SeatServerToClientSocket(channel, config)
+                val link = SeatAcceptedTcpConnection(channel, config)
                 try {
                     server.accept().use { peer -> test(link, peer) }
                 } finally {

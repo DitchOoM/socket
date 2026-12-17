@@ -2,27 +2,31 @@
 
 package com.ditchoom.io.datagram
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Put
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 
 class DatagramBuffersTests {
+    private val memory = TestMemory()
+
+    @AfterTest
+    fun giveBack() = memory.releaseAll()
+
     private val a = PeerKey.v4(1, 0x0A000001u)
     private val b = PeerKey.v4(2, 0x0A000002u)
-    private val net = VirtualDatagramNet(BufferFactory.Default)
+    private val net = VirtualDatagramNet(memory)
     private val link = net.link(a)
 
     @Test
     fun theOutboxIsARingKeepingOrderAcrossWrapAround() {
-        val out = DatagramOutbox(link, BufferFactory.Default, 3, 16)
+        val out = DatagramOutbox(link, memory, 3, 16)
 
         fun write(n: Long) {
             out.buffer(a).writeLong(n)
@@ -43,13 +47,13 @@ class DatagramBuffersTests {
 
     @Test
     fun aFullOutboxLendsNoRoomAndRefusesTheCutWithoutChangingAnything() {
-        val out = DatagramOutbox(link, BufferFactory.Default, 1, 16)
+        val out = DatagramOutbox(link, memory, 1, 16)
         out.buffer(a).writeLong(1)
         assertEquals(Put.Taken, out.cut(b))
         assertEquals(0, out.buffer(a).remaining())
         assertEquals(Put.Full, out.cut(b))
         assertEquals(1, out.count)
-        val payload = BufferFactory.Default.allocate(4.bytes)
+        val payload = memory.allocate(4.bytes)
         payload.writeInt(9)
         payload.resetForRead()
         assertEquals(Put.Full, out.put(b, a, payload))
@@ -58,11 +62,11 @@ class DatagramBuffersTests {
 
     @Test
     fun aCutWithNothingWrittenOrNoBufferIsRefusedAndAPayloadOverTheSlotCannotBeSent() {
-        val out = DatagramOutbox(link, BufferFactory.Default, 2, 4)
+        val out = DatagramOutbox(link, memory, 2, 4)
         assertEquals(Put.Full, out.cut(b))
         out.buffer(a)
         assertEquals(Put.Full, out.cut(b))
-        val big = BufferFactory.Default.allocate(8.bytes)
+        val big = memory.allocate(8.bytes)
         big.writeLong(1)
         big.resetForRead()
         assertEquals(Put.Full, out.put(b, a, big))
@@ -72,8 +76,8 @@ class DatagramBuffersTests {
 
     @Test
     fun putCopiesTheReadBytesOnceAndAnUnsettledRecordReadsAsWouldBlock() {
-        val out = DatagramOutbox(link, BufferFactory.Default, 2, 16)
-        val payload = BufferFactory.Default.allocate(8.bytes)
+        val out = DatagramOutbox(link, memory, 2, 16)
+        val payload = memory.allocate(8.bytes)
         payload.writeLong(0x0102030405060708L)
         payload.resetForRead()
         assertEquals(Put.Taken, out.put(b, a, payload, EcnMark.Ect0))
@@ -86,7 +90,7 @@ class DatagramBuffersTests {
 
     @Test
     fun theInboxKeepsSlotsAndAViewWindowsOnlyTheDatagram() {
-        val inbox = DatagramInbox(BufferFactory.Default, 4, 32)
+        val inbox = DatagramInbox(memory, 4, 32)
         assertEquals(32, inbox.slotBytes)
         inbox.memory.setLimit(inbox.memory.capacity)
         inbox.memory.position(32)
@@ -107,7 +111,7 @@ class DatagramBuffersTests {
 
     @Test
     fun theInboxRefusesAFillThatIsNotASlotOfIt() {
-        val inbox = DatagramInbox(BufferFactory.Default, 2, 16)
+        val inbox = DatagramInbox(memory, 2, 16)
         assertFailsWith<IllegalStateException> { inbox.fill(0, 0, 17, a, a, EcnMark.NotEct, KernelArrival.Absent, ArrivedHopLimit.Absent) }
         assertFailsWith<IllegalStateException> { inbox.fill(2, 0, 1, a, a, EcnMark.NotEct, KernelArrival.Absent, ArrivedHopLimit.Absent) }
     }

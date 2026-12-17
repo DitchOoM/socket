@@ -222,6 +222,18 @@ jobs:
 
       # ⚠️ include-hidden-files IS LOAD-BEARING: the linux-x64 build markers are dotfiles, and without
       # them every lane would silently rebuild the host libquiche.so if its Gradle graph reaches it.
+      # The cargo transcript of a native build that failed or was cut off: the emulator lanes upload it too, but this is
+      # the job that builds the natives, and a failure here stops every lane before it has anything of its own to upload.
+      - name: Upload quiche build logs on failure
+        if: ${{ failure() || cancelled() }}
+        continue-on-error: true # an upload hiccup must not mask the failure it was capturing
+        uses: actions/upload-artifact@v7
+        with:
+          name: quiche-build-logs-android-natives
+          path: '**/build/quiche-build-logs/'
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload the lane inputs
         uses: actions/upload-artifact@v7
         with:
@@ -634,7 +646,7 @@ jobs:
       # (scripts/adb-install-guard.sh) leaves the job green, so the failure upload above never
       # carries its capture; this one does, so every stall adds evidence.
       - name: Upload stalled-install capture
-        if: ${{ !cancelled() && hashFiles('emulator-diagnostics/install-stall-*.txt') != '' }}
+        if: ${{ always() && hashFiles('emulator-diagnostics/install-stall-*.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the capture's ::warning::
         uses: actions/upload-artifact@v7
         with:
@@ -646,7 +658,7 @@ jobs:
           retention-days: 7
 
       - name: Upload emulator shutdown-wedge capture
-        if: ${{ !cancelled() && hashFiles('emulator-diagnostics/emulator-shutdown-wedge-*.txt') != '' }}
+        if: ${{ always() && hashFiles('emulator-diagnostics/emulator-shutdown-wedge-*.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the capture's ::warning::
         uses: actions/upload-artifact@v7
         with:
@@ -768,8 +780,9 @@ jobs:
           # ONE line: the action runs each line of `script:` in its own shell (see android-emulator).
           script: bash scripts/android-benchmark.sh 34
 
+      # always(): a run the job limit cancels, or a step that timed out, keeps its logcat, thread dumps and results.
       - name: Upload benchmark results
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -782,7 +795,7 @@ jobs:
           retention-days: 14
 
       - name: Upload emulator shutdown-wedge capture
-        if: ${{ !cancelled() && hashFiles('emulator-diagnostics/emulator-shutdown-wedge-*.txt') != '' }}
+        if: ${{ always() && hashFiles('emulator-diagnostics/emulator-shutdown-wedge-*.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the capture's ::warning::
         uses: actions/upload-artifact@v7
         with:

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.Ipv4Half
 import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
@@ -9,6 +10,7 @@ import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.testing.LoopScheduling
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.buffers
+import com.ditchoom.quic.quiche.ipv4HalfOf
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -24,6 +26,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -44,7 +47,10 @@ class CoreServerEchoTests {
     @Test
     fun aWildcardServerAnswersIPv4AndIPv6Clients() =
         recordedBlocking {
-            withCoreEchoServer(bind = wildcardV4()) { server ->
+            // The port is drawn as a serve draws it: on Darwin a wildcard bind to port 0 can be given a port whose IPv4 half
+            // another program holds, and that program, not the server, then gets every IPv4 datagram.
+            val drawn = assertIs<Ipv4Half.Free>(ipv4HalfOf(0), "a free IPv4 port")
+            withCoreEchoServer(bind = wildcardV4(drawn.port)) { server ->
                 val hosts = listOf("127.0.0.1") + if (hasIPv6Loopback()) listOf("::1") else emptyList()
                 for (host in hosts) {
                     val client = connectCore(server.port, host = host, loops = loops)

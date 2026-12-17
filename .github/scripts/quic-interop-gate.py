@@ -32,7 +32,8 @@ A test run under a scenario that loses or corrupts datagrams at random (the evid
 corrupt-rate) is judged from the packet ledger instead of by luck: quic-interop-verdict.py reads the simulator's two captures
 and our qlog and names OurFault (blocks), Unexplained (blocks), ExplainedByLoss and PeerFault (do not). It decides a cell
 expected to pass that failed, and a flaky or known-failure cell whose signature did not match; a signature that matches is
-accepted as before. Every failed attempt is listed, with the ledger facts, in the job summary. The one retry stays.
+accepted as before. A copy of needed data that arrives after its receiver's idle deadline (RFC 9000 §10.1, computed from the
+ledger and the idle timeouts in our qlog) is no delivery. Every failed attempt is listed, with the ledger facts, in the job summary. The one retry stays.
 
 Subcommands:
   retry <expectations> <direction> <peer> <runner.json>   tests to run once more: expected to pass, did not

@@ -1,6 +1,6 @@
 # L8 — W6 harness controller (RFC_DETERMINISTIC_SIMULATION §7). Serves the
 # scenario manifest (`GET /describe`) + `GET /health` over hand-rolled
-# HTTP/1.1 on the library's own ServerSocket, so consumer test code
+# HTTP/1.1 on the library's own TcpListener, so consumer test code
 # (`withNetworkHarness` in :testsuite) discovers endpoints
 # programmatically instead of reading harness.env. CORS-permissive for
 # future browser targets.

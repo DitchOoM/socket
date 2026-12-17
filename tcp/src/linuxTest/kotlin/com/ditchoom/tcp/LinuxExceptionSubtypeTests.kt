@@ -2,11 +2,11 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketUnknownHostException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -33,7 +33,7 @@ class LinuxExceptionSubtypeTests {
             val port = REFUSED_PORT
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
+                    val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
                     socket.open(port = port, hostname = "127.0.0.1")
                     socket.close()
                     fail("Should have thrown for connection refused")
@@ -47,7 +47,7 @@ class LinuxExceptionSubtypeTests {
     @Test
     fun readAfterGracefulClose_isEndOfStream() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
@@ -59,7 +59,7 @@ class LinuxExceptionSubtypeTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -81,21 +81,27 @@ class LinuxExceptionSubtypeTests {
         }
 
     @Test
-    fun writeAfterPeerClose_isConnectionResetOrBrokenPipe() =
+    fun writeAfterPeerReset_isConnectionResetOrBrokenPipe() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
+            val connectAnswered = Mutex(locked = true)
 
             val serverJob =
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { client ->
+                        // A reset that arrives while the connect is still being answered fails the connect, not a write.
+                        connectAnswered.lockWithTimeout()
+                        // A graceful close would keep reading and dropping what we write for the goodbye's limit, so no write fails: the reset is the peer's end here.
+                        client.abort()
                         clientConnected.unlock()
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
+            connectAnswered.unlock()
             clientConnected.lockWithTimeout()
             kotlinx.coroutines.delay(200)
 
@@ -130,7 +136,7 @@ class LinuxExceptionSubtypeTests {
         runTestNoTimeSkipping {
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                    val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                     socket.open(
                         port = 80,
                         hostname = "nonexistent.linux.test.invalid",

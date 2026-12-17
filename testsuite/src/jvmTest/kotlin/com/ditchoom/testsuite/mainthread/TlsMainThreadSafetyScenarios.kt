@@ -3,7 +3,7 @@ package com.ditchoom.testsuite.mainthread
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString
@@ -35,7 +35,7 @@ abstract class TlsMainThreadSafetyScenarios(
             runOnMainLike {
                 if (verifying) {
                     assertFails {
-                        ClientSocket
+                        TcpConnection
                             .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) {
                                 val socket = this
                                 socket.writeString("hello")
@@ -44,7 +44,7 @@ abstract class TlsMainThreadSafetyScenarios(
                     }
                     assertOnMainLike("a failed TLS connect")
                 } else {
-                    ClientSocket
+                    TcpConnection
                         .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                             val socket = this
                             assertOnMainLike("TLS connect")

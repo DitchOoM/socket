@@ -63,7 +63,7 @@ internal suspend fun <R> connectQuicOnCore(
         is QuicConnect.Connected -> QuicConnect.Connected(connect.value.asBlock(block), connect.race)
     }
 
-/** `serveQuic` on the core; on the dual-stack wildcard `::` the port is owned for IPv4 as well ([Ipv4Half]). */
+/** `serveQuic` on the core; on a wildcard (`::`, or `0.0.0.0`, which a dual-stack socket binds as `::`) the port is owned for IPv4 as well ([Ipv4Half]). */
 internal suspend fun serveQuicOnCore(
     port: Int,
     host: String,
@@ -71,14 +71,15 @@ internal suspend fun serveQuicOnCore(
     options: QuicOptions,
     memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
 ): QuicServe<QuicListener> =
-    if (host == DUAL_STACK_WILDCARD) servedOnBothHalves(port, tls, options, memory) else served(port, host, tls, options, memory)
+    if (host in WILDCARDS) servedOnBothHalves(port, host, tls, options, memory) else served(port, host, tls, options, memory)
 
 /**
- * A serve on `[::]:port` whose IPv4 half no other socket holds: the port is drawn from the IPv4 table first, and drawn
+ * A serve on the wildcard [host] at [port] whose IPv4 half no other socket holds: the port is drawn from the IPv4 table first, and drawn
  * again, a bounded number of times, when the IPv6 half of a drawn port turns out to be taken.
  */
 private suspend fun servedOnBothHalves(
     port: Int,
+    host: String,
     tls: QuicTlsConfig,
     options: QuicOptions,
     memory: BufferFactory,
@@ -91,7 +92,7 @@ private suspend fun servedOnBothHalves(
                 is Ipv4Half.NotProbed -> half.port
                 is Ipv4Half.Held -> return QuicServe.Failed(QuicSocketFault.OpenRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse)))
             }
-        val served = served(bindPort, DUAL_STACK_WILDCARD, tls, options, memory)
+        val served = served(bindPort, host, tls, options, memory)
         draws--
         if (draws == 0 || !inUse(served)) return served
     }
@@ -122,7 +123,8 @@ private suspend fun served(
         }
     }
 
-private const val DUAL_STACK_WILDCARD = "::"
+/** The hosts a server binds to for every address: on the JVM both open the same dual-stack socket. */
+private val WILDCARDS = setOf("::", "0.0.0.0")
 
 /** How many ephemeral ports a dual-stack wildcard serve draws before it answers the last bind's refusal. */
 private const val WILDCARD_DRAWS = 8

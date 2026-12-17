@@ -1389,7 +1389,7 @@ public class CoreDefaultsCheck {
      * opt-in marker does not make a declaration less public here: it is in the ABI, so its package is too.
      */
     /**
-     * Packages two modules hold on purpose until the multiplexed-connection design step: ClientSocket, ServerSocket and TLS
+     * Packages two modules hold on purpose until the multiplexed-connection design step: TcpConnection, TcpListener and TLS
      * are `tcp` by name but sit in the root module because TransportConfig (transport) names TlsConfig, TcpOption and
      * KernelBuffer; the SocketAddress family is `transport` by name and sits in the udp module.
      */

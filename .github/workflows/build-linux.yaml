@@ -1314,7 +1314,7 @@ jobs:
             :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck \
             :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
             -PquicEchoAllArches=true -PjfrEvidence \
-            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
+            --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           RC=${PIPESTATUS[0]}
           kill "$WD" 2>/dev/null || true
           if [ -s "$VERDICT" ]; then
@@ -1677,8 +1677,12 @@ jobs:
           # against the JDK 21 API (-Xjdk-release=21) and selected by every JDK >= 21, so a consumer on 21
           # runs it on a JDK the default leg does not. No ring, recorder or audit here, as on the JDK 17
           # leg: this one answers a single question, whether the FFM suite passes on 21.
+          #
+          # The leak kit is on by default in CI (build.gradle.kts `leakKitOn`) and swaps the connection's memory for a tracked
+          # factory, which takes another path than an app's (the idle read bank is not used: `isProcessNetworkFactory` does not
+          # see through the tracked factory). This leg is the one QUIC lane of this OS that runs the memory an app gets.
           - name: "JDK 21 / FFM"
-            args: "-PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
+            args: "-PleakKit=false -PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
             test-launcher-jdk: "21"
             core-dump: "false"
             audit: "false"
@@ -1825,17 +1829,20 @@ jobs:
         with:
           artifact: test-reports-linux-quiche-jvm-${{ strategy.job-index }}
       - name: Run quic JVM tests (${{ matrix.leg.name }})
-        # 28: the hang evidence starts at 20 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
-        timeout-minutes: 28
+        # 36: the hang evidence starts at 28 minutes and takes at most 262 s (test-hang-evidence.sh), then the step ends by itself.
+        # A healthy run takes 19 to 23 minutes since the leak kit counts every buffer of every jvmTest (319 s became 593 s, and
+        # the timing-sensitive tests run after them in the same Gradle call); at 20 minutes the evidence stopped a soak that was
+        # only sleeping, 72 s into it (run 49990921666, the JDK 21 / JNI leg).
+        timeout-minutes: 36
         env:
           # Every leg builds its own natives and inventoried zero skips.
           SOCKET_REQUIRE_ALL_TESTS: "1"
         run: |
-          # A run still going at 20 of its 24 minutes is hung (a healthy one takes under 10): print every
-          # test worker's threads into this log before the step lid kills them without a trace. The wait
-          # is shortened to what is left of the job's 40 minutes, so a slow setup cannot let the job
+          # A run still going at 28 of its 36 minutes is hung (a healthy one takes 19 to 23 with the leak kit on): print
+          # every test worker's threads into this log before the step lid kills them without a trace. The wait
+          # is shortened to what is left of the job's 65 minutes, so a slow setup cannot let the job
           # timeout arrive first.
-          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 1200 65)" &
+          .github/scripts/test-hang-evidence.sh "$(.github/scripts/runner-health.sh hang-wait 1680 65)" &
           HANG_DUMP=$!
           trap 'kill "$HANG_DUMP" 2>/dev/null || true' EXIT
           if [ "${{ matrix.leg.core-dump }}" = "true" ]; then
@@ -2791,7 +2798,11 @@ jobs:
           sudo cp test-harness/tls/certs/ca.crt /usr/local/share/ca-certificates/harness-root.crt
           sudo update-ca-certificates
 
+      # A container that will not come up (a Docker pull that failed) must not stop the steps that do not need it: the step
+      # does not end the job, the tests that reach the harness skip with their reason, and the last step of the job fails it.
       - name: Bring up test harness (with quic-echo)
+        id: harness
+        continue-on-error: true
         run: bash test-harness/compose-up-retry.sh echo http tls toxiproxy netem-blackhole rst quic-echo
 
       # What the kernel is willing to give io_uring on this runner, printed BEFORE the tests so a
@@ -2904,6 +2915,12 @@ jobs:
         if: always()
         run: cd test-harness && docker compose down -v
 
+      - name: Fail the job when the harness did not come up
+        if: ${{ always() && steps.harness.outcome == 'failure' }}
+        run: |
+          echo "::error::the test harness did not come up (Docker pull or start); the steps that do not need it ran"
+          exit 1
+
   # `needs: link` for the same reason as integration-linux-x64: this job downloads
   # linux-arm64-test-binary + quic-echo-docker-context, both produced by `link`.
   integration-linux-arm64:
@@ -2963,7 +2980,11 @@ jobs:
       # linux-arm64-test-binary), so QuicHarnessIntegrationTests
       # exercises the Linux ARM64 client against this server — closing
       # the last gap in the Linux QUIC matrix.
+      # A container that will not come up (a Docker pull that failed) must not stop the steps that do not need it: the step
+      # does not end the job, the tests that reach the harness skip with their reason, and the last step of the job fails it.
       - name: Bring up test harness (with quic-echo)
+        id: harness
+        continue-on-error: true
         run: bash test-harness/compose-up-retry.sh echo http tls toxiproxy netem-blackhole rst quic-echo
 
       # A core becomes gdb backtraces on this runner, and a run past its budget leaves every
@@ -3107,6 +3128,12 @@ jobs:
       - name: Bring down test harness
         if: always()
         run: cd test-harness && docker compose down -v
+
+      - name: Fail the job when the harness did not come up
+        if: ${{ always() && steps.harness.outcome == 'failure' }}
+        run: |
+          echo "::error::the test harness did not come up (Docker pull or start); the steps that do not need it ran"
+          exit 1
 
   # ---------------------------------------------------------------------------
   # Slow, native-abort-prone lanes split out of the monolithic build job +

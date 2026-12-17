@@ -10,7 +10,7 @@ import com.ditchoom.http.client.body
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -49,7 +49,7 @@ class GeneratedClientTest {
         }
     private val http =
         Http(
-            ClientSocket.transport("127.0.0.1", server.address.port, TransportConfig.Default),
+            TcpConnection.transport("127.0.0.1", server.address.port, TransportConfig.Default),
             Authority("127.0.0.1:${server.address.port}"),
             BufferFactory.managed(),
         )

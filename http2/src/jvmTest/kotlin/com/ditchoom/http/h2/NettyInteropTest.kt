@@ -31,7 +31,7 @@ import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.testkit.ConstantBody
 import com.ditchoom.sansio.testkit.view
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import io.netty.bootstrap.ServerBootstrap
 import io.netty.buffer.Unpooled
@@ -72,7 +72,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * The client against a real HTTP/2 server: Netty's h2c with prior knowledge (RFC 9113 §3.3), over this library's own
- * TCP transport (`ClientSocket.transport`) and a sans-io Session. GET, a POST echoed with trailers both ways, a body
+ * TCP transport (`TcpConnection.transport`) and a sans-io Session. GET, a POST echoed with trailers both ways, a body
  * larger than every window (the client's credit), an upload larger than the server's windows (stall and resume),
  * RST_STREAM, GOAWAY mid-flight, and the server's view of the client's SETTINGS (push disabled).
  */
@@ -315,7 +315,7 @@ class NettyInteropTest {
         val session = Session(factory, Limits.Default, Reconnect.Never)
         val closed =
             kotlinx.coroutines.CoroutineScope(Dispatchers.Default).async {
-                session.runOn(ClientSocket.transport("127.0.0.1", port, TransportConfig.Default))
+                session.runOn(TcpConnection.transport("127.0.0.1", port, TransportConfig.Default))
             }
 
         fun exchange(

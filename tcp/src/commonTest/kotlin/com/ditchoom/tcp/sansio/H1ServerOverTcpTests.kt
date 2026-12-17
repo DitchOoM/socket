@@ -39,9 +39,9 @@ import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
 import kotlinx.coroutines.CompletableDeferred
@@ -114,7 +114,7 @@ class H1ServerOverTcpTests {
     fun pipelinedRequestsOnOneConnectionAreAnsweredInOrderAndTheConnectionEndsInOrder() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val sessions = CompletableDeferred<SessionClosed>()
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
@@ -125,7 +125,7 @@ class H1ServerOverTcpTests {
                         }
                     }
                 }
-            val client = ClientSocket.allocate()
+            val client = TcpConnection.allocate()
             client.open(server.port(), "127.0.0.1")
             client.writeFully(
                 ascii(
@@ -152,7 +152,7 @@ class H1ServerOverTcpTests {
     fun anAcceptedConnectionRunsOnceAndASecondRunEndsTyped() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val second = CompletableDeferred<Failure>()
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
@@ -165,7 +165,7 @@ class H1ServerOverTcpTests {
                         }
                     }
                 }
-            val client = ClientSocket.allocate()
+            val client = TcpConnection.allocate()
             client.open(server.port(), "127.0.0.1")
             client.writeFully(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
             withTimeout(20.seconds) { readAtLeast(client, ONE_EMPTY_CLOSE.length) }
@@ -180,7 +180,7 @@ class H1ServerOverTcpTests {
     fun aServerThatEndsTheConnectionIsSeenToEndItWithoutTheClientClosingFirst() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             // The server finishes after the response `connection: close` asked for; the client reads to that end.
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
@@ -194,7 +194,7 @@ class H1ServerOverTcpTests {
                         }
                     }
                 }
-            val client = ClientSocket.allocate()
+            val client = TcpConnection.allocate()
             client.open(server.port(), "127.0.0.1")
             client.writeFully(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
             assertEquals(ONE_EMPTY_CLOSE, withTimeout(10.seconds) { readToEnd(client) })
@@ -209,7 +209,7 @@ class H1ServerOverTcpTests {
             // An HTTP/1.0 request answered with no length: the content ends only where the connection does, so the
             // client knows it is whole only when it reads the server's end, before it closes anything itself.
             val sessions = CompletableDeferred<SessionClosed>()
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
@@ -220,7 +220,7 @@ class H1ServerOverTcpTests {
                         }
                     }
                 }
-            val client = ClientSocket.allocate()
+            val client = TcpConnection.allocate()
             client.open(server.port(), "127.0.0.1")
             client.writeFully(ascii("GET / HTTP/1.0\r\nHost: h\r\n\r\n"))
             assertEquals(
@@ -268,7 +268,7 @@ class H1ServerOverTcpTests {
 
     /** Reads until [count] characters arrived, or the server ended. */
     private suspend fun readAtLeast(
-        client: ClientSocket,
+        client: TcpConnection,
         count: Int,
     ): String {
         val text = StringBuilder()
@@ -282,7 +282,7 @@ class H1ServerOverTcpTests {
         return text.toString()
     }
 
-    private suspend fun readToEnd(client: ClientSocket): String {
+    private suspend fun readToEnd(client: TcpConnection): String {
         val text = StringBuilder()
         while (true) {
             val b = client.readCopyOrNull() ?: return text.toString()
@@ -291,7 +291,7 @@ class H1ServerOverTcpTests {
         }
     }
 
-    private suspend fun ClientSocket.writeFully(buffer: ReadBuffer) {
+    private suspend fun TcpConnection.writeFully(buffer: ReadBuffer) {
         while (buffer.hasRemaining()) writeAvailable(buffer, Duration.INFINITE)
     }
 

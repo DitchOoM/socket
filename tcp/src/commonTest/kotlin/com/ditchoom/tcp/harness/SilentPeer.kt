@@ -4,8 +4,8 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
@@ -26,12 +26,12 @@ import kotlin.time.TimeSource
 
 /**
  * The deterministic **"silent peer"** fixture required by
- * `RFC_READ_TIMEOUT_CONTRACT.md` §6: an in-process [ServerSocket] that accepts
+ * `RFC_READ_TIMEOUT_CONTRACT.md` §6: an in-process [TcpListener] that accepts
  * a single client connection and then **never writes and never closes it**.
  *
  * This is the TCP analogue of QUIC's [`ManualDriverClock`]/`ImpairingProxy`
  * determinism seams — it needs no Docker, no public host, and no netem: it is
- * the library's own [ServerSocket] on loopback, so the identical `commonTest`
+ * the library's own [TcpListener] on loopback, so the identical `commonTest`
  * assertions run on every platform that has `FULL_SOCKET_ACCESS`.
  *
  * The peer is *controllable* so the non-destructiveness assertions (RFC §6
@@ -46,9 +46,9 @@ import kotlin.time.TimeSource
  * than leaking past the test.
  */
 class SilentPeer private constructor(
-    private val server: ServerSocket,
+    private val server: TcpListener,
     private val scope: CoroutineScope,
-    private val accepted: CompletableDeferred<ClientSocket>,
+    private val accepted: CompletableDeferred<TcpConnection>,
 ) {
     /** Ephemeral port the silent peer is listening on. */
     val port: Int get() = server.port()
@@ -57,7 +57,7 @@ class SilentPeer private constructor(
      * The server-side end of the accepted connection, once a client has
      * connected. Suspends up to [timeout] for the accept to land.
      */
-    suspend fun awaitAccepted(timeout: Duration = 5.seconds): ClientSocket = withTimeout(timeout) { accepted.await() }
+    suspend fun awaitAccepted(timeout: Duration = 5.seconds): TcpConnection = withTimeout(timeout) { accepted.await() }
 
     /**
      * Breaks the silence: writes [text] from the server side so a subsequent
@@ -87,10 +87,10 @@ class SilentPeer private constructor(
          * [awaitAccepted] to synchronize on the client's connection.
          */
         suspend fun start(config: TransportConfig = TransportConfig.Default.leaked()): SilentPeer {
-            val server = ServerSocket.allocate(config)
+            val server = TcpListener.allocate(config)
             val flow = server.bindLoopback()
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-            val accepted = CompletableDeferred<ClientSocket>()
+            val accepted = CompletableDeferred<TcpConnection>()
             scope.launch {
                 flow.collect { serverToClient ->
                     // Capture the first accepted socket and hold it: no read,
@@ -146,7 +146,7 @@ sealed interface ReadOutcome {
  * reaches the watchdog.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-suspend fun ClientSocket.readOutcome(
+suspend fun TcpConnection.readOutcome(
     deadline: Duration,
     watchdog: Duration,
 ): ReadOutcome {

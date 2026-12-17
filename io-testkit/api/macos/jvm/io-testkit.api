@@ -205,6 +205,7 @@ public final class com/ditchoom/io/testkit/datagram/VirtualDatagramNet {
 	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;JII)V
 	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;JIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun advanceTo-H1eA7l0 (J)V
+	public final fun close ()V
 	public final fun getDropRule ()Lcom/ditchoom/io/testkit/datagram/VirtualDatagramNet$DropRule;
 	public final fun getLatencyNanos ()J
 	public final fun getLostCount ()I

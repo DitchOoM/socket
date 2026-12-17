@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -22,7 +22,7 @@ class RefusedPortTests {
     @Test
     fun noEphemeralListenerIsHandedTheRefusedPort() =
         runTestNoTimeSkipping {
-            val servers = List(LISTENERS) { ServerSocket.allocate() }
+            val servers = List(LISTENERS) { TcpListener.allocate() }
             try {
                 for (server in servers) {
                     server.bind()
@@ -40,7 +40,7 @@ class RefusedPortTests {
             if (isWindowsJvm()) return@runTestNoTimeSkipping // NIO2 holds a refused connect past the budget
             val outcome =
                 runCatching {
-                    ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds)).also {
+                    TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds)).also {
                         it.open(port = REFUSED_PORT, hostname = "127.0.0.1")
                     }
                 }

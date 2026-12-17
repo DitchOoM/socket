@@ -221,7 +221,8 @@ class CoreDatagramTests {
                     go.complete(Unit)
                     assertEquals(emptyList(), withTimeout(WAIT) { refused.await() }, "no send of a send queue of $SENT was refused")
                     val got = (1..SENT).map { receive(channel)[1].toInt() and 0xFF }
-                    assertEquals((1..SENT).toList(), got, "every datagram arrives, in order")
+                    // Each once, whole: the order they arrived in is the network's, not ours (UDP does not promise it).
+                    assertEquals((1..SENT).toList(), got.sorted(), "every datagram arrives, once")
                 } finally {
                     stall.store(Stall.Released)
                     client.connection.close(QuicError.NoError)

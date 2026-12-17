@@ -17,10 +17,10 @@ import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsServerConfig
@@ -71,7 +71,7 @@ open class TcpGatheredRoundTrip {
 
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var server: BoundServer
-    private lateinit var client: ClientSocket
+    private lateinit var client: TcpConnection
     private lateinit var header: PlatformBuffer
     private lateinit var payload: PlatformBuffer
 
@@ -86,9 +86,9 @@ open class TcpGatheredRoundTrip {
                 }
             val serverConfig = if (tls) plain.withServerTls(TlsServerConfig.of(identity())) else plain
             val clientConfig = if (tls) plain.withTls(TlsConfig.Insecure) else plain
-            server = ServerSocket.bind(0, serverConfig, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            server = TcpListener.bind(0, serverConfig, host = "127.0.0.1").orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = ClientSocket.connect("127.0.0.1", server.port, clientConfig).orReturn { error("no connection: $it") }
+            client = TcpConnection.connect("127.0.0.1", server.port, clientConfig).orReturn { error("no connection: $it") }
         }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }
@@ -133,7 +133,7 @@ open class TcpGatheredRoundTrip {
             got
         }
 
-    private suspend fun echo(peer: ClientSocket) {
+    private suspend fun echo(peer: TcpConnection) {
         try {
             while (true) {
                 peer

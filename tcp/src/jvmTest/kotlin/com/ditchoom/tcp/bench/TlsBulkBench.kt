@@ -7,9 +7,9 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -86,14 +86,14 @@ private suspend fun download(
     val io = chunk?.let { IoTuning.Default.withNoDelay().withReadBufferSize(it.bytes) } ?: IoTuning.Default.withNoDelay()
     val config = TransportConfig.Default.withIo(io)
     return if (engine == "plain") {
-        val socket = ClientSocket.connect(host, port, config).orReturn { error("no connection: $it") }
+        val socket = TcpConnection.connect(host, port, config).orReturn { error("no connection: $it") }
         try {
             fetch(socket, path, total)
         } finally {
             socket.close()
         }
     } else {
-        ClientSocket
+        TcpConnection
             .connect(host, port, config.withTls(TlsConfig.Insecure)) {
                 val socket = this
                 fetch(socket, path, total)
@@ -102,7 +102,7 @@ private suspend fun download(
 }
 
 private suspend fun fetch(
-    socket: ClientSocket,
+    socket: TcpConnection,
     path: String,
     total: Long,
 ): Pair<Long, Long> {

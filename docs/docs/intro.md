@@ -45,7 +45,7 @@ runs the protocol itself. See [QUIC](./quic/intro) and [Apple platforms](./platf
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val response: Outcome<String> =
-    ClientSocket.connect("example.com", 443, config) {
+    TcpConnection.connect("example.com", 443, config) {
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) } // socket closed automatically
@@ -56,7 +56,7 @@ val response: Outcome<String> =
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    ClientSocket.connect("broker.example.com", 8883, config) {
+    TcpConnection.connect("broker.example.com", 8883, config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -91,8 +91,8 @@ dependencies {
 ## Next Steps
 
 - [Getting Started](./getting-started) — Installation and first connection
-- [Client Socket](./core-concepts/client-socket) — Connect, read, write, stream, and close
-- [Server Socket](./core-concepts/server-socket) — Accept inbound connections
+- [TCP Connection](./core-concepts/tcp-connection) — Connect, read, write, stream, and close
+- [TCP Listener](./core-concepts/tcp-listener) — Accept inbound connections
 - [TLS](./core-concepts/tls) — Encrypted connections
 - [Error Handling](./core-concepts/error-handling) — Failures and platform mapping
 - [Recipe: Building a Protocol Client](./guides/building-a-protocol) — Full-stack example with streaming, TLS, buffer pools, and compression

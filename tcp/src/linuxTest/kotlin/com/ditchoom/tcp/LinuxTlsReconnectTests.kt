@@ -4,10 +4,10 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.transport.CertificateCheck
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.ServerCertificateRejectedException
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.readBuffer
@@ -88,8 +88,8 @@ class LinuxTlsReconnectTests {
     @Test
     fun aConnectCancelledInItsHandshakeLetsGo() =
         trusting(TlsVersion.Tls13) { _, trust ->
-            val silent = ServerSocket.allocate()
-            val greeted = CompletableDeferred<ClientSocket>()
+            val silent = TcpListener.allocate()
+            val greeted = CompletableDeferred<TcpConnection>()
             val clients = silent.bind(host = "127.0.0.1")
             val held = trust.contexts.of(TlsConfig.Default)
             coroutineScope {

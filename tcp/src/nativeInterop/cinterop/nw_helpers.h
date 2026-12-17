@@ -224,7 +224,7 @@ nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog)
 
 // A port for a dual-stack listener whose IPv4 half is free too: [port], or for 0 one drawn from the
 // IPv6 table. Probes with throwaway sockets it closes again. Returns the port, or -errno when its
-// IPv4 half (or, for 0, any IPv6 port) cannot be had. See NWServerWrapper.portOwnedForIpv4.
+// IPv4 half (or, for 0, any IPv6 port) cannot be had. See NWTcpListener.portOwnedForIpv4.
 int32_t nw_helper_listen_port_probe(int32_t port);
 
 // Client authentication of a TLS listener.
