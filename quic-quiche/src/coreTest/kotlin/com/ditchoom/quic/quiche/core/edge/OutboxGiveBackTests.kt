@@ -56,7 +56,7 @@ class OutboxGiveBackTests {
     private sealed interface Stays {
         fun after(connectionHolds: Int): Int
 
-        data object Nothing : Stays {
+        data object Empty : Stays {
             override fun after(connectionHolds: Int) = 0
         }
 
@@ -75,7 +75,7 @@ class OutboxGiveBackTests {
     private fun rig(
         queued: suspend (QuicStream) -> Unit,
         within: kotlin.time.Duration = 10.seconds,
-        stays: Stays = Stays.Nothing,
+        stays: Stays = Stays.Empty,
         end: suspend Ending.() -> Unit,
     ) = recordedBlocking {
         val tracked = TrackedFactory()
