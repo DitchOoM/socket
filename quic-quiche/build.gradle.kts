@@ -10360,8 +10360,17 @@ enum class QuicheJvmBackend(
 // out and takes back, so a run still out is named by the stack, thread and time of its take. The patched jar goes first on the test
 // classpath of this module's `jvmTest` only; the published library and every other task keep the stock jar. The writer uses the
 // classfile API of a JDK 25 toolchain (the build's own, whichever JDK launches Gradle).
+val poolTapToolchains = project.extensions.getByType<JavaToolchainService>()
+val compilePoolTapPatch =
+    tasks.register<JavaCompile>("compilePoolTapPatch") {
+        source(rootProject.file("scripts/PoolTapPatch.java"))
+        classpath = files()
+        destinationDirectory.set(layout.buildDirectory.dir("pool-tap/patcher"))
+        javaCompiler.set(poolTapToolchains.compilerFor { languageVersion.set(JavaLanguageVersion.of(25)) })
+        options.release.set(25)
+    }
 val buildPoolTapJar =
-    tasks.register<Exec>("buildPoolTapJar") {
+    tasks.register<JavaExec>("buildPoolTapJar") {
         val stock =
             provider {
                 configurations
@@ -10371,24 +10380,12 @@ val buildPoolTapJar =
             }
         val tapped = layout.buildDirectory.file("pool-tap/buffer-pool-tapped.jar")
         inputs.files(stock)
-        inputs.file(rootProject.file("scripts/PoolTapPatch.java"))
         outputs.file(tapped)
-        val patcher =
-            project.extensions.getByType<JavaToolchainService>().launcherFor {
-                languageVersion.set(JavaLanguageVersion.of(25))
-            }
-        val script = rootProject.file("scripts/PoolTapPatch.java")
-        doFirst {
-            val out = tapped.get().asFile
-            out.parentFile.mkdirs()
-            val java = patcher.get().executablePath.asFile
-            commandLine(
-                java.absolutePath,
-                script.absolutePath,
-                stock.get().single().absolutePath,
-                out.absolutePath,
-            )
-        }
+        classpath(compilePoolTapPatch.map { it.destinationDirectory })
+        mainClass.set("PoolTapPatch")
+        javaLauncher.set(poolTapToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) })
+        // Gradle makes the output file's directory before the task runs.
+        argumentProviders.add(CommandLineArgumentProvider { listOf(stock.get().single().absolutePath, tapped.get().asFile.absolutePath) })
     }
 
 afterEvaluate {
