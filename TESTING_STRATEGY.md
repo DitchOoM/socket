@@ -723,3 +723,49 @@ What each lane needs, and what differs from CI:
 
 Reading a result: the table, then `<lane>/junit-summary.md` (failures with a rerun command) and `<lane>/lane.log`. A lane that cannot
 run reports `error`, never `passed`.
+
+## 12. Finding a cause
+
+The order is fixed, because each step is cheaper than the next and rules out more.
+
+1. **Read the evidence the failure left.** The flight bundle, the recorder's events and the thread dump come first. If
+   they do not name the layer that stopped, add the missing event before running anything again: a rerun without a new
+   event teaches nothing.
+2. **Name the place where time stops or is added.** Put one operation on a timeline (queued, handed to the layer below,
+   taken by the system, acknowledged, received, delivered) for the good and the bad version, and compare leg by leg.
+3. **Ask the right tool.** A profiler shows threads that run. It does not show a thread waiting in the kernel, and an
+   operation that got slower while its CPU fell is waiting, not working.
+4. **Read the source of the layer below** at the version nearest to the one that runs: the kernel, quiche, the JDK. Do
+   this before trying options by experiment. Write down the version read when it is not the version that ran.
+5. **State the cause so that it can be wrong**, with the number that would disprove it, then count that number.
+6. **Prove it from both sides.** A test that forces the state and is red before the change, and the original
+   measurement with three arms: the last good version, the current one, the current one with only this change.
+7. **Say what is left.** A cause that explains three quarters of a gap leaves a quarter unexplained; write that down.
+
+Words for a report: *proven* (steps 5 and 6 are done), *likely* (fits the evidence, not yet tested), *unknown*.
+
+| Layer | Deterministic reproduction | Evidence from a live run | Source to read |
+|---|---|---|---|
+| Byte codec | `ConformanceTable` row, every split | the bytes | the RFC (`docs/rfc`) |
+| Sans-io machine | `MachineHarness` and `VirtualClock` | its events through `Observer` | the RFC, the machine |
+| Shared state between threads | a forced interleaving, then a Lincheck model | event order in the recorder | the cell's states |
+| QUIC connection | virtual-time pair, simulated network | recorder events, qlog | quiche at the pinned version |
+| Event loop | controlled dispatcher | late-timer and loop events, thread dump, JFR thread parks | the poller |
+| JVM | fixed inputs, allocation gates | JFR: CPU samples, allocation, parks | the JDK |
+| Socket and kernel | none: the kernel is not ours to script | system-call time, socket and network-memory counters, a kernel stack of the stuck thread | XNU, Linux |
+
+A layer is finished when its row can be filled in: it has an observer, a way to force its states without a real clock,
+and a counter or event for every place where it can wait.
+
+Two examples, both from December 2026:
+
+- *QUIC on macOS stopped for 12 to 37 seconds.* JFR and Java stacks could only show a thread inside a native send. Kernel
+  stacks showed that thread asleep while allocating network memory, and XNU (`uipc_syscalls.c`, `mbuf_packet_from_uio`)
+  shows that the batched send asks for memory with a fixed "may wait", whatever flags the caller passes. An experiment
+  with the flags had already cost hours; the source answers it in one line.
+- *Short QUIC streams got slower while CPU per operation fell.* The timeline put most of the gap between the last data
+  read and the peer's end of stream. Counting the buffer's state as the read's block returned showed the end was already
+  there but not handed over until the loop's next turn. Forcing that state gave the red test, and the three-arm run gave
+  the size: `docs/perf-log.md`.
+
+Kernel stacks and socket lists name every program on a machine. Keep them out of commits, pull requests and artifacts.
