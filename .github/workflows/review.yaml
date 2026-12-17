@@ -851,7 +851,7 @@ jobs:
       - name: Run JVM tests
         # 50: the evidence starts 40 minutes in and takes at most 262 s (test-hang-evidence.sh).
         timeout-minutes: 50
-        run: ./gradlew :jvmTest :tcp:jvmTest :quic-quiche:jvmTest --no-configuration-cache ${{ matrix.args }} ${{ matrix.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
+        run: ./gradlew :jvmTest :tcp:jvmTest :quic-quiche:jvmTest --continue --no-configuration-cache ${{ matrix.args }} ${{ matrix.jfr == 'true' && '-PjfrEvidence' || '-PoomEvidence' }} "-PtestJvmAgent=$env:NATIVE_ABORT_AGENT"
       - name: Hang evidence (if any)
         if: always()
         continue-on-error: true

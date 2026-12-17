@@ -1314,7 +1314,7 @@ jobs:
             :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck \
             :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
             -PquicEchoAllArches=true -PjfrEvidence \
-            --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
+            --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           RC=${PIPESTATUS[0]}
           kill "$WD" 2>/dev/null || true
           if [ -s "$VERDICT" ]; then

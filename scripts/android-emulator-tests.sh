@@ -570,7 +570,8 @@ if [ "$NETWORK_READY" = "1" ]; then
   SHARD_ARGS=$(shard_runner_args "$ANDROID_SHARD") || exit 2
   echo "shard '${ANDROID_SHARD}' runs: ${SHARD_TASKS} ${SHARD_ARGS}"
   # shellcheck disable=SC2046,SC2086  # alpn_host_args prints separate -P words; SHARD_TASKS and SHARD_ARGS are separate tasks and options
-  ./gradlew $SHARD_TASKS $SHARD_ARGS \
+  # --continue: the `rest` shard runs every other module's tests, and one failing module must not hide the rest.
+  ./gradlew $SHARD_TASKS $SHARD_ARGS --continue \
     $(alpn_host_args) \
     -Pandroid.testInstrumentationRunnerArguments.deviceKind=emulator \
     -Pandroid.testInstrumentationRunnerArguments.netCtrlHost=127.0.0.1 \
