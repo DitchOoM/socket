@@ -10,7 +10,7 @@ import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Put
-import java.lang.management.ManagementFactory
+import com.ditchoom.testshared.AllocationWindows
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -21,8 +21,6 @@ import kotlin.test.assertEquals
  * the machines' own work is trivial. Each round is measured alone and the smallest must be 0 B.
  */
 class DatagramHostAllocationTest {
-    private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-
     /** Answers each 8-byte datagram with the same eight bytes, from the end it came to. */
     private class Echo : DatagramMachine {
         private val peers = Array(CAPACITY) { PeerKey.Unknown }
@@ -135,38 +133,28 @@ class DatagramHostAllocationTest {
         pingHost.add(a, net.link(a))
         echoHost.add(b, net.link(b))
         var now = 0L
-        val perRound =
-            minBytesPerRound {
-                repeat(PINGS_PER_ROUND / BURST) {
-                    now++
-                    pinger.asked = true
-                    pingHost.turn(Nanos(now))
-                    echoHost.turn(Nanos(now))
-                    pingHost.turn(Nanos(now))
-                }
+        val round = {
+            repeat(PINGS_PER_ROUND / BURST) {
+                now++
+                pinger.asked = true
+                pingHost.turn(Nanos(now))
+                echoHost.turn(Nanos(now))
+                pingHost.turn(Nanos(now))
             }
-        assertEquals(0L, perRound.min(), "bytes per round of $PINGS_PER_ROUND pings through two hosts and the network: $perRound")
-        val expected = (WARM_UP + ROUNDS).toLong() * PINGS_PER_ROUND
+        }
+        repeat(WARM_UP) { round() }
+        val smallest = AllocationWindows.smallestOf { round() }
+        assertEquals(0L, smallest, "bytes in the smallest window of $PINGS_PER_ROUND pings through two hosts and the network")
+        val expected = (WARM_UP + AllocationWindows.WINDOWS).toLong() * PINGS_PER_ROUND
         assertEquals(expected, pinger.sent, "every ping was sent")
         assertEquals(expected, pinger.returned, "and every echo came back")
         assertEquals(expected, echo.echoed)
         assertEquals(expected * 2, pingHost.datagramsOut + pingHost.datagramsIn)
     }
 
-    private fun minBytesPerRound(round: () -> Unit): List<Long> {
-        repeat(WARM_UP) { round() }
-        val id = Thread.currentThread().threadId()
-        return List(ROUNDS) {
-            val before = threads.getThreadAllocatedBytes(id)
-            round()
-            threads.getThreadAllocatedBytes(id) - before
-        }
-    }
-
     private companion object {
         const val BURST = 8
         const val WARM_UP = 400
-        const val ROUNDS = 8
         const val PINGS_PER_ROUND = 4_096
     }
 }
