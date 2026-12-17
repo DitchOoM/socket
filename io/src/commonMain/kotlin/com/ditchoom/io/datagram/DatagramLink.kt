@@ -23,6 +23,16 @@ interface DatagramLink {
     /** What the loop waits on to learn this link has something to do. */
     val waits: LinkWaits
 
+    /** How the loop learns that a send which would block can be tried again; see [RoomWake]. Fixed for the life of the link. */
+    val roomWake: RoomWake get() = RoomWake.Poll
+
+    /**
+     * Whether the last send ended on [RecordOutcome.WouldBlock] and none since took a record: the socket is full. On a link
+     * whose [roomWake] is [RoomWake.Signalled] the loop watches for the socket to take writes while this is true, and not
+     * otherwise (a socket that is almost always writable would wake the loop for nothing). Read each pass.
+     */
+    val isSendBlocked: Boolean get() = false
+
     /**
      * Which route the link's peers are reached over, as a number that changes when it may have changed: an ICE restart that
      * nominates another pair, a socket re-opened on another network. A link whose routes never change answers
@@ -93,12 +103,30 @@ sealed interface ReceiveBatching {
     ) : ReceiveBatching
 }
 
+/** How a send that would block is tried again. */
+@InternalIoApi
+enum class RoomWake {
+    /** The link says nothing when room appears: whoever drives it tries again on a timer. */
+    Poll,
+
+    /** The link's [DatagramLink.waits] fires when room appears (while [DatagramLink.isSendBlocked]): no timer is needed. */
+    Signalled,
+}
+
 /** What wakes the loop for a link. */
 @InternalIoApi
 sealed interface LinkWaits {
     /** The loop waits on the link's descriptor [fd] becoming ready. */
     class Readiness(
         val fd: Int,
+    ) : LinkWaits
+
+    /**
+     * The loop waits on the platform channel [channel] (a JDK `SelectableChannel`) with its own selector, for reads, and for
+     * writes while [DatagramLink.isSendBlocked].
+     */
+    class Channel(
+        val channel: ChannelWait,
     ) : LinkWaits
 
     /** The link's completion ring wakes the loop. */
@@ -284,6 +312,12 @@ interface ReceiveRecords {
     val slotBytes: Int
 
     val memory: PlatformBuffer
+
+    /**
+     * The link met a datagram larger than a slot and dropped it, without a record: it counts toward what the pass read (so a
+     * flood of them still ends a pass), and the receiver adds it to the count callers read (see [DatagramInbox.truncatedCount]).
+     */
+    fun truncated()
 
     /** Slot [index] holds [length] bytes at [offset], from [peer], that arrived on [arrivedOn] ([PeerKey.Unknown] where the link does not tell). */
     fun fill(

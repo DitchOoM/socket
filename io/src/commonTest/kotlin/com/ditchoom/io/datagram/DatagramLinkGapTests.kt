@@ -90,6 +90,11 @@ private class Slots : ReceiveRecords {
     var mark: EcnMark? = null
     var arrival: KernelArrival? = null
     var hop: ArrivedHopLimit? = null
+    var cut = 0
+
+    override fun truncated() {
+        cut++
+    }
 
     override fun fill(
         index: Int,

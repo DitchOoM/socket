@@ -249,6 +249,45 @@ class DatagramHostTests {
     }
 
     @Test
+    fun aLinkThatSignalsRoomGetsNoRetryTimerAndTheHostSaysItAwaitsRoom() {
+        val net = VirtualDatagramNet(BufferFactory.Default)
+        val received = net.link(Rig.SERVER)
+        val gate = Gate(net.link(Rig.CLIENT_A), RoomWake.Signalled)
+        val host = DatagramHost(Numbered(Rig.SERVER, 3), BufferFactory.Default)
+        host.add(Rig.CLIENT_A, gate)
+        gate.blocked = true
+        assertTrue(host.turn(Nanos(0)).isIdle, "no timer: the socket's writability is the wake")
+        assertTrue(host.awaitingRoom)
+        gate.blocked = false
+        host.turn(Nanos(1))
+        assertEquals(3, host.datagramsOut)
+        assertTrue(!host.awaitingRoom)
+        assertEquals(3, (received.receive(DatagramInbox(BufferFactory.Default, 8, 1500)) as ReceiveResult.Got).count)
+    }
+
+    @Test
+    fun datagramsLargerThanASlotAreCountedAndNeverHandedToTheMachine() {
+        val net = VirtualDatagramNet(BufferFactory.Default, slotBytes = 600)
+        val probe = Probe()
+        val host = DatagramHost(probe, BufferFactory.Default, DatagramSlots(count = 4, bytes = 100))
+        host.add(Rig.SERVER, net.link(Rig.SERVER))
+        val sender = net.link(Rig.CLIENT_A)
+        val outbox = DatagramOutbox(sender, BufferFactory.Default, 4, 600)
+        val block = outbox.buffer(Rig.CLIENT_A)
+        block.writeLong(1L)
+        block.writeLong(2L)
+        repeat(20) { block.writeLong(0L) }
+        assertEquals(Put.Taken, outbox.cut(Rig.SERVER))
+        val small = outbox.buffer(Rig.CLIENT_A)
+        small.writeLong(7L)
+        assertEquals(Put.Taken, outbox.cut(Rig.SERVER))
+        sender.send(outbox)
+        host.turn(Nanos(0))
+        assertEquals(1L, host.datagramsTruncated)
+        assertEquals(listOf(7L), probe.firstLongs)
+    }
+
+    @Test
     fun theMachineSeesTheLentWindowAndTheBlockIsWholeAgainAfterward() {
         val net = VirtualDatagramNet(BufferFactory.Default)
         val server = net.link(Rig.SERVER)
@@ -361,8 +400,11 @@ class DatagramHostTests {
     /** A link whose socket can be full: while [blocked] it takes nothing. */
     private class Gate(
         private val inner: VirtualDatagramLink,
+        override val roomWake: RoomWake = RoomWake.Poll,
     ) : DatagramLink by inner {
         var blocked = false
+
+        override val isSendBlocked: Boolean get() = blocked
 
         override fun send(records: SendRecords): SendResult {
             if (!blocked) return inner.send(records)

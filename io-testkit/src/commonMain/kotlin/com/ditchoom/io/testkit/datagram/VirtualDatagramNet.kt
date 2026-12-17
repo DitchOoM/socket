@@ -201,6 +201,7 @@ class VirtualDatagramLink internal constructor(
             val length = lengths[head]
             if (length > into.slotBytes) {
                 truncatedCount++
+                into.truncated()
             } else {
                 val offset = n * into.slotBytes
                 copy(block, head * slotBytes, length, into.memory, offset)

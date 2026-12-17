@@ -28,6 +28,15 @@ class DatagramInbox(
     }
 
     override val memory: PlatformBuffer = factory.allocate((capacity * slotBytes).bytes)
+
+    /** How many datagrams links cut so far because they were larger than a slot: dropped, and counted here instead. */
+    var truncatedCount: Long = 0L
+        private set
+
+    override fun truncated() {
+        truncatedCount++
+    }
+
     private val peers = Array(capacity) { PeerKey.Unknown }
     private val arrivals = Array(capacity) { PeerKey.Unknown }
     private val marks = Array(capacity) { EcnMark.Unknown }

@@ -59,7 +59,10 @@ class DatagramHost(
     private val machine: DatagramMachine,
     private val factory: BufferFactory,
     private val slots: DatagramSlots = DatagramSlots(),
-    /** How long a send the sockets would not take waits before the next try, until an engine can wake the host on writability. */
+    /**
+     * How long a send that a link of [RoomWake.Poll] would not take waits before the next try. A link of [RoomWake.Signalled]
+     * wakes its driver when room appears, and gets no timer.
+     */
     private val blockedRetry: Duration = 1.milliseconds,
     /** The most times one turn reads a link and flushes the machine again, so a flood or a machine that always answers cannot hold the loop. */
     private val maxRounds: Int = 8,
@@ -72,6 +75,7 @@ class DatagramHost(
         val wildcard: Boolean,
     ) {
         var lost = false
+        var truncatedSeen = 0L
     }
 
     private val hosted = ArrayList<Hosted>()
@@ -93,6 +97,23 @@ class DatagramHost(
         private set
     var datagramsDropped: Long = 0L
         private set
+
+    /** Datagrams links cut because they were larger than a receive slot ([DatagramInbox.truncatedCount], summed over every link ever hosted). */
+    var datagramsTruncated: Long = 0L
+        private set
+
+    /**
+     * Whether a hosted link is full and says so ([DatagramLink.isSendBlocked]) and wakes its driver when room appears: the
+     * driver then also waits for that link's socket to take writes, which is what takes the place of the retry timer.
+     */
+    val awaitingRoom: Boolean
+        get() {
+            for (i in hosted.indices) {
+                val entry = hosted[i]
+                if (!entry.lost && entry.link.roomWake == RoomWake.Signalled && entry.link.isSendBlocked) return true
+            }
+            return false
+        }
 
     /** How many links are hosted and not lost. */
     val linkCount: Int
@@ -157,7 +178,7 @@ class DatagramHost(
             if (moreToRead) wake = wake.earlier(DatagramWake.at(now))
             break
         }
-        if (anyPending()) wake = wake.earlier(DatagramWake.at(now.after(blockedRetry)))
+        if (anyPendingToPoll()) wake = wake.earlier(DatagramWake.at(now.after(blockedRetry)))
         return wake
     }
 
@@ -211,6 +232,8 @@ class DatagramHost(
         now: Nanos,
     ) {
         val inbox = entry.inbox
+        datagramsTruncated += inbox.truncatedCount - entry.truncatedSeen
+        entry.truncatedSeen = inbox.truncatedCount
         for (n in 0 until count) {
             val arrived = inbox.arrivedOn(n)
             machine.onDatagram(
@@ -273,8 +296,11 @@ class DatagramHost(
         return n
     }
 
-    private fun anyPending(): Boolean {
-        for (i in hosted.indices) if (!hosted[i].lost && hosted[i].outbox.count > 0) return true
+    private fun anyPendingToPoll(): Boolean {
+        for (i in hosted.indices) {
+            val entry = hosted[i]
+            if (!entry.lost && entry.outbox.count > 0 && entry.link.roomWake == RoomWake.Poll) return true
+        }
         return false
     }
 
