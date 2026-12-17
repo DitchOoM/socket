@@ -115,7 +115,7 @@ internal val H3SPEC_CASES: List<CaseId.H3Spec> =
 private fun h3(description: String) = CaseId.H3Spec(description)
 
 /**
- * Where each of h3spec's 86 cases is accounted for: 14 transport rows (in process where the stack conforms to RFC 9000, a
+ * Where each of h3spec's 86 cases is accounted for: 15 transport rows (in process where the stack conforms to RFC 9000, a
  * pinned deviation where it does not), the cases an
  * existing test of ours stands for (HTTP/3 and QPACK, all common code in `:http3`), and the cases that stay with the
  * external run for a typed reason.
@@ -139,10 +139,6 @@ internal val H3SPEC_LEDGER: Ledger =
         )
         externalOnly(
             h3("MUST send FRAME_ENCODING_ERROR if an ACK range reaches below zero [Transport 19.3.1]"),
-            ExternalReason.TransportOwnedByQuiche,
-        )
-        externalOnly(
-            h3("SHOULD send PROTOCOL_VIOLATION on an ACK for a packet never sent [Transport 13.1]"),
             ExternalReason.TransportOwnedByQuiche,
         )
         externalOnly(

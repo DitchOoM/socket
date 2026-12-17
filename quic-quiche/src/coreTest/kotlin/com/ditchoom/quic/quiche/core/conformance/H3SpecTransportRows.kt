@@ -69,11 +69,29 @@ internal sealed interface Tamper {
         val edit: (TransportParameters) -> TransportParameters,
     ) : Tamper
 
-    /** One packet of the client's, at [level], with [edit] (RFC 9000 §12.4, §17.2, §17.3.1). */
+    /** The client's first Initial, with [frames] after its CRYPTO frame (RFC 9000 §13.1: an ACK nobody could have earned). */
+    class FirstInitial(
+        val frames: ByteArray,
+    ) : Tamper
+
+    /**
+     * One packet of the client's, at [level], with [edit] (RFC 9000 §12.4, §17.2, §17.3.1). [arrival] says whether the
+     * server has sent its own 1-RTT packets by the time a 1-RTT [level] packet reaches it.
+     */
     class Packet(
         val level: PacketInjector.Level,
         val edit: PacketInjector.Edit,
-    ) : Tamper
+        val arrival: Arrival = Arrival.AfterServerFlight,
+    ) : Tamper {
+        /** When the forged 1-RTT packet reaches the server. */
+        enum class Arrival {
+            /** The client's Finished arrived and the server answered with its first 1-RTT packets; the forged one follows. */
+            AfterServerFlight,
+
+            /** The forged 1-RTT packet is in the datagram of the client's Finished: the server has sent nothing in 1-RTT yet. */
+            WithClientFinished,
+        }
+    }
 
     /**
      * The same tamper that cannot work: parameters left as they were (a ClientHello that is fine), or the packet corrupted so
@@ -82,12 +100,13 @@ internal sealed interface Tamper {
     fun broken(): Tamper =
         when (this) {
             is Parameters -> Parameters { it }
-            is Packet -> Packet(level, PacketInjector.Edit(edit.reservedBits, edit.payload, corrupt = true))
+            is FirstInitial -> FirstInitial(ByteArray(0))
+            is Packet -> Packet(level, PacketInjector.Edit(edit.reservedBits, edit.payload, corrupt = true), arrival)
         }
 }
 
 /**
- * One of the 14 h3spec cases that probe QUIC transport behaviour (RFC 9000), which no HTTP/3 code of ours answers: [id]
+ * One of the 15 h3spec cases that probe QUIC transport behaviour (RFC 9000), which no HTTP/3 code of ours answers: [id]
  * is h3spec's own text, verbatim (the leaf under its "QUIC servers" group, as `cases.txt` lists it). [required] is what
  * [rfc] makes of the case. The row holds the stack to [pinned], which is [required] where the stack conforms (quiche as
  * patched in `quic-quiche/build.gradle.kts`) and what quiche does otherwise: that is a deviation, and the ledger says why the
@@ -121,7 +140,10 @@ private fun transportParameterRow(
 /** One more stream than RFC 9000 §18.2 allows a peer to open: 2^60 + 1. */
 private const val TOO_MANY_STREAMS = (1L shl 60) + 1
 
-/** The 14 rows, in expected-failures.txt order. */
+/** A packet number nobody has sent down a connection this short: h3spec's own (TransportError.hs, `ackForUnsentPacket`). */
+internal const val UNSENT_PACKET_NUMBER = 1_000_000L
+
+/** The 15 rows. */
 internal val H3SPEC_TRANSPORT_ROWS: List<H3SpecTransportRow> =
     listOf(
         transportParameterRow(
@@ -205,6 +227,17 @@ internal val H3SPEC_TRANSPORT_ROWS: List<H3SpecTransportRow> =
             required = Observed.WireClose(TransportCode.FRAME_ENCODING_ERROR),
         ),
         H3SpecTransportRow(
+            "SHOULD send PROTOCOL_VIOLATION on an ACK for a packet never sent [Transport 13.1]",
+            "RFC 9000 §13.1",
+            // h3spec forges the ACK into every 1-RTT packet its client builds, the first of them in the datagram of its Finished.
+            Tamper.Packet(
+                PacketInjector.Level.OneRtt,
+                PacketInjector.Edit(payload = { QuicWire.padding(32) + QuicWire.ack(UNSENT_PACKET_NUMBER) }),
+                Tamper.Packet.Arrival.WithClientFinished,
+            ),
+            required = Observed.WireClose(TransportCode.PROTOCOL_VIOLATION),
+        ),
+        H3SpecTransportRow(
             "MUST send PROTOCOL_VIOLATION if reserved bits in Handshake are non-zero [Transport 17.2]",
             "RFC 9000 §17.2",
             Tamper.Packet(PacketInjector.Level.Handshake, PacketInjector.Edit(reservedBits = 3)),
@@ -240,21 +273,32 @@ internal object H3SpecTransportRowRunner {
                         val rewritten = injector.rewriteTransportParameters(tamper.edit)
                         rewritten.map { Datagram(it, hello.first().clientEndpoint) }
                     }
+                    is Tamper.FirstInitial ->
+                        injector.rewriteClientHello(tamper.frames).map { Datagram(it, hello.first().clientEndpoint) }
                     is Tamper.Packet -> {
                         completeHandshake(pair, hello)
                         val flight =
                             when (tamper.level) {
                                 PacketInjector.Level.Handshake -> pair.sends(pair.client)
                                 PacketInjector.Level.OneRtt -> {
-                                    // The client's Finished reaches the server whole, then the client writes on a stream.
-                                    pair.deliver(pair.sends(pair.client), pair.server)
-                                    pair.elapse(DEFAULT_PATH_LATENCY)
-                                    pair.deliver(pair.sends(pair.server), pair.client)
-                                    check(
-                                        pair.established(pair.server),
-                                    ) { "the server did not complete the handshake: ${pair.closed(pair.server)}" }
-                                    check(pair.streamSend(pair.client, QuicStreamId(0), "ping", fin = false) == 4)
-                                    pair.sends(pair.client)
+                                    when (tamper.arrival) {
+                                        Tamper.Packet.Arrival.AfterServerFlight -> {
+                                            // The client's Finished reaches the server whole, then the client writes on a stream.
+                                            pair.deliver(pair.sends(pair.client), pair.server)
+                                            pair.elapse(DEFAULT_PATH_LATENCY)
+                                            pair.deliver(pair.sends(pair.server), pair.client)
+                                            check(
+                                                pair.established(pair.server),
+                                            ) { "the server did not complete the handshake: ${pair.closed(pair.server)}" }
+                                            check(pair.streamSend(pair.client, QuicStreamId(0), "ping", fin = false) == 4)
+                                            pair.sends(pair.client)
+                                        }
+                                        // The stream data rides the Finished's datagram: the server reads it before it has sent a 1-RTT packet.
+                                        Tamper.Packet.Arrival.WithClientFinished -> {
+                                            check(pair.streamSend(pair.client, QuicStreamId(0), "ping", fin = false) == 4)
+                                            pair.sends(pair.client)
+                                        }
+                                    }
                                 }
                             }
                         val type = if (tamper.level == PacketInjector.Level.Handshake) "Handshake" else "1-RTT"
@@ -289,7 +333,7 @@ internal object H3SpecTransportRowRunner {
     }
 
     /** The handshake, up to the client's Finished waiting to be sent, from the client's [first] flight. */
-    private fun completeHandshake(
+    internal fun completeHandshake(
         pair: QuichePairByHand,
         first: List<Datagram>,
     ) {
