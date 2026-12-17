@@ -187,13 +187,14 @@ internal fun ConnParts.probeNow() {
     timer.nudge()
 }
 
-/** Inside: [networkUsable], from a carrying socket reopened at [now] in the old one's place, whose path is judged afresh. */
-internal fun ConnParts.carryingRehomed(now: Nanos) {
-    networkUsable(now)
-    when (val paths = slots.paths) {
-        is Paths.Client -> paths.paths.silence.newPath(now)
-        is Paths.Server -> Unit
-    }
+/**
+ * Inside: the socket asked for on another network than the carrying socket's could not be opened, and the carrying socket
+ * stays as it was: recorded, and probed at once. The report was a hint; only that socket's own failure or the idle timeout
+ * end the connection.
+ */
+internal fun ConnParts.reopenKept(now: Nanos) {
+    flight.path(now, PathMark.ReopenKept)
+    probeNow()
 }
 
 /** How an end quiche reported reads: a client's idle timeout as its move reads it ([ClientPaths.idleEnd]). */

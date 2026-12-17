@@ -7,7 +7,7 @@ import com.ditchoom.quic.quiche.PathKey
 /**
  * The [DatagramBatchIo] of the native stack: one `qnet` call per batch, whatever the batching. Sending is [NativeSend]
  * (segmented groups, the EMSGSIZE fallback), receiving is [NativeReceive] (per datagram or coalesced), and the socket's
- * own lifecycle (reopen, a second socket beside it, close) is [NativeSocket]'s; this class puts the three behind one
+ * own lifecycle (a second socket beside it, close) is [NativeSocket]'s; this class puts the three behind one
  * interface and shares their batching mode.
  */
 @LoopOnly
@@ -42,7 +42,7 @@ internal class NativeIo(
     /** Whether sends go batched as probed, or one per call since the kernel refused the batched call. */
     val sendCalls: SendCalls get() = sending.sendCalls
 
-    /** The descriptor the poller watches; the loop reads it again after [reopen]. */
+    /** The descriptor the poller watches; the loop reads it again after [promote]. */
     fun descriptor(): Int = socket.cell.descriptor()
 
     /** The address and port the socket is bound to now. */
@@ -73,8 +73,6 @@ internal class NativeIo(
             closed = { SocketProbe.Closed },
         )
 
-    override fun reopen(): Reopened = socket.reopen()
-
     /** qnet pins the socket to a network handle before it binds and connects it; a handle of another form is [Beside.Unpinnable]. */
     override fun openBeside(
         bind: PathKey,
@@ -89,8 +87,6 @@ internal class NativeIo(
                     is NativePin.Unpinnable -> Beside.Unpinnable
                 }
         }
-
-    override fun reopenSecond(): Reopened = socket.reopenSecond()
 
     override fun promote() = socket.promote()
 

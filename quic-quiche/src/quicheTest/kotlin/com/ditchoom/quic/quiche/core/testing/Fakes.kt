@@ -26,7 +26,6 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.Reopened
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -107,16 +106,6 @@ internal class FakeIo : DatagramBatchIo {
 
     override fun probe(): SocketProbe = probeAnswer
 
-    /** What [reopen] answers; the test may change it. */
-    var reopenAnswer: Reopened = Reopened.SameEndpoint
-    var reopens = 0
-        private set
-
-    override fun reopen(): Reopened {
-        reopens++
-        return reopenAnswer
-    }
-
     /** What [openBeside] answers; the test may change it. */
     var besideAnswer: Beside = Beside.Unsupported
     val movedTo = ArrayList<PathKey>()
@@ -165,16 +154,6 @@ internal class FakeIo : DatagramBatchIo {
         secondReceives++
         secondReceiveThrows?.let { throw it }
         return secondReceiveAnswer
-    }
-
-    /** What [reopenSecond] answers; the test may change it. */
-    var reopenSecondAnswer: Reopened = Reopened.SameEndpoint
-    var secondReopens = 0
-        private set
-
-    override fun reopenSecond(): Reopened {
-        secondReopens++
-        return reopenSecondAnswer
     }
 
     var promotes = 0

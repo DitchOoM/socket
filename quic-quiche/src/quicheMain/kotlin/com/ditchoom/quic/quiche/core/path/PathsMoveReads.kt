@@ -199,6 +199,23 @@ internal fun Move.serves(
     return open.serves(wanted)
 }
 
+/**
+ * Whether a move open now already goes where [wanted], a socket on a port of its own at the address the connection carries
+ * on, says: unlike [serves], the carrying socket serves nothing, since [wanted] asks for another one.
+ */
+internal fun Move.reopens(
+    held: HeldMove,
+    wanted: MoveWanted,
+): Served =
+    when (this) {
+        is Move.Settled ->
+            when (held) {
+                is HeldMove.None -> Served.Not
+                is HeldMove.Unconfirmed, is HeldMove.Waiting -> serves(held, wanted)
+            }
+        is Move.Asked, is Move.Probing, is Move.Stranded, is Move.Landing -> serves(held, wanted)
+    }
+
 /** Where an unfinished move is headed. */
 internal fun Move.Unfinished.heading(): MoveWanted =
     when (this) {

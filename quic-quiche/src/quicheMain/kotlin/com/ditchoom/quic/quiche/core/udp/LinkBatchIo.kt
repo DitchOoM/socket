@@ -1,4 +1,4 @@
-package com.ditchoom.quic.quiche.link
+package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
@@ -18,82 +18,139 @@ import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SendTarget
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.BatchCapability
-import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.ChannelOpened
-import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.MAX_CACHED_TARGETS
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
-import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
-import com.ditchoom.quic.quiche.core.udp.Reopened
-import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
-import com.ditchoom.quic.quiche.core.udp.SocketClosed
-import com.ditchoom.quic.quiche.core.udp.SocketProbe
-import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.UdpError
-import com.ditchoom.quic.quiche.core.udp.reopenedChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.JdkDatagramEngine
 import com.ditchoom.udp.Opened
-import java.io.IOException
-import java.nio.channels.DatagramChannel
-import com.ditchoom.udp.Reopened as LinkReopened
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
- * QUIC's [DatagramBatchIo] over a [DatagramLink]: the same socket, one datagram per call, reached through the one datagram
- * seam every other protocol uses. A test switch selects it ([JdkIoMode.Link]); what ships is [com.ditchoom.quic.quiche.core.udp.NioOneByOne].
+ * What opens the link of a client's second socket: the platform's own sockets, beside the carrying one's link, bound to
+ * [bind]'s address on a port of its own, connected to the same peer, pinned as [pin] says.
+ */
+@OptIn(InternalDatagramLoopApi::class)
+internal fun interface BesideLinks {
+    fun open(
+        carrying: Opened.Link,
+        bind: PathKey,
+        pin: SocketPin,
+    ): BesideLink
+}
+
+/** What opening a second socket's link made. */
+@OptIn(InternalDatagramLoopApi::class)
+internal sealed interface BesideLink {
+    class Made(
+        val opened: Opened.Link,
+        val local: PathKey,
+    ) : BesideLink
+
+    class Refused(
+        val thrown: Thrown,
+    ) : BesideLink
+
+    data object Unpinnable : BesideLink
+
+    /** A socket that reports no internet address cannot carry a path. */
+    data object Unsupported : BesideLink
+}
+
+/** Whether the socket under a link is still open: the platform reads its channel or its descriptor. */
+internal fun interface LinkProbe {
+    fun of(link: DatagramLink): SocketProbe
+}
+
+/** A link of this io, and the ticket its socket goes by. */
+@OptIn(InternalDatagramLoopApi::class)
+private class Held(
+    val opened: Opened.Link,
+    val ticket: SocketTicket,
+)
+
+/** The links of one socket: the carrying one, and the second beside it while a client moves, or the one a landed move left. */
+@OptIn(InternalDatagramLoopApi::class)
+private class Links(
+    val carrying: Held,
+    val second: Second,
+)
+
+private sealed interface Second {
+    data object None : Second
+
+    /** Being probed: read, and written best effort. */
+    class Open(
+        val held: Held,
+    ) : Second
+
+    /** Read, never written: a datagram for [held]'s ticket goes nowhere. */
+    class Left(
+        val held: Held,
+    ) : Second
+}
+
+/**
+ * QUIC's [DatagramBatchIo] over [DatagramLink]s: one link per socket, so the carrying socket and the one a move opens beside
+ * it are two links, reached through the one datagram seam every other protocol uses.
  *
  * It copies nothing. A send names the batch's own block and the datagram's place in it; a receive lends the link one of the
  * loop's receive buffers as a one-slot block, so the datagram lands where QUIC reads it. One datagram per call means one link
- * call per datagram, which is what the NIO io does with one channel call.
+ * call per datagram.
  *
- * What it does not do: a second socket beside the carrying one (migration probes) and a server's sibling sockets: the link
- * has one socket per link, so [openBeside] answers [Beside.Unsupported] and a datagram addressed to another socket's ticket is
- * taken and goes nowhere, as the interface says of a socket this io does not hold.
+ * What it does not do: a server's sibling sockets (a server's listener is not on a link): a datagram addressed to a
+ * socket this io does not hold is taken and goes nowhere, as the interface says.
  *
  * Sends from several lanes at once are serialized here: a link is used by one thread at a time, and the lanes of one socket are not.
  */
 @LoopOnly
-@OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
+@OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, ExperimentalAtomicApi::class)
 internal class LinkBatchIo(
-    private val opened: Opened.Link,
+    first: Opened.Link,
+    private val besides: BesideLinks,
+    private val probing: LinkProbe,
     private val maxCachedPeers: Int = MAX_CACHED_TARGETS,
 ) : DatagramBatchIo {
-    private val link: DatagramLink = opened.link
     override val capability: BatchCapability = BatchCapability.OneByOne
 
-    private val sendLock = Any()
+    private val links = AtomicReference(Links(Held(first, SocketTicket.FIRST), Second.None))
 
+    private val sendLock = Any()
     private val sendRecords = OneRecord()
     private val slot = OneSlot()
     private val peers = HashMap<PathKey, PeerKey>()
     private val paths = HashMap<PeerKey, PathKey>()
 
-    /** The channel in use now: the link's wait names it, and [reopen] replaces it. */
-    val channel: DatagramChannel
-        get() = (link.waits as LinkWaits.Channel).channel.channel() as DatagramChannel
+    /** What the poller watches for the carrying socket now. */
+    fun carryingWaits(): LinkWaits = links.load().carrying.opened.link.waits
+
+    /** What the poller watches for the second socket, once one is open or left; the carrying socket's otherwise. */
+    fun secondWaits(): LinkWaits =
+        when (val second = links.load().second) {
+            is Second.Open -> second.held.opened.link.waits
+            is Second.Left -> second.held.opened.link.waits
+            is Second.None -> carryingWaits()
+        }
 
     override fun send(batch: SendBatch): SendBatchResult =
         synchronized(sendLock) {
+            val now = links.load()
             val memory = batch.storage.owner
             for (n in 0 until batch.pending) {
-                // The second socket is not held here: its datagrams are taken and go nowhere.
-                if (batch.socketOf(n) != SocketTicket.FIRST) continue
+                val ticket = batch.socketOf(n)
                 val target =
                     when (val to = batch.targetOf(n)) {
                         is SendTarget.ConnectedPeer -> PeerKey.Unknown
                         is SendTarget.ServerReply -> peerOf(to.to)
                     }
                 sendRecords.set(memory, batch.offsetOf(n), batch.lengthOf(n), target)
+                if (ticket != now.carrying.ticket) {
+                    sendBeside(now.second, ticket)
+                    continue
+                }
+                val link = now.carrying.opened.link
                 when (val result = link.send(sendRecords)) {
-                    is SendResult.Refused -> return SendBatchResult.Partial(n, udpErrorOf(result.refusal))
+                    is SendResult.Refused -> return SendBatchResult.Partial(n, errorOf(result.refusal, now))
                     is SendResult.Took ->
                         when (val outcome = sendRecords.outcome) {
-                            RecordOutcome.Sent -> datagramsSent.incrementAndGet()
+                            RecordOutcome.Sent -> Unit
                             RecordOutcome.WouldBlock -> return SendBatchResult.Partial(n, UdpError.WouldBlock)
                             // A full interface queue: QUIC's own policy for ENOBUFS (a datagram of its own that is dropped and retransmitted) applies.
                             RecordOutcome.NoBuffers -> return SendBatchResult.Partial(n, UdpError.NoBufferSpace)
@@ -104,7 +161,38 @@ internal class LinkBatchIo(
             SendBatchResult.AllTaken
         }
 
-    override fun receive(into: ReceiveBatch): ReceiveBatchResult {
+    /** The datagram in the send record, for the second socket [ticket] names, if it is open: best effort, so what it refuses is dropped. */
+    private fun sendBeside(
+        second: Second,
+        ticket: SocketTicket,
+    ) {
+        when (second) {
+            is Second.Open -> if (second.held.ticket == ticket) second.held.opened.link.send(sendRecords)
+            // A left socket is read, never written; a ticket nothing holds goes nowhere.
+            is Second.Left, is Second.None -> Unit
+        }
+    }
+
+    /** A refusal of the carrying link, or the swap's: a send that read the links before a promotion and met the old one closed. */
+    private fun errorOf(
+        refusal: DatagramRefusal,
+        used: Links,
+    ): UdpError = if (links.load() !== used) UdpError.Replaced else udpErrorOf(refusal)
+
+    override fun receive(into: ReceiveBatch): ReceiveBatchResult = receiveFrom(links.load().carrying.opened.link, into, ReadFailure.Reported)
+
+    override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
+        when (val second = links.load().second) {
+            is Second.Open -> receiveFrom(second.held.opened.link, into, ReadFailure.ReadAsNothing)
+            is Second.Left -> receiveFrom(second.held.opened.link, into, ReadFailure.ReadAsNothing)
+            is Second.None -> ReceiveBatchResult.Nothing
+        }
+
+    private fun receiveFrom(
+        link: DatagramLink,
+        into: ReceiveBatch,
+        refusal: ReadFailure,
+    ): ReceiveBatchResult {
         var got = 0
         var cut = 0
         val size = into.limits.maxDatagramSize
@@ -115,7 +203,11 @@ internal class LinkBatchIo(
             val result = link.receive(slot)
             if (result is ReceiveResult.Refused) {
                 into.giveBack(buffer)
-                return if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Failed(udpErrorOf(result.refusal))
+                return when {
+                    got > 0 -> ReceiveBatchResult.Got
+                    refusal == ReadFailure.ReadAsNothing -> ReceiveBatchResult.Nothing
+                    else -> ReceiveBatchResult.Failed(udpErrorOf(result.refusal))
+                }
             }
             if (slot.truncated > 0) {
                 into.giveBack(buffer)
@@ -128,33 +220,61 @@ internal class LinkBatchIo(
                 break
             }
             into.received(buffer, slot.length, pathOf(slot.peer), ArrivedOn.Unreported)
-            datagramsReceived.incrementAndGet()
             got++
         }
         return if (got + cut > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
     }
 
-    override fun probe(): SocketProbe = if (channel.isOpen) SocketProbe.Open else SocketProbe.Closed
+    override fun probe(): SocketProbe = probing.of(links.load().carrying.opened.link)
 
-    override fun reopen(): Reopened =
-        when (val result = opened.paths.reopen()) {
-            LinkReopened.SameEndpoint -> Reopened.SameEndpoint
-            is LinkReopened.Refused -> Reopened.Refused(Thrown(IOException("the link could not re-open: ${result.refusal}")))
+    override fun openBeside(
+        bind: PathKey,
+        ticket: SocketTicket,
+        pin: SocketPin,
+    ): Beside {
+        closeSecond()
+        val was = links.load()
+        return when (val made = besides.open(was.carrying.opened, bind, pin)) {
+            is BesideLink.Made -> {
+                links.store(Links(was.carrying, Second.Open(Held(made.opened, ticket))))
+                Beside.Opened(made.local)
+            }
+            is BesideLink.Refused -> Beside.Refused(made.thrown)
+            is BesideLink.Unpinnable -> Beside.Unpinnable
+            is BesideLink.Unsupported -> Beside.Unsupported
         }
-
-    override fun close(): SocketClosed {
-        link.close()
-        return SocketClosed
     }
 
-    companion object {
-        /** Datagrams every [LinkBatchIo] of this process sent and received: what a test reads to see its lane really ran on a link. */
-        val datagramsSent =
-            java.util.concurrent.atomic
-                .AtomicLong()
-        val datagramsReceived =
-            java.util.concurrent.atomic
-                .AtomicLong()
+    /**
+     * The second socket carries, and the old one is left, read until [closeSecond]. A send that read the links before this
+     * store may still complete on the old one, as it would have a moment earlier; none that reads them after does.
+     */
+    override fun promote() {
+        val was = links.load()
+        val second =
+            when (val now = was.second) {
+                is Second.Open -> now
+                is Second.Left, is Second.None -> return
+            }
+        links.store(Links(second.held, Second.Left(was.carrying)))
+    }
+
+    override fun closeSecond() {
+        val was = links.load()
+        val held =
+            when (val second = was.second) {
+                is Second.Open -> second.held
+                is Second.Left -> second.held
+                is Second.None -> return
+            }
+        links.store(Links(was.carrying, Second.None))
+        held.opened.link.close()
+    }
+
+    override fun close(): SocketClosed {
+        closeSecond()
+        links.load().carrying.opened.link.close()
+        return SocketClosed
     }
 
     private fun peerOf(path: PathKey): PeerKey {
@@ -185,6 +305,9 @@ internal class LinkBatchIo(
         return made
     }
 }
+
+/** What a receive makes of a link's refusal: the carrying socket's is reported, a probe's is read as nothing waiting. */
+private enum class ReadFailure { Reported, ReadAsNothing }
 
 /** The one datagram of a send call, as the link reads records. */
 @OptIn(InternalIoApi::class)
@@ -293,21 +416,5 @@ internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
         DatagramRefusal.WouldBlock -> UdpError.WouldBlock
         DatagramRefusal.NoBuffers -> UdpError.NoBufferSpace
         DatagramRefusal.Closed -> UdpError.SocketClosed
-        else -> UdpError.Unnamed(Thrown(IOException("the link refused: $refusal")))
+        else -> UdpError.Unnamed(Thrown(IllegalStateException("the link refused: $refusal")))
     }
-
-/** QUIC's io over a link on [channel], which QUIC opened with its own pin, DF and buffer policy; a re-open keeps that policy. */
-@OptIn(InternalDatagramLoopApi::class)
-internal fun linkOver(
-    channel: DatagramChannel,
-    maxCachedPeers: Int,
-): LinkBatchIo =
-    LinkBatchIo(
-        JdkDatagramEngine().adopt(channel) { old ->
-            when (val fresh = reopenedChannel(old)) {
-                is ChannelOpened.Channel -> fresh.channel
-                is ChannelOpened.Refused -> throw IOException("the socket could not be re-opened", fresh.thrown.throwable)
-            }
-        },
-        maxCachedPeers,
-    )

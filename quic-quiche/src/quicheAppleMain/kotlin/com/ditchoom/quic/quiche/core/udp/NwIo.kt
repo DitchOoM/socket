@@ -128,7 +128,6 @@ internal class NwIo(
         }
 
     /** The connection follows the device's paths itself: the same connection is the same endpoint. */
-    override fun reopen(): Reopened = Reopened.SameEndpoint
 
     /**
      * Starts a second connection to the peer on the path that leads there now, or, pinned, on an interface of the kind

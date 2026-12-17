@@ -25,7 +25,6 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
-import com.ditchoom.quic.quiche.core.udp.Reopened
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -352,8 +351,6 @@ private class ScriptedIo : DatagramBatchIo {
     }
 
     override fun probe(): SocketProbe = SocketProbe.Open
-
-    override fun reopen(): Reopened = Reopened.SameEndpoint
 
     override fun close(): SocketClosed = SocketClosed
 }

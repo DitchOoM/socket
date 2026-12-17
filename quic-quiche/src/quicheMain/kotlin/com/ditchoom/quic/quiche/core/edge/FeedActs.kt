@@ -54,6 +54,9 @@ private fun needOf(carried: Carried): Need =
         is SocketPin.Network -> Need.Optional
     }
 
+/** The address [carried] is bound to, on a port of its own. */
+internal fun sameAddressAnyPort(carried: PathKey): PathKey = PathKey(carried.family, 0, carried.hi, carried.lo)
+
 internal fun priorOf(network: NetworkId): RttPrior = RttPrior(HandshakeRule.priorOf(linkClassOf(network)))
 
 /** One reading of the monitor, the route to the peer asked for it, and the socket that carried as it was read. */
@@ -80,7 +83,11 @@ internal suspend fun FeedTarget.act(
         HomeStep.Gone -> network(NetworkChange.Gone)
         HomeStep.Moved -> network(NetworkChange.Moved)
         HomeStep.Migrate -> towardRoute(now, bindKey) { bind, network -> migrate(bind, prior, network, named, needOf(now.carried)) }
-        HomeStep.Rehome, HomeStep.Claim -> rehome(now.carried.ticket, named)
+        HomeStep.Claim -> rehome(now.carried.ticket, named)
+        HomeStep.Rehome -> {
+            rehome(now.carried.ticket, named)
+            reopen(sameAddressAnyPort(now.carried.local), prior, named)
+        }
         HomeStep.Rebind -> towardRoute(now, bindKey) { bind, network -> rebind(bind, prior, network, SocketPin.Default, NextRung.Same) }
     }
 }

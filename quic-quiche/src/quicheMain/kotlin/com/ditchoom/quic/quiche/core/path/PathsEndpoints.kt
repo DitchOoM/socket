@@ -113,7 +113,7 @@ internal sealed interface Move {
 }
 
 /** Whether the second socket a loop refused was the one a move asked for, which then ended. */
-internal enum class SecondHeld { Lost, Stale }
+internal enum class SecondHeld { Lost, LostReopen, Stale }
 
 /** Whether an answer of the loop names the socket a move asked for and still awaits. */
 internal sealed interface Awaited {

@@ -150,7 +150,6 @@ internal class Turn(
         c.flight.network(now, change.ordinal)
         when (c.network.changed(change)) {
             NetworkStep.Nudge -> c.networkUsable(now)
-            NetworkStep.NudgeAfresh -> c.carryingRehomed(now)
             NetworkStep.Wait -> Unit
             NetworkStep.Probe -> c.probeNow()
         }

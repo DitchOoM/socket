@@ -14,7 +14,6 @@ import com.ditchoom.quic.quiche.core.udp.LentDrops
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
-import com.ditchoom.quic.quiche.core.udp.Reopened
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -153,9 +152,6 @@ internal class LentIo(
                 }
             is Live.Closed -> SocketProbe.Closed
         }
-
-    /** The owner's socket is the owner's to follow the network with: it is the same endpoint. */
-    override fun reopen(): Reopened = Reopened.SameEndpoint
 
     /** Ends this io's use of the channel, which stays open; one that never started gives its claim and slots back. */
     override fun close(): SocketClosed {

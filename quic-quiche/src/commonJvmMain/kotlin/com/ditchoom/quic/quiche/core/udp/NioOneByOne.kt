@@ -37,12 +37,12 @@ internal class NioOneByOne(
     private val targets: Array<HashMap<PathKey, InetSocketAddress>> = Array(sends.size) { HashMap() }
     private val senders = HashMap<InetSocketAddress, PathKey>()
 
-    /** The channel in use now; [reopen] replaces it. */
+    /** The channel in use now; [promote] replaces it. */
     val channel: DatagramChannel get() = cell.load()
 
     override fun send(batch: SendBatch): SendBatchResult {
         val channels = cell.channels()
-        val channel = channels.held.channel()
+        val channel = channels.held
         if (sendStorages[batch.lane] !== batch.storage) {
             when (val backed = JdkBytes.of(batch.storage)) {
                 is JdkBacked.Backed -> sendBuffers[batch.lane] = backed.bytes.view.duplicate()
@@ -162,8 +162,6 @@ internal class NioOneByOne(
 
     override fun probe(): SocketProbe = if (cell.load().isOpen) SocketProbe.Open else SocketProbe.Closed
 
-    override fun reopen(): Reopened = cell.reopen()
-
     override fun openBeside(
         bind: PathKey,
         ticket: SocketTicket,
@@ -173,8 +171,6 @@ internal class NioOneByOne(
             null -> Beside.Unsupported
             else -> cell.openBeside(address, ticket, pin)
         }
-
-    override fun reopenSecond(): Reopened = cell.reopenSecond()
 
     override fun promote() = cell.promote()
 

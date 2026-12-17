@@ -93,6 +93,7 @@ class RebindFeedTests {
     ) : FeedTarget {
         val migrates = ArrayList<PathKey>()
         var rehomes = 0
+        var reopens = 0
 
         override fun network(change: NetworkChange) = rig().conn.submit(NetworkWork(change))
 
@@ -112,6 +113,14 @@ class RebindFeedTests {
             network: NetworkId,
         ) {
             rehomes++
+        }
+
+        override fun reopen(
+            bind: PathKey,
+            prior: RttPrior,
+            network: NetworkId,
+        ) {
+            reopens++
         }
 
         override fun rebind(

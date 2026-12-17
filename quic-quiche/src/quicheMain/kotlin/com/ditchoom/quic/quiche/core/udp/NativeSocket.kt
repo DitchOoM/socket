@@ -23,8 +23,7 @@ internal sealed interface Receiving {
 /**
  * A UDP socket `qnet` opened: non-blocking, close-on-exec, its buffers asked of the kernel and read back, bound and,
  * for a client, connected. [spec] is the native block the socket was opened from, and holds the carrying socket's local
- * address and network between calls; [reopen] opens it again from the same block on the same local address, port and
- * network. A client's move opens a second descriptor beside it ([openBeside]), which [promote] makes the carrying one,
+ * address and network between calls. A client's move opens a second descriptor beside it ([openBeside]), which [promote] makes the carrying one,
  * leaving the old one read only, or [closeSecond] closes, as it closes a left one: never more than two. Its batching
  * is probed once, at open ([SocketOpening]), and [gro] says how `UDP_GRO` went the last time a descriptor was opened.
  */
@@ -58,32 +57,6 @@ internal class NativeSocket internal constructor(
     val grantedReceive: Int get() = spec.intAt(SpecLayout.GRANTED_RCV)
 
     val grantedSend: Int get() = spec.intAt(SpecLayout.GRANTED_SND)
-
-    /**
-     * Loop thread: closes this socket and opens one on the address and port it held, to the same peer. A socket that
-     * cannot be opened there again leaves the cell closed, so no call reaches a descriptor number reused since.
-     */
-    fun reopen(): Reopened {
-        copyRecord(spec, SpecLayout.LOCAL, SpecLayout.BIND)
-        var answer: Reopened = Reopened.SameEndpoint
-        val replaced =
-            cell.replace { old ->
-                shim.close(old)
-                val fd = shim.udpOpenSocket(spec.address)
-                if (fd >= 0) {
-                    options.store(applyOptions(shim, fd, spec.intAt(SpecLayout.BIND), request))
-                    Swapped.To(fd)
-                } else {
-                    answer = Reopened.Refused(Thrown(NativeSocketRefusal(SocketRefusal.of(-fd))))
-                    Swapped.Gone
-                }
-            }
-        return when (replaced) {
-            Quiesced.Quiet -> answer
-            // Closed already: nothing was closed or opened, and the number it held is not this socket's any more.
-            Quiesced.WasClosed -> Reopened.Refused(Thrown(NativeSocketRefusal(SocketRefusal.EBadF)))
-        }
-    }
 
     /**
      * Loop thread: opens a socket on [bind]'s address and a port of its own, on [network], to the same peer, beside this
@@ -120,7 +93,7 @@ internal class NativeSocket internal constructor(
     /**
      * Loop thread, a wildcard listener's: opens a socket bound to [address] on this socket's port, beside it, which takes
      * that address's datagrams from it (`QN_SHARE_ADDRESS`), with the options this one has. The spec block is left as
-     * it was, so [reopen] still opens this socket.
+     * it was.
      */
     fun openSibling(address: PathKey): SiblingOpened {
         val listener = local
@@ -160,38 +133,6 @@ internal class NativeSocket internal constructor(
         options.store(second.options)
         pair.store(NativePair.Draining(second.ticket, second.family, second.cell, left))
         two.cell.close { }
-    }
-
-    /** Loop thread: [reopen] for the second descriptor, on its own address and port; one that cannot be is closed. */
-    fun reopenSecond(): Reopened {
-        val two =
-            when (val now = pair.load()) {
-                is NativePair.Two -> now
-                is NativePair.One, is NativePair.Draining -> return Reopened.SameEndpoint
-            }
-        val old = two.second
-        val carryingLocal = local
-        old.cell.close { fd -> shim.close(fd) }
-        val carryingNetwork = spec.longAt(SpecLayout.NET)
-        putRecord(spec, SpecLayout.BIND, old.local)
-        putNetwork(spec, old.network)
-        val fd = shim.udpOpenSocket(spec.address)
-        spec.putLong(SpecLayout.NET, carryingNetwork)
-        putRecord(spec, SpecLayout.LOCAL, carryingLocal)
-        if (fd < 0) {
-            pair.store(NativePair.One(two.carrying, two.family, two.cell))
-            return Reopened.Refused(Thrown(NativeSocketRefusal(SocketRefusal.of(-fd))))
-        }
-        val applied = applyOptions(shim, fd, old.family, request)
-        pair.store(
-            NativePair.Two(
-                two.carrying,
-                two.family,
-                two.cell,
-                SecondDescriptor(old.ticket, DescriptorCell(fd), old.local, old.family, applied, old.network),
-            ),
-        )
-        return Reopened.SameEndpoint
     }
 
     /** Loop thread: closes the second descriptor, open or left, once no sender is inside a call on it. */

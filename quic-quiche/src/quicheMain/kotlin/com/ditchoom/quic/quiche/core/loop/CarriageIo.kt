@@ -14,8 +14,8 @@ import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.Reopened
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.quic.quiche.core.udp.closedQuietly
@@ -58,7 +58,7 @@ internal class CarriageIo(
         when (carriage) {
             is Carriage.Two, is Carriage.Draining -> carryingInput == ReceiveInput.Backlog || besideInput == ReceiveInput.Backlog
             is Carriage.One, is Carriage.Opening, is Carriage.Lent -> carryingInput == ReceiveInput.Backlog
-            is Carriage.Unplaced, is Carriage.Dead, is Carriage.Unpolled, is Carriage.Left -> false
+            is Carriage.Unplaced, is Carriage.Dead, is Carriage.Left -> false
         }
 
     /**
@@ -82,7 +82,7 @@ internal class CarriageIo(
                 is Carriage.Two -> carriage.carrying.ticket
                 is Carriage.Draining -> carriage.carrying.ticket
                 is Carriage.Lent -> SocketTicket.FIRST
-                is Carriage.Unplaced, is Carriage.Dead, is Carriage.Unpolled, is Carriage.Left -> return
+                is Carriage.Unplaced, is Carriage.Dead, is Carriage.Left -> return
             }
         when (route) {
             is Route.Fixed -> readCarrying(on, route, batch, counts, clock, socket)
@@ -142,6 +142,9 @@ internal class CarriageIo(
         counts.received(taken)
         counts.truncated(cut)
     }
+
+    /** Whether the carrying socket is still open. */
+    fun probe(): SocketProbe = io.probe()
 
     /** Opens second socket [ticket] on [bind]'s address beside the carrying one, pinned as [pin] says. */
     fun openBeside(
@@ -205,41 +208,6 @@ internal class CarriageIo(
         val left = carryingInput
         carryingInput = if (besideInput == ReceiveInput.Backlog) ReceiveInput.Backlog else ReceiveInput.Maybe
         besideInput = if (left == ReceiveInput.Backlog) ReceiveInput.Backlog else ReceiveInput.Maybe
-    }
-
-    /** The carrying socket, polled as [token], is reopened on the network up now; one refused stays off the poller. */
-    fun reopenCarrying(
-        poller: Poller,
-        token: Int,
-    ): Reopened {
-        poller.remove(token)
-        val reopened = io.reopen()
-        when (reopened) {
-            is Reopened.SameEndpoint -> {
-                poller.add(refs.carrying, token)
-                carryingInput = ReceiveInput.Maybe
-            }
-            is Reopened.Refused -> Unit
-        }
-        return reopened
-    }
-
-    /** The second socket, polled as [token], is reopened on the network up now; one refused is closed, its slot given back. */
-    fun reopenBeside(
-        poller: Poller,
-        seats: Loop,
-        token: Int,
-    ): Reopened {
-        poller.remove(token)
-        val reopened = io.reopenSecond()
-        when (reopened) {
-            is Reopened.SameEndpoint -> seatBeside(poller, token)
-            is Reopened.Refused -> {
-                seats.unseat(token)
-                closeBeside()
-            }
-        }
-        return reopened
     }
 
     /**

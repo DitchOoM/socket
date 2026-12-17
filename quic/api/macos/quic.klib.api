@@ -270,7 +270,6 @@ final enum class com.ditchoom.quic/NetworkChangeKind : kotlin/Enum<com.ditchoom.
     enum entry Moved // com.ditchoom.quic/NetworkChangeKind.Moved|null[0]
     enum entry PinnedLost // com.ditchoom.quic/NetworkChangeKind.PinnedLost|null[0]
     enum entry Rehomed // com.ditchoom.quic/NetworkChangeKind.Rehomed|null[0]
-    enum entry SecondRehomed // com.ditchoom.quic/NetworkChangeKind.SecondRehomed|null[0]
     enum entry Usable // com.ditchoom.quic/NetworkChangeKind.Usable|null[0]
 
     final val entries // com.ditchoom.quic/NetworkChangeKind.entries|#static{}entries[0]
@@ -323,6 +322,7 @@ final enum class com.ditchoom.quic/PathMoveStep : kotlin/Enum<com.ditchoom.quic/
     enum entry RebindServed // com.ditchoom.quic/PathMoveStep.RebindServed|null[0]
     enum entry RebindStale // com.ditchoom.quic/PathMoveStep.RebindStale|null[0]
     enum entry Refused // com.ditchoom.quic/PathMoveStep.Refused|null[0]
+    enum entry ReopenKept // com.ditchoom.quic/PathMoveStep.ReopenKept|null[0]
     enum entry Reprobed // com.ditchoom.quic/PathMoveStep.Reprobed|null[0]
     enum entry SecondLost // com.ditchoom.quic/PathMoveStep.SecondLost|null[0]
     enum entry Silent // com.ditchoom.quic/PathMoveStep.Silent|null[0]

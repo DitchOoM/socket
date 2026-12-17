@@ -31,6 +31,7 @@ internal actual fun jdkSocketIo(
     socket: StackSocket.Jdk,
     sends: List<NativeBytes>,
     maxPeersCached: Int,
+    role: SocketRole,
 ): SocketIo = socket.socket.never()
 
 internal actual fun descriptorRef(io: NativeIo): SocketRef = socketRefOf { PollHandle.Descriptor(io.descriptor()) }

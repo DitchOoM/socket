@@ -158,7 +158,7 @@ internal fun StackSocket.ioOf(
     wake: () -> Unit,
 ): SocketIo =
     when (this) {
-        is StackSocket.Jdk -> jdkSocketIo(this, sends, maxPeersCached)
+        is StackSocket.Jdk -> jdkSocketIo(this, sends, maxPeersCached, role)
         is StackSocket.Native -> {
             val from =
                 when (role) {
@@ -255,6 +255,7 @@ internal expect fun jdkSocketIo(
     socket: StackSocket.Jdk,
     sends: List<NativeBytes>,
     maxPeersCached: Int,
+    role: SocketRole,
 ): SocketIo
 
 /** The handle the poller watches for a native socket: its descriptor now, read again after a reopen. */

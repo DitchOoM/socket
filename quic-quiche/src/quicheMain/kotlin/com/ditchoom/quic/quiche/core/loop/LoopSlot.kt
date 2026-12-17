@@ -147,8 +147,6 @@ internal fun Route.told(fact: MoveFact) {
         is MoveFact.Promoted -> conn.submitFromLoop(PromotedWork(fact.ticket))
         is MoveFact.SecondLost -> conn.submitFromLoop(SecondLostWork(fact.ticket))
         is MoveFact.LeftClosed -> conn.submitFromLoop(LeftClosedWork(fact.ticket, fact.why))
-        is MoveFact.CarryingRehomed -> conn.submitFromLoop(NetworkWork(NetworkChange.Rehomed))
-        is MoveFact.BesideRehomed -> conn.submitFromLoop(NetworkWork(NetworkChange.SecondRehomed))
         is MoveFact.OnNetwork -> conn.submitFromLoop(NetworkWork(NetworkChange.Usable))
     }
 }

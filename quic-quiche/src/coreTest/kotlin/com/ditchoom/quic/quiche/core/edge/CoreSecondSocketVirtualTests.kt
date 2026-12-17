@@ -247,7 +247,6 @@ class CoreSecondSocketVirtualTests {
             launch { runCatching { while (true) echoOne(serverSide) } }
             val first = pair.clientPort()
             pair.deadClientPorts += first + 1
-            pair.refuseSecondReopen = true
             move(pair)
             pair.runUntil(within = 2.seconds) { pair.clientSockets == 2 }
             pair.client.parts.rehome(pair.secondTicket(), REHOME_NETWORK)

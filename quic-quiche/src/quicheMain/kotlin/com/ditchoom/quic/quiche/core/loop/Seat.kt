@@ -121,7 +121,7 @@ private fun Carriage.besidePin(): SocketPin =
     when (this) {
         is Carriage.Opening -> beside.pin
         is Carriage.Two -> beside.pin
-        is Carriage.Unplaced, is Carriage.One, is Carriage.Draining, is Carriage.Lent, is Carriage.Dead, is Carriage.Unpolled,
+        is Carriage.Unplaced, is Carriage.One, is Carriage.Draining, is Carriage.Lent, is Carriage.Dead,
         is Carriage.Left,
         ->
             SocketPin.Default

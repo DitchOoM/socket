@@ -197,7 +197,11 @@ internal class ClientPaths(
     /** The loop refused the socket [ticket] names: the move that asked for it ends, and the connection stays where it is. */
     fun refused(ticket: SocketTicket): SecondHeld =
         when (val awaited = move.awaiting(ticket)) {
-            is Awaited.Ask -> SecondHeld.Lost.also { move = Move.Settled(awaited.asked.from) }
+            is Awaited.Ask ->
+                when (awaited.asked.toward.cause) {
+                    WantCause.Route -> SecondHeld.Lost
+                    WantCause.Reopen -> SecondHeld.LostReopen
+                }.also { move = Move.Settled(awaited.asked.from) }
             is Awaited.Stale -> SecondHeld.Stale
         }
 
@@ -254,6 +258,9 @@ internal class ClientPaths(
 
     /** Whether a move open now already goes where [wanted] says ([Move.serves]). */
     fun serves(wanted: MoveWanted): Served = move.serves(hold.held, wanted)
+
+    /** As [serves], but the socket the connection carries on never counts: [wanted] is the same address on a port of its own ([Move.reopens]). */
+    fun reopens(wanted: MoveWanted): Served = move.reopens(hold.held, wanted)
 
     /**
      * The standby link was let go: a move toward it that is still unfinished is given up, its second socket closed, and

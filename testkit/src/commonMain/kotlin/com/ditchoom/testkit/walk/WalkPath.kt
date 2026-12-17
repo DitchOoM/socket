@@ -83,11 +83,11 @@ public sealed interface WalkPath {
                     Failed(Unmoved.Other(token))
                 "RebindGaveUp" -> GaveUp
                 // The network monitor's news.
-                "Usable", "Rehomed", "Gone", "PinnedLost", "SecondRehomed",
+                "Usable", "Rehomed", "Gone", "PinnedLost",
                 // Marks of a path or a move that neither open nor end one.
                 "Unpinned", "Reprobed", "Challenged", "PushedOut", "PushAtCapacity", "PushRefused",
                 "Silent", "Answering", "Pinged", "Rebind", "RebindStale", "RebindServed", "RebindHeld", "RebindForbidden",
-                "LeftClosedSocketFailed", "LeftClosedFurtherMove", "LeftClosedMoveGivenUp",
+                "LeftClosedSocketFailed", "LeftClosedFurtherMove", "LeftClosedMoveGivenUp", "ReopenKept",
                 -> Unrelated
                 else -> Unknown(token)
             }

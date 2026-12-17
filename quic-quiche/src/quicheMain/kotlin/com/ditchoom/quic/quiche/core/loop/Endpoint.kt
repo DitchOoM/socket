@@ -160,11 +160,11 @@ internal class Endpoint(
     }
 
     /**
-     * The address of the socket [ticket] names is on [network] now: the socket holding the connection's address (the
-     * second one, while a move is open) is reopened on the same address and port if it was on another network, and
-     * its connection told in this pass, so it sends at once. A carrying socket that cannot be reopened ends its
-     * connection; a lent one is never reopened, and nothing is once the connection is past its close point: quiche
-     * holds its close on the socket it has.
+     * The address of the socket [ticket] names is on [network] now. The socket stays: a socket on no named network takes
+     * the name, one already on it tells its connection it can send, and one on another network is only looked at, a
+     * socket that is gone ending its connection. The connection moves to a new socket on a fresh port when its edge
+     * asks ([com.ditchoom.quic.quiche.core.conn.ReopenWork]). Nothing happens to a lent socket, nor once the connection
+     * is past its close point: quiche holds its close on the socket it has.
      */
     fun rehome(
         poller: Poller,
@@ -312,8 +312,8 @@ internal class Endpoint(
     private fun told(fact: MoveFact) {
         when (fact) {
             // The carrying token was off the poller, and its write interest with it.
-            is MoveFact.Promoted, is MoveFact.CarryingRehomed -> interest = WriteInterest.None
-            is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.SecondLost, is MoveFact.BesideRehomed,
+            is MoveFact.Promoted -> interest = WriteInterest.None
+            is MoveFact.None, is MoveFact.Moved, is MoveFact.Refused, is MoveFact.SecondLost,
             is MoveFact.LeftClosed,
             is MoveFact.OnNetwork,
             -> Unit

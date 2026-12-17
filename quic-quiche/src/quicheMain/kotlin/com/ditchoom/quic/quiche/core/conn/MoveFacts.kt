@@ -118,6 +118,13 @@ internal fun ConnParts.served(wanted: MoveWanted): Served =
         is Paths.Server -> Served.Not
     }
 
+/** Inside: whether a client's open move already goes to [wanted]'s address on its network; the carrying socket serves nothing here. */
+internal fun ConnParts.reopens(wanted: MoveWanted): Served =
+    when (val paths = slots.paths) {
+        is Paths.Client -> paths.paths.reopens(wanted)
+        is Paths.Server -> Served.Not
+    }
+
 /**
  * Inside: a client's socket is wanted on [wanted]'s address. Before its handshake is confirmed the want is held, and
  * asked once it is (RFC 9000 §9); after, it moves once the path from there can be probed.

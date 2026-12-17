@@ -51,17 +51,16 @@ class ReceiveSlotsTests {
     }
 
     @Test
-    fun stopAndReopenWithArmedSlotsReturnEveryBufferToThePoolOnce() {
+    fun stopWithArmedSlotsReturnEveryBufferToThePoolOnce() {
         val (server, client) = pair()
         val pool = poolOf()
         val batch = ReceiveBatch(pool, LIMITS)
         send(client, 3)
         drain(server, batch, 3)
         assertEquals(SLOTS, batch.slots.armed() + pool.available(), "released and armed buffers are every buffer")
-        assertIs<Reopened.SameEndpoint>(server.reopen())
         send(client, 2)
         val got = drain(server, batch, 2)
-        assertEquals(listOf(1, 1), got.map { it.second }, "bytes of a datagram received after the reopen")
+        assertEquals(listOf(1, 1), got.map { it.second }, "bytes of a datagram received after the first drain")
         batch.disarm()
         assertEquals(0, batch.slots.armed())
         assertEquals(SLOTS, pool.available())
