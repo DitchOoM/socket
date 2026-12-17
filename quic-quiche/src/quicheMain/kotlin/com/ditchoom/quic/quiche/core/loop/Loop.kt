@@ -81,7 +81,7 @@ internal class Loop(
     val flight = LoopFlight(made)
     val callerCounts = CallerCounts()
     val port = loopPort(poller, callerCounts)
-    val life = LoopLifeCell().also { listForFailures(this) }
+    val life = LoopLifeCell(listForFailures(this))
 
     /** The lanes of handler pools whose steps a pass resumed, made ready together at its end, and the lanes run here. */
     val handlers = LoopHandlers(Runnable { port.poke() }, name, handlerStallBound, counts, clock)
