@@ -67,6 +67,23 @@ internal class NioSeatChannel(
             throw wrapJvmException(e)
         }
 
+    override fun endOutput() {
+        try {
+            channel.shutdownOutput()
+        } catch (_: Exception) {
+            // Already closed, or the peer is gone: no FIN to send.
+        }
+    }
+
+    override fun discard(): Int =
+        try {
+            val drop = drops.get()
+            drop.clear()
+            channel.read(drop)
+        } catch (e: IOException) {
+            throw wrapJvmException(e)
+        }
+
     override fun closeNow() = channel.blockingClose()
 
     override fun abortNow() {
@@ -89,6 +106,9 @@ internal class NioSeatChannel(
 
     private companion object {
         const val INITIAL_SOURCES = 16
+
+        /** What [discard] reads into: one buffer for each loop thread (the only threads that discard), never one for each connection. */
+        val drops: ThreadLocal<ByteBuffer> = ThreadLocal.withInitial { ByteBuffer.allocateDirect(16 * 1024) }
     }
 }
 

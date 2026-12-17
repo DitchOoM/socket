@@ -144,6 +144,15 @@ internal class RawTlsPeer : AutoCloseable {
         socket.getOutputStream().flush()
     }
 
+    /** Sends [count] bytes of application data, which the client may never read. */
+    fun sendData(count: Int) {
+        val out = ByteBuffer.allocate(engine.session.packetBufferSize + count)
+        engine.wrap(ByteBuffer.wrap(ByteArray(count) { 0x55 }), out)
+        out.flip()
+        socket.getOutputStream().write(out.array(), 0, out.limit())
+        socket.getOutputStream().flush()
+    }
+
     /** Ends the connection with a reset. */
     fun reset() {
         socket.setSoLinger(true, 0)

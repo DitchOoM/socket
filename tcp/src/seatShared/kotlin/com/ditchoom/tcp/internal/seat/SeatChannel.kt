@@ -23,6 +23,15 @@ internal interface SeatChannel :
     /** Any thread: the socket is closed now, its input and output shut first. Never throws. */
     fun closeNow()
 
+    /** Loop thread: our direction ends with a FIN after what was written; reads go on. Never throws. */
+    fun endOutput()
+
+    /**
+     * Loop thread: reads what has arrived and throws it away, into one buffer the loop's thread owns (so a connection holds none):
+     * the bytes dropped (more than 0), 0 when nothing is there now, -1 at the peer's end. A failure throws.
+     */
+    fun discard(): Int
+
     /** Loop thread: the connection is reset (what is unsent is dropped, the peer sees an RST) and the socket closed. Never throws. */
     fun abortNow()
 

@@ -27,6 +27,7 @@ import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.after
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.WRITE_EXPIRED
 import com.ditchoom.tcp.internal.nio.moveInto
@@ -51,6 +52,7 @@ import com.ditchoom.transport.io.notTaken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -105,6 +107,9 @@ internal abstract class SeatClientSocket(
         this.socket = seat.nio
         this.seat = seat
     }
+
+    /** The connection's channel, for a test that must know what the kernel holds for it. */
+    internal val nioChannel: SocketChannel get() = socket
 
     override suspend fun remotePort() = (socket.remoteAddressOrNull() as? InetSocketAddress)?.port ?: -1
 
@@ -368,17 +373,46 @@ internal abstract class SeatClientSocket(
         }
     }
 
-    /** The seat first, so a waiting read fails with the close's cause (not the closed channel's), then the channel, whatever the seat did. */
+    /** How long a close may keep reading and dropping what the peer still sends: the goodbye's limit, set by the close. */
+    @Volatile
+    private var drainLimit: Duration = GOODBYE_LIMIT
+
+    /**
+     * The goodbye, then the channel: the seat ends our direction (the FIN) after everything written, reads and drops what still
+     * arrives until the peer's end or [drainLimit], and only then closes the channel (see [TcpSeat.finish]). A close with bytes
+     * the peer sent unread would otherwise reset the connection, and a reset lets the peer's stack throw away what it has not
+     * read yet: our data and our close_notify. The loop does the draining; nothing waits and no thread is held.
+     */
     private suspend fun closeNow(limit: Duration) {
         // The reset command owns the channel (it lingers zero, then closes): a graceful close here could win the race and send a FIN.
         if (reset) return
+        drainLimit = limit
         try {
             sayGoodbye(limit)
-            if (::seat.isInitialized) seat.close()
         } finally {
             // A caller already cancelled (a close in its finally) still closes the channel.
             withContext(NonCancellable) { offTheAndroidMainThread { super.close() } }
         }
+    }
+
+    /** The seat's own close, which seats the channel's last turn on its loop: the channel is closed there, within [drainLimit]. */
+    internal override suspend fun closeChannel() {
+        if (::seat.isInitialized) {
+            val clock = config.clocks.monotonic
+            lateinit var timer: Job
+            val ended = Runnable { timer.cancel() }
+            timer =
+                CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.LAZY) {
+                    clock.sleepUntil(clock.now().after(drainLimit))
+                    seat.endDrain()
+                }
+            if (seat.finish(ended)) {
+                timer.start()
+                return
+            }
+            timer.cancel()
+        }
+        super.closeChannel()
     }
 }
 

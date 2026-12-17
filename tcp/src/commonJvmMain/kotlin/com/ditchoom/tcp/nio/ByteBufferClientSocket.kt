@@ -309,7 +309,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
             }
         }
         try {
-            if (isSocketInitialized) socket.aClose()
+            if (isSocketInitialized) closeChannel()
         } finally {
             releaseBuffers()
             // The end is told last: after the connection's pools gave their memory back, so what it tells is still held is what is out.
@@ -317,6 +317,9 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
             closeState.set(CloseState.Closed)
         }
     }
+
+    /** Ends the channel at a close: closed on return, unless a subclass hands it to something that closes it soon after. */
+    internal open suspend fun closeChannel() = socket.aClose()
 
     /**
      * Resets the connection now (see [ClientSocket.abort]): closed to callers at once, the reset itself a command the owning
