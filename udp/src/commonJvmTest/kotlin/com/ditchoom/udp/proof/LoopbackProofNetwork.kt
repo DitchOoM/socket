@@ -7,6 +7,8 @@
 
 package com.ditchoom.udp.proof
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.io.datagram.LinkWaits
@@ -32,6 +34,8 @@ internal class LoopbackProofNetwork(
     private val boundMillis: Long = 30_000,
 ) : ProofNetwork {
     private val engine = JdkDatagramEngine()
+
+    override val factory: BufferFactory = BufferFactory.Default
     private val selector: Selector = Selector.open()
     private val keys = ArrayList<SelectionKey>()
     private val links = ArrayList<com.ditchoom.io.datagram.DatagramLink>()

@@ -28,6 +28,9 @@ internal interface ProofNetwork {
     /** The address a socket on host [number] (1, 2, ...) asks for: a real network ignores it and binds loopback. */
     fun endpoint(wanted: PeerKey): Endpoint
 
+    /** The memory the hosts on this network get: native where the network's engine needs it. */
+    val factory: BufferFactory
+
     /** Now, in nanoseconds on this network's clock. */
     val now: Nanos
 
@@ -46,6 +49,8 @@ internal class VirtualProofNetwork(
     private val limitMillis: Long = 600_000,
 ) : ProofNetwork {
     val net = VirtualDatagramNet(BufferFactory.Default, latencyNanos = latencyMillis * MS)
+
+    override val factory: BufferFactory = BufferFactory.Default
 
     override fun endpoint(wanted: PeerKey): Endpoint = Endpoint(net.link(wanted), wanted)
 

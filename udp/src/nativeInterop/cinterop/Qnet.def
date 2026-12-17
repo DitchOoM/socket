@@ -1,0 +1,38 @@
+package = com.ditchoom.udp.qnet
+headers = qnet.h
+headerFilter = qnet.h
+# glibc declares sendmmsg/recvmmsg only under _GNU_SOURCE, which must precede the first system header.
+compilerOpts.linux = -D_GNU_SOURCE
+---
+/* The datagram engine's native calls, compiled into this klib from the sources the JVM's libditchoom_qnet compiles
+ * (udp-natives/src/qnet/qnet*.c). */
+#include "qnet.c"
+
+/* The MTU of the interface that holds the address `record` names (family 4 or 6 at +0, the address at +8 and +16 as qnet's records
+ * keep it), or -1 when no interface up has it. Linux only; the datagram engine's payload limit is this less the headers. */
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <sys/ioctl.h>
+static int32_t udp_interface_mtu(const uint8_t *record) {
+    struct ifaddrs *all = NULL;
+    if (getifaddrs(&all) != 0) return -1;
+    int probe = socket(AF_INET, SOCK_DGRAM, 0);
+    int32_t mtu = -1;
+    for (struct ifaddrs *a = all; a != NULL && mtu < 0; a = a->ifa_next) {
+        if (a->ifa_addr == NULL || !(a->ifa_flags & IFF_UP)) continue;
+        if (a->ifa_addr->sa_family != AF_INET && a->ifa_addr->sa_family != AF_INET6) continue;
+        struct sockaddr_storage s;
+        memset(&s, 0, sizeof s);
+        memcpy(&s, a->ifa_addr, a->ifa_addr->sa_family == AF_INET ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6));
+        uint8_t k[24];
+        qn_from_sockaddr(&s, k);
+        if (memcmp(k, record, 4) != 0 || memcmp(k + 8, record + 8, 16) != 0) continue;
+        struct ifreq req;
+        memset(&req, 0, sizeof req);
+        strncpy(req.ifr_name, a->ifa_name, IFNAMSIZ - 1);
+        if (probe >= 0 && ioctl(probe, SIOCGIFMTU, &req) == 0) mtu = req.ifr_mtu;
+    }
+    if (probe >= 0) close(probe);
+    freeifaddrs(all);
+    return mtu;
+}

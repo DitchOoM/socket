@@ -57,6 +57,15 @@ fun KotlinNativeTarget.configureLinuxUdpCinterop(arch: String) {
             defFile("src/nativeInterop/cinterop/UdpSockets.def")
             includeDirs(*systemIncludeDirs.toTypedArray())
         }
+        // The datagram engine's epoll calls: the same C sources the JVM's libditchoom_qnet is built from (:udp-natives, which links
+        // neither quiche nor BoringSSL), compiled into this klib. :quic-quiche still compiles them into a klib of its own; the step
+        // that moves QUIC onto the link drops that one.
+        create("Qnet") {
+            defFile("src/nativeInterop/cinterop/Qnet.def")
+            includeDirs("../udp-natives/src/qnet")
+            // The def includes qnet.c, which includes the rest: every source is an input of the klib.
+            tasks.named(interopProcessingTaskName) { inputs.files(fileTree("../udp-natives/src/qnet") { exclude("test/**") }) }
+        }
     }
 }
 

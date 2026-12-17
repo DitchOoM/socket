@@ -127,7 +127,7 @@ static int32_t qn_gro_count(int32_t total, int32_t gso) {
  * out), as many datagrams as fit `count`. A datagram longer than `size`, or any of a read the kernel cut
  * (`truncated`), is QN_RECV_TRUNCATED and none of its bytes are copied. Returns the datagrams written. */
 static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, int truncated, uint8_t *recs, int32_t count,
-                            int32_t size, const struct sockaddr_storage *from, const uint8_t *dest) {
+                            int32_t size, const struct sockaddr_storage *from, const uint8_t *dest, int32_t ecn) {
     int32_t n = qn_gro_count(total, gso);
     if (n > count) n = count;
     for (int32_t i = 0; i < n; i++) {
@@ -143,6 +143,7 @@ static int32_t qn_gro_split(const uint8_t *data, int32_t total, int32_t gso, int
             memcpy(qn_at(address), data + start, (size_t)length);
             qn_put_received(rec, length, 0);
         }
+        qn_put_ecn(rec, ecn);
         qn_from_sockaddr(from, rec + 16);
         memcpy(rec + QN_RECV_DEST, dest, 24);
     }
@@ -283,8 +284,18 @@ static inline int64_t qn_result(int32_t count, int32_t code, int64_t flags) {
     return (int64_t)(uint32_t)count | ((int64_t)code << 32) | flags;
 }
 
+/* Whether a datagram goes out as IPv4 for its ECN message: its target is IPv4 (the record's family), or it has none and the socket is
+ * IPv4 or `ecn` says the connected peer is (QN_SEND_ECN_MAPPED). `ecn` is the mark's flags: 0 plain, 1 mapped. */
+static int qn_ecn_v4(const uint8_t *target, int family, int32_t ecn_flags) {
+    int32_t target_family;
+    memcpy(&target_family, target, 4);
+    if (target_family == 4) return 1;
+    if (target_family == 6) return 0;
+    return family == AF_INET || ecn_flags == 1;
+}
+
 /* One datagram per system call, each from the source its record names. */
-static int64_t qn_send_one(int fd, int family, int source, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
+static int64_t qn_send_one(int fd, int family, int source, int32_t ecn, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
     for (int32_t i = 0; i < count; i++) {
         uint8_t *r = records + (size_t)i * QN_SEND_RECORD;
         int32_t length;
@@ -292,7 +303,7 @@ static int64_t qn_send_one(int fd, int family, int source, uint8_t *base, int32_
         struct sockaddr_storage to;
         socklen_t to_len = qn_to_sockaddr(r + 8, family, &to);
         union {
-            char buf[QN_PKTINFO_SPACE];
+            char buf[QN_PKTINFO_SPACE + CMSG_SPACE(sizeof(int))];
             struct cmsghdr align;
         } control;
         struct iovec iov = {base + (size_t)i * stride, (size_t)length};
@@ -305,6 +316,11 @@ static int64_t qn_send_one(int fd, int family, int source, uint8_t *base, int32_
             h.msg_namelen = to_len;
         }
         socklen_t used = source == QN_SOURCE_NAMED ? qn_put_source(control.buf, 0, r + QN_SEND_SOURCE) : 0;
+        if (ecn >= 0) {
+            int32_t mark;
+            memcpy(&mark, r + 4, 4);
+            used = qn_put_ecn_send(control.buf, used, mark, qn_ecn_v4(r + 8, family, ecn));
+        }
         if (used > 0) {
             h.msg_control = control.buf;
             h.msg_controllen = used;
@@ -320,18 +336,20 @@ static int64_t qn_send_one(int fd, int family, int source, uint8_t *base, int32_
 
 #if QN_EPOLL
 /* Same target and same source: the target record at +8 and the source record right after it. */
-static int qn_same_target(const uint8_t *a, const uint8_t *b) { return memcmp(a + 8, b + 8, 48) == 0; }
+static int qn_same_target(const uint8_t *a, const uint8_t *b, int ecn) {
+    return memcmp(a + 8, b + 8, 48) == 0 && (ecn < 0 || memcmp(a + 4, b + 4, 4) == 0);
+}
 
 /* sendmmsg, each message one datagram or (with `segments` > 1) one UDP_SEGMENT group: consecutive datagrams to the
  * same target, all of one length but the last, which may be shorter. A message the kernel took is taken whole, so
  * the count of datagrams taken is exact. */
-static int64_t qn_send_multi(int fd, int family, uint8_t *base, int32_t stride, uint8_t *records, int32_t count,
+static int64_t qn_send_multi(int fd, int family, int32_t ecn, uint8_t *base, int32_t stride, uint8_t *records, int32_t count,
                              int32_t segments) {
     struct mmsghdr msgs[QN_MAX_BATCH];
     struct iovec iov[QN_MAX_BATCH];
     struct sockaddr_storage to[QN_MAX_BATCH];
     union {
-        char buf[CMSG_SPACE(sizeof(uint16_t)) + QN_PKTINFO_SPACE];
+        char buf[CMSG_SPACE(sizeof(uint16_t)) + QN_PKTINFO_SPACE + CMSG_SPACE(sizeof(int))];
         struct cmsghdr align;
     } control[QN_MAX_BATCH];
     int32_t datagrams_in[QN_MAX_BATCH];
@@ -351,7 +369,7 @@ static int64_t qn_send_multi(int fd, int family, uint8_t *base, int32_t stride, 
                     uint8_t *next = records + (size_t)(at + group) * QN_SEND_RECORD;
                     int32_t next_size;
                     memcpy(&next_size, next, 4);
-                    if (next_size > size || !qn_same_target(first, next)) break;
+                    if (next_size > size || !qn_same_target(first, next, ecn)) break;
                     group++;
                     if (next_size < size) break; /* a shorter datagram ends its group */
                 }
@@ -382,6 +400,11 @@ static int64_t qn_send_multi(int fd, int family, uint8_t *base, int32_t stride, 
                 used = (socklen_t)CMSG_SPACE(sizeof(uint16_t));
             }
             used = qn_put_source(control[nmsgs].buf, used, first + QN_SEND_SOURCE);
+            if (ecn >= 0) {
+                int32_t mark;
+                memcpy(&mark, first + 4, 4);
+                used = qn_put_ecn_send(control[nmsgs].buf, used, mark, qn_ecn_v4(first + 8, family, ecn));
+            }
             if (used > 0) {
                 h->msg_control = control[nmsgs].buf;
                 h->msg_controllen = used;
@@ -420,7 +443,7 @@ static int64_t qn_recv_each(int fd, uint8_t *recs, int32_t count, int32_t size) 
         struct sockaddr_storage from;
         memset(&from, 0, sizeof from);
         union {
-            char buf[QN_PKTINFO_SPACE];
+            char buf[QN_RECV_CONTROL_SPACE];
             struct cmsghdr align;
         } control;
         struct iovec iov = {qn_at(address), (size_t)size};
@@ -441,6 +464,7 @@ static int64_t qn_recv_each(int fd, uint8_t *recs, int32_t count, int32_t size) 
             return qn_result(i, qn_code(errno), 0);
         }
         qn_put_received(rec, (int32_t)got, (h.msg_flags & MSG_TRUNC) != 0);
+        qn_put_ecn(rec, qn_ecn_bits(&h));
         qn_from_sockaddr(&from, rec + 16);
         qn_dest_of(&h, rec + QN_RECV_DEST);
     }
@@ -455,15 +479,17 @@ QN_EXPORT int64_t qn_udp_send(int32_t fd, int32_t family_of_socket, int32_t mode
                               int64_t records, int32_t count, int32_t segments) {
     int family = family_of_socket == 6 ? AF_INET6 : AF_INET;
     int source = (mode >> QN_SOURCE_SHIFT) & QN_IO_MASK;
+    /* -1 sends no ECN message; 0 sends it by the target's or the socket's family; 1 as 0 for an IPv4 peer over an IPv6 socket. */
+    int32_t ecn = (mode & QN_SEND_ECN) ? ((mode & QN_SEND_ECN_MAPPED) ? 1 : 0) : -1;
     mode &= QN_IO_MASK;
 #if QN_EPOLL
-    if (mode == QN_IO_MULTI) return qn_send_multi(fd, family, qn_at(base), stride, qn_at(records), count, 1);
-    if (mode == QN_IO_SEGMENT) return qn_send_multi(fd, family, qn_at(base), stride, qn_at(records), count, segments);
+    if (mode == QN_IO_MULTI) return qn_send_multi(fd, family, ecn, qn_at(base), stride, qn_at(records), count, 1);
+    if (mode == QN_IO_SEGMENT) return qn_send_multi(fd, family, ecn, qn_at(base), stride, qn_at(records), count, segments);
 #else
     (void)segments;
     if (mode != QN_IO_ONE && qn_msg_x_available()) return qn_send_x(fd, family, source, qn_at(base), stride, qn_at(records), count);
 #endif
-    return qn_send_one(fd, family, source, qn_at(base), stride, qn_at(records), count);
+    return qn_send_one(fd, family, source, ecn, qn_at(base), stride, qn_at(records), count);
 }
 
 #if QN_EPOLL
@@ -484,7 +510,7 @@ QN_EXPORT int64_t qn_udp_recv(int32_t fd, int32_t mode, int64_t records, int32_t
         struct iovec iov[QN_MAX_BATCH];
         struct sockaddr_storage from[QN_MAX_BATCH];
         union {
-            char buf[QN_PKTINFO_SPACE];
+            char buf[QN_RECV_CONTROL_SPACE];
             struct cmsghdr align;
         } control[QN_MAX_BATCH];
         memset(msgs, 0, sizeof(struct mmsghdr) * (size_t)count);
@@ -509,6 +535,7 @@ QN_EXPORT int64_t qn_udp_recv(int32_t fd, int32_t mode, int64_t records, int32_t
         for (int i = 0; i < r; i++) {
             uint8_t *rec = recs + (size_t)i * QN_RECV_RECORD;
             qn_put_received(rec, (int32_t)msgs[i].msg_len, (msgs[i].msg_hdr.msg_flags & MSG_TRUNC) != 0);
+            qn_put_ecn(rec, qn_ecn_bits(&msgs[i].msg_hdr));
             qn_from_sockaddr(&from[i], rec + 16);
             qn_dest_of(&msgs[i].msg_hdr, rec + QN_RECV_DEST);
         }
@@ -555,6 +582,7 @@ struct qn_gro_state {
     int32_t length[QN_GRO_MAX_DATAGRAMS];
     int32_t segment[QN_GRO_MAX_DATAGRAMS];
     int32_t truncated[QN_GRO_MAX_DATAGRAMS];
+    int32_t ecn[QN_GRO_MAX_DATAGRAMS];
     struct sockaddr_storage from[QN_GRO_MAX_DATAGRAMS];
     uint8_t dest[QN_GRO_MAX_DATAGRAMS][24];
 };
@@ -570,7 +598,7 @@ static int32_t qn_gro_deliver(struct qn_gro_state *st, uint8_t *messages, uint8_
         int32_t n = qn_gro_count(left, st->segment[j]);
         if (filled > 0 && filled + n > count) break;
         filled += qn_gro_split(messages + (size_t)j * QN_GRO_MESSAGE_BYTES + st->start, left, st->segment[j], st->truncated[j],
-                               recs + (size_t)filled * QN_RECV_RECORD, count - filled, size, &st->from[j], st->dest[j]);
+                               recs + (size_t)filled * QN_RECV_RECORD, count - filled, size, &st->from[j], st->dest[j], st->ecn[j]);
         if (n > count) {
             st->start += count * st->segment[j];
             break;
@@ -612,7 +640,7 @@ QN_EXPORT int64_t qn_udp_recv_coalesced(int32_t fd, int64_t records, int32_t cou
     struct mmsghdr msgs[QN_MAX_BATCH];
     struct iovec iov[QN_MAX_BATCH];
     union {
-        char buf[CMSG_SPACE(sizeof(int32_t)) + QN_PKTINFO_SPACE];
+        char buf[CMSG_SPACE(sizeof(int32_t)) + QN_RECV_CONTROL_SPACE];
         struct cmsghdr align;
     } control[QN_MAX_BATCH];
     memset(msgs, 0, sizeof(struct mmsghdr) * (size_t)vlen);
@@ -640,6 +668,7 @@ QN_EXPORT int64_t qn_udp_recv_coalesced(int32_t fd, int64_t records, int32_t cou
         st->segment[i] = qn_gro_segment_size(&msgs[i].msg_hdr);
         st->truncated[i] = (msgs[i].msg_hdr.msg_flags & MSG_TRUNC) != 0;
         qn_dest_of(&msgs[i].msg_hdr, st->dest[i]);
+        st->ecn[i] = qn_ecn_bits(&msgs[i].msg_hdr);
     }
     st->first = 0;
     st->count = r;
