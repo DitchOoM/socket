@@ -18,6 +18,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -38,6 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  * live one and the bug would not show.
  */
 private val nodeTls: dynamic = js("require('tls')")
+private val setImmediate: dynamic = js("setImmediate")
 private val nodeNet: dynamic = js("require('net')")
 
 class NodeEarlyClientsTests {
@@ -95,7 +97,19 @@ class NodeEarlyClientsTests {
         bound: Bound,
         arrived: Int,
         waiting: Int,
-    ) = withTimeout(20.seconds) { bound.server.awaitState { a, w -> a >= arrived && w == waiting } }
+    ) {
+        var last = "nothing changed"
+        try {
+            withTimeout(20.seconds) {
+                bound.server.awaitState { a, w ->
+                    last = "arrived $a, waiting $w"
+                    a >= arrived && w == waiting
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            throw AssertionError("expected arrived >= $arrived and waiting == $waiting; last seen: $last", e)
+        }
+    }
 
     private suspend fun earlyInOrder(tls: Boolean) {
         val bound = bound(tls)
@@ -160,11 +174,20 @@ class NodeEarlyClientsTests {
         return { raw.resetAndDestroy() }
     }
 
+    private suspend fun nextEventLoopTurn() {
+        val turned = CompletableDeferred<Unit>()
+        setImmediate { turned.complete(Unit) }
+        turned.await()
+    }
+
     private suspend fun earlyReset(tls: Boolean) {
         val bound = bound(tls)
         try {
             val reset = rawPeer(bound, tls)
             waitingAre(bound, arrived = 1, waiting = 1)
+            // One turn of Node's event loop after the accept, no more: a reset sent in the very turn of a TLS accept is never
+            // reported by Node's server socket at all (seen on Linux), so there would be nothing to wait for.
+            nextEventLoopTurn()
             // Accepted, then reset while it waited: gone from the waiting ones before anyone collects.
             reset()
             waitingAre(bound, arrived = 1, waiting = 0)
