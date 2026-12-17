@@ -101,7 +101,10 @@ class TableSendTests {
         commit(LENGTH, 0L, to, on)
     }
 
-    /** (mark, source port) of each of [expected] datagrams, in arrival order. */
+    /**
+     * (mark, source port) of each of [expected] datagrams, by mark. The order they arrived in is not returned: UDP does not
+     * promise it, and on Linux datagrams sent from two sockets by one thread can come back swapped on loopback.
+     */
     private fun receive(
         io: NativeIo,
         expected: Int,
@@ -118,7 +121,7 @@ class TableSendTests {
             }
             batch.release()
         }
-        return got
+        return got.sortedBy { it.first }
     }
 
     private fun native(size: Int): NativeBytes =

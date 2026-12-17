@@ -134,6 +134,24 @@ private fun String.substringFrom(marker: String): String {
     return if (idx >= 0) substring(idx) else this
 }
 
+/** The property of a Node TLS socket that holds the TCP socket beneath it, the one a reset must reach. */
+internal const val TRANSPORT = "ditchoomTransport"
+
+/**
+ * Resets this connection where Node allows it, else destroys it. A `TLSSocket` cannot be reset (Node throws "This handle type
+ * cannot be sent"), so its TCP socket beneath is reset instead; that socket's close then ends the TLS socket on its own. The TLS
+ * socket itself must not be destroyed in the same turn: Node crashes (a segmentation fault) on it. A connection already gone
+ * is left as it is.
+ */
+internal fun Socket.resetOrDestroy() {
+    val transport = asDynamic()[TRANSPORT]?.unsafeCast<Socket>() ?: this
+    val node = transport.asDynamic()
+    when {
+        node.resetAndDestroy == undefined -> destroy()
+        node.destroyed != true -> node.resetAndDestroy()
+    }
+}
+
 /** The goodbye timers of the connections that are ending: one child each while it runs, none once the connection is gone. */
 internal val closeTimers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -420,12 +438,13 @@ open class NodeSocket(
         // A write still queued fails once more as the socket goes (EPIPE behind a peer's end), even after its `close`, and an `error`
         // with no listener would be thrown at the process: this one listener, which keeps nothing, is all that stays.
         socket.on("error") { _ -> }
+        // Before the socket goes: a TLS socket whose transport was reset is not touched again, so it is told first.
+        socket.unref()
         // A reset asked while our `end()` is still being sent is refused by libuv and leaves the handle open for good (the process
         // then never exits), so that one window only destroys: the FIN is on its way already.
         val node = socket.asDynamic()
         val shutdownInFlight = node.writableEnded == true && node.writableFinished != true
-        if (reset && !shutdownInFlight && node.resetAndDestroy != undefined) node.resetAndDestroy() else socket.destroy()
-        socket.unref()
+        if (reset && !shutdownInFlight) socket.resetOrDestroy() else socket.destroy()
         onReleased?.invoke()
         onReleased = null
     }
@@ -444,17 +463,25 @@ open class NodeSocket(
     }
 
     /**
-     * Resets the connection: `resetAndDestroy()` (Node 18.3+) drops what is queued and sends an RST; an older Node can only
-     * destroy, which ends it as a close would. Reads and writes parked on the socket fail closed.
+     * Resets the connection: the TCP socket is reset (`resetAndDestroy()`, Node 18.3+), which drops what is queued and sends an
+     * RST, plain or under TLS alike; a Node without it can only destroy, which ends the connection as a close would. Node refuses
+     * `resetAndDestroy()` on a `TLSSocket` (its handle is the TLS layer, not a TCP handle), so a TLS connection keeps the TCP socket
+     * beneath it ([TRANSPORT]): the client makes it itself and hands it to `tls.connect`, a server pairs it with the TLS socket
+     * by the peer's address. Reads and writes parked on the socket fail closed. Never throws; a second abort changes nothing.
+     * One window only destroys, so the peer sees an end and not a reset: our own `end()` still being sent (a close just asked).
      */
     override fun abort() {
+        val socket = netSocket
+        // The reset comes first: failing a write whose bytes are in flight tears the socket down by a plain destroy ([NodeGatherSink]),
+        // and a socket already destroyed cannot be reset any more.
+        if (socket != null) {
+            endIncoming(SocketClosedException.General("Socket closed during read"))
+            release(socket, reset = true)
+        }
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         scopedSends.close()
-        val socket = netSocket ?: return
-        endIncoming(SocketClosedException.General("Socket closed during read"))
-        release(socket, reset = true)
-        packer?.close(SocketClosedException.General("Socket is closed"))
+        if (socket != null) packer?.close(SocketClosedException.General("Socket is closed"))
     }
 }
 

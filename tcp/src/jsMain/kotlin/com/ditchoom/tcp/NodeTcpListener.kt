@@ -17,6 +17,7 @@ import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -51,13 +52,19 @@ class NodeTcpListener(
         val tlsConfig = config.serverTls
         // Found unusable here, at bind: an identity Node cannot read never reaches a connection.
         val server = if (tlsConfig == null) halfOpenServer() else tlsServer(NodeServerTls.options(tlsConfig, config.connectTimeout))
-        val connections = acceptedConnections
-        val untaken = untaken
         // With TLS a connection is the handshaken one: `secureConnection`; the raw `connection` before it is the handshake's.
         val accepted = if (tlsConfig == null) "connection" else "secureConnection"
         if (tlsConfig != null) trackHandshakes(server, tlsConfig)
+        // Node accepts without limit; what waits for a collector is bounded by the backlog asked for, as the kernel's queue is.
+        val waitingLimit = if (backlog > 0) backlog else DEFAULT_BACKLOG
         // First of the listeners: a collector's, if one runs, takes the connection back out.
         server.on<Socket>(accepted) { clientSocket ->
+            if (collectors == 0 && untaken.size >= waitingLimit) {
+                // The queue is full and nobody takes from it: the surplus is refused (reset), where a kernel would drop the SYN.
+                clientSocket.on("error") { _ -> }
+                clientSocket.destroy()
+                return@on
+            }
             untaken.add(clientSocket)
             // A peer that resets before any collector took its connection: an `error` nobody listens to is an uncaught exception
             // that ends the process, and no collector is handed a socket that is already gone.
@@ -66,67 +73,20 @@ class NodeTcpListener(
         }
         val flow =
             callbackFlow {
-                server.on<Socket>(accepted) { clientSocket ->
-                    val negotiated =
-                        if (tlsConfig == null) {
-                            Tls.None
-                        } else {
-                            // An optional client certificate is judged here, once the handshake showed whether one came.
-                            val refusal = NodeServerTls.refusalAfterHandshake(clientSocket, tlsConfig.clientAuth)
-                            if (refusal != null) {
-                                untaken.remove(clientSocket)
-                                refuse(clientSocket, refusal)
-                                return@on
-                            }
-                            try {
-                                NodeServerTls.negotiated(clientSocket, tlsConfig)
-                            } catch (e: SSLProtocolException) {
-                                untaken.remove(clientSocket)
-                                refuse(clientSocket, e)
-                                return@on
-                            }
-                        }
-                    untaken.remove(clientSocket)
-                    val nodeSocket = NodeSocket(config.forAccepted())
-                    nodeSocket.acceptedTls = negotiated
-                    connections.add(nodeSocket)
-                    nodeSocket.onReleased = { connections.remove(nodeSocket) }
-                    nodeSocket.isClosed = false
-                    nodeSocket.netSocket = clientSocket
-                    clientSocket.on("data") { data ->
-                        val buffer = PlatformBuffer.wrapNodeBuffer(data)
-                        nodeSocket.received(clientSocket, buffer, buffer.remaining())
-                    }
-                    // The client's end: reads drain what came before it, then end; this side may still write.
-                    clientSocket.on("end") { _ -> nodeSocket.endIncoming(SocketClosedException.EndOfStream()) }
-                    clientSocket.on("close") { _ ->
-                        connections.remove(nodeSocket)
-                        clientSocket.removeAllListeners()
-                        clientSocket.on("error") { _ -> }
-                        // No error came first, so the peer closed gracefully.
-                        nodeSocket.endIncoming(SocketClosedException.EndOfStream())
-                        nodeSocket.isClosed = true
-                    }
-                    clientSocket.on("error") { e ->
-                        connections.remove(nodeSocket)
-                        clientSocket.removeAllListeners()
-                        clientSocket.on("error") { _ -> }
-                        nodeSocket.hadTransmissionError = true
-                        nodeSocket.endIncoming(wrapNodeError(e, null))
-                        nodeSocket.isClosed = true
-                    }
-                    // A flow already ending takes no more: this connection is closed alone, not thrown from Node's event loop.
-                    if (trySend(nodeSocket).isFailure) {
-                        connections.remove(nodeSocket)
-                        clientSocket.destroy()
-                    }
-                }
+                collectors++
+                // What arrived before this collector started is its first connections, in the order of arrival, through the same
+                // steps as a later one. No event runs between this and the listener below, so none is taken twice or missed.
+                untaken.toList().forEach { admit(it, tlsConfig, channel) }
+                server.on<Socket>(accepted) { admit(it, tlsConfig, channel) }
+                // A server already closed (an earlier collection ended it) has nothing more to accept.
+                if (server.listening != true) channel.close()
                 server.on("close") {
                     channel.close()
                 }
                 val ending: () -> Unit = { channel.close() }
                 flowEnds.add(ending)
                 awaitClose {
+                    collectors--
                     flowEnds.remove(ending)
                     destroyAllConnections()
                     // Only what this flow added: a `close` racing this end waits on the server's `close` event.
@@ -139,6 +99,76 @@ class NodeTcpListener(
         server.listenSuspend(port, host, backlog)
         this@NodeTcpListener.server = server
         return flow
+    }
+
+    /** Collectors of the flows [bind] returned, running now; with none, what arrives waits in [untaken]. */
+    private var collectors = 0
+
+    /**
+     * Hands one accepted connection to [sink] as a [NodeSocket], for a connection that arrived while a collector ran and for each
+     * that waited for one. The claim on [untaken] makes it once only. A connection already destroyed (reset or closed while it
+     * waited, its `close` event not yet delivered) is not handed out, and a TLS one is judged as it always was: client certificate,
+     * then the negotiated protocol.
+     */
+    private fun admit(
+        clientSocket: Socket,
+        tlsConfig: TlsServerConfig?,
+        sink: SendChannel<NodeSocket>,
+    ) {
+        if (!untaken.remove(clientSocket)) return
+        if (clientSocket.asDynamic().destroyed == true) return
+        val negotiated =
+            if (tlsConfig == null) {
+                Tls.None
+            } else {
+                // An optional client certificate is judged here, once the handshake showed whether one came.
+                val refusal = NodeServerTls.refusalAfterHandshake(clientSocket, tlsConfig.clientAuth)
+                if (refusal != null) {
+                    refuse(clientSocket, refusal)
+                    return
+                }
+                try {
+                    NodeServerTls.negotiated(clientSocket, tlsConfig)
+                } catch (e: SSLProtocolException) {
+                    refuse(clientSocket, e)
+                    return
+                }
+            }
+        val connections = acceptedConnections
+        val nodeSocket = NodeSocket(config.forAccepted())
+        nodeSocket.acceptedTls = negotiated
+        connections.add(nodeSocket)
+        nodeSocket.onReleased = { connections.remove(nodeSocket) }
+        nodeSocket.isClosed = false
+        nodeSocket.netSocket = clientSocket
+        // The first `data` listener starts the flow: what the peer sent, and its end, while the connection waited come now.
+        clientSocket.on("data") { data ->
+            val buffer = PlatformBuffer.wrapNodeBuffer(data)
+            nodeSocket.received(clientSocket, buffer, buffer.remaining())
+        }
+        // The client's end: reads drain what came before it, then end; this side may still write.
+        clientSocket.on("end") { _ -> nodeSocket.endIncoming(SocketClosedException.EndOfStream()) }
+        clientSocket.on("close") { _ ->
+            connections.remove(nodeSocket)
+            clientSocket.removeAllListeners()
+            clientSocket.on("error") { _ -> }
+            // No error came first, so the peer closed gracefully.
+            nodeSocket.endIncoming(SocketClosedException.EndOfStream())
+            nodeSocket.isClosed = true
+        }
+        clientSocket.on("error") { e ->
+            connections.remove(nodeSocket)
+            clientSocket.removeAllListeners()
+            clientSocket.on("error") { _ -> }
+            nodeSocket.hadTransmissionError = true
+            nodeSocket.endIncoming(wrapNodeError(e, null))
+            nodeSocket.isClosed = true
+        }
+        // A flow already ending takes no more: this connection is closed alone, not thrown from Node's event loop.
+        if (sink.trySend(nodeSocket).isFailure) {
+            connections.remove(nodeSocket)
+            clientSocket.destroy()
+        }
     }
 
     /**
@@ -169,6 +199,9 @@ class NodeTcpListener(
         tls: TlsServerConfig,
     ) {
         val handshaking = handshaking
+        // The TCP socket beneath each TLS connection, found again by the peer's address once the handshake is done: the TLS socket
+        // cannot be reset, the socket beneath can ([resetOrDestroy]).
+        val transports = mutableMapOf<String, Socket>()
         server.on<Socket>("connection") { raw ->
             if (handshaking.size >= MAX_PENDING_HANDSHAKES) {
                 raw.on("error") { _ -> }
@@ -177,10 +210,18 @@ class NodeTcpListener(
                 handshaking.add(raw)
                 // Gone with the socket once it is destroyed, and the observer wants it.
                 raw.asDynamic().ditchoomRemotePort = raw.remotePort
-                raw.on("close") { _ -> handshaking.remove(raw) }
+                val peer = "${raw.remoteAddress}:${raw.remotePort}"
+                transports[peer] = raw
+                raw.on("close") { _ ->
+                    handshaking.remove(raw)
+                    if (transports[peer] === raw) transports.remove(peer)
+                }
             }
         }
-        server.on<Socket>("secureConnection") { socket -> handshaking.remove(socket.asDynamic()._parent.unsafeCast<Socket?>()) }
+        server.on<Socket>("secureConnection") { socket ->
+            handshaking.remove(socket.asDynamic()._parent.unsafeCast<Socket?>())
+            transports.remove("${socket.remoteAddress}:${socket.remotePort}")?.let { socket.asDynamic()[TRANSPORT] = it }
+        }
         server.asDynamic().on("tlsClientError") { error: dynamic, socket: dynamic ->
             handshaking.remove(socket._parent.unsafeCast<Socket?>())
             refuse(socket.unsafeCast<Socket>(), NodeServerTls.failure(error, socket, tls, config.connectTimeout))
@@ -273,3 +314,6 @@ private fun tlsServer(options: dynamic): Server = js("require('tls').createServe
 
 /** Handshakes a server runs at once; a connection past it is closed before it is read. */
 private const val MAX_PENDING_HANDSHAKES = 1024
+
+/** Node's own default backlog, used where the caller asked for none. */
+private const val DEFAULT_BACKLOG = 511
