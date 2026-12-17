@@ -191,6 +191,7 @@ object SoakServer {
             var tls = bindTcp(tlsPort, tlsMem, true)
             val quic = bindQuic(quicPort, quicMem)
             var quicB = bindQuic(quicBPort, quicBMem)
+            KernelView.requireReadable()
             println("listening tcp=$tcpPort tls=$tlsPort quic=$quicPort quicB=$quicBPort control=$controlPort bounce=${bounceEvery}s")
 
             if (bounceEvery > 0) {

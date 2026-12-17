@@ -136,12 +136,19 @@ suspend fun <L> exchange(
                                 // exact, so the client's kernel asks for confirmation, and it drops the second reset of the same flow that comes
                                 // within net.inet.tcp.rst_rlc_bucket_ms. The client end stays established, no server end is left. Linux never does
                                 // this, so there the same stall stays a failure (Judging.resetLostBySystem).
-                                val orphans = KernelView.orphans(kind)
-                                if (Judging.resetLostBySystem(Judging.IS_MAC, plan == Plan.SERVER_ENDS, variant, orphans)) {
+                                val orphans = if (Judging.IS_MAC) KernelView.orphans(kind) else emptyList()
+                                if (orphans != null &&
+                                    Judging.resetLostBySystem(Judging.IS_MAC, plan == Plan.SERVER_ENDS, variant, orphans)
+                                ) {
                                     Expected.add("ResetLostBySystem.$kind")
                                     Stats.add("cli.$kind.serverEnds.$variant.ResetLostBySystem")
                                     println(
                                         "RESET_LOST client $kind conn=$conn variant=$variant waited=$waited ms, kernel still holds: ${orphans.joinToString()}",
+                                    )
+                                } else if (orphans == null) {
+                                    Failures.record(
+                                        "KERNEL_LIST_UNREADABLE",
+                                        "client $kind conn=$conn plan=$plan variant=$variant: no echo for $waited ms, ${expected.size} outstanding, kernel list unreadable",
                                     )
                                 } else {
                                     Failures.record(
@@ -260,6 +267,11 @@ object KernelView {
             val lines = p.inputStream.bufferedReader().readLines()
             p.waitFor()
             Stats.add("kernelView.us", (System.nanoTime() - t0) / 1000)
+            // blind from this shell (the list comes back without our own listeners): never judge on it
+            if (Judging.IS_MAC && listeningPorts(lines).none { it in ports }) {
+                Stats.add("kernelView.unreadable")
+                return null
+            }
             val e = Ends()
             for (l in lines) {
                 val c = l.trim().split(Regex("\\s+"))
@@ -279,20 +291,63 @@ object KernelView {
             null
         }
 
-    /** Client ends to the server port of [kind] that are established with no server end left, as `clientPort->serverPort`. */
-    fun orphans(kind: String): List<String> {
+    /** The ports that a `netstat -an` list shows in LISTEN state. */
+    fun listeningPorts(lines: List<String>): Set<String> {
+        val out = HashSet<String>()
+        for (l in lines) {
+            val c = l.trim().split(Regex("\\s+"))
+            if (c.size < 6 || !c[0].startsWith("tcp") || c[5] != "LISTEN") continue
+            out.add(c[3].substringAfterLast('.').substringAfterLast(':'))
+        }
+        return out
+    }
+
+    /** True when [lines] show every one of [ports] listening: the proof that the list is the real one. */
+    fun showsAllListening(
+        lines: List<String>,
+        ports: Set<String>,
+    ): Boolean = ports.isNotEmpty() && listeningPorts(lines).containsAll(ports)
+
+    /**
+     * macOS only: stops the program at once, exit status [EXIT_BLIND], when the kernel's list does not show the soak's own listeners (given
+     * a few seconds to come up): a harness that cannot read it would judge every lost reset as "no orphans".
+     */
+    fun requireReadable() {
+        if (!Judging.IS_MAC) return
+        repeat(20) {
+            val lines =
+                try {
+                    val p = ProcessBuilder("netstat", "-an").redirectErrorStream(true).start()
+                    p.inputStream
+                        .bufferedReader()
+                        .readLines()
+                        .also { p.waitFor() }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            if (showsAllListening(lines, ports)) return
+            Thread.sleep(500)
+        }
+        println("cannot read the kernel's connection list from this shell")
+        System.out.flush()
+        Runtime.getRuntime().halt(EXIT_BLIND)
+    }
+
+    const val EXIT_BLIND = 4
+
+    /** Client ends to the server port of [kind] that are established with no server end left, as `clientPort->serverPort`; null when the kernel list is unreadable. */
+    fun orphans(kind: String): List<String>? {
         val port = portOf[kind] ?: return emptyList()
         return read()?.let { e ->
             e.clientEstablished.filter { it.first !in e.serverPeers && it.second.endsWith("->$port") }.map { it.second }
-        } ?: emptyList()
+        }
     }
 
-    /** The reverse: server ends of [kind] that are established with no client end left, as `serverPort<-clientPort`. */
-    fun serverOrphans(kind: String): List<String> {
+    /** The reverse: server ends of [kind] that are established with no client end left, as `serverPort<-clientPort`; null when unreadable. */
+    fun serverOrphans(kind: String): List<String>? {
         val port = portOf[kind] ?: return emptyList()
         return read()?.let { e ->
             e.serverEstablished.filter { it.first !in e.clientLocals && it.second.startsWith("$port<-") }.map { it.second }
         }
-            ?: emptyList()
     }
 }

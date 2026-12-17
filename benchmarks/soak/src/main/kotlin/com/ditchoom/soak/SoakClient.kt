@@ -123,6 +123,7 @@ object SoakClient {
                 "java.version",
             )} phases=1+$phases x ${phaseSecs}s long=$nTcp/$nTls/$nQuic think=$think rates=$tcpRate/$tlsRate/$quicRate",
         )
+        KernelView.requireReadable()
         Watchdog.start(File(logDir, "client-hang-threads.txt"))
         Watchtower.start("client", logDir)
         Watchtower.peerPid = prop("serverPid", "-1").toLong()

@@ -118,4 +118,26 @@ class JudgingTest {
         RestartEnds.judge(emptyList(), Long.MAX_VALUE)
         assertEquals(before + 1, Failures.total())
     }
+
+    private val listing =
+        listOf(
+            "Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)",
+            "tcp4       0      0  127.0.0.1.39101        *.*                    LISTEN",
+            "tcp4       0      0  127.0.0.1.39102        *.*                    LISTEN",
+            "tcp4       0      0  127.0.0.1.50111        127.0.0.1.39101        ESTABLISHED",
+            "udp4       0      0  *.5353                 *.*",
+        )
+
+    @Test
+    fun theKernelListIsReadableOnlyWhenItShowsOurOwnListeners() {
+        assertEquals(setOf("39101", "39102"), KernelView.listeningPorts(listing))
+        assertTrue(KernelView.showsAllListening(listing, setOf("39101", "39102")))
+        assertFalse(KernelView.showsAllListening(listing, setOf("39101", "39102", "39999")))
+        // the list a blind shell gets: only the header and other protocols
+        val blind = listOf(listing.first(), listing.last())
+        assertTrue(KernelView.listeningPorts(blind).isEmpty())
+        assertFalse(KernelView.showsAllListening(blind, setOf("39101", "39102")))
+        assertFalse(KernelView.showsAllListening(emptyList(), setOf("39101")))
+        assertFalse(KernelView.showsAllListening(listing, emptySet()))
+    }
 }
