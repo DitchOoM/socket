@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
@@ -16,6 +17,7 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TlsConfig
@@ -355,14 +357,20 @@ class AppleCloseDrainTests {
             }
         }
 
+    /**
+     * Bytes Network.framework already holds, that the app never read, do not turn the TLS close into a reset. The server sends one
+     * message of [RECORD] bytes in one TLS record; the client reads at most [SMALL_READ] of it, once. A TLS record is decrypted whole,
+     * so when that read returns, all of the record has left the kernel and the rest waits inside Network.framework, unread by the
+     * app. The server sends nothing else, so nothing is in the kernel at the cancel. Bytes still in the kernel when the connection is
+     * cancelled are another case: nothing ends our direction under TLS short of the cancel, so they can end as a reset (see
+     * [NwConnectionRelease]) and no test of it can be made independent of timing.
+     */
     @Test
-    fun unreadBytesDoNotTurnTheTlsCloseIntoAReset() =
+    fun bytesHeldByNetworkFrameworkButUnreadDoNotTurnTheTlsCloseIntoAReset() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             val ended = CompletableDeferred<Failure?>()
-            val sent = CompletableDeferred<Unit>()
             withTlsServer(AppleCloseDrainTests::class, handler = {
-                writeAll(bytesOf("u".repeat(UNREAD)))
-                sent.complete(Unit)
+                writeAll(bytesOf("u".repeat(RECORD)))
                 // Reads until the client's end: a close_notify and FIN end it as the peer finishing, a reset as the peer resetting.
                 while (true) {
                     val failure =
@@ -376,12 +384,23 @@ class AppleCloseDrainTests {
                     }
                 }
             }) { port ->
+                val config =
+                    TransportConfig.Default
+                        .leaked()
+                        .withTls(TlsConfig.Insecure)
+                        .withIo(IoTuning.Default.withReadBufferSize(SMALL_READ.bytes))
                 val client =
                     ClientSocket
-                        .connect("127.0.0.1", port, TransportConfig.Default.leaked().withTls(TlsConfig.Insecure))
+                        .connect("127.0.0.1", port, config)
                         .orReturn { error("no connection: $it") }
-                // The server's bytes were sent before the client writes or closes, and are never read by it.
-                withTimeout(HANG_GUARD) { sent.await() }
+                var got = 0
+                client
+                    .read(Deadline.Within(HANG_GUARD)) {
+                        got = remaining
+                        got
+                    }.fold({ }, { error("no read: $it") })
+                // Part of the record reached the app and the rest is held unread: the case this test is about.
+                assertTrue(got in 1 until RECORD, "the read took $got of $RECORD bytes")
                 client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
                 client.close()
                 assertEquals(End.PeerFinished, withTimeout(HANG_GUARD) { ended.await() }, "the TLS close did not end as the peer finishing")
@@ -391,6 +410,8 @@ class AppleCloseDrainTests {
     private companion object {
         val HANG_GUARD = 60.seconds
         const val UNREAD = 2_000
+        const val RECORD = 12 * 1024
+        const val SMALL_READ = 4 * 1024
         const val CONNECTIONS = 64
     }
 }

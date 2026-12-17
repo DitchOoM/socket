@@ -173,3 +173,7 @@ check(expired.fold({ false }, { it is Untrusted }))
 - **`ClientAuth.Optional` is unsupported.** Network.framework has no switch that asks for a certificate without requiring one; the bind fails with `TlsIdentityFault.ClientAuthOptionalUnsupported`. Use `None` or `Required`.
 - **Simulator mTLS trust.** The iOS Simulator answers every trust evaluation of a `simctl spawn` process with `errSecInternal` (-26276), so a server there cannot vouch for any client certificate and refuses them all; mutual TLS that must accept a client is verified on macOS and devices.
 - **Handshake-failure classification.** Security reports a client that sent no certificate as `errSSLHandshakeFail` (-9858) or `errSSLCertificateRequired` (-9863). With `ClientAuth.Required`, both are classified as `ClientCertificateRejected(NoPeerCertificate)`; a client that failed the handshake for another reason and surfaced -9858 is classified the same way, because the code does not distinguish them.
+
+### Apple TLS close: a reset can lose unread data
+
+On Apple, nothing ends our direction of a TLS connection short of the cancel that carries the close_notify, so a close does not wait for the peer to finish. If the peer is still sending and some of its bytes are still in the kernel when the connection is cancelled, the close can end as a reset, and data the peer has not read yet can be lost. To be sure the peer has everything, read until the peer's end, or have your protocol acknowledge the last message, before closing.
