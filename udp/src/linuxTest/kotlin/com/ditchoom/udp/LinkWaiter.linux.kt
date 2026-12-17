@@ -96,7 +96,12 @@ private class PollWaiter(
 
     override fun afterReopen() = Unit
 
+    private var closed = false
+
+    // A rig may be closed twice (a test closes one early, the cleanup closes all): the memory goes back once.
     override fun close() {
+        if (closed) return
+        closed = true
         close(wakeRead)
         close(wakeWrite)
         nativeHeap.free(fds.rawValue)
