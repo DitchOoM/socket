@@ -6,6 +6,14 @@
  */
 #define QN_SELFTEST 1
 
+/* What qnet.c defines before any include: the shim below includes the socket headers first. */
+#if defined(__APPLE__) && !defined(__APPLE_USE_RFC_3542)
+#define __APPLE_USE_RFC_3542
+#endif
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
+
 #include <errno.h>
 #include <sys/socket.h>
 #include <sys/uio.h>
