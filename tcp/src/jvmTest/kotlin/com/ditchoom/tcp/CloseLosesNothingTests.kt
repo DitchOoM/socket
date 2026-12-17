@@ -15,6 +15,7 @@ import com.ditchoom.transport.bytesOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.net.InetAddress
@@ -32,6 +33,8 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -166,6 +169,133 @@ class CloseLosesNothingTests {
                         }
                     }
                 assertEquals(PlainSeen(14, reset = false), seen)
+            }
+        }
+
+    /**
+     * A second close is only a second ask: the first one's drain goes on. The channel stays open for the peer's end (its bytes
+     * unread meanwhile would reset the connection if it closed), and closes once the peer ends.
+     */
+    private suspend fun assertDrainsOnAfterTwoCloses(channel: SocketChannel) {
+        assertTrue(channel.isOpen, "a second close shut the channel while the peer had not ended")
+    }
+
+    private suspend fun awaitClosed(channel: SocketChannel) {
+        withTimeout(HANG_GUARD) { while (channel.isOpen) delay(5.milliseconds) }
+    }
+
+    @Test
+    fun aPlainClientClosedTwiceWithUnreadBytesKeepsDrainingUntilThePeerEnds() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { listener ->
+                val accepting = async(Dispatchers.IO) { listener.accept() }
+                val client =
+                    ClientSocket
+                        .connect("127.0.0.1", listener.localPort, TransportConfig.Default)
+                        .fold({ it }, { why -> error("no connection: $why") })
+                val channel = (client as SeatClientSocket).nioChannel
+                withContext(Dispatchers.IO) {
+                    val peer = withTimeout(HANG_GUARD) { accepting.await() }
+                    peer.use {
+                        peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
+                        peer.getOutputStream().flush()
+                        awaitUnread(channel)
+                        client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                        client.close()
+                        client.close()
+                        assertDrainsOnAfterTwoCloses(channel)
+                        assertEquals(PlainSeen(14, reset = false), readPlain(peer))
+                        assertDrainsOnAfterTwoCloses(channel)
+                        peer.close()
+                        awaitClosed(channel)
+                    }
+                }
+            }
+        }
+
+    @Test
+    fun aPlainAcceptedSocketClosedTwiceWithUnreadBytesKeepsDrainingUntilThePeerEnds() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            ServerSocketChannel.open().use { listener ->
+                listener.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
+                val port = (listener.localAddress as InetSocketAddress).port
+                withContext(Dispatchers.IO) {
+                    Socket(InetAddress.getByName("127.0.0.1"), port).use { peer ->
+                        val accepted = listener.accept()
+                        val server = SeatServerToClientSocket(accepted, TransportConfig.Default)
+                        peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
+                        peer.getOutputStream().flush()
+                        awaitUnread(server.nioChannel)
+                        server.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                        server.close()
+                        server.close()
+                        assertDrainsOnAfterTwoCloses(server.nioChannel)
+                        assertEquals(PlainSeen(14, reset = false), readPlain(peer))
+                        assertDrainsOnAfterTwoCloses(server.nioChannel)
+                        peer.close()
+                        awaitClosed(server.nioChannel)
+                    }
+                }
+            }
+        }
+
+    @Test
+    fun aTlsClientClosedTwiceWithUnreadBytesKeepsDrainingUntilThePeerEnds() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            RawTlsPeer().use { peer ->
+                val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
+                val client =
+                    ClientSocket
+                        .connect("127.0.0.1", peer.port, TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
+                        .fold({ it }, { why -> error("no connection: $why") })
+                withTimeout(HANG_GUARD) { handshaking.await() }
+                val channel = (client as SeatClientSocket).nioChannel
+                withContext(Dispatchers.IO) {
+                    peer.sendData(UNREAD)
+                    awaitUnread(channel)
+                    client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                    client.close()
+                    client.close()
+                    assertEquals(listOf(Seen.Data(14), Seen.CloseNotify, Seen.Fin), withTimeout(HANG_GUARD) { peer.readAll() })
+                    assertDrainsOnAfterTwoCloses(channel)
+                    peer.close()
+                    awaitClosed(channel)
+                }
+            }
+        }
+
+    @Test
+    fun aTlsAcceptedSocketClosedTwiceWithUnreadBytesKeepsDrainingUntilThePeerEnds() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val closed = CompletableDeferred<SocketChannel>()
+            val handshaken = CompletableDeferred<Unit>()
+            withTlsServer(
+                CloseLosesNothingTests::class,
+                handler = {
+                    handshaken.complete(Unit)
+                    val channel = (this as SeatClientSocket).nioChannel
+                    awaitUnread(channel)
+                    write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                    close()
+                    close()
+                    closed.complete(channel)
+                },
+            ) { port ->
+                withContext(Dispatchers.IO) {
+                    trustingContext().socketFactory.createSocket("127.0.0.1", port).use { raw ->
+                        val peer = raw as SSLSocket
+                        peer.soTimeout = HANG_GUARD.inWholeMilliseconds.toInt()
+                        peer.startHandshake()
+                        withTimeout(HANG_GUARD) { handshaken.await() }
+                        peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
+                        peer.getOutputStream().flush()
+                        val channel = withTimeout(HANG_GUARD) { closed.await() }
+                        assertEquals(PlainSeen(14, reset = false), readPlain(peer))
+                        assertDrainsOnAfterTwoCloses(channel)
+                        raw.close()
+                        awaitClosed(channel)
+                    }
+                }
             }
         }
 
