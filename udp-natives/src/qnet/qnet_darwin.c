@@ -18,7 +18,7 @@ static int qn_msg_x_available(void) { return 0; }
 
 /* Never called: qn_msg_x_available() answers no, so every send and receive goes one datagram per call. */
 static int64_t qn_send_x(int fd, int family, int source, uint8_t *base, int32_t stride, uint8_t *records, int32_t count) {
-    return qn_send_one(fd, family, source, base, stride, records, count);
+    return qn_send_one(fd, family, source, -1, base, stride, records, count);
 }
 
 static int64_t qn_recv_x(int fd, uint8_t *recs, int32_t count, int32_t size) {
@@ -201,14 +201,14 @@ static int64_t qn_send_x(int fd, int family, int source, uint8_t *base, int32_t 
     int32_t taken = 0;
     int32_t first_family;
     memcpy(&first_family, records + 8, 4);
-    if (count > 0 && first_family == 0) return qn_send_one(fd, family, source, base, stride, records, count);
+    if (count > 0 && first_family == 0) return qn_send_one(fd, family, source, -1, base, stride, records, count);
     while (taken < count) {
         uint8_t *first = records + (size_t)taken * QN_SEND_RECORD;
         int n = 1;
         while (taken + n < count && n < QN_MAX_BATCH && qn_same_target(first, records + (size_t)(taken + n) * QN_SEND_RECORD)) n++;
         socklen_t to_len = qn_to_sockaddr(first + 8, family, &to);
         if (to_len == 0 || !qn_msg_x_named()) {
-            int64_t r = qn_send_one(fd, family, source, base + (size_t)taken * stride, stride, first, n);
+            int64_t r = qn_send_one(fd, family, source, -1, base + (size_t)taken * stride, stride, first, n);
             taken += (int32_t)(r & 0xffffffff);
             int32_t code = (int32_t)((r >> 32) & 0xffff);
             if (code != 0) return qn_result(taken, code, 0);

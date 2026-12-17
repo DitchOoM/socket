@@ -242,7 +242,7 @@ static void split_case(int32_t total, int32_t gso, int32_t want_count, int32_t w
     int32_t n = qn_gro_count(total, gso);
     CHECK(n == want_count, "total %d gso %d: %d datagrams, want %d", total, gso, n, want_count);
     uint8_t dest[24] = {0};
-    int32_t written = qn_gro_split(data, total, gso, 0, recv_records, 64, 2048, &from, dest);
+    int32_t written = qn_gro_split(data, total, gso, 0, recv_records, 64, 2048, &from, dest, 0);
     CHECK(written == want_count, "total %d gso %d: wrote %d, want %d", total, gso, written, want_count);
     for (int32_t i = 0; i < written; i++) {
         int32_t length = rec_int(recv_records + i * QN_RECV_RECORD, 8);
@@ -288,7 +288,7 @@ static void split_truncated_case(int32_t total, int32_t gso, int truncated, int3
         int64_t addr = (int64_t)(uintptr_t)recv_bufs[i];
         memcpy(recv_records + i * QN_RECV_RECORD, &addr, 8);
     }
-    int32_t written = qn_gro_split(data, total, gso, truncated, recv_records, 64, 1500, &from, dest);
+    int32_t written = qn_gro_split(data, total, gso, truncated, recv_records, 64, 1500, &from, dest, 0);
     CHECK(written == want_count, "truncated split total %d gso %d: wrote %d, want %d", total, gso, written, want_count);
     for (int32_t i = 0; i < written && i < want_count; i++) {
         int32_t outcome = rec_int(recv_records + i * QN_RECV_RECORD, QN_RECV_OUTCOME);
