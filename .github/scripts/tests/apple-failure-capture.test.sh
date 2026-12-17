@@ -223,10 +223,19 @@ if [ "$(uname -s)" = Darwin ] && command -v cc >/dev/null 2>&1; then
   [ "$n" -gt 0 ] && [ "$n" -le 3 ] && ok "ring/sample: only the newest $n of many snapshots are kept (ring of 3)" || bad "ring/sample: $n snapshots" "$out"
   expect "ring/sample: a snapshot names the burning frame" "burn_in_the_ring_test" "$(gunzip -c "$(ls "$work"/out9/ring/pid-*-sample-*.txt.gz | head -1)" 2>/dev/null)"
   # Each snapshot comes with its threads' states, and the ticks log beside them.
-  all=$(ls "$work"/out9/ring/pid-*.gz 2>/dev/null | wc -l | tr -d ' ')
+  all=$(ls "$work"/out9/ring/*.gz 2>/dev/null | wc -l | tr -d ' ')
   expect "ring/sample: the log says how much was kept" "ring: $all file(s)" "$out"
   [ -n "$(ls "$work"/out9/ring/pid-*-threads-*.txt.gz 2>/dev/null)" ] && ok "ring/sample: threads' states kept beside the snapshots" || bad "ring/sample: no threads file"
   [ -s "$work/out9/ring/README.txt" ] && ok "ring/sample: README written" || bad "ring/sample: no README"
+  # The machine's own line, taken by a loop apart from the snapshots: pressure, swap, free and compressed pages, load, and its duration.
+  m="$(gunzip -c "$work"/out9/ring/ring-machine.log.gz 2>/dev/null)"
+  expect "ring/machine: a line names the memory pressure" "pressure=" "$m"
+  expect "ring/machine: a line names swap in use" "swapused=" "$m"
+  expect "ring/machine: a line names free and compressed pages" "compressed=" "$m"
+  expect "ring/machine: a line names the paging counters" "swapouts=" "$m"
+  expect "ring/machine: a line names the load" "load=" "$m"
+  expect "ring/machine: a line says how long it took" "took=" "$m"
+  [ "$(printf '%s\n' "$m" | grep -c took=)" -ge 3 ] && ok "ring/machine: a line each interval, not one per snapshot of a held process" || bad "ring/machine: too few lines" "$m"
   kill "$HANG_PID" 2>/dev/null; wait "$HANG_PID" 2>/dev/null; HANG_PID=""
   # A failed test's failure file freezes the window before it: those snapshots survive the ring rolling on after it,
   # each with its threads' states and the ticks log, and a later failure past RING_FREEZE_KEEP is only logged.
