@@ -1,9 +1,17 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.tell
+import com.ditchoom.transport.AcceptFailed
+import com.ditchoom.transport.ConnectionFailure
+import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -37,6 +45,32 @@ internal suspend fun FlowCollector<TcpConnection>.handOff(accepted: TcpConnectio
         throw e
     }
 }
+
+/**
+ * Prepares one accepted connection with [prepare] (its options, its seat on a loop, its wrapper), and answers it, or null
+ * when preparing it failed: **a failure that belongs to one connection ends that connection only.** [prepare] has closed
+ * what it was given, the observer is told [AcceptFailed], and the listener goes on with the next accept; the handler is never
+ * called for it, as no connection ever reached it and a handler given a dead one could only race its close. A cancellation
+ * passes up, and so does an exhausted descriptor table, which is the listener's own: it ends the server as it always has.
+ * [typed] turns a platform's raw exception into the typed one the observer and the exhaustion check read.
+ */
+@OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+internal inline fun <T : Any> TransportConfig.preparingAccepted(
+    remotePort: Int,
+    serverPort: () -> Int,
+    typed: (Exception) -> Exception = { it },
+    prepare: () -> T,
+): T? =
+    try {
+        prepare()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val failure = typed(e)
+        if ((failure as? ConnectionFailure)?.reason is ConnectionFailureReason.DescriptorsExhausted) throw failure
+        watch.tell { AcceptFailed(remotePort, dialEnd(failure), Where.Server(serverPort())) }
+        null
+    }
 
 /**
  * Accepted connections as they finish their TLS handshakes, with the one rule about who owns what: **every connection is

@@ -3173,6 +3173,27 @@ final class com.ditchoom.transport.trace/TracePathStats { // com.ditchoom.transp
     final fun toString(): kotlin/String // com.ditchoom.transport.trace/TracePathStats.toString|toString(){}[0]
 }
 
+final class com.ditchoom.transport/AcceptFailed : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/AcceptFailed|null[0]
+    constructor <init>(kotlin/Int, com.ditchoom.outcome/Failure, com.ditchoom.sansio/Where) // com.ditchoom.transport/AcceptFailed.<init>|<init>(kotlin.Int;com.ditchoom.outcome.Failure;com.ditchoom.sansio.Where){}[0]
+
+    final val at // com.ditchoom.transport/AcceptFailed.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport/AcceptFailed.at.<get-at>|<get-at>(){}[0]
+    final val failure // com.ditchoom.transport/AcceptFailed.failure|{}failure[0]
+        final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.transport/AcceptFailed.failure.<get-failure>|<get-failure>(){}[0]
+    final val level // com.ditchoom.transport/AcceptFailed.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport/AcceptFailed.level.<get-level>|<get-level>(){}[0]
+    final val remotePort // com.ditchoom.transport/AcceptFailed.remotePort|{}remotePort[0]
+        final fun <get-remotePort>(): kotlin/Int // com.ditchoom.transport/AcceptFailed.remotePort.<get-remotePort>|<get-remotePort>(){}[0]
+
+    final fun component1(): kotlin/Int // com.ditchoom.transport/AcceptFailed.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.outcome/Failure // com.ditchoom.transport/AcceptFailed.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.transport/AcceptFailed.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., com.ditchoom.outcome/Failure = ..., com.ditchoom.sansio/Where = ...): com.ditchoom.transport/AcceptFailed // com.ditchoom.transport/AcceptFailed.copy|copy(kotlin.Int;com.ditchoom.outcome.Failure;com.ditchoom.sansio.Where){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/AcceptFailed.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/AcceptFailed.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/AcceptFailed.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.transport/Accepted : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/Accepted|null[0]
     constructor <init>(kotlin/Int, com.ditchoom.sansio/Where) // com.ditchoom.transport/Accepted.<init>|<init>(kotlin.Int;com.ditchoom.sansio.Where){}[0]
 

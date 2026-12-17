@@ -29,6 +29,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.testkit.VirtualClock
+import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.Buffers
 import com.ditchoom.transport.BuffersEnded
@@ -168,7 +169,7 @@ class TcpObserveTests {
                         is PhaseStarted, is PhaseEnded -> "phase"
                         is Connected -> "connected"
                         is ConnectFailed -> "connect failed"
-                        is Accepted, is HandshakeRefused -> "server"
+                        is Accepted, is AcceptFailed, is HandshakeRefused -> "server"
                         is Ended -> "ended"
                         is Goodbye -> "goodbye"
                         is StillWaiting, is StepHeld, is Defect, is DescriptorLimitLow, is SocketCloseAsked -> "report"
