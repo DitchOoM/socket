@@ -100,7 +100,7 @@ deliberately not using. (`harnessDown` runs `docker compose down -v`, which cann
 
 The `controller` service is the consumer-facing entry point to the harness
 (RFC_DETERMINISTIC_SIMULATION §7): a small JVM HTTP server (hand-rolled
-HTTP/1.1 over the library's own `ServerSocket`; jar built by
+HTTP/1.1 over the library's own `TcpListener`; jar built by
 `:testsuite:controllerJar`). It reflects `harness.env` (passed in via
 compose `env_file`) as a JSON manifest, so consumers never read that file:
 

@@ -1,22 +1,22 @@
 ---
 sidebar_position: 1
-title: Client Socket
+title: TCP Connection
 ---
 
-# Client Socket
+# TCP Connection
 
-The `ClientSocket` interface is the primary API for connecting to remote servers. It extends `Reader` and `Writer`.
+The `TcpConnection` interface is the primary API for connecting to remote servers. It extends `Reader` and `Writer`.
 
 ## Connecting
 
-`ClientSocket.connect(host, port, config)` answers an `Outcome`: the block's value, or why there is no connection (`Unreachable`,
+`TcpConnection.connect(host, port, config)` answers an `Outcome`: the block's value, or why there is no connection (`Unreachable`,
 `Untrusted`, `NoCommonProtocol`). The block form runs with the socket as its receiver and closes it when the block
 returns, throws or is cancelled. A socket exists only inside its block: there is no long-lived handle.
 
 ```kotlin
 val config = TransportConfig.Default.withConnectTimeout(15.seconds)
 val text: Outcome<String> =
-    ClientSocket.connect("example.com", 80, config) { read { readString() } }
+    TcpConnection.connect("example.com", 80, config) { read { readString() } }
         .orReturn { return Outcome.failed(it) }
 ```
 
@@ -27,7 +27,7 @@ The failure of `connect` is only the dial's. What the block returns, here the `O
 A read lends you the socket's own bytes, valid only inside the block. Read what you need there, or `copy()` it; see
 [Memory: who owns a buffer](./memory-ownership).
 
-```kotlin given="socket: ClientSocket, file: WriteBuffer"
+```kotlin given="socket: TcpConnection, file: WriteBuffer"
 // One read: wait for 4 bytes, decode them in place.
 val length = socket.read(atLeast = 4) { readInt() }.orReturn { return Outcome.failed(it) }
 
@@ -52,7 +52,7 @@ Keep a connection open and process data as it arrives. `readEach` reads again an
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    ClientSocket.connect("broker.example.com", 8883, config) {
+    TcpConnection.connect("broker.example.com", 8883, config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -68,7 +68,7 @@ Wrap a connection in a cold Flow. The socket opens when collection starts and cl
 fun streamEvents(host: String): Flow<String> =
     flow {
         val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        ClientSocket.connect(host, 8883, config) {
+        TcpConnection.connect(host, 8883, config) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -89,14 +89,14 @@ Process millions of records without accumulating them. While a read block runs, 
 back, so a slow consumer slows the sender instead of filling memory:
 
 ```kotlin given="host: String, port: Int"
-ClientSocket.connect(host, port) {
+TcpConnection.connect(host, port) {
     readEach { process(readString()) }
 }.orReturn { return Outcome.failed(it) }
 ```
 
 ## Writing
 
-```kotlin given="socket: ClientSocket, value: Ping, buffer: PlatformBuffer"
+```kotlin given="socket: TcpConnection, value: Ping, buffer: PlatformBuffer"
 // Build a message in place: the library owns the memory and frees it.
 socket.write { writeInt(42); writeText("hello") }.orReturn { return Outcome.failed(it) }
 
@@ -124,7 +124,7 @@ val config = TransportConfig.Default.withBufferFactory(BufferFactory.determinist
 
 ## Connection State
 
-```kotlin given="socket: ClientSocket"
+```kotlin given="socket: TcpConnection"
 val isOpen: Boolean = socket.isOpen
 val localPort: Int = socket.localPort()
 val remotePort: Int = socket.remotePort()
@@ -132,7 +132,7 @@ val remotePort: Int = socket.remotePort()
 
 ## Closing
 
-```kotlin given="socket: ClientSocket"
+```kotlin given="socket: TcpConnection"
 socket.close()
 ```
 
@@ -150,7 +150,7 @@ Or use the block form for automatic cleanup:
 
 ```kotlin given="host: String, port: Int"
 val result: Outcome<String> =
-    ClientSocket.connect(host, port) {
+    TcpConnection.connect(host, port) {
         write { writeText("request") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) } // socket closed when the block returns
@@ -168,7 +168,7 @@ dependencies {
 
 It supports Gzip and Deflate and works with any `PlatformBuffer`:
 
-```kotlin given="socket: ClientSocket"
+```kotlin given="socket: TcpConnection"
 import com.ditchoom.buffer.compression.*
 
 // Compress before writing: the compressed buffer is yours, and write(buffer) only borrows it.
@@ -201,7 +201,7 @@ This works with any socket configuration (plaintext or TLS).
 For more control, allocate a socket manually and then open it. You close it yourself:
 
 ```kotlin
-val socket = ClientSocket.allocate()
+val socket = TcpConnection.allocate()
 socket.open(port = 80, hostname = "example.com")
 // ... use socket ...
 socket.close()

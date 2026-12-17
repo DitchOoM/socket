@@ -51,9 +51,24 @@ def load():
     return names, artifacts, builders, exprs, reports
 
 
+# The TCP names (scripts/reorg/tcp-names.py): ClientSocket became TcpConnection, ServerSocket TcpListener, and every name
+# that carries them followed, so a row that ends at the old name with these parts replaced is a rename of text too.
+TCP_PARTS = (("ClientToServerSocket", "TcpClientConnection"), ("ClientSocket", "TcpConnection"), ("ServerSocket", "TcpListener"))
+TCP_EXPLICIT = {"NWClientSocketWrapper": "NWTcpConnection", "NWServerWrapper": "NWTcpListener"}
+
+
+def tcp_name(simple):
+    if simple in TCP_EXPLICIT:
+        return TCP_EXPLICIT[simple]
+    for a, b in TCP_PARTS:
+        simple = simple.replace(a, b)
+    return simple
+
+
 def moved(old, new):
-    """Only the package changed: the one thing a rename of text gets right."""
-    return old.rpartition(".")[2] == new.rpartition(".")[2]
+    """Only the package changed, or the name is one of the TCP renames: what a rename of text gets right."""
+    o, n = old.rpartition(".")[2], new.rpartition(".")[2]
+    return o == n or tcp_name(o) == n
 
 
 def say(new):
@@ -101,11 +116,15 @@ def main(root, dry):
                 if expr:
                     text = expr.sub(lambda m: exprs[m.group(1)], text)
             out = []
+            renamed = {}
             for number, line in enumerate(text.split("\n"), 1):
                 def rename(m):
                     old = m.group(1)
                     new = names[old]
                     if moved(old, new):
+                        o, n = old.rpartition(".")[2], new.rpartition(".")[2]
+                        if o != n:
+                            renamed[o] = n
                         return new
                     # "(deleted: …)" is the map's own sentence: say it as it is, not as "use (deleted: …)".
                     manual.append((path, number, f"{old}: " + ("no longer public" if new == "internal" else new[1:-1] if new.startswith("(") and new.endswith(")") else f"use {new}")))
@@ -120,6 +139,12 @@ def main(root, dry):
                     line = coordinate.sub(lambda m: artifacts[m.group(1)], line)
                 out.append(line)
             result = "\n".join(out)
+            if renamed:
+                # the file imported or spelled a TCP type that changed its name: its short uses follow
+                short = re.compile(rf"(?<![\w.$])({alternatives(renamed)})(?![\w$])")
+                literal = re.compile(r'("(?:[^"\\\n]|\\.)*")')  # a string's text is the consumer's own: left alone
+                result = "\n".join("".join(part if i % 2 else short.sub(lambda m: renamed[m.group(1)], part)
+                                            for i, part in enumerate(literal.split(line))) for line in result.split("\n"))
             if result != original:
                 before = original.split("\n")
                 # A rewrite that joins or splits lines shifts the rest; count only the lines that differ.

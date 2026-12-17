@@ -1,17 +1,17 @@
 ---
 sidebar_position: 2
-title: Server Socket
+title: TCP Listener
 ---
 
-# Server Socket
+# TCP Listener
 
-`ServerSocket.bind(port)` listens for inbound TCP connections and answers an `Outcome`: the `BoundServer`, or
+`TcpListener.bind(port)` listens for inbound TCP connections and answers an `Outcome`: the `BoundServer`, or
 `NotBound(port, why)`. Its block form unbinds when the block returns; `serve { }` runs a handler per accepted
 connection, with the connection as its receiver, and a handler that throws ends only its own connection.
 
 ```kotlin
-ServerSocket.bind(7000) {
-    serve {                                    // this: ClientSocket, one per accepted connection
+TcpListener.bind(7000) {
+    serve {                                    // this: TcpConnection, one per accepted connection
         val line = read { readString() }.orReturn { return@serve }
         write { writeText("Echo: $line") }
     }
@@ -24,7 +24,7 @@ Without a block, `bind` answers the `BoundServer` for you to close:
 
 ```kotlin
 suspend fun run(scope: CoroutineScope): Outcome<Unit> {
-    val server = ServerSocket.bind(8080, backlog = 128).orReturn { return Outcome.failed(it) }
+    val server = TcpListener.bind(8080, backlog = 128).orReturn { return Outcome.failed(it) }
     val serving = scope.launch { server.serve { readEach { write(this) } } }
     println("listening on ${server.port}")
     // ...
@@ -41,7 +41,7 @@ suspend fun run(scope: CoroutineScope): Outcome<Unit> {
 An echo server that sends back every read as it arrives:
 
 ```kotlin
-ServerSocket.bind(9000) {
+TcpListener.bind(9000) {
     serve {
         readEach { write(this) }               // the bytes are lent: sent in place, never copied
     }

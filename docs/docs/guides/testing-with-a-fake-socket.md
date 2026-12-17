@@ -4,7 +4,7 @@ title: Testing code that reads and sends on a socket
 sidebar_label: Testing with a fake socket
 ---
 
-`FakeClientSocket` (in `com.ditchoom:testkit`) is a `ClientSocket` whose peer is your test. Queue the bytes the
+`FakeTcpConnection` (in `com.ditchoom:testkit`) is a `TcpConnection` whose peer is your test. Queue the bytes the
 code under test should receive, then check what it sent. Add `testkit` to your test source set:
 
 ```kotlin skip="Gradle build script"
@@ -14,10 +14,10 @@ dependencies {
 }
 ```
 
-The code under test takes a `ClientSocket`:
+The code under test takes a `TcpConnection`:
 
 ```kotlin
-suspend fun greet(socket: ClientSocket, name: String): Outcome<String> =
+suspend fun greet(socket: TcpConnection, name: String): Outcome<String> =
     socket.write { writeText("hello $name\n") }
         .fold({ socket.read { readString() } }, { Outcome.failed(it) })
 ```
@@ -25,11 +25,11 @@ suspend fun greet(socket: ClientSocket, name: String): Outcome<String> =
 The test:
 
 ```kotlin
-import com.ditchoom.testkit.FakeClientSocket
+import com.ditchoom.testkit.FakeTcpConnection
 
 @Test
 fun greetsAndReadsTheAnswer() = runTest {
-    val socket = FakeClientSocket()
+    val socket = FakeTcpConnection()
     socket.enqueue("hi!")          // one enqueue = one chunk the code reads
     socket.finish()                // after it, the peer finishes (or reset(), or lose(LossKind.NetworkGone))
 
@@ -42,8 +42,8 @@ fun greetsAndReadsTheAnswer() = runTest {
 
 Interruptions are scripted in order, each a line:
 
-```kotlin given="socket: FakeClientSocket"
-import com.ditchoom.testkit.FakeClientSocket
+```kotlin given="socket: FakeTcpConnection"
+import com.ditchoom.testkit.FakeTcpConnection
 
 socket.enqueue("par"); socket.lose(LossKind.NetworkGone)   // the network drops mid-message (any LossKind)
 socket.enqueue("a"); socket.stallReads(); socket.enqueue("b")  // nothing arrives until resumeReads(); "b" still comes
@@ -54,4 +54,4 @@ socket.stallSends(afterBytes = 2.bytes)   // a slow peer: sends wait for resumeS
 It is the real read and send code over bytes held in memory, so guards, unread bytes, closing and deadlines behave as on a
 socket. It has no clock or thread: a read deadline ends in `runTest`'s virtual time. `stallSends()` makes sends wait until
 `resumeSends()` or their deadline; without it sends succeed at once, unless the peer reset or was lost. There is no connect,
-TLS or server fake: for those, use a real loopback `ServerSocket`.
+TLS or server fake: for those, use a real loopback `TcpListener`.

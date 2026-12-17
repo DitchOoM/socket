@@ -128,31 +128,31 @@ expect "a nested name" "$kt" "import com.ditchoom.network.NetworkId.Link"
 expect "an alpha05 sans-io end moved to outcome" "$kt" "import com.ditchoom.outcome.End"
 expect "transport()" "$kt" "import com.ditchoom.tcp.transport"
 expect "a qualified name in code" "$kt" "val x: com.ditchoom.transport.trace.TraceSink"
-expect "a TCP contract type moved to transport" "$kt" "import com.ditchoom.transport.ClientSocket"
+expect "a TCP contract type moved to transport" "$kt" "import com.ditchoom.transport.TcpConnection"
 expect "a longer name is another name" "$kt" "com.ditchoom.socket.NetworkMonitorOfMine"
 expect "a coordinate" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:quic-quiche:5.0.0"'
 expect "a longer coordinate is another one" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-quic-default-mine:1"'
 expect "TCP left the root artifact" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:tcp:4.30.0"'
 expect "a ProGuard rule" "$(cat "$tmp/app/rules.pro")" "com.ditchoom.network.NetworkMonitorInitializer"
-expect "a 4.x transport names its replacement" "$out" "by hand: com.ditchoom.socket.transport.TcpTransport: use com.ditchoom.socket.ClientSocket.connect (TransportConfig.withTls for TLS)"
+expect "a 4.x transport names its replacement" "$out" "by hand: com.ditchoom.socket.transport.TcpTransport: use com.ditchoom.transport.TcpConnection.connect (TransportConfig.withTls for TLS)"
 expect "a deleted 4.x transport is reported" "$out" "by hand: com.ditchoom.socket.transport.FallbackTransport: no longer public"
 expect "a name with no replacement is reported" "$out" "A.kt:8: by hand: com.ditchoom.socket.quic.QuicheApi: no longer public"
 expect "a wildcard import is reported" "$out" "A.kt:7: by hand: com.ditchoom.socket.quic.*:"
 expect "SessionWatch is an Observer told SessionChanged" "$out" "A.kt:14: by hand: com.ditchoom.sansio.SessionWatch: use com.ditchoom.sansio.Observer, told com.ditchoom.sansio.SessionChanged"
 expect "HandlerFailed is an Ended event" "$out" "A.kt:15: by hand: com.ditchoom.sansio.call.HandlerFailed: use com.ditchoom.socket.Ended with com.ditchoom.outcome.End.Threw"
 c=$(cat "$tmp/app/src/C.kt")
-expect "connect takes host first and answers an Outcome" "$c" 'ClientSocket.connect("example.com", port, TransportConfig.Default.withConnectTimeout(5.seconds)).orReturn { error("no connection: $it") }'
-expect "named endpoint arguments, the lambda's parameter is the receiver" "$c" 'ClientSocket.connect("h", 7000) { val socket = this; socket.close() }.orReturn'
-expect "connectTls is connect with TLS on the config" "$c" 'ClientSocket.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) { val it = this; it.close() }'
-expect "transport takes host first" "$c" 'ClientSocket.transport("broker", 1883, TransportConfig.Default.withNoDelay())'
+expect "connect takes host first and answers an Outcome" "$c" 'TcpConnection.connect("example.com", port, TransportConfig.Default.withConnectTimeout(5.seconds)).orReturn { error("no connection: $it") }'
+expect "named endpoint arguments, the lambda's parameter is the receiver" "$c" 'TcpConnection.connect("h", 7000) { val socket = this; socket.close() }.orReturn'
+expect "connectTls is connect with TLS on the config" "$c" 'TcpConnection.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) { val it = this; it.close() }'
+expect "transport takes host first" "$c" 'TcpConnection.transport("broker", 1883, TransportConfig.Default.withNoDelay())'
 expect "a config constructor is Default" "$c" 'val c = TransportConfig.Default'
-expect "what is already 5.0 stays" "$c" 'val already = ClientSocket.connect("example.com", 7000)'
+expect "what is already 5.0 stays" "$c" 'val already = TcpConnection.connect("example.com", 7000)'
 expect "a string is left alone" "$c" 'ClientSocket.connect(7000, \"in a string\")'
 expect "the Outcome import" "$c" 'import com.ditchoom.outcome.orReturn'
 expect "an unclear order is reported" "$out" "C.kt:13: by hand: ClientSocket.connect: cannot tell port from host here"
 expect "connectTls is reported" "$out" "connectTls: TLS is TransportConfig.withTls now"
 expect "a deleted TlsConfig alias is its Default" "$c" 'val tls = TlsConfig.Default'
-expect "ServerSocket.allocate is reported with bind" "$out" "C.kt:18: by hand: ServerSocket.allocate(: use ServerSocket.bind(port, host)"
+expect "ServerSocket.allocate is reported with bind" "$out" "C.kt:18: by hand: ServerSocket.allocate(: use TcpListener.bind(port, host)"
 expect "an IoTuning size is a with… call" "$c" 'val io = IoTuning.Default.withReadBufferSize(4096)'
 expect "an IoTuning flag is reported" "$out" "C.kt:20: by hand: IoTuning(tcpNoDelay = true): moved, IoTuning.Default.withNoDelay() for true"
 q=$(cat "$tmp/app/src/Q.kt")

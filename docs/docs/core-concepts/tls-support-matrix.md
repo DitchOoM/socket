@@ -28,7 +28,7 @@ TLS is a setting of the `TransportConfig`, `withTls(TlsConfig)`; the connected s
 
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
-val negotiated = ClientSocket.connect("example.com", 443, config) {
+val negotiated = TcpConnection.connect("example.com", 443, config) {
     tls as Tls.Negotiated
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -138,14 +138,14 @@ The library includes comprehensive TLS tests against public endpoints:
 // Test against well-known HTTPS sites
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val response =
-    ClientSocket.connect("www.google.com", 443, config) {
+    TcpConnection.connect("www.google.com", 443, config) {
         write { writeText("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }
 check(response.fold({ it.startsWith("HTTP/") }, { false }))
 
 // Test certificate validation with badssl.com: the default config refuses it
-val expired = ClientSocket.connect("expired.badssl.com", 443, config) { }
+val expired = TcpConnection.connect("expired.badssl.com", 443, config) { }
 check(expired.fold({ false }, { it is Untrusted }))
 ```
 

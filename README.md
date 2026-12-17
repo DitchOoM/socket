@@ -9,7 +9,7 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 
 | Concern | Without | With socket + buffer |
 |---------|---------|---------------------|
-| **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `ClientSocket.connect()` / `QuicConnection.connect()` |
+| **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `TcpConnection.connect()` / `QuicConnection.connect()` |
 | **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, tls separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `ReadBuffer` / `WriteBuffer` everywhere via `BufferFactory` |
 | **Memory** | Manual pool or GC pressure | `BufferPool.io`: reads lend you its memory, `write { }` builds in it |
@@ -26,13 +26,13 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 | Contracts | `io` | `com.ditchoom.io` | the byte layer: `ByteIn`/`ByteOut` and their verbs, `Deadline`, `ByteLink` and `drive` (internal), the chunk machinery (`.chunk`) |
 | Contracts | `transport` | `com.ditchoom.transport` | config, failures, observer, resolver, the stream engines over `io`'s byte layer, the network-monitor bridge (`.network`) |
 | Contracts | `network-monitor`, `outcome`, `sans-io` | `com.ditchoom.network`, `.outcome`, `.sansio` | unchanged |
-| Transports | `tcp`, `udp` | `com.ditchoom.tcp`, `com.ditchoom.udp` | `ClientSocket`, `ServerSocket`, TLS; datagram channels |
+| Transports | `tcp`, `udp` | `com.ditchoom.tcp`, `com.ditchoom.udp` | `TcpConnection`, `TcpListener`, TLS; datagram channels |
 | Transports | `quic` | `com.ditchoom.quic` (contract) and `.quiche` (engine) | QUIC client and server; one artifact for now, see below |
 | Engines | `io-loop`, `quic-quiche-natives-<host>` | `com.ditchoom.io.loop` | the shared selector loops; quiche binaries per host |
 | Protocols | `http1`, `http2`, `http3`, `http`, `webtransport` | `com.ditchoom.http.h1/.h2/.h3/.client`, `.webtransport` | `http3` also holds HTTP/3's client, server and WebTransport side (`.h3.client/.server/.webtransport`) |
 | Tooling | `trace`, `testkit`, `testsuite`, `quic-trace-tools` | `com.ditchoom.trace`, `.testkit`, `.testsuite`, `.quic.trace.tools` | flight recorder, test kit, conformance harness |
 
-`ClientSocket`, `ServerSocket` and TLS are in package `com.ditchoom.tcp` and `SocketAddress` is in `com.ditchoom.transport`, but they ship inside the `transport` and `udp` artifacts until the multiplexed-connection design step moves them.
+`TcpConnection`, `TcpListener` and TLS are in package `com.ditchoom.tcp` and `SocketAddress` is in `com.ditchoom.transport`, but they ship inside the `transport` and `udp` artifacts until the multiplexed-connection design step moves them.
 
 ## Installation
 
@@ -51,7 +51,7 @@ Find the latest versions on [Maven Central](https://central.sonatype.com/search?
 
 ### The network monitor (`transport`)
 
-A transport that redials on its plan's backoff alone is what `ClientSocket.transport(...)` gives you. Set a network monitor on the config and a session waiting to dial again redials at once when the network returns or changes. A one-off `connect` never consults it; it always dials. The monitor's bridge (`withNetworkMonitor`) is in the `transport` artifact, which `tcp` brings; it was the separate `socket-network` artifact before 5.0.
+A transport that redials on its plan's backoff alone is what `TcpConnection.transport(...)` gives you. Set a network monitor on the config and a session waiting to dial again redials at once when the network returns or changes. A one-off `connect` never consults it; it always dials. The monitor's bridge (`withNetworkMonitor`) is in the `transport` artifact, which `tcp` brings; it was the separate `socket-network` artifact before 5.0.
 
 ```kotlin
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -62,7 +62,7 @@ import com.ditchoom.transport.network.withNetworkMonitor
 val config = TransportConfig.Default.withNetworkMonitor()
 
 @OptIn(ExperimentalSansIoApi::class)
-val transport = ClientSocket.transport("broker.example.com", 1883, config)
+val transport = TcpConnection.transport("broker.example.com", 1883, config)
 ```
 
 ### Sister modules: `quic` and `quic-quiche`
@@ -176,7 +176,7 @@ See the [QUIC][quic-docs] and [HTTP/3 & WebTransport][http3-docs] guides for the
 // Same code on JVM, Android, iOS/macOS, Linux and Node.js.
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val response: Outcome<String> =
-    ClientSocket.connect("example.com", 443, config) {          // this: ClientSocket
+    TcpConnection.connect("example.com", 443, config) {          // this: TcpConnection
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }                    // Unreachable, Untrusted, NoCommonProtocol
@@ -192,7 +192,7 @@ The block form's failure is only the dial's; what the block returns is its own v
 
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
-ClientSocket.connect("example.com", 443, config) { read { readString() } }.fold(
+TcpConnection.connect("example.com", 443, config) { read { readString() } }.fold(
     { text -> println(text) },
     { why ->
         when (why) {
@@ -213,7 +213,7 @@ TLS is a setting of the config, `TransportConfig.withTls(TlsConfig)`. Every sock
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    ClientSocket.connect("broker.example.com", 8883, config) {
+    TcpConnection.connect("broker.example.com", 8883, config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) } // socket closed automatically
@@ -227,7 +227,7 @@ Return a cold Flow: the socket opens on collection and closes when done:
 fun streamEvents(host: String): Flow<String> =
     flow {
         val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        ClientSocket.connect(host, 8883, config) {
+        TcpConnection.connect(host, 8883, config) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -238,7 +238,7 @@ fun streamEvents(host: String): Flow<String> =
 
 `write { }` builds a message in the socket's own memory and sends it as one write, so a header and a payload need no gathering call:
 
-```kotlin given="socket: ClientSocket, payload: ReadBuffer"
+```kotlin given="socket: TcpConnection, payload: ReadBuffer"
 socket.write {
     writeInt(payload.remaining())
     write(payload) // copies the payload's remaining bytes; you still own `payload`
@@ -248,9 +248,9 @@ socket.write {
 ## Server Example
 
 ```kotlin
-ServerSocket.bind(7000) {                       // this: BoundServer; unbound when the block returns
+TcpListener.bind(7000) {                       // this: BoundServer; unbound when the block returns
     println("listening on $port")
-    serve {                                     // this: ClientSocket, one per accepted connection
+    serve {                                     // this: TcpConnection, one per accepted connection
         readEach { write(this) }                // echo each read back, in place
     }                                           // a handler that throws ends only its own connection
 }.orReturn { return Outcome.failed(it) }        // NotBound(port, why)

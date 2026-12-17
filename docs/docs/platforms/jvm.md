@@ -16,7 +16,7 @@ The JVM and Android targets share code via a custom `commonJvmMain` source set:
 
 ## TLS
 
-TLS is implemented using Java's `SSLEngine`, which wraps the underlying NIO socket channels. The `SSLClientSocket` class handles the TLS handshake and encrypt/decrypt pipeline.
+TLS is implemented using Java's `SSLEngine`, which wraps the underlying NIO socket channels. `JvmTlsHandler` drives the TLS handshake and encrypt/decrypt pipeline.
 
 ## Requirements
 

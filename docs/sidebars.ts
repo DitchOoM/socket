@@ -8,8 +8,8 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Core Concepts',
       items: [
-        'core-concepts/client-socket',
-        'core-concepts/server-socket',
+        'core-concepts/tcp-connection',
+        'core-concepts/tcp-listener',
         'core-concepts/tls',
         'core-concepts/tls-support-matrix',
         'core-concepts/socket-options',

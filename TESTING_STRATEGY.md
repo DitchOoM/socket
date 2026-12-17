@@ -33,7 +33,7 @@ The fix is a **local fault-injection harness** plus **assertion discipline** (ob
 ## 1. Inventory
 
 Legend for "Fix layer":
-- **L0** = plain local TCP/HTTP server (the harness echo/http container, or an in-process `ServerSocket`).
+- **L0** = plain local TCP/HTTP server (the harness echo/http container, or an in-process `TcpListener`).
 - **L3** = netem (packet drop/delay).
 - **L4** = toxiproxy (connection-level fault).
 - **L6** = TLS cert matrix.
@@ -519,7 +519,7 @@ than two lines later, and a poll loop.
 - ✅ TLS-1.3-only sixth nginx vhost on port 493 (host 14493); `tlsHarnessFirstReadReturnsData` migrated. `/json` and `/large` routes also added to the valid (443) vhost so the Phase-3 sweep's softened assertions can be tightened back to content-type + ≥ 8 KB body.
 - ✅ `quic-echo` container (`eclipse-temurin:21-jre-noble` — alpine/jammy fail the quiche JNI shim's glibc check). Built per-CI-run by new `:quic-quiche:quicEchoJar` task. `QuicHarnessIntegrationTests` (5 tests) on 14433 with `verifyPeer=false` against the harness self-signed cert; originals `@Ignore`'d.
 - ✅ `LinuxQuicSmokeTest` — cloudflare-quic.com → 127.0.0.1 (the smoke tests never send packets; only DNS + bind correctness).
-- 🔶 **IPv6-only / multi-address DNS coverage deferred** — `LinuxClientSocket.kt`'s addrinfo iteration is inside a `memScoped` cinterop block with no injection seam, and a real dnsmasq fixture would need root to edit /etc/resolv.conf on the test runner. Tracked in issue #310; ships when the iteration grows a seam or container-side test execution lands.
+- 🔶 **IPv6-only / multi-address DNS coverage deferred** — `LinuxTcpConnection.kt`'s addrinfo iteration is inside a `memScoped` cinterop block with no injection seam, and a real dnsmasq fixture would need root to edit /etc/resolv.conf on the test runner. Tracked in issue #310; ships when the iteration grows a seam or container-side test execution lands.
 
 **Phase 5 — browser/wasmJs + cleanup. ✅ DONE — commits `7c44876`, `20313af`.**
 - ✅ CORS headers already in `test-harness/http/conf.d/default.conf` (`Access-Control-Allow-Origin/Methods/Headers: *` with `always`). Browser target itself stays skipped (decision §7.4 / `WEBSOCKETS_ONLY`); headers stand ready for a future browser source set.

@@ -40,9 +40,9 @@ plain callbacks), and the cinterop is wired per-target in `build.gradle.kts` via
 
 The Kotlin side lives in `src/appleNativeImpl/kotlin/com/ditchoom/socket/`:
 
-- `NWClientSocketWrapper` — outbound TCP connections
+- `NWTcpConnection` — outbound TCP connections
 - `NWSocketWrapper` — the shared read/write/close machinery
-- `NWServerWrapper` — `NWListener` for accepting inbound connections
+- `NWTcpListener` — `NWListener` for accepting inbound connections
 
 Received data is materialized from `NSData` inside the completion callback, so no copy is made on
 the way to a `ReadBuffer`.
