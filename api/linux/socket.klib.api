@@ -3598,6 +3598,7 @@ final class com.ditchoom.transport/ReadBufferSource { // com.ditchoom.transport/
 
     final fun acquire(com.ditchoom.buffer/ByteCount): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/ReadBufferSource.acquire|acquire(com.ditchoom.buffer.ByteCount){}[0]
     final fun close() // com.ditchoom.transport/ReadBufferSource.close|close(){}[0]
+    final fun giveBack(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/ReadBufferSource.giveBack|giveBack(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun giveBackRaw(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.transport/ReadBufferSource.giveBackRaw|giveBackRaw(com.ditchoom.buffer.PlatformBuffer){}[0]
     final fun takeRaw(com.ditchoom.buffer/ByteCount): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.transport/ReadBufferSource.takeRaw|takeRaw(com.ditchoom.buffer.ByteCount){}[0]
 }

@@ -1526,6 +1526,7 @@ public final class com/ditchoom/transport/ReadBufferSource {
 	public final fun acquire-LRkh7Os (J)Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun close ()V
 	public final fun getAllocated ()J
+	public final fun giveBack (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun giveBackRaw (Lcom/ditchoom/buffer/PlatformBuffer;)V
 	public final fun takeRaw-LRkh7Os (J)Lcom/ditchoom/buffer/PlatformBuffer;
 }
