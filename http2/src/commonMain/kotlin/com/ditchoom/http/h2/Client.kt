@@ -91,7 +91,12 @@ public class H2Client(
     private val scheme: Scheme,
     /** Where the connection's own buffers come from: its HPACK tables and arena, its header block, a GOAWAY's text. */
     private val factory: BufferFactory,
-    /** Whether this connection tells facts, and as which link: [HttpWatch.Off] unless its transport's config observes [Http2]. */
+    /**
+     * Whether this connection tells facts ([Http2]), and as which link. The client never reads a transport's config: whoever
+     * builds it passes `HttpWatch.of(transport.watch(), <a link name of its own per connection>)`, as the HTTP/1.1 pool does for
+     * each connection it opens. Nothing in the library builds an [H2Client] for an application yet, so until something does,
+     * only the builder of a client (a test, a replay's [Http2Protocol]) can switch the facts on; the default tells nothing.
+     */
     private val watch: HttpWatch = HttpWatch.Off,
 ) : Machine,
     Probe {
