@@ -63,6 +63,14 @@ class ServerPathsSprayedAddressesTests {
     ) {
         val api = CountingApi(platformQuicheApi())
         val q = QuicheConnRef(api, QuicheConn(1L))
+        // What a path's release frees: its receive info, and the sockaddr memory the paths made for an address they followed.
+        val release: (QuicheRecvInfo, Made) -> Unit = { info, made ->
+            api.recvInfoFree(info)
+            when (made) {
+                is Made.Here -> made.sockAddr.free()
+                is Made.ByEdge -> Unit
+            }
+        }
         val peer = key(FIRST_PORT).encodeToNative(factory)
         val local = server.encodeToNative(factory)
         val target = SendTarget.ServerReply(key(FIRST_PORT), ReplySource.Recorded(server))
@@ -78,13 +86,11 @@ class ServerPathsSprayedAddressesTests {
                 IdIssuer(factory, testDriverActions()),
                 IdsWanted(),
                 IdsRetired(),
-            ) { info, _ ->
-                api.recvInfoFree(info)
-            }
+            ) { info, made -> release(info, made) }
         try {
             body(paths, api)
         } finally {
-            paths.made { info, _ -> api.recvInfoFree(info) }
+            paths.made(release)
             api.sendInfoFree(paths.sendInfo)
             peer.free()
             local.free()

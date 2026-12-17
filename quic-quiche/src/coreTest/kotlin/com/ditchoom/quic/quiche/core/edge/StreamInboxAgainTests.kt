@@ -49,7 +49,12 @@ class StreamInboxAgainTests {
     private val inbox = StreamInbox(host, stream, lane, TakesAll(), QuicAppErrorCode(1L))
 
     @AfterTest
-    fun letGo() = outbox.letGo()
+    fun letGo() {
+        // The connection's end reaches the inbox, which gives its receive buffer back on the lane.
+        inbox.gone(ConnEnd.Released)
+        lane.runRest()
+        outbox.letGo()
+    }
 
     @Test
     fun aSendQueuedWhileTheReceiverIsHandedBackTwiceStillReachesTheLoop() {
@@ -122,6 +127,10 @@ class StreamInboxAgainTests {
         ) = steps.addLast(block)
 
         fun runNext() = steps.removeFirst().run()
+
+        fun runRest() {
+            while (steps.isNotEmpty()) steps.removeFirst().run()
+        }
     }
 
     private class TakesAll : QuicStreamReceiver {
