@@ -1243,7 +1243,8 @@ static void connected_batch_never_sleeps(void) {
         CHECK(server >= 0 && client >= 0, "connected batch family %d: open %d %d", family, server, client);
         for (int32_t i = 0; i < 6; i++) fill(i, 400 + 100 * i);
         for (int mode = QN_IO_ONE; mode <= QN_IO_MULTI; mode++) {
-            if (mode == QN_IO_MULTI && !(qn_udp_capabilities(client) & QN_CAP_MULTI)) continue;
+            /* Linux's batched call (sendmmsg) is its own path with its own tests; only Darwin's is held to one sendmsg per datagram. */
+            if (mode == QN_IO_MULTI && (!QN_KQUEUE || !(qn_udp_capabilities(client) & QN_CAP_MULTI))) continue;
             int32_t lengths[64];
             shim_calls = shim_dontwait_calls = 0;
             shim_fail_at = -1;
