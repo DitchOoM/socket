@@ -82,6 +82,7 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
+import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
 import com.ditchoom.quic.quiche.encodeToNative
@@ -97,6 +98,21 @@ import kotlinx.coroutines.SupervisorJob
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+
+/**
+ * [this] link end, which also closes [opened], the real socket the library opened beneath it. The replay carries the
+ * datagrams on the link, not on that socket, but the socket is the kernel's and a closed connection or server gives it
+ * back: a replay that left it open would take an ephemeral port for the rest of the process.
+ */
+internal fun DatagramBatchIo.closingAlso(opened: DatagramBatchIo): DatagramBatchIo {
+    val link = this
+    return object : DatagramBatchIo by link {
+        override fun close(): SocketClosed {
+            opened.close()
+            return link.close()
+        }
+    }
+}
 
 /** The replayed client: the parts a connect builds, on a loop the replay drives on its virtual clock. */
 internal class ReplayClient(
@@ -142,7 +158,7 @@ internal suspend fun replayServer(
         api = api,
         readPolicy = Deadline.Within(REPLAY_DEADLINE),
         writePolicy = Deadline.Within(REPLAY_DEADLINE),
-        wrapIo = { io },
+        wrapIo = { opened -> io.closingAlso(opened) },
         clock = clock,
         driver = LoopDriver.Caller,
         config = config,
@@ -288,7 +304,7 @@ internal fun replayClient(
                 PoolSlot(HandlerThreads.ByLoopCaller, "condition-replay-handler", HandlerPool.DEFAULT_STALL_BOUND),
             ),
             socket,
-            { io },
+            { opened -> io.closingAlso(opened) },
             peerKey,
             Deadline.Within(REPLAY_DEADLINE),
             Deadline.Within(REPLAY_DEADLINE),

@@ -19,6 +19,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.posix.AF_INET
 import platform.posix.ECONNRESET
+import platform.posix.EPIPE
 import platform.posix.POLLERR
 import platform.posix.POLLHUP
 import platform.posix.SOCK_STREAM
@@ -33,6 +34,7 @@ import platform.posix.memset
 import platform.posix.pollfd
 import platform.posix.recv
 import platform.posix.send
+import platform.posix.setsockopt
 import platform.posix.sockaddr_in
 import platform.posix.socket
 import platform.posix.socklen_tVar
@@ -62,11 +64,45 @@ internal class RawConnection(
         withContext(Dispatchers.IO) {
             val bytes = ByteArray(count) { 7 }
             bytes.usePinned { pinned ->
-                val sent = send(fd, pinned.addressOf(0), bytes.size.convert(), 0)
+                val sent = send(fd, pinned.addressOf(0), bytes.size.convert(), SEND_FLAGS)
                 check(sent.toInt() == bytes.size) { "send() wrote $sent of ${bytes.size}: errno $errno" }
             }
         }
     }
+
+    /**
+     * Whether this connection is gone: the stack that held its other end tore it down. States the one fact and covers the two
+     * ways a BSD or Linux stack shows it, which differ only in whether our reset got here before we looked:
+     *
+     *  - The reset already arrived. The connection is closed on this side, with the reset pending as its socket error, and
+     *    a send fails at once with EPIPE (the send side is shut) or ECONNRESET. Either is the answer: it is gone.
+     *  - The reset has not arrived: the connection is still half-open here (our peer sent its FIN and went), so a send is
+     *    accepted, reaches a stack that has no such connection, and is answered by a reset that sets that socket error a moment
+     *    later. [within] bounds the wait for it, a condition asked again every millisecond, not a delay.
+     *
+     * A connection that is alive accepts the byte and answers nothing: this returns false once [within] is out.
+     */
+    suspend fun isGone(within: Duration): Boolean {
+        if (resetSeen()) return true
+        return when (sendOneByte()) {
+            OneByte.Refused -> true
+            OneByte.Taken -> resetSeen(within)
+        }
+    }
+
+    private enum class OneByte { Taken, Refused }
+
+    /** One byte, as a connection that may be gone gets it: a refusal for a torn-down connection is a value, any other error is not. */
+    private suspend fun sendOneByte(): OneByte =
+        withContext(Dispatchers.IO) {
+            val bytes = ByteArray(1) { 7 }
+            val sent = bytes.usePinned { send(fd, it.addressOf(0), 1.convert(), SEND_FLAGS) }.toInt()
+            when {
+                sent == 1 -> OneByte.Taken
+                errno == EPIPE || errno == ECONNRESET -> OneByte.Refused
+                else -> error("send() wrote $sent of 1: errno $errno")
+            }
+        }
 
     /**
      * Returns once every byte sent was acknowledged by the other kernel, which then holds it in its receive queue: this side's
@@ -110,8 +146,8 @@ internal class RawConnection(
         }
 
     /**
-     * Whether a reset reached this side, asked of the kernel's socket error (`SO_ERROR`, which a reset sets to ECONNRESET) with
-     * nothing read: a FIN alone sets none. Waits at most [within] for it, a condition asked again every millisecond, not a delay
+     * Whether a reset reached this side, asked of the kernel's socket error (`SO_ERROR`, which a reset sets to ECONNRESET, or to
+     * EPIPE where the peer's FIN had come first and the stack is Linux) with nothing read: a FIN alone sets none. Waits at most [within] for it, a condition asked again every millisecond, not a delay
      * (zero: just look). Where [tornDown] relies on `poll` reporting an error with no events asked, which Darwin does not.
      */
     suspend fun resetSeen(within: Duration = Duration.ZERO): Boolean =
@@ -128,10 +164,24 @@ internal class RawConnection(
             check(platform.posix.getsockopt(fd, SOL_SOCKET, platform.posix.SO_ERROR, error.ptr, length.ptr) == 0) {
                 "getsockopt(SO_ERROR) failed: errno $errno"
             }
-            error.value == ECONNRESET
+            // A reset in CLOSE_WAIT (the peer's FIN came first, as after a graceful close) sets EPIPE on Linux, ECONNRESET elsewhere.
+            error.value == ECONNRESET || error.value == EPIPE
         }
 
     fun close() {
+        platform.posix.close(fd)
+    }
+
+    /** Closes with a reset instead of a FIN: the other end sees the connection torn down. */
+    fun reset() {
+        memScoped {
+            val abortive = alloc<platform.posix.linger>()
+            abortive.l_onoff = 1
+            abortive.l_linger = 0
+            check(setsockopt(fd, SOL_SOCKET, platform.posix.SO_LINGER, abortive.ptr, sizeOf<platform.posix.linger>().convert()) == 0) {
+                "setsockopt(SO_LINGER) failed: errno $errno"
+            }
+        }
         platform.posix.close(fd)
     }
 }
@@ -146,7 +196,7 @@ internal class RawListener private constructor(
         withContext(Dispatchers.IO) {
             val accepted = accept(fd, null, null)
             check(accepted >= 0) { "accept failed: errno $errno" }
-            RawConnection(accepted)
+            RawConnection(quiet(accepted))
         }
 
     fun close() {
@@ -157,6 +207,7 @@ internal class RawListener private constructor(
         fun open(backlog: Int = 128): RawListener {
             val fd = socket(AF_INET, SOCK_STREAM, 0)
             check(fd >= 0) { "socket failed: errno $errno" }
+            quiet(fd)
             val port =
                 memScoped {
                     val address = alloc<sockaddr_in>()
@@ -181,6 +232,7 @@ internal suspend fun connectRawPeer(port: Int): RawConnection =
     withContext(Dispatchers.IO) {
         val fd = socket(AF_INET, SOCK_STREAM, 0)
         check(fd >= 0) { "socket failed: errno $errno" }
+        quiet(fd)
         val connected =
             memScoped {
                 val address = alloc<sockaddr_in>()
@@ -193,6 +245,24 @@ internal suspend fun connectRawPeer(port: Int): RawConnection =
         check(connected == 0) { "connect to $port failed: errno $errno" }
         RawConnection(fd)
     }
+
+/**
+ * A write to a connection that is gone must come back as an error, never as the SIGPIPE that ends the process (Kotlin/Native
+ * leaves the signal at its default). Linux is told per send ([SEND_FLAGS]); Darwin per socket, here: every raw socket of a test,
+ * the accepted ones too, goes through this. Returns [fd].
+ */
+private fun quiet(fd: Int): Int {
+    if (Platform.osFamily != OsFamily.LINUX) {
+        memScoped {
+            val on = alloc<kotlinx.cinterop.IntVar>()
+            on.value = 1
+            check(setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, on.ptr, sizeOf<kotlinx.cinterop.IntVar>().convert()) == 0) {
+                "setsockopt(SO_NOSIGPIPE) failed: errno $errno"
+            }
+        }
+    }
+    return fd
+}
 
 /** Bytes this side sent that the other kernel has not acknowledged yet: `SIOCOUTQ` on Linux, `SO_NWRITE` on Darwin. */
 private fun unackedBytes(fd: Int): Int =
@@ -211,6 +281,9 @@ private fun unackedBytes(fd: Int): Int =
     }
 
 private const val LOOPBACK = 0x0100007Fu // 127.0.0.1, little-endian host
+private const val SO_NOSIGPIPE = 0x1022 // sys/socket.h on Darwin
+private const val MSG_NOSIGNAL = 0x4000 // bits/socket.h on Linux
+private val SEND_FLAGS = if (Platform.osFamily == OsFamily.LINUX) MSG_NOSIGNAL else 0
 private const val SIOCOUTQ = 0x5411 // linux/sockios.h
 private const val SO_NWRITE = 0x1024 // sys/socket.h on Darwin
 

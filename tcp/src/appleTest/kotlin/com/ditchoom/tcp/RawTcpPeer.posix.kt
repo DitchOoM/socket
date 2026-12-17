@@ -10,6 +10,7 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -17,6 +18,7 @@ import platform.posix.AF_INET
 import platform.posix.SOCK_STREAM
 import platform.posix.SOL_SOCKET
 import platform.posix.SO_LINGER
+import platform.posix.SO_NOSIGPIPE
 import platform.posix.connect
 import platform.posix.errno
 import platform.posix.linger
@@ -30,6 +32,14 @@ internal actual suspend fun connectRawTcpPeer(port: Int): RawTcpPeer =
     withContext(Dispatchers.IO) {
         val fd = socket(AF_INET, SOCK_STREAM, 0)
         check(fd >= 0) { "socket() failed: errno $errno" }
+        // A write to a peer that reset must be an error, never the SIGPIPE that ends the process.
+        memScoped {
+            val on = alloc<kotlinx.cinterop.IntVar>()
+            on.value = 1
+            check(setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, on.ptr, sizeOf<kotlinx.cinterop.IntVar>().convert()) == 0) {
+                "setsockopt(SO_NOSIGPIPE) failed: errno $errno"
+            }
+        }
         val connected =
             memScoped {
                 val addr = alloc<sockaddr_in>()

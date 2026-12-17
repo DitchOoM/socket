@@ -51,7 +51,7 @@ private class PosixRawTcpPeer(
     override suspend fun write(bytes: ByteArray) {
         withContext(Dispatchers.IO) {
             bytes.usePinned { pinned ->
-                val sent = send(fd, pinned.addressOf(0), bytes.size.convert(), 0)
+                val sent = send(fd, pinned.addressOf(0), bytes.size.convert(), MSG_NOSIGNAL)
                 check(sent.toInt() == bytes.size) { "send() wrote $sent of ${bytes.size}: errno $errno" }
             }
         }
@@ -71,6 +71,9 @@ private class PosixRawTcpPeer(
         platform.posix.close(fd)
     }
 }
+
+/** A write to a peer that reset must be an error, never the SIGPIPE that ends the process: `MSG_NOSIGNAL` of bits/socket.h. */
+private const val MSG_NOSIGNAL = 0x4000
 
 /** 127.0.0.1:[port] in network byte order. */
 private fun fillLoopbackV4(
