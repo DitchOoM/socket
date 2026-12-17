@@ -351,8 +351,8 @@ class CoreSecondSocketVirtualTests {
             move(pair)
             awaitMark(pair, "Migrated")
             assertEquals(first + MOVES + 1, pair.clientPort())
-            // The socket the move left is read until its drain ends.
-            pair.runUntil { pair.clientSockets == 1 }
+            // The socket the move left is read until an event ends it: the next move.
+            pair.runUntil { pair.leftPort() != null }
             var echoed = 0
             launch { echoed = echo(pair) }
             pair.runUntil(within = 2.seconds) { echoed > 0 }
@@ -368,7 +368,7 @@ class CoreSecondSocketVirtualTests {
             val first = pair.clientPort()
             move(pair)
             awaitMark(pair, "Migrated")
-            pair.runUntil { pair.clientSockets == 1 }
+            pair.runUntil { pair.leftPort() != null }
             val moved = pair.clientPort()
             pair.deadClientPorts += moved + 1
             move(pair)
