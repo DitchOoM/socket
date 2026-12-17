@@ -400,7 +400,7 @@ internal abstract class SocketLinkContract {
             val told = assertIs<LinkOpened>(facts[0])
             assertEquals(opened.local, told.local)
             assertEquals(opened.granted, told.granted)
-            assertSame(opened.link.capability.send::class, told.send::class)
+            assertEquals(opened.link.capability.send::class, told.send::class)
             assertEquals(at, told.at)
             assertEquals(Level.Info, told.level)
             val refused = assertIs<LinkBindRefused>(facts[1])

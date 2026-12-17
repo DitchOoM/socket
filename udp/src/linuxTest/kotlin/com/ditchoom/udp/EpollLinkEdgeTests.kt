@@ -27,7 +27,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 /** What the epoll link does at the edges of the kernel's answers, each case forced by the socket's own state. */
 internal class EpollLinkEdgeTests {
