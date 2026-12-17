@@ -120,6 +120,8 @@ class CoreCandidateRaceTests {
     @Test
     fun anAbandonedCandidateEndsAsTheRaceIsDecided() =
         recordedBlocking {
+            // This test reads the ended connections' events from the evidence, which a spill to files keeps as a line each.
+            FlightEvidence.spillTo(null)
             serving(options) { listener ->
                 val peer =
                     QuicPeer.Candidates(

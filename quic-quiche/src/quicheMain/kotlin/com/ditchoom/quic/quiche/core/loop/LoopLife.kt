@@ -47,7 +47,9 @@ internal sealed interface LoopLife {
 
 /** A loop's life, written once by the loop when it stops, and kept with the flight evidence then. */
 @Published
-internal class LoopLifeCell {
+internal class LoopLifeCell(
+    private val listing: LoopListing,
+) {
     private val state = AtomicReference<LoopLife>(LoopLife.Alive)
 
     fun load(): LoopLife = state.load()
@@ -60,10 +62,35 @@ internal class LoopLifeCell {
         flight: LoopFlight,
     ) {
         state.store(LoopLife.Stopped(end))
-        when (FlightEvidence.current()) {
-            is Evidence.Off -> Unit
-            is Evidence.Keeping -> FlightEvidence.add(EndedLoop(loop, end.recorded(), counts.tally(), flight.events()))
+        val keeping = FlightEvidence.current() is Evidence.Keeping
+        if (!keeping && listing is LoopListing.Unlisted) return
+        val tally = counts.tally()
+        val events = flight.events()
+        when (listing) {
+            is LoopListing.Unlisted -> Unit
+            is LoopListing.Listed -> listing.stopped(LoopRead.Stopped(tally, events))
         }
+        if (keeping) FlightEvidence.add(EndedLoop(loop, end.recorded(), tally, events))
+    }
+}
+
+/** Whether a loop is listed for a test's failure to read ([StartedLoop]). */
+internal sealed interface LoopListing {
+    /** Nothing is kept: the loop started outside a recorded test. */
+    data object Unlisted : LoopListing
+
+    /** Listed: asked while it runs, the [Loop] answers itself; once stopped only what it said last is kept, so the list holds no ended loop. */
+    @Published
+    class Listed(
+        loop: Loop,
+    ) : LoopListing,
+        LiveLoop {
+        private val now = AtomicReference<LiveLoop>(LiveLoop { LoopAsk(loop).also(loop.port::submit) })
+
+        /** The loop stopped, having counted and recorded [read]; on the loop's thread. */
+        fun stopped(read: LoopRead.Stopped) = now.store(LiveLoop { LoopAnswer { read } })
+
+        override fun ask(): LoopAnswer = now.load().ask()
     }
 }
 
@@ -71,12 +98,11 @@ internal class LoopLifeCell {
  * [loop] started: while flight evidence is kept it is listed, so a test that fails while the loop still runs reads its
  * counts and recording ([StartedLoop]). One read when nothing is kept.
  */
-internal fun listForFailures(loop: Loop) {
+internal fun listForFailures(loop: Loop): LoopListing =
     when (FlightEvidence.current()) {
-        is Evidence.Off -> Unit
-        is Evidence.Keeping -> FlightEvidence.add(StartedLoop(loop.name, LiveLoop { LoopAsk(loop).also(loop.port::submit) }))
+        is Evidence.Off -> LoopListing.Unlisted
+        is Evidence.Keeping -> LoopListing.Listed(loop).also { FlightEvidence.add(StartedLoop(loop.name, it)) }
     }
-}
 
 /** Work that copies the loop's counts and recording on its own thread, the only one that may read its ring. */
 @Published

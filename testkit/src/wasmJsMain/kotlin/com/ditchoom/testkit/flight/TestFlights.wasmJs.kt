@@ -37,3 +37,10 @@ internal actual fun isTestAbort(failure: Throwable): Boolean = false
 internal actual fun testNameOf(site: Throwable): SiteName = SiteName.Unread
 
 internal actual fun captureHeavyIds(): String = ""
+
+internal actual fun newFlightSpill(
+    test: TestName,
+    directory: String,
+): com.ditchoom.trace.FlightSpill? = null
+
+internal actual fun flightLimitBytes(): Long = com.ditchoom.trace.FlightEvidence.DEFAULT_LIMIT_BYTES

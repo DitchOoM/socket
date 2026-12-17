@@ -362,6 +362,36 @@ else
   echo "skip: the budget-message half needs python3"
 fi
 
+# ── a hung JVM worker: its threads, heap histogram, recording and (heap nearly full) heap are kept ─────────────────
+if command -v javac >/dev/null 2>&1 && command -v jcmd >/dev/null 2>&1; then
+  mkdir -p "$work/jvmprobe"
+  cat >"$work/jvmprobe/CaptureJvmProbe.java" <<'J'
+import java.util.ArrayList;
+import java.util.List;
+public class CaptureJvmProbe {
+    static final List<byte[]> KEEP = new ArrayList<>();
+    public static void main(String[] args) throws Exception {
+        for (int i = 0; i < 112 * 64; i++) KEEP.add(new byte[1 << 14]);
+        System.out.println("full");
+        Thread.sleep(600_000);
+    }
+}
+J
+  javac -d "$work/jvmprobe" "$work/jvmprobe/CaptureJvmProbe.java"
+  java -Xmx128m -XX:StartFlightRecording=settings=default -cp "$work/jvmprobe" CaptureJvmProbe "capture-probe-$$" >"$work/jvmprobe/out.txt" 2>&1 &
+  JVM_PROBE=$!
+  for _ in $(seq 1 100); do grep -q '^full$' "$work/jvmprobe/out.txt" && break; sleep 0.1; done
+  mkdir -p "$work/cap14"; : >"$work/cap14/marker"; date +%s >"$work/cap14/start.epoch"
+  CAPTURE_JVM_PATTERN="capture-probe-$$" CAPTURE_KILL_PATTERNS="capture-probe-$$" "$script" watch "$work/cap14" 0 0 >/dev/null 2>&1
+  kill "$JVM_PROBE" 2>/dev/null
+  for f in jvm-threads histogram jfr-hang heap; do
+    found=$(find "$work/cap14/hang" -name "*${f}*" -size +0 2>/dev/null | head -1)
+    if [ -n "$found" ]; then ok "watchdog: a hung JVM leaves its $f"; else bad "watchdog: a hung JVM left no $f" "$(ls "$work/cap14/hang" 2>&1; cat "$work/cap14/watchdog.log" 2>/dev/null)"; fi
+  done
+else
+  echo "skip: the JVM half needs javac and jcmd"
+fi
+
 echo "---"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

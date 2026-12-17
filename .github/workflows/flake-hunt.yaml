@@ -81,6 +81,7 @@ jobs:
       QUIC_TEST_TIME_SCALE: "3"
       SOCKET_REQUIRE_ALL_TESTS: "1"
       ORG_GRADLE_PROJECT_quicCrashDiag: "1"
+      RUST_BACKTRACE: "1"
 
     steps:
       - name: Check out the arm under test

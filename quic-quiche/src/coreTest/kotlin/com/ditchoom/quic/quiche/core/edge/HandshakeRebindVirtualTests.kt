@@ -126,7 +126,7 @@ class HandshakeRebindVirtualTests {
                     established,
                     pair.receivedAtServer.toList(),
                     pair.repliedTo.toList(),
-                    (0L until 4L).count { server.pathStats(it) != null },
+                    server.paths(),
                     echoed,
                     stalledPasses,
                     stalledFor,

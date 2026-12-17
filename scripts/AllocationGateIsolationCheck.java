@@ -256,7 +256,7 @@ public class AllocationGateIsolationCheck {
             {"\"jvmAllocationTest\")", "jvmAllocationTest is not among the probe-free tasks"},
         };
         for (String[] n : needed) if (!text.contains(n[0])) out.add("build.gradle.kts: " + n[1]);
-        Matcher jfr = Pattern.compile("(?s)if \\(jfrEvidence\\) \\{.*?StartFlightRecording").matcher(text);
+        Matcher jfr = Pattern.compile("(?s)if \\((?:oom|jfr)Evidence\\) \\{.*?StartFlightRecording").matcher(text);
         if (jfr.find() && !jfr.group().contains("name.contains(\"Allocation\")")) {
             out.add("build.gradle.kts: the -PjfrEvidence block starts JFR on tasks named *Allocation*");
         }

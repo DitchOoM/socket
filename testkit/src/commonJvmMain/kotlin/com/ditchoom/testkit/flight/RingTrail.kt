@@ -194,6 +194,13 @@ private sealed interface Followed {
         val job: Job,
     ) : Followed
 
+    /** Its job [jobClass] is over, as [state]: only that is kept, so the trail holds no ended coroutine nor what its context reaches. */
+    class Over(
+        val name: String,
+        val jobClass: String,
+        val state: JobState,
+    ) : Followed
+
     class Jobless(
         val name: String,
     ) : Followed
@@ -256,7 +263,12 @@ internal class TrailElement(
         if (who.get() === Followed.NotYet) {
             val name = context[CoroutineName]?.name ?: "unnamed"
             val job = context[Job]
-            if (who.compareAndSet(Followed.NotYet, if (job == null) Followed.Jobless(name) else Followed.As(name, job))) trail.follow(this)
+            if (who.compareAndSet(Followed.NotYet, if (job == null) Followed.Jobless(name) else Followed.As(name, job))) {
+                trail.follow(this)
+                job?.invokeOnCompletion { cause ->
+                    who.set(Followed.Over(name, classOf(job), if (cause == null) JobState.Completed else JobState.Cancelled))
+                }
+            }
         }
     }
 
@@ -267,6 +279,7 @@ internal class TrailElement(
         val active =
             when (val followed = who.get()) {
                 is Followed.As -> followed.job.isActive
+                is Followed.Over -> false
                 is Followed.Jobless, is Followed.NotYet -> true
             }
         remember(if (active) Step.Suspended else Step.Ended)
@@ -307,6 +320,7 @@ internal class TrailElement(
                 last.step == Step.Ended ||
                     when (val followed = who.get()) {
                         is Followed.As -> stateOf(followed.job).let { it == JobState.Completed || it == JobState.Cancelled }
+                        is Followed.Over -> true
                         is Followed.Jobless, is Followed.NotYet -> false
                     }
             is LastRead.Unsettled -> false
@@ -335,9 +349,8 @@ internal class TrailElement(
             }
         val held = if (inRing.toLong() == total) "all in the ring" else "$inRing in the ring when the dump began"
         return when (val followed = who.get()) {
-            is Followed.As -> "#$id ${followed.name} ${followed.job::class.simpleName ?: "anonymous"} ${stateOf(
-                followed.job,
-            )}: $total events, $held"
+            is Followed.As -> "#$id ${followed.name} ${classOf(followed.job)} ${stateOf(followed.job)}: $total events, $held"
+            is Followed.Over -> "#$id ${followed.name} ${followed.jobClass} ${followed.state}: $total events, $held"
             is Followed.Jobless -> "#$id ${followed.name} jobless: $total events, $held"
             is Followed.NotYet -> "#$id never ran"
         }
@@ -354,6 +367,7 @@ internal class TrailElement(
                 val state =
                     when (val followed = who.get()) {
                         is Followed.As -> stateOf(followed.job)
+                        is Followed.Over -> followed.state
                         is Followed.Jobless, is Followed.NotYet -> JobState.Active
                     }
                 val since = seconds(now - last.at).removePrefix("+")
@@ -372,6 +386,8 @@ internal class TrailElement(
             }
         }
 }
+
+private fun classOf(job: Job): String = job::class.simpleName ?: "anonymous"
 
 /** `+<t> s <STEP> on <thread>`. */
 private fun eventLine(
