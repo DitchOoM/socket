@@ -43,6 +43,7 @@ import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.askedClose
+import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.io.OrderedWrites
@@ -343,9 +344,7 @@ open class NodeSocket(
 
     override suspend fun close() {
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return scopedReads.askedClose(CloseWaits.OwedWrites)
-        scopedReads.askedClose(CloseWaits.Nothing)
-        closeNow()
+        scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 
     private suspend fun closeNow() {

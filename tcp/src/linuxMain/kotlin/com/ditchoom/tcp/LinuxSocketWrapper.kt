@@ -20,10 +20,9 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_recv
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AdaptiveReadSize
-import com.ditchoom.sansio.CloseWaits
-import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ReadBufferSource
@@ -35,6 +34,8 @@ import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.askedClose
+import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.io.OrderedWrites
 import kotlinx.cinterop.*
 import kotlinx.coroutines.yield
@@ -258,9 +259,7 @@ open class LinuxSocketWrapper(
 
     override suspend fun close() {
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return scopedReads.askedClose(CloseWaits.OwedWrites)
-        scopedReads.askedClose(CloseWaits.Nothing)
-        closeNow()
+        scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 
     private suspend fun closeNow() {

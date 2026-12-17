@@ -1990,6 +1990,7 @@ public final class com/ditchoom/transport/SocketReadsKt {
 	public static synthetic fun ScopedReads-7y6eFX0$default (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/LeaseTable;JILjava/lang/Object;)Lcom/ditchoom/transport/SocketReads;
 	public static final fun askedClose (Lcom/ditchoom/io/ScopedReads;Lcom/ditchoom/sansio/CloseWaits;Lcom/ditchoom/sansio/CloseAsker;)V
 	public static synthetic fun askedClose$default (Lcom/ditchoom/io/ScopedReads;Lcom/ditchoom/sansio/CloseWaits;Lcom/ditchoom/sansio/CloseAsker;ILjava/lang/Object;)V
+	public static final fun closeGracefully (Lcom/ditchoom/io/ScopedSends;Lcom/ditchoom/io/ScopedReads;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/transport/SocketSends : com/ditchoom/io/ChunkedSends {

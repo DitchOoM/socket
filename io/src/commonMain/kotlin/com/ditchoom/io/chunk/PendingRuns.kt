@@ -509,10 +509,12 @@ internal class PendingRuns(
      * answers, the caller closes at once. Otherwise true: the caller returns, and in the background what is owed is
      * written, then [then] closes the link, then the runs are freed. The wait ends when everything is written, when a write
      * fails, when [deadline] passes (a bounded policy only), or when a second close finds the first still waiting (it
-     * answers false: the caller closes at once, which fails the write in flight). [then] runs once.
+     * answers false: the caller closes at once, which fails the write in flight). [owed] runs once, before the background work
+     * can start, when the answer is true; [then] runs once.
      */
     fun closeAfterFlush(
         deadline: Deadline,
+        owed: () -> Unit,
         then: suspend () -> Unit,
     ): Boolean {
         if (!closed.compareAndSet(expectedValue = false, newValue = true)) return false
@@ -520,6 +522,7 @@ internal class PendingRuns(
             freeRuns()
             return false
         }
+        owed()
         CoroutineScope(worker).launch {
             try {
                 drained(deadline)

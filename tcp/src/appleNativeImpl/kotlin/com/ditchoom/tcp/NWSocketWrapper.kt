@@ -55,6 +55,7 @@ import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.askedClose
+import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.io.OrderedWrites
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CompletableDeferred
@@ -383,9 +384,7 @@ open class NWSocketWrapper(
      */
     override suspend fun close() {
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
-        if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return scopedReads.askedClose(CloseWaits.OwedWrites)
-        scopedReads.askedClose(CloseWaits.Nothing)
-        closeNow()
+        scopedSends.closeGracefully(scopedReads, writePolicy) { closeNow() }
     }
 
     private suspend fun closeNow() {

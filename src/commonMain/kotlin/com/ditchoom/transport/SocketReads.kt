@@ -142,3 +142,19 @@ fun com.ditchoom.io.ScopedReads.askedClose(
 ) {
     if (this is SocketReads) closeAsked(by, waits)
 }
+
+/**
+ * The app's graceful close of a socket whose link is [this] and whose reads are [reads]: what is owed leaves first, in the
+ * background, and then [closeNow] closes the link; with nothing owed it closes at once. The ask is told to the observer of
+ * [reads] before the background close can start, with what the close waits for.
+ */
+@InternalSocketApi
+suspend fun com.ditchoom.io.ScopedSends.closeGracefully(
+    reads: com.ditchoom.io.ScopedReads,
+    policy: com.ditchoom.io.Deadline,
+    closeNow: suspend () -> Unit,
+) {
+    if (closeAfterFlush(policy, owed = { reads.askedClose(CloseWaits.OwedWrites) }, then = closeNow)) return
+    reads.askedClose(CloseWaits.Nothing)
+    closeNow()
+}
