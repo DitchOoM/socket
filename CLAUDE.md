@@ -46,7 +46,7 @@ Builds with JDK 25: the Gradle launcher, the Kotlin toolchain (`jvmToolchain(25)
 
 ### Modules (5.0 names)
 
-`io` (`com.ditchoom.io`: the byte layer under the network contract: `ByteIn`/`ByteOut` and their verbs, `Deadline`, `ByteLink`/`drive`, the chunk machinery in `.chunk`; internal seams are `@InternalIoApi`), `io-loop` (`com.ditchoom.io.loop`, internal: the owned loop), `transport` (root, packages `com.ditchoom.transport`, including `ClientSocket`/`ServerSocket`/TLS/`TcpOptions` (the contract; the implementation is `com.ditchoom.tcp` in the `tcp` jar) and `NetworkBinding`; root, `tcp`, `udp` and `io` never depend on the network monitor), `transport-network` (`com.ditchoom.transport.network`: the one adapter that depends on both root and `network-monitor`: `withNetworkMonitor`, redial hints, `NetworkId.binding()`, conversions to the trace's `Traced*` values; `verifyRuntimeGraph` fails if root, `tcp`, `udp`, `io` or `io-loop` gain an edge to `network-monitor` or `transport-network`), `tcp`, `udp`, `quic` (the contract, `com.ditchoom.quic`; no engine, no `io-loop`), `quic-quiche` (the engine, `com.ditchoom.quic.quiche`, passed at the call site as `QuicConnection.connect(Quiche, …)`), `quic-quiche-natives:<host>`, `quic-quiche-sim` (never published), `quic-trace-tools`, `io-loop`, `trace`, `testkit`, `testsuite`, `http1`/`http2`/`http3`/`http`, `webtransport`, `network-monitor`, `outcome`, `sans-io*`, `socket-bom`. `scripts/reorg/apply-5.0-names.sh <base>` re-applies the rename onto a newer base.
+`io` (`com.ditchoom.io`: the byte layer under the network contract: `ByteIn`/`ByteOut` and their verbs, `Deadline`, `ByteLink`/`drive`, the chunk machinery in `.chunk`; internal seams are `@InternalIoApi`), `io-loop` (`com.ditchoom.io.loop`, internal: the owned loop), `transport` (root, packages `com.ditchoom.transport`, including `TcpConnection`/`TcpListener`/TLS/`TcpOptions` (the contract; the implementation is `com.ditchoom.tcp` in the `tcp` jar) and `NetworkBinding`; root, `tcp`, `udp` and `io` never depend on the network monitor), `transport-network` (`com.ditchoom.transport.network`: the one adapter that depends on both root and `network-monitor`: `withNetworkMonitor`, redial hints, `NetworkId.binding()`, conversions to the trace's `Traced*` values; `verifyRuntimeGraph` fails if root, `tcp`, `udp`, `io` or `io-loop` gain an edge to `network-monitor` or `transport-network`), `tcp`, `udp`, `quic` (the contract, `com.ditchoom.quic`; no engine, no `io-loop`), `quic-quiche` (the engine, `com.ditchoom.quic.quiche`, passed at the call site as `QuicConnection.connect(Quiche, …)`), `quic-quiche-natives:<host>`, `quic-quiche-sim` (never published), `quic-trace-tools`, `io-loop`, `trace`, `testkit`, `testsuite`, `http1`/`http2`/`http3`/`http`, `webtransport`, `network-monitor`, `outcome`, `sans-io*`, `socket-bom`. `scripts/reorg/apply-5.0-names.sh <base>` re-applies the rename onto a newer base.
 
 ### expect/actual Pattern
 
@@ -55,14 +55,14 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 - `src/commonMain/` - Shared interfaces and `expect` declarations
 - `src/commonJvmMain/` - JVM/Android implementations (shared via custom source set hierarchy)
 - `src/appleNativeImpl/` - Apple platforms: the base's DNS-SD name resolution (`nw_resolve.h`); TCP's `NWConnection` shim (`nw_helpers.h`) is in `tcp/src/nativeInterop`; there is no Swift in this repo
-- `tcp/` - TCP and its TLS: `ClientSocket`/`ServerSocket` allocation, `connect`, `bind`, and the engines below (same source-set layout as the root). The root `socket` module is the shared transport base (`TransportConfig`, failures, observer, byte verbs, name resolution) and has no edge to `tcp`; QUIC has none either
+- `tcp/` - TCP and its TLS: `TcpConnection`/`TcpListener` allocation, `connect`, `bind`, and the engines below (same source-set layout as the root). The root `socket` module is the shared transport base (`TransportConfig`, failures, observer, byte verbs, name resolution) and has no edge to `tcp`; QUIC has none either
 - `tcp/src/jsMain/` - Node.js `net.Socket` implementation (browser throws `UnsupportedOperationException`)
 
-### Core Types (in `com.ditchoom.socket`)
+### Core Types (in `com.ditchoom.transport`)
 
-- `ClientSocket` - Main client interface; extends `Reader`, `Writer`, `SuspendCloseable`
-- `ServerSocket` - Server that emits `Flow<ClientToServerSocket>` from `bind()`
-- `ClientToServerSocket` - Server-side client connection
+- `TcpConnection` - The connection interface: `ByteIn`, `ByteOut` and `SocketController`; `TcpConnection.connect { }` dials one
+- `TcpListener` - Server that emits `Flow<TcpConnection>` from `bind()`
+- `TcpClientConnection` - The not-yet-connected connection `TcpConnection.allocate()` hands back; `open(port, hostname)` dials it
 - `SocketOptions` - TCP options (noDelay, keepAlive, buffer sizes)
 
 ### Reader/Writer (in `com.ditchoom.io`)
@@ -75,7 +75,7 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 | Platform | Implementation | Source Set |
 |----------|---------------|------------|
-| JVM | (all rows: `:tcp`) Every OS: owned selector loops over non-blocking `SocketChannel` (`internal/seat`); the only transport (NIO2 was removed; `-Dsocket.jvm.tcp` no longer chooses one) | `commonJvmMain` |
+| JVM | (all rows: `:tcp`) Every OS: owned selector loops over non-blocking `SocketChannel` (`internal/seat`); the only transport on every JVM, Windows and Android included (`AsynchronousSocketChannel`/NIO2 is gone, and `-Dsocket.jvm.tcp` no longer chooses a transport; only `-Dsocket.jvm.tcp.coalesce` is read) | `commonJvmMain` |
 | Android | Same as JVM: owned selector loops, shared via `commonJvmMain` | `commonJvmMain` + `androidMain` |
 | Apple | `NWConnection` via C helpers in `nw_helpers.h` | `tcp` `appleNativeImpl` |
 | Node.js | `net.Socket` API | `jsMain` |
@@ -115,7 +115,7 @@ commonMain
 └── [apple targets] ← each includes src/appleNativeImpl/kotlin via srcDir
 ```
 
-The `commonJvmMain`/`commonJvmTest` source sets are manually created (not part of the default hierarchy template) to share NIO code between JVM and Android.
+The `commonJvmMain`/`commonJvmTest` source sets are manually created (not part of the default hierarchy template) to share the `SocketChannel` code between JVM and Android.
 
 ### Apple/C Interop
 
@@ -123,13 +123,13 @@ Apple targets use C helper functions in `tcp/src/nativeInterop/cinterop/nw_helpe
 
 ### TLS/SSL
 
-- JVM: `SSLClientSocket` wraps NIO sockets with `SSLEngine`
+- JVM: `JvmTlsHandler` runs the `SSLEngine` over the connection's non-blocking `SocketChannel`
 - Apple: TCP TLS handled natively by Network.framework (`NWProtocolTLS`). QUIC's TLS 1.3 is quiche/BoringSSL, not Network.framework.
-- Enabled by passing `tls = true` to `ClientSocket.connect()` or `ClientSocket.allocate()`
+- Enabled with `TransportConfig.withTls(...)` passed to `TcpConnection.connect()` (or `TcpConnection.allocate()`)
 
 ## Testing
 
-Tests in `src/commonTest/` run on all platforms. They use real network connections (echo servers via `ServerSocket.allocate()` + `bind()`). Platform-specific test helpers use `expect`/`actual` in test source sets.
+Tests in `src/commonTest/` run on all platforms. They use real network connections (echo servers via `TcpListener.bind()`). Platform-specific test helpers use `expect`/`actual` in test source sets.
 
 ### Leak kit
 
