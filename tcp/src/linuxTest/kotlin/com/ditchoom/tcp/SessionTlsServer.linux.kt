@@ -130,13 +130,12 @@ private class OpenSslSessionServer(
     }
 
     override suspend fun close() {
-        listeners.forEach {
-            shutdown(it, SHUT_RDWR)
-            platform.posix.close(it)
-        }
-        // Every client is closed by now, so each thread ends by itself: the context outlives them all.
+        listeners.forEach { shutdown(it, SHUT_RDWR) }
+        // Every client is closed by now, so each thread ends by itself: the context outlives them all, and so do the listeners'
+        // numbers, which a thread still on its way into accept() would otherwise take up again as another server's.
         val threads = scope.coroutineContext.job.children
         threads.forEach { it.join() }
+        listeners.forEach { platform.posix.close(it) }
         SSL_CTX_free(context)
         supported?.let { nativeHeap.free(it.rawValue) }
         remove("$stem.crt")

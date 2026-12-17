@@ -47,6 +47,7 @@ import kotlinx.cinterop.value
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -87,6 +88,7 @@ private class OpenSslAlpnServer(
     private val supported = (alpn as? ServerAlpn.Supports)?.let { wireList(it.protocols) }
     private val listener = socket(AF_INET, SOCK_STREAM, 0).also { check(it >= 0) { "socket() failed" } }
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val accepting: Job
     override val port: Int
 
     init {
@@ -109,13 +111,14 @@ private class OpenSslAlpnServer(
                 val p = address.sin_port.toInt()
                 ((p and 0xFF) shl 8) or ((p shr 8) and 0xFF)
             }
-        scope.launch {
-            while (true) {
-                val peer = accept(listener, null, null)
-                if (peer < 0) break
-                scope.launch { echo(peer) }
+        accepting =
+            scope.launch {
+                while (true) {
+                    val peer = accept(listener, null, null)
+                    if (peer < 0) break
+                    scope.launch { echo(peer) }
+                }
             }
-        }
     }
 
     private fun echo(peer: Int) {
@@ -149,7 +152,10 @@ private class OpenSslAlpnServer(
     }
 
     override suspend fun close() {
+        // The accepting thread is gone before the listener's number is: a thread still on its way into accept() would take it up
+        // again as the next server's listener, and that server's client would wait on a peer nobody serves.
         shutdown(listener, SHUT_RDWR)
+        accepting.join()
         platform.posix.close(listener)
         scope.cancel()
         SSL_CTX_free(context)
