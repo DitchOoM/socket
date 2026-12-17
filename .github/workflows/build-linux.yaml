@@ -2099,6 +2099,9 @@ jobs:
   # the last had completed 54 classes, 74 minutes of test time, when the 35-minute jstack caught a class five seconds
   # after it started, not hung), so the five classes of 290 s or more (ReadWaitCancel 769 s, SendChunks 402 s,
   # DatagramQueue 309 s, ReadHoldCell 299 s, CopySlots 292 s; ~34 minutes of test time) form the `slow reads` shard.
+  # Lincheck 4.0 checks the relaxed Java memory model, which made SendChunksWrapAround 20 s -> 941 to 1154 s and the rest 2 to 4x slower (runs
+  # 49898410642 and 49923242354), past the 35-minute budget in run 49944284510: it, LoopLaneStop, LaneRing and SenderGateOwed (41 of the
+  # 87 minutes of test time) form the `wrap and stop` shard.
   # The checks need no quiche natives (plain Kotlin state) but the job still takes them like jvm-jdk21, so
   # the module configures exactly as it does in checks-tests.
   lincheck-quiche:
@@ -2116,8 +2119,10 @@ jobs:
             args: "--tests '*SendChunksEncodeLincheckTest' --tests '*HandlerLaneLincheckTest' --tests '*FinishWaitLincheckTest'"
           - name: "slow reads"
             args: "--tests '*ReadWaitCancelLincheckTest' --tests '*SendChunksLincheckTest' --tests '*DatagramQueueLincheckTest' --tests '*ReadHoldCellLincheckTest' --tests '*CopySlotsLincheckTest'"
+          - name: "wrap and stop"
+            args: "--tests '*SendChunksWrapAroundLincheckTest' --tests '*LoopLaneStopLincheckTest' --tests '*LaneRingLincheckTest' --tests '*SenderGateOwedLincheckTest'"
           - name: "rest"
-            args: "-PlincheckExclude=*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest,*FinishWaitLincheckTest,*ReadWaitCancelLincheckTest,*SendChunksLincheckTest,*DatagramQueueLincheckTest,*ReadHoldCellLincheckTest,*CopySlotsLincheckTest"
+            args: "-PlincheckExclude=*SendChunksWrapAroundLincheckTest,*LoopLaneStopLincheckTest,*LaneRingLincheckTest,*SenderGateOwedLincheckTest,*SendChunksEncodeLincheckTest,*HandlerLaneLincheckTest,*FinishWaitLincheckTest,*ReadWaitCancelLincheckTest,*SendChunksLincheckTest,*DatagramQueueLincheckTest,*ReadHoldCellLincheckTest,*CopySlotsLincheckTest"
     steps:
       - uses: actions/checkout@v7
       # Records the job's start (and samples the host), so the hang dump below fires inside the job's budget.
