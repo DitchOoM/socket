@@ -232,6 +232,9 @@ class NodeTcpListener(
         tls: TlsServerConfig,
     ) {
         val handshaking = handshaking
+        // The TCP socket beneath each TLS connection, found again by the peer's address once the handshake is done: the TLS socket
+        // cannot be reset, the socket beneath can ([resetOrDestroy]).
+        val transports = mutableMapOf<String, Socket>()
         server.on<Socket>("connection") { raw ->
             if (handshaking.size >= MAX_PENDING_HANDSHAKES) {
                 raw.on("error") { _ -> }
@@ -240,10 +243,18 @@ class NodeTcpListener(
                 handshaking.add(raw)
                 // Gone with the socket once it is destroyed, and the observer wants it.
                 raw.asDynamic().ditchoomRemotePort = raw.remotePort
-                raw.on("close") { _ -> handshaking.remove(raw) }
+                val peer = "${raw.remoteAddress}:${raw.remotePort}"
+                transports[peer] = raw
+                raw.on("close") { _ ->
+                    handshaking.remove(raw)
+                    if (transports[peer] === raw) transports.remove(peer)
+                }
             }
         }
-        server.on<Socket>("secureConnection") { socket -> handshaking.remove(socket.asDynamic()._parent.unsafeCast<Socket?>()) }
+        server.on<Socket>("secureConnection") { socket ->
+            handshaking.remove(socket.asDynamic()._parent.unsafeCast<Socket?>())
+            transports.remove("${socket.remoteAddress}:${socket.remotePort}")?.let { socket.asDynamic()[TRANSPORT] = it }
+        }
         server.asDynamic().on("tlsClientError") { error: dynamic, socket: dynamic ->
             handshaking.remove(socket._parent.unsafeCast<Socket?>())
             refuse(socket.unsafeCast<Socket>(), NodeServerTls.failure(error, socket, tls, config.connectTimeout))

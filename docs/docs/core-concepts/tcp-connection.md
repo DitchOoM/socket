@@ -143,7 +143,11 @@ seconds. After the last byte (and the `close_notify`) the connection ends its ou
 reads and drops what the peer still sends until the peer's own end, or until that same five seconds pass, and only then closes
 the socket: closing with bytes unread would reset the connection, and a reset lets the peer's stack throw away data it has not
 read yet. Nothing waits for this and no thread is held. `abort()` resets at once and sends
-nothing more, and a write that was cancelled half way is never followed by a `close_notify`: the peer sees a cut. A TLS connection
+nothing more, and a write that was cancelled half way is never followed by a `close_notify`: the peer sees a cut. On Node.js the reset
+is the TCP socket's own (`resetAndDestroy()`); Node refuses it on a TLS socket, so a TLS connection keeps the TCP socket beneath it (the
+client makes it and hands it to `tls.connect`, a server pairs it with the accepted TLS socket) and resets that one. A Node without
+`resetAndDestroy()` (before 18.3) only destroys the socket, which the peer sees as an end. After the library's own end was sent (a `close()`
+still being sent or sent) the socket is destroyed and the system decides whether a reset still follows. A TLS connection
 that observes tells a `Goodbye` fact (`Sent`, `AlreadySent`, `Cut`, `Aborted`, `PeerGone` or `LimitReached`) before its `Ended`.
 
 Or use the block form for automatic cleanup:
