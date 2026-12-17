@@ -197,3 +197,23 @@ fun interface SqePreparer {
 
 /** The completion hook of an operation that has none. */
 internal val NoCompletion: (result: Int) -> Unit = {}
+
+/** A failure report's request that the loop describe what it holds. */
+internal sealed interface HoldingRequest {
+    data object None : HoldingRequest
+
+    /** The loop answers [answer] on its next turn. */
+    class Asked(
+        val answer: CompletableDeferred<String>,
+    ) : HoldingRequest
+}
+
+/** Whether a cancelled caller ever waited past its report threshold for its operation to end. */
+internal sealed interface LongCancelWait {
+    data object None : LongCancelWait
+
+    /** The report as it went to stderr. */
+    class Told(
+        val line: String,
+    ) : LongCancelWait
+}

@@ -67,13 +67,13 @@ object IoUringManager {
      * A failure report's request that the loop describe what it holds, answered by the loop on its next turn (see [holdingReport]).
      * The loop reads it once a turn: a load, nothing allocated.
      */
-    internal val holdingRequest = AtomicReference<CompletableDeferred<String>?>(null)
+    internal val holdingRequest = AtomicReference<HoldingRequest>(HoldingRequest.None)
 
     /**
      * The last time a cancelled caller waited [CANCELLED_WAIT_REPORT_AFTER] for its operation to end, as stderr was told. A test
      * binary's stderr is not always collected, so a failure report carries it too.
      */
-    private val lastLongCancelWait = AtomicReference<String?>(null)
+    private val lastLongCancelWait = AtomicReference<LongCancelWait>(LongCancelWait.None)
 
     /** Open sockets. The last close asks the loop to release the ring once it is idle. */
     internal val activeSocketCount = AtomicInt(0)
@@ -220,14 +220,15 @@ object IoUringManager {
      */
     private fun holdingReport(): String {
         if (!loopRunning) return "  holds: no loop is running"
-        val ask = CompletableDeferred<String>()
-        if (!holdingRequest.compareAndSet(null, ask)) return "  holds: another report is asking"
+        val answer = CompletableDeferred<String>()
+        val ask = HoldingRequest.Asked(answer)
+        if (!holdingRequest.compareAndSet(HoldingRequest.None, ask)) return "  holds: another report is asking"
         try {
             writeWakeup()
-            return runBlocking { withTimeoutOrNull(HOLDING_WAIT) { ask.await() } }
+            return runBlocking { withTimeoutOrNull(HOLDING_WAIT) { answer.await() } }
                 ?: "  holds: the loop did not answer within $HOLDING_WAIT (its thread is not turning)"
         } finally {
-            holdingRequest.compareAndSet(ask, null)
+            holdingRequest.compareAndSet(ask, HoldingRequest.None)
         }
     }
 
@@ -245,7 +246,10 @@ object IoUringManager {
             )
             appendLine("  ${loopLineOrWhyNot()}")
             appendLine(holdingReport())
-            lastLongCancelWait.value?.let { appendLine("  last long cancel wait: $it") }
+            when (val told = lastLongCancelWait.value) {
+                is LongCancelWait.Told -> appendLine("  last long cancel wait: ${told.line}")
+                LongCancelWait.None -> Unit
+            }
             append(ioUringHostReport())
         }
 
@@ -434,7 +438,7 @@ object IoUringManager {
                     val line =
                         "io_uring: a cancelled operation (user_data=$userData) has not ended " +
                             "$CANCELLED_WAIT_REPORT_AFTER after its cancel; its caller waits on. state=${state.value}"
-                    lastLongCancelWait.value = line
+                    lastLongCancelWait.value = LongCancelWait.Told(line)
                     reportToStderr(line)
                     deferred.join()
                 }
