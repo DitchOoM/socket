@@ -4,9 +4,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.testkit.skip.SkipGate
-import com.ditchoom.testkit.skip.SkipReason
-import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ServerSocket
@@ -16,10 +13,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import kotlin.native.OsFamily
-import kotlin.native.Platform
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -33,19 +29,6 @@ class CloseLosesNothingNativeTests {
     @Test
     fun aClientClosedWithUnreadBytesIsEndedByAFinAfterItsData() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            if (Platform.osFamily != OsFamily.LINUX) {
-                // Measured on macOS: the client's close ends with a reset on the wire (the peer reads our 14 bytes, then ECONNRESET),
-                // because Network.framework cancels the connection once its final send completes and never reads what the peer still
-                // sends. The drain Linux and the JVM do is not written for Apple; until it is, this case is recorded, not run.
-                recordSkip(
-                    CloseLosesNothingNativeTests::class,
-                    SkipReason.TransportUnavailable(
-                        "Apple client close with unread bytes resets the connection: no drain after the final send",
-                    ),
-                    gate = SkipGate.HostCannotProvideIt("Network.framework receive drain at close"),
-                )
-                return@runTestNoTimeSkipping
-            }
             val listener = RawListener.open()
             try {
                 val accepting = async { listener.accept() }
@@ -60,6 +43,8 @@ class CloseLosesNothingNativeTests {
                     client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
                     client.close()
                     assertEquals(RawSeen(14, RawEnd.Fin), withTimeout(RAW_HANG_GUARD) { peer.readUntilEnd() })
+                    // The peer still holds its end open: the close's drain keeps the connection, so nothing resets it however slow this side is.
+                    assertFalse(peer.resetSeen(), "the connection was reset while the peer's end was still open")
                 } finally {
                     peer.close()
                 }
@@ -84,6 +69,8 @@ class CloseLosesNothingNativeTests {
                     serverSide.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
                     serverSide.close()
                     assertEquals(RawSeen(14, RawEnd.Fin), withTimeout(RAW_HANG_GUARD) { peer.readUntilEnd() })
+                    // The peer still holds its end open: the close's drain keeps the connection, so nothing resets it however slow this side is.
+                    assertFalse(peer.resetSeen(), "the connection was reset while the peer's end was still open")
                 } finally {
                     peer.close()
                 }

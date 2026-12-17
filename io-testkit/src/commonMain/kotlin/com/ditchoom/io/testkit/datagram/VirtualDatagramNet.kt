@@ -88,6 +88,11 @@ class VirtualDatagramNet(
         return wake
     }
 
+    /** Closes every link, which gives its memory back. The factory is the caller's. */
+    fun close() {
+        for (link in links.values) link.close()
+    }
+
     internal fun submit(
         from: VirtualDatagramLink,
         source: PeerKey,
@@ -217,8 +222,13 @@ class VirtualDatagramLink internal constructor(
 
     override fun forget(peer: PeerKey) = Unit
 
+    /** Closes the socket and gives its memory back; what was in flight to it is lost. */
     override fun close(): LinkClosed {
-        isClosed = true
+        if (!isClosed) {
+            isClosed = true
+            held = 0
+            block.freeNativeMemory()
+        }
         return LinkClosed.Closed
     }
 

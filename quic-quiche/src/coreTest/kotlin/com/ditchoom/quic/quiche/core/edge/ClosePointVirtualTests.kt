@@ -25,13 +25,11 @@ import com.ditchoom.quic.read
 import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
@@ -267,7 +265,7 @@ class ClosePointVirtualTests {
         }
 
     @Test
-    fun aServerConnectionWhoseHandshakeCompletesInTheBatchThatClosesItIsNeverOffered() =
+    fun aServerConnectionWhoseHandshakeCompletesInTheBatchThatClosesItIsOfferedEnded() =
         VirtualPair.with(options, start = PairStart.Started) { pair ->
             pair.runUntil { pair.sentBy(End.Client).isNotEmpty() }
             // The client's Finished and its CONNECTION_CLOSE reach the server together.
@@ -282,7 +280,8 @@ class ClosePointVirtualTests {
             assertTrue(pair.heldFrom(End.Client) >= 2, "the client's Finished and its close are held")
             pair.release(End.Client)
             pair.runFor(pair.oneWay * 6)
-            assertNull(withTimeoutOrNull(2.seconds) { pair.server.accept() }, "a connection closed in its handshake's serve was offered")
+            val ended = assertIs<EdgeEnd.Ended>(pair.accept().end(), "a connection closed in its handshake's serve is offered ended")
+            assertIs<ConnEnd.ByPeerApplication>(ended.end)
         }
 
     @Test

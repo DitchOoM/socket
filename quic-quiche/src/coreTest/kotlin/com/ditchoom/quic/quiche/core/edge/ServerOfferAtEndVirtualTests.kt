@@ -19,8 +19,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Which server connections the server offers, on a real core client and server on virtual time: one whose handshake
- * completed is offered however soon it ended after, even when it ended before anyone accepted it; one whose client's
- * close arrives in the serve that completes its handshake, or before, is never offered.
+ * completed is offered however soon it ended after, even when it ended before anyone accepted it or in the serve that
+ * completed it; one whose client's close arrives before its handshake completed is never offered.
  */
 class ServerOfferAtEndVirtualTests {
     private val options =
@@ -32,7 +32,7 @@ class ServerOfferAtEndVirtualTests {
         )
 
     @Test
-    fun aConnectionWhoseClientClosedInTheServeThatCompletedItsHandshakeIsNeverOffered() {
+    fun aConnectionWhoseClientClosedInTheServeThatCompletedItsHandshakeIsOfferedEnded() {
         val seen = FirstCompletion()
         VirtualPair.with(options, start = PairStart.Started, serverApi = { seen.over(it) }) { pair ->
             pair.hold(End.Server)
@@ -41,12 +41,15 @@ class ServerOfferAtEndVirtualTests {
             pair.release(End.Server)
             pair.runUntil { pair.client.connection.state.value is ConnectionPhase.Established }
             val finished = pair.heldFrom(End.Client)
-            pair.client.connection.closeNow(QuicError.NoError)
+            pair.client.connection.closeNow(QuicError.ApplicationError(APP_CODE))
             pair.runUntil { pair.heldFrom(End.Client) > finished }
             pair.release(End.Client)
             pair.runFor(pair.oneWay * 6)
             assertEquals(Completion.WhileClosing, seen.completion, "the client's close arrived with its last handshake flight")
-            assertNull(withTimeoutOrNull(OFFER_WAIT) { pair.server.accept() }, "a connection closed in its handshake's serve was offered")
+            val server = pair.accept()
+            val ended = assertIs<EdgeEnd.Ended>(server.end(), "the client's close had landed before the accept")
+            assertIs<ConnEnd.ByPeerApplication>(ended.end)
+            assertIs<HandshakeFate.Completed>(ended.handshake, "the handshake completed in the serve that ended the connection")
         }
     }
 

@@ -1,0 +1,398 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalForeignApi::class)
+
+package com.ditchoom.tcp
+
+import com.ditchoom.io.Clocks
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.read
+import com.ditchoom.io.write
+import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
+import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TlsConfig
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.bytesOf
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.AtomicLong
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * What a graceful close of a Network.framework connection does once the FIN is sent: it reads and drops what the peer still
+ * sends, holds the connection until the peer's end, an abort or the goodbye's limit on the connection's own clock, and only then
+ * cancels it. A connection cancelled with bytes the peer sent unread resets, and a reset lets the peer's stack throw away what it
+ * has not read. The peers are raw POSIX sockets, so what is asserted is on the wire; "held" is [NwConnectionRelease.unreleased].
+ */
+class AppleCloseDrainTests {
+    /** Moves only when a test moves it. */
+    private class SteppedClock : Clock {
+        private val time = AtomicLong(0)
+
+        override fun now(): Nanos = Nanos(time.value)
+
+        override suspend fun sleepUntil(time: Nanos) {
+            while (now().raw < time.raw) delay(1.milliseconds)
+        }
+
+        fun advance(by: Duration) {
+            time.addAndGet(by.inWholeNanoseconds)
+        }
+    }
+
+    private fun steppedConfig(clock: SteppedClock) = TransportConfig.Default.leaked().withClocks(Clocks(clock, Clocks.System.wall))
+
+    private suspend fun awaitHeld(expected: Int) {
+        withTimeout(HANG_GUARD) { while (NwConnectionRelease.unreleased.value > expected) delay(5.milliseconds) }
+    }
+
+    private suspend fun CoroutineScope.connected(
+        listener: RawListener,
+        config: TransportConfig = TransportConfig.Default.leaked(),
+    ): Pair<ClientSocket, RawConnection> {
+        val accepting = async { listener.accept() }
+        val client =
+            ClientSocket
+                .connect("127.0.0.1", listener.port, config)
+                .orReturn { error("no connection: $it") }
+        return client to withTimeout(HANG_GUARD) { accepting.await() }
+    }
+
+    @Test
+    fun aClientClosedWithUnreadBytesHoldsItsConnectionUntilThePeersEnd() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val before = NwConnectionRelease.unreleased.value
+            val listener = RawListener.open()
+            try {
+                val (client, peer) = connected(listener)
+                try {
+                    peer.send(UNREAD)
+                    peer.awaitArrived()
+                    client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                    client.close()
+                    assertEquals(RawSeen(14, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
+                    // The peer holds its end open: the drain is running, the connection still ours and not reset.
+                    assertEquals(before + 1, NwConnectionRelease.unreleased.value, "the connection was cancelled before the peer's end")
+                    assertFalse(peer.resetSeen(), "the connection was reset before any abort")
+                    // The peer's end (its close) is what the drain waits for.
+                    peer.close()
+                    awaitHeld(before)
+                } finally {
+                    peer.close()
+                }
+            } finally {
+                listener.close()
+            }
+        }
+
+    @Test
+    fun anAbortDuringTheDrainResetsAtOnce() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val before = NwConnectionRelease.unreleased.value
+            val listener = RawListener.open()
+            try {
+                val (client, peer) = connected(listener)
+                try {
+                    peer.send(UNREAD)
+                    peer.awaitArrived()
+                    client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                    client.close()
+                    assertEquals(RawSeen(14, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
+                    assertEquals(before + 1, NwConnectionRelease.unreleased.value, "the connection was cancelled before the peer's end")
+                    assertFalse(peer.resetSeen(), "the connection was reset before any abort")
+                    client.abort()
+                    // At once: no peer end and no clock step is needed for the connection to go. What the peer sees is nothing new (our FIN
+                    // went already, and nothing is unread or unsent to reset), but whatever it sends to the gone connection meets a reset.
+                    awaitHeld(before)
+                    peer.send(1)
+                    assertTrue(peer.resetSeen(HANG_GUARD), "an abort during the drain left the connection up")
+                } finally {
+                    peer.close()
+                }
+            } finally {
+                listener.close()
+            }
+        }
+
+    @Test
+    fun anAbortAfterTheCloseAndOneAfterTheDrainEndedAreBothSafe() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val before = NwConnectionRelease.unreleased.value
+            val listener = RawListener.open()
+            try {
+                val (client, peer) = connected(listener)
+                try {
+                    client.close()
+                    peer.close()
+                    awaitHeld(before)
+                    // The drain ended on the peer's end: nothing is left to reset, and the second abort is nothing too.
+                    client.abort()
+                    client.abort()
+                    assertEquals(before, NwConnectionRelease.unreleased.value)
+                } finally {
+                    peer.close()
+                }
+            } finally {
+                listener.close()
+            }
+        }
+
+    @Test
+    fun aPeerThatNeverEndsLosesItsConnectionAtTheLimitOnTheConfigsClock() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val before = NwConnectionRelease.unreleased.value
+            val clock = SteppedClock()
+            val listener = RawListener.open()
+            try {
+                val (client, peer) = connected(listener, steppedConfig(clock))
+                try {
+                    client.close()
+                    assertEquals(RawSeen(0, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
+                    // A second later by the wall is nothing: the limit is on the config's clock, which has not moved.
+                    delay(1.seconds)
+                    assertEquals(before + 1, NwConnectionRelease.unreleased.value, "the connection was cancelled before the limit")
+                    // What the peer still sends is read and dropped.
+                    peer.send(100)
+                    peer.awaitArrived()
+                    clock.advance(GOODBYE_LIMIT)
+                    awaitHeld(before)
+                    // Cancelled for good: bytes sent to it now meet a reset.
+                    peer.send(1)
+                    assertTrue(peer.resetSeen(HANG_GUARD), "the connection stayed up past the limit")
+                } finally {
+                    peer.close()
+                }
+            } finally {
+                listener.close()
+            }
+        }
+
+    @Test
+    fun manyClosesAtOnceReturnAtOnceAndEveryConnectionGoesAtTheLimit() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val before = NwConnectionRelease.unreleased.value
+            val descriptorsBefore = openDescriptorCount()
+            val clock = SteppedClock()
+            val listener = RawListener.open(backlog = CONNECTIONS)
+            try {
+                // The backlog holds the connections, so every client is connected before any peer accepts.
+                val clients =
+                    List(CONNECTIONS) {
+                        ClientSocket
+                            .connect("127.0.0.1", listener.port, steppedConfig(clock))
+                            .orReturn { error("no connection: $it") }
+                    }
+                val peers = List(CONNECTIONS) { listener.accept() }
+                try {
+                    clients.forEach { it.close() }
+                    // Each peer sees the FIN and then holds its end open: every connection is draining.
+                    peers.map { async { it.readUntilEnd() } }.awaitAll().forEach { assertEquals(RawSeen(0, RawEnd.Fin), it) }
+                    assertEquals(before + CONNECTIONS, NwConnectionRelease.unreleased.value, "a connection was cancelled before the limit")
+                    clock.advance(GOODBYE_LIMIT)
+                    awaitHeld(before)
+                    // Nothing of a closed connection is held: its descriptors went with the cancel.
+                    withTimeout(HANG_GUARD) { while (openDescriptorCount() > descriptorsBefore + peers.size + 1) delay(5.milliseconds) }
+                } finally {
+                    peers.forEach { it.close() }
+                }
+                assertTrue(openDescriptorCount() <= descriptorsBefore + peers.size + 1)
+            } finally {
+                listener.close()
+            }
+        }
+
+    @Test
+    fun writesStillOwedAtTheCloseAllArriveBeforeTheFin() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val before = NwConnectionRelease.unreleased.value
+            val listener = RawListener.open()
+            try {
+                val (client, peer) = connected(listener)
+                try {
+                    peer.send(UNREAD)
+                    peer.awaitArrived()
+                    // Four writes within the early bound: each returns once Network.framework has taken its bytes, which may still be in flight.
+                    repeat(4) { client.write(bytesOf("x".repeat(60 * 1024))).fold({ }, { error("not sent: $it") }) }
+                    client.close()
+                    assertEquals(RawSeen(4 * 60 * 1024, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
+                    peer.close()
+                    awaitHeld(before)
+                } finally {
+                    peer.close()
+                }
+            } finally {
+                listener.close()
+            }
+        }
+
+    @Test
+    fun anAcceptedSocketClosedWithUnreadBytesHoldsItsConnectionUntilThePeersEnd() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val before = NwConnectionRelease.unreleased.value
+            val server = ServerSocket.allocate()
+            val accepted = CompletableDeferred<ClientSocket>()
+            val connections = server.bindLoopback()
+            val accepting = launch { connections.collect { accepted.complete(it) } }
+            try {
+                val peer = connectRawPeer(server.port())
+                try {
+                    val serverSide = withTimeout(HANG_GUARD) { accepted.await() }
+                    peer.send(UNREAD)
+                    peer.awaitArrived()
+                    serverSide.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                    serverSide.close()
+                    assertEquals(RawSeen(14, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
+                    assertEquals(before + 1, NwConnectionRelease.unreleased.value, "the connection was cancelled before the peer's end")
+                    assertFalse(peer.resetSeen(), "the connection was reset before any abort")
+                    peer.close()
+                    awaitHeld(before)
+                } finally {
+                    peer.close()
+                }
+            } finally {
+                server.close()
+                accepting.cancel()
+            }
+        }
+
+    @Test
+    fun anAcceptedSocketAbortedDuringTheDrainResetsAtOnce() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val before = NwConnectionRelease.unreleased.value
+            val server = ServerSocket.allocate()
+            val accepted = CompletableDeferred<ClientSocket>()
+            val connections = server.bindLoopback()
+            val accepting = launch { connections.collect { accepted.complete(it) } }
+            try {
+                val peer = connectRawPeer(server.port())
+                try {
+                    val serverSide = withTimeout(HANG_GUARD) { accepted.await() }
+                    serverSide.close()
+                    assertEquals(RawSeen(0, RawEnd.Fin), withTimeout(HANG_GUARD) { peer.readUntilEnd() })
+                    assertFalse(peer.resetSeen(), "the connection was reset before any abort")
+                    serverSide.abort()
+                    awaitHeld(before)
+                    peer.send(1)
+                    assertTrue(peer.resetSeen(HANG_GUARD), "an abort during the drain left the connection up")
+                } finally {
+                    peer.close()
+                }
+            } finally {
+                server.close()
+                accepting.cancel()
+            }
+        }
+
+    @Test
+    fun aCloseWhileTheTlsHandshakeIsRunningCancelsItsConnection() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val before = NwConnectionRelease.unreleased.value
+            val listener = RawListener.open()
+            try {
+                val accepting = async { listener.accept() }
+                val socket =
+                    ClientSocket.allocate(
+                        TransportConfig.Default
+                            .leaked()
+                            .withConnectTimeout(60.seconds)
+                            .withTls(TlsConfig.Default),
+                    )
+                val opening = async { runCatching { socket.open(listener.port, "127.0.0.1") } }
+                // The server accepted the TCP connection and never answers the ClientHello: the handshake is running.
+                val peer = withTimeout(HANG_GUARD) { accepting.await() }
+                try {
+                    awaitHeld(before + 1)
+                    socket.close()
+                    assertIs<SocketClosedException>(withTimeout(HANG_GUARD) { opening.await() }.exceptionOrNull())
+                    awaitHeld(before)
+                    assertFalse(socket.isOpen)
+                } finally {
+                    peer.close()
+                }
+            } finally {
+                listener.close()
+            }
+        }
+
+    @Test
+    fun aCloseWhileTheConnectIsRunningCancelsItsConnection() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val before = NwConnectionRelease.unreleased.value
+            val listener = RawListener.open()
+            try {
+                // Closed at once: the close can come before, during or after the connect, and each leaves nothing held.
+                val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(60.seconds))
+                val opening = async { runCatching { socket.open(listener.port, "127.0.0.1") } }
+                socket.close()
+                val outcome = withTimeout(HANG_GUARD) { opening.await() }
+                assertTrue(
+                    outcome.isSuccess || outcome.exceptionOrNull() is SocketClosedException,
+                    "open ended with ${outcome.exceptionOrNull()}",
+                )
+                socket.close()
+                awaitHeld(before)
+            } finally {
+                listener.close()
+            }
+        }
+
+    @Test
+    fun unreadBytesDoNotTurnTheTlsCloseIntoAReset() =
+        runTestNoTimeSkipping(timeout = 120.seconds) {
+            val ended = CompletableDeferred<Failure?>()
+            val sent = CompletableDeferred<Unit>()
+            withTlsServer(AppleCloseDrainTests::class, handler = {
+                writeAll(bytesOf("u".repeat(UNREAD)))
+                sent.complete(Unit)
+                // Reads until the client's end: a close_notify and FIN end it as the peer finishing, a reset as the peer resetting.
+                while (true) {
+                    val failure =
+                        read(Deadline.Within(20.seconds)) { copy() }.fold({
+                            it.freeNativeMemory()
+                            null
+                        }, { it })
+                    if (failure != null) {
+                        ended.complete(failure)
+                        break
+                    }
+                }
+            }) { port ->
+                val client =
+                    ClientSocket
+                        .connect("127.0.0.1", port, TransportConfig.Default.leaked().withTls(TlsConfig.Insecure))
+                        .orReturn { error("no connection: $it") }
+                // The server's bytes were sent before the client writes or closes, and are never read by it.
+                withTimeout(HANG_GUARD) { sent.await() }
+                client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
+                client.close()
+                assertEquals(End.PeerFinished, withTimeout(HANG_GUARD) { ended.await() }, "the TLS close did not end as the peer finishing")
+            }
+        }
+
+    private companion object {
+        val HANG_GUARD = 60.seconds
+        const val UNREAD = 2_000
+        const val CONNECTIONS = 64
+    }
+}

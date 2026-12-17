@@ -76,5 +76,5 @@ internal class VirtualProofNetwork(
         error("the virtual network did not settle")
     }
 
-    override fun close() = Unit
+    override fun close() = net.close()
 }

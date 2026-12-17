@@ -98,16 +98,17 @@ private fun ConnParts.announce(
 }
 
 /**
- * Before [end] is recorded: a handshake that completed in the serve [end] ends is reported only on a client whose server
- * closed it, so the connect hands over a connection already ended. Otherwise it never counts as complete: a server
- * never offers the connection, and a client whose own quiche closed it as it completed (a peer transport parameter it
- * refused, say) failed its handshake.
+ * Before [end] is recorded: a handshake that completed, in this serve or in a pass whose serve never reached its step, is
+ * always reported on a server, which then offers the connection ended. On a client it is reported only when its server
+ * closed it, so the connect hands over a connection already ended; a client whose own quiche closed it as it completed
+ * (a peer transport parameter it refused, say) failed its handshake.
  */
 internal fun ConnParts.announceAtEnd(
     now: Nanos,
     paths: Paths,
     end: ConnEnd,
 ) {
+    handshake.noticeCompletion()
     when (handshake.announcement()) {
         Announcement.Due ->
             when (completionAtEnd(end)) {
@@ -136,7 +137,9 @@ private enum class CompletionAtEnd { Reported, Dropped }
 
 private fun ConnParts.completionAtEnd(end: ConnEnd): CompletionAtEnd =
     when (slots.resumption) {
-        is Resumption.Server -> CompletionAtEnd.Dropped
+        // A server's handshake completed when its client's Finished was read: whatever ended the connection in that serve,
+        // the application is offered it, and reads what arrived before the end.
+        is Resumption.Server -> CompletionAtEnd.Reported
         is Resumption.Client -> if (end is ConnEnd.ByPeer) CompletionAtEnd.Reported else CompletionAtEnd.Dropped
     }
 

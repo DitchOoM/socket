@@ -2,8 +2,6 @@
 
 package com.ditchoom.io.datagram
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
@@ -12,6 +10,7 @@ import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Put
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -24,15 +23,16 @@ private const val MS = 1_000_000L
 
 /** Two hosts on one virtual network: a client over several local ends, a server over one. */
 private class Rig(
+    memory: TestMemory,
     clientEnds: List<PeerKey> = listOf(CLIENT_A, CLIENT_B),
     latencyMs: Long = 20,
     server: PeerKey = SERVER,
 ) {
-    val net = VirtualDatagramNet(BufferFactory.Default, latencyNanos = latencyMs * MS)
+    val net = VirtualDatagramNet(memory, latencyNanos = latencyMs * MS)
     val serverMachine = StunLikeServer()
     val clientMachine = StunLikeClient(clientEnds, server)
-    val clientHost = DatagramHost(clientMachine, BufferFactory.Default)
-    val serverHost = DatagramHost(serverMachine, BufferFactory.Default)
+    val clientHost = DatagramHost(clientMachine, memory)
+    val serverHost = DatagramHost(serverMachine, memory)
     val clientLinks = clientEnds.map { net.link(it).also { link -> assertSame(LinkAdded.Added, clientHost.add(it, link)) } }
     val serverLink = net.link(SERVER).also { assertSame(LinkAdded.Added, serverHost.add(SERVER, it)) }
 
@@ -59,9 +59,14 @@ private class Rig(
 }
 
 class DatagramHostTests {
+    private val memory = TestMemory()
+
+    @AfterTest
+    fun giveBack() = memory.releaseAll()
+
     @Test
     fun aStunLikeRequestAndResponseWorkOverTwoLocalLinksOneMachine() {
-        val rig = Rig()
+        val rig = Rig(memory)
         rig.run()
         assertEquals(Rig.CLIENT_A, rig.clientMachine.mapped[0], "the server saw the first end as it is")
         assertEquals(Rig.CLIENT_B, rig.clientMachine.mapped[1], "and the second")
@@ -78,7 +83,7 @@ class DatagramHostTests {
 
     @Test
     fun aLostRequestIsSentAgainAtTheTimeTheMachineAskedFor() {
-        val rig = Rig(clientEnds = listOf(Rig.CLIENT_A))
+        val rig = Rig(memory, clientEnds = listOf(Rig.CLIENT_A))
         rig.net.dropRule = VirtualDatagramNet.DropRule { _, _, index -> index == 0 }
         rig.run()
         assertEquals(2, rig.clientMachine.sends[0])
@@ -88,7 +93,7 @@ class DatagramHostTests {
 
     @Test
     fun aRequestNeverAnsweredEndsAfterTheLastWaitAndNeedsNoOtherWake() {
-        val rig = Rig(clientEnds = listOf(Rig.CLIENT_A))
+        val rig = Rig(memory, clientEnds = listOf(Rig.CLIENT_A))
         rig.net.dropRule = VirtualDatagramNet.DropRule { _, _, _ -> true }
         rig.run()
         assertEquals(3, rig.clientMachine.sends[0])
@@ -99,9 +104,9 @@ class DatagramHostTests {
     @Test
     fun aPeerThatIsNotThereRefusesOnlyItsDatagramAndTheMachineIsToldWhichEnd() {
         val gone = PeerKey.v4(3478, 0x0A0000FFu)
-        val net = VirtualDatagramNet(BufferFactory.Default)
+        val net = VirtualDatagramNet(memory)
         val machine = StunLikeClient(listOf(Rig.CLIENT_A, Rig.CLIENT_B), gone)
-        val host = DatagramHost(machine, BufferFactory.Default)
+        val host = DatagramHost(machine, memory)
         host.add(Rig.CLIENT_A, net.link(Rig.CLIENT_A))
         host.add(Rig.CLIENT_B, net.link(Rig.CLIENT_B))
         val wake = host.turn(Nanos(0))
@@ -114,26 +119,26 @@ class DatagramHostTests {
 
     @Test
     fun aDatagramOverThePathLimitIsRefusedAsTooLargeWithTheLimit() {
-        val net = VirtualDatagramNet(BufferFactory.Default)
+        val net = VirtualDatagramNet(memory)
         val sink = net.link(Rig.SERVER)
         val machine = OneShot(Rig.SERVER, 1300)
-        val host = DatagramHost(machine, BufferFactory.Default)
+        val host = DatagramHost(machine, memory)
         host.add(Rig.CLIENT_A, net.link(Rig.CLIENT_A))
         host.turn(Nanos(0))
         val refusal = machine.refusals.single().why
         assertIs<DatagramRefusal.TooLarge.Over>(refusal)
         assertEquals(1200.bytes, refusal.limit)
         net.advanceTo(Nanos(1))
-        assertEquals(ReceiveResult.Empty, sink.receive(DatagramInbox(BufferFactory.Default, 2, 1500)), "nothing reached the other end")
+        assertEquals(ReceiveResult.Empty, sink.receive(DatagramInbox(memory, 2, 1500)), "nothing reached the other end")
     }
 
     @Test
     fun anEndThatIsNoneOfTheHostsHasNoRoomAndTheMachineIsToldOnceEachTime() {
-        val net = VirtualDatagramNet(BufferFactory.Default)
+        val net = VirtualDatagramNet(memory)
         net.link(Rig.SERVER)
         val stranger = PeerKey.v4(9, 0x0A0000AAu)
         val machine = OneShot(Rig.SERVER, 10, from = stranger)
-        val host = DatagramHost(machine, BufferFactory.Default)
+        val host = DatagramHost(machine, memory)
         host.add(Rig.CLIENT_A, net.link(Rig.CLIENT_A))
         host.turn(Nanos(0))
         assertEquals(1, machine.refusals.size)
@@ -145,19 +150,19 @@ class DatagramHostTests {
 
     @Test
     fun noEndNamedMeansTheOnlyLinkAndRefusesWhereThereAreTwo() {
-        val net = VirtualDatagramNet(BufferFactory.Default)
+        val net = VirtualDatagramNet(memory)
         val server = net.link(Rig.SERVER)
         val one = OneShot(Rig.SERVER, 10, from = PeerKey.Unknown)
-        val oneHost = DatagramHost(one, BufferFactory.Default)
+        val oneHost = DatagramHost(one, memory)
         oneHost.add(Rig.CLIENT_A, net.link(Rig.CLIENT_A))
         oneHost.turn(Nanos(0))
         assertEquals(1, oneHost.datagramsOut)
         assertEquals(0, one.refusals.size)
 
         val two = OneShot(Rig.SERVER, 10, from = PeerKey.Unknown)
-        val twoNet = VirtualDatagramNet(BufferFactory.Default)
+        val twoNet = VirtualDatagramNet(memory)
         twoNet.link(Rig.SERVER)
-        val twoHost = DatagramHost(two, BufferFactory.Default)
+        val twoHost = DatagramHost(two, memory)
         twoHost.add(Rig.CLIENT_A, twoNet.link(Rig.CLIENT_A))
         twoHost.add(Rig.CLIENT_B, twoNet.link(Rig.CLIENT_B))
         twoHost.turn(Nanos(0))
@@ -169,14 +174,14 @@ class DatagramHostTests {
     @Test
     fun aLinkHostedUnderTheWildcardServesAnySpecificEndOnItsPort() {
         val wildcard = PeerKey.v4(3478, 0u)
-        val net = VirtualDatagramNet(BufferFactory.Default)
+        val net = VirtualDatagramNet(memory)
         val client = net.link(Rig.CLIENT_A)
         val serverMachine = StunLikeServer()
-        val serverHost = DatagramHost(serverMachine, BufferFactory.Default)
+        val serverHost = DatagramHost(serverMachine, memory)
         val serverLink = net.link(wildcard)
         serverHost.add(wildcard, serverLink)
         val clientMachine = StunLikeClient(listOf(Rig.CLIENT_A), wildcard)
-        val clientHost = DatagramHost(clientMachine, BufferFactory.Default)
+        val clientHost = DatagramHost(clientMachine, memory)
         clientHost.add(Rig.CLIENT_A, client)
         clientHost.turn(Nanos(0))
         serverHost.turn(Nanos(0))
@@ -187,7 +192,7 @@ class DatagramHostTests {
 
     @Test
     fun aLinkRefusedAsAWholeIsLostOnceAndTheOthersGoOn() {
-        val rig = Rig()
+        val rig = Rig(memory)
         rig.clientLinks[0].close()
         rig.clientHost.turn(rig.net.now)
         rig.clientHost.turn(rig.net.now)
@@ -200,8 +205,8 @@ class DatagramHostTests {
 
     @Test
     fun aLocalEndIsHostedOnceAndAnUnknownOneNotAtAll() {
-        val net = VirtualDatagramNet(BufferFactory.Default)
-        val host = DatagramHost(StunLikeServer(), BufferFactory.Default)
+        val net = VirtualDatagramNet(memory)
+        val host = DatagramHost(StunLikeServer(), memory)
         val link = net.link(Rig.SERVER)
         assertSame(LinkAdded.Added, host.add(Rig.SERVER, link))
         assertSame(LinkAdded.Duplicate, host.add(Rig.SERVER, link))
@@ -211,9 +216,9 @@ class DatagramHostTests {
 
     @Test
     fun theLimitRisesOnlyAcrossAPathEpoch() {
-        val net = VirtualDatagramNet(BufferFactory.Default)
+        val net = VirtualDatagramNet(memory)
         val link = net.link(Rig.CLIENT_A)
-        val outbox = DatagramOutbox(link, BufferFactory.Default, 4, 1500)
+        val outbox = DatagramOutbox(link, memory, 4, 1500)
         val first = link.pathEpoch
         assertEquals(1200.bytes, outbox.maxPayload(Rig.SERVER, Rig.CLIENT_A).bytes)
         link.lowerMtu(1000)
@@ -229,12 +234,12 @@ class DatagramHostTests {
 
     @Test
     fun aSocketThatWouldBlockKeepsTheDatagramsInOrderAndTheHostWakesToTryAgain() {
-        val net = VirtualDatagramNet(BufferFactory.Default)
+        val net = VirtualDatagramNet(memory)
         val received = net.link(Rig.SERVER)
         val real = net.link(Rig.CLIENT_A)
         val gate = Gate(real)
         val machine = Numbered(Rig.SERVER, 3)
-        val host = DatagramHost(machine, BufferFactory.Default)
+        val host = DatagramHost(machine, memory)
         host.add(Rig.CLIENT_A, gate)
         gate.blocked = true
         val wake = host.turn(Nanos(0))
@@ -243,17 +248,17 @@ class DatagramHostTests {
         gate.blocked = false
         host.turn(Nanos(1_000_000))
         assertEquals(3, host.datagramsOut)
-        val into = DatagramInbox(BufferFactory.Default, 8, 1500)
+        val into = DatagramInbox(memory, 8, 1500)
         assertEquals(3, (received.receive(into) as ReceiveResult.Got).count)
         assertEquals(listOf(0L, 1L, 2L), (0 until 3).map { into.view(it).readLong() })
     }
 
     @Test
     fun aLinkThatSignalsRoomGetsNoRetryTimerAndTheHostSaysItAwaitsRoom() {
-        val net = VirtualDatagramNet(BufferFactory.Default)
+        val net = VirtualDatagramNet(memory)
         val received = net.link(Rig.SERVER)
         val gate = Gate(net.link(Rig.CLIENT_A), RoomWake.Signalled)
-        val host = DatagramHost(Numbered(Rig.SERVER, 3), BufferFactory.Default)
+        val host = DatagramHost(Numbered(Rig.SERVER, 3), memory)
         host.add(Rig.CLIENT_A, gate)
         gate.blocked = true
         assertTrue(host.turn(Nanos(0)).isIdle, "no timer: the socket's writability is the wake")
@@ -262,17 +267,17 @@ class DatagramHostTests {
         host.turn(Nanos(1))
         assertEquals(3, host.datagramsOut)
         assertTrue(!host.awaitingRoom)
-        assertEquals(3, (received.receive(DatagramInbox(BufferFactory.Default, 8, 1500)) as ReceiveResult.Got).count)
+        assertEquals(3, (received.receive(DatagramInbox(memory, 8, 1500)) as ReceiveResult.Got).count)
     }
 
     @Test
     fun datagramsLargerThanASlotAreCountedAndNeverHandedToTheMachine() {
-        val net = VirtualDatagramNet(BufferFactory.Default, slotBytes = 600)
+        val net = VirtualDatagramNet(memory, slotBytes = 600)
         val probe = Probe()
-        val host = DatagramHost(probe, BufferFactory.Default, DatagramSlots(count = 4, bytes = 100))
+        val host = DatagramHost(probe, memory, DatagramSlots(count = 4, bytes = 100))
         host.add(Rig.SERVER, net.link(Rig.SERVER))
         val sender = net.link(Rig.CLIENT_A)
-        val outbox = DatagramOutbox(sender, BufferFactory.Default, 4, 600)
+        val outbox = DatagramOutbox(sender, memory, 4, 600)
         val block = outbox.buffer(Rig.CLIENT_A)
         block.writeLong(1L)
         block.writeLong(2L)
@@ -289,14 +294,14 @@ class DatagramHostTests {
 
     @Test
     fun theMachineSeesTheLentWindowAndTheBlockIsWholeAgainAfterward() {
-        val net = VirtualDatagramNet(BufferFactory.Default)
+        val net = VirtualDatagramNet(memory)
         val server = net.link(Rig.SERVER)
         val client = net.link(Rig.CLIENT_A)
         val probe = Probe()
-        val host = DatagramHost(probe, BufferFactory.Default, DatagramSlots(4, 64))
+        val host = DatagramHost(probe, memory, DatagramSlots(4, 64))
         host.add(Rig.SERVER, server)
-        val out = DatagramOutbox(client, BufferFactory.Default, 4, 64)
-        val payload = BufferFactory.Default.allocate(8.bytes)
+        val out = DatagramOutbox(client, memory, 4, 64)
+        val payload = memory.allocate(8.bytes)
         payload.writeLong(7L)
         payload.resetForRead()
         assertEquals(Put.Taken, out.put(Rig.SERVER, Rig.CLIENT_A, payload))
