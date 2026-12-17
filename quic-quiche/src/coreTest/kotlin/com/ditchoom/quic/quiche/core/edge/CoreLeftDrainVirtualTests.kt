@@ -27,6 +27,7 @@ import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -108,29 +109,35 @@ class CoreLeftDrainVirtualTests {
     @Test
     fun theLeftSocketIsStillReadFarPastThreePtosAndWhatArrivesThereLateIsDelivered() =
         VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
-            val serverSide = pair.accept()
-            launch { download(pair, serverSide) }
-            val reading = Reading()
-            launch { reading.all(pair) }
-            pair.runUntil { reading.got >= DOWNLOAD / 8 }
-            pair.holdLeft = true
-            val first = pair.clientPort()
-            move(pair)
-            pair.runUntil { pair.promotedAt > 0 && pair.heldForLeft() > 0 }
-            pair.runFor(FAR_PAST_THE_OLD_BOUND)
-            assertEquals(first, pair.leftPort(), "the left socket was closed before anything arrived on it")
-            assertEquals(0, pair.leftsClosed)
-            val readBefore = pair.leftReads
-            val recvBefore = pair.clientIdlePathsRecv()
-            val held = pair.heldForLeft()
-            pair.releaseLeft()
-            pair.runFor(ONE_PASS)
-            assertEquals(held, pair.leftReads - readBefore, "what the server sent the left socket arrived after the old bound and was read")
-            assertTrue(pair.clientIdlePathsRecv() > recvBefore, "quiche counted none of it on the path it left")
-            assertEquals(first, pair.leftPort())
-            pair.runUntil(within = 10.seconds) { reading.done }
-            assertEquals(DOWNLOAD, reading.got)
-            assertTrue(reading.exact)
+            cancellingOnFailure {
+                val serverSide = pair.accept()
+                launch { download(pair, serverSide) }
+                val reading = Reading()
+                launch { reading.all(pair) }
+                pair.runUntil { reading.got >= DOWNLOAD / 8 }
+                pair.holdLeft = true
+                val first = pair.clientPort()
+                move(pair)
+                pair.runUntil { pair.promotedAt > 0 && pair.heldForLeft() > 0 }
+                pair.runFor(FAR_PAST_THE_OLD_BOUND)
+                assertEquals(first, pair.leftPort(), "the left socket was closed before anything arrived on it")
+                assertEquals(0, pair.leftsClosed)
+                val readBefore = pair.leftReads
+                val recvBefore = pair.clientIdlePathsRecv()
+                val held = pair.heldForLeft()
+                pair.releaseLeft()
+                pair.runFor(ONE_PASS)
+                assertEquals(
+                    held,
+                    pair.leftReads - readBefore,
+                    "what the server sent the left socket arrived after the old bound and was read",
+                )
+                assertTrue(pair.clientIdlePathsRecv() > recvBefore, "quiche counted none of it on the path it left")
+                assertEquals(first, pair.leftPort())
+                pair.runUntil(within = 10.seconds) { reading.done }
+                assertEquals(DOWNLOAD, reading.got)
+                assertTrue(reading.exact)
+            }
         }
 
     /**
@@ -140,23 +147,25 @@ class CoreLeftDrainVirtualTests {
     @Test
     fun aNetworkReportedGoneDoesNotCloseTheLeftSocketAndWhatArrivesAfterwardsIsDelivered() =
         VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
-            val serverSide = pair.accept()
-            launch { download(pair, serverSide) }
-            val reading = Reading()
-            launch { reading.all(pair) }
-            pair.runUntil { reading.got >= DOWNLOAD / 8 }
-            pair.holdLeft = true
-            move(pair)
-            pair.runUntil { pair.promotedAt > 0 && pair.heldForLeft() > 0 }
-            pair.client.parts.conn
-                .submit(NetworkWork(NetworkChange.Gone))
-            pair.runFor(FAR_PAST_THE_OLD_BOUND)
-            assertTrue(pair.leftPort() != null, "the network report closed the left socket")
-            val readBefore = pair.leftReads
-            pair.releaseLeft()
-            pair.runFor(ONE_PASS)
-            assertTrue(pair.leftReads > readBefore, "nothing arriving after the report was read on the left socket")
-            assertEquals(0, pair.leftsClosed)
+            cancellingOnFailure {
+                val serverSide = pair.accept()
+                launch { download(pair, serverSide) }
+                val reading = Reading()
+                launch { reading.all(pair) }
+                pair.runUntil { reading.got >= DOWNLOAD / 8 }
+                pair.holdLeft = true
+                move(pair)
+                pair.runUntil { pair.promotedAt > 0 && pair.heldForLeft() > 0 }
+                pair.client.parts.conn
+                    .submit(NetworkWork(NetworkChange.Gone))
+                pair.runFor(FAR_PAST_THE_OLD_BOUND)
+                assertTrue(pair.leftPort() != null, "the network report closed the left socket")
+                val readBefore = pair.leftReads
+                pair.releaseLeft()
+                pair.runFor(ONE_PASS)
+                assertTrue(pair.leftReads > readBefore, "nothing arriving after the report was read on the left socket")
+                assertEquals(0, pair.leftsClosed)
+            }
         }
 
     /**
@@ -193,28 +202,30 @@ class CoreLeftDrainVirtualTests {
     @Test
     fun aFurtherMoveReadsTheLeftSocketEmptyBeforeClosingIt() =
         VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
-            val serverSide = pair.accept()
-            launch { download(pair, serverSide) }
-            val reading = Reading()
-            launch { reading.all(pair) }
-            pair.runUntil { reading.got >= DOWNLOAD / 8 }
-            pair.holdLeft = true
-            move(pair)
-            pair.runUntil { pair.promotedAt > 0 && pair.heldForLeft() > 0 }
-            val held = pair.heldForLeft()
-            val readBefore = pair.leftReads
-            pair.releaseLeft()
-            // The ask arrives while the datagrams sit unread in the socket: the loop's reads came before its work.
-            val loop = pair.client.loop
-            pair.client.parts.loopEndpoint.ask(
-                MoveEvent.OpenBeside(SocketTicket.FIRST.next().next(), ANY, RttPrior.CONFIGURED, pair.freshNetwork()),
-                loop.poller,
-                loop,
-            )
-            assertEquals(held, pair.leftReads - readBefore, "the datagrams in the left socket's buffer were not read before it closed")
-            assertEquals(1, pair.leftsClosed)
-            pair.runFor(ONE_PASS)
-            assertTrue("LeftClosedFurtherMove" in marks(pair), "the flight does not say why: ${marks(pair)}")
+            cancellingOnFailure {
+                val serverSide = pair.accept()
+                launch { download(pair, serverSide) }
+                val reading = Reading()
+                launch { reading.all(pair) }
+                pair.runUntil { reading.got >= DOWNLOAD / 8 }
+                pair.holdLeft = true
+                move(pair)
+                pair.runUntil { pair.promotedAt > 0 && pair.heldForLeft() > 0 }
+                val held = pair.heldForLeft()
+                val readBefore = pair.leftReads
+                pair.releaseLeft()
+                // The ask arrives while the datagrams sit unread in the socket: the loop's reads came before its work.
+                val loop = pair.client.loop
+                pair.client.parts.loopEndpoint.ask(
+                    MoveEvent.OpenBeside(SocketTicket.FIRST.next().next(), ANY, RttPrior.CONFIGURED, pair.freshNetwork()),
+                    loop.poller,
+                    loop,
+                )
+                assertEquals(held, pair.leftReads - readBefore, "the datagrams in the left socket's buffer were not read before it closed")
+                assertEquals(1, pair.leftsClosed)
+                pair.runFor(ONE_PASS)
+                assertTrue("LeftClosedFurtherMove" in marks(pair), "the flight does not say why: ${marks(pair)}")
+            }
         }
 
     /** The connection reaching its close point ends it at once: nothing the left socket holds matters now. */
@@ -251,6 +262,16 @@ class CoreLeftDrainVirtualTests {
             pair.runUntil(within = 2.seconds) { echoed > 0 }
             assertEquals(ECHO, echoed)
         }
+
+    /** A failed assertion in the body cancels what it launched, so the run ends with its message instead of waiting on them. */
+    private suspend fun CoroutineScope.cancellingOnFailure(body: suspend () -> Unit) {
+        try {
+            body()
+        } catch (failed: Throwable) {
+            coroutineContext.cancelChildren()
+            throw failed
+        }
+    }
 
     private suspend fun marks(pair: VirtualPair): List<String> {
         val recorded = ArrayList<TraceEvent>()

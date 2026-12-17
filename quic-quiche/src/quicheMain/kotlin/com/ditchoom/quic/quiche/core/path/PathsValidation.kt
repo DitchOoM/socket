@@ -162,8 +162,8 @@ internal class MoveValidation(
         to: LocalAddr,
         failed: Int,
         toward: MoveWanted,
-    ): PathStep {
-        return when (peer.migrate(to)) {
+    ): PathStep =
+        when (peer.migrate(to)) {
             is MigrateOutcome.Migrated -> {
                 costs.promote(to.socket)
                 state.stands(Move.Landing(from, to, toward))
@@ -176,5 +176,4 @@ internal class MoveValidation(
                 PathStep.Steady
             }
         }
-    }
 }

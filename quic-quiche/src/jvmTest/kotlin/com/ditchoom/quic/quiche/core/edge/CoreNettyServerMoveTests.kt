@@ -319,13 +319,19 @@ class CoreNettyServerMoveTests {
                 val io = assertNotNull(left)
                 val leftPort = held.clientPorts().first()
                 val newPort = held.clientPorts().last()
-                eventually({ "the order was not forced: kept ${held.keptTowardClient(leftPort, DATA_SIZED)} data-sized datagrams for $leftPort" }) {
+                eventually(
+                    { "the order was not forced: kept ${held.keptTowardClient(leftPort, DATA_SIZED)} data-sized datagrams for $leftPort" },
+                ) {
                     held.keptTowardClient(leftPort, DATA_SIZED) > 0 &&
                         System.nanoTime() - io.promotedAtNanos >= PAST_THE_OLD_BOUND.inWholeNanoseconds
                 }
                 assertTrue(!io.leftClosed.get(), "the client closed the left socket while the server had not switched")
                 released.set(held.releaseTowardClient(leftPort))
-                evidence.mark("the left socket still open; ${checkNotNull(released.get()).size} datagrams delivered to it, the server not yet let hear")
+                evidence.mark(
+                    "the left socket still open; ${checkNotNull(
+                        released.get(),
+                    ).size} datagrams delivered to it, the server not yet let hear",
+                )
                 eventually({ "nothing delivered to the left socket was read there" }) { io.reads.get() > 0 }
                 held.releaseTowardServer(newPort)
             }
