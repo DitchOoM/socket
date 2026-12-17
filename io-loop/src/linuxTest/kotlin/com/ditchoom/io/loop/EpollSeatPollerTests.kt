@@ -1,0 +1,192 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package com.ditchoom.io.loop
+
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.usePinned
+import platform.posix.AF_UNIX
+import platform.posix.EAGAIN
+import platform.posix.SOCK_NONBLOCK
+import platform.posix.SOCK_STREAM
+import platform.posix.close
+import platform.posix.errno
+import platform.posix.read
+import platform.posix.socketpair
+import platform.posix.write
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/** What epoll does under the loop's poller seam, each case forced in order: no sleep stands in for an event. */
+class EpollSeatPollerTests {
+    private val poller = SeatPoller()
+    private val ready = ReadyTokens(16)
+    private val pairs = ArrayList<IntArray>()
+
+    @AfterTest
+    fun tidy() {
+        for (p in pairs) {
+            close(p[0])
+            close(p[1])
+        }
+        poller.close()
+    }
+
+    /** A connected, non-blocking socket pair: write to [1] to make [0] readable; fill [0]'s send buffer to make it unwritable. */
+    private fun pair(): IntArray {
+        val ends = IntArray(2)
+        check(ends.usePinned { socketpair(AF_UNIX, SOCK_STREAM or SOCK_NONBLOCK, 0, it.addressOf(0)) } == 0)
+        pairs += ends
+        return ends
+    }
+
+    private fun refOf(fd: Int) = socketRefOf { PollHandle.Descriptor(fd) }
+
+    private fun put(fd: Int) {
+        val one = byteArrayOf(1)
+        one.usePinned { write(fd, it.addressOf(0), 1.convert()) }
+    }
+
+    /** Writes until the socket has no room: what makes it not writable. */
+    private fun fill(fd: Int) {
+        val chunk = ByteArray(65536)
+        chunk.usePinned {
+            while (write(fd, it.addressOf(0), chunk.size.convert()) > 0) Unit
+        }
+        assertEquals(EAGAIN, errno)
+    }
+
+    private fun drain(fd: Int) {
+        val chunk = ByteArray(65536)
+        chunk.usePinned {
+            while (read(fd, it.addressOf(0), chunk.size.convert()) > 0) Unit
+        }
+    }
+
+    private fun now(): Nanos = Nanos(monotonicNanos())
+
+    @Test
+    fun aReadableDescriptorIsReportedAsItsTokenWithTheReadBit() {
+        val p = pair()
+        poller.seat(refOf(p[0]), Ops.READ, 7)
+        put(p[1])
+        assertSame(WakeCause.Readable, poller.await(NextDue.None, ready, now()))
+        assertEquals(1, ready.count)
+        assertEquals(7, ready.tokenAt(0))
+        assertEquals(Ops.READ, ready.opsAt(0))
+    }
+
+    @Test
+    fun aWakeFromAnotherThreadEndsAnUnboundedWaitAndNoDescriptorIsReported() {
+        val waker = LoopThread("epoll-waker") { poller.wake() }
+        // The wake may come before the wait: the eventfd holds it, so the wait returns at once either way.
+        waker.start()
+        assertSame(WakeCause.Woken, poller.await(NextDue.None, ready, now()))
+        assertEquals(0, ready.count)
+    }
+
+    @Test
+    fun aDeadlineEndsTheWaitNoEarlierThanItsTime() {
+        val began = now()
+        val due = Nanos(began.value + 5_000_000L)
+        assertSame(WakeCause.Deadline, poller.await(NextDue.at(due.value), ready, began))
+        assertTrue(monotonicNanos() >= due.value, "the wait ended before its deadline")
+    }
+
+    @Test
+    fun aDeadlineAlreadyPassedChecksTheDescriptorsAndReturnsAtOnce() {
+        val p = pair()
+        poller.seat(refOf(p[0]), Ops.READ, 1)
+        put(p[1])
+        val at = now()
+        assertSame(WakeCause.Readable, poller.await(NextDue.at(at.value - 1), ready, at))
+        assertEquals(1, ready.count)
+    }
+
+    @Test
+    fun aWriteOnlyInterestIsReportedWhileThereIsRoomAndNotWhileTheSocketIsFull() {
+        val p = pair()
+        fill(p[0])
+        val key = poller.seat(refOf(p[0]), Ops.WRITE, 3)
+        // Full: nothing is writable, and a readable peer is not asked about.
+        put(p[1])
+        assertSame(WakeCause.Deadline, poller.await(NextDue.at(now().value), ready, now()))
+        assertEquals(0, ready.count)
+        drain(p[1])
+        assertSame(WakeCause.Writable, poller.await(NextDue.None, ready, now()))
+        assertEquals(Ops.WRITE, ready.opsAt(0))
+        key.interest = Ops.READ
+        assertEquals(Ops.READ, key.interest)
+    }
+
+    @Test
+    fun anInterestOfNoneReportsNothingEvenWhenTheDescriptorIsReadyAndComesBackWhenSet() {
+        val p = pair()
+        val key = poller.seat(refOf(p[0]), Ops.READ, 4)
+        put(p[1])
+        key.interest = 0
+        assertSame(WakeCause.Deadline, poller.await(NextDue.at(now().value), ready, now()))
+        assertEquals(0, ready.count)
+        key.interest = Ops.READ
+        assertSame(WakeCause.Readable, poller.await(NextDue.None, ready, now()))
+        assertEquals(4, ready.tokenAt(0))
+    }
+
+    @Test
+    fun aHangUpIsReportedAsTheOpsTheSeatAskedFor() {
+        val p = pair()
+        poller.seat(refOf(p[0]), Ops.READ, 5)
+        close(p[1])
+        p[1] = -1
+        assertSame(WakeCause.Readable, poller.await(NextDue.None, ready, now()))
+        assertEquals(Ops.READ, ready.opsAt(0))
+    }
+
+    @Test
+    fun anUnseatedTokenIsNotReportedAndItsKeyReadsInvalid() {
+        val p = pair()
+        val key = poller.seat(refOf(p[0]), Ops.READ, 6)
+        assertTrue(key.isValid)
+        assertEquals(6, poller.unseat(key))
+        assertFalse(key.isValid)
+        put(p[1])
+        assertSame(WakeCause.Deadline, poller.await(NextDue.at(now().value), ready, now()))
+        assertEquals(0, ready.count)
+    }
+
+    @Test
+    fun aDescriptorClosedUnderThePollerLeavesAKeyThatReadsInvalidOnItsNextChange() {
+        val p = pair()
+        val key = poller.seat(refOf(p[0]), Ops.READ, 8)
+        close(p[0])
+        p[0] = -1
+        key.interest = Ops.READ or Ops.WRITE
+        assertFalse(key.isValid)
+    }
+
+    @Test
+    fun aSocketNoPollerWatchesIsSeatedAsAClosedOne() {
+        val key = poller.seat(notPolledRef(), Ops.READ, 2)
+        assertFalse(key.isValid)
+    }
+
+    @Test
+    fun aClosedPollerIgnoresAWakeAndAGivenSecondClose() {
+        poller.close()
+        poller.wake()
+        poller.close()
+    }
+
+    @Test
+    fun theSeventyFirstTokenGrowsTheTables() {
+        val p = pair()
+        poller.seat(refOf(p[0]), Ops.READ, 200)
+        put(p[1])
+        assertSame(WakeCause.Readable, poller.await(NextDue.None, ready, now()))
+        assertEquals(200, ready.tokenAt(0))
+    }
+}

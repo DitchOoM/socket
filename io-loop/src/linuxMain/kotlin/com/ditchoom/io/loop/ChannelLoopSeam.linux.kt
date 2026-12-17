@@ -3,7 +3,6 @@
 package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.loop.edge.epollNotWritten
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
@@ -16,65 +15,6 @@ import platform.posix.getenv
 import platform.posix.timespec
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.Worker
-
-/** An epoll descriptor's registration. Not written yet: the epoll loop is the next step on this seam. */
-@InternalIoApi
-actual class SeatKey {
-    actual val isValid: Boolean get() = epollNotWritten()
-
-    actual var interest: Int
-        get() = epollNotWritten()
-        set(value) {
-            epollNotWritten()
-        }
-}
-
-/** Not written yet: epoll (`epoll_create1`, `epoll_ctl`, `epoll_wait`, an eventfd for [wake]). */
-@InternalIoApi
-actual class SeatPoller : Poller {
-    actual fun seat(
-        socket: SocketRef,
-        ops: Int,
-        token: Int,
-    ): SeatKey = epollNotWritten()
-
-    actual fun unseat(key: SeatKey): Int = epollNotWritten()
-
-    actual override fun add(
-        socket: SocketRef,
-        token: Int,
-    ) {
-        epollNotWritten()
-    }
-
-    actual override fun remove(token: Int) {
-        epollNotWritten()
-    }
-
-    actual override fun interest(
-        token: Int,
-        write: WriteInterest,
-    ) {
-        epollNotWritten()
-    }
-
-    actual override fun await(
-        until: NextDue,
-        ready: ReadyTokens,
-        now: Nanos,
-    ): WakeCause = epollNotWritten()
-
-    actual override fun wake() {
-        epollNotWritten()
-    }
-
-    actual override fun close() {
-        epollNotWritten()
-    }
-}
-
-@InternalIoApi
-actual fun newSeatPoller(): SeatPoller = SeatPoller()
 
 /** A worker is a platform thread of its own; the loop blocks only in its poller, so nothing else shares it. */
 @InternalIoApi
