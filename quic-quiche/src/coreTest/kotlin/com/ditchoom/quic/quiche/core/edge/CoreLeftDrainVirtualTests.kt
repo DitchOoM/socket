@@ -17,6 +17,7 @@ import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.NetworkChange
 import com.ditchoom.quic.quiche.core.conn.NetworkWork
+import com.ditchoom.quic.quiche.core.loop.MAX_PER_PASS
 import com.ditchoom.quic.quiche.core.loop.MoveEvent
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -213,6 +214,8 @@ class CoreLeftDrainVirtualTests {
                 pair.holdLeft = true
                 move(pair)
                 pair.runUntil { pair.promotedAt > 0 && pair.heldForLeft() > 0 }
+                // More than one pass reads (MAX_PER_PASS): the last look goes on past it.
+                pair.keepJunkForLeft(2 * MAX_PER_PASS)
                 val held = pair.heldForLeft()
                 val readBefore = pair.leftReads
                 pair.releaseLeft()
@@ -262,6 +265,40 @@ class CoreLeftDrainVirtualTests {
             launch { echoed = echo(pair) }
             pair.runUntil(within = 2.seconds) { echoed > 0 }
             assertEquals(ECHO, echoed)
+        }
+
+    /**
+     * A left socket that always has more to give, and a further move asked: the last look reads at most
+     * [LAST_LOOK_LIMIT] datagrams (4 MiB of 1 KiB ones, written out here so the test does not follow the constant), the left socket closes, and the move and the loop's other work go
+     * on. Without the bound the look reads until the flood's cap.
+     */
+    @Test
+    fun aLeftSocketThatAlwaysHasMoreDoesNotHoldTheLoopWhenAFurtherMoveAsksForIt() =
+        VirtualPair.with(options, delivery = Delivery.ToAddress) { pair ->
+            cancellingChildren {
+                val serverSide = pair.accept()
+                launch { runCatching { while (true) echoOne(serverSide) } }
+                move(pair)
+                pair.runUntil { pair.promotedAt > 0 }
+                pair.runFor(ONE_PASS)
+                assertTrue(pair.leftPort() != null, "the left socket was not kept")
+                pair.floodLeft = true
+                val before = pair.leftFlooded
+                val loop = pair.client.loop
+                pair.client.parts.loopEndpoint.ask(
+                    MoveEvent.OpenBeside(SocketTicket.FIRST.next().next(), ANY, RttPrior.CONFIGURED, pair.freshNetwork()),
+                    loop.poller,
+                    loop,
+                )
+                val read = pair.leftFlooded - before
+                assertTrue(read > 0, "the flood was not read at all")
+                assertTrue(read <= LAST_LOOK_LIMIT, "the last look read $read datagrams of a flood")
+                assertEquals(1, pair.leftsClosed, "the left socket was not closed for the move")
+                var echoed = 0
+                launch { echoed = echo(pair) }
+                pair.runUntil(within = 5.seconds) { echoed > 0 }
+                assertEquals(ECHO, echoed)
+            }
         }
 
     /** What the body launched is cancelled when it ends, as it fails or passes, so the run ends with the body and not with them. */
@@ -395,6 +432,9 @@ class CoreLeftDrainVirtualTests {
 
     private companion object {
         const val DOWNLOAD = 256 * 1024
+
+        /** Datagrams the last look at a left socket may read, however many it gives: 32 reads of 128. */
+        const val LAST_LOOK_LIMIT = 4096
         const val CHUNK = 8 * 1024
         val PACE = 10.milliseconds
         const val PATTERN = 251
