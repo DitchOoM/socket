@@ -6,6 +6,7 @@ import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.QuicCloseCircumstance
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.quiche.NativeSocketRefusal
@@ -215,7 +216,9 @@ internal class ServerSetup(
             )
         moved(SetupOwner.Built(loop, socketIo.io))
         val sendPort = SendPort(io, loop.port, lanes, SocketDiedNotice(), loop.counts, loop.callerCounts)
-        val accepted = Channel<CoreConnection>(Channel.UNLIMITED)
+        // A connection no application took (the offer reached a stopped server, or the server stopped with it queued) is
+        // given back: what an ended one holds for its readers is freed, and a live one is closed.
+        val accepted = Channel<CoreConnection>(Channel.UNLIMITED, onUndeliveredElement = ::givenBack)
         val handlers = ServerHandlers(config.handlers, driver, loop, config.handlerStallBound, clock)
         val edge = ServerEdge(options, factory, readPolicy, writePolicy, accepted, handlers.seats, config.clocks, observe)
         val parts =
@@ -253,6 +256,8 @@ internal class ServerSetup(
         val finished =
             Runnable {
                 accepted.close()
+                // The server's stop is the listener's: connections still queued for an accept are given back.
+                while (true) accepted.tryReceive().getOrNull()?.let(::givenBack) ?: break
                 handlers.pool.stop()
                 stopped.complete(Unit)
             }
@@ -294,3 +299,6 @@ internal class ServerSetup(
         const val READY_EVENTS = 64 // The ready sockets one native wait reports: the listener and its members (32 at most).
     }
 }
+
+/** A connection nobody accepted: closed without waiting, and what it holds for readers goes back to the pool. */
+private fun givenBack(connection: CoreConnection) = connection.abandon(QuicError.NoError)
