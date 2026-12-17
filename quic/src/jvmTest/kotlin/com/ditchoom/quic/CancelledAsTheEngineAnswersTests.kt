@@ -2,6 +2,7 @@ package com.ditchoom.quic
 
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.sansio.Observer
+import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
@@ -9,7 +10,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runTest
 import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,7 +74,7 @@ class CancelledAsTheEngineAnswersTests {
     private val observed = TransportConfig.Default.observe(Quic.Info, Observer { })
 
     private fun cancelled(call: suspend (QuicEngine) -> Unit) =
-        runTest {
+        recordedTest {
             lateinit var caller: Job
             launch {
                 caller = currentCoroutineContext().job
