@@ -387,6 +387,7 @@ open class NWSocketWrapper(
 
     private suspend fun closeNow() {
         scopedReads.close()
+        scopedSends.close()
         val sending = packerCell.value
         val held = holding
         if (sending == null || held !is Holding.Connection || closedLocally) {
@@ -406,6 +407,7 @@ open class NWSocketWrapper(
      */
     override fun abort() {
         scopedReads.close()
+        scopedSends.close()
         closedLocally = true
         connectionReady = false
         val closed = SocketClosedException.General("Socket is closed")

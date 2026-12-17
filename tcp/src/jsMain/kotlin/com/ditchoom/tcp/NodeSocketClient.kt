@@ -347,6 +347,7 @@ open class NodeSocket(
 
     private suspend fun closeNow() {
         scopedReads.close()
+        scopedSends.close()
         val socket = netSocket ?: return
         cleanSocket(socket)
         packer?.close(SocketClosedException.General("Socket is closed"))
@@ -358,6 +359,7 @@ open class NodeSocket(
      */
     override fun abort() {
         scopedReads.close()
+        scopedSends.close()
         val socket = netSocket ?: return
         endIncoming(SocketClosedException.General("Socket closed during read"))
         socket.removeAllListeners()

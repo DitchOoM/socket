@@ -12,7 +12,10 @@ import kotlin.concurrent.AtomicReference
  * The shape is the QUIC driver's `salvageCancelledRecv`: a result that raced a cancellation goes to the owner of
  * the stream, and only an empty buffer is released.
  */
-internal class RecvSalvage {
+internal class RecvSalvage(
+    /** Where bytes nobody will read go: the pool they came from, which gives them to its factory once the socket is closed. */
+    private val release: (ReadBuffer) -> Unit = { it.freeNativeMemory() },
+) {
     private val slot = AtomicReference<Salvaged>(Salvaged.None)
 
     /** Keeps [buffer], whose first [bytes] bytes a recv wrote, for the next [take]. */
@@ -34,7 +37,7 @@ internal class RecvSalvage {
 
     /** Releases bytes nobody will read: the socket is gone. */
     fun discard() {
-        (take() as? Salvaged.Held)?.buffer?.freeNativeMemory()
+        (take() as? Salvaged.Held)?.buffer?.let(release)
     }
 }
 

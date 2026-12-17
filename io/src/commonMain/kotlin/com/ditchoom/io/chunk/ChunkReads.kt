@@ -75,14 +75,19 @@ object NotNow
 /**
  * The bytes a link's owned read ([read]) answers, freed once read. A link whose transport completes a read on a thread of its own
  * (the ring's poller, Network.framework's queue) sets [arrivals] and calls [arrived] there, with the bytes, before it resumes the
- * reader: a parked receive's ask decodes a small whole frame on that thread, in the pass that read it.
+ * reader: a parked receive's ask decodes a small whole frame on that thread, in the pass that read it. [release] takes a buffer
+ * back when its reader is done with it, also one kept past a block, from any thread: a link whose buffers come from a pool it
+ * closes with the link returns them to that pool's factory there.
  */
 @InternalIoApi
 @OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
 class OwnedChunks(
     private val read: suspend (Duration) -> Outcome<ReadBuffer>,
     private val arrivals: Boolean = false,
+    private val release: (ReadBuffer) -> Unit = FREED,
 ) : ChunkReads {
+    private val kept = if (release === FREED) FreedOnClose else RunRelease(release)
+
     // The ask itself, null when no receive is parked on frames: no wrapper is made for each wait, which a 64 KiB frame's chunks repeat.
     private val asking = kotlin.concurrent.atomics.AtomicReference<LoopFrameAsk?>(null)
 
@@ -115,7 +120,13 @@ class OwnedChunks(
     }
 
     override suspend fun next(deadline: Duration): Any = read(deadline).erased()
+
+    override fun giveBack(bytes: ReadBuffer) = release(bytes)
+
+    override fun handOver(bytes: ReadBuffer): ByteSegments? = byteSegmentsOfRun(bytes, kept)
 }
+
+private val FREED: (ReadBuffer) -> Unit = { it.freeIfNeeded() }
 
 /** A handed-over buffer of a source whose give-back is a free: freed once, when its segments close. */
 private val FreedOnClose = RunRelease { it.freeIfNeeded() }

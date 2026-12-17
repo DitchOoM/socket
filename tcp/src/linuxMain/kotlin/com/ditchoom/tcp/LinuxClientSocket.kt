@@ -119,13 +119,14 @@ class LinuxClientSocket internal constructor(
     override val tls: Tls get() = handshake
 
     /** Bytes of a recv that completed for a reader cancelled before it resumed; the next read returns them. */
-    private val salvage = RecvSalvage()
+    private val salvage = RecvSalvage { readBufferSource.giveBack(it) }
 
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
     private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
 
     /** Where a read takes its buffer: the injected factory, through its pool. */
-    private val readBufferSource: ReadBufferSource by lazy { ReadBufferSource(config) }
+    private val ownReads = lazy { ReadBufferSource(config) }
+    private val readBufferSource: ReadBufferSource by ownReads
 
     private val descriptor = SocketDescriptor(clocks = { config.clocks }, teardown = { freeTls() })
 
@@ -173,6 +174,8 @@ class LinuxClientSocket internal constructor(
             }
         } catch (e: Exception) {
             closeInternal()
+            scopedSends.close()
+            releaseBuffers()
             throw e
         }
     }
@@ -339,6 +342,8 @@ class LinuxClientSocket internal constructor(
             descriptor.withOpen { open -> serverHandshake(open, tls, timeout) }
         } catch (e: Throwable) {
             closeInternal()
+            scopedSends.close()
+            releaseBuffers()
             throw e
         }
     }
@@ -618,7 +623,7 @@ class LinuxClientSocket internal constructor(
         throw SSLHandshakeFailedException(Exception("Poll failed: ${strerror(errorCode)?.toKString()}"))
     }
 
-    private val chunks = OwnedChunks(::readForScopes, arrivals = true)
+    private val chunks = OwnedChunks(::readForScopes, arrivals = true) { readBufferSource.giveBack(it) }
     private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
@@ -680,7 +685,7 @@ class LinuxClientSocket internal constructor(
         } catch (e: CancellationException) {
             // Safe to free: submitAndWait ensures the kernel is done with the buffer. Unless the recv completed
             // with bytes anyway: those are out of the socket, so the next read returns them.
-            if (!salvage.isHolding(buffer)) buffer.freeNativeMemory()
+            if (!salvage.isHolding(buffer)) readBufferSource.giveBack(buffer)
             throw e
         }
     }
@@ -978,6 +983,11 @@ class LinuxClientSocket internal constructor(
         }
     }
 
+    /** The end of this connection's memory: what its own read pool keeps goes back to the factory, and a buffer still out is freed when it comes back. */
+    private fun releaseBuffers() {
+        if (ownReads.isInitialized()) ownReads.value.close()
+    }
+
     override suspend fun close() {
         // Codec writes still owed leave first, in the background (the caller's close returns at once); then the link closes.
         if (scopedSends.closeAfterFlush(writePolicy) { closeNow() }) return
@@ -986,14 +996,18 @@ class LinuxClientSocket internal constructor(
 
     private suspend fun closeNow() {
         scopedReads.close()
+        scopedSends.close()
         closeInternal()
+        releaseBuffers()
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
 
     /** Resets the connection (see [ClientSocket.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {
         scopedReads.close()
+        scopedSends.close()
         descriptor.abort()
+        releaseBuffers()
         closeRequested.complete(Unit)
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }

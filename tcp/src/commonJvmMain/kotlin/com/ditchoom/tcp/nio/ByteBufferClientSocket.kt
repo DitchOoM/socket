@@ -196,6 +196,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
      */
     protected fun releaseBuffers() {
         tlsHandler?.release()
+        scopedSends.close()
         if (ownReads.isInitialized()) ownReads.value.close()
         if (stagings.isInitialized()) stagings.value.close()
     }

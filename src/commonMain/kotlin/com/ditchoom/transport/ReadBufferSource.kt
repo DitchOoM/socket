@@ -2,6 +2,8 @@ package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.pool.RawPoolApi
 import com.ditchoom.buffer.pool.ThreadingMode
@@ -71,10 +73,20 @@ class ReadBufferSource(
     }
 
     /**
+     * Returns a buffer from [acquire], once: to the pool while the source is open, to the factory it came from after [close].
+     * What the library frees for a reader (a read's block done, bytes kept past it) goes through here; a holder that frees
+     * the buffer itself with `freeNativeMemory()` after [close] returns it to the closed pool, which keeps it.
+     */
+    @InternalSocketApi
+    fun giveBack(buffer: ReadBuffer) {
+        buffer.freeIfNeeded()
+        if (life.load() === Life.Closed) pool.trim()
+    }
+
+    /**
      * Gives every idle buffer back to the factory it came from, and keeps none from now on: a buffer that is out now is freed
-     * when it is given back with [giveBackRaw]. For the end of the connection this source belongs to, with a factory that
-     * frees by hand. Safe to call again, and from any thread. A buffer from [acquire] that its holder frees later goes back to
-     * the pool and stays there: free those before the connection ends.
+     * when it is given back with [giveBackRaw] or [giveBack]. For the end of the connection this source belongs to, with a
+     * factory that frees by hand. Safe to call again, and from any thread.
      */
     @InternalSocketApi
     fun close() {

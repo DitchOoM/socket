@@ -59,10 +59,11 @@ open class LinuxSocketWrapper(
      * so `readRaw` reuses buffers instead of allocating a fresh GC-reclaimed one per read (see
      * [ReadBufferSource]).
      */
-    protected val readBufferSource: ReadBufferSource by lazy { ReadBufferSource(config) }
+    private val ownReads = lazy { ReadBufferSource(config) }
+    protected val readBufferSource: ReadBufferSource by ownReads
 
     /** Bytes of a recv that completed for a reader cancelled before it resumed; the next read returns them. */
-    private val salvage = RecvSalvage()
+    private val salvage = RecvSalvage { readBufferSource.giveBack(it) }
 
     /** What the next read has room for: the configured read size while reads fit it, up to twice that when they fill it. */
     private val readSizing: AdaptiveReadSize by lazy { AdaptiveReadSize(config.io.readBufferSize) }
@@ -88,7 +89,7 @@ open class LinuxSocketWrapper(
 
     override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
 
-    private val chunks = OwnedChunks(::readForScopes, arrivals = true)
+    private val chunks = OwnedChunks(::readForScopes, arrivals = true) { readBufferSource.giveBack(it) }
     private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
 
     @InternalSocketApi
@@ -145,7 +146,7 @@ open class LinuxSocketWrapper(
         } catch (e: CancellationException) {
             // Safe to free: submitAndWait ensures the kernel is done with the buffer. Unless the recv completed
             // with bytes anyway: those are out of the socket, so the next read returns them.
-            if (!salvage.isHolding(buffer)) buffer.freeNativeMemory()
+            if (!salvage.isHolding(buffer)) readBufferSource.giveBack(buffer)
             throw e
         }
     }
@@ -249,6 +250,11 @@ open class LinuxSocketWrapper(
             WriteShutdown.Sent
         }
 
+    /** The end of this connection's memory: what its own read pool keeps goes back to the factory, and a buffer still out is freed when it comes back. */
+    private fun releaseBuffers() {
+        if (ownReads.isInitialized()) ownReads.value.close()
+    }
+
     /** Refuses further reads and writes and cancels any parked one; the last one out closes the descriptor. */
     private fun closeInternal() {
         descriptor.close()
@@ -262,14 +268,18 @@ open class LinuxSocketWrapper(
 
     private suspend fun closeNow() {
         scopedReads.close()
+        scopedSends.close()
         closeInternal()
+        releaseBuffers()
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
 
     /** Resets the connection (see [ClientSocket.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {
         scopedReads.close()
+        scopedSends.close()
         descriptor.abort()
+        releaseBuffers()
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
 }

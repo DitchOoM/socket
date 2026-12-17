@@ -41,7 +41,8 @@ open class ChunkedSends(
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) : ScopedSends() {
     // Read at the first write, as [memory] is: a transport hands its factory over before its config is set.
-    private val staging by lazy(LazyThreadSafetyMode.PUBLICATION) { Staging(memoryOf()) }
+    private val stagingCell = lazy(LazyThreadSafetyMode.PUBLICATION) { Staging(memoryOf()) }
+    private val staging by stagingCell
 
     final override val memory: BufferFactory get() = memoryOf()
 
@@ -119,6 +120,10 @@ open class ChunkedSends(
         policy: Deadline,
         then: suspend () -> Unit,
     ): Boolean = pending.load()?.closeAfterFlush(policy, then) ?: false
+
+    final override fun close() {
+        if (stagingCell.isInitialized()) stagingCell.value.close()
+    }
 
     final override suspend fun flushed(policy: Deadline): Any = pending.load()?.drained(policy) ?: Unit
 

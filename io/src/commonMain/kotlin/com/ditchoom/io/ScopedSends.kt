@@ -119,6 +119,9 @@ abstract class ScopedSends protected constructor() {
         then: suspend () -> Unit,
     ): Boolean = false
 
+    /** The link is over: the memory this link's sends keep for reuse goes back to the factory it came from. Safe to call again. */
+    open fun close() = Unit
+
     /** Waits until every appended message has left, or the [Failure] one met; [Unit] at once for a link that does not batch. */
     open suspend fun flushed(policy: Deadline): Any = Unit
 }
