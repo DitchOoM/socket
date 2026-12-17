@@ -37,6 +37,53 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-17: the alpha07 candidate (f1a6a6674) against v5.0.0-alpha05, JVM, JDK 25. Rig: Linux x86 desktop, loopback, client on 4 pinned CPUs and server on 4 others, 10 interleaved rounds. TCP, TLS, QUIC with one stream, QUIC bulk and HTTP/1.1 show no time loss beyond the spread. TLS client CPU per op -31 to -41% (echo 64 B p50 168 -> 134 us), QUIC CPU per op -23 to -37%, allocation -17 to -59%. Allocation per op is up on TCP burst (+7.8%), TCP bulk (+9.5%) and HTTP/1.1 (+4.5 to +5.5%). One regression: 32 short QUIC streams at once, p50 693 -> 1007 us, throughput -30%. The max UDP payload 1350 -> 1452 changes nothing seen. Not measured: Windows, Android, native, connect-heavy rows.
+
+## 2026-12-17 a8/streams32: why 32 short QUIC streams at once got slower (quicStreams32x64), diagnosis, no library change
+
+The row: one op opens 32 streams together on one connection, 64 B each with FIN, and reads every echo; client and server in one JVM.
+Today's code (83b0abf92, same QUIC sources as f1a6a6674) reproduces it: alpha05 p50 715-793 us, today 980-1115 us, A/A 981 / 976 us.
+Each toggle below was set in today's code only, through a throwaway patch (system properties read where the defaults are, never
+committed; the patch is not kept in the repo). 6 interleaved rounds each, medians:
+
+| Arm | p50 us | p99 us | streams/s | CPU us/stream |
+|---|---|---|---|---|
+| alpha05 | 725 / 715 | 1275 / 1227 | 42.5k / 42.7k | 41 |
+| today (A/A) | 981 / 976 | 1629 / 1507 | 31.4k / 32.2k | 33 / 36 |
+| handlers Workers, both ends | 907 | 1482 | 34.0k | 51 |
+| handlers Workers, client only | 889 | 1495 | 34.6k | 42 |
+| handlers Workers, server only | 997 | 1604 | 31.5k | 41 |
+| handlers ConnectionLoop, both | 1032 | 1524 | 29.9k | 37 |
+| ACK Immediate / AcrossTurns | 941 / 984 | 1591 / 1453 | 32.8k / 32.6k | 33 / 33 |
+| SendRule ByLoop, both ends | 939 | 1514 | 33.6k | 34 |
+| pacing off | 1010 | 1544 | 31.4k | 37 |
+| ByLoop and Workers together | 1032 | 1588 | 30.3k | 45 |
+| UDP batching OneDatagramPerCall / WithoutSegments | 1068 / 1041 | 1571 / 1726 | 29.1k / 29.9k | 36 / 33 |
+
+No toggle gives alpha05's numbers back. Handler placement is the one that moves it (client end: 980 -> 889 us, -9%, ranges
+841-941 against 883-1060), and it explains part of the gap, not all. Per-thread view over a 3 s window mid-run:
+
+| | ops/s | client loop thread CPU per op | server loop thread CPU per op |
+|---|---|---|---|
+| alpha05 | 1330 | 285 us | 290 us |
+| today, Workers | 1090 | 326 us | 325 us |
+| today, Auto (default) | 930 | 557 us | 421 us |
+
+Counters of a run (Auto): a loop thread ran 160 client handler steps and 102 server handler steps per op, about 16 passes per op on
+each end, 0 steps on a loop with Workers. So with Auto the thread of the loop is the serial path: the 32 streams' steps of one
+connection all run on it, one after the other, where the workers ran them in parallel. The steer does not move them, because each
+step is a few us (no long steps) and the client loop is 54% busy, below the 60% calm line and the 90% saturated line. The loop wakes
+less (17k against 45k voluntary switches in 3 s) and total CPU per stream is lower (-20%), but the time of an op is the serial sum.
+Not explained: today with Workers is still 20-25% slower than alpha05 (907 against 725 us) with 12% more loop CPU per op; the ACK
+hold, in-place sends, pacing, UDP batching and the 1452 payload do not account for it. No old-side counters were taken (alpha05 has
+none), so what else differs between the two on the wire is not named.
+
+Verdict: the Auto placement (d90726be3) is a deliberate trade: one request at a time -29 to -35% latency, this fan-out shape +35%.
+A rule that sees "many streams of one connection become ready in one pass" and moves them to the workers could take the loss back
+without the rr1 gain; it is a change of the steer, not small and needs the whole matrix (rr1, quicStreamPerRequest64, m64, bulk), so
+it is not built here. Allocation sites of the TCP/HTTP rows (item 5 of the brief): not profiled, no time.
+Rig: Linux x86 desktop, JDK 25, loopback, client CPUs 4-7, server CPUs 8-11, 6 rounds interleaved; base 83b0abf92
+
 ## 2026-12-16 a8/replay-facts: hot paths touched by the replay facts, not measured yet (663a42f95 -> this branch)
 
 Change: uploads, handled messages, random draws and kept sent bytes are now facts of a replay recording. It touches two hot paths: `OrderedRing.settle` (one load and one type check of its keeper before each settle; the keeper is `RingKeeper.None` unless the ring was made with a session's wake) and `Line.writeTo` (one `UploadTap.over` call: it returns the connection's own outlet when the session does not record, and keeps a step count only while it does). The pooled HTTP call with recording off allocates 376 B, the figure pinned before (`PooledCallAllocationTest`, min of 8 rounds of 2,000).
