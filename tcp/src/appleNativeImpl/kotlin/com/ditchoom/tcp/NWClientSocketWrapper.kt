@@ -18,6 +18,7 @@ import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NoApplicationProtocolException
+import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpOption
@@ -66,17 +67,16 @@ class NWClientSocketWrapper internal constructor(
         val identity = config.tls?.clientIdentity?.toNwIdentity(forServer = false)
         val host = hostname ?: "localhost"
         val ready =
-            when (val resolution = config.nameResolution) {
-                // Network.framework resolves the name and races the families itself (RFC 8305).
-                NameResolution.Platform -> connectTo(host, port, host, identity)
-                // TLS sends the name, not the literal, and checks the certificate against it.
-                is NameResolution.Via ->
-                    connectRace(
-                        candidates = resolution.candidatesFor(host),
-                        pacing = config.connectPacing,
-                        verdict = AttemptVerdict::of,
-                        close = { it.release.abort() },
-                    ) { candidate -> connectTo(candidate.ip, port, host, identity) }
+            try {
+                connectAll(port, host, identity)
+            } catch (e: Throwable) {
+                // A close during the connect cancelled its connections: that is the close's doing, not a failed connect.
+                if (closedLocally &&
+                    e !is kotlinx.coroutines.CancellationException
+                ) {
+                    throw SocketClosedException.General("Socket closed during connect")
+                }
+                throw e
             }
         config.tls?.let { tls ->
             handshake =
@@ -88,9 +88,31 @@ class NWClientSocketWrapper internal constructor(
                 }
         }
         adopt(ready.conn, ready.release)
-        this.closedLocally = false
+        // Closed after the connection was ready and before it was adopted: the close found nothing to end.
+        if (closedLocally) {
+            ready.release.abort()
+            throw SocketClosedException.General("Socket closed during connect")
+        }
         this.connectionReady = true
     }
+
+    private suspend fun connectAll(
+        port: Int,
+        host: String,
+        identity: Any?,
+    ): ReadyConnection =
+        when (val resolution = config.nameResolution) {
+            // Network.framework resolves the name and races the families itself (RFC 8305).
+            NameResolution.Platform -> connectTo(host, port, host, identity)
+            // TLS sends the name, not the literal, and checks the certificate against it.
+            is NameResolution.Via ->
+                connectRace(
+                    candidates = resolution.candidatesFor(host),
+                    pacing = config.connectPacing,
+                    verdict = AttemptVerdict::of,
+                    close = { it.release.abort() },
+                ) { candidate -> connectTo(candidate.ip, port, host, identity) }
+        }
 
     /**
      * The server's `no_application_protocol` alert (RFC 7301 §3.2), or null for another failure. Security reports
@@ -165,6 +187,8 @@ class NWClientSocketWrapper internal constructor(
         // so a socket the caller drops is collectable and its connection released.
         val release = NwConnectionRelease(conn)
         val states = ConnectStates(release, trace)
+        val attempt = Attempt(release, states::interrupt)
+        attempting(attempt)
         nw_helper_set_state_handler(conn) { state, errorDomain, errorCode, errorDesc, nwEntryNs ->
             states.onState(state, errorDomain, errorCode, errorDesc, nwEntryNs.toLong())
         }
@@ -198,11 +222,13 @@ class NWClientSocketWrapper internal constructor(
                     )
                 }
         } catch (e: Throwable) {
+            attempted(attempt)
             release.abort()
             // A failed connect carries its NW timeline; a cancellation is the caller's, not ours to annotate.
             if (e !is kotlinx.coroutines.CancellationException) e.addSuppressed(NwStateTimeline(trace.render()))
             throw e
         }
+        attempted(attempt)
         return ReadyConnection(conn, release)
     }
 }

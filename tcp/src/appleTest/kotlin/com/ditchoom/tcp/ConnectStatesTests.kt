@@ -30,7 +30,7 @@ class ConnectStatesTests {
             }
         }
         assertEquals(base + 1, NwConnectionRelease.unreleased.value, "cancelled with nothing draining")
-        release.cancelWhenFailed()
+        release.closeWhileOwing()
         assertEquals(base, NwConnectionRelease.unreleased.value, "a drain begun on a connection that failed after ready did not end")
     }
 
@@ -42,7 +42,7 @@ class ConnectStatesTests {
         val states = states(release)
         runBlocking { states.awaitReady { states.deliver(3) } }
         states.deliver(4)
-        release.cancelWhenFailed()
+        release.closeWhileOwing()
         assertEquals(base, NwConnectionRelease.unreleased.value, "a failure after the connect settled did not reach the release")
     }
 

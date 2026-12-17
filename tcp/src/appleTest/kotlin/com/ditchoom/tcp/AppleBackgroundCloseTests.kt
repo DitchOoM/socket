@@ -233,7 +233,7 @@ class AppleBackgroundCloseTests {
     fun aFailedConnectionIsCancelledWhateverOrderTheFailureAndTheDrainComeIn() {
         val base = NwConnectionRelease.unreleased.value
         val drainFirst = NwConnectionRelease(null)
-        drainFirst.cancelWhenFailed()
+        drainFirst.closeWhileOwing()
         assertEquals(base + 1, NwConnectionRelease.unreleased.value, "cancelled before the connection failed")
         drainFirst.failed()
         assertEquals(base, NwConnectionRelease.unreleased.value, "a failure during the drain did not cancel")
@@ -241,7 +241,7 @@ class AppleBackgroundCloseTests {
         val failureFirst = NwConnectionRelease(null)
         failureFirst.failed()
         assertEquals(base + 1, NwConnectionRelease.unreleased.value, "cancelled with nothing draining")
-        failureFirst.cancelWhenFailed()
+        failureFirst.closeWhileOwing()
         assertEquals(base, NwConnectionRelease.unreleased.value, "a drain begun on a failed connection did not cancel")
     }
 
@@ -251,10 +251,10 @@ class AppleBackgroundCloseTests {
         val base = NwConnectionRelease.unreleased.value
         val orders: List<List<(NwConnectionRelease) -> Unit>> =
             listOf(
-                listOf({ it.cancelWhenFailed() }, { it.cancel() }, { it.failed() }, { it.abort() }, { it.cancel() }),
-                listOf({ it.failed() }, { it.cancel() }, { it.cancelWhenFailed() }, { it.cancelGracefully() }, { it.abort() }),
-                listOf({ it.abort() }, { it.failed() }, { it.cancelWhenFailed() }, { it.cancel() }, { it.cancelGracefully() }),
-                listOf({ it.cancelGracefully() }, { it.cancelWhenFailed() }, { it.failed() }, { it.cancel() }, { it.abort() }),
+                listOf({ it.closeWhileOwing() }, { it.cancel() }, { it.failed() }, { it.abort() }, { it.cancel() }),
+                listOf({ it.failed() }, { it.cancel() }, { it.closeWhileOwing() }, { it.cancelGracefully() }, { it.abort() }),
+                listOf({ it.abort() }, { it.failed() }, { it.closeWhileOwing() }, { it.cancel() }, { it.cancelGracefully() }),
+                listOf({ it.cancelGracefully() }, { it.closeWhileOwing() }, { it.failed() }, { it.cancel() }, { it.abort() }),
             )
         for (order in orders) {
             val release = NwConnectionRelease(null)
@@ -263,4 +263,13 @@ class AppleBackgroundCloseTests {
             assertEquals(base, NwConnectionRelease.unreleased.value, "released other than once")
         }
     }
+}
+
+/** A graceful close whose owed sends are never answered: it ends by the connection failing, an abort or a cancel only. */
+@OptIn(com.ditchoom.sansio.ExperimentalSansIoApi::class)
+internal fun NwConnectionRelease.closeWhileOwing() {
+    closeGracefully(
+        kotlinx.coroutines.CompletableDeferred(),
+        Goodbye(sendFinal = true, limit = 1.seconds, clock = com.ditchoom.io.Clocks.System.monotonic, owedBound = Duration.INFINITE),
+    )
 }

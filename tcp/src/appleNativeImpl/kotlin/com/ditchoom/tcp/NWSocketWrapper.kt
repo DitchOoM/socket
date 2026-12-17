@@ -21,11 +21,10 @@ import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseWaits
+import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
-import com.ditchoom.tcp.nwhelpers.nw_helper_cancel
-import com.ditchoom.tcp.nwhelpers.nw_helper_force_cancel
 import com.ditchoom.tcp.nwhelpers.nw_helper_local_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_send_tcp_final
@@ -67,7 +66,6 @@ import platform.posix.ECONNRESET
 import platform.posix.EMFILE
 import platform.posix.ENFILE
 import platform.posix.EPIPE
-import kotlin.concurrent.AtomicInt
 import kotlin.concurrent.AtomicReference
 import kotlin.concurrent.Volatile
 import kotlin.experimental.ExperimentalNativeApi
@@ -98,7 +96,43 @@ open class NWSocketWrapper(
         holding = Holding.Connection(release)
     }
 
+    /** The connections of the connect under way, which a close or an abort during it cancels instead of leaving them to finish. */
+    private val attempts = AtomicReference<List<Attempt>>(emptyList())
+
+    /** One connect attempt: its connection, and what ends the wait for its answer. */
+    internal class Attempt(
+        val release: NwConnectionRelease,
+        private val interrupt: () -> Unit,
+    ) {
+        fun end() {
+            interrupt()
+            release.abort()
+        }
+    }
+
+    /** A connect attempt begins; one that began after this socket closed is ended at once. */
+    internal fun attempting(attempt: Attempt) {
+        while (true) {
+            val current = attempts.value
+            if (attempts.compareAndSet(current, current + attempt)) break
+        }
+        // The close sets its flag before it reads the list, and this adds before it reads the flag: one of them sees the other.
+        if (closedLocally) attempt.end()
+    }
+
+    internal fun attempted(attempt: Attempt) {
+        while (true) {
+            val current = attempts.value
+            if (attempts.compareAndSet(current, current - attempt)) return
+        }
+    }
+
+    private fun abortAttempts() {
+        attempts.value.forEach { it.end() }
+    }
+
     /** What [connection] is released through: by [closeInternal], or by the collector once this socket is unreachable. */
+    @Volatile
     private var holding: Holding = Holding.Unset
 
     private sealed interface Holding {
@@ -108,8 +142,8 @@ open class NWSocketWrapper(
         class Connection(
             val release: NwConnectionRelease,
         ) : Holding {
-            /** Runs [NwConnectionRelease.cancel] when the owning socket is collected without having been closed. */
-            private val cleaner = createCleaner(release) { it.cancel() }
+            /** Runs [NwConnectionRelease.abandon] when the owning socket is collected without having been closed. */
+            private val cleaner = createCleaner(release) { it.abandon() }
         }
     }
 
@@ -124,6 +158,7 @@ open class NWSocketWrapper(
      * instead the one-shot completion is captured here and, on a caller timeout, left outstanding for
      * the next `read()` to re-await. Non-destructive: a deadline does not tear down the connection.
      */
+    @Volatile
     private var inFlightRead: CompletableDeferred<ReadBuffer>? = null
 
     @Volatile
@@ -226,8 +261,11 @@ open class NWSocketWrapper(
     private fun startReceive(conn: nw_connection_t): CompletableDeferred<ReadBuffer> {
         val deferred = CompletableDeferred<ReadBuffer>()
         nw_helper_tcp_receive(conn, 1u, readSizing.size.toIntClamped().toUInt()) { data, isComplete, errorDomain, errorCode, errorDesc ->
+            // The peer's end or an error also ends a close's drain, which may have no receive of its own left to see it.
+            if (errorDomain != 0 || isComplete?.boolValue == true) (holding as? Holding.Connection)?.release?.peerEnded()
             when {
-                data != null && data.length.toInt() > 0 -> {
+                // After this side's close the bytes are the drain's, not a reader's: they are dropped, not queued for a read that is over.
+                data != null && data.length.toInt() > 0 && !closedLocally -> {
                     readSizing.observe(data.length.toInt())
                     // Zero-copy: wrap NSData directly using NSDataBuffer. NW can hand over the last
                     // bytes together with the error that ended the connection (a RST behind data); the
@@ -368,6 +406,7 @@ open class NWSocketWrapper(
         if (closedLocally) return
         closedLocally = true
         connectionReady = false
+        abortAttempts()
         when (val held = holding) {
             is Holding.Connection -> held.release.cancel()
             Holding.Unset -> Unit
@@ -392,15 +431,26 @@ open class NWSocketWrapper(
         scopedSends.close()
         val sending = packerCell.value
         val held = holding
-        if (sending == null || held !is Holding.Connection || closedLocally) {
+        if (held !is Holding.Connection || closedLocally) {
             closeInternal()
             sending?.writer?.close(SocketClosedException.General("Socket is closed"))
             return
         }
         closedLocally = true
         connectionReady = false
-        sending.writer.close(SocketClosedException.General("Socket is closed"))
-        drain(held.release, sending.sink, connection, config.tls == null, writePolicy.toDuration())
+        // The connection stays up for the goodbye, so nothing cancels the receive a parked read waits on: this side's close ends it.
+        inFlightRead?.completeExceptionally(SocketClosedException.General("Socket closed during read"))
+        sending?.writer?.close(SocketClosedException.General("Socket is closed"))
+        held.release.closeGracefully(
+            owed = sending?.sink?.whenSent(),
+            goodbye =
+                Goodbye(
+                    sendFinal = config.tls == null,
+                    limit = goodbyeLimit(writePolicy),
+                    clock = config.clocks.monotonic,
+                    owedBound = writePolicy.toDuration(),
+                ),
+        )
     }
 
     /**
@@ -419,6 +469,7 @@ open class NWSocketWrapper(
             it.sink.end(closed)
             it.writer.close(closed)
         }
+        abortAttempts()
         when (val held = holding) {
             is Holding.Connection -> held.release.abort()
             Holding.Unset -> Unit
@@ -505,126 +556,6 @@ open class NWSocketWrapper(
                 else -> SocketIOException(message)
             }
         }
-    }
-}
-
-/**
- * Cancels [release]'s connection when every send [sink] has started was answered, or after [bound] when that is finite.
- * A top-level function: nothing of the closing socket is captured.
- */
-@OptIn(ExperimentalForeignApi::class)
-private fun drain(
-    release: NwConnectionRelease,
-    sink: EarlySendSink,
-    conn: nw_connection_t,
-    sendFinal: Boolean,
-    bound: Duration,
-) {
-    val sent = sink.whenSent()
-    if (sent.isCompleted) {
-        release.cancel()
-        return
-    }
-    release.cancelWhenFailed()
-    val timer = if (bound.isInfinite()) null else AppleDeadlineTimer.arm(bound.inWholeNanoseconds) { release.cancel() }
-    sent.invokeOnCompletion {
-        timer?.dispose()
-        release.cancel()
-    }
-    // Queued after the sends in flight: its answer is theirs too, and a connection that fails answers it.
-    if (sendFinal && conn != null) nw_helper_send_tcp_final(conn) { _, _, _ -> release.cancel() }
-}
-
-/**
- * Cancels one `nw_connection_t`, once. A started connection holds its descriptor until it is cancelled,
- * so every path that ends the connection (a close, a failed read or write, the owning socket being
- * collected) goes through here.
- */
-@OptIn(ExperimentalForeignApi::class)
-internal class NwConnectionRelease(
-    private val connection: nw_connection_t,
-) {
-    private val cancelled = AtomicInt(0)
-
-    /** Whether the connection failed, and whether a close is waiting for that: whichever happens second cancels. */
-    private val phase = AtomicReference<Phase>(Phase.Open)
-
-    private sealed interface Phase {
-        data object Open : Phase
-
-        data object Failed : Phase
-
-        data object Draining : Phase
-    }
-
-    init {
-        unreleased.addAndGet(1)
-    }
-
-    fun cancel() {
-        if (!cancelled.compareAndSet(0, 1)) return
-        unreleased.addAndGet(-1)
-        val conn = connection ?: return
-        nw_helper_cancel(conn)
-        nw_helper_force_cancel(conn)
-    }
-
-    /**
-     * The connection entered `failed`. Network.framework then holds it until it is cancelled, and does not always answer the
-     * sends it had in flight (the iOS simulator does not), so a close that is draining them is not waiting for an answer
-     * that will come: it ends here.
-     */
-    fun failed() {
-        while (true) {
-            when (phase.value) {
-                Phase.Open -> if (phase.compareAndSet(Phase.Open, Phase.Failed)) return
-                Phase.Draining -> {
-                    cancel()
-                    return
-                }
-                Phase.Failed -> return
-            }
-        }
-    }
-
-    /** A close is draining the sends in flight: cancels now when the connection already failed, else when it does. */
-    fun cancelWhenFailed() {
-        while (true) {
-            when (phase.value) {
-                Phase.Open -> if (phase.compareAndSet(Phase.Open, Phase.Draining)) return
-                Phase.Failed -> {
-                    cancel()
-                    return
-                }
-                Phase.Draining -> return
-            }
-        }
-    }
-
-    /** Asks the connection to close, which sends what protocol closing owes the peer (a TLS alert), without forcing it. */
-    fun cancelGracefully() {
-        if (!cancelled.compareAndSet(0, 1)) return
-        unreleased.addAndGet(-1)
-        val conn = connection ?: return
-        nw_helper_cancel(conn)
-    }
-
-    private val aborted = AtomicInt(0)
-
-    /**
-     * Resets the connection: `nw_connection_force_cancel` alone, without the graceful cancel [cancel] asks for first, which
-     * would end it with a FIN. Works on a connection [cancel] already began to close, once.
-     */
-    fun abort() {
-        if (!aborted.compareAndSet(0, 1)) return
-        val conn = connection ?: return
-        if (cancelled.compareAndSet(0, 1)) unreleased.addAndGet(-1)
-        nw_helper_force_cancel(conn)
-    }
-
-    internal companion object {
-        /** Connections wrapped and not yet cancelled, for the leak test. */
-        val unreleased = AtomicInt(0)
     }
 }
 

@@ -16,6 +16,7 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import platform.posix.AF_INET
 import platform.posix.ECONNRESET
 import platform.posix.POLLERR
@@ -106,6 +107,28 @@ internal class RawConnection(
                 val ready = platform.posix.poll(watched.ptr, 1.convert(), within.inWholeMilliseconds.toInt())
                 ready > 0 && (watched.revents.toInt() and (POLLERR or POLLHUP)) != 0
             }
+        }
+
+    /**
+     * Whether a reset reached this side, asked of the kernel's socket error (`SO_ERROR`, which a reset sets to ECONNRESET) with
+     * nothing read: a FIN alone sets none. Waits at most [within] for it, a condition asked again every millisecond, not a delay
+     * (zero: just look). Where [tornDown] relies on `poll` reporting an error with no events asked, which Darwin does not.
+     */
+    suspend fun resetSeen(within: Duration = Duration.ZERO): Boolean =
+        withTimeoutOrNull(within.coerceAtLeast(1.milliseconds)) {
+            while (!socketErrorIsReset()) delay(1.milliseconds)
+            true
+        } ?: false
+
+    private fun socketErrorIsReset(): Boolean =
+        memScoped {
+            val error = alloc<kotlinx.cinterop.IntVar>()
+            val length = alloc<socklen_tVar>()
+            length.value = sizeOf<kotlinx.cinterop.IntVar>().convert()
+            check(platform.posix.getsockopt(fd, SOL_SOCKET, platform.posix.SO_ERROR, error.ptr, length.ptr) == 0) {
+                "getsockopt(SO_ERROR) failed: errno $errno"
+            }
+            error.value == ECONNRESET
         }
 
     fun close() {
