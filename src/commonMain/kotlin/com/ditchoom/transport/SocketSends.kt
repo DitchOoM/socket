@@ -18,7 +18,10 @@ class SocketSends(
 ) : ChunkedSends(route, reads, memory, budget) {
     override fun counted(count: Long) {
         val counted = reads.tally
-        if (counted is LinkTally.On) counted.bytesOut.addAndFetch(count)
+        if (counted is LinkTally.On) {
+            counted.bytesOut.addAndFetch(count)
+            counted.writes.addAndFetch(1L)
+        }
     }
 }
 

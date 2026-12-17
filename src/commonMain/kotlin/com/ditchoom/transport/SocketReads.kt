@@ -98,7 +98,20 @@ class SocketReads(
      */
     override fun counted(bytes: ReadBuffer) {
         val counted = tally
-        if (counted is LinkTally.On) counted.bytesIn.addAndFetch(bytes.remaining().toLong())
+        if (counted is LinkTally.On) {
+            counted.bytesIn.addAndFetch(bytes.remaining().toLong())
+            counted.reads.addAndFetch(1L)
+        }
+    }
+
+    /** What this link counted so far, or [LinkStats.NotCounted] when no observer watches it. Any thread. */
+    fun stats(): LinkStats {
+        val counted = tally
+        return if (counted is LinkTally.On) {
+            LinkStats.Counted(counted.bytesIn.load().bytes, counted.bytesOut.load().bytes, counted.reads.load(), counted.writes.load())
+        } else {
+            LinkStats.NotCounted
+        }
     }
 }
 
@@ -117,6 +130,8 @@ internal sealed class LinkTally {
 
         val bytesIn = AtomicLong(0L)
         val bytesOut = AtomicLong(0L)
+        val reads = AtomicLong(0L)
+        val writes = AtomicLong(0L)
 
         /** The link ended with [end]: told once, with the counts so far. */
         fun told(end: End) {
