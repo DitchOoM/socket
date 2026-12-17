@@ -1,0 +1,371 @@
+@file:OptIn(
+    InternalIoApi::class,
+    InternalDatagramLoopApi::class,
+    InternalSocketApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+)
+
+package com.ditchoom.udp
+
+import com.ditchoom.buffer.bytes
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramLink
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.ReceiveResult
+import com.ditchoom.io.datagram.RecordOutcome
+import com.ditchoom.io.datagram.RoomWake
+import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/** Runs [block] on a thread of its own and returns when it has finished. */
+internal expect fun onAnotherThread(block: () -> Unit)
+
+/**
+ * What every engine over real sockets does, each verb of the link on loopback with no fake under it. A platform's engine is a
+ * subclass that says which engine and what it differs in ([reportedMark], [assertWaits]); the tests are the same for all of them,
+ * and for [BatchedPassTests]' batching settings.
+ */
+internal abstract class SocketLinkContract {
+    protected abstract val engine: DatagramEngine
+
+    /** What this engine reports for a datagram that was sent with [sent]: the mark itself where the engine reads it, else [EcnMark.Unknown]. */
+    protected abstract fun reportedMark(sent: EcnMark): EcnMark
+
+    /** What the link says it waits on. */
+    protected abstract fun assertWaits(link: DatagramLink)
+
+    protected open val batching: UdpBatching = UdpBatching.OneDatagramPerCall
+
+    private val rigs = ArrayList<LinkRig>()
+
+    protected fun spec(
+        local: PeerKey = loopback4(),
+        peering: Peering = Peering.Unconnected,
+        buffers: SocketBufferSizes = SocketBufferSizes.PlatformDefault,
+        binding: NetworkBinding = NetworkBinding.DefaultRoute,
+        share: PortShare = PortShare.Alone,
+        fragmentation: Fragmentation = Fragmentation.Allowed,
+    ) = specOf(local, peering, buffers, binding, share, batching, fragmentation)
+
+    protected fun rig(
+        local: PeerKey = loopback4(),
+        slots: Int = 8,
+        slotBytes: Int = 1500,
+        peering: Peering = Peering.Unconnected,
+        fragmentation: Fragmentation = Fragmentation.Allowed,
+    ): LinkRig = LinkRig(openOn(engine, spec(local, peering, fragmentation = fragmentation)), slots, slotBytes).also { rigs += it }
+
+    protected inline fun tidy(block: () -> Unit) =
+        try {
+            block()
+        } finally {
+            closeAll()
+        }
+
+    protected fun closeAll() = rigs.forEach { it.close() }
+
+    @Test
+    fun aDatagramSentOnOneLinkArrivesOnAnotherWithItsSenderAndBytes() =
+        tidy {
+            val a = rig()
+            val b = rig()
+            assertNotEquals(0, a.local.port, "the bound port is reported")
+            a.queue(b.local, bytesOf(1, 2, 3, 4, 5))
+            assertEquals(listOf<RecordOutcome>(RecordOutcome.Sent), a.flush())
+            val got = b.receive(1)
+            assertEquals(a.local, got[0].first)
+            assertEquals(listOf<Byte>(1, 2, 3, 4, 5), got[0].second)
+        }
+
+    @Test
+    fun theSameSenderIsTheSameKeyObjectEachTime() =
+        tidy {
+            val a = rig()
+            val b = rig()
+            repeat(3) { a.queue(b.local, bytesOf(it)) }
+            a.flush()
+            val keys = b.receive(3).map { it.first }
+            assertSame(keys[0], keys[1])
+            assertSame(keys[1], keys[2])
+        }
+
+    @Test
+    fun twoLocalLinksTalkBothWaysAndEachAnswersTheOtherByTheKeyItHeard() =
+        tidy {
+            val a = rig()
+            val b = rig()
+            a.queue(b.local, bytesOf(10))
+            a.flush()
+            val heard = b.receive(1)[0].first
+            b.queue(heard, bytesOf(20))
+            b.flush()
+            assertEquals(listOf<Byte>(20), a.receive(1)[0].second)
+        }
+
+    @Test
+    fun aDatagramToTheSameAddressInIpv6Works() =
+        tidy {
+            if (!hostHasIpv6Loopback()) return@tidy
+            val a = rig(loopback6())
+            val b = rig(loopback6())
+            assertEquals(PeerFamily.V6, a.local.family)
+            a.queue(b.local, bytesOf(6, 6))
+            a.flush()
+            val got = b.receive(1)[0]
+            assertEquals(a.local, got.first)
+            assertEquals(listOf<Byte>(6, 6), got.second)
+        }
+
+    @Test
+    fun aSocketOfNoFamilyTakesDatagramsFromBothAddressFamilies() =
+        tidy {
+            if (!hostHasIpv6Loopback()) return@tidy
+            val any = rig(PeerKey.Unknown)
+            val four = rig()
+            val six = rig(loopback6())
+            four.queue(PeerKey.v4(any.local.port, 0x7F000001L), bytesOf(4))
+            four.flush()
+            six.queue(PeerKey.v6(any.local.port, 0L, 1L), bytesOf(6))
+            six.flush()
+            val got = any.receive(2).sortedBy { it.second[0] }
+            assertEquals(four.local, got[0].first, "an IPv4 sender is keyed as IPv4 on a dual-stack socket")
+            assertEquals(six.local, got[1].first)
+        }
+
+    @Test
+    fun aRecordForAKeyThatNamesNoAddressIsRefusedAndTheNextOneStillGoes() =
+        tidy {
+            val a = rig()
+            val b = rig()
+            a.queue(PeerKey.Unknown, bytesOf(1))
+            a.queue(b.local, bytesOf(2))
+            val outcomes = a.flush()
+            val refused = assertIs<RecordOutcome.Refused>(outcomes[0])
+            assertSame(DatagramRefusal.NoRoute.Host, refused.reason)
+            assertSame(RecordOutcome.Sent, outcomes[1])
+            assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
+        }
+
+    @Test
+    fun aDatagramOverTheUdpLimitIsRefusedAsTooLargeAndTheNextOneStillGoes() =
+        tidy {
+            val a = rig(slotBytes = 70_000, slots = 2)
+            val b = rig()
+            a.queue(b.local, ByteArray(70_000))
+            a.queue(b.local, bytesOf(9))
+            val outcomes = a.flush()
+            val refused = assertIs<RecordOutcome.Refused>(outcomes[0])
+            assertIs<DatagramRefusal.TooLarge>(refused.reason)
+            assertSame(RecordOutcome.Sent, outcomes[1])
+            assertEquals(listOf<Byte>(9), b.receive(1)[0].second)
+        }
+
+    @Test
+    fun aConnectedLinkToAPortNobodyHoldsIsRefusedAsPortUnreachableOnALaterSend() =
+        tidy {
+            val dead = rig()
+            val deadKey = dead.local
+            dead.close()
+            val a = rig(peering = Peering.Connected(deadKey))
+            a.queue(PeerKey.Unknown, bytesOf(1))
+            assertSame(RecordOutcome.Sent, a.flush()[0])
+            // The error of the first datagram arrives as the socket becoming readable: that is the wait, not a sleep.
+            a.awaitReadable()
+            a.queue(PeerKey.Unknown, bytesOf(2))
+            val refused = assertIs<RecordOutcome.Refused>(a.flush()[0])
+            assertSame(DatagramRefusal.PortUnreachable, refused.reason)
+        }
+
+    @Test
+    fun aConnectedLinkSendsToItsPeerAndHearsOnlyFromIt() =
+        tidy {
+            val b = rig()
+            val a = rig(peering = Peering.Connected(b.local))
+            val stranger = rig()
+            stranger.queue(a.local, bytesOf(66))
+            stranger.flush()
+            a.queue(PeerKey.Unknown, bytesOf(1, 2))
+            a.flush()
+            assertEquals(listOf<Byte>(1, 2), b.receive(1)[0].second)
+            b.queue(a.local, bytesOf(3))
+            b.flush()
+            // The stranger's datagram was filtered by the kernel: the first one a connected link hears is its peer's.
+            val got = a.receive(1)[0]
+            assertEquals(b.local, got.first)
+            assertEquals(listOf<Byte>(3), got.second)
+        }
+
+    @Test
+    fun aDatagramLargerThanASlotIsCountedAndDroppedAndOneThatJustFitsIsKept() =
+        tidy {
+            val a = rig(slotBytes = 400, slots = 4)
+            // Capacity 1, so the datagram lands in the last slot of the block, which has no byte after it.
+            val b = rig(slots = 1, slotBytes = 100)
+            a.queue(b.local, ByteArray(150))
+            a.queue(b.local, ByteArray(100) { 7 })
+            a.queue(b.local, ByteArray(101))
+            a.queue(b.local, bytesOf(5))
+            a.flush()
+            val kept = ArrayList<List<Byte>>()
+            // Each pass takes one slot; a cut datagram counts toward the pass, so a pass of cut ones answers Backlog or Got with none.
+            while (b.inbox.truncatedCount < 2L || kept.size < 2) {
+                when (val result = b.link.receive(b.inbox)) {
+                    is ReceiveResult.Got -> kept += slotOf(b, result.count)
+                    is ReceiveResult.Backlog -> kept += slotOf(b, result.count)
+                    ReceiveResult.Empty -> b.awaitReadable()
+                    is ReceiveResult.Refused -> error("refused ${result.refusal}")
+                }
+            }
+            assertEquals(2L, b.inbox.truncatedCount)
+            assertEquals(listOf(List(100) { 7.toByte() }, listOf<Byte>(5)), kept)
+        }
+
+    private fun slotOf(
+        rig: LinkRig,
+        count: Int,
+    ): List<List<Byte>> =
+        (0 until count)
+            .map { i ->
+                val view = rig.inbox.view(i)
+                List(view.remaining()) { view.readByte() }
+            }.also { rig.inbox.release() }
+
+    @Test
+    fun aFullPassOfSeveralSlotsKeepsEveryDatagramIntactIncludingTheLast() =
+        tidy {
+            val a = rig()
+            val b = rig(slots = 3, slotBytes = 64)
+            repeat(5) { a.queue(b.local, ByteArray(10 + it) { _ -> (it + 1).toByte() }) }
+            a.flush()
+            val got = b.receive(5)
+            assertEquals((0 until 5).map { i -> List(10 + i) { (i + 1).toByte() } }, got.map { it.second })
+        }
+
+    @Test
+    fun aPassThatWrapsTheOutboxRingSendsEveryRecordInOrder() =
+        tidy {
+            val a = rig(slots = 8)
+            val b = rig(slots = 16)
+            // Six go and are consumed, so the next six take slots 6, 7, 0, 1, 2, 3: one pass whose records are not at one stride.
+            repeat(6) { a.queue(b.local, bytesOf(100 + it)) }
+            a.flush()
+            assertEquals((100..105).map { listOf(it.toByte()) }, b.receive(6).map { it.second })
+            repeat(6) { a.queue(b.local, bytesOf(it)) }
+            assertEquals(List(6) { RecordOutcome.Sent }, a.flush())
+            assertEquals((0..5).map { listOf(it.toByte()) }, b.receive(6).map { it.second })
+        }
+
+    @Test
+    fun theLinkReportsWhereItIsBoundWhatTheSystemGrantedAndHowItWaits() =
+        tidy {
+            val opened = openOn(engine, spec(loopback4(), buffers = SocketBufferSizes.Sized(64_000.bytes, 128_000.bytes)))
+            rigs += LinkRig(opened)
+            assertNotEquals(0, opened.local.port)
+            val granted = assertIs<GrantedSocketBuffers.Granted>(opened.granted)
+            assertTrue(granted.send.inWholeBytes > 0 && granted.receive.inWholeBytes > 0, "granted $granted")
+            assertWaits(opened.link)
+            assertSame(RoomWake.Signalled, opened.link.roomWake)
+            val limit = opened.link.maxPayload(PeerKey.Unknown)
+            assertTrue(limit.isKnown && limit.bytes.inWholeBytes >= 1000, "loopback carries at least a QUIC datagram: $limit")
+        }
+
+    @Test
+    fun theMarkOfADatagramIsReportedAsTheEngineReadsIt() =
+        tidy {
+            val a = rig()
+            val b = rig()
+            val marks = listOf(EcnMark.NotEct, EcnMark.Ect0, EcnMark.Ect1, EcnMark.CongestionExperienced)
+            for (mark in marks) {
+                val buffer = a.outbox.buffer(PeerKey.Unknown)
+                buffer.writeByte(1)
+                a.outbox.cut(b.local, mark)
+            }
+            a.flush()
+            val seen = b.receiveMarks(marks.size)
+            assertEquals(marks.map { reportedMark(it) }, seen)
+        }
+
+    @Test
+    fun theMarkOfAnIpv6DatagramIsReportedAsTheEngineReadsIt() =
+        tidy {
+            if (!hostHasIpv6Loopback()) return@tidy
+            val a = rig(loopback6())
+            val b = rig(loopback6())
+            val marks = listOf(EcnMark.Ect0, EcnMark.CongestionExperienced)
+            for (mark in marks) {
+                a.outbox.buffer(PeerKey.Unknown).writeByte(1)
+                a.outbox.cut(b.local, mark)
+            }
+            a.flush()
+            assertEquals(marks.map { reportedMark(it) }, b.receiveMarks(marks.size))
+        }
+
+    @Test
+    fun aLinkClosedFromAnotherThreadWhileTheLoopWaitsAnswersClosedAndNothingMore() =
+        tidy {
+            val a = rig()
+            onAnotherThread {
+                a.link.close()
+                a.wake()
+            }
+            a.awaitReadableOrWoken()
+            val received = a.link.receive(a.inbox)
+            assertIs<ReceiveResult.Refused>(received)
+            assertSame(DatagramRefusal.Closed, received.refusal)
+            a.queue(a.local, bytesOf(1))
+            val sent = a.link.send(a.outbox)
+            assertSame(DatagramRefusal.Closed, assertIs<SendResult.Refused>(sent).refusal)
+        }
+
+    @Test
+    fun aReopenedLinkKeepsItsAddressChangesItsEpochAndStillCarries() =
+        tidy {
+            val a = rig()
+            val b = rig()
+            val before = a.link.pathEpoch
+            assertSame(Reopened.SameEndpoint, a.reopen())
+            assertNotEquals(before, a.link.pathEpoch)
+            assertWaits(a.link)
+            a.queue(b.local, bytesOf(3))
+            a.flush()
+            assertEquals(a.local, b.receive(1)[0].first)
+        }
+
+    @Test
+    fun anAddressInUseAUnpinnedNetworkAndASiblingPortAreEachRefusedByName() =
+        tidy {
+            val held = rig()
+            assertSame(DatagramRefusal.Address.InUse, (engine.open(spec(held.local)) as Opened.Refused).refusal)
+            val pinned = engine.open(spec(loopback4(), binding = NetworkBinding.Interface(1)))
+            assertSame(DatagramRefusal.Pin.Unpinnable, (pinned as Opened.Refused).refusal)
+            val beside = engine.open(spec(loopback4(), share = PortShare.BesideWildcard))
+            assertSame(DatagramRefusal.Unsupported, (beside as Opened.Refused).refusal)
+        }
+
+    @Test
+    fun anAddressTheHostDoesNotHaveIsRefusedAsUnavailable() =
+        tidy {
+            val refused = engine.open(spec(PeerKey.v4(0, 0xC0000263L)))
+            assertSame(DatagramRefusal.Address.Unavailable, (refused as Opened.Refused).refusal)
+        }
+
+    @Test
+    fun aLinkThatForbidsFragmentationOpensAndCarriesADatagramThePathTakes() =
+        tidy {
+            val a = rig(fragmentation = Fragmentation.Never)
+            val b = rig()
+            a.queue(b.local, ByteArray(1200) { 3 })
+            a.flush()
+            assertEquals(1200, b.receive(1)[0].second.size)
+        }
+}

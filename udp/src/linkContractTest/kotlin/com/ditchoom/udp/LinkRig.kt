@@ -8,13 +8,11 @@
 package com.ditchoom.udp
 
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.ChannelWait
 import com.ditchoom.io.datagram.DatagramInbox
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramOutbox
-import com.ditchoom.io.datagram.LinkWaits
+import com.ditchoom.io.datagram.EcnMark
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
@@ -22,10 +20,7 @@ import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.sansio.Put
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
-import java.nio.channels.SelectionKey
-import java.nio.channels.Selector
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.fail
 
 /** The loopback v4 address, on [port] (zero: the system chooses). */
@@ -40,7 +35,9 @@ internal fun specOf(
     buffers: SocketBufferSizes = SocketBufferSizes.PlatformDefault,
     binding: NetworkBinding = NetworkBinding.DefaultRoute,
     share: PortShare = PortShare.Alone,
-) = LinkSpec(local, peering, binding, share, buffers, UdpBatching.OneDatagramPerCall, Fragmentation.Allowed)
+    batching: UdpBatching = UdpBatching.OneDatagramPerCall,
+    fragmentation: Fragmentation = Fragmentation.Allowed,
+) = LinkSpec(local, peering, binding, share, buffers, batching, fragmentation)
 
 /** Opens a link on [engine] or fails the test with what the engine said. */
 internal fun openOn(
@@ -53,39 +50,58 @@ internal fun openOn(
     }
 
 /**
- * One link as a loop uses it: its own inbox and outbox from the default factory, and a selector that waits on the link's
- * [LinkWaits.Channel]. A wait ends on the event, never on a sleep; [boundMillis] only turns a wait that would never end into
- * a failed test.
+ * How a test waits for a link's socket to have something to read: the loop's own wait, as the platform has it (a selector over
+ * the JDK channel, `poll` over the descriptor, the virtual net's clock). A wait ends on the event, never on a sleep; the bound
+ * only turns a wait that would never end into a failed test.
+ */
+internal interface LinkWaiter {
+    /** Returns when the link's socket is readable, or [wake]d; fails the test if neither happens within the bound. */
+    fun awaitReadable()
+
+    /** As [awaitReadable], and returns when [wake]n or when the link is closed under it, instead of failing. */
+    fun awaitReadableOrWoken()
+
+    /** Ends a wait from another thread, as the loop does when it is told a link was closed. */
+    fun wake()
+
+    /** The link's socket is about to be re-opened: the loop takes it out of its poller. */
+    fun beforeReopen()
+
+    /** The link's socket was re-opened: back into the poller. */
+    fun afterReopen()
+
+    fun close()
+}
+
+/** A [LinkWaiter] for [link] on this platform's real sockets. */
+internal expect fun waiterFor(link: DatagramLink): LinkWaiter
+
+/** Memory the link tests lend: native where the platform's engine needs it. */
+internal expect val linkTestFactory: BufferFactory
+
+/** Whether this host has an IPv6 loopback to bind. */
+internal expect fun hostHasIpv6Loopback(): Boolean
+
+/**
+ * One link as a loop uses it: its own inbox and outbox, and a [LinkWaiter].
  */
 internal class LinkRig(
     val opened: Opened.Link,
     slots: Int = 8,
     slotBytes: Int = 1500,
-    private val boundMillis: Long = 30_000,
+    val factory: BufferFactory = linkTestFactory,
+    val waiter: LinkWaiter = waiterFor(opened.link),
 ) {
     val link: DatagramLink = opened.link
     val local: PeerKey = opened.local
-    val inbox = DatagramInbox(BufferFactory.Default, slots, slotBytes)
-    val outbox = DatagramOutbox(link, BufferFactory.Default, slots, slotBytes)
-    private val selector: Selector = Selector.open()
-    private var key: SelectionKey
+    val inbox = DatagramInbox(factory, slots, slotBytes)
+    val outbox = DatagramOutbox(link, factory, slots, slotBytes)
 
-    init {
-        val waits = link.waits
-        assertIs<LinkWaits.Channel>(waits)
-        key = selectableOf(waits.channel).register(selector, SelectionKey.OP_READ)
-    }
-
-    /**
-     * Re-opens the link's socket as the loop does: out of the selector first (a channel registered with a selector is not
-     * really closed until it is deregistered, and the new one binds the same port), then back in on the new channel.
-     */
+    /** Re-opens the link's socket as the loop does: out of its poller first, then back in on the new socket. */
     fun reopen(): Reopened {
-        key.cancel()
-        selector.selectNow()
+        waiter.beforeReopen()
         val result = opened.paths.reopen()
-        val waits = link.waits as LinkWaits.Channel
-        key = selectableOf(waits.channel).register(selector, SelectionKey.OP_READ)
+        waiter.afterReopen()
         return result
     }
 
@@ -117,9 +133,24 @@ internal class LinkRig(
             when (val result = link.receive(inbox)) {
                 is ReceiveResult.Got -> collect(result.count, got)
                 is ReceiveResult.Backlog -> collect(result.count, got)
-                ReceiveResult.Empty -> awaitReadable()
+                ReceiveResult.Empty -> waiter.awaitReadable()
                 is ReceiveResult.Refused -> fail("the link refused a receive: ${result.refusal}")
             }
+        }
+        return got
+    }
+
+    /** Waits until the link has [count] datagrams for the inbox, collecting the mark each came with. */
+    fun receiveMarks(count: Int): List<EcnMark> {
+        val got = ArrayList<EcnMark>()
+        while (got.size < count) {
+            when (val result = link.receive(inbox)) {
+                is ReceiveResult.Got -> for (i in 0 until result.count) got += inbox.mark(i)
+                is ReceiveResult.Backlog -> for (i in 0 until result.count) got += inbox.mark(i)
+                ReceiveResult.Empty -> waiter.awaitReadable()
+                is ReceiveResult.Refused -> fail("the link refused a receive: ${result.refusal}")
+            }
+            inbox.release()
         }
         return got
     }
@@ -137,31 +168,18 @@ internal class LinkRig(
         inbox.release()
     }
 
-    /** Blocks until the selector says the link's socket is readable, or [wake]d. */
-    fun awaitReadable() {
-        if (selector.select(boundMillis) == 0) fail("nothing became readable in $boundMillis ms")
-        selector.selectedKeys().clear()
-    }
+    fun awaitReadable() = waiter.awaitReadable()
 
-    /** As [awaitReadable], and returns when [wake]n or when the link is closed under it, instead of failing. */
-    fun awaitReadableOrWoken() {
-        selector.select(boundMillis)
-        selector.selectedKeys().clear()
-    }
+    fun awaitReadableOrWoken() = waiter.awaitReadableOrWoken()
 
-    /** Ends a wait from another thread, as the loop does when it is told a link was closed. */
-    fun wake() {
-        selector.wakeup()
-    }
+    fun wake() = waiter.wake()
 
     fun close() {
-        selector.close()
+        waiter.close()
         link.close()
         inbox.free()
         outbox.free()
     }
 }
-
-internal fun selectableOf(wait: ChannelWait): java.nio.channels.SelectableChannel = wait.channel()
 
 internal fun bytesOf(vararg values: Int): ByteArray = ByteArray(values.size) { values[it].toByte() }

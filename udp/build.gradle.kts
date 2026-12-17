@@ -57,6 +57,15 @@ fun KotlinNativeTarget.configureLinuxUdpCinterop(arch: String) {
             defFile("src/nativeInterop/cinterop/UdpSockets.def")
             includeDirs(*systemIncludeDirs.toTypedArray())
         }
+        // The datagram engine's epoll calls: the same C sources the JVM's libditchoom_qnet is built from (:udp-natives, which links
+        // neither quiche nor BoringSSL), compiled into this klib. :quic-quiche still compiles them into a klib of its own; the step
+        // that moves QUIC onto the link drops that one.
+        create("Qnet") {
+            defFile("src/nativeInterop/cinterop/Qnet.def")
+            includeDirs("../udp-natives/src/qnet")
+            // The def includes qnet.c, which includes the rest: every source is an input of the klib.
+            tasks.named(interopProcessingTaskName) { inputs.files(fileTree("../udp-natives/src/qnet") { exclude("test/**") }) }
+        }
     }
 }
 
@@ -212,8 +221,16 @@ kotlin {
             named("linuxMain") { dependencies { implementation(project(":io-loop")) } }
         }
 
-        val commonJvmTest by creating {
+        // The link contract (LinkRig, SocketLinkContract) and what it needs from a platform (a waiter, native or JDK memory), written once
+        // for the targets that have a datagram engine: JVM, Android and Linux. Apple, JS and wasm have none, so they do not compile it.
+        val linkContractTest by creating {
             dependsOn(commonTest.get())
+        }
+        if (linuxTargets) {
+            named("linuxTest") { dependsOn(linkContractTest) }
+        }
+        val commonJvmTest by creating {
+            dependsOn(linkContractTest)
         }
         jvmTest.get().dependsOn(commonJvmTest)
         val androidUnitTest by getting

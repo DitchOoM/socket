@@ -70,6 +70,17 @@
 #define QN_SOURCE_NAMED 0
 #define QN_SOURCE_BOUND 1
 #define QN_SOURCE_CONNECTED 2
+/* ECN marks. A send's mode carries, at QN_SEND_ECN, that each record's mark (an int32 at record +4: 0 not-ECT, 1 ECT(1), 2 ECT(0),
+ * 3 CE, the codepoint's own value) goes out as the datagram's IP_TOS / IPV6_TCLASS ECN bits; QN_SEND_ECN_MAPPED says a record
+ * with no target of its own (a connected socket) reaches an IPv4 peer over an IPv6 socket. A send without the flag ignores
+ * +4. A receive reports the mark in the record's outcome word, above the outcome itself: QN_RECV_ECN_REPORTED set when the
+ * message carried a TOS or traffic class (the socket asked for it with IP_RECVTOS / IPV6_RECVTCLASS), and the codepoint in
+ * the two bits at QN_RECV_ECN_SHIFT. The outcome is the word & QN_RECV_OUTCOME_MASK. */
+#define QN_SEND_ECN (1 << 16)
+#define QN_SEND_ECN_MAPPED (1 << 17)
+#define QN_RECV_OUTCOME_MASK 0xff
+#define QN_RECV_ECN_SHIFT 8
+#define QN_RECV_ECN_REPORTED (1 << 10)
 
 /* Capability bits returned by qn_udp_capabilities (low 8 bits; the GSO segment ceiling is above them). */
 #define QN_CAP_SEGMENTS_SHIFT 8

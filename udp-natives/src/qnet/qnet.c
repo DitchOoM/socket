@@ -173,6 +173,47 @@ static void qn_from_sockaddr(const struct sockaddr_storage *in, uint8_t *record)
 
 /* Control space for the IP_PKTINFO / IPV6_PKTINFO message that reports a datagram's destination or names its source. */
 #define QN_PKTINFO_SPACE CMSG_SPACE(sizeof(struct in6_pktinfo))
+/* What a receive's control buffer holds beside the packet info: the TOS or traffic class (ECN) and a UDP_GRO segment size. */
+#define QN_RECV_CONTROL_SPACE (QN_PKTINFO_SPACE + 2 * CMSG_SPACE(sizeof(int)))
+
+/* The ECN a received message carried: QN_RECV_ECN_REPORTED and its codepoint shifted by QN_RECV_ECN_SHIFT, or 0 when the message
+ * carried no TOS or traffic class (the socket did not ask for them). */
+static int32_t qn_ecn_bits(struct msghdr *h) {
+    for (struct cmsghdr *c = CMSG_FIRSTHDR(h); c != NULL; c = CMSG_NXTHDR(h, c)) {
+        int tos = -1;
+        if (c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_TOS) {
+            uint8_t v = 0;
+            memcpy(&v, CMSG_DATA(c), 1);
+            tos = v;
+        } else if (c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_TCLASS) {
+            int v = 0;
+            memcpy(&v, CMSG_DATA(c), sizeof v);
+            tos = v;
+        }
+        if (tos >= 0) return QN_RECV_ECN_REPORTED | ((tos & 3) << QN_RECV_ECN_SHIFT);
+    }
+    return 0;
+}
+
+/* Adds a message's ECN bits to a receive record's outcome word. */
+static inline void qn_put_ecn(uint8_t *rec, int32_t bits) {
+    int32_t word;
+    memcpy(&word, rec + QN_RECV_OUTCOME, 4);
+    word |= bits;
+    memcpy(rec + QN_RECV_OUTCOME, &word, 4);
+}
+
+/* Appends to `control`, `used` bytes in, the message that sets a datagram's ECN bits to `ecn` (0..3): IP_TOS where the datagram goes
+ * out as IPv4 (an IPv4 target, an IPv4 socket, or `mapped`), IPV6_TCLASS otherwise. Returns the bytes used. */
+static socklen_t qn_put_ecn_send(char *control, socklen_t used, int32_t ecn, int v4) {
+    struct cmsghdr *c = (struct cmsghdr *)(void *)(control + used);
+    int value = ecn & 3;
+    c->cmsg_level = v4 ? IPPROTO_IP : IPPROTO_IPV6;
+    c->cmsg_type = v4 ? IP_TOS : IPV6_TCLASS;
+    c->cmsg_len = CMSG_LEN(sizeof value);
+    memcpy(CMSG_DATA(c), &value, sizeof value);
+    return used + (socklen_t)CMSG_SPACE(sizeof value);
+}
 
 /* The address a received message was sent to, from its IP_PKTINFO or IPV6_PKTINFO, into `record` with port 0 (an
  * IPv4-mapped address as IPv4); family 0 when the message reports none. */

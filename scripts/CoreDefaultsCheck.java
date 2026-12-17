@@ -1311,7 +1311,8 @@ public class CoreDefaultsCheck {
 
     /** The owned loop's line rules (the seven defaults, loop/edge/ as the edge) and L. */
     static List<Finding> checkLoopFile(String path, String text) {
-        String piece = path.contains("/loop/edge/") || path.contains("/loop/uring/") ? "edge" : "";
+        // The Linux epoll poller raises a typed failure when the kernel refuses to make it, as the ring does: an edge too.
+        String piece = path.contains("/loop/edge/") || path.contains("/loop/uring/") || path.endsWith("/loop/EpollSeatPoller.kt") ? "edge" : "";
         List<Finding> out = new ArrayList<>(check(path, piece, text));
         out.addAll(sizeFindings(path, text));
         return out;

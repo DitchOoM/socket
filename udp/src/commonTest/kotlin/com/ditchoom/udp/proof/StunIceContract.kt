@@ -2,8 +2,6 @@
 
 package com.ditchoom.udp.proof
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.io.datagram.PeerKey
@@ -24,7 +22,6 @@ internal abstract class StunIceContract {
     protected abstract fun network(): ProofNetwork
 
     protected val net: ProofNetwork by lazy { network() }
-    private val factory = BufferFactory.Default
     private val hosts = mutableListOf<DatagramHost>()
 
     @AfterTest
@@ -33,7 +30,7 @@ internal abstract class StunIceContract {
         net.close()
     }
 
-    protected fun host(machine: com.ditchoom.io.datagram.DatagramMachine) = DatagramHost(machine, factory).also { hosts += it }
+    protected fun host(machine: com.ditchoom.io.datagram.DatagramMachine) = DatagramHost(machine, net.factory).also { hosts += it }
 
     @Test
     fun aBindingRequestIsAnsweredWithTheAddressTheServerSawAndTheClientLearnsItsOwn() {

@@ -1,11 +1,5 @@
 package com.ditchoom.io.loop
 
-import java.nio.ByteBuffer
-import java.nio.channels.Pipe
-import java.nio.channels.SelectionKey
-import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,22 +7,20 @@ import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+/** The loop's contract on whichever poller the platform has: NIO's selector on the JVM and Android, epoll on Linux. */
 class ChannelLoopTests {
     private val loop = ChannelLoop("test-loop").also { it.start() }
-    private val pipes = ArrayList<Pipe>()
+    private val pipes = ArrayList<TestPipe>()
 
     @AfterTest
     fun closePipes() {
-        for (p in pipes) {
-            p.source().close()
-            p.sink().close()
-        }
+        for (p in pipes) p.close()
     }
 
-    private fun pipe(): Pipe = Pipe.open().also { it.source().configureBlocking(false) }.also { pipes += it }
+    private fun pipe(): TestPipe = TestPipe().also { pipes += it }
 
     private fun onLoop(block: (ChannelLoop) -> Unit) {
-        val done = ArrayBlockingQueue<Result<Unit>>(1)
+        val done = Mailbox<Result<Unit>>()
         loop.submit(
             object : LoopTask() {
                 override fun run(loop: ChannelLoop) {
@@ -40,97 +32,106 @@ class ChannelLoopTests {
                 }
             },
         )
-        done.poll(10, TimeUnit.SECONDS)!!.getOrThrow()
+        done.next()!!.getOrThrow()
     }
 
-    private class Recorder : ChannelSeat {
-        val events = ArrayBlockingQueue<String>(16)
+    private class Recorder(
+        private val loop: ChannelLoop,
+    ) : ChannelSeat {
+        val events = Mailbox<String>()
 
         override fun ready(ops: Int) {
-            events.put("ready $ops on ${Thread.currentThread().name}")
+            events.put("ready $ops on the loop: ${loop.onLoop}")
         }
 
         override fun loopStopped(end: LoopStopped) {
             events.put("stopped ${end.cause.message}")
         }
 
-        fun next(): String = events.poll(10, TimeUnit.SECONDS) ?: "nothing in 10 s"
+        fun next(): String = events.next() ?: "nothing in 10 s"
     }
 
     @Test
     fun aTaskSubmittedFromAnotherThreadRunsOnTheLoop() {
         // Seen asleep first: a task submitted before the loop's first sleep runs without a wake (the test below).
-        while (!loop.port.asleep) Thread.onSpinWait()
+        while (!loop.port.asleep) Unit
         val wakesBefore = loop.wakes
-        var ranOn = ""
-        onLoop { ranOn = Thread.currentThread().name }
-        assertEquals("test-loop", ranOn)
+        var ranOnLoop = false
+        onLoop { ranOnLoop = it.onLoop }
+        assertTrue(ranOnLoop)
         assertEquals(1, loop.wakes - wakesBefore, "the sleeping loop was woken once for the task")
     }
 
     @Test
     fun aTaskSubmittedWhileTheLoopIsAwakeRunsWithoutAWake() {
         // The loop is held in a pass while the task is submitted: the state a just-started loop is in on a slow runner.
-        val hold = CountDownLatch(1)
+        val started = Gate()
+        val hold = Gate()
         loop.submit(
             object : LoopTask() {
                 override fun run(loop: ChannelLoop) {
-                    hold.await(10, TimeUnit.SECONDS)
+                    started.open()
+                    hold.await()
                 }
 
                 override fun gone(end: LoopStopped) = Unit
             },
         )
-        // Counted after the holder's submit returned: its own wake, if any, is counted by then.
+        assertTrue(started.await())
+        // Counted after the holder is running: its own wake, if any, is counted by then.
         val wakesBefore = loop.wakes
-        var ranOn = ""
-        val ran = Thread { onLoop { ranOn = Thread.currentThread().name } }.apply { start() }
-        while (ran.state != Thread.State.TIMED_WAITING) Thread.onSpinWait()
-        hold.countDown()
-        ran.join()
-        assertEquals("test-loop", ranOn)
+        val done = Mailbox<Boolean>()
+        loop.submit(
+            object : LoopTask() {
+                override fun run(loop: ChannelLoop) = done.put(loop.onLoop)
+
+                override fun gone(end: LoopStopped) = Unit
+            },
+        )
+        hold.open()
+        assertEquals(true, done.next())
         assertEquals(0, loop.wakes - wakesBefore, "a loop that was awake is not woken: it sees the task before it sleeps")
     }
 
     @Test
     fun aSeatedChannelsReadinessReachesItsSeatOnTheLoop() {
         val p = pipe()
-        val seat = Recorder()
-        onLoop { it.attach(p.source(), SelectionKey.OP_READ, seat) }
-        p.sink().write(ByteBuffer.wrap(byteArrayOf(1)))
-        assertEquals("ready ${SelectionKey.OP_READ} on test-loop", seat.next())
+        val seat = Recorder(loop)
+        onLoop { it.attach(p.source, Ops.READ, seat) }
+        p.write()
+        assertEquals("ready ${Ops.READ} on the loop: true", seat.next())
     }
 
     @Test
     fun aDetachedChannelsTokenGoesToTheNextAndItsOldSeatHearsNothing() {
         val first = pipe()
         val second = pipe()
-        val gone = Recorder()
-        val next = Recorder()
+        val gone = Recorder(loop)
+        val next = Recorder(loop)
         var firstKey: SeatKey? = null
         var secondKey: SeatKey? = null
-        onLoop { firstKey = it.attach(first.source(), SelectionKey.OP_READ, gone) }
+        onLoop { firstKey = it.attach(first.source, Ops.READ, gone) }
         onLoop {
             it.detach(firstKey!!)
-            secondKey = it.attach(second.source(), SelectionKey.OP_READ, next)
+            secondKey = it.attach(second.source, Ops.READ, next)
         }
-        first.sink().write(ByteBuffer.wrap(byteArrayOf(1)))
-        second.sink().write(ByteBuffer.wrap(byteArrayOf(2)))
-        assertEquals("ready ${SelectionKey.OP_READ} on test-loop", next.next())
-        assertTrue(gone.events.isEmpty(), "a detached seat heard ${gone.events}")
+        first.write()
+        second.write()
+        assertEquals("ready ${Ops.READ} on the loop: true", next.next())
+        assertTrue(gone.events.isEmpty, "a detached seat heard something")
         assertNotSame(firstKey, secondKey)
     }
 
     @Test
     fun aPassThatThrowsStopsTheLoopAndEverySeatAndLaterTaskIsToldWhy() {
         val p = pipe()
-        val bystander = Recorder()
+        val bystander = Recorder(loop)
         val other = pipe()
         onLoop {
-            it.attach(other.source(), SelectionKey.OP_READ, bystander)
+            it.attach(other.source, Ops.READ, bystander)
             it.attach(
-                p.source(),
-                SelectionKey.OP_READ,
+                p.source,
+                Ops.READ,
                 object : ChannelSeat {
                     override fun ready(ops: Int) = throw IllegalStateException("seat broke")
 
@@ -138,9 +139,9 @@ class ChannelLoopTests {
                 },
             )
         }
-        p.sink().write(ByteBuffer.wrap(byteArrayOf(1)))
+        p.write()
         assertEquals("stopped seat broke", bystander.next())
-        val after = ArrayBlockingQueue<Throwable>(1)
+        val after = Mailbox<Throwable>()
         loop.submit(
             object : LoopTask() {
                 override fun run(loop: ChannelLoop) = error("ran on a stopped loop")
@@ -148,7 +149,7 @@ class ChannelLoopTests {
                 override fun gone(end: LoopStopped) = after.put(end.cause)
             },
         )
-        assertEquals("seat broke", after.poll(10, TimeUnit.SECONDS)?.message)
+        assertEquals("seat broke", after.next()?.message)
         assertTrue(!loop.isRunning)
     }
 
@@ -158,13 +159,13 @@ class ChannelLoopTests {
         val first = group.next()
         assertSame(first, group.next())
         val p = pipe()
-        val stopped = ArrayBlockingQueue<Unit>(1)
+        val stopped = Mailbox<Unit>()
         first.submit(
             object : LoopTask() {
                 override fun run(loop: ChannelLoop) {
                     loop.attach(
-                        p.source(),
-                        SelectionKey.OP_READ,
+                        p.source,
+                        Ops.READ,
                         object : ChannelSeat {
                             override fun ready(ops: Int) = throw IllegalStateException("broke")
 
@@ -176,9 +177,9 @@ class ChannelLoopTests {
                 override fun gone(end: LoopStopped) = Unit
             },
         )
-        p.sink().write(ByteBuffer.wrap(byteArrayOf(1)))
-        stopped.poll(10, TimeUnit.SECONDS)!!
-        while (first.isRunning) Thread.onSpinWait()
+        p.write()
+        assertEquals(Unit, stopped.next())
+        while (first.isRunning) Unit
         val replacement = group.next()
         assertNotSame(first, replacement)
         assertTrue(replacement.isRunning)

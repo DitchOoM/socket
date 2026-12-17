@@ -148,8 +148,16 @@ kotlin {
         androidMain.get().dependsOn(commonJvmMain)
         // Tests of the JVM-and-Android share: what jvmTest and androidUnitTest run, and the device (ART) through the root
         // build's common wiring.
-        val commonJvmTest by creating {
+        // The tests of the channel loop and its poller, written once for the targets that run one (JVM, Android, Linux): the same
+        // contract on NIO's selector and on epoll.
+        val loopSharedTest by creating {
             dependsOn(commonTest.get())
+        }
+        if (linuxTargets) {
+            named("linuxTest") { dependsOn(loopSharedTest) }
+        }
+        val commonJvmTest by creating {
+            dependsOn(loopSharedTest)
         }
         jvmTest.get().dependsOn(commonJvmTest)
         getByName("androidUnitTest").dependsOn(commonJvmTest)
