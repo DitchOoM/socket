@@ -65,7 +65,7 @@ internal class HoldModel(
 
     /** The loop lends what is kept, with the stream's end, to a read's block that keeps it. */
     fun lendsLastToBlock() {
-        if (keptCount() > 0 && moved(ReadHold.Idle, ReadHold.LentLast)) {
+        if (keptCount() > 0 && moved(ReadHold.Idle, LAST)) {
             blockHas.store(1)
             lastReturned.store(1)
         }
@@ -92,7 +92,7 @@ internal class HoldModel(
 
     /** The loop wakes the parked read with what is kept and the stream's end, which it read with them. */
     fun lendsLastTo(waiting: ReadHold.Waiting): Landed {
-        val landed = woken(waiting, ReadHold.LentLast, LENT)
+        val landed = woken(waiting, LAST, LENT)
         if (landed == Landed.First) blockHas.store(1)
         return landed
     }
@@ -312,5 +312,6 @@ internal class HoldModel(
         val LENT = ReadNext.Lent(BufferPool.io.allocate(1.bytes))
         val END = ReadNext.Ended(ScopedRead.End.PeerFinished)
         val UNMET = ReadNext.Unmet(ScopedRead.End.PeerFinished)
+        val LAST = ReadEnd.Ended(END).lentLast
     }
 }

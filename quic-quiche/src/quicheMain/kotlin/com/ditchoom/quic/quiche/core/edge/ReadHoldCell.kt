@@ -98,8 +98,10 @@ internal abstract class ReadHoldCell {
         while (true) {
             when (val now = hold.load()) {
                 is ReadHold.Lent -> if (hold.compareAndSet(now, ReadHold.Idle)) break
+                // Nothing kept: the buffer goes back here and the stream is spent, so the next read is answered the end at once;
+                // the loop still settles the stream's entry. Bytes kept: they are the loop's to answer, in order, before the end.
                 is ReadHold.LentLast ->
-                    if (hold.compareAndSet(now, ReadHold.Idle)) {
+                    if (if (keptCount() == 0) free(now, now.spent) else hold.compareAndSet(now, ReadHold.Idle)) {
                         settle()
                         break
                     }
