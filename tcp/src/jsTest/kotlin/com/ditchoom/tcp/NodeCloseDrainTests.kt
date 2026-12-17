@@ -11,9 +11,9 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
@@ -114,7 +114,7 @@ class NodeCloseDrainTests {
     private class Link(
         val ours: NodeSocket,
         val peer: RawPeer,
-        val listener: ServerSocket? = null,
+        val listener: TcpListener? = null,
         private val teardown: suspend () -> Unit,
     ) {
         /** Our Node socket, kept past the close so what became of it can be looked at. */
@@ -203,7 +203,7 @@ class NodeCloseDrainTests {
         val port = (server.address().port as Number).toInt()
         val withWire = if (wire == Wire.Tls) config.withTls(TlsConfig.Insecure) else config
         val ours =
-            ClientSocket
+            TcpConnection
                 .connect("127.0.0.1", port, withWire.withConnectTimeout(HANG_GUARD))
                 .orReturn { error("no connection: $it") } as NodeSocket
         val peer = withTimeout(HANG_GUARD) { accepted.await() }
@@ -216,9 +216,9 @@ class NodeCloseDrainTests {
         config: TransportConfig,
     ): Link {
         val withWire = if (wire == Wire.Tls) config.withServerTls(testServerTls()) else config
-        val server = ServerSocket.allocate(withWire)
+        val server = TcpListener.allocate(withWire)
         val connections = server.bindLoopback()
-        val accepted = CompletableDeferred<ClientSocket>()
+        val accepted = CompletableDeferred<TcpConnection>()
         val collecting = launch { connections.collect { accepted.complete(it) } }
         val connected = CompletableDeferred<Unit>()
         val options: dynamic = js("({})")

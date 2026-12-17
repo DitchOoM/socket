@@ -10,7 +10,7 @@ import com.ditchoom.tcp.internal.nio.util.openSocketChannel
 import com.ditchoom.tcp.nio.applyTcpOptions
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.AttemptVerdict
-import com.ditchoom.transport.ClientToServerSocket
+import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.candidatesFor
@@ -22,10 +22,10 @@ import java.nio.channels.SocketChannel
 import kotlin.time.Duration
 
 /** The client side, connected through a seat on the next shared loop. */
-internal class SeatClientToServerSocket(
+internal class SeatTcpClientConnection(
     config: TransportConfig,
-) : SeatClientSocket(config),
-    ClientToServerSocket {
+) : SeatTcpConnection(config),
+    TcpClientConnection {
     override suspend fun open(
         port: Int,
         hostname: String?,
@@ -76,11 +76,11 @@ internal class SeatClientToServerSocket(
  * The server side of an accepted connection, seated on the next shared loop. Plaintext unless [config] has
  * [TransportConfig.serverTls]; then it carries no application bytes until [acceptTls] completed the handshake.
  */
-internal class SeatServerToClientSocket(
+internal class SeatAcceptedTcpConnection(
     channel: SocketChannel,
     config: TransportConfig,
     adaptiveReads: Boolean = true,
-) : SeatClientSocket(config, adaptiveReads) {
+) : SeatTcpConnection(config, adaptiveReads) {
     init {
         channel.configureBlocking(false)
         channel.applyTcpOptions(config.io)

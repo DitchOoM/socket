@@ -4,7 +4,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.FaultScheduleCodec
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -30,7 +30,7 @@ class UdpToxiClient(
     /** TCP probe of the control-API port (500 ms budget). `false` on any failure so callers skip, not fail. */
     suspend fun isAvailable(): Boolean =
         try {
-            ClientSocket
+            TcpConnection
                 .connect(host, apiPort, TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
                     // immediate close — liveness probe only
                 }.orReturn { error("no connection: $it") }

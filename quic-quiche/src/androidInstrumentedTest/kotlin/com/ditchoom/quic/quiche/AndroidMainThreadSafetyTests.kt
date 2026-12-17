@@ -40,10 +40,10 @@ import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.HostResolver
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
@@ -119,7 +119,7 @@ class AndroidMainThreadSafetyTests {
     @Test
     fun tcpServerBindAcceptAndClientRoundTrip() =
         onMainThread {
-            val server = ServerSocket.bind(0, host = "localhost").orReturn { error("not bound: $it") }
+            val server = TcpListener.bind(0, host = "localhost").orReturn { error("not bound: $it") }
             val served = CompletableDeferred<Unit>()
             val echo =
                 launch {
@@ -129,7 +129,7 @@ class AndroidMainThreadSafetyTests {
                         ).also { served.complete(Unit) }
                     }
                 }
-            ClientSocket
+            TcpConnection
                 .connect("localhost", server.port) {
                     val socket = this
                     socket.writeString("hello")
@@ -145,7 +145,7 @@ class AndroidMainThreadSafetyTests {
         val server = LoopbackTlsEchoServer()
         try {
             onMainThread {
-                ClientSocket
+                TcpConnection
                     .connect(
                         "localhost",
                         server.port,
@@ -161,7 +161,7 @@ class AndroidMainThreadSafetyTests {
                 // The default config verifies, so it must reject the self-signed peer — after loading the
                 // platform trust store, which is the part that must not happen on the main thread.
                 assertFails {
-                    ClientSocket
+                    TcpConnection
                         .connect(
                             "localhost",
                             server.port,

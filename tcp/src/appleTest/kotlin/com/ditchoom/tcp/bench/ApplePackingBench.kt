@@ -9,9 +9,9 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -89,7 +89,7 @@ class ApplePackingBench {
     ): List<String> {
         val config = if (noDelay) TransportConfig.Default.withNoDelay() else TransportConfig.Default
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val server = ServerSocket.allocate(config)
+        val server = TcpListener.allocate(config)
         val accepted = server.bind(0, "127.0.0.1")
         val received = AtomicLong(0)
         scope.launch {
@@ -106,7 +106,7 @@ class ApplePackingBench {
                 }
             }
         }
-        val client = ClientSocket.connect("127.0.0.1", server.port(), config).orReturn { error("no connection: $it") }
+        val client = TcpConnection.connect("127.0.0.1", server.port(), config).orReturn { error("no connection: $it") }
         running = true
         repeat(writers) {
             scope.launch {

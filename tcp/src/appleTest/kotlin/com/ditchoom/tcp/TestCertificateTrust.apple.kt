@@ -15,7 +15,7 @@ internal actual suspend fun startTrustedNameServer(version: TlsVersion): Session
 
 internal actual suspend fun trustingTheTestCertificate(block: suspend (TestClients) -> Unit) {
     val anchors = TrustAnchors.Only(listOf(derOf(CompliantTestCertificate.made.certPem)))
-    block(TestClients { NWClientSocketWrapper(it, anchors) })
+    block(TestClients { NWTcpConnection(it, anchors) })
 }
 
 /** A certificate and its key, as PEM. */

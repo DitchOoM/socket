@@ -5,9 +5,9 @@ package com.ditchoom.tcp
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
-import com.ditchoom.tcp.internal.seat.SeatClientSocket
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.tcp.internal.seat.SeatTcpConnection
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -45,10 +45,10 @@ class CloseDrainsOnTheLoopTests {
                 // The backlog holds the connections, so every client is connected before any peer accepts.
                 val clients =
                     (0 until CONNECTIONS).map {
-                        ClientSocket.connect("127.0.0.1", listener.localPort, config).fold({ c -> c }, { why -> error("$why") })
+                        TcpConnection.connect("127.0.0.1", listener.localPort, config).fold({ c -> c }, { why -> error("$why") })
                     }
                 val accepted = withContext(Dispatchers.IO) { (0 until CONNECTIONS).map { listener.accept() } }
-                val channels = clients.map { (it as SeatClientSocket).nioChannel }
+                val channels = clients.map { (it as SeatTcpConnection).nioChannel }
                 val before = liveThreads()
                 clients.forEach { it.close() }
                 // Each peer sees the FIN our close sent, and then holds its end open: every connection is draining on its loop.

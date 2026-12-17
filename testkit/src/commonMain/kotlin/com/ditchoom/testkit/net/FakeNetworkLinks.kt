@@ -10,16 +10,16 @@ package com.ditchoom.testkit.net
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.testkit.FakeClientSocket
+import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.MemoryLink
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketConnectionException
+import com.ditchoom.transport.TcpClientConnection
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -156,14 +156,14 @@ internal class NetSocket private constructor(
     private val config: TransportConfig,
     private val net: FakeNetwork,
     internal val wire: Wire,
-) : FakeClientSocket(
+) : FakeTcpConnection(
         config.readPolicy,
         config.writePolicy,
         MemoryLink(DEFAULT_MAX_FRAME_BYTES, {
             wire.leg.load()?.carry(it)
         }, net.clocks.monotonic),
     ),
-    ClientToServerSocket {
+    TcpClientConnection {
     constructor(config: TransportConfig, net: FakeNetwork) : this(config, net, Wire())
 
     var local: Int = 0
@@ -178,12 +178,12 @@ internal class NetSocket private constructor(
     }
 
     override suspend fun close() {
-        super<FakeClientSocket>.close()
+        super<FakeTcpConnection>.close()
         wire.leg.load()?.close()
     }
 
     override fun abort() {
-        super<FakeClientSocket>.abort()
+        super<FakeTcpConnection>.abort()
         wire.leg.load()?.close()
     }
 
@@ -193,14 +193,14 @@ internal class NetSocket private constructor(
 }
 
 internal class Listener(
-    val accepted: Channel<ClientSocket>,
+    val accepted: Channel<TcpConnection>,
 )
 
 /** A server of the [FakeNetwork]: the host that binds is the host a connect names. */
 internal class NetServer(
     private val config: TransportConfig,
     private val net: FakeNetwork,
-) : ServerSocket {
+) : TcpListener {
     private var listener: Listener? = null
     private var host: String = ANONYMOUS_HOST
     private var at: Int = -1
@@ -209,7 +209,7 @@ internal class NetServer(
         port: Int,
         host: String?,
         backlog: Int,
-    ): Flow<ClientSocket> {
+    ): Flow<TcpConnection> {
         val here = currentHost()
         val chosen = if (port <= 0) net.ephemeralPort() else port
         val made = Listener(Channel(Channel.UNLIMITED))

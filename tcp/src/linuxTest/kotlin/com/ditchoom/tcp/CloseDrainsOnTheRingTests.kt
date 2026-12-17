@@ -11,8 +11,8 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -73,7 +73,7 @@ class CloseDrainsOnTheRingTests {
             try {
                 val accepting = async { listener.accept() }
                 val client =
-                    ClientSocket
+                    TcpConnection
                         .connect("127.0.0.1", listener.port, TransportConfig.Default)
                         .orReturn { error("no connection: $it") }
                 val peer = withTimeout(HANG_GUARD) { accepting.await() }
@@ -130,7 +130,7 @@ class CloseDrainsOnTheRingTests {
             try {
                 val accepting = async { listener.accept() }
                 val client =
-                    ClientSocket
+                    TcpConnection
                         .connect("127.0.0.1", listener.port, steppedConfig(clock))
                         .orReturn { error("no connection: $it") }
                 val peer = withTimeout(HANG_GUARD) { accepting.await() }
@@ -165,7 +165,7 @@ class CloseDrainsOnTheRingTests {
                 // The backlog holds the connections, so every client is connected before any peer accepts.
                 val clients =
                     List(CONNECTIONS) {
-                        ClientSocket
+                        TcpConnection
                             .connect("127.0.0.1", listener.port, steppedConfig(clock))
                             .orReturn { error("no connection: $it") }
                     }

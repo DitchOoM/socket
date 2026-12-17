@@ -14,21 +14,21 @@ import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.MemoryLink
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.Tls
 import kotlin.time.Duration
 
 /**
- * A [ClientSocket] whose peer is the test: it behaves as a real socket, because the read and send verbs, their guards, unread
+ * A [TcpConnection] whose peer is the test: it behaves as a real socket, because the read and send verbs, their guards, unread
  * bytes, deadlines and close are the real ones, over bytes held in memory. It has no clock and no thread: a wait follows the
  * scheduler the test runs on, so `runTest`'s virtual time ends a deadline at once.
  *
  * ```
- * val socket = FakeClientSocket()
+ * val socket = FakeTcpConnection()
  * socket.enqueue("hello")
  * socket.finish()
  * codeUnderTest(socket)
@@ -40,11 +40,11 @@ import kotlin.time.Duration
  * [stallSends] holds them. Closing the socket ends a read or send that waits, as it does a real one.
  */
 @OptIn(InternalSocketApi::class)
-open class FakeClientSocket internal constructor(
+open class FakeTcpConnection internal constructor(
     final override val readPolicy: Deadline,
     final override val writePolicy: Deadline,
     private val link: MemoryLink,
-) : ClientSocket {
+) : TcpConnection {
     constructor(
         readPolicy: Deadline = Deadline.UntilClosed,
         writePolicy: Deadline = Deadline.UntilClosed,

@@ -3,10 +3,10 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.nio.SelectorServerSocket
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.tcp.nio.SelectorTcpListener
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
@@ -26,18 +26,18 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/** What `ServerSocket.allocate` returns on the JVM, and how that listener behaves. */
-class ServerSocketAllocateTests {
+/** What `TcpListener.allocate` returns on the JVM, and how that listener behaves. */
+class TcpListenerAllocateTests {
     @Test
     fun allocateReturnsTheLoopSeatedListener() {
-        assertIs<SelectorServerSocket>(ServerSocket.allocate())
+        assertIs<SelectorTcpListener>(TcpListener.allocate())
     }
 
     @Test
     fun aNonBlockingListenerRoundTripsThroughTheLoops() =
         runBlocking(Dispatchers.IO) {
             withTimeout(15.seconds) {
-                val server = SelectorServerSocket()
+                val server = SelectorTcpListener()
                 val accepted = server.bind(0, "127.0.0.1")
                 val echo =
                     launch {
@@ -48,7 +48,7 @@ class ServerSocketAllocateTests {
                             client.close()
                         }
                     }
-                val client = ClientSocket.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
+                val client = TcpConnection.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
                 try {
                     client.writeString("hello")
                     assertEquals("hello", client.readString())
@@ -64,7 +64,7 @@ class ServerSocketAllocateTests {
     fun closingAListenerEndsItsAcceptFlow() =
         runBlocking(Dispatchers.IO) {
             withTimeout(15.seconds) {
-                val server = SelectorServerSocket()
+                val server = SelectorTcpListener()
                 val flow = server.bind(0, "127.0.0.1")
                 val ended = CompletableDeferred<Unit>()
                 val collector =
@@ -84,7 +84,7 @@ class ServerSocketAllocateTests {
     fun aCancelledCollectorClosesTheListener() =
         runBlocking(Dispatchers.IO) {
             withTimeout(15.seconds) {
-                val server = SelectorServerSocket()
+                val server = SelectorTcpListener()
                 val flow = server.bind(0, "127.0.0.1")
                 val port = server.port()
                 val collector = launch { flow.collect { } }

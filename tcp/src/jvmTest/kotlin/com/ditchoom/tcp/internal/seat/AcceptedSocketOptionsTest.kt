@@ -21,7 +21,7 @@ class AcceptedSocketOptionsTest {
                 server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
                 SocketChannel.open(server.localAddress).use {
                     val accepted = server.accept()
-                    val link = SeatServerToClientSocket(accepted, config)
+                    val link = SeatAcceptedTcpConnection(accepted, config)
                     try {
                         accepted.getOption(StandardSocketOptions.TCP_NODELAY)
                     } finally {

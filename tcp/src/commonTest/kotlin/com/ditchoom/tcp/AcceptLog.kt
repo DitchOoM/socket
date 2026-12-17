@@ -1,6 +1,6 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
@@ -36,7 +36,7 @@ internal class AcceptLog {
     private fun at() = "+${origin.elapsedNow()}"
 
     /** Registers this test's own client, after its `open()`. */
-    suspend fun client(socket: ClientSocket) {
+    suspend fun client(socket: TcpConnection) {
         val port = socket.localPort()
         lock.withLock { lines += "${at()} this test's client connected from local port $port to ${socket.remotePort()}; $socket" }
         clientPort.complete(port)
@@ -49,7 +49,7 @@ internal class AcceptLog {
 
     /** Runs [handle] on an accepted [socket]; if it throws, rethrows with this log as the message. */
     suspend fun <R> serve(
-        socket: ClientSocket,
+        socket: TcpConnection,
         handle: suspend () -> R,
     ): R {
         val remote = socket.remotePort()
@@ -92,7 +92,7 @@ internal class AcceptLog {
 }
 
 /** [serveEach], with every accepted socket and any handler failure recorded in [log]. */
-internal suspend fun Flow<ClientSocket>.serveEach(
+internal suspend fun Flow<TcpConnection>.serveEach(
     log: AcceptLog,
-    handle: suspend (ClientSocket) -> Unit,
+    handle: suspend (TcpConnection) -> Unit,
 ) = serveEach { client -> log.serve(client) { handle(client) } }

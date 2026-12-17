@@ -1,9 +1,9 @@
 package com.ditchoom.transport
 
-interface ClientToServerSocket : ClientSocket {
+interface TcpClientConnection : TcpConnection {
     /**
      * Connects to [hostname]:[port]. The [TransportConfig] is injected once at
-     * [ClientSocket.allocate] time, not here — this only performs the connect.
+     * [TcpConnection.allocate] time, not here — this only performs the connect.
      */
     suspend fun open(
         port: Int,

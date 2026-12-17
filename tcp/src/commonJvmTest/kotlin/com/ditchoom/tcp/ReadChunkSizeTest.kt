@@ -11,9 +11,9 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
-import com.ditchoom.transport.ClientToServerSocket
+import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import kotlinx.coroutines.runBlocking
@@ -31,11 +31,11 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ReadChunkSizeTest {
     @Test
-    fun ownedLoopReadsHoldTheConfiguredChunk() = assertReadsHoldTheChunk(::SeatClientToServerSocket)
+    fun ownedLoopReadsHoldTheConfiguredChunk() = assertReadsHoldTheChunk(::SeatTcpClientConnection)
 
     /** A chunk below the read pool's own 64 KiB minimum is honoured, not rounded back up to it. */
     @Test
-    fun aSmallerChunkIsHonoured() = assertReadsHoldTheChunk(::SeatClientToServerSocket, SMALL_CHUNK)
+    fun aSmallerChunkIsHonoured() = assertReadsHoldTheChunk(::SeatTcpClientConnection, SMALL_CHUNK)
 
     /**
      * Owned-loop connections given one pool read from that pool, and a connection waiting on a read holds no buffer:
@@ -61,7 +61,7 @@ class ReadChunkSizeTest {
         runBlocking {
             val pool = BufferPool(factory = BufferFactory.Default)
             val config = TransportConfig.Default.leaked().withBufferFactory(pool)
-            val sockets = List(CONNECTIONS) { SeatClientToServerSocket(config) }
+            val sockets = List(CONNECTIONS) { SeatTcpClientConnection(config) }
             try {
                 sockets.forEach { it.open(server.localPort, "127.0.0.1") }
                 val before = pool.stats().poolMisses
@@ -79,7 +79,7 @@ class ReadChunkSizeTest {
     }
 
     private fun assertReadsHoldTheChunk(
-        newSocket: (TransportConfig) -> ClientToServerSocket,
+        newSocket: (TransportConfig) -> TcpClientConnection,
         chunk: Int =
             TransportConfig.Default
                 .leaked()

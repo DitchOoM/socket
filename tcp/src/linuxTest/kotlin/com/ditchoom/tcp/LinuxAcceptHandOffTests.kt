@@ -4,8 +4,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +41,7 @@ class LinuxAcceptHandOffTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val baseline = IoUringManager.activeSockets
             val releases = SteppedDispatcher()
-            val server = LinuxServerSocket(TransportConfig.Default.leaked(), releaseContext = releases)
+            val server = LinuxTcpListener(TransportConfig.Default.leaked(), releaseContext = releases)
             val accepted = server.bindLoopback()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)
@@ -52,7 +52,7 @@ class LinuxAcceptHandOffTests {
                         it.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
                 client.open(server.port(), "127.0.0.1")
@@ -87,7 +87,7 @@ class LinuxAcceptHandOffTests {
     fun aSocketAcceptedAsTheServerClosesReachesTheCollectorWhenTheListenersReleaseFinishesFirst() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val baseline = IoUringManager.activeSockets
-            val server = LinuxServerSocket(TransportConfig.Default.leaked(), releaseContext = RunsAtOnce)
+            val server = LinuxTcpListener(TransportConfig.Default.leaked(), releaseContext = RunsAtOnce)
             val accepted = server.bindLoopback()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)
@@ -98,7 +98,7 @@ class LinuxAcceptHandOffTests {
                         it.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
                 client.open(server.port(), "127.0.0.1")
@@ -127,7 +127,7 @@ class LinuxAcceptHandOffTests {
     @Test
     fun aDescriptorAcceptedForACancelledCollectionIsClosed() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             val stepped = SteppedDispatcher()
             val delivered = AtomicInt(0)
@@ -138,7 +138,7 @@ class LinuxAcceptHandOffTests {
                         it.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
                 client.open(server.port(), "127.0.0.1")

@@ -6,10 +6,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
@@ -42,7 +42,7 @@ class AppleTcpInFlightOwnershipTests {
     private fun com.ditchoom.buffer.ReadBuffer.text(): String = readText(remaining())
 
     /** Reads until [wanted] bytes arrive or a read times out. */
-    private suspend fun ClientSocket.readUpTo(
+    private suspend fun TcpConnection.readUpTo(
         wanted: Int,
         deadline: Duration = 2.seconds,
     ): String {
@@ -58,11 +58,11 @@ class AppleTcpInFlightOwnershipTests {
     @Test
     fun cancelledReadDoesNotLoseTheBytesItsReceiveCollects() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val flow = server.bindLoopback()
-            val accepted = CompletableDeferred<ClientSocket>()
+            val accepted = CompletableDeferred<TcpConnection>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             val peer = accepted.await()
 
@@ -85,11 +85,11 @@ class AppleTcpInFlightOwnershipTests {
     @Test
     fun cancelledWriteDoesNotMoveTheCallersBufferPosition() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val flow = server.bindLoopback()
-            val accepted = CompletableDeferred<ClientSocket>()
+            val accepted = CompletableDeferred<TcpConnection>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             val peer = accepted.await()
 
@@ -124,7 +124,7 @@ class AppleTcpInFlightOwnershipTests {
     fun writeThenCloseDeliversEveryByte() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             repeat(5) { round ->
-                val server = ServerSocket.allocate()
+                val server = TcpListener.allocate()
                 val flow = server.bindLoopback()
                 val total = CompletableDeferred<Long>()
                 val serverJob =
@@ -142,7 +142,7 @@ class AppleTcpInFlightOwnershipTests {
                             }
                         }
                     }
-                val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 client.open(server.port(), "127.0.0.1")
                 val size = 16 * 1024 * 1024
                 val buf = BufferFactory.Default.allocate(size.bytes)

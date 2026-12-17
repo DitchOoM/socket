@@ -5,9 +5,9 @@ package com.ditchoom.tcp
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -37,7 +37,7 @@ class CloseUnderCancellationTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             withPeer { port, peerEnd ->
-                val socket = ClientSocket.connect(LOOPBACK, port).orReturn { fail("no connection: $it") }
+                val socket = TcpConnection.connect(LOOPBACK, port).orReturn { fail("no connection: $it") }
                 val returned = CompletableDeferred<Unit>()
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     cancel()
@@ -54,7 +54,7 @@ class CloseUnderCancellationTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             withPeer { port, peerEnd ->
-                val socket = ClientSocket.connect(LOOPBACK, port).orReturn { fail("no connection: $it") }
+                val socket = TcpConnection.connect(LOOPBACK, port).orReturn { fail("no connection: $it") }
                 // Undispatched: the close runs until it first suspends (if it does), and the cancel lands there.
                 val closing = launch(start = CoroutineStart.UNDISPATCHED) { socket.close() }
                 closing.cancelAndJoin()
@@ -67,10 +67,10 @@ class CloseUnderCancellationTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             withPeer { port, peerEnd ->
-                val inside = CompletableDeferred<ClientSocket>()
+                val inside = CompletableDeferred<TcpConnection>()
                 val caller =
                     launch {
-                        ClientSocket
+                        TcpConnection
                             .connect(LOOPBACK, port) {
                                 inside.complete(this)
                                 awaitCancellation()
@@ -84,7 +84,7 @@ class CloseUnderCancellationTests {
 
     /** A server whose one connection reads until its end, which [block] gets as `peerEnd`. */
     private suspend fun withPeer(block: suspend CoroutineScope.(port: Int, peerEnd: CompletableDeferred<End>) -> Unit) {
-        val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
+        val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
         try {
             coroutineScope {
                 val peerEnd = CompletableDeferred<End>()
@@ -101,7 +101,7 @@ class CloseUnderCancellationTests {
     }
 
     private suspend fun assertReleased(
-        socket: ClientSocket,
+        socket: TcpConnection,
         peerEnd: CompletableDeferred<End>,
     ) {
         assertFalse(socket.isOpen, "the socket is still open after its close")

@@ -8,14 +8,14 @@ import com.ditchoom.io.loop.uring.linux.socklen_tVar
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.linux.*
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.forAccepted
@@ -55,11 +55,11 @@ import kotlin.coroutines.coroutineContext
  * for immediate cancellation instead of timeout polling.
  */
 @OptIn(ExperimentalForeignApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, InternalSocketApi::class)
-class LinuxServerSocket internal constructor(
+class LinuxTcpListener internal constructor(
     private val config: TransportConfig,
     /** Where an accept that leaves the closed listener empty releases it; see [SocketDescriptor]. */
     releaseContext: CoroutineContext,
-) : ServerSocket,
+) : TcpListener,
     TlsTerminatingServer {
     constructor(config: TransportConfig = TransportConfig.Default) : this(config, Dispatchers.Default)
 
@@ -73,7 +73,7 @@ class LinuxServerSocket internal constructor(
         port: Int,
         host: String?,
         backlog: Int,
-    ): Flow<ClientSocket> {
+    ): Flow<TcpConnection> {
         // Convert -1 (or any negative port) to 0 to let OS assign an ephemeral port
         val effectivePort = if (port < 0) 0 else port
         // A name binds the first address it stands for, as on the other platforms; an address is bound as it is.
@@ -123,7 +123,7 @@ class LinuxServerSocket internal constructor(
         }
     }
 
-    private suspend fun accepting(): Flow<ClientSocket> {
+    private suspend fun accepting(): Flow<TcpConnection> {
         val tls = config.serverTls?.let { serverTls -> withContext(Dispatchers.IO) { LinuxServerTls.of(serverTls) } }
         if (tls != null) {
             serverTlsHolder = tls
@@ -142,7 +142,7 @@ class LinuxServerSocket internal constructor(
 
     private var serverTlsHolder: LinuxServerTls? = null
 
-    private fun adoptPlain(fd: Int): ClientSocket {
+    private fun adoptPlain(fd: Int): TcpConnection {
         // Apply the server's injected config so accepted sockets obey the same read/write policy + buffer factory as clients.
         // The same descriptor mode a client's connect leaves (and the TLS path sets): accept4 hands over a blocking one.
         val wrapper =
@@ -173,7 +173,7 @@ class LinuxServerSocket internal constructor(
      * client holds up nobody, and a failed one is closed and reported ([HandshakeRefused]) while the listener goes on. At most
      * [MAX_PENDING_HANDSHAKES] are in flight; a connection past that is closed unread.
      */
-    private fun handshaken(tls: LinuxServerTls): Flow<ClientSocket> =
+    private fun handshaken(tls: LinuxServerTls): Flow<TcpConnection> =
         handshakenFlow<AcceptedFd>(
             maxPending = MAX_PENDING_HANDSHAKES,
             timeout = config.connectTimeout,
@@ -194,7 +194,7 @@ class LinuxServerSocket internal constructor(
             closeRaw = { closeSocket(it.fd) },
             handshake = { accepted ->
                 // The socket adopts the descriptor first, so a cancellation at any point after closes it with the socket.
-                val socket = LinuxClientSocket(config.forAccepted())
+                val socket = LinuxTcpConnection(config.forAccepted())
                 socket.acceptTls(accepted.fd, tls, config.connectTimeout)
                 socket
             },

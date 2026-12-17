@@ -19,10 +19,10 @@ import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.testsuite.harness.HarnessJson
 import com.ditchoom.testsuite.harness.RelayDirection
 import com.ditchoom.testsuite.harness.readText
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketAddress
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.writeString
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
@@ -44,7 +44,7 @@ import kotlin.time.Duration.Companion.seconds
  * The `udp-toxi` relay sidecar (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §5, §11.1) — the UDP/QUIC analogue
  * of toxiproxy, which is TCP-only. It runs the harness's **two-plane** design:
  *
- *  - **Control plane (TCP):** a hand-rolled HTTP/1.1 REST API over the library's own [ServerSocket]
+ *  - **Control plane (TCP):** a hand-rolled HTTP/1.1 REST API over the library's own [TcpListener]
  *    (same technique as the harness controller), driven by [com.ditchoom.testsuite.harness.UdpToxiClient].
  *    It provisions named relays and installs a per-direction [FaultSchedule], deserialized with the
  *    shared [FaultScheduleCodec] — so the relay drives the exact [ImpairmentEngine] the in-process
@@ -83,7 +83,7 @@ object UdpToxiServer {
     ) {
         supervisorScope {
             val relayScope = this
-            val server = ServerSocket.bind(controlPort, host = controlBindHost).orReturn { error("[UdpToxiServer] not bound: $it") }
+            val server = TcpListener.bind(controlPort, host = controlBindHost).orReturn { error("[UdpToxiServer] not bound: $it") }
             println("[UdpToxiServer] control plane listening on $controlBindHost:${server.port}")
             // A connection's failure (hangup, malformed request, timeout) ends only that connection.
             server.serve { handle(this, relayScope) }
@@ -93,7 +93,7 @@ object UdpToxiServer {
     // ── control plane ───────────────────────────────────────────────────────
 
     private suspend fun handle(
-        socket: ClientSocket,
+        socket: TcpConnection,
         relayScope: CoroutineScope,
     ) {
         val request = readRequest(socket) ?: return
@@ -196,7 +196,7 @@ object UdpToxiServer {
     )
 
     /** Read the request head, then exactly `Content-Length` body bytes (ASCII). Null on client hangup. */
-    private suspend fun readRequest(socket: ClientSocket): Request? {
+    private suspend fun readRequest(socket: TcpConnection): Request? {
         val buf = StringBuilder()
         var headerEnd = -1
         while (headerEnd < 0) {

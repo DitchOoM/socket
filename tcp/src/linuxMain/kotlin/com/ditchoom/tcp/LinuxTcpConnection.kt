@@ -37,8 +37,6 @@ import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NoApplicationProtocolException
@@ -59,6 +57,8 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
+import com.ditchoom.transport.TcpClientConnection
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
@@ -109,11 +109,11 @@ import kotlin.time.Duration
  * Uses IoUringManager for proper completion dispatch.
  */
 @OptIn(InternalSocketApi::class, ExperimentalForeignApi::class)
-class LinuxClientSocket internal constructor(
+class LinuxTcpConnection internal constructor(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
     private val config: TransportConfig,
     private val tlsContexts: LinuxTlsContexts,
-) : ClientToServerSocket {
+) : TcpClientConnection {
     constructor(config: TransportConfig = TransportConfig.Default) : this(config, LinuxTlsContexts.Process)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
@@ -1016,7 +1016,7 @@ class LinuxClientSocket internal constructor(
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
 
-    /** Resets the connection (see [ClientSocket.abort]): the descriptor lingers zero, then closes as [close] does. */
+    /** Resets the connection (see [TcpConnection.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedSends.close()

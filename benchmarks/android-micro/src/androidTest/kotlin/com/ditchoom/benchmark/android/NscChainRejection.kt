@@ -21,9 +21,9 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
 import kotlinx.coroutines.runBlocking
@@ -55,7 +55,7 @@ class NscChainRejection {
         val target = target("trustedPort")
         assumeTrue("no host/trustedPort argument", target != null)
         runBlocking {
-            ClientSocket
+            TcpConnection
                 .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
                 .orReturn {
                     error("no connection: $it")
@@ -69,7 +69,7 @@ class NscChainRejection {
         assumeTrue("no host/untrustedPort argument", target != null)
         val refused =
             runBlocking {
-                ClientSocket
+                TcpConnection
                     .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
                     .fold({ null }, { it })
             }
@@ -86,7 +86,7 @@ class NscChainRejection {
         assumeTrue("no host/untrustedPort argument", target != null)
         val http =
             Http(
-                ClientSocket.transport(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)),
+                TcpConnection.transport(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)),
                 Authority(target.authority),
                 BufferFactory.Default,
             )

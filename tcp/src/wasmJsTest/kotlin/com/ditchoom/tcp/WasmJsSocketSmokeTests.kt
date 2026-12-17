@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -30,7 +30,7 @@ class WasmJsSocketSmokeTests {
 
     @Test
     fun clientSocketAllocate_throwsUnsupportedOnWasm() {
-        val ex = assertFailsWith<UnsupportedOperationException> { ClientSocket.allocate() }
+        val ex = assertFailsWith<UnsupportedOperationException> { TcpConnection.allocate() }
         assertTrue(
             ex.message?.contains("not supported in WASM") == true,
             "expected the documented WASM message, got: ${ex.message}",
@@ -39,7 +39,7 @@ class WasmJsSocketSmokeTests {
 
     @Test
     fun serverSocketAllocate_throwsUnsupportedOnWasm() {
-        val ex = assertFailsWith<UnsupportedOperationException> { ServerSocket.allocate() }
+        val ex = assertFailsWith<UnsupportedOperationException> { TcpListener.allocate() }
         assertTrue(
             ex.message?.contains("not supported in WASM") == true,
             "expected the documented WASM message, got: ${ex.message}",

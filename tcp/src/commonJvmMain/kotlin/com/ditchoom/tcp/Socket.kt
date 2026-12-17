@@ -1,21 +1,21 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
-import com.ditchoom.tcp.nio.ByteBufferClientSocket
-import com.ditchoom.tcp.nio.SelectorServerSocket
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ClientToServerSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
+import com.ditchoom.tcp.nio.ByteBufferTcpConnection
+import com.ditchoom.tcp.nio.SelectorTcpListener
+import com.ditchoom.transport.TcpClientConnection
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 
 // The JVM and Android transport is the owned selector loops (`internal/seat`) on every OS: clients and servers.
-actual fun ClientSocket.Companion.allocate(config: TransportConfig): ClientToServerSocket = SeatClientToServerSocket(config)
+actual fun TcpConnection.Companion.allocate(config: TransportConfig): TcpClientConnection = SeatTcpClientConnection(config)
 
-internal actual fun ServerSocket.Companion.allocate(config: TransportConfig): ServerSocket = SelectorServerSocket(config)
+internal actual fun TcpListener.Companion.allocate(config: TransportConfig): TcpListener = SelectorTcpListener(config)
 
-internal actual suspend fun ClientSocket.platformShutdownWrite(): WriteShutdown =
+internal actual suspend fun TcpConnection.platformShutdownWrite(): WriteShutdown =
     when (this) {
-        // Every JVM socket this library makes, the loop-seated ones (SeatClientSocket) included.
-        is ByteBufferClientSocket<*> -> shutdownWrite()
+        // Every JVM socket this library makes, the loop-seated ones (SeatTcpConnection) included.
+        is ByteBufferTcpConnection<*> -> shutdownWrite()
         else -> WriteShutdown.Unsupported
     }

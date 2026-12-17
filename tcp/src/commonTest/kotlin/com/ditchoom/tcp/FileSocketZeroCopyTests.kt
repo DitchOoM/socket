@@ -13,9 +13,9 @@ import com.ditchoom.io.testkit.FakeFileSystem
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -40,15 +40,15 @@ class FileSocketZeroCopyTests {
     private fun connected(
         client: RecordingMemory,
         peer: RecordingMemory,
-        block: suspend (ClientSocket, ClientSocket) -> Unit,
+        block: suspend (TcpConnection, TcpConnection) -> Unit,
     ) = runTestNoTimeSkipping {
         if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-        val server = ServerSocket.allocate(TransportConfig.Default.leaked().withBufferFactory(peer))
+        val server = TcpListener.allocate(TransportConfig.Default.leaked().withBufferFactory(peer))
         val flow = server.bind(-1, "127.0.0.1", 0)
-        val accepted = CompletableDeferred<ClientSocket>()
+        val accepted = CompletableDeferred<TcpConnection>()
         val job = CoroutineScope(Dispatchers.Default).launch { flow.collect { accepted.complete(it) } }
         val socket =
-            ClientSocket.allocate(
+            TcpConnection.allocate(
                 TransportConfig.Default
                     .leaked()
                     .withConnectTimeout(5.seconds)
@@ -123,7 +123,7 @@ class FileSocketZeroCopyTests {
 }
 
 /** Reads [this] to its end, appending each byte as a character. */
-private suspend fun ClientSocket.forwardText(into: StringBuilder) {
+private suspend fun TcpConnection.forwardText(into: StringBuilder) {
     while (true) {
         val more = read { while (remaining > 0) into.append(readByte().toInt().toChar()) }
         if (more.fold({ false }, { true })) break

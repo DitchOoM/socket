@@ -54,13 +54,13 @@ import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -205,7 +205,7 @@ internal class OursH3Client(
 }
 
 /**
- * This library's HTTP/1.1: alpha05's consumer [Http] client (pooled HTTP/1.1 connections over `ClientSocket.transport`
+ * This library's HTTP/1.1: alpha05's consumer [Http] client (pooled HTTP/1.1 connections over `TcpConnection.transport`
  * with TLS, ALPN http/1.1), driven as a generated method drives it: `begin(route)`, the path, `receiveEach`.
  * Concurrent calls each take a pooled connection (HTTP/1.1 has no multiplexing).
  */
@@ -216,7 +216,7 @@ internal class OursH1Client(
     private val route = Route(Method.Get, ReplaySafety.Safe)
     private val http =
         Http(
-            ClientSocket.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http1)),
+            TcpConnection.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http1)),
             Authority(target.authority),
             BufferFactory.Default,
         )
@@ -234,7 +234,7 @@ internal class OursH1Client(
 }
 
 /**
- * This library's HTTP/2: the `:http2` client machine on a sans-io [Session] over `ClientSocket.transport` with TLS
+ * This library's HTTP/2: the `:http2` client machine on a sans-io [Session] over `TcpConnection.transport` with TLS
  * (ALPN h2, the library's TLS preset: platform trust, TCP_NODELAY). Alpha05's consumer `Http` client pools HTTP/1.1
  * only, so this is the layer an HTTP/2 pool will drive; each request is one [Op] that opens a stream.
  */
@@ -315,7 +315,7 @@ internal class OursH2Client(
     private val closed =
         scope.async {
             session.runOn(
-                ClientSocket.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http2)),
+                TcpConnection.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http2)),
             )
         }
 

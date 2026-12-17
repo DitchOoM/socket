@@ -3,8 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -23,7 +23,7 @@ class LinuxCancelledWriteTests {
     @Test
     fun aCancelledWriteReturnsOnlyOnceTheKernelIsDoneWithItsBuffer() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -37,7 +37,7 @@ class LinuxCancelledWriteTests {
                 }
             try {
                 repeat(ROUNDS) {
-                    val client = ClientSocket.allocate() as LinuxClientSocket
+                    val client = TcpConnection.allocate() as LinuxTcpConnection
                     client.open(server.port())
                     val message = BufferFactory.deterministic().allocate(SIZE.bytes)
                     message.position(SIZE) // what it holds does not matter, and filling it took a debug build minutes

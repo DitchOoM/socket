@@ -8,8 +8,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.TallySnapshot
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +54,7 @@ class GatherOsCallTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             WriteCounting.enable()
             try {
-                val server = ServerSocket.allocate()
+                val server = TcpListener.allocate()
                 val flow = server.bindLoopback()
                 val allRead = kotlinx.coroutines.CompletableDeferred<Unit>()
                 val job =
@@ -65,7 +65,7 @@ class GatherOsCallTests {
                             allRead.complete(Unit)
                         }
                     }
-                val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 client.open(server.port(), "127.0.0.1")
                 val before = counted()
 

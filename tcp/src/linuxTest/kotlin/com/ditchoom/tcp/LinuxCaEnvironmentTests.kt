@@ -37,11 +37,11 @@ class LinuxCaEnvironmentTests {
                 unsetenv("SSL_CERT_FILE")
                 val without = LinuxTlsContexts()
                 assertFailsWith<SSLSocketException> {
-                    LinuxClientSocket(anyNameIsLoopback(TlsConfig.Default), without).handshakeAs("localhost", server.port)
+                    LinuxTcpConnection(anyNameIsLoopback(TlsConfig.Default), without).handshakeAs("localhost", server.port)
                 }
                 check(setenv("SSL_CERT_FILE", bundle, 1) == 0)
                 val with = LinuxTlsContexts()
-                val seen = LinuxClientSocket(anyNameIsLoopback(TlsConfig.Default), with).handshakeAs("localhost", server.port)
+                val seen = LinuxTcpConnection(anyNameIsLoopback(TlsConfig.Default), with).handshakeAs("localhost", server.port)
                 assertEquals(HandshakeSeen.Full, seen)
             } finally {
                 if (before == null) unsetenv("SSL_CERT_FILE") else setenv("SSL_CERT_FILE", before, 1)

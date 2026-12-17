@@ -2,7 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -34,7 +34,7 @@ class SniStrictHostsTest {
     fun handshakeSucceedsAgainstSniStrictHosts() =
         runTestNoTimeSkipping {
             for (host in sniStrictHosts) {
-                ClientSocket
+                TcpConnection
                     .connect(
                         host,
                         443,

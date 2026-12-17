@@ -9,9 +9,9 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
@@ -56,7 +56,7 @@ class MainThreadCancelledReadTests {
     private val main = Main()
 
     private fun cancelledAsBytesArrive(
-        client: ClientSocket,
+        client: TcpConnection,
         sendFirst: suspend () -> Unit,
     ) = runBlocking {
         assertTrue(Looper.main.submit(Callable { onAndroidMainThread() }).get(), "the main thread is not faked")
@@ -80,7 +80,7 @@ class MainThreadCancelledReadTests {
         assertTrue(reading.isCancelled)
     }
 
-    private suspend fun scoped(client: ClientSocket): String =
+    private suspend fun scoped(client: TcpConnection): String =
         withContext(main) { withTimeout(20.seconds) { client.read { readString() }.fold({ it }, { error("failed: $it") }) } }
 
     private val verbs = listOf("scoped" to ::scoped)
@@ -89,11 +89,11 @@ class MainThreadCancelledReadTests {
     fun overPlainTcpTheBytesAreTheNextReads() =
         runBlocking {
             for ((verb, read) in verbs) {
-                val server = ServerSocket.allocate()
-                val accepted = CompletableDeferred<ClientSocket>()
+                val server = TcpListener.allocate()
+                val accepted = CompletableDeferred<TcpConnection>()
                 val flow = server.bindLoopback()
                 val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
-                val client = ClientSocket.allocate()
+                val client = TcpConnection.allocate()
                 client.open(server.port(), "127.0.0.1")
                 val peer = withTimeout(10.seconds) { accepted.await() }
                 try {
@@ -116,7 +116,7 @@ class MainThreadCancelledReadTests {
             for ((verb, read) in verbs) {
                 val server = startAlpnTlsServer(ServerAlpn.Absent)
                 val client =
-                    ClientSocket
+                    TcpConnection
                         .connect(
                             "127.0.0.1",
                             server.port,
@@ -142,7 +142,7 @@ class MainThreadCancelledReadTests {
         runBlocking {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             val client =
-                ClientSocket
+                TcpConnection
                     .connect(
                         "127.0.0.1",
                         server.port,

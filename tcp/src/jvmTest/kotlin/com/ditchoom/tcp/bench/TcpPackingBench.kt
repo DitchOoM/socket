@@ -10,9 +10,9 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import com.ditchoom.transport.readCopyOrNull
@@ -113,7 +113,7 @@ private suspend fun cell(
 ): List<String> {
     val config = if (noDelay) TransportConfig.Default.withNoDelay() else TransportConfig.Default
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val server = ServerSocket.allocate(config)
+    val server = TcpListener.allocate(config)
     val accepted = server.bind(0, host)
     val received = AtomicLong()
     val echo = mode == "echo"
@@ -137,7 +137,7 @@ private suspend fun cell(
             }
         }
     }
-    val client = ClientSocket.connect(host, server.port(), config).orReturn { error("no connection: $it") }
+    val client = TcpConnection.connect(host, server.port(), config).orReturn { error("no connection: $it") }
     val localPort = client.localPort()
     val running = AtomicBoolean(true)
     val echoed = AtomicLong()

@@ -8,10 +8,10 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.harness.NonDrainingPeer
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CoroutineStart
@@ -52,7 +52,7 @@ class AppleBackgroundCloseTests {
      * Writes until a write parks on the peer that reads nothing, so sends are in flight in Network.framework and the sink has
      * its early sends outstanding. The parked write is left for the close to fail.
      */
-    private suspend fun kotlinx.coroutines.CoroutineScope.fillUntilParked(client: ClientSocket) {
+    private suspend fun kotlinx.coroutines.CoroutineScope.fillUntilParked(client: TcpConnection) {
         var writes = 0
         val job =
             launch(Dispatchers.Default) {
@@ -77,7 +77,7 @@ class AppleBackgroundCloseTests {
      * One send of far more than every buffer between the two ends holds, to a peer that reads nothing. Undispatched: it runs
      * here until it suspends, so when this returns the send is posted to Network.framework and parked on back-pressure.
      */
-    private fun kotlinx.coroutines.CoroutineScope.startUnsendable(client: ClientSocket) {
+    private fun kotlinx.coroutines.CoroutineScope.startUnsendable(client: TcpConnection) {
         launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
             // Ends by the close failing the parked write: not this test's failure.
             try {
@@ -99,8 +99,8 @@ class AppleBackgroundCloseTests {
     private suspend fun connect(
         peer: NonDrainingPeer,
         policy: Deadline,
-    ): ClientSocket {
-        val client = ClientSocket.allocate(config(policy))
+    ): TcpConnection {
+        val client = TcpConnection.allocate(config(policy))
         client.open(peer.port, "127.0.0.1")
         peer.awaitAccepted()
         return client

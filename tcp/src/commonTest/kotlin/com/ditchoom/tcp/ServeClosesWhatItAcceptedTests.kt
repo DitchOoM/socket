@@ -2,10 +2,10 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.testkit.FakeClientSocket
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -28,11 +28,11 @@ class ServeClosesWhatItAcceptedTests {
     @Test
     fun aServerStoppedBetweenTheAcceptAndTheHandlersStartStillClosesTheSocket() =
         runTest {
-            val socket = FakeClientSocket()
+            val socket = FakeTcpConnection()
             val handlerRan = CompletableDeferred<Unit>()
             lateinit var serving: kotlinx.coroutines.Job
             // The accept delivers the socket, then the server is stopped before the handler's coroutine has had a turn.
-            val accepted: Flow<ClientSocket> =
+            val accepted: Flow<TcpConnection> =
                 flow {
                     emit(socket)
                     serving.cancel()
@@ -45,12 +45,12 @@ class ServeClosesWhatItAcceptedTests {
             assertFalse(socket.isOpen, "an accepted socket is closed even when its handler never ran")
         }
 
-    private object NoListener : ServerSocket {
+    private object NoListener : TcpListener {
         override suspend fun bind(
             port: Int,
             host: String?,
             backlog: Int,
-        ): Flow<ClientSocket> = error("not bound here")
+        ): Flow<TcpConnection> = error("not bound here")
 
         override fun isListening(): Boolean = true
 

@@ -11,10 +11,10 @@ import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CoroutineScope
@@ -48,8 +48,8 @@ class OneRingForTcpAndUdpTests {
             val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val udpServer = UdpSocket.bind("127.0.0.1", 0)
             val udpClient = UdpSocket.connect("127.0.0.1", udpServer.localAddress.port, "127.0.0.1", 0)
-            val tcpServer = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
-            var client: ClientSocket? = null
+            val tcpServer = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            var client: TcpConnection? = null
             val request = BufferFactory.Default.allocate(64.bytes)
             try {
                 serverScope.launch {
@@ -74,7 +74,7 @@ class OneRingForTcpAndUdpTests {
                         got.datagram.payload.freeIfNeeded()
                     }
                 }
-                val tcpClient = ClientSocket.connect("127.0.0.1", tcpServer.port).orReturn { error("no connection: $it") }
+                val tcpClient = TcpConnection.connect("127.0.0.1", tcpServer.port).orReturn { error("no connection: $it") }
                 client = tcpClient
                 repeat(64) { request.writeByte(1) }
                 request.resetForRead()

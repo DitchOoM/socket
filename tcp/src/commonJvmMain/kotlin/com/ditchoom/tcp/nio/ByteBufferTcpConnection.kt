@@ -21,7 +21,6 @@ import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
 import com.ditchoom.tcp.internal.seat.sharedPartialRecords
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.offTheAndroidMainThread
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
@@ -29,6 +28,7 @@ import com.ditchoom.transport.KernelBuffer
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketReads
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpOption
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
@@ -50,10 +50,10 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 
 @OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class, com.ditchoom.io.InternalIoApi::class)
-abstract class ByteBufferClientSocket<T : NetworkChannel>(
+abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TransportConfig = TransportConfig.Default,
-) : ClientSocket {
+) : TcpConnection {
     protected lateinit var socket: T
     internal var tlsHandler: JvmTlsHandler? = null
 
@@ -328,7 +328,7 @@ abstract class ByteBufferClientSocket<T : NetworkChannel>(
     internal open suspend fun closeChannel() = socket.aClose()
 
     /**
-     * Resets the connection now (see [ClientSocket.abort]): closed to callers at once, the reset itself a command the owning
+     * Resets the connection now (see [TcpConnection.abort]): closed to callers at once, the reset itself a command the owning
      * loop runs on its next turn. Nothing is staged for a read or a write; they pay nothing for this being here.
      */
     override fun abort() {

@@ -14,9 +14,9 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsServerConfig
@@ -76,10 +76,10 @@ internal suspend fun withTlsServer(
     site: KClass<*>,
     tls: TlsServerConfig = testServerTls(),
     config: TransportConfig = TransportConfig.Default.leaked(),
-    handler: suspend ClientSocket.() -> Unit = { echoUntilEnd() },
+    handler: suspend TcpConnection.() -> Unit = { echoUntilEnd() },
     block: suspend CoroutineScope.(port: Int) -> Unit,
 ) {
-    val bound = ServerSocket.bindLoopback(0, config.withServerTls(tls))
+    val bound = TcpListener.bindLoopback(0, config.withServerTls(tls))
     val server =
         bound.fold({ it }, { why ->
             val reason = (why as? com.ditchoom.transport.NotBound)?.why
@@ -109,7 +109,7 @@ internal suspend fun withTlsServer(
 }
 
 /** Writes back everything read, until the peer ends its direction; then ends ours (close_notify, FIN). */
-internal suspend fun ClientSocket.echoUntilEnd() {
+internal suspend fun TcpConnection.echoUntilEnd() {
     while (true) {
         val chunk = readCopyOrNull(Deadline.Within(20.seconds)) ?: break
         writeAll(chunk)
@@ -118,6 +118,6 @@ internal suspend fun ClientSocket.echoUntilEnd() {
     shutdownWrite()
 }
 
-internal suspend fun ClientSocket.writeAll(buffer: ReadBuffer) {
+internal suspend fun TcpConnection.writeAll(buffer: ReadBuffer) {
     while (buffer.hasRemaining()) writeAvailable(buffer, Duration.INFINITE)
 }

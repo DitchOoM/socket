@@ -29,7 +29,6 @@ import com.ditchoom.tcp.RawTlsPeer.Seen
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import com.ditchoom.transport.Buffers
 import com.ditchoom.transport.BuffersEnded
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.Goodbye
 import com.ditchoom.transport.GoodbyeOutcome
@@ -37,6 +36,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketCloseAsked
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.Tcp
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
@@ -62,7 +62,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class TlsGoodbyeTests {
     private class Session(
-        val client: ClientSocket,
+        val client: TcpConnection,
         val peer: RawTlsPeer,
         private val recorder: Recorder<Latest>,
         private val told: Channel<Observed>,
@@ -93,7 +93,7 @@ class TlsGoodbyeTests {
         RawTlsPeer().use { peer ->
             val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
             val client =
-                ClientSocket
+                TcpConnection
                     .connect("127.0.0.1", peer.port, observing)
                     .fold({ it }, { why -> error("no connection: $why") })
             withTimeout(HANG_GUARD) { handshaking.await() }
@@ -221,7 +221,7 @@ class TlsGoodbyeTests {
         runTestNoTimeSkipping(timeout = 120.seconds) {
             RawTlsPeer().use { peer ->
                 val accepting = async(Dispatchers.IO) { peer.accept() }
-                val client = ClientSocket.allocate(TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
+                val client = TcpConnection.allocate(TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
                 val opening = async(Dispatchers.Default) { runCatching { client.open(peer.port, "127.0.0.1") } }
                 withTimeout(HANG_GUARD) { accepting.await() }
                 // The peer holds the ClientHello and answers nothing: the client is in its handshake.
@@ -256,7 +256,7 @@ class TlsGoodbyeTests {
 
     private val owedBudget = SendBudget(highBytes = 64 shl 20, lowBytes = 16 shl 20)
 
-    private suspend fun ClientSocket.owe(messages: Int) {
+    private suspend fun TcpConnection.owe(messages: Int) {
         val codec = Message(MESSAGE_BYTES)
         repeat(messages) { write(it, codec).fold({ }, { why -> error("not owed: $why") }) }
     }

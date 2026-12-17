@@ -11,11 +11,11 @@ import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.io.OrderedWrites
@@ -26,15 +26,15 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 /**
- * Mock [ClientToServerSocket] for protocol-level testing without network I/O.
+ * Mock [TcpClientConnection] for protocol-level testing without network I/O.
  *
  * Enqueue server responses via [enqueueRead] / [enqueueReadBytes] and
  * inspect client writes via [writtenBuffers].
  */
 @OptIn(InternalSocketApi::class)
-class MockClientToServerSocket(
+class MockTcpClientConnection(
     private val config: TransportConfig = TransportConfig.Default.leaked(),
-) : ClientToServerSocket {
+) : TcpClientConnection {
     private var open = false
 
     override val tls: Tls get() = Tls.None

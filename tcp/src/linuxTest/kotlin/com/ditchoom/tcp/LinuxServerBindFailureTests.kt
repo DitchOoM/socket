@@ -21,7 +21,7 @@ import kotlin.time.Duration.Companion.seconds
 class LinuxServerBindFailureTests {
     /**
      * The listener's descriptor is adopted (counted) before the TLS identity is read, so an identity that cannot be used failed
-     * the bind with the listener still open and counted, and the caller of `LinuxServerSocket.bind` itself holds nothing to close.
+     * the bind with the listener still open and counted, and the caller of `LinuxTcpListener.bind` itself holds nothing to close.
      */
     @Test
     fun aBindWhoseTlsIdentityCannotBeUsedLeavesNoListenerCounted() =
@@ -32,7 +32,7 @@ class LinuxServerBindFailureTests {
                     BufferFactory.Default.wrap("not a certificate".encodeToByteArray()),
                     BufferFactory.Default.wrap(AlpnTestCertificate.KEY_PEM.encodeToByteArray()),
                 )
-            val server = LinuxServerSocket(TransportConfig.Default.leaked().withServerTls(unreadable))
+            val server = LinuxTcpListener(TransportConfig.Default.leaked().withServerTls(unreadable))
             val refused = assertFailsWith<TlsIdentityException> { server.bind(0, "127.0.0.1", 0) }
             assertEquals(TlsIdentityFault.Unreadable, refused.fault)
             assertFalse(server.isListening(), "a bind that failed is not listening")

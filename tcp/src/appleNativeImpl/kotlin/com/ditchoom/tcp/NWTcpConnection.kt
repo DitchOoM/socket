@@ -14,13 +14,13 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_version
 import com.ditchoom.tcp.nwhelpers.nw_helper_unsatisfied_reason
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.CertificateCheck
-import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TcpOption
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
@@ -45,11 +45,11 @@ import platform.Network.nw_connection_t
  * TLS is derived from [TransportConfig.tls] in [open].
  */
 @OptIn(ExperimentalForeignApi::class)
-class NWClientSocketWrapper internal constructor(
+class NWTcpConnection internal constructor(
     config: TransportConfig,
     private val anchors: TrustAnchors,
 ) : NWSocketWrapper(config),
-    ClientToServerSocket {
+    TcpClientConnection {
     constructor(config: TransportConfig = TransportConfig.Default) : this(config, TrustAnchors.System)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */

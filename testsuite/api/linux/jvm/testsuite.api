@@ -100,7 +100,7 @@ public abstract class com/ditchoom/testsuite/harness/NetworkHarnessTestSuite {
 }
 
 public final class com/ditchoom/testsuite/harness/ReadTextKt {
-	public static final fun readText-8Mi8wO0 (Lcom/ditchoom/transport/ClientSocket;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun readText-8Mi8wO0 (Lcom/ditchoom/transport/TcpConnection;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/testsuite/harness/RelayDirection : java/lang/Enum {

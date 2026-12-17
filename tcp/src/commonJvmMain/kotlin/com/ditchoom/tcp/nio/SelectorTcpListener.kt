@@ -16,14 +16,14 @@ import com.ditchoom.tcp.handOff
 import com.ditchoom.tcp.handshakenFlow
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
-import com.ditchoom.tcp.internal.seat.SeatServerToClientSocket
+import com.ditchoom.tcp.internal.seat.SeatAcceptedTcpConnection
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.wrapJvmException
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
 import com.ditchoom.transport.heldUntilReturned
@@ -45,13 +45,13 @@ import kotlin.coroutines.cancellation.CancellationException
  * A listener on plain NIO whose accepted connections are seated on the shared owned loops: an accept with nothing
  * queued waits on the listener's seat, and every read and write of an accepted connection runs on its [TcpSeat][
  * com.ditchoom.tcp.internal.seat.TcpSeat], so no thread is parked in `accept()` or in a read. It is what
- * `ServerSocket.allocate` returns on the JVM and Android. Binds through `socket().bind(…)` because
+ * `TcpListener.allocate` returns on the JVM and Android. Binds through `socket().bind(…)` because
  * `ServerSocketChannel.bind(…)` needs API 24.
  */
 @OptIn(InternalSocketApi::class)
-class SelectorServerSocket(
+class SelectorTcpListener(
     private val config: TransportConfig = TransportConfig.Default,
-) : ServerSocket,
+) : TcpListener,
     TlsTerminatingServer {
     private sealed interface Listener {
         data object Unbound : Listener
@@ -99,7 +99,7 @@ class SelectorServerSocket(
         port: Int,
         host: String?,
         backlog: Int,
-    ): Flow<ClientSocket> {
+    ): Flow<TcpConnection> {
         val tls = config.serverTls?.let { withContext(Dispatchers.IO) { TlsServerContexts.of(it) } }
         // A named port binds host (default localhost), an unnamed one an ephemeral port on every interface that IPv4
         // loopback clients reach (see bindEphemeralServerChannel).
@@ -146,7 +146,7 @@ class SelectorServerSocket(
     private fun handshaken(
         bound: Listener.Bound,
         tls: JvmServerTls,
-    ): Flow<ClientSocket> =
+    ): Flow<TcpConnection> =
         handshakenFlow<AcceptedChannel>(
             maxPending = MAX_PENDING_HANDSHAKES,
             timeout = config.connectTimeout,
@@ -157,7 +157,7 @@ class SelectorServerSocket(
                 val socket =
                     try {
                         offTheAndroidMainThread(onAbandoned = { accepted.channel.closeQuietly() }) {
-                            SeatServerToClientSocket(accepted.channel, config.forAccepted())
+                            SeatAcceptedTcpConnection(accepted.channel, config.forAccepted())
                         }
                     } catch (t: Throwable) {
                         accepted.channel.closeQuietly()
@@ -227,10 +227,10 @@ class SelectorServerSocket(
     }
 
     /** Seats the accepted channel on a shared loop; a connection that cannot reach the collector is closed. */
-    private suspend fun handOver(channel: SocketChannel): ClientSocket =
+    private suspend fun handOver(channel: SocketChannel): TcpConnection =
         try {
             currentCoroutineContext().ensureActive()
-            offTheAndroidMainThread(onAbandoned = { channel.closeQuietly() }) { SeatServerToClientSocket(channel, config.forAccepted()) }
+            offTheAndroidMainThread(onAbandoned = { channel.closeQuietly() }) { SeatAcceptedTcpConnection(channel, config.forAccepted()) }
         } catch (t: Throwable) {
             channel.closeQuietly()
             throw t

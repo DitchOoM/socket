@@ -17,7 +17,7 @@ import com.ditchoom.io.flush
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -36,13 +36,13 @@ import kotlin.test.assertTrue
 class CodecWriteBurstTest {
     private fun withLink(
         config: TransportConfig = TransportConfig.Default.leaked(),
-        test: suspend (ClientSocket, SocketChannel) -> Unit,
+        test: suspend (TcpConnection, SocketChannel) -> Unit,
     ) = runBlocking {
         WriteCounting.enable()
         ServerSocketChannel.open().use { server ->
             server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
             val channel = SocketChannel.open(server.localAddress)
-            val link = SeatServerToClientSocket(channel, config)
+            val link = SeatAcceptedTcpConnection(channel, config)
             try {
                 server.accept().use { peer -> test(link, peer) }
             } finally {

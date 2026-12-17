@@ -6,11 +6,11 @@ import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
-import com.ditchoom.tcp.internal.seat.SeatClientToServerSocket
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ClientToServerSocket
+import com.ditchoom.tcp.internal.seat.SeatTcpClientConnection
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpClientConnection
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -53,11 +53,11 @@ import kotlin.time.Duration.Companion.seconds
  * specification it is Closed.
  */
 abstract class ReadVsCloseModel(
-    newClient: () -> ClientToServerSocket,
+    newClient: () -> TcpClientConnection,
     peerSends: String?,
     peerFin: Boolean,
 ) {
-    private val client: ClientToServerSocket = newClient()
+    private val client: TcpClientConnection = newClient()
     private val peer: Socket
 
     init {
@@ -115,10 +115,10 @@ abstract class ReadVsCloseModel(
 /** The peer's side of every connection, and the connections still to close. */
 internal object ReadVsCloseRig {
     val server: ServerSocket by lazy { ServerSocket(0, 64, InetAddress.getLoopbackAddress()) }
-    private var open: Pair<ClientSocket, Socket>? = null
+    private var open: Pair<TcpConnection, Socket>? = null
 
     fun track(
-        client: ClientSocket,
+        client: TcpConnection,
         peer: Socket,
     ) {
         open = client to peer
@@ -196,7 +196,7 @@ private fun readVsCloseOptions(
 private const val INVOCATIONS = 300
 
 /** The loop-seated client, the only JVM transport. */
-private fun nioSelector() = SeatClientToServerSocket(TransportConfig.Default.leaked())
+private fun nioSelector() = SeatTcpClientConnection(TransportConfig.Default.leaked())
 
 class NioSelectorSilentPeerReadVsCloseLincheckTest : ReadVsCloseModel(::nioSelector, null, false) {
     @Test

@@ -5,14 +5,14 @@ import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
@@ -25,9 +25,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 @OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
-class NodeServerSocket(
+class NodeTcpListener(
     private val config: TransportConfig = TransportConfig.Default,
-) : ServerSocket,
+) : TcpListener,
     TlsTerminatingServer {
     private var server: Server? = null
 
@@ -47,7 +47,7 @@ class NodeServerSocket(
         port: Int,
         host: String?,
         backlog: Int,
-    ): Flow<ClientSocket> {
+    ): Flow<TcpConnection> {
         val tlsConfig = config.serverTls
         // Found unusable here, at bind: an identity Node cannot read never reaches a connection.
         val server = if (tlsConfig == null) halfOpenServer() else tlsServer(NodeServerTls.options(tlsConfig, config.connectTimeout))
@@ -127,7 +127,7 @@ class NodeServerSocket(
             }
 
         server.listenSuspend(port, host, backlog)
-        this@NodeServerSocket.server = server
+        this@NodeTcpListener.server = server
         return flow
     }
 

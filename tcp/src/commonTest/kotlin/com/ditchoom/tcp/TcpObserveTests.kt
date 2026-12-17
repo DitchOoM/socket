@@ -32,7 +32,6 @@ import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.Buffers
 import com.ditchoom.transport.BuffersEnded
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.Defect
@@ -46,13 +45,14 @@ import com.ditchoom.transport.PhaseEnded
 import com.ditchoom.transport.PhaseStarted
 import com.ditchoom.transport.Received
 import com.ditchoom.transport.Sent
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketCloseAsked
 import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.StepHeld
 import com.ditchoom.transport.StillWaiting
 import com.ditchoom.transport.Tcp
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.sansio.Frames
 import com.ditchoom.transport.sansio.body
@@ -80,12 +80,12 @@ class TcpObserveTests {
     private val secretBody = "PAYLOAD-MARKER-4471"
 
     private suspend fun CoroutineScope.roundTrip(config: TransportConfig) {
-        val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
+        val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
         try {
             val serving = launch { server.serve { echoUntilEnd() } }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
-            val closed = async(Dispatchers.Default) { session.runOn(ClientSocket.transport("localhost", server.port, config)) }
+            val closed = async(Dispatchers.Default) { session.runOn(TcpConnection.transport("localhost", server.port, config)) }
             session.send(frames, body(secretBody))
             withTimeout(20.seconds) { frames.received.receive() }
             session.finish(frames)
@@ -197,13 +197,13 @@ class TcpObserveTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val events = Channel<Observed>(Channel.UNLIMITED)
             val config = TransportConfig.Default.observe(Tcp.Info + Buffers.Info, Observer { events.trySend(it) })
-            val server = ServerSocket.bind(0, config, host = "localhost").orReturn { fail("not bound: $it") }
+            val server = TcpListener.bind(0, config, host = "localhost").orReturn { fail("not bound: $it") }
             try {
                 val serving = launch { server.serve { echoUntilEnd() } }
                 val frames = Frames()
                 val session = Session(frames, Limits.Default, Reconnect.Never)
                 val closed =
-                    async(Dispatchers.Default) { session.runOn(ClientSocket.transport("localhost", server.port, TransportConfig.Default)) }
+                    async(Dispatchers.Default) { session.runOn(TcpConnection.transport("localhost", server.port, TransportConfig.Default)) }
                 session.send(frames, body(secretBody))
                 withTimeout(20.seconds) { frames.received.receive() }
                 session.finish(frames)
@@ -228,11 +228,11 @@ class TcpObserveTests {
             if (!tcp()) return@runTestNoTimeSkipping
             for (abort in listOf(false, true)) {
                 val recorder = Recorder(1.MiB, WhenFull.DropOldest)
-                val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
+                val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
                 try {
                     val serving = launch { server.serve { echoUntilEnd() } }
                     val socket =
-                        ClientSocket
+                        TcpConnection
                             .connect("localhost", server.port, TransportConfig.Default.observe(Tcp.Info, recorder))
                             .orReturn { fail("not connected: $it") }
                     if (abort) socket.abort() else socket.close()

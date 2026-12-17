@@ -5,8 +5,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +48,7 @@ class GatheredWriteTests {
     ) {
         if (!networkCapabilities().transports.contains(TransportKind.TCP)) return
         val total = sizes.sum()
-        val server = ServerSocket.allocate()
+        val server = TcpListener.allocate()
         val flow = server.bindLoopback()
         val received = kotlinx.coroutines.CompletableDeferred<ByteArray>()
         val serverJob =
@@ -66,7 +66,7 @@ class GatheredWriteTests {
                     received.complete(got)
                 }
             }
-        val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+        val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
         client.open(server.port(), "127.0.0.1")
         val buffers = sizes.mapIndexed { i, size -> filled(size, i) }
         val wrote = client.writeGathered(buffers, 30.seconds).fold({ it.count }, { error("gathered write failed: $it") })
@@ -107,7 +107,7 @@ class GatheredWriteTests {
             val writers = 6
             val body = 200 * 1024
             val total = writers * (4 + body)
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val flow = server.bindLoopback()
             val received = kotlinx.coroutines.CompletableDeferred<ByteArray>()
             val serverJob =
@@ -125,7 +125,7 @@ class GatheredWriteTests {
                         received.complete(got)
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             (0 until writers)
                 .map { w ->

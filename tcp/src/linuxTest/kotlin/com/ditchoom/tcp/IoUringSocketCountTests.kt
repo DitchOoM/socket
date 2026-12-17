@@ -2,8 +2,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -29,7 +29,7 @@ class IoUringSocketCountTests {
     @Test
     fun aClientWhoseTlsHandshakeFailsLeavesTheCountWhereItWas() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             // The server hangs up on every connection, so a client's handshake reads end-of-stream.
             val acceptJob = launch(Dispatchers.Default) { accepted.collect { it.close() } }
@@ -60,14 +60,14 @@ class IoUringSocketCountTests {
     @Test
     fun concurrentClosesOfOneSocketUncountItOnce() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val server = ServerSocket.allocate()
-            val acceptedSockets = Channel<ClientSocket>(Channel.UNLIMITED)
+            val server = TcpListener.allocate()
+            val acceptedSockets = Channel<TcpConnection>(Channel.UNLIMITED)
             val accepted = server.bindLoopback()
             val acceptJob = launch(Dispatchers.Default) { accepted.collect { acceptedSockets.send(it) } }
             try {
                 val withServer = IoUringManager.activeSockets
                 repeat(ROUNDS) {
-                    val client = ClientSocket.allocate()
+                    val client = TcpConnection.allocate()
                     client.open(server.port(), "127.0.0.1")
                     val serverSide = acceptedSockets.receive()
                     val gate = CompletableDeferred<Unit>()

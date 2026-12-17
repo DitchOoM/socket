@@ -7,7 +7,7 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.isHarnessAvailable
 import com.ditchoom.tcp.runTestNoTimeSkipping
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  * the boundaries fall.
  *
  * Lives in `commonTest` alongside [ExceptionConformanceTests] — both ride the
- * library's own `ClientSocket` via the multiplatform [Toxiproxy] helper, so
+ * library's own `TcpConnection` via the multiplatform [Toxiproxy] helper, so
  * every platform with FULL_SOCKET_ACCESS (JVM, linuxX64, jsNode, Apple)
  * exercises the same partial-read decode invariant.
  */
@@ -65,7 +65,7 @@ class PartialReadConformanceTests {
                 val sent = "✓ checkmark ✓"
                 val sentBytes = sent.encodeToByteArray() // tests may use ByteArray freely
                 val accumulated = ByteArray(sentBytes.size)
-                ClientSocket
+                TcpConnection
                     .connect(
                         harnessHost(),
                         HarnessConfig.toxiproxyEchoPort,

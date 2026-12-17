@@ -48,7 +48,7 @@ VERBS = [
 
 # HELD (open question to the owner, 2026-12-14): `send` -> `write`. Every type that has the `send` verbs also has a member
 # `write` with a ReadBuffer first parameter whose other parameters default: `ByteSink.write(buffer): WriteResult` (a
-# partial write; ClientSocket is a ByteSink), `QuicSendSeam.write(bytes, end = More, policy = ...)`, the WebTransport
+# partial write; TcpConnection is a ByteSink), `QuicSendSeam.write(bytes, end = More, policy = ...)`, the WebTransport
 # streams' `write(bytes, end, policy)`. A member beats an extension, so a renamed `socket.send(bytes)` would compile as
 # `socket.write(bytes)` and silently call the partial member. Plus io's batched `write(codec, value)` (a7/wiresize-write)
 # against `send(value, encoder)` renamed to `write(value, encoder)`. `--with-send` applies these rows once decided.

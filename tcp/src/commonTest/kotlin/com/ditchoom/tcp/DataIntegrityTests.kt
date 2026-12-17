@@ -7,11 +7,11 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.scaled
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -38,7 +38,7 @@ class DataIntegrityTests {
     @Test
     fun binaryDataTransfer() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
 
@@ -56,7 +56,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             accepts.client(client)
 
@@ -94,7 +94,7 @@ class DataIntegrityTests {
         }
 
     private suspend fun testLargeDataTransfer(size: Int) {
-        val server = ServerSocket.allocate()
+        val server = TcpListener.allocate()
         val serverFlow = server.bindLoopback()
         val transferComplete = Mutex(locked = true)
 
@@ -133,7 +133,7 @@ class DataIntegrityTests {
                 }
             }
 
-        val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
+        val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(10.seconds))
         client.open(server.port(), hostname = "127.0.0.1")
         accepts.client(client)
 
@@ -169,7 +169,7 @@ class DataIntegrityTests {
     @Test
     fun bidirectionalDataTransfer() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val testComplete = Mutex(locked = true)
 
@@ -193,7 +193,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
 
             // Send to server
@@ -216,7 +216,7 @@ class DataIntegrityTests {
     @Test
     fun multipleSmallWrites() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
 
@@ -252,7 +252,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             accepts.client(client)
 
@@ -294,7 +294,7 @@ class DataIntegrityTests {
         pause: Duration,
         readDeadline: Duration,
     ) {
-        val server = ServerSocket.allocate()
+        val server = TcpListener.allocate()
         val serverFlow = server.bindLoopback()
         val clientConnected = Mutex(locked = true)
 
@@ -315,7 +315,7 @@ class DataIntegrityTests {
                 }
             }
 
-        val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+        val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
         client.open(server.port(), hostname = "127.0.0.1")
         clientConnected.lockWithTimeout()
 
@@ -342,7 +342,7 @@ class DataIntegrityTests {
      * [readDeadline] expires is not a failure: the next read collects the same bytes. [budget] is
      * checked between reads rather than wrapped around them, so it can never cancel a read mid-flight.
      */
-    private suspend fun ClientSocket.readUntil(
+    private suspend fun TcpConnection.readUntil(
         length: Int,
         readDeadline: Duration,
         budget: Duration,
@@ -369,7 +369,7 @@ class DataIntegrityTests {
     @Test
     fun nullBytesInData() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
 
@@ -387,7 +387,7 @@ class DataIntegrityTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), hostname = "127.0.0.1")
             accepts.client(client)
 

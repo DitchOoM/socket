@@ -2,12 +2,12 @@ package com.ditchoom.transport
 
 import kotlinx.coroutines.flow.Flow
 
-interface ServerSocket {
+interface TcpListener {
     suspend fun bind(
         port: Int = -1,
         host: String? = null,
         backlog: Int = 0,
-    ): Flow<ClientSocket>
+    ): Flow<TcpConnection>
 
     fun isListening(): Boolean
 

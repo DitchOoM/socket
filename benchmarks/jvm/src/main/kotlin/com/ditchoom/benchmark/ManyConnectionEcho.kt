@@ -10,7 +10,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.bind
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.LongAdder
 import kotlin.concurrent.thread
 
 /**
- * Many connections echoing 64 bytes against this library's server: the server under test is `ServerSocket.bind`'s
+ * Many connections echoing 64 bytes against this library's server: the server under test is `TcpListener.bind`'s
  * listener; the load comes from plain NIO client threads that cost the server nothing. Prints throughput, process CPU
  * per operation minus the load generator's, and threads.
  *
@@ -46,7 +46,7 @@ object ManyConnectionEcho {
             }
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val server: BoundServer =
-            runBlocking { ServerSocket.bind(0, host = "127.0.0.1", backlog = 4096).orReturn { error("not bound: $it") } }
+            runBlocking { TcpListener.bind(0, host = "127.0.0.1", backlog = 4096).orReturn { error("not bound: $it") } }
         scope.launch {
             server.serve {
                 val peer = this

@@ -42,8 +42,8 @@ import kotlin.time.Duration
 /**
  * A link of ordered bytes held in memory, behind the same [ScopedReads] and [ScopedSends] a socket has: only the bytes are
  * made up. What the peer sends is what is [enqueue]d, one call a chunk; what this side sends is [sent]. Nothing here has a
- * clock or a thread: a wait follows the coroutine scheduler it runs on. `:testkit`'s `FakeClientSocket` is this
- * behind a [ClientSocket].
+ * clock or a thread: a wait follows the coroutine scheduler it runs on. `:testkit`'s `FakeTcpConnection` is this
+ * behind a [TcpConnection].
  */
 @InternalSocketApi
 @OptIn(ExperimentalAtomicApi::class)

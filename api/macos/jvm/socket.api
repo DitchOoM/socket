@@ -457,39 +457,6 @@ public final class com/ditchoom/transport/ClientCertificateRejectedException : c
 	public final fun getRejection ()Lcom/ditchoom/transport/PeerCertificateRejection;
 }
 
-public abstract interface class com/ditchoom/transport/ClientSocket : com/ditchoom/io/ByteIn, com/ditchoom/io/ByteOut, com/ditchoom/transport/SocketController {
-	public static final field Companion Lcom/ditchoom/transport/ClientSocket$Companion;
-	public abstract fun abort ()V
-	public abstract fun getTls ()Lcom/ditchoom/transport/Tls;
-}
-
-public final class com/ditchoom/transport/ClientSocket$Companion {
-}
-
-public final class com/ditchoom/transport/ClientSocket$DefaultImpls {
-	public static fun close (Lcom/ditchoom/transport/ClientSocket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/transport/ClientSocket;)J
-	public static fun getMemory (Lcom/ditchoom/transport/ClientSocket;)Lcom/ditchoom/buffer/BufferFactory;
-	public static fun writeAvailable (Lcom/ditchoom/transport/ClientSocket;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/transport/ClientSocket;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/transport/ClientSocket;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
-public abstract interface class com/ditchoom/transport/ClientToServerSocket : com/ditchoom/transport/ClientSocket {
-	public abstract fun open (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun open$default (Lcom/ditchoom/transport/ClientToServerSocket;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
-public final class com/ditchoom/transport/ClientToServerSocket$DefaultImpls {
-	public static fun close (Lcom/ditchoom/transport/ClientToServerSocket;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/transport/ClientToServerSocket;)J
-	public static fun getMemory (Lcom/ditchoom/transport/ClientToServerSocket;)Lcom/ditchoom/buffer/BufferFactory;
-	public static synthetic fun open$default (Lcom/ditchoom/transport/ClientToServerSocket;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static fun writeAvailable (Lcom/ditchoom/transport/ClientToServerSocket;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/transport/ClientToServerSocket;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/transport/ClientToServerSocket;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public abstract interface class com/ditchoom/transport/ClientTrust {
 }
 
@@ -1818,22 +1785,6 @@ public final class com/ditchoom/transport/ServerCertificateRejectedException : c
 	public final fun getRejection ()Lcom/ditchoom/transport/PeerCertificateRejection;
 }
 
-public abstract interface class com/ditchoom/transport/ServerSocket {
-	public static final field Companion Lcom/ditchoom/transport/ServerSocket$Companion;
-	public abstract fun bind (ILjava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun bind$default (Lcom/ditchoom/transport/ServerSocket;ILjava/lang/String;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun isListening ()Z
-	public abstract fun port ()I
-}
-
-public final class com/ditchoom/transport/ServerSocket$Companion {
-}
-
-public final class com/ditchoom/transport/ServerSocket$DefaultImpls {
-	public static synthetic fun bind$default (Lcom/ditchoom/transport/ServerSocket;ILjava/lang/String;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
 public final class com/ditchoom/transport/SizeClass {
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/transport/SizeClass;
 	public fun equals (Ljava/lang/Object;)Z
@@ -2025,8 +1976,8 @@ public final class com/ditchoom/transport/SocketLinkTurn$Companion {
 }
 
 public abstract interface class com/ditchoom/transport/SocketNetwork {
-	public abstract fun allocateClient (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/ClientToServerSocket;
-	public abstract fun allocateServer (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/ServerSocket;
+	public abstract fun allocateClient (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TcpClientConnection;
+	public abstract fun allocateServer (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TcpListener;
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;
 }
 
@@ -2237,6 +2188,55 @@ public final class com/ditchoom/transport/SystemTrustFailure$UnreadableCertifica
 
 public final class com/ditchoom/transport/Tcp : com/ditchoom/sansio/Layer {
 	public static final field INSTANCE Lcom/ditchoom/transport/Tcp;
+}
+
+public abstract interface class com/ditchoom/transport/TcpClientConnection : com/ditchoom/transport/TcpConnection {
+	public abstract fun open (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lcom/ditchoom/transport/TcpClientConnection;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/TcpClientConnection$DefaultImpls {
+	public static fun close (Lcom/ditchoom/transport/TcpClientConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/transport/TcpClientConnection;)J
+	public static fun getMemory (Lcom/ditchoom/transport/TcpClientConnection;)Lcom/ditchoom/buffer/BufferFactory;
+	public static synthetic fun open$default (Lcom/ditchoom/transport/TcpClientConnection;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun writeAvailable (Lcom/ditchoom/transport/TcpClientConnection;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/transport/TcpClientConnection;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/transport/TcpClientConnection;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/transport/TcpConnection : com/ditchoom/io/ByteIn, com/ditchoom/io/ByteOut, com/ditchoom/transport/SocketController {
+	public static final field Companion Lcom/ditchoom/transport/TcpConnection$Companion;
+	public abstract fun abort ()V
+	public abstract fun getTls ()Lcom/ditchoom/transport/Tls;
+}
+
+public final class com/ditchoom/transport/TcpConnection$Companion {
+}
+
+public final class com/ditchoom/transport/TcpConnection$DefaultImpls {
+	public static fun close (Lcom/ditchoom/transport/TcpConnection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun getMaxFrameBytes-6dmygjs (Lcom/ditchoom/transport/TcpConnection;)J
+	public static fun getMemory (Lcom/ditchoom/transport/TcpConnection;)Lcom/ditchoom/buffer/BufferFactory;
+	public static fun writeAvailable (Lcom/ditchoom/transport/TcpConnection;Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun writeGathered-ZI32KNc (Lcom/ditchoom/transport/TcpConnection;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/transport/TcpConnection;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/transport/TcpListener {
+	public static final field Companion Lcom/ditchoom/transport/TcpListener$Companion;
+	public abstract fun bind (ILjava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun bind$default (Lcom/ditchoom/transport/TcpListener;ILjava/lang/String;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun isListening ()Z
+	public abstract fun port ()I
+}
+
+public final class com/ditchoom/transport/TcpListener$Companion {
+}
+
+public final class com/ditchoom/transport/TcpListener$DefaultImpls {
+	public static synthetic fun bind$default (Lcom/ditchoom/transport/TcpListener;ILjava/lang/String;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/transport/TcpOption : java/lang/Enum {

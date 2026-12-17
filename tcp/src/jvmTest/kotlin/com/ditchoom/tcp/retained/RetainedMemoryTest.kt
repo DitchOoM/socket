@@ -8,9 +8,9 @@ import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.testkit.evidence.PerfEvidence
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
@@ -151,12 +151,12 @@ class RetainedMemoryTest {
             val port = peer.line().removePrefix("PORT ").toInt()
             val config = if (tls) TransportConfig.Default.leaked().withTls(TlsConfig.Insecure) else TransportConfig.Default.leaked()
             val scope = CoroutineScope(Dispatchers.Default)
-            val held = ArrayList<ClientSocket>()
+            val held = ArrayList<TcpConnection>()
             val reads = ArrayList<Job>()
 
             suspend fun open(count: Int) {
                 repeat(count) {
-                    val socket = ClientSocket.connect("127.0.0.1", port, config).orReturn { fail("no connection: $it") }
+                    val socket = TcpConnection.connect("127.0.0.1", port, config).orReturn { fail("no connection: $it") }
                     socket.writeString("x")
                     assertEquals("x", socket.readString(deadline = 30.seconds))
                     held += socket
@@ -165,9 +165,9 @@ class RetainedMemoryTest {
             }
             try {
                 // The first connections pay for loops, pools and class loading; they are closed before the baseline.
-                val warm = ArrayList<ClientSocket>()
+                val warm = ArrayList<TcpConnection>()
                 repeat(WARM_UP) {
-                    val socket = ClientSocket.connect("127.0.0.1", port, config).orReturn { fail("no connection: $it") }
+                    val socket = TcpConnection.connect("127.0.0.1", port, config).orReturn { fail("no connection: $it") }
                     socket.writeString("x")
                     socket.readString(deadline = 30.seconds)
                     warm += socket
@@ -195,7 +195,7 @@ class RetainedMemoryTest {
             } else {
                 TransportConfig.Default.leaked()
             }
-        val server = ServerSocket.bind(0, config, "127.0.0.1", 4096).orReturn { fail("not bound: $it") }
+        val server = TcpListener.bind(0, config, "127.0.0.1", 4096).orReturn { fail("not bound: $it") }
         val serving =
             scope.launch {
                 server.serve {

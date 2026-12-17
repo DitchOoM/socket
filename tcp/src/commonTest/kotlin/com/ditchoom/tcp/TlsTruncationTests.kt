@@ -12,8 +12,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
@@ -36,7 +36,7 @@ import kotlin.time.TimeSource
 class TlsTruncationTests {
     private suspend fun cutAt(
         cutAfter: Int,
-        test: suspend (ClientSocket) -> Unit,
+        test: suspend (TcpConnection) -> Unit,
     ): TlsCutProxy {
         val server = startAlpnTlsServer(ServerAlpn.Absent, ServerEnds.AfterTheFirstEcho)
         val proxy = TlsCutProxy(server.port, REPLY.length, cutAfter)
@@ -46,7 +46,7 @@ class TlsTruncationTests {
             try {
                 withTimeout(20.seconds) {
                     val client =
-                        ClientSocket
+                        TcpConnection
                             .connect(
                                 "127.0.0.1",
                                 proxy.port(),
@@ -83,7 +83,7 @@ class TlsTruncationTests {
         }.record
 
     /** How a read ended, as text: the bytes it had, or the end it came to. */
-    private suspend fun ended(client: ClientSocket): String =
+    private suspend fun ended(client: TcpConnection): String =
         client.read(Deadline.Within(10.seconds)) { consume() }.fold(
             { "$it more bytes" },
             { why ->

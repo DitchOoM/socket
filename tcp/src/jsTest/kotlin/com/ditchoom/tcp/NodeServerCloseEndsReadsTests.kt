@@ -4,8 +4,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +26,7 @@ class NodeServerCloseEndsReadsTests {
     @Test
     fun aReadOnAnAcceptedConnectionEndsWhenTheServerCloses() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             val reading = CompletableDeferred<Unit>()
             val readEnded = CompletableDeferred<Result<Failure?>>()
@@ -38,7 +38,7 @@ class NodeServerCloseEndsReadsTests {
                     }
                 }
             }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked())
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked())
             client.open(server.port(), "127.0.0.1")
             withTimeout(5.seconds) { reading.await() }
             server.close()
@@ -53,7 +53,7 @@ class NodeServerCloseEndsReadsTests {
             // The order is forced: on Node's one thread, `cancel` only schedules the collector's end, and `close` runs
             // to its wait for the server's `close` event before that end (the flow's `awaitClose`) runs. That end used to
             // remove every listener of the server, the one `close` waits on included, so `close` waited forever.
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             val collecting = CompletableDeferred<Unit>()
             val serving =
@@ -63,7 +63,7 @@ class NodeServerCloseEndsReadsTests {
                         client.close()
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked())
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked())
             client.open(server.port(), "127.0.0.1")
             withTimeout(5.seconds) { collecting.await() }
             serving.cancel()

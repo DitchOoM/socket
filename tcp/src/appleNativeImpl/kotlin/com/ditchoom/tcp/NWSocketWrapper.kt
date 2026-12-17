@@ -32,7 +32,6 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tcp_receive
 import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
@@ -49,6 +48,7 @@ import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
@@ -82,7 +82,7 @@ import kotlin.time.Duration
 open class NWSocketWrapper(
     /** Injected-once configuration, supplied at `allocate(config)` / accept time. */
     internal val config: TransportConfig = TransportConfig.Default,
-) : ClientSocket {
+) : TcpConnection {
     override val tls: Tls get() = Tls.None
     internal var connection: nw_connection_t = null
         private set

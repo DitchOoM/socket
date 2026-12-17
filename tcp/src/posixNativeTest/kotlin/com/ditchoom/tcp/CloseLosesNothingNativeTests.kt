@@ -4,9 +4,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
 import kotlinx.coroutines.CompletableDeferred
@@ -33,7 +33,7 @@ class CloseLosesNothingNativeTests {
             try {
                 val accepting = async { listener.accept() }
                 val client =
-                    ClientSocket
+                    TcpConnection
                         .connect("127.0.0.1", listener.port, TransportConfig.Default)
                         .orReturn { error("no connection: $it") }
                 val peer = withTimeout(RAW_HANG_GUARD) { accepting.await() }
@@ -56,8 +56,8 @@ class CloseLosesNothingNativeTests {
     @Test
     fun anAcceptedSocketClosedWithUnreadBytesIsEndedByAFinAfterItsData() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            val server = ServerSocket.allocate()
-            val accepted = CompletableDeferred<ClientSocket>()
+            val server = TcpListener.allocate()
+            val accepted = CompletableDeferred<TcpConnection>()
             val connections = server.bindLoopback()
             val accepting = launch { connections.collect { accepted.complete(it) } }
             try {

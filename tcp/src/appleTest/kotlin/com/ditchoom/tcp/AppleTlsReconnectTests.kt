@@ -49,7 +49,7 @@ class AppleTlsReconnectTests {
             try {
                 val seen =
                     listOf("localhost", "other.test").map {
-                        NWClientSocketWrapper(anyNameIsLoopback(TlsConfig.Insecure)).handshakeAs(it, server.port)
+                        NWTcpConnection(anyNameIsLoopback(TlsConfig.Insecure)).handshakeAs(it, server.port)
                     }
                 assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Full), seen)
             } finally {

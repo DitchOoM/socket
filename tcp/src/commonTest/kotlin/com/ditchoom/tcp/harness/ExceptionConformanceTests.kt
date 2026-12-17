@@ -10,9 +10,9 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.isHarnessAvailable
 import com.ditchoom.tcp.runTestNoTimeSkipping
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
@@ -50,7 +50,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * Lives in `commonTest`: every platform with FULL_SOCKET_ACCESS (JVM, linuxX64,
  * jsNode, Apple) runs these same assertions against the same toxics. The
- * `Toxiproxy` helper rides the library's own multiplatform `ClientSocket`, so
+ * `Toxiproxy` helper rides the library's own multiplatform `TcpConnection`, so
  * no platform-specific HTTP client is needed.
  *
  * Replaces the inspection-only `ExceptionIntegrationTests.writeAfterPeerClose_…` /
@@ -86,7 +86,7 @@ class ExceptionConformanceTests {
             Toxiproxy.ensureDefaultProxies()
             try {
                 val socket =
-                    ClientSocket
+                    TcpConnection
                         .connect(
                             harnessHost(),
                             HarnessConfig.toxiproxyEchoPort,
@@ -152,7 +152,7 @@ class ExceptionConformanceTests {
             Toxiproxy.ensureDefaultProxies()
             try {
                 val socket =
-                    ClientSocket
+                    TcpConnection
                         .connect(
                             harnessHost(),
                             HarnessConfig.toxiproxyEchoPort,
@@ -234,7 +234,7 @@ class ExceptionConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val socket =
-                ClientSocket
+                TcpConnection
                     .connect(
                         harnessHost(),
                         HarnessConfig.rstPort,

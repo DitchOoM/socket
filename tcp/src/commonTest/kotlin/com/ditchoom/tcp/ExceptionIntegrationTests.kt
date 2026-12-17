@@ -4,13 +4,13 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.scaled
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
@@ -61,7 +61,7 @@ class ExceptionIntegrationTests {
             val started = TimeSource.Monotonic.markNow()
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(DNS_FAILURE_RESOLVER_BUDGET))
+                    val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(DNS_FAILURE_RESOLVER_BUDGET))
                     socket.open(
                         port = 80,
                         hostname = "this.host.does.not.exist.invalid",
@@ -97,7 +97,7 @@ class ExceptionIntegrationTests {
             val port = REFUSED_PORT
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
+                    val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
                     socket.open(port = port, hostname = "127.0.0.1")
                     socket.close()
                     fail("Should have thrown for connection refused")
@@ -114,7 +114,7 @@ class ExceptionIntegrationTests {
     @Test
     fun readAfterPeerClose_producesSocketClosedException() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
@@ -126,7 +126,7 @@ class ExceptionIntegrationTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -154,7 +154,7 @@ class ExceptionIntegrationTests {
     @Test
     fun serverImmediateClose_clientReadProducesSocketClosedException() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
@@ -166,7 +166,7 @@ class ExceptionIntegrationTests {
                     }
                 }
 
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
             serverReady.lockWithTimeout()
 
@@ -212,7 +212,7 @@ class ExceptionIntegrationTests {
             fun phase(what: String) {
                 phases += "+${started.elapsedNow()} $what"
             }
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val serverFlow = server.bindLoopback()
             phase("server bound on port ${server.port()}")
             val accepts = AcceptLog()
@@ -258,7 +258,7 @@ class ExceptionIntegrationTests {
             suspend fun diagnostics() =
                 "phases:\n  ${phases.joinToString("\n  ")}\n" +
                     "${accepts.describe()}\n" +
-                    "server: ${(server as? ServerSocketDiagnostics)?.diagnostics() ?: "no diagnostics on this platform"}\n" +
+                    "server: ${(server as? TcpListenerDiagnostics)?.diagnostics() ?: "no diagnostics on this platform"}\n" +
                     "client: $ex"
             // A slow pass is the next failure's data: CI once took 12 s here against a 5 s bound.
             if (connectTook >
@@ -286,7 +286,7 @@ class ExceptionIntegrationTests {
             val port = REFUSED_PORT
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
+                    val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
                     socket.open(port = port, hostname = "127.0.0.1")
                     socket.close()
                     fail("Should have thrown")
@@ -302,7 +302,7 @@ class ExceptionIntegrationTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val ex =
                 try {
-                    val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                    val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                     socket.open(port = 80, hostname = "nonexistent.test.invalid")
                     socket.close()
                     fail("Should have thrown")

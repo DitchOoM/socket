@@ -83,7 +83,7 @@ class CodecWriteAbMeasurement {
             ServerSocketChannel.open().use { server ->
                 server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
                 val channel = SocketChannel.open(server.localAddress)
-                val link = SeatServerToClientSocket(channel, TransportConfig.Default)
+                val link = SeatAcceptedTcpConnection(channel, TransportConfig.Default)
                 val peer = server.accept()
                 val reader =
                     Thread {
@@ -144,7 +144,7 @@ class CodecWriteAbMeasurement {
     }
 
     private suspend fun cell(
-        link: com.ditchoom.transport.ClientSocket,
+        link: com.ditchoom.transport.TcpConnection,
         mode: String,
         size: Int,
         burst: Int,

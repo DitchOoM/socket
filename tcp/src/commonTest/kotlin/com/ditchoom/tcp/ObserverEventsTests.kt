@@ -18,7 +18,6 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.AttemptResult
 import com.ditchoom.transport.BuffersEnded
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.ConnectPhase
 import com.ditchoom.transport.ConnectStep
@@ -34,8 +33,9 @@ import com.ditchoom.transport.PhaseKind
 import com.ditchoom.transport.PhaseStarted
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketCloseAsked
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.cancelAndJoin
@@ -95,7 +95,7 @@ class ObserverEventsTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val seen = Seen()
-            val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
+            val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
             val port = server.port // a closed server's port is no longer known
             try {
                 coroutineScope {
@@ -109,7 +109,7 @@ class ObserverEventsTests {
                             }
                         }
                     val end =
-                        ClientSocket
+                        TcpConnection
                             .connect("observed.test", port, named.observe(AllLayers.Info, seen.observer)) { readEach { } }
                             .orReturn { fail("not connected: $it") }
                     assertSame(End.PeerFinished, end)
@@ -139,9 +139,9 @@ class ObserverEventsTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val seen = Seen()
-            val closedPort = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }.let { it.port.also { _ -> it.close() } }
+            val closedPort = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }.let { it.port.also { _ -> it.close() } }
             val why =
-                ClientSocket
+                TcpConnection
                     .connect(
                         "observed.test",
                         closedPort,
@@ -164,7 +164,7 @@ class ObserverEventsTests {
             val seen = Seen()
             val bug = IllegalStateException("handler bug")
             val server =
-                ServerSocket
+                TcpListener
                     .bindLoopback(
                         0,
                         TransportConfig.Default.leaked().observe(AllLayers.Info, seen.observer),
@@ -173,7 +173,7 @@ class ObserverEventsTests {
                 coroutineScope {
                     val serving = launch { server.serve { throw bug } }
                     repeat(2) {
-                        ClientSocket.connect(LOOPBACK, server.port) { readEach { } }.orReturn { fail("not connected: $it") }
+                        TcpConnection.connect(LOOPBACK, server.port) { readEach { } }.orReturn { fail("not connected: $it") }
                     }
                     serving.cancelAndJoin()
                 }

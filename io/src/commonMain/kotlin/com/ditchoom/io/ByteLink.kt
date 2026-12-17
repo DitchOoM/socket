@@ -11,7 +11,7 @@ import com.ditchoom.sansio.LinkInfo
 
 /**
  * One dialed link as the pump drives it: an ordered byte stream in each direction. A socket module adapts its own
- * stream to this (a `ClientSocket`, a QUIC stream) and hands it to [drive]; the pump does the rest.
+ * stream to this (a `TcpConnection`, a QUIC stream) and hands it to [drive]; the pump does the rest.
  *
  * The pump calls [read] from one coroutine and [write]/[finish] from another, each one call at a time; [stop] and
  * [abort] from its lane; [close] once, last, after every other call returned.

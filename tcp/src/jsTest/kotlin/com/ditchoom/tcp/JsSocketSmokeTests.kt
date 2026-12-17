@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.isNodeJs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,9 +32,9 @@ class JsSocketSmokeTests {
     fun clientSocketAllocate_constructsOnNode_throwsInBrowser() {
         if (isNodeJs) {
             // Node has net.Socket — allocate() must hand back a real client socket.
-            assertNotNull(ClientSocket.allocate(), "Node must construct a NodeClientSocket")
+            assertNotNull(TcpConnection.allocate(), "Node must construct a NodeTcpConnection")
         } else {
-            val ex = assertFailsWith<UnsupportedOperationException> { ClientSocket.allocate() }
+            val ex = assertFailsWith<UnsupportedOperationException> { TcpConnection.allocate() }
             assertTrue(
                 ex.message?.contains("not supported in the browser") == true,
                 "expected the documented browser message, got: ${ex.message}",
@@ -45,9 +45,9 @@ class JsSocketSmokeTests {
     @Test
     fun serverSocketAllocate_constructsOnNode_throwsInBrowser() {
         if (isNodeJs) {
-            assertNotNull(ServerSocket.allocate(), "Node must construct a NodeServerSocket")
+            assertNotNull(TcpListener.allocate(), "Node must construct a NodeTcpListener")
         } else {
-            val ex = assertFailsWith<UnsupportedOperationException> { ServerSocket.allocate() }
+            val ex = assertFailsWith<UnsupportedOperationException> { TcpListener.allocate() }
             assertTrue(
                 ex.message?.contains("not supported in the browser") == true,
                 "expected the documented browser message, got: ${ex.message}",

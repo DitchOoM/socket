@@ -24,7 +24,7 @@ import com.ditchoom.transport.TransportConfig
  *
  * ```
  * val config = TransportConfig.Default.withNetworkMonitor()
- * Session(MqttMachines(), Limits.Default, Reconnect.Default).runOn(ClientSocket.transport("broker.example.com", 1883, config))
+ * Session(MqttMachines(), Limits.Default, Reconnect.Default).runOn(TcpConnection.transport("broker.example.com", 1883, config))
  * ```
  */
 @ExperimentalSansIoApi

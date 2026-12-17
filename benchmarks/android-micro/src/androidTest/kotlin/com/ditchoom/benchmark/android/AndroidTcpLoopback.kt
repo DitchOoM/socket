@@ -14,9 +14,9 @@ import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,16 +38,16 @@ class AndroidTcpLoopback(
     val received = AtomicLong()
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val server: BoundServer
-    val clients: List<ClientSocket>
+    val clients: List<TcpConnection>
 
     init {
-        server = runBlocking { ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") } }
+        server = runBlocking { TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") } }
         serverScope.launch { server.serve { serve(this) } }
         val port = server.port
-        this.clients = runBlocking { List(clients) { ClientSocket.connect("127.0.0.1", port).orReturn { error("no connection: $it") } } }
+        this.clients = runBlocking { List(clients) { TcpConnection.connect("127.0.0.1", port).orReturn { error("no connection: $it") } } }
     }
 
-    private suspend fun serve(peer: ClientSocket) {
+    private suspend fun serve(peer: TcpConnection) {
         val scratch = BufferFactory.Default.allocate(SCRATCH_BYTES.bytes)
         try {
             while (true) {
@@ -83,7 +83,7 @@ class AndroidTcpLoopback(
 }
 
 /** Writes [request] (from position 0) and reads until as many bytes came back. */
-internal suspend fun ClientSocket.roundTrip(request: PlatformBuffer): Int {
+internal suspend fun TcpConnection.roundTrip(request: PlatformBuffer): Int {
     val size = request.limit()
     request.position(0)
     writeFully(request, IO_TIMEOUT)

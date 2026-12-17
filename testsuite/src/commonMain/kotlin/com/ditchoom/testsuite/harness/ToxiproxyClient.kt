@@ -2,12 +2,12 @@ package com.ditchoom.testsuite.harness
 
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Toxiproxy 2.x control-API client over the library's own [ClientSocket] —
+ * Toxiproxy 2.x control-API client over the library's own [TcpConnection] —
  * the consumer-facing generalization of the root module's commonTest `Toxiproxy`
  * helper (which stays where it is: the root module can't depend on this module
  * without a project cycle).
@@ -27,7 +27,7 @@ class ToxiproxyClient(
      */
     suspend fun isAvailable(): Boolean =
         try {
-            ClientSocket
+            TcpConnection
                 .connect(host, apiPort, TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
                     // immediate close — we just needed to know the API is alive
                 }.orReturn { error("no connection: $it") }

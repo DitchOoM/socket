@@ -30,8 +30,8 @@ import kotlin.time.Duration.Companion.seconds
 class ReadBufferContractTests {
     private val testData = "Hello, World!"
 
-    private fun mockWithData(): MockClientToServerSocket {
-        val mock = MockClientToServerSocket(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+    private fun mockWithData(): MockTcpClientConnection {
+        val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
         val buf = BufferFactory.Default.allocate(64.bytes)
         buf.writeText(testData)
         buf.resetForRead()
@@ -125,7 +125,7 @@ class ReadBufferContractTests {
     @Test
     fun byteStreamLargeReadDoesNotOverflow() =
         runTest {
-            val mock = MockClientToServerSocket(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             // 64KB payload — well above the 8KB defaultBufferSize
             val size = 65536
             val largeBuf = BufferFactory.Default.allocate(size.bytes)
@@ -152,7 +152,7 @@ class ReadBufferContractTests {
     @Test
     fun consecutiveReadsEachReturnCorrectData() =
         runTest {
-            val mock = MockClientToServerSocket(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             listOf("first", "second", "third").forEach { msg ->
                 val buf = BufferFactory.Default.allocate(32.bytes)
                 buf.writeText(msg)

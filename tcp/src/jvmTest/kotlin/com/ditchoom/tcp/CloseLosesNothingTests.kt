@@ -5,10 +5,10 @@ package com.ditchoom.tcp
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.write
 import com.ditchoom.tcp.RawTlsPeer.Seen
-import com.ditchoom.tcp.internal.seat.SeatClientSocket
-import com.ditchoom.tcp.internal.seat.SeatServerToClientSocket
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.tcp.internal.seat.SeatAcceptedTcpConnection
+import com.ditchoom.tcp.internal.seat.SeatTcpConnection
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
@@ -80,7 +80,7 @@ class CloseLosesNothingTests {
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { listener ->
                 val accepting = async(Dispatchers.IO) { listener.accept() }
                 val client =
-                    ClientSocket
+                    TcpConnection
                         .connect("127.0.0.1", listener.localPort, TransportConfig.Default)
                         .fold({ it }, { why -> error("no connection: $why") })
                 withContext(Dispatchers.IO) {
@@ -88,7 +88,7 @@ class CloseLosesNothingTests {
                     peer.use {
                         peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
                         peer.getOutputStream().flush()
-                        awaitUnread((client as SeatClientSocket).nioChannel)
+                        awaitUnread((client as SeatTcpConnection).nioChannel)
                         client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
                         client.close()
                         assertEquals(PlainSeen(14, reset = false), readPlain(peer))
@@ -106,7 +106,7 @@ class CloseLosesNothingTests {
                 withContext(Dispatchers.IO) {
                     Socket(InetAddress.getByName("127.0.0.1"), port).use { peer ->
                         val accepted = listener.accept()
-                        val server = SeatServerToClientSocket(accepted, TransportConfig.Default)
+                        val server = SeatAcceptedTcpConnection(accepted, TransportConfig.Default)
                         peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
                         peer.getOutputStream().flush()
                         awaitUnread(server.nioChannel)
@@ -124,13 +124,13 @@ class CloseLosesNothingTests {
             RawTlsPeer().use { peer ->
                 val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
                 val client =
-                    ClientSocket
+                    TcpConnection
                         .connect("127.0.0.1", peer.port, TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
                         .fold({ it }, { why -> error("no connection: $why") })
                 withTimeout(HANG_GUARD) { handshaking.await() }
                 withContext(Dispatchers.IO) {
                     peer.sendData(UNREAD)
-                    awaitUnread((client as SeatClientSocket).nioChannel)
+                    awaitUnread((client as SeatTcpConnection).nioChannel)
                     client.write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
                     client.close()
                     assertEquals(listOf(Seen.Data(14), Seen.CloseNotify, Seen.Fin), withTimeout(HANG_GUARD) { peer.readAll() })
@@ -149,7 +149,7 @@ class CloseLosesNothingTests {
                 CloseLosesNothingTests::class,
                 handler = {
                     handshaken.complete(Unit)
-                    awaitUnread((this as SeatClientSocket).nioChannel)
+                    awaitUnread((this as SeatTcpConnection).nioChannel)
                     write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
                     close()
                     closed.complete(Unit)
@@ -190,10 +190,10 @@ class CloseLosesNothingTests {
             ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { listener ->
                 val accepting = async(Dispatchers.IO) { listener.accept() }
                 val client =
-                    ClientSocket
+                    TcpConnection
                         .connect("127.0.0.1", listener.localPort, TransportConfig.Default)
                         .fold({ it }, { why -> error("no connection: $why") })
-                val channel = (client as SeatClientSocket).nioChannel
+                val channel = (client as SeatTcpConnection).nioChannel
                 withContext(Dispatchers.IO) {
                     val peer = withTimeout(HANG_GUARD) { accepting.await() }
                     peer.use {
@@ -222,7 +222,7 @@ class CloseLosesNothingTests {
                 withContext(Dispatchers.IO) {
                     Socket(InetAddress.getByName("127.0.0.1"), port).use { peer ->
                         val accepted = listener.accept()
-                        val server = SeatServerToClientSocket(accepted, TransportConfig.Default)
+                        val server = SeatAcceptedTcpConnection(accepted, TransportConfig.Default)
                         peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
                         peer.getOutputStream().flush()
                         awaitUnread(server.nioChannel)
@@ -245,11 +245,11 @@ class CloseLosesNothingTests {
             RawTlsPeer().use { peer ->
                 val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
                 val client =
-                    ClientSocket
+                    TcpConnection
                         .connect("127.0.0.1", peer.port, TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
                         .fold({ it }, { why -> error("no connection: $why") })
                 withTimeout(HANG_GUARD) { handshaking.await() }
-                val channel = (client as SeatClientSocket).nioChannel
+                val channel = (client as SeatTcpConnection).nioChannel
                 withContext(Dispatchers.IO) {
                     peer.sendData(UNREAD)
                     awaitUnread(channel)
@@ -273,7 +273,7 @@ class CloseLosesNothingTests {
                 CloseLosesNothingTests::class,
                 handler = {
                     handshaken.complete(Unit)
-                    val channel = (this as SeatClientSocket).nioChannel
+                    val channel = (this as SeatTcpConnection).nioChannel
                     awaitUnread(channel)
                     write(bytesOf("hello, goodbye")).fold({ }, { error("not sent: $it") })
                     close()

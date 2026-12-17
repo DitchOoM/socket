@@ -127,7 +127,7 @@ kotlin {
         jvmMain.dependencies {
             // udp-toxi sidecar (jvmMain-only): the relay's UDP data plane dogfoods :udp's
             // UdpSocket (ReadBuffer/WriteBuffer at the boundary, no ByteArray) exactly as the controller
-            // dogfoods ServerSocket. JVM-only — the sidecar ships as a docker image built by udpToxiJar;
+            // dogfoods TcpListener. JVM-only — the sidecar ships as a docker image built by udpToxiJar;
             // Android never runs it, so this never widens the android/native published surface.
             implementation(project(":udp"))
         }
@@ -364,7 +364,7 @@ tasks.register<Jar>("controllerJar") {
 // it. Wired as a dependsOn of the root `harnessUp` so `docker compose up` always
 // sees a jar matching the current source.
 //
-// Arch-neutral (pure JVM: TCP control plane on ServerSocket, UDP data plane on
+// Arch-neutral (pure JVM: TCP control plane on TcpListener, UDP data plane on
 // :udp's NIO channel, no natives loaded), so the one jar runs under both
 // halves of the eclipse-temurin multi-arch base image.
 tasks.register<Jar>("udpToxiJar") {

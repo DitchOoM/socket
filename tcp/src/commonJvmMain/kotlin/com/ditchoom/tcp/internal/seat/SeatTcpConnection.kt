@@ -31,7 +31,7 @@ import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.WRITE_EXPIRED
 import com.ditchoom.tcp.internal.nio.moveInto
 import com.ditchoom.tcp.internal.nio.util.remoteAddressOrNull
-import com.ditchoom.tcp.nio.ByteBufferClientSocket
+import com.ditchoom.tcp.nio.ByteBufferTcpConnection
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
@@ -67,11 +67,11 @@ import kotlin.time.Duration
  * [jvmTcpTransport] is [JvmTcpTransport.OwnedLoop].
  */
 @OptIn(InternalSocketApi::class)
-internal abstract class SeatClientSocket(
+internal abstract class SeatTcpConnection(
     config: TransportConfig,
     /** False reads in the configured room always (for a test that counts what one read of a known size allocates). */
     private val adaptiveReads: Boolean = true,
-) : ByteBufferClientSocket<SocketChannel>(config) {
+) : ByteBufferTcpConnection<SocketChannel>(config) {
     /** The seat, made once the channel exists: by the connect that won, or at accept. */
     protected lateinit var seat: TcpSeat
 
@@ -170,7 +170,7 @@ internal abstract class SeatClientSocket(
 
     /** Scoped sends: straight to the seat's writer when the link is free, else as any write. */
     private inner class SeatWrites : WriteRoute {
-        private val inOrder = OrderedWrites(this@SeatClientSocket::writeAvailable)
+        private val inOrder = OrderedWrites(this@SeatTcpConnection::writeAvailable)
 
         override fun now(bytes: ReadBuffer): Any {
             if (!isOpen || tlsHandler != null || onAndroidMainThread()) return NotNow

@@ -12,7 +12,6 @@ import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ClientTrust
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
@@ -21,7 +20,8 @@ import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
@@ -67,12 +67,12 @@ class LinuxServerTlsTests {
     private suspend fun dial(
         port: Int,
         config: TransportConfig,
-        block: suspend ClientSocket.() -> Unit,
+        block: suspend TcpConnection.() -> Unit,
     ) {
-        ClientSocket.connect("127.0.0.1", port, config, block).orReturn { error("no connection: $it") }
+        TcpConnection.connect("127.0.0.1", port, config, block).orReturn { error("no connection: $it") }
     }
 
-    private suspend fun ClientSocket.roundTrip(text: String) {
+    private suspend fun TcpConnection.roundTrip(text: String) {
         writeString(text)
         assertEquals(text, readString(deadline = 5.seconds))
     }
@@ -178,7 +178,7 @@ class LinuxServerTlsTests {
     fun anIdentityThatCannotBeUsedDoesNotBind() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             suspend fun fault(identity: TlsIdentity): TlsIdentityFault {
-                val bound = ServerSocket.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(identity))
+                val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(identity))
                 val why = assertIs<NotBound>(bound.fold({ error("bound") }, { it })).why
                 return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(why).fault
             }
@@ -198,7 +198,7 @@ class LinuxServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withTlsServer(LinuxServerTlsTests::class) { port ->
                 val junk = TlsIdentity.pem(text("not a certificate"), text(LinuxTestIdentities.CLIENT_KEY_PEM))
-                val failure = ClientSocket.connect("127.0.0.1", port, connecting(junk)).fold({ null }, { it })
+                val failure = TcpConnection.connect("127.0.0.1", port, connecting(junk)).fold({ null }, { it })
                 assertEquals(
                     ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.Unreadable),
                     assertIs<Unreachable>(failure).why,

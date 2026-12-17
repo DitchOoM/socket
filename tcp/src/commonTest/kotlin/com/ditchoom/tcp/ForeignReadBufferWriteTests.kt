@@ -6,8 +6,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
@@ -34,7 +34,7 @@ private class ForeignReadBuffer(
 }
 
 /**
- * Pins that `ClientSocket.write` accepts any [ReadBuffer]: the bytes of `[position, limit)` reach the peer exactly,
+ * Pins that `TcpConnection.write` accepts any [ReadBuffer]: the bytes of `[position, limit)` reach the peer exactly,
  * the position is set once, past them, and the limit and the bytes beyond it are never touched.
  */
 class ForeignReadBufferWriteTests {
@@ -43,7 +43,7 @@ class ForeignReadBufferWriteTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val wanted = 40
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val flow = server.bindLoopback()
             val received = CompletableDeferred<List<Byte>>()
             val serverJob =
@@ -58,7 +58,7 @@ class ForeignReadBufferWriteTests {
                         received.complete(got)
                     }
                 }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(server.port(), "127.0.0.1")
 
             // The window [7, 47) of 64 bytes; every byte outside it is a sentinel that must never reach the wire.

@@ -9,8 +9,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
@@ -34,13 +34,13 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The scoped verbs on real loopback connections, plain and TLS. Every platform with sockets (Node, not the browser). */
 class ScopedSocketTests {
-    private suspend fun withPair(test: suspend CoroutineScope.(client: ClientSocket, served: ClientSocket) -> Unit) =
+    private suspend fun withPair(test: suspend CoroutineScope.(client: TcpConnection, served: TcpConnection) -> Unit) =
         coroutineScope {
-            val server = ServerSocket.allocate()
-            val accepted = CompletableDeferred<ClientSocket>()
+            val server = TcpListener.allocate()
+            val accepted = CompletableDeferred<TcpConnection>()
             val flow = server.bindLoopback()
             val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
-            val client = ClientSocket.allocate()
+            val client = TcpConnection.allocate()
             client.open(server.port(), LOOPBACK)
             val served = withTimeout(10.seconds) { accepted.await() }
             try {
@@ -53,7 +53,7 @@ class ScopedSocketTests {
             }
         }
 
-    private suspend fun echo(socket: ClientSocket): Failure {
+    private suspend fun echo(socket: TcpConnection): Failure {
         while (true) {
             val text = socket.read(TextCodec) { text: String -> text }.orReturn { return it }
             socket.write(text, TextCodec).orReturn { return it }
@@ -133,7 +133,7 @@ class ScopedSocketTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 // It echoes, so the client reads its own messages back.
-                ClientSocket
+                TcpConnection
                     .connect(
                         LOOPBACK,
                         server.port,
@@ -149,8 +149,8 @@ class ScopedSocketTests {
 
     /** [SENDERS] at once on [to]: every message read on [from] is whole, and each sender's come in its order. */
     private suspend fun sendFromMany(
-        to: ClientSocket,
-        from: ClientSocket,
+        to: TcpConnection,
+        from: TcpConnection,
     ) = coroutineScope {
         val reading =
             async(Dispatchers.Default) {

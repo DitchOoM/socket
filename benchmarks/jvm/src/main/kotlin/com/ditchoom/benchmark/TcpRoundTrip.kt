@@ -16,9 +16,9 @@ import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,16 +59,16 @@ open class TcpRoundTrip {
 
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var server: BoundServer
-    private lateinit var client: ClientSocket
+    private lateinit var client: TcpConnection
     private lateinit var request: PlatformBuffer
 
     @Setup(Level.Trial)
     fun setUp() {
         ioDeadline = if (deadline == "infinite") Duration.INFINITE else IO_TIMEOUT
         runBlocking {
-            server = ServerSocket.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = ClientSocket.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+            client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         }
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('r'.code.toByte()) }
@@ -103,7 +103,7 @@ open class TcpRoundTrip {
             got
         }
 
-    private suspend fun echo(peer: ClientSocket) {
+    private suspend fun echo(peer: TcpConnection) {
         try {
             while (true) {
                 peer

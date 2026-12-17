@@ -13,7 +13,7 @@ import com.ditchoom.transport.TimeoutContext
  * Translates a platform read that returns a [ReadBuffer] (and signals end/reset by throwing
  * [SocketClosedException]) into the [Outcome<ReadBuffer>] outcome.
  *
- * A `ClientSocket` **is** a [com.ditchoom.io.ByteStream] (no adapter), so each platform
+ * A `TcpConnection` **is** a [com.ditchoom.io.ByteStream] (no adapter), so each platform
  * socket's `read(deadline): Outcome<ReadBuffer>` wraps its throwing read body with this helper:
  *
  * ```kotlin

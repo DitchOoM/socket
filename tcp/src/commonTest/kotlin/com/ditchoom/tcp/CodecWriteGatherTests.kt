@@ -16,8 +16,8 @@ import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
@@ -73,7 +73,7 @@ class CodecWriteGatherTests {
     }
 
     /** Reads [count] messages of [size] bytes in order from the peer: each one's index is checked where it starts. */
-    private suspend fun ClientSocket.expect(
+    private suspend fun TcpConnection.expect(
         count: Int,
         size: Int,
     ) {
@@ -102,9 +102,9 @@ class CodecWriteGatherTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             WriteCounting.enable()
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val flow = server.bind(-1, "127.0.0.1", 0)
-            val accepted = CompletableDeferred<ClientSocket>()
+            val accepted = CompletableDeferred<TcpConnection>()
             val scope = CoroutineScope(Dispatchers.Default)
             val job = scope.launch { flow.collect { accepted.complete(it) } }
             val config =
@@ -113,7 +113,7 @@ class CodecWriteGatherTests {
                     .withConnectTimeout(5.seconds)
                     .withNoDelay()
                     .withSendBudget(SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = early))
-            val client = ClientSocket.allocate(config)
+            val client = TcpConnection.allocate(config)
             client.open(server.port(), "127.0.0.1")
             val peer = accepted.await()
             try {
@@ -164,13 +164,13 @@ class CodecWriteGatherTests {
     fun aCloseInTheTurnOfTheWritesLosesNoByte() =
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val flow = server.bind(-1, "127.0.0.1", 0)
-            val accepted = CompletableDeferred<ClientSocket>()
+            val accepted = CompletableDeferred<TcpConnection>()
             val scope = CoroutineScope(Dispatchers.Default)
             val job = scope.launch { flow.collect { accepted.complete(it) } }
             val client =
-                ClientSocket.allocate(
+                TcpConnection.allocate(
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(5.seconds)

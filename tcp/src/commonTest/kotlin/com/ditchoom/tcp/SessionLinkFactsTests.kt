@@ -42,13 +42,13 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketLinkTurn
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -73,7 +73,7 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** A session over `ClientSocket.transport(...)` is a link its observer is told about, as a dialled connection is. */
+/** A session over `TcpConnection.transport(...)` is a link its observer is told about, as a dialled connection is. */
 class SessionLinkFactsTests {
     private fun tcp() = networkCapabilities().transports.contains(TransportKind.TCP)
 
@@ -111,13 +111,13 @@ class SessionLinkFactsTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val events = Channel<Observed>(Channel.UNLIMITED)
-            val server = ServerSocket.bindLoopback(0).orReturn { fail("not bound: $it") }
+            val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
             try {
                 coroutineScope {
                     val serving = launch { server.serve { readEach { } } }
                     val config = TransportConfig.Default.observe(AllLayers.Info, Observer { events.trySend(it) })
                     val session = Session(quiet, Limits.Default, Reconnect.Never)
-                    launch { session.runOn(ClientSocket.transport(LOOPBACK, server.port, config)) }
+                    launch { session.runOn(TcpConnection.transport(LOOPBACK, server.port, config)) }
                     val told = ArrayList<Observed>()
                     withTimeout(5.seconds) {
                         while (told.none { it is Connected }) told += events.receive()

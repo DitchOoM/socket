@@ -9,8 +9,8 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
@@ -40,7 +40,7 @@ class CloseLosesNothingTlsTests {
         val end: Failure,
     )
 
-    private suspend fun ClientSocket.readUntilEnd(): Seen {
+    private suspend fun TcpConnection.readUntilEnd(): Seen {
         var total = 0
         while (true) {
             val chunk = read(Deadline.Within(30.seconds)) { copy() }.fold({ it }, { return Seen(total, it) })
@@ -51,13 +51,13 @@ class CloseLosesNothingTlsTests {
 
     /** Returns once at least [atLeast] bytes sit in [socket]'s kernel receive queue, unread. */
     private suspend fun awaitUnread(
-        socket: ClientSocket,
+        socket: TcpConnection,
         atLeast: Int,
     ) {
         withTimeout(HANG_GUARD) { while (unread(socket) < atLeast) delay(1.milliseconds) }
     }
 
-    private fun unread(socket: ClientSocket): Int {
+    private fun unread(socket: TcpConnection): Int {
         val ask = { fd: Int ->
             memScoped {
                 val queued = alloc<kotlinx.cinterop.IntVar>()
@@ -66,7 +66,7 @@ class CloseLosesNothingTlsTests {
             }
         }
         return when (socket) {
-            is LinuxClientSocket -> socket.withDescriptorNow(ask)
+            is LinuxTcpConnection -> socket.withDescriptorNow(ask)
             is LinuxSocketWrapper -> socket.withDescriptorNow(ask)
             else -> error("not a Linux socket: $socket")
         }
@@ -87,7 +87,7 @@ class CloseLosesNothingTlsTests {
                 },
             ) { port ->
                 val client =
-                    ClientSocket
+                    TcpConnection
                         .connect(
                             "127.0.0.1",
                             port,
@@ -118,7 +118,7 @@ class CloseLosesNothingTlsTests {
                 },
             ) { port ->
                 val peer =
-                    ClientSocket
+                    TcpConnection
                         .connect(
                             "127.0.0.1",
                             port,

@@ -13,11 +13,11 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
@@ -56,13 +56,13 @@ import kotlin.time.Duration.Companion.seconds
 class LinuxDirectTcpTests {
     private suspend fun <T> withPair(
         config: TransportConfig = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
-        block: suspend (client: ClientSocket, peer: ClientSocket) -> T,
+        block: suspend (client: TcpConnection, peer: TcpConnection) -> T,
     ): T {
-        val server = ServerSocket.allocate()
+        val server = TcpListener.allocate()
         val accepted = server.bindLoopback()
-        val serverSide = CompletableDeferred<ClientSocket>()
+        val serverSide = CompletableDeferred<TcpConnection>()
         val collection = CoroutineScope(Dispatchers.Default).launch { accepted.collect { serverSide.complete(it) } }
-        val client = ClientSocket.allocate(config)
+        val client = TcpConnection.allocate(config)
         try {
             client.open(server.port(), "127.0.0.1")
             return block(client, serverSide.await())
@@ -86,7 +86,7 @@ class LinuxDirectTcpTests {
 
     /** Reads exactly [size] bytes from [from], handing every byte to [onByte] with its stream index. */
     private suspend fun drain(
-        from: ClientSocket,
+        from: TcpConnection,
         size: Int,
         onByte: (index: Int, value: Byte) -> Unit,
     ) {
@@ -251,9 +251,9 @@ class LinuxDirectTcpTests {
     @Test
     fun aResetPeerEndsTheReadAsAResetOrClose() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
-            val serverSide = CompletableDeferred<ClientSocket>()
+            val serverSide = CompletableDeferred<TcpConnection>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
             val raw = connectRawTcpPeer(server.port())
             val side = serverSide.await()

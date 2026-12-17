@@ -24,14 +24,14 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.virtualClocks
-import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLHandshakeFailedException
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketNetwork
 import com.ditchoom.transport.SocketUnknownHostException
+import com.ditchoom.transport.TcpClientConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -220,11 +220,11 @@ class FakeNetwork(
         return datagrams.bind(host, port)
     }
 
-    override fun allocateClient(config: TransportConfig): ClientToServerSocket = NetSocket(config, this)
+    override fun allocateClient(config: TransportConfig): TcpClientConnection = NetSocket(config, this)
 
     override fun disclosure(chosen: Disclosure): Disclosure = Disclosure.Everything
 
-    override fun allocateServer(config: TransportConfig): ServerSocket = NetServer(config, this)
+    override fun allocateServer(config: TransportConfig): TcpListener = NetServer(config, this)
 
     /** One connect from the host named [from] to [host]:[port] with the timeout of [config]. */
     internal suspend fun dial(

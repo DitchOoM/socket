@@ -5,6 +5,6 @@ package com.ditchoom.tcp
  * arriving connection — for a failure message. Rendering is the only cost; nothing is formatted
  * until [diagnostics] is called.
  */
-internal interface ServerSocketDiagnostics {
+internal interface TcpListenerDiagnostics {
     fun diagnostics(): String
 }

@@ -21,11 +21,11 @@ import com.ditchoom.io.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.ObserverDrains
 import com.ditchoom.transport.SocketReads
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
@@ -61,7 +61,7 @@ open class ScopedIoAllocationTest {
         adaptive: Boolean = false,
         factory: BufferFactory = OwnFactory,
         readRoom: ByteCount = MESSAGE.bytes,
-        test: suspend (ClientSocket, SocketChannel) -> Unit,
+        test: suspend (TcpConnection, SocketChannel) -> Unit,
     ) = runBlocking {
         ServerSocketChannel.open().use { server ->
             server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
@@ -77,7 +77,7 @@ open class ScopedIoAllocationTest {
                     .withBufferFactory(
                         factory,
                     ).withIo(IoTuning.Default.withReadBufferSize(readRoom))
-            val link = SeatServerToClientSocket(channel, config, adaptiveReads = adaptive)
+            val link = SeatAcceptedTcpConnection(channel, config, adaptiveReads = adaptive)
             if (observed) (link.scopedReads as SocketReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
             try {
                 server.accept().use { peer -> test(link, peer) }

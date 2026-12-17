@@ -7,12 +7,12 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ClientCertificateRejectedException
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
@@ -51,7 +51,7 @@ class ClientIdentityJvmTests {
                 seen.complete((this.tls as Tls.Negotiated).peerCertificates)
                 echoUntilEnd()
             }) { port ->
-                ClientSocket
+                TcpConnection
                     .connect("127.0.0.1", port, config(TlsConfig.Insecure.withClientIdentity(clientKeys.pemIdentity()))) {
                         writeString("mtls")
                         assertEquals("mtls", readString(deadline = 5.seconds))
@@ -66,7 +66,7 @@ class ClientIdentityJvmTests {
     fun aPkcs12ClientIdentityIsPresentedToo() =
         runBlocking {
             withTlsServer(ClientIdentityJvmTests::class, tls()) { port ->
-                ClientSocket
+                TcpConnection
                     .connect("127.0.0.1", port, config(TlsConfig.Insecure.withClientIdentity(clientKeys.pkcs12Identity()))) {
                         writeString("p12")
                         assertEquals("p12", readString(deadline = 5.seconds))
@@ -86,7 +86,7 @@ class ClientIdentityJvmTests {
                 // TLS 1.3 completes the client's handshake before the server's verdict arrives: the refusal reaches the client on
                 // its first read, and the server's observer hears it whatever the client saw.
                 assertFails {
-                    ClientSocket
+                    TcpConnection
                         .connect("127.0.0.1", port, config(TlsConfig.Insecure)) {
                             writeString("x")
                             readString(deadline = 5.seconds)
@@ -104,7 +104,7 @@ class ClientIdentityJvmTests {
             val bad = TlsIdentity.pem(junk, TestKeys.buffer(clientKeys.keyPem.encodeToByteArray()))
             withTlsServer(ClientIdentityJvmTests::class, tls()) { port ->
                 val failure =
-                    ClientSocket
+                    TcpConnection
                         .connect(
                             "127.0.0.1",
                             port,

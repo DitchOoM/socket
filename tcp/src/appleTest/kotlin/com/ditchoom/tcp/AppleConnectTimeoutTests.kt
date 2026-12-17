@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
@@ -24,7 +24,7 @@ class AppleConnectTimeoutTests {
     @Test
     fun aTlsConnectToASilentServerTimesOutAtTheConnectTimeout() =
         runTestNoTimeSkipping {
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             val release = CompletableDeferred<Unit>()
             val serverJob =

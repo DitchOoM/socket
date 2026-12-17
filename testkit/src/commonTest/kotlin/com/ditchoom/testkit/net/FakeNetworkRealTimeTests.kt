@@ -11,9 +11,9 @@ import com.ditchoom.io.readEach
 import com.ditchoom.io.write
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +34,7 @@ class FakeNetworkRealTimeTests {
             val bound = CompletableDeferred<Unit>()
             net.host("echo.test") {
                 launch {
-                    ServerSocket.bind(9000, config) {
+                    TcpListener.bind(9000, config) {
                         bound.complete(Unit)
                         serve {
                             readEach {
@@ -53,7 +53,7 @@ class FakeNetworkRealTimeTests {
             backgroundScope.launch { delay(FAR_TIMER_MILLIS) }
             withContext(Dispatchers.Default) { delay(20.milliseconds) }
             val answer =
-                ClientSocket
+                TcpConnection
                     .connect("echo.test", 9000, config) {
                         val ping = BufferFactory.Default.allocate(8.bytes)
                         ping.writeText("ping")

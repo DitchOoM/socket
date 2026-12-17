@@ -5,9 +5,9 @@ package com.ditchoom.tcp
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
@@ -38,7 +38,7 @@ class LinuxHandshakeStallTests {
 
     private suspend fun stalledClient(port: Int): String {
         FailureDetail.clear()
-        val answer = ClientSocket.connect("127.0.0.1", port, tls)
+        val answer = TcpConnection.connect("127.0.0.1", port, tls)
         answer.fold({
             it.close()
             error("a handshake that was never answered connected")
@@ -108,7 +108,7 @@ class LinuxHandshakeStallTests {
                             .withConnectTimeout(1.seconds)
                             .observe(AllLayers.Info, events.observer),
                 ) { port ->
-                    val silent = ClientSocket.connect("127.0.0.1", port).fold({ it }, { error("no connection: $it") })
+                    val silent = TcpConnection.connect("127.0.0.1", port).fold({ it }, { error("no connection: $it") })
                     val refusal = withTimeout(10.seconds) { events.next<HandshakeRefused>() }.failure
                     val text = refusal.message.orEmpty()
                     assertTrue("server side" in text && "the peer went quiet" in text, text)

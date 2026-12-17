@@ -14,10 +14,10 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
@@ -70,10 +70,10 @@ class AppleCloseDrainTests {
     private suspend fun CoroutineScope.connected(
         listener: RawListener,
         config: TransportConfig = TransportConfig.Default.leaked(),
-    ): Pair<ClientSocket, RawConnection> {
+    ): Pair<TcpConnection, RawConnection> {
         val accepting = async { listener.accept() }
         val client =
-            ClientSocket
+            TcpConnection
                 .connect("127.0.0.1", listener.port, config)
                 .orReturn { error("no connection: $it") }
         return client to withTimeout(HANG_GUARD) { accepting.await() }
@@ -198,7 +198,7 @@ class AppleCloseDrainTests {
                 // The backlog holds the connections, so every client is connected before any peer accepts.
                 val clients =
                     List(CONNECTIONS) {
-                        ClientSocket
+                        TcpConnection
                             .connect("127.0.0.1", listener.port, steppedConfig(clock))
                             .orReturn { error("no connection: $it") }
                     }
@@ -249,8 +249,8 @@ class AppleCloseDrainTests {
     fun anAcceptedSocketClosedWithUnreadBytesHoldsItsConnectionUntilThePeersEnd() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             val before = NwConnectionRelease.unreleased.value
-            val server = ServerSocket.allocate()
-            val accepted = CompletableDeferred<ClientSocket>()
+            val server = TcpListener.allocate()
+            val accepted = CompletableDeferred<TcpConnection>()
             val connections = server.bindLoopback()
             val accepting = launch { connections.collect { accepted.complete(it) } }
             try {
@@ -279,8 +279,8 @@ class AppleCloseDrainTests {
     fun anAcceptedSocketAbortedDuringTheDrainResetsAtOnce() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             val before = NwConnectionRelease.unreleased.value
-            val server = ServerSocket.allocate()
-            val accepted = CompletableDeferred<ClientSocket>()
+            val server = TcpListener.allocate()
+            val accepted = CompletableDeferred<TcpConnection>()
             val connections = server.bindLoopback()
             val accepting = launch { connections.collect { accepted.complete(it) } }
             try {
@@ -310,7 +310,7 @@ class AppleCloseDrainTests {
             try {
                 val accepting = async { listener.accept() }
                 val socket =
-                    ClientSocket.allocate(
+                    TcpConnection.allocate(
                         TransportConfig.Default
                             .leaked()
                             .withConnectTimeout(60.seconds)
@@ -340,7 +340,7 @@ class AppleCloseDrainTests {
             val listener = RawListener.open()
             try {
                 // Closed at once: the close can come before, during or after the connect, and each leaves nothing held.
-                val socket = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(60.seconds))
+                val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(60.seconds))
                 val opening = async { runCatching { socket.open(listener.port, "127.0.0.1") } }
                 socket.close()
                 val outcome = withTimeout(HANG_GUARD) { opening.await() }
@@ -377,7 +377,7 @@ class AppleCloseDrainTests {
                 }
             }) { port ->
                 val client =
-                    ClientSocket
+                    TcpConnection
                         .connect("127.0.0.1", port, TransportConfig.Default.leaked().withTls(TlsConfig.Insecure))
                         .orReturn { error("no connection: $it") }
                 // The server's bytes were sent before the client writes or closes, and are never read by it.

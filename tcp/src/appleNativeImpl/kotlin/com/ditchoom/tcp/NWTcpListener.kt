@@ -11,11 +11,11 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_listener_start
 import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -39,10 +39,10 @@ import kotlin.coroutines.suspendCoroutine
  * Accepts incoming connections and returns zero-copy socket wrappers.
  */
 @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
-class NWServerWrapper(
+class NWTcpListener(
     private val config: TransportConfig = TransportConfig.Default,
-) : ServerSocket,
-    ServerSocketDiagnostics,
+) : TcpListener,
+    TcpListenerDiagnostics,
     TlsTerminatingServer {
     private var listener: nw_listener_t = null
 
@@ -66,7 +66,7 @@ class NWServerWrapper(
         port: Int,
         host: String?,
         backlog: Int,
-    ): Flow<ClientSocket> {
+    ): Flow<TcpConnection> {
         // A started nw_connection_t must be cancelled (connection.h: "a connection that has been started
         // must be cancelled"), so a socket that never reaches a consumer is closed rather than dropped.
         val channel = Channel<NWSocketWrapper>(Channel.UNLIMITED, onUndeliveredElement = { it.closeInternal() })

@@ -24,7 +24,6 @@ import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AdaptiveReadSize
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ScopedReads
@@ -32,6 +31,7 @@ import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
@@ -55,7 +55,7 @@ import kotlin.time.Duration
 open class LinuxSocketWrapper(
     /** The injected transport configuration, fixed for the socket's life: its reads keep the clock and the memory they were made with. */
     protected val config: TransportConfig = TransportConfig.Default,
-) : ClientSocket {
+) : TcpConnection {
     override val tls: Tls get() = Tls.None
 
     /**
@@ -284,7 +284,7 @@ open class LinuxSocketWrapper(
         if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
     }
 
-    /** Resets the connection (see [ClientSocket.abort]): the descriptor lingers zero, then closes as [close] does. */
+    /** Resets the connection (see [TcpConnection.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedSends.close()

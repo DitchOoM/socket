@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.LocalCloseEndedRead
+import com.ditchoom.transport.TcpConnection
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
  * the handler still waits on that I/O — an echo can reach the test's client before the server has seen its own
  * write complete — and the socket outlives the test.
  */
-internal suspend inline fun <R> ClientSocket.closeAfter(block: () -> R): R =
+internal suspend inline fun <R> TcpConnection.closeAfter(block: () -> R): R =
     try {
         block()
     } finally {
@@ -25,7 +25,7 @@ internal suspend inline fun <R> ClientSocket.closeAfter(block: () -> R): R =
  * there would leave the job as an uncaught exception, which on Node lands in whichever test runs next (run 49453471848:
  * GatheredWriteTests.aHeaderAndASmallBodyArriveBackToBack, then MockSocketTests.mockReadReturnsEnqueuedData).
  */
-internal suspend fun Flow<ClientSocket>.serveEach(handle: suspend (ClientSocket) -> Unit) =
+internal suspend fun Flow<TcpConnection>.serveEach(handle: suspend (TcpConnection) -> Unit) =
     collect { client ->
         client.closeAfter {
             try {

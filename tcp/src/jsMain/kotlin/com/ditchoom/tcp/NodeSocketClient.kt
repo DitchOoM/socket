@@ -23,8 +23,6 @@ import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.CertificateCheck
-import com.ditchoom.transport.ClientSocket
-import com.ditchoom.transport.ClientToServerSocket
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
@@ -36,6 +34,8 @@ import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpClientConnection
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpOption
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
@@ -62,7 +62,7 @@ import kotlin.time.Duration
 
 /**
  * System CA certificate paths for common Linux distributions.
- * Same paths used by LinuxClientSocket for native TLS.
+ * Same paths used by LinuxTcpConnection for native TLS.
  */
 private val SYSTEM_CA_PATHS =
     arrayOf(
@@ -141,7 +141,7 @@ internal val closeTimers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 open class NodeSocket(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TransportConfig = TransportConfig.Default,
-) : ClientSocket {
+) : TcpConnection {
     override val tls: Tls get() = acceptedTls
 
     /** What the handshake of a connection a server accepted settled; set once, before the connection is handed over. */
@@ -458,11 +458,11 @@ open class NodeSocket(
     }
 }
 
-class NodeClientSocket internal constructor(
+class NodeTcpConnection internal constructor(
     config: TransportConfig,
     private val trust: NodeTrust,
 ) : NodeSocket(config),
-    ClientToServerSocket {
+    TcpClientConnection {
     constructor(config: TransportConfig = TransportConfig.Default) : this(config, NodeTrust.Process)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
@@ -533,7 +533,7 @@ class NodeClientSocket internal constructor(
                 }
         }
         isClosed = false
-        this@NodeClientSocket.netSocket = netSocket
+        this@NodeTcpConnection.netSocket = netSocket
         if (TcpOption.NoDelay in config.io.options) {
             netSocket.setNoDelay(true)
         }

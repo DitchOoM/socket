@@ -11,10 +11,10 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.harness.NonDrainingPeer
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.IoTuning
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -44,14 +44,14 @@ class AbortTests {
         return b
     }
 
-    private fun withConnectedPair(block: suspend CoroutineScope.(client: ClientSocket, accepted: ClientSocket) -> Unit) =
+    private fun withConnectedPair(block: suspend CoroutineScope.(client: TcpConnection, accepted: TcpConnection) -> Unit) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val connections = server.bindLoopback()
-            val first = CompletableDeferred<ClientSocket>()
+            val first = CompletableDeferred<TcpConnection>()
             val accepting = launch(Dispatchers.Default) { connections.collect { first.complete(it) } }
-            val client = ClientSocket.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+            val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 client.open(server.port(), "127.0.0.1")
                 val accepted = withTimeout(5.seconds) { first.await() }
@@ -120,7 +120,7 @@ class AbortTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP) || !nonDrainingPeerIsReliable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
             val client =
-                ClientSocket.allocate(
+                TcpConnection.allocate(
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(5.seconds)

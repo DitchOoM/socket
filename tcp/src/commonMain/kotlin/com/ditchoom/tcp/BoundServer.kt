@@ -7,11 +7,11 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.Accepted
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketReads
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -22,12 +22,12 @@ import kotlinx.coroutines.launch
 /**
  * Allocates the platform server socket, injecting [config] at allocation time. The config is applied
  * to every socket this server accepts (read/write policy, buffer factory, I/O tuning), so accepted
- * connections obey the same contract as client connections. Mirrors [ClientSocket.allocate].
+ * connections obey the same contract as client connections. Mirrors [TcpConnection.allocate].
  */
-internal expect fun ServerSocket.Companion.allocate(config: TransportConfig = TransportConfig.Default): ServerSocket
+internal expect fun TcpListener.Companion.allocate(config: TransportConfig = TransportConfig.Default): TcpListener
 
 /**
- * A TCP server bound to [port], from [ServerSocket.Companion.bind]. Every call suspends, never blocks a thread, and is
+ * A TCP server bound to [port], from [TcpListener.Companion.bind]. Every call suspends, never blocks a thread, and is
  * safe from a main thread.
  */
 @IoDsl
@@ -40,20 +40,20 @@ interface BoundServer {
      * connection closes when its handler returns, throws or is cancelled. A handler that throws ends only its own
      * connection, never the server. Returns once the server is closed and every handler returned; cancel it to stop.
      */
-    suspend fun serve(handler: @IoDsl suspend ClientSocket.() -> Unit)
+    suspend fun serve(handler: @IoDsl suspend TcpConnection.() -> Unit)
 
     /** Stops accepting; connections already accepted stay with their handlers. */
     suspend fun close()
 }
 
 internal class SocketServer(
-    private val server: ServerSocket,
-    private val accepted: Flow<ClientSocket>,
+    private val server: TcpListener,
+    private val accepted: Flow<TcpConnection>,
     private val watch: Watch = Watch.Off,
 ) : BoundServer {
     override val port: Int get() = server.port()
 
-    override suspend fun serve(handler: suspend ClientSocket.() -> Unit) =
+    override suspend fun serve(handler: suspend TcpConnection.() -> Unit) =
         coroutineScope {
             accepted.collect { socket ->
                 // ATOMIC: the accept has delivered a socket nobody else closes, so the handler's coroutine starts, and its
@@ -79,7 +79,7 @@ internal class SocketServer(
     override suspend fun close() = server.close()
 
     /** Tells the observer, when one watches, that [socket] was accepted, and arms its end. */
-    private suspend fun observeAccepted(socket: ClientSocket) {
+    private suspend fun observeAccepted(socket: TcpConnection) {
         if (watch !is Watch.On) return
         val at = LinkNames.next("tcp")
         val remotePort = socket.remotePort()

@@ -15,7 +15,7 @@ class NodeTlsReconnectTests {
     private suspend fun NodeTrust.handshakeWith(
         port: Int,
         host: String = "localhost",
-    ): HandshakeSeen = NodeClientSocket(anyNameIsLoopback(TlsConfig.Default), this).handshakeAs(host, port)
+    ): HandshakeSeen = NodeTcpConnection(anyNameIsLoopback(TlsConfig.Default), this).handshakeAs(host, port)
 
     @Test
     fun aCheckedConnectionResumesOnTls13() = aCheckedConnectionResumes(TlsVersion.Tls13)

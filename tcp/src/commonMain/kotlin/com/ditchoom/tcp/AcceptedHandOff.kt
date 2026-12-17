@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -29,7 +29,7 @@ import kotlin.time.Duration
  * coroutine is cancelled, before any collector holds it, and nobody else ever will. A collection cancelled after the
  * collector received it ends that socket's handling too, so it is closed the same way.
  */
-internal suspend fun FlowCollector<ClientSocket>.handOff(accepted: ClientSocket) {
+internal suspend fun FlowCollector<TcpConnection>.handOff(accepted: TcpConnection) {
     try {
         emit(accepted)
     } catch (e: CancellationException) {
@@ -57,14 +57,14 @@ internal fun <Raw> handshakenFlow(
     timeout: Duration,
     acceptEach: suspend (deliver: (Raw) -> Unit) -> Unit,
     closeRaw: (Raw) -> Unit,
-    handshake: suspend (Raw) -> ClientSocket,
+    handshake: suspend (Raw) -> TcpConnection,
     refused: (Raw, SSLSocketException) -> Unit,
-): Flow<ClientSocket> =
+): Flow<TcpConnection> =
     flow {
         coroutineScope {
             val owner = this
             val ready =
-                Channel<ClientSocket>(Channel.BUFFERED) { undelivered ->
+                Channel<TcpConnection>(Channel.BUFFERED) { undelivered ->
                     owner.launch(start = CoroutineStart.ATOMIC) { withContext(NonCancellable) { undelivered.close() } }
                 }
             val pending = AtomicInt(0)
@@ -81,7 +81,7 @@ internal fun <Raw> handshakenFlow(
                                     val socket =
                                         try {
                                             // A cancel or the timeout as the handshake returns drops its socket: it is closed here.
-                                            heldUntilReturned<ClientSocket, ClientSocket>({ it.close() }) { hold ->
+                                            heldUntilReturned<TcpConnection, TcpConnection>({ it.close() }) { hold ->
                                                 withTimeout(timeout) { handshake(raw).also(hold) }
                                             }
                                         } catch (e: TimeoutCancellationException) {

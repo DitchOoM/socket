@@ -5,8 +5,8 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.harnessHost
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 // Lives in `commonTest` so every platform with FULL_SOCKET_ACCESS (JVM, linuxX64,
 // jsNode, Apple) runs the same conformance assertions against the same toxics.
 // Implements the toxiproxy 2.x HTTP/JSON API on top of the library's own
-// multiplatform `ClientSocket` — no JVM-only HttpURLConnection, no third-party
+// multiplatform `TcpConnection` — no JVM-only HttpURLConnection, no third-party
 // HTTP client, no JSON parser. The JSON payloads we send are pure ASCII so
 // Content-Length in characters equals Content-Length in bytes.
 //
@@ -79,7 +79,7 @@ internal object Toxiproxy {
      */
     suspend fun isToxiproxyAvailable(): Boolean =
         try {
-            ClientSocket
+            TcpConnection
                 .connect(
                     harnessHost(),
                     HarnessConfig.toxiproxyApiPort,
@@ -224,7 +224,7 @@ internal object Toxiproxy {
 
     /**
      * Send a single HTTP request to the toxiproxy control API over a fresh
-     * `ClientSocket`. Caller can opt-in to treat a 409 Conflict as success
+     * `TcpConnection`. Caller can opt-in to treat a 409 Conflict as success
      * (used by idempotent create endpoints).
      *
      * @throws IllegalStateException on any I/O failure or non-success status.
@@ -244,8 +244,8 @@ internal object Toxiproxy {
 
     /**
      * The single I/O primitive. Why hand-roll the HTTP wire format on top of
-     * `ClientSocket`? The library targets multi-platform and we cannot depend
-     * on a Kotlin HTTP client in the test source set — but `ClientSocket` is
+     * `TcpConnection`? The library targets multi-platform and we cannot depend
+     * on a Kotlin HTTP client in the test source set — but `TcpConnection` is
      * the library's own surface, already on the test classpath, multiplatform.
      *
      * Drains the full response, splits on the CRLF-CRLF header boundary, and
@@ -278,7 +278,7 @@ internal object Toxiproxy {
                 if (requestBody != null) append(requestBody)
             }
         return try {
-            ClientSocket
+            TcpConnection
                 .connect(host, HarnessConfig.toxiproxyApiPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                     val socket = this
                     socket.writeString(request, Charset.UTF8, 5.seconds)

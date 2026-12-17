@@ -30,9 +30,9 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.receiveFrames
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -203,7 +203,7 @@ private fun tcpServer(
     port: Int,
 ) = runBlocking<Unit> {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val echo = ServerSocket.bind(port, host = host).orReturn { error("echo bind: $it") }
+    val echo = TcpListener.bind(port, host = host).orReturn { error("echo bind: $it") }
     val codec = PingCodec()
     scope.launch {
         echo.serve {
@@ -231,7 +231,7 @@ private fun tcpClient(
     trips: Int,
 ) = runBlocking<Unit> {
     val codec = PingCodec()
-    val c = ClientSocket.connect(host, port + 1).orReturn { error("connect: $it") }
+    val c = TcpConnection.connect(host, port + 1).orReturn { error("connect: $it") }
     val ping = Ping(1)
 
     suspend fun trip() {

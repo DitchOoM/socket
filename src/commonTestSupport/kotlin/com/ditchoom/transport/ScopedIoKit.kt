@@ -87,7 +87,7 @@ internal class ScriptedIn(
 
 /**
  * A link whose peer a test plays, so the read tests run over every engine that has scoped reads: the one that hands out
- * chunks by hand and counts them, and [MemoryLink], which is what the testkit's `FakeClientSocket` is made of.
+ * chunks by hand and counts them, and [MemoryLink], which is what the testkit's `FakeTcpConnection` is made of.
  */
 @OptIn(InternalSocketApi::class)
 internal interface LinkRig {

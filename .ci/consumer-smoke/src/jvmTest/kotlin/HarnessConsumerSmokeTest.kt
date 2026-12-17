@@ -6,7 +6,7 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
 import com.ditchoom.testsuite.harness.withNetworkHarness
-import com.ditchoom.transport.ClientSocket
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +46,7 @@ class HarnessConsumerSmokeTest {
                     withNetworkHarness {
                         val endpoint = echo()
                         val echoed =
-                            ClientSocket.connect(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds)) { val socket = this
+                            TcpConnection.connect(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds)) { val socket = this
                                 socket.writeString(payload, Charset.UTF8, 5.seconds)
                                 socket.read(Deadline.Within(5.seconds)) { readString() }.orReturn { error("no echo: $it") }
                             }.orReturn { error("no connection: $it") }

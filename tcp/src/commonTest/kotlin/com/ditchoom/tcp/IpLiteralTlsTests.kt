@@ -9,10 +9,10 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.CertificateCheck
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
@@ -98,7 +98,7 @@ class IpLiteralTlsTests {
                         .leaked()
                         .withConnectTimeout(10.seconds)
                         .withTls(TlsConfig.Insecure)
-                ClientSocket
+                TcpConnection
                     .connect("127.0.0.1", server.port, config) {
                         writeString("hi")
                     }.orReturn { error("no connection: $it") }
@@ -153,7 +153,7 @@ class IpLiteralTlsTests {
     /** What the first TLS record a client sent to [host] said of the name; null, after a recorded skip, where no server can run here. */
     private suspend fun serverNameOfClientHelloTo(host: String): ServerNameSeen? {
         val server =
-            ServerSocket.bindLoopback(0).orReturn {
+            TcpListener.bindLoopback(0).orReturn {
                 recordSkip(IpLiteralTlsTests::class, SkipReason.TransportUnavailable("no loopback listener can be bound here: $it"))
                 return null
             }
@@ -180,7 +180,7 @@ class IpLiteralTlsTests {
                             .withTls(TlsConfig.Insecure)
                             .withNameResolution(anyNameIsLoopback(TlsConfig.Insecure).nameResolution)
                     // The server never answers, so the handshake fails; what it received is the point.
-                    ClientSocket.connect(host, server.port, config) { }
+                    TcpConnection.connect(host, server.port, config) { }
                     parseServerName(withTimeout(10.seconds) { hello.await() }.toByteArray())
                 } finally {
                     serving.cancelAndJoin()

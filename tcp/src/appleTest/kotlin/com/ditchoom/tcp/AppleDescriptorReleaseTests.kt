@@ -6,15 +6,15 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString
@@ -59,7 +59,7 @@ class AppleDescriptorReleaseTests {
 
     /** What a server does with each connection it accepts. */
     private fun interface Handler {
-        suspend fun handle(peer: ClientSocket)
+        suspend fun handle(peer: TcpConnection)
     }
 
     private val readThenClose =
@@ -96,7 +96,7 @@ class AppleDescriptorReleaseTests {
 
     private val closeAtOnce = Handler { peer -> peer.close() }
 
-    private suspend fun drain(socket: ClientSocket) {
+    private suspend fun drain(socket: TcpConnection) {
         while (true) {
             try {
                 socket.read(Deadline.Within(5.seconds)) { skip() }.fold({ }, { return })
@@ -111,7 +111,7 @@ class AppleDescriptorReleaseTests {
         host: String? = LOOPBACK_V4,
         block: suspend CoroutineScope.(port: Int) -> Unit,
     ) {
-        val server = ServerSocket.allocate()
+        val server = TcpListener.allocate()
         val accepted = server.bind(host = host)
         coroutineScope {
             val collector =
@@ -187,7 +187,7 @@ class AppleDescriptorReleaseTests {
         scenario {
             withServer(readThenClose) { port ->
                 assertReleased("client closes") {
-                    val socket = ClientSocket.allocate()
+                    val socket = TcpConnection.allocate()
                     socket.open(port, "127.0.0.1")
                     socket.close()
                 }
@@ -199,7 +199,7 @@ class AppleDescriptorReleaseTests {
         scenario {
             withServer(closeAtOnce) { port ->
                 assertReleased("peer closes, client reads end, closes") {
-                    val socket = ClientSocket.allocate()
+                    val socket = TcpConnection.allocate()
                     socket.open(port, "127.0.0.1")
                     drain(socket)
                     socket.close()
@@ -215,7 +215,7 @@ class AppleDescriptorReleaseTests {
                 // unclosed socket is collected, which runs its cleaner: the count is waited on with collections, not on
                 // the runtime's periodic one (about 10 s after the last, the length of SETTLE).
                 assertReleased("peer closes, client reads end, no close", collectWhileSettling = true) {
-                    val socket = ClientSocket.allocate()
+                    val socket = TcpConnection.allocate()
                     socket.open(port, "127.0.0.1")
                     drain(socket)
                 }
@@ -227,7 +227,7 @@ class AppleDescriptorReleaseTests {
         scenario {
             withServer(closeAtOnce) { port ->
                 assertReleased("peer closes, client drops socket unread, collected", collectWhileSettling = true) {
-                    val socket = ClientSocket.allocate()
+                    val socket = TcpConnection.allocate()
                     socket.open(port, "127.0.0.1")
                 }
             }
@@ -244,7 +244,7 @@ class AppleDescriptorReleaseTests {
                 }
             withServer(farewell) { port ->
                 assertReleased("peer sends then closes, client reads data, drops", collectWhileSettling = true) {
-                    val socket = ClientSocket.allocate()
+                    val socket = TcpConnection.allocate()
                     socket.open(port, "127.0.0.1")
                     socket.read(Deadline.Within(5.seconds)) { skip() }.fold({ }, { })
                 }
@@ -255,7 +255,7 @@ class AppleDescriptorReleaseTests {
     fun refusedConnect() =
         scenario {
             assertReleased("connection refused") {
-                val socket = ClientSocket.allocate()
+                val socket = TcpConnection.allocate()
                 try {
                     socket.open(REFUSED_PORT, "127.0.0.1")
                 } catch (_: SocketException) {
@@ -269,7 +269,7 @@ class AppleDescriptorReleaseTests {
         scenario {
             withServer(readThenClose) { port ->
                 assertReleased("connect cancelled mid-connect") { index ->
-                    val socket = ClientSocket.allocate()
+                    val socket = TcpConnection.allocate()
                     val connecting = launch(Dispatchers.Default) { socket.open(port, "127.0.0.1") }
                     // Cancel at a different point of the establishment each cycle.
                     delay((index % 5).milliseconds)
@@ -318,7 +318,7 @@ class AppleDescriptorReleaseTests {
         scenario {
             withServer(readThenClose) { port ->
                 assertReleased("read times out, close") {
-                    val socket = ClientSocket.allocate()
+                    val socket = TcpConnection.allocate()
                     socket.open(port, "127.0.0.1")
                     socket.read(Deadline.Within(20.milliseconds)) { skip() }.fold({ }, { })
                     socket.close()
@@ -332,7 +332,7 @@ class AppleDescriptorReleaseTests {
             // The server accepts and does not read, so the client's send buffers fill and a write blocks.
             withServer(holdThenClose) { port ->
                 assertReleased("write times out, close", cycles = 20) {
-                    val socket = ClientSocket.allocate()
+                    val socket = TcpConnection.allocate()
                     socket.open(port, "127.0.0.1")
                     try {
                         while (true) {
@@ -353,7 +353,7 @@ class AppleDescriptorReleaseTests {
         scenario {
             withServer(readThenClose) { port ->
                 assertReleased("close twice") {
-                    val socket = ClientSocket.allocate()
+                    val socket = TcpConnection.allocate()
                     socket.open(port, "127.0.0.1")
                     socket.close()
                     socket.close()
@@ -366,7 +366,7 @@ class AppleDescriptorReleaseTests {
         scenario {
             withServer(readThenClose) { port ->
                 assertReleased("close races pending read") {
-                    val socket = ClientSocket.allocate()
+                    val socket = TcpConnection.allocate()
                     socket.open(port, "127.0.0.1")
                     val reading = async(Dispatchers.Default) { socket.read(Deadline.Within(5.seconds)) { skip() } }
                     yield()
@@ -403,7 +403,7 @@ class AppleDescriptorReleaseTests {
     fun serverClosesWithAcceptedSocketsNobodyTook() =
         scenario {
             assertReleased("server closes with untaken connections", cycles = 50) {
-                val server = ServerSocket.allocate()
+                val server = TcpListener.allocate()
                 server.bindLoopback()
                 val peers = List(3) { connectRawTcpPeer(server.port()) }
                 delay(20.milliseconds)
@@ -429,7 +429,7 @@ class AppleDescriptorReleaseTests {
                             .withNameResolution(
                                 NameResolution.Via(both),
                             ).withConnectPacing(ConnectPacing.Staggered(ConnectPacing.Staggered.MIN))
-                    val socket = ClientSocket.allocate(config)
+                    val socket = TcpConnection.allocate(config)
                     socket.open(port, "localhost")
                     socket.close()
                 }

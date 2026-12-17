@@ -31,7 +31,7 @@ class LinuxIpLiteralNameTests {
         host: String,
         tls: TlsConfig,
     ): String {
-        val socket = LinuxClientSocket(anyNameIsLoopback(tls), trust.contexts)
+        val socket = LinuxTcpConnection(anyNameIsLoopback(tls), trust.contexts)
         try {
             socket.open(port, host)
             socket.writeString("hi")

@@ -6,12 +6,12 @@ import com.ditchoom.io.ByteOut
 /**
  * A client socket that can connect to a remote server.
  *
- * A [ClientSocket] reads through [read], [readEach], [receive] and [receiveEach], which lend the bytes, and
+ * A [TcpConnection] reads through [read], [readEach], [receive] and [receiveEach], which lend the bytes, and
  * writes through [com.ditchoom.io.ByteSink]. Buffer allocation and read/write policy are injected once via [TransportConfig]
- * at [ClientToServerSocket.open] time, not mutated on the socket.
+ * at [TcpClientConnection.open] time, not mutated on the socket.
  */
 @OptIn(InternalSocketApi::class)
-interface ClientSocket :
+interface TcpConnection :
     SocketController,
     ByteIn,
     ByteOut {

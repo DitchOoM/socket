@@ -33,10 +33,10 @@ import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.ClientSocket
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ServerSocket
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +64,7 @@ class ReofferPumpTests {
             // A browser has no sockets: nothing to pump over.
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val serverDone = CompletableDeferred<Unit>()
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             launch(Dispatchers.Default) {
                 accepted.collect { client ->
@@ -84,7 +84,7 @@ class ReofferPumpTests {
             val closed =
                 async(
                     Dispatchers.Default,
-                ) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
+                ) { session.runOn(TcpConnection.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
             assertEquals("asked", withTimeout(10.seconds) { gates.events.receive() })
             val op = Decide(gates)
             session.reserve(op, { error("full") }, { error("ended $it") }) { op.seq = it }
@@ -111,7 +111,7 @@ class ReofferPumpTests {
             // A browser has no sockets: nothing to pump over.
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val serverDone = CompletableDeferred<Unit>()
-            val server = ServerSocket.allocate()
+            val server = TcpListener.allocate()
             val accepted = server.bindLoopback()
             // The violation ends the lane within two flushes, so the client can be closed before the server's write runs:
             // that write meets a reset, which is an outcome of this scenario, not a failure of it.
@@ -167,7 +167,7 @@ class ReofferPumpTests {
             val closed =
                 async(
                     Dispatchers.Default,
-                ) { session.runOn(ClientSocket.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
+                ) { session.runOn(TcpConnection.transport("127.0.0.1", server.port(), TransportConfig.Default.leaked())) }
             // The second Reoffer with nothing read breaks the Spin rule: the lane ends loudly, it does not spin.
             val last = withTimeout(10.seconds) { closed.await() }.last
             sessionEnded?.complete(Unit)
