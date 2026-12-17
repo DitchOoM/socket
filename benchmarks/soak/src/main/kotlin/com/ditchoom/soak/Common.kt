@@ -248,7 +248,8 @@ class Memory(
 
     fun describe(): String {
         val out = factory.outstanding()
-        return "outRuns=${out.runs.size} outHandles=${out.handleCount} misuse=${factory.misuse().size} begun=${tap.begun.sum()} ended=${tap.ended.sum()}"
+        val buffers = "outRuns=${out.runs.size} outHandles=${out.handleCount} misuse=${factory.misuse().size}"
+        return "$buffers begun=${tap.begun.sum()} ended=${tap.ended.sum()}"
     }
 }
 
