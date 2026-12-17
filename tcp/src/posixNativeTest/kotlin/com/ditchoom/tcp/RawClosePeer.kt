@@ -168,12 +168,18 @@ internal class RawConnection(
             error.value == ECONNRESET || error.value == EPIPE
         }
 
+    private var open = true
+
+    /** Once: the number may be another socket's by a second close. */
     fun close() {
+        if (!open) return
+        open = false
         platform.posix.close(fd)
     }
 
     /** Closes with a reset instead of a FIN: the other end sees the connection torn down. */
     fun reset() {
+        check(open) { "the socket is closed already" }
         memScoped {
             val abortive = alloc<platform.posix.linger>()
             abortive.l_onoff = 1
@@ -182,7 +188,7 @@ internal class RawConnection(
                 "setsockopt(SO_LINGER) failed: errno $errno"
             }
         }
-        platform.posix.close(fd)
+        close()
     }
 }
 
