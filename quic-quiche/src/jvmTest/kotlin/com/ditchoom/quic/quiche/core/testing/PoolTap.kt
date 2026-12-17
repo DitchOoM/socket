@@ -56,12 +56,27 @@ object PoolTap {
         val takenIn: String,
         val at: Long,
         val where: Throwable,
+        /** The id of the thread that took it: names repeat across the loops of one kind, ids do not. */
+        val threadId: Long = -1L,
     )
 
     /** The runs out now that were taken while the tap recorded, by where their memory starts. */
     fun takes(): Map<Long, Take> {
         val result = HashMap<Long, Take>()
-        for (rec in out.values) rec.address?.let { result[it] = Take(it, rec.size, rec.thread, rec.takenIn, rec.at, rec.where) }
+        for (rec in out.values) {
+            rec.address?.let {
+                result[it] =
+                    Take(
+                        it,
+                        rec.size,
+                        rec.thread,
+                        rec.takenIn,
+                        rec.at,
+                        rec.where,
+                        rec.threadId,
+                    )
+            }
+        }
         return result
     }
 
@@ -80,6 +95,7 @@ object PoolTap {
         val at: Long,
         val where: Throwable,
         val address: Long?,
+        val threadId: Long,
     )
 
     private val out = ConcurrentHashMap<Key, Rec>()
@@ -97,6 +113,7 @@ object PoolTap {
                 System.nanoTime(),
                 Throwable(),
                 buffer?.nativeMemoryAccess?.nativeAddress?.toLong(),
+                @Suppress("DEPRECATION") Thread.currentThread().id,
             )
     }
 

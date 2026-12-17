@@ -190,12 +190,13 @@ internal class HandlerSeat(
 
     /**
      * The loop, once the connection is to be offered: the connection gets its lane, and [offered] runs on it, as a step of
-     * its own. Nothing is offered once the endpoint stopped.
+     * its own. Nothing is offered once the endpoint stopped: [Entered.Refused], and [offered] never runs, so the connection
+     * is still the caller's to give back.
      */
-    fun offer(offered: Runnable) =
-        when (home.pool.enter()) {
-            Entered.Entered -> offLoop(handlerLane()).dispatch(HandlerSite.Offering, OfferStep(offered, home.pool))
-            Entered.Refused -> Unit
+    fun offer(offered: Runnable): Entered =
+        when (val entered = home.pool.enter()) {
+            Entered.Entered -> entered.also { offLoop(handlerLane()).dispatch(HandlerSite.Offering, OfferStep(offered, home.pool)) }
+            Entered.Refused -> entered
         }
 
     /**

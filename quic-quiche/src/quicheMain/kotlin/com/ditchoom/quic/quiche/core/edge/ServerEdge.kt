@@ -6,6 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicConnectionIdentity
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicWireConnectionId
 import com.ditchoom.quic.quiche.EnvironmentSetting
@@ -16,6 +17,7 @@ import com.ditchoom.quic.quiche.core.demux.ConnBuild
 import com.ditchoom.quic.quiche.core.demux.Encoding
 import com.ditchoom.quic.quiche.core.demux.Opened
 import com.ditchoom.quic.quiche.core.demux.ServerHooks
+import com.ditchoom.quic.quiche.core.sched.Entered
 import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.keyLogDirectory
 import com.ditchoom.quic.quiche.toSocketAddress
@@ -101,7 +103,7 @@ internal class ServerEdge(
         // runs on a pool thread, never on the loop.
         scope.launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
             when (edge.start.first { it is HandlerStart.Decided }) {
-                HandlerStart.Now -> seat.offer(Runnable { accepted.trySend(connection) })
+                HandlerStart.Now -> offered(seat, accepted, connection)
                 HandlerStart.Never, HandlerStart.NotYet -> Unit
             }
         }
@@ -126,4 +128,28 @@ internal class ServerEdge(
     /** The peer as a caller reads it; a key that decoded to no family reads as the IPv4 wildcard. */
     private fun remoteOf(key: PathKey): SocketAddress =
         if (key.family == IPV4 || key.family == IPV6) key.toSocketAddress() else SocketAddress.ofLiteral("0.0.0.0", key.port)
+}
+
+/**
+ * Offers [connection] on [accepted] from its [seat]'s lane. The connection is the offer's until an acceptor has it: when the
+ * endpoint stopped before the offer could run, or stopped by the time it ran, nobody will ever accept it, so it is given back
+ * here, which frees what its end held for readers.
+ */
+internal fun offered(
+    seat: HandlerSeat,
+    accepted: SendChannel<CoreConnection>,
+    connection: CoreConnection,
+) {
+    when (seat.offer(Runnable { handedOut(accepted, connection) })) {
+        Entered.Entered -> Unit
+        Entered.Refused -> connection.abandon(QuicError.NoError)
+    }
+}
+
+/** On the offer's lane: [connection] goes to [accepted], or back when the server stopped accepting first. */
+internal fun handedOut(
+    accepted: SendChannel<CoreConnection>,
+    connection: CoreConnection,
+) {
+    if (accepted.trySend(connection).isFailure) connection.abandon(QuicError.NoError)
 }
