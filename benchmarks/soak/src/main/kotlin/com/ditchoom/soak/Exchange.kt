@@ -132,27 +132,21 @@ suspend fun <L> exchange(
                             if (f is DeadlinePassed) {
                                 val waited = (System.nanoTime() - t0) / 1_000_000
                                 FactTap.rings[kind]?.dumpRing("stall conn=$conn plan=$plan variant=$variant")
-                                // A server that resets sends its reset once and the system never repeats it: when the server's abort or throw
-                                // ended it, every frame came back, and the kernel still holds our end as established with no server end
-                                // left, the reset was lost by the system. That is its own named outcome, neither a pass nor our failure.
-                                val lost =
-                                    if (plan == Plan.SERVER_ENDS &&
-                                        expected.isEmpty() &&
-                                        (variant == Variant.ABORT || variant == Variant.THROW)
-                                    ) {
-                                        KernelView.orphans()
-                                    } else {
-                                        emptyList()
-                                    }
-                                if (lost.isNotEmpty()) {
+                                // Cause (macOS only; frames still outstanding are part of the abort, SO_LINGER 0 discards them): a reset sent within about 200 ms of data the peer's kernel has not yet acknowledged is not
+                                // exact, so the client's kernel asks for confirmation, and it drops the second reset of the same flow that comes
+                                // within net.inet.tcp.rst_rlc_bucket_ms. The client end stays established, no server end is left. Linux never does
+                                // this, so there the same stall stays a failure (Judging.resetLostBySystem).
+                                val orphans = KernelView.orphans(kind)
+                                if (Judging.resetLostBySystem(Judging.IS_MAC, plan == Plan.SERVER_ENDS, variant, orphans)) {
+                                    Expected.add("ResetLostBySystem.$kind")
                                     Stats.add("cli.$kind.serverEnds.$variant.ResetLostBySystem")
                                     println(
-                                        "RESET_LOST client $kind conn=$conn variant=$variant waited=$waited ms, kernel still holds: ${lost.joinToString()}",
+                                        "RESET_LOST client $kind conn=$conn variant=$variant waited=$waited ms, kernel still holds: ${orphans.joinToString()}",
                                     )
                                 } else {
                                     Failures.record(
                                         "ECHO_STALL",
-                                        "client $kind conn=$conn plan=$plan variant=$variant: no echo for $waited ms, ${expected.size} outstanding, kernel orphans=${KernelView.orphans().size}",
+                                        "client $kind conn=$conn plan=$plan variant=$variant: no echo for $waited ms, ${expected.size} outstanding, kernel orphans=${orphans.size}",
                                     )
                                 }
                             }
@@ -245,29 +239,60 @@ fun Throwable.rethrowCancel() {
  * exactly that, and nothing in the process can see it.
  */
 object KernelView {
+    /** The server port of each kind (`tcp`, `tls`), set by both programs at start. */
     @Volatile
-    var ports: Set<String> = emptySet()
+    var portOf: Map<String, String> = emptyMap()
 
-    fun orphans(): List<String> =
+    private val ports: Set<String> get() = portOf.values.toSet()
+
+    private class Ends(
+        val serverPeers: HashSet<String> = HashSet(),
+        val serverEstablished: ArrayList<Pair<String, String>> = ArrayList(),
+        val clientLocals: HashSet<String> = HashSet(),
+        val clientEstablished: ArrayList<Pair<String, String>> = ArrayList(),
+    )
+
+    private fun read(): Ends? =
         try {
+            val t0 = System.nanoTime()
+            Stats.add("kernelView.calls")
             val p = ProcessBuilder("netstat", "-an").redirectErrorStream(true).start()
             val lines = p.inputStream.bufferedReader().readLines()
             p.waitFor()
-            val server = HashSet<String>()
-            val clients = ArrayList<Pair<String, String>>()
+            Stats.add("kernelView.us", (System.nanoTime() - t0) / 1000)
+            val e = Ends()
             for (l in lines) {
                 val c = l.trim().split(Regex("\\s+"))
                 if (c.size < 6 || !c[0].startsWith("tcp")) continue
                 val lp = c[3].substringAfterLast('.').substringAfterLast(':')
                 val fp = c[4].substringAfterLast('.').substringAfterLast(':')
                 if (lp in ports) {
-                    server.add(c[4])
-                } else if (fp in ports && c[5] == "ESTABLISHED") {
-                    clients.add(c[3] to "$lp->$fp")
+                    e.serverPeers.add(c[4])
+                    if (c[5] == "ESTABLISHED") e.serverEstablished.add(c[4] to "$lp<-$fp")
+                } else if (fp in ports) {
+                    e.clientLocals.add(c[3])
+                    if (c[5] == "ESTABLISHED") e.clientEstablished.add(c[3] to "$lp->$fp")
                 }
             }
-            clients.filter { it.first !in server }.map { it.second }
+            e
         } catch (_: Exception) {
-            emptyList()
+            null
         }
+
+    /** Client ends to the server port of [kind] that are established with no server end left, as `clientPort->serverPort`. */
+    fun orphans(kind: String): List<String> {
+        val port = portOf[kind] ?: return emptyList()
+        return read()?.let { e ->
+            e.clientEstablished.filter { it.first !in e.serverPeers && it.second.endsWith("->$port") }.map { it.second }
+        } ?: emptyList()
+    }
+
+    /** The reverse: server ends of [kind] that are established with no client end left, as `serverPort<-clientPort`. */
+    fun serverOrphans(kind: String): List<String> {
+        val port = portOf[kind] ?: return emptyList()
+        return read()?.let { e ->
+            e.serverEstablished.filter { it.first !in e.clientLocals && it.second.startsWith("$port<-") }.map { it.second }
+        }
+            ?: emptyList()
+    }
 }

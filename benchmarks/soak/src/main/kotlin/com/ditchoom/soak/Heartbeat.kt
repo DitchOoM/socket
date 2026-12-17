@@ -20,7 +20,7 @@ suspend fun QuicSide.heartbeat(
 ) {
     val name = "hb$idx"
     while (!stop()) {
-        connected {
+        connected(held = true) {
             val conn = this
             val s = conn.openStreamOrNull(kind) ?: return@connected
             val id = nextConn(kind)

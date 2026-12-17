@@ -87,7 +87,7 @@ object ByeLedger {
     var missingNearBounce = 0L
     var unexplained = 0L
     val unexplainedDetails = ArrayList<String>()
-    var windows: List<Triple<String, Long, Long>> = emptyList()
+    var windows: List<BounceWindow> = emptyList()
 
     fun verify(
         ctl: Control,
@@ -95,11 +95,8 @@ object ByeLedger {
     ) {
         round++
         for (l in ctl.lines("BYES")) l.toLongOrNull()?.let { reported[it] = round }
-        windows =
-            ctl.lines("BOUNCES").mapNotNull { l ->
-                val x = l.split(' ')
-                if (x.size == 3) Triple(x[0], x[1].toLong(), x[2].toLong()) else null
-            }
+        windows = ctl.lines("BOUNCES").mapNotNull { Judging.parseWindow(it) }
+        RestartEnds.judge(windows, cutoffMs)
         val it = ByeSent.entries.iterator()
         while (it.hasNext()) {
             val e = it.next()
@@ -108,7 +105,7 @@ object ByeLedger {
             sent++
             if (reported.remove(e.id) != null) {
                 verified++
-            } else if (windows.any { (k, s, en) -> k == e.kind && e.atMs in (s - 8000)..(en + 8000) }) {
+            } else if (windows.any { w -> w.kind == e.kind && e.atMs in (w.startMs - 8000)..saturatingPlus(w.endMs, 8000) }) {
                 missingNearBounce++
             } else {
                 unexplained++
@@ -225,6 +222,12 @@ class TcpSide(
             )
         Stats.add("cli.$kind.serverEnds.$variant.${why(r.readEnd)}")
         when {
+            !r.helloEchoed &&
+                r.echoed == 0 &&
+                Judging.isAbortBeforeFirstEcho(
+                    variant,
+                    r.readEnd,
+                ) -> Expected.add("AbortBeforeFirstEcho.$kind")
             !r.helloEchoed && r.echoed == 0 ->
                 Suspects.add(
                     kind,
@@ -348,7 +351,7 @@ class TcpSide(
             kind,
             id,
             Plan.SINK,
-            flags = F_ANY_END,
+            flags = F_ANY_END or F_EXPECT_RESET,
             frames = 1 + ThreadLocalRandom.current().nextInt(3),
             maxLen = maxLen(),
             sendBye = false,

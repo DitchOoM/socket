@@ -12,6 +12,7 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import kotlinx.coroutines.yield
 import java.util.concurrent.ThreadLocalRandom
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -247,7 +248,22 @@ suspend fun <L> serveLink(
             }
         } else if (end is DeadlinePassed) {
             if (st.plan == Plan.ECHO || st.plan == Plan.SINK || !st.helloSeen) {
-                Failures.record("IDLE", "server $kind: no byte for the read deadline, plan ${st.plan} hello=${st.helloSeen}")
+                // The client's reset can be lost by the system (macOS, see Judging.clientResetLostBySystem), only for a link whose client announced
+                // that reset; the kernel is asked only now, once per such idle link.
+                val orphans =
+                    if (Judging.IS_MAC &&
+                        st.plan == Plan.SINK &&
+                        (st.flags and F_EXPECT_RESET) != 0
+                    ) {
+                        KernelView.serverOrphans(kind)
+                    } else {
+                        emptyList()
+                    }
+                if (Judging.clientResetLostBySystem(Judging.IS_MAC, st.plan, st.flags, orphans)) {
+                    Expected.add("ResetLostBySystem.client.$kind")
+                } else {
+                    Failures.record("IDLE", "server $kind: no byte for the read deadline, plan ${st.plan} hello=${st.helloSeen}")
+                }
             }
         }
         if (end is End.PeerFinished) ender.close()
@@ -319,6 +335,9 @@ private suspend fun <L> push(
         }
         seq++
         Stats.add("srv.$kind.pushed")
+        // On loopback every write completes inline, so this loop never suspends: a few of them held every processor of the server and
+        // the TLS handshakes waited 10 s for a turn.
+        yield()
     }
     Stats.add("srv.$kind.pushMs", (System.nanoTime() - t0) / 1_000_000)
 }
