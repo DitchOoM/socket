@@ -1405,7 +1405,19 @@ jobs:
             "https://github.com/kazu-yamamoto/h3spec/releases/download/${H3SPEC_VERSION}/h3spec-linux-x86_64"
           echo "${H3SPEC_SHA256}  $bin" | sha256sum -c -
           chmod +x "$bin"
-          H3SPEC_BIN="$bin" http3/h3spec/run-h3spec.sh
+          H3SPEC_TRACE_DIR="$RUNNER_TEMP/h3spec-traces" H3SPEC_BIN="$bin" http3/h3spec/run-h3spec.sh
+
+      # A failed run keeps one trace file per connection the server accepted (server-NNNN.trace, in the order h3spec opened
+      # them): every datagram in and out with its time, and the close error. That, not a second run, decides a failed case.
+      - name: Upload the h3spec server's connection traces
+        if: ${{ failure() && inputs.run-h3spec }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: h3spec-server-traces
+          path: ${{ runner.temp }}/h3spec-traces/
+          retention-days: 7
+          if-no-files-found: ignore
 
       # Node/JS runs the SAME common QuicHarnessIntegrationTests (via the earlier
       # :quic-quiche:jsNodeTest step), but QUIC isn't implemented on JS yet, so

@@ -2,6 +2,6 @@
 # run to exactly this list: a case missing from it that fails, and a case on it that passes, both fail the lane.
 # The list is empty: the 14 QUIC transport cases (RFC 9000, owned by quiche) the lane once listed pass since quiche is
 # patched in quic-quiche/build.gradle.kts (patchQuicheMalformedTransportParamIsInvalid, patchQuicheTransportParamErrorIsClosed,
-# patchQuicheFirstCloseIsInitial, patchQuicheTruncatedFrameIsFrameEncodingError, patchQuicheReservedBitsMustBeZero). The
+# patchQuicheFirstCloseIsInitial, patchQuicheTruncatedFrameIsFrameEncodingError, patchQuicheReservedBitsMustBeZero, patchQuicheAckBeforeAnySendIsAnError). The
 # in-process rows (H3SpecTransportRows, quic-quiche coreTest) hold each one to the RFC's code; a case that deviates again
 # goes back on this list with the Deviation the ledger names.

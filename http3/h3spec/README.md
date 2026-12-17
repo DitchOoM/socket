@@ -47,6 +47,13 @@ listed case that now passes, fails it.
 Result expected (h3spec 0.1.15, Linux): 86 examples, 85 pass, 1 pending (0-RTT, which the server's default does not
 take), none fail. Until quiche was patched, 14 failed: all QUIC transport behaviour (RFC 9000 §7.3, §7.4, §12.4, §17.2,
 §17.3.1, §18, §18.2). The patches are `patchQuicheMalformedTransportParamIsInvalid`, `patchQuicheTransportParamErrorIsClosed`,
-`patchQuicheFirstCloseIsInitial`, `patchQuicheTruncatedFrameIsFrameEncodingError` and `patchQuicheReservedBitsMustBeZero`
+`patchQuicheFirstCloseIsInitial`, `patchQuicheTruncatedFrameIsFrameEncodingError`, `patchQuicheReservedBitsMustBeZero` and `patchQuicheAckBeforeAnySendIsAnError`
 in `quic-quiche/build.gradle.kts`; the in-process rows (`H3SpecTransportRows`) hold each case to the RFC's code. `H3SPEC_HOST` picks the address h3spec connects to
 (default `127.0.0.1`; `::1` on a host whose loopback is IPv6 only).
+
+## Evidence of a failed run
+
+`run-h3spec.sh` starts the server with `H3SPEC_TRACE_DIR`, so the server writes one trace file per accepted connection
+(`server-0001.trace`, in the order h3spec opened them: one connection per case): every datagram in and out with its time, the
+state changes and the close error. A passing run deletes them; a failing run prints the tail of the server log and keeps the
+directory, which CI uploads as `h3spec-server-traces`. A failed case is decided by reading its connection's file.
