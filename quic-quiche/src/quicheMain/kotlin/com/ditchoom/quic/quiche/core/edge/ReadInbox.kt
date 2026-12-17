@@ -168,8 +168,14 @@ internal class ReadInbox(
                     }
                     return
                 }
+                // A last read's return freed the buffer itself: only the stream's entry is left to let go.
+                is ReadHold.Spent -> {
+                    if (leaseFor !== now) letLeaseGo()
+                    inside.streams.unpark(stream, this)
+                    return
+                }
                 is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,
-                is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.Spent, is ReadHold.SpentLent,
+                is ReadHold.LeavingLent, is ReadHold.Left, is ReadHold.SpentLent,
                 -> {
                     if (leaseFor !== now) letLeaseGo()
                     return
