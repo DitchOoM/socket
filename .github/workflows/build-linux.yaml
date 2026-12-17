@@ -1677,8 +1677,12 @@ jobs:
           # against the JDK 21 API (-Xjdk-release=21) and selected by every JDK >= 21, so a consumer on 21
           # runs it on a JDK the default leg does not. No ring, recorder or audit here, as on the JDK 17
           # leg: this one answers a single question, whether the FFM suite passes on 21.
+          #
+          # The leak kit is on by default in CI (build.gradle.kts `leakKitOn`) and swaps the connection's memory for a tracked
+          # factory, which takes another path than an app's (the idle read bank is not used: `isProcessNetworkFactory` does not
+          # see through the tracked factory). This leg is the one QUIC lane of this OS that runs the memory an app gets.
           - name: "JDK 21 / FFM"
-            args: "-PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
+            args: "-PleakKit=false -PquicheJvmBackend=ffm -PjvmTestLauncher=21 -Porg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64"
             test-launcher-jdk: "21"
             core-dump: "false"
             audit: "false"

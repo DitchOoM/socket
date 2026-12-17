@@ -160,7 +160,12 @@ internal class ReadInbox(
                 is ReadHold.Idle -> {
                     // No read waits: the deadline of one that did is let go, and a stream that ended with nothing kept settles.
                     if (leaseFor !== now) letLeaseGo()
-                    if (settledOr() == Retry.Settled) inside.streams.unpark(stream, this)
+                    when (settledOr()) {
+                        Retry.Settled -> inside.streams.unpark(stream, this)
+                        // The stream goes on and holds its buffer for the next read, which may never come (its caller was cancelled as
+                        // it parked): the connection's end finds only the readers parked in the table, so this is parked as the place-holder.
+                        Retry.Again -> inside.streams.parkReader(stream, this)
+                    }
                     return
                 }
                 is ReadHold.Lent, is ReadHold.LentLast, is ReadHold.EndedLent, is ReadHold.EndedKept, is ReadHold.Passing,

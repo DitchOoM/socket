@@ -694,9 +694,11 @@ jobs:
           # Every leg names the JDK 21 the build's multi-release classes compile against (a Java 21 toolchain), from the JDK
           # the job installs below: a toolchain Gradle had to download failed a leg when the download did not answer (run
           # 49932508934, the JFR leg: "Cannot find a Java installation ... languageVersion=21").
+          # No leak kit on this leg (it is on by default in CI, build.gradle.kts `leakKitOn`): the one QUIC lane of this OS that runs
+          # the memory path an app gets, with the idle read bank in use.
           - jfr: "false"
             launcher: ""
-            args: '-PquicheJvmBackend=jni "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
+            args: '-PleakKit=false -PquicheJvmBackend=jni "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'
           - jfr: "true"
             launcher: ""
             args: '-PquicheJvmBackend=jni "-Porg.gradle.java.installations.fromEnv=TEST_LAUNCHER_JDK_HOME"'

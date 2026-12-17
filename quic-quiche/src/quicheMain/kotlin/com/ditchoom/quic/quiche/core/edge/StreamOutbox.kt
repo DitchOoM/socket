@@ -58,11 +58,19 @@ internal class StreamOutbox(
      */
     private fun nextCopyChunk(size: Int): Int = maxOf(size, copyChunkAfter(host.firstCopyChunk, slotsQueued()))
 
-    override fun fresh(size: Int): PlatformBuffer =
-        host.chunkFactory.allocate(nextCopyChunk(size).bytes).also {
-            nativeOrFreed(it)
-            it.resetForWrite()
+    override fun fresh(size: Int): PlatformBuffer {
+        val chunk = host.chunkFactory.allocate(nextCopyChunk(size).bytes)
+        nativeOrFreed(chunk)
+        // The chunk is the sender's from here: one that cannot be made ready goes back before the throw leaves.
+        var ready = false
+        try {
+            chunk.resetForWrite()
+            ready = true
+        } finally {
+            if (!ready) chunk.freeIfNeeded()
         }
+        return chunk
+    }
 
     override fun asksFinAt(at: Long) {
         state.compareAndSet(OutboxState.Open, OutboxState.FinishAsked(at))

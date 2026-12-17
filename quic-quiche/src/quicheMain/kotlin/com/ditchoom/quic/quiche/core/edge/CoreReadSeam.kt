@@ -134,7 +134,12 @@ internal class CoreReadSeam(
                 is ReadInbox -> opened
                 is Reading.AtEnd -> return opened.end
             }
-        if (!stream.half.isOpen()) raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
+        if (!stream.half.isOpen()) {
+            // The stream was stopped before this read made its inbox: the inbox (and the buffer it took) is the stream's to let go,
+            // for nothing else will, and no read will park on it.
+            inbox.letGo()
+            raise(Raised.StreamClosed(id, QuicStreamSide.Read), QuicCloseCircumstance.Ended)
+        }
         val place = stream.connection.placeOf(currentCoroutineContext())
         val ask = asking(inbox)
         val answered =
