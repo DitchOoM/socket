@@ -18,6 +18,8 @@ import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import kotlin.test.assertEquals
@@ -37,7 +39,9 @@ internal fun specOf(
     share: PortShare = PortShare.Alone,
     batching: UdpBatching = UdpBatching.OneDatagramPerCall,
     fragmentation: Fragmentation = Fragmentation.Allowed,
-) = LinkSpec(local, peering, binding, share, buffers, batching, fragmentation)
+    watch: Watch = Watch.Off,
+    at: Where.Link = Where.Link("udp"),
+) = LinkSpec(local, peering, binding, share, buffers, batching, fragmentation, watch, at)
 
 /** Opens a link on [engine] or fails the test with what the engine said. */
 internal fun openOn(

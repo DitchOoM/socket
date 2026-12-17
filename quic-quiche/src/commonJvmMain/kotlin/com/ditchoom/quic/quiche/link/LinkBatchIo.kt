@@ -95,6 +95,8 @@ internal class LinkBatchIo(
                         when (val outcome = sendRecords.outcome) {
                             RecordOutcome.Sent -> datagramsSent.incrementAndGet()
                             RecordOutcome.WouldBlock -> return SendBatchResult.Partial(n, UdpError.WouldBlock)
+                            // A full interface queue: QUIC's own policy for ENOBUFS (a datagram of its own that is dropped and retransmitted) applies.
+                            RecordOutcome.NoBuffers -> return SendBatchResult.Partial(n, UdpError.NoBufferSpace)
                             is RecordOutcome.Refused -> return SendBatchResult.Partial(n, udpErrorOf(outcome.reason))
                         }
                 }

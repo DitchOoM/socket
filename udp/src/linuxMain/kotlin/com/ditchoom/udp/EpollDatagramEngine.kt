@@ -7,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.transport.InternalSocketApi
@@ -65,7 +66,9 @@ class EpollDatagramEngine(
     /** How many peers' keys each link keeps, before it starts over. */
     private val maxCachedPeers: Int = 256,
 ) : DatagramEngine {
-    override fun open(spec: LinkSpec): Opened {
+    override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
+
+    private fun openSocket(spec: LinkSpec): Opened {
         if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
         val peering = spec.peering

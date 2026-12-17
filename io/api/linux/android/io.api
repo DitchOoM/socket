@@ -1124,16 +1124,42 @@ public final class com/ditchoom/io/datagram/BatchCall : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/datagram/BatchCall;
 }
 
+public final class com/ditchoom/io/datagram/BatchingSteppedDown : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public fun <init> (Lcom/ditchoom/io/datagram/SendBatching;Lcom/ditchoom/io/datagram/ReceiveBatching;Lcom/ditchoom/sansio/Where$Link;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getReceive ()Lcom/ditchoom/io/datagram/ReceiveBatching;
+	public final fun getSend ()Lcom/ditchoom/io/datagram/SendBatching;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/io/datagram/ChannelWait {
 	public fun <init> (Ljava/nio/channels/SelectableChannel;)V
 	public fun <init> (Ljava/util/function/Supplier;)V
 	public final fun channel ()Ljava/nio/channels/SelectableChannel;
 }
 
+public abstract interface class com/ditchoom/io/datagram/Closing {
+}
+
+public final class com/ditchoom/io/datagram/Closing$ByHost : com/ditchoom/io/datagram/Closing {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/Closing$ByHost;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/Closing$Refused : com/ditchoom/io/datagram/Closing {
+	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
+	public final fun getWhy ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+}
+
 public final class com/ditchoom/io/datagram/DatagramHost {
-	public synthetic fun <init> (Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/io/datagram/DatagramSlots;JIILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/io/datagram/DatagramSlots;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun add (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/io/datagram/LinkAdded;
+	public synthetic fun <init> (Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/io/datagram/DatagramSlots;JILcom/ditchoom/sansio/Watch;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/io/datagram/DatagramMachine;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/io/datagram/DatagramSlots;JILcom/ditchoom/sansio/Watch;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun add (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/sansio/Where$Link;)Lcom/ditchoom/io/datagram/LinkAdded;
+	public static synthetic fun add$default (Lcom/ditchoom/io/datagram/DatagramHost;Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramLink;Lcom/ditchoom/sansio/Where$Link;ILjava/lang/Object;)Lcom/ditchoom/io/datagram/LinkAdded;
 	public final fun close-H1eA7l0 (J)V
 	public final fun forget (Lcom/ditchoom/io/datagram/PeerKey;)V
 	public final fun getAwaitingRoom ()Z
@@ -1172,8 +1198,8 @@ public abstract interface class com/ditchoom/io/datagram/DatagramLink {
 	public abstract fun getCapability ()Lcom/ditchoom/io/datagram/LinkCapability;
 	public fun getPathEpoch-kroWggw ()I
 	public fun getRoomWake ()Lcom/ditchoom/io/datagram/RoomWake;
+	public fun getSendWait ()Lcom/ditchoom/io/datagram/SendWait;
 	public abstract fun getWaits ()Lcom/ditchoom/io/datagram/LinkWaits;
-	public fun isSendBlocked ()Z
 	public abstract fun maxPayload-3wCwBdA (Lcom/ditchoom/io/datagram/PeerKey;)I
 	public abstract fun receive (Lcom/ditchoom/io/datagram/ReceiveRecords;)Lcom/ditchoom/io/datagram/ReceiveResult;
 	public abstract fun send (Lcom/ditchoom/io/datagram/SendRecords;)Lcom/ditchoom/io/datagram/SendResult;
@@ -1182,7 +1208,7 @@ public abstract interface class com/ditchoom/io/datagram/DatagramLink {
 public final class com/ditchoom/io/datagram/DatagramLink$DefaultImpls {
 	public static fun getPathEpoch-kroWggw (Lcom/ditchoom/io/datagram/DatagramLink;)I
 	public static fun getRoomWake (Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/io/datagram/RoomWake;
-	public static fun isSendBlocked (Lcom/ditchoom/io/datagram/DatagramLink;)Z
+	public static fun getSendWait (Lcom/ditchoom/io/datagram/DatagramLink;)Lcom/ditchoom/io/datagram/SendWait;
 }
 
 public abstract interface class com/ditchoom/io/datagram/DatagramMachine {
@@ -1433,6 +1459,17 @@ public final class com/ditchoom/io/datagram/DatagramSlots {
 	public final fun getCount ()I
 }
 
+public final class com/ditchoom/io/datagram/DatagramTotals {
+	public synthetic fun <init> (JJJJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBytesIn-6dmygjs ()J
+	public final fun getBytesOut-6dmygjs ()J
+	public final fun getDatagramsIn ()J
+	public final fun getDatagramsOut ()J
+	public final fun getRefused ()J
+	public final fun getTruncated ()J
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/datagram/DatagramWake {
 	public static final field Companion Lcom/ditchoom/io/datagram/DatagramWake$Companion;
 	public static final synthetic fun box-impl (J)Lcom/ditchoom/io/datagram/DatagramWake;
@@ -1455,6 +1492,36 @@ public final class com/ditchoom/io/datagram/DatagramWake$Companion {
 	public final fun getIdle-o_BUS9c ()J
 }
 
+public final class com/ditchoom/io/datagram/DatagramsReceived : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public synthetic fun <init> (IJLcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getBytes-6dmygjs ()J
+	public final fun getCount ()I
+	public fun getLevel-al5wPf0 ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/io/datagram/DatagramsSent : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public synthetic fun <init> (IJLcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getBytes-6dmygjs ()J
+	public final fun getCount ()I
+	public fun getLevel-al5wPf0 ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/io/datagram/DatagramsTruncated : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public synthetic fun <init> (JJLcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getCount ()J
+	public fun getLevel-al5wPf0 ()I
+	public final fun getSlot-6dmygjs ()J
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/io/datagram/EcnMark : java/lang/Enum {
 	public static final field CongestionExperienced Lcom/ditchoom/io/datagram/EcnMark;
 	public static final field Ect0 Lcom/ditchoom/io/datagram/EcnMark;
@@ -1464,6 +1531,29 @@ public final class com/ditchoom/io/datagram/EcnMark : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/datagram/EcnMark;
 	public static fun values ()[Lcom/ditchoom/io/datagram/EcnMark;
+}
+
+public abstract interface class com/ditchoom/io/datagram/GrantedSocketBuffers {
+}
+
+public final class com/ditchoom/io/datagram/GrantedSocketBuffers$Granted : com/ditchoom/io/datagram/GrantedSocketBuffers {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun component2-6dmygjs ()J
+	public final fun copy-QyoUMKY (JJ)Lcom/ditchoom/io/datagram/GrantedSocketBuffers$Granted;
+	public static synthetic fun copy-QyoUMKY$default (Lcom/ditchoom/io/datagram/GrantedSocketBuffers$Granted;JJILjava/lang/Object;)Lcom/ditchoom/io/datagram/GrantedSocketBuffers$Granted;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReceive-6dmygjs ()J
+	public final fun getSend-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/io/datagram/GrantedSocketBuffers$NotReported : com/ditchoom/io/datagram/GrantedSocketBuffers {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/GrantedSocketBuffers$NotReported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/datagram/KernelArrival {
@@ -1510,6 +1600,16 @@ public final class com/ditchoom/io/datagram/LinkAdded$NotAnEnd : com/ditchoom/io
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/io/datagram/LinkBindRefused : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal;Lcom/ditchoom/sansio/Where$Link;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getLocal ()Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun getWhy ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public final class com/ditchoom/io/datagram/LinkCapability {
 	public fun <init> (Lcom/ditchoom/io/datagram/SendBatching;Lcom/ditchoom/io/datagram/ReceiveBatching;)V
 	public final fun getReceive ()Lcom/ditchoom/io/datagram/ReceiveBatching;
@@ -1529,6 +1629,29 @@ public final class com/ditchoom/io/datagram/LinkClosed$Closed : com/ditchoom/io/
 public final class com/ditchoom/io/datagram/LinkClosed$Failed : com/ditchoom/io/datagram/LinkClosed {
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal;)V
 	public final fun getRefusal ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+}
+
+public final class com/ditchoom/io/datagram/LinkEnded : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public synthetic fun <init> (Lcom/ditchoom/io/datagram/Closing;Lcom/ditchoom/io/datagram/DatagramTotals;JLcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getClosing ()Lcom/ditchoom/io/datagram/Closing;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getLifetime-UwyO8pc ()J
+	public final fun getTotals ()Lcom/ditchoom/io/datagram/DatagramTotals;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/io/datagram/LinkOpened : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/GrantedSocketBuffers;Lcom/ditchoom/io/datagram/SendBatching;Lcom/ditchoom/io/datagram/ReceiveBatching;Lcom/ditchoom/sansio/Where$Link;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getGranted ()Lcom/ditchoom/io/datagram/GrantedSocketBuffers;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getLocal ()Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun getReceive ()Lcom/ditchoom/io/datagram/ReceiveBatching;
+	public final fun getSend ()Lcom/ditchoom/io/datagram/SendBatching;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public abstract interface class com/ditchoom/io/datagram/LinkWaits {
@@ -1574,6 +1697,15 @@ public final class com/ditchoom/io/datagram/PathEpoch {
 
 public final class com/ditchoom/io/datagram/PathEpoch$Companion {
 	public final fun getFirst-kroWggw ()I
+}
+
+public final class com/ditchoom/io/datagram/PathEpochChanged : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public synthetic fun <init> (ILcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getEpoch-kroWggw ()I
+	public fun getLevel-al5wPf0 ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public final class com/ditchoom/io/datagram/PayloadLimit {
@@ -1626,6 +1758,17 @@ public final class com/ditchoom/io/datagram/PeerKey$Companion {
 	public final fun v4-Qn1smSk (II)Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun v6 (IJJI)Lcom/ditchoom/io/datagram/PeerKey;
 	public static synthetic fun v6$default (Lcom/ditchoom/io/datagram/PeerKey$Companion;IJJIILjava/lang/Object;)Lcom/ditchoom/io/datagram/PeerKey;
+}
+
+public final class com/ditchoom/io/datagram/PeerRefused : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal;ZLcom/ditchoom/sansio/Where$Link;)V
+	public final fun getAgain ()Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getPeer ()Lcom/ditchoom/io/datagram/PeerKey;
+	public final fun getWhy ()Lcom/ditchoom/io/datagram/DatagramRefusal;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public final class com/ditchoom/io/datagram/PlatformDomain : java/lang/Enum {
@@ -1693,6 +1836,13 @@ public final class com/ditchoom/io/datagram/ReceiveResult$Refused : com/ditchoom
 public abstract interface class com/ditchoom/io/datagram/RecordOutcome {
 }
 
+public final class com/ditchoom/io/datagram/RecordOutcome$NoBuffers : com/ditchoom/io/datagram/RecordOutcome {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/RecordOutcome$NoBuffers;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/io/datagram/RecordOutcome$Refused : com/ditchoom/io/datagram/RecordOutcome {
 	public fun <init> (Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;)V
 	public final fun getReason ()Lcom/ditchoom/io/datagram/DatagramRefusal$PerPeer;
@@ -1741,6 +1891,15 @@ public final class com/ditchoom/io/datagram/SendBatching$Segmented : com/ditchoo
 	public final fun getMaxSegments ()I
 }
 
+public final class com/ditchoom/io/datagram/SendBlocked : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public fun <init> (Lcom/ditchoom/io/datagram/SendWait;Lcom/ditchoom/sansio/Where$Link;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getBy ()Lcom/ditchoom/io/datagram/SendWait;
+	public fun getLevel-al5wPf0 ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public abstract interface class com/ditchoom/io/datagram/SendRecords {
 	public abstract fun getCount ()I
 	public abstract fun getMemory ()Lcom/ditchoom/buffer/PlatformBuffer;
@@ -1764,6 +1923,33 @@ public final class com/ditchoom/io/datagram/SendResult$Refused : com/ditchoom/io
 public final class com/ditchoom/io/datagram/SendResult$Took : com/ditchoom/io/datagram/SendResult {
 	public fun <init> (I)V
 	public final fun getCount ()I
+}
+
+public final class com/ditchoom/io/datagram/SendUnblocked : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public synthetic fun <init> (Lcom/ditchoom/io/datagram/SendWait;JJLcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAfter-UwyO8pc ()J
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getBy ()Lcom/ditchoom/io/datagram/SendWait;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getRetries ()J
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/io/datagram/SendWait : java/lang/Enum {
+	public static final field Open Lcom/ditchoom/io/datagram/SendWait;
+	public static final field QueueFull Lcom/ditchoom/io/datagram/SendWait;
+	public static final field SocketFull Lcom/ditchoom/io/datagram/SendWait;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/datagram/SendWait;
+	public static fun values ()[Lcom/ditchoom/io/datagram/SendWait;
+}
+
+public final class com/ditchoom/io/datagram/Udp : com/ditchoom/sansio/Layer {
+	public static final field INSTANCE Lcom/ditchoom/io/datagram/Udp;
+}
+
+public abstract interface class com/ditchoom/io/datagram/UdpObserved : com/ditchoom/sansio/Observed {
 }
 
 public abstract interface class com/ditchoom/io/decode/DeclaresDecodeCost {

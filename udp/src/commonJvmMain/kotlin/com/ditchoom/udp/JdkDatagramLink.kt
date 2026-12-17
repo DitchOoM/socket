@@ -26,6 +26,7 @@ import com.ditchoom.io.datagram.RoomWake
 import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.SendWait
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -34,15 +35,17 @@ import java.net.SocketException
 import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
+import java.nio.channels.UnsupportedAddressTypeException
 
 /**
  * One non-blocking JDK [DatagramChannel] as a [DatagramLink]: one datagram per system call in each direction, sent from and
  * received into the one block of memory the caller lends, with no copy but the last slot of a full pass (see [receive]).
  *
  * Its [waits] is the channel itself ([LinkWaits.Channel]), watched by the loop's selector, and a send the socket would not
- * take is a [RecordOutcome.WouldBlock] that sets [isSendBlocked], so the loop waits for the socket to take writes rather than
- * ask again on a timer ([roomWake] is [RoomWake.Signalled]). The system's "no buffer space" (a full interface queue, not a
- * full socket) is the same outcome: the loop's write wait then ends at once and it asks again until the queue drains.
+ * take is a [RecordOutcome.WouldBlock] that sets [sendWait] to [SendWait.SocketFull], so the loop waits for the socket to take
+ * writes rather than ask again on a timer ([roomWake] is [RoomWake.Signalled]). The system's "no buffer space" (a full interface
+ * queue, not a full socket) is a [RecordOutcome.NoBuffers] and [SendWait.QueueFull]: the socket takes writes at once, so the host
+ * asks again on its own timer.
  *
  * Per datagram this makes one `InetSocketAddress` (the JDK's, on receive), then a map lookup that returns the [PeerKey] made
  * when that sender was first heard: a sender's key is one object for as long as the link remembers it.
@@ -65,7 +68,7 @@ internal class JdkDatagramLink(
     override val waits: LinkWaits = LinkWaits.Channel(ChannelWait { channel })
     override val roomWake: RoomWake = RoomWake.Signalled
 
-    override var isSendBlocked: Boolean = false
+    override var sendWait: SendWait = SendWait.Open
         private set
 
     override var pathEpoch: PathEpoch = PathEpoch.First
@@ -102,26 +105,38 @@ internal class JdkDatagramLink(
                 records.settle(n, unaddressable)
                 continue
             }
-            val outcome: RecordOutcome? =
+            val outcome: RecordOutcome =
                 try {
                     val written = if (to == null) channel.write(view) else channel.send(view, to)
-                    if (written == 0) null else RecordOutcome.Sent
+                    if (written == 0) return blocked(records, n, SendWait.SocketFull, RecordOutcome.WouldBlock)
+                    RecordOutcome.Sent
+                } catch (e: UnsupportedAddressTypeException) {
+                    // An address of a family this socket cannot reach (an IPv6 target of an IPv4 socket): that peer is refused, the others go on.
+                    unaddressable
                 } catch (e: IOException) {
                     when (val refusal = refusalOf(e, limitBytes())) {
-                        DatagramRefusal.WouldBlock -> null
+                        DatagramRefusal.WouldBlock -> return blocked(records, n, SendWait.SocketFull, RecordOutcome.WouldBlock)
+                        DatagramRefusal.NoBuffers -> return blocked(records, n, SendWait.QueueFull, RecordOutcome.NoBuffers)
                         is DatagramRefusal.PerPeer -> RecordOutcome.Refused(refusal)
                         else -> return refusedAt(n, refusal)
                     }
                 }
-            if (outcome == null) {
-                isSendBlocked = true
-                records.settle(n, RecordOutcome.WouldBlock)
-                return took(n)
-            }
-            isSendBlocked = false
+            sendWait = SendWait.Open
             records.settle(n, outcome)
         }
         return took(records.count)
+    }
+
+    /** Record [n] stays, and so do the ones after it: the link waits [why], and the call took the [n] before it. */
+    private fun blocked(
+        records: SendRecords,
+        n: Int,
+        why: SendWait,
+        outcome: RecordOutcome,
+    ): SendResult {
+        sendWait = why
+        records.settle(n, outcome)
+        return took(n)
     }
 
     /** A refusal of the whole socket at record [n]: the records before it were settled and consumed, and the call says why it stopped. */
@@ -233,7 +248,7 @@ internal class JdkDatagramLink(
         channel = fresh
         mtu = limitOf(fresh)
         pathEpoch = pathEpoch.next()
-        isSendBlocked = false
+        sendWait = SendWait.Open
         return null
     }
 

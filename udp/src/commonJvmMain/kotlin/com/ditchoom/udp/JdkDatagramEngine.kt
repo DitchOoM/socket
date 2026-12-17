@@ -5,6 +5,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.transport.InternalSocketApi
@@ -35,7 +36,9 @@ class JdkDatagramEngine(
     /** How many peers' addresses each link keeps, in each direction, before it starts over. */
     private val maxCachedPeers: Int = 256,
 ) : DatagramEngine {
-    override fun open(spec: LinkSpec): Opened {
+    override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
+
+    private fun openSocket(spec: LinkSpec): Opened {
         if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
         val bind = if (spec.local.family == PeerFamily.Unknown) null else spec.local.toInetSocketAddress()

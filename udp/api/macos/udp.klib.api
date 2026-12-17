@@ -373,30 +373,6 @@ sealed interface com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/Datagr
     }
 }
 
-sealed interface com.ditchoom.udp/GrantedSocketBuffers { // com.ditchoom.udp/GrantedSocketBuffers|null[0]
-    final class Granted : com.ditchoom.udp/GrantedSocketBuffers { // com.ditchoom.udp/GrantedSocketBuffers.Granted|null[0]
-        constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.udp/GrantedSocketBuffers.Granted.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
-
-        final val receive // com.ditchoom.udp/GrantedSocketBuffers.Granted.receive|{}receive[0]
-            final fun <get-receive>(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/GrantedSocketBuffers.Granted.receive.<get-receive>|<get-receive>(){}[0]
-        final val send // com.ditchoom.udp/GrantedSocketBuffers.Granted.send|{}send[0]
-            final fun <get-send>(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/GrantedSocketBuffers.Granted.send.<get-send>|<get-send>(){}[0]
-
-        final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/GrantedSocketBuffers.Granted.component1|component1(){}[0]
-        final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.udp/GrantedSocketBuffers.Granted.component2|component2(){}[0]
-        final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.udp/GrantedSocketBuffers.Granted // com.ditchoom.udp/GrantedSocketBuffers.Granted.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/GrantedSocketBuffers.Granted.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/GrantedSocketBuffers.Granted.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/GrantedSocketBuffers.Granted.toString|toString(){}[0]
-    }
-
-    final object NotReported : com.ditchoom.udp/GrantedSocketBuffers { // com.ditchoom.udp/GrantedSocketBuffers.NotReported|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/GrantedSocketBuffers.NotReported.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/GrantedSocketBuffers.NotReported.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/GrantedSocketBuffers.NotReported.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.udp/MulticastInterface { // com.ditchoom.udp/MulticastInterface|null[0]
     final class ByIndex : com.ditchoom.udp/MulticastInterface { // com.ditchoom.udp/MulticastInterface.ByIndex|null[0]
         constructor <init>(kotlin/Int) // com.ditchoom.udp/MulticastInterface.ByIndex.<init>|<init>(kotlin.Int){}[0]
@@ -479,10 +455,10 @@ sealed interface com.ditchoom.udp/MultiplexedProtocol { // com.ditchoom.udp/Mult
 
 sealed interface com.ditchoom.udp/Opened { // com.ditchoom.udp/Opened|null[0]
     final class Link : com.ditchoom.udp/Opened { // com.ditchoom.udp/Opened.Link|null[0]
-        constructor <init>(com.ditchoom.io.datagram/DatagramLink, com.ditchoom.udp/LinkPaths, com.ditchoom.io.datagram/PeerKey, com.ditchoom.udp/GrantedSocketBuffers) // com.ditchoom.udp/Opened.Link.<init>|<init>(com.ditchoom.io.datagram.DatagramLink;com.ditchoom.udp.LinkPaths;com.ditchoom.io.datagram.PeerKey;com.ditchoom.udp.GrantedSocketBuffers){}[0]
+        constructor <init>(com.ditchoom.io.datagram/DatagramLink, com.ditchoom.udp/LinkPaths, com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/GrantedSocketBuffers) // com.ditchoom.udp/Opened.Link.<init>|<init>(com.ditchoom.io.datagram.DatagramLink;com.ditchoom.udp.LinkPaths;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.GrantedSocketBuffers){}[0]
 
         final val granted // com.ditchoom.udp/Opened.Link.granted|{}granted[0]
-            final fun <get-granted>(): com.ditchoom.udp/GrantedSocketBuffers // com.ditchoom.udp/Opened.Link.granted.<get-granted>|<get-granted>(){}[0]
+            final fun <get-granted>(): com.ditchoom.io.datagram/GrantedSocketBuffers // com.ditchoom.udp/Opened.Link.granted.<get-granted>|<get-granted>(){}[0]
         final val link // com.ditchoom.udp/Opened.Link.link|{}link[0]
             final fun <get-link>(): com.ditchoom.io.datagram/DatagramLink // com.ditchoom.udp/Opened.Link.link.<get-link>|<get-link>(){}[0]
         final val local // com.ditchoom.udp/Opened.Link.local|{}local[0]
@@ -493,8 +469,8 @@ sealed interface com.ditchoom.udp/Opened { // com.ditchoom.udp/Opened|null[0]
         final fun component1(): com.ditchoom.io.datagram/DatagramLink // com.ditchoom.udp/Opened.Link.component1|component1(){}[0]
         final fun component2(): com.ditchoom.udp/LinkPaths // com.ditchoom.udp/Opened.Link.component2|component2(){}[0]
         final fun component3(): com.ditchoom.io.datagram/PeerKey // com.ditchoom.udp/Opened.Link.component3|component3(){}[0]
-        final fun component4(): com.ditchoom.udp/GrantedSocketBuffers // com.ditchoom.udp/Opened.Link.component4|component4(){}[0]
-        final fun copy(com.ditchoom.io.datagram/DatagramLink = ..., com.ditchoom.udp/LinkPaths = ..., com.ditchoom.io.datagram/PeerKey = ..., com.ditchoom.udp/GrantedSocketBuffers = ...): com.ditchoom.udp/Opened.Link // com.ditchoom.udp/Opened.Link.copy|copy(com.ditchoom.io.datagram.DatagramLink;com.ditchoom.udp.LinkPaths;com.ditchoom.io.datagram.PeerKey;com.ditchoom.udp.GrantedSocketBuffers){}[0]
+        final fun component4(): com.ditchoom.io.datagram/GrantedSocketBuffers // com.ditchoom.udp/Opened.Link.component4|component4(){}[0]
+        final fun copy(com.ditchoom.io.datagram/DatagramLink = ..., com.ditchoom.udp/LinkPaths = ..., com.ditchoom.io.datagram/PeerKey = ..., com.ditchoom.io.datagram/GrantedSocketBuffers = ...): com.ditchoom.udp/Opened.Link // com.ditchoom.udp/Opened.Link.copy|copy(com.ditchoom.io.datagram.DatagramLink;com.ditchoom.udp.LinkPaths;com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.GrantedSocketBuffers){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/Opened.Link.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.udp/Opened.Link.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/Opened.Link.toString|toString(){}[0]
@@ -934,8 +910,10 @@ final class com.ditchoom.udp/EncodedSockAddr { // com.ditchoom.udp/EncodedSockAd
 }
 
 final class com.ditchoom.udp/LinkSpec { // com.ditchoom.udp/LinkSpec|null[0]
-    constructor <init>(com.ditchoom.io.datagram/PeerKey, com.ditchoom.udp/Peering, com.ditchoom.transport/NetworkBinding, com.ditchoom.udp/PortShare, com.ditchoom.udp/SocketBufferSizes, com.ditchoom.udp/UdpBatching, com.ditchoom.udp/Fragmentation) // com.ditchoom.udp/LinkSpec.<init>|<init>(com.ditchoom.io.datagram.PeerKey;com.ditchoom.udp.Peering;com.ditchoom.transport.NetworkBinding;com.ditchoom.udp.PortShare;com.ditchoom.udp.SocketBufferSizes;com.ditchoom.udp.UdpBatching;com.ditchoom.udp.Fragmentation){}[0]
+    constructor <init>(com.ditchoom.io.datagram/PeerKey, com.ditchoom.udp/Peering, com.ditchoom.transport/NetworkBinding, com.ditchoom.udp/PortShare, com.ditchoom.udp/SocketBufferSizes, com.ditchoom.udp/UdpBatching, com.ditchoom.udp/Fragmentation, com.ditchoom.sansio/Watch = ..., com.ditchoom.sansio/Where.Link = ...) // com.ditchoom.udp/LinkSpec.<init>|<init>(com.ditchoom.io.datagram.PeerKey;com.ditchoom.udp.Peering;com.ditchoom.transport.NetworkBinding;com.ditchoom.udp.PortShare;com.ditchoom.udp.SocketBufferSizes;com.ditchoom.udp.UdpBatching;com.ditchoom.udp.Fragmentation;com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]
 
+    final val at // com.ditchoom.udp/LinkSpec.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.udp/LinkSpec.at.<get-at>|<get-at>(){}[0]
     final val batching // com.ditchoom.udp/LinkSpec.batching|{}batching[0]
         final fun <get-batching>(): com.ditchoom.udp/UdpBatching // com.ditchoom.udp/LinkSpec.batching.<get-batching>|<get-batching>(){}[0]
     final val binding // com.ditchoom.udp/LinkSpec.binding|{}binding[0]
@@ -950,6 +928,8 @@ final class com.ditchoom.udp/LinkSpec { // com.ditchoom.udp/LinkSpec|null[0]
         final fun <get-peering>(): com.ditchoom.udp/Peering // com.ditchoom.udp/LinkSpec.peering.<get-peering>|<get-peering>(){}[0]
     final val share // com.ditchoom.udp/LinkSpec.share|{}share[0]
         final fun <get-share>(): com.ditchoom.udp/PortShare // com.ditchoom.udp/LinkSpec.share.<get-share>|<get-share>(){}[0]
+    final val watch // com.ditchoom.udp/LinkSpec.watch|{}watch[0]
+        final fun <get-watch>(): com.ditchoom.sansio/Watch // com.ditchoom.udp/LinkSpec.watch.<get-watch>|<get-watch>(){}[0]
 }
 
 final class com.ditchoom.udp/MulticastMembership { // com.ditchoom.udp/MulticastMembership|null[0]

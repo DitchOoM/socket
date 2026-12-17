@@ -4,7 +4,11 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 
@@ -45,7 +49,7 @@ sealed interface Opened {
  * is optional by absence: each choice is a value.
  */
 @InternalDatagramLoopApi
-@OptIn(InternalIoApi::class, InternalSocketApi::class)
+@OptIn(InternalIoApi::class, InternalSocketApi::class, ExperimentalSansIoApi::class)
 class LinkSpec(
     val local: PeerKey,
     val peering: Peering,
@@ -54,6 +58,10 @@ class LinkSpec(
     val buffers: SocketBufferSizes,
     val batching: UdpBatching,
     val fragmentation: Fragmentation,
+    /** Who is told what happens to this socket: [Watch.Off] (nothing, no cost) unless the owner watches. Open facts are told by the engine, the rest by the [com.ditchoom.io.datagram.DatagramHost] that hosts the link. */
+    val watch: Watch = Watch.Off,
+    /** The name this socket's facts carry: give the same one to `DatagramHost.add`, so one link's facts share a name. */
+    val at: Where.Link = Where.Link("udp"),
 )
 
 /** Who a socket talks to. */
@@ -100,19 +108,6 @@ sealed interface SocketBufferSizes {
         val send: ByteCount,
         val receive: ByteCount,
     ) : SocketBufferSizes
-}
-
-/** The kernel buffers a socket was given: the system may round or cap what [SocketBufferSizes] asked for. */
-@InternalDatagramLoopApi
-sealed interface GrantedSocketBuffers {
-    /** The platform does not say what it gave. */
-    data object NotReported : GrantedSocketBuffers
-
-    /** The socket holds [send] bytes for sending and [receive] for receiving. */
-    data class Granted(
-        val send: ByteCount,
-        val receive: ByteCount,
-    ) : GrantedSocketBuffers
 }
 
 /**

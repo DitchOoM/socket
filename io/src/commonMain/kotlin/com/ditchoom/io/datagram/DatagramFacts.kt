@@ -1,0 +1,339 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.io.datagram
+
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fact
+import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.Layer
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Shown
+import com.ditchoom.sansio.Where
+import kotlin.time.Duration
+
+// What a datagram link tells its observer, as the other layers tell theirs: one sealed type, one Layer that names it, and a typed
+// fact each. A fact never holds payload bytes; an address is shown as the TCP layer shows a resolved one. A fact that depends on
+// state of the link (a send that stops waiting) is made by the host from what it saw change, so every engine tells the same facts.
+
+/** What a datagram link tells. Sealed: an app's `when` over it is exhaustive. */
+@InternalIoApi
+sealed interface UdpObserved : Observed
+
+/** The layer of a datagram link's facts: `config.observe(Udp.Info, logger)` tells opens, closes, waits and refusals; `Udp.Debug` also each batch each way. */
+@InternalIoApi
+object Udp : Layer<UdpObserved>("Udp", { it is UdpObserved })
+
+/** The totals of one link's life: datagrams and the bytes of the datagrams that went each way, those a peer refused, and those cut for being larger than a slot. */
+@InternalIoApi
+class DatagramTotals(
+    val datagramsIn: Long,
+    val datagramsOut: Long,
+    val bytesIn: ByteCount,
+    val bytesOut: ByteCount,
+    val refused: Long,
+    val truncated: Long,
+) {
+    override fun toString(): String = "in=$datagramsIn ($bytesIn), out=$datagramsOut ($bytesOut), refused=$refused, truncated=$truncated"
+}
+
+/** Why a hosted link ended. */
+@InternalIoApi
+sealed interface Closing {
+    /** Its host removed it or was closed. */
+    data object ByHost : Closing
+
+    /** The link refused a call for the whole socket (or was closed under the host) with [why]: the machine was told it was lost. */
+    class Refused(
+        val why: DatagramRefusal,
+    ) : Closing
+}
+
+/** The socket was opened as [local]: the system [granted] these buffers and the link batches as [send] and [receive] say. Told once, at open. */
+@InternalIoApi
+class LinkOpened
+    @InternalIoApi
+    constructor(
+        val local: PeerKey,
+        val granted: GrantedSocketBuffers,
+        val send: SendBatching,
+        val receive: ReceiveBatching,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = Level.Info
+
+        override fun write(out: FactWriter) {
+            out.put("local", local.shown())
+            when (granted) {
+                is GrantedSocketBuffers.Granted -> {
+                    out.put("sendBuffer", granted.send)
+                    out.put("receiveBuffer", granted.receive)
+                }
+                GrantedSocketBuffers.NotReported -> out.put("buffers", Shown("NotReported"))
+            }
+            out.put("send", Shown(send.shown()))
+            out.put("receive", Shown(receive.shown()))
+        }
+    }
+
+/** No socket was opened for [local]: [why]. The link never existed; a bind that is refused because the address is in use is usually what a probe wants to know. */
+@InternalIoApi
+class LinkBindRefused
+    @InternalIoApi
+    constructor(
+        val local: PeerKey,
+        val why: DatagramRefusal,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("local", local.shown())
+            out.put("why", Shown(why.shown()))
+        }
+    }
+
+/**
+ * The link ended after [lifetime] (as the host's turns saw it) with [totals]. [Level.Info] when its host ended it, [Level.Problem]
+ * when the socket refused a call for good, [Level.Warning] when the refusal was that it was closed under the host.
+ */
+@InternalIoApi
+class LinkEnded
+    @InternalIoApi
+    constructor(
+        val closing: Closing,
+        val totals: DatagramTotals,
+        val lifetime: Duration,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level
+            get() =
+                when (closing) {
+                    Closing.ByHost -> Level.Info
+                    is Closing.Refused -> if (closing.why === DatagramRefusal.Closed) Level.Warning else Level.Problem
+                }
+
+        override fun write(out: FactWriter) {
+            when (closing) {
+                Closing.ByHost -> out.put("closing", Shown("ByHost"))
+                is Closing.Refused -> out.put("closing", Shown("Refused(${closing.why.shown()})"))
+            }
+            out.put("lifetime", lifetime)
+            out.put("datagramsIn", totals.datagramsIn)
+            out.put("datagramsOut", totals.datagramsOut)
+            out.put("bytesIn", totals.bytesIn)
+            out.put("bytesOut", totals.bytesOut)
+            out.put("refused", totals.refused)
+            out.put("truncated", totals.truncated)
+        }
+    }
+
+/**
+ * The link's sends began to wait, [by] a socket with no room ([Level.Info]) or a system queue with no buffer ([Level.Warning]:
+ * the network is short of memory, and the host asks again on its timer).
+ */
+@InternalIoApi
+class SendBlocked
+    @InternalIoApi
+    constructor(
+        val by: SendWait,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = if (by == SendWait.QueueFull) Level.Warning else Level.Info
+
+        override fun write(out: FactWriter) = out.put("by", Shown(by.toString()))
+    }
+
+/** The link's sends, which waited [by] for [after], took records again; [retries] turns asked meanwhile. */
+@InternalIoApi
+class SendUnblocked
+    @InternalIoApi
+    constructor(
+        val by: SendWait,
+        val after: Duration,
+        val retries: Long,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = Level.Info
+
+        override fun write(out: FactWriter) {
+            out.put("by", Shown(by.toString()))
+            out.put("after", after)
+            out.put("retries", retries)
+        }
+    }
+
+/**
+ * A datagram for [peer] was refused for [why] and dropped; the machine was told. [again] says an earlier refusal of this kind was told on
+ * this link: the first of a kind is a [Level.Warning] (data was lost), the ones after it [Level.Debug], so a dead peer is not a fact per datagram.
+ */
+@InternalIoApi
+class PeerRefused
+    @InternalIoApi
+    constructor(
+        val peer: PeerKey,
+        val why: DatagramRefusal,
+        val again: Boolean,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = if (again) Level.Debug else Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("peer", peer.shown())
+            out.put("why", Shown(why.shown()))
+            out.put("again", Shown(again.toString()))
+        }
+    }
+
+/** The route the link's peers are reached over may have changed (a socket re-opened on another network): the link is in [epoch] now, and what was learned of the path starts again. */
+@InternalIoApi
+class PathEpochChanged
+    @InternalIoApi
+    constructor(
+        val epoch: PathEpoch,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = Level.Info
+
+        override fun write(out: FactWriter) = out.put("epoch", Shown(epoch.toString()))
+    }
+
+/** The kernel refused a batched call (or did not have it) and the link steps down: it sends as [send] and receives as [receive] say from now on. */
+@InternalIoApi
+class BatchingSteppedDown
+    @InternalIoApi
+    constructor(
+        val send: SendBatching,
+        val receive: ReceiveBatching,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("send", Shown(send.shown()))
+            out.put("receive", Shown(receive.shown()))
+        }
+    }
+
+/** [count] datagrams were larger than a receive slot of [slot] and were dropped since the last such fact. Data lost: a [Level.Warning]. */
+@InternalIoApi
+class DatagramsTruncated
+    @InternalIoApi
+    constructor(
+        val count: Long,
+        val slot: ByteCount,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("count", count)
+            out.put("slot", slot)
+        }
+    }
+
+/** One receive batch of [count] datagrams, [bytes] in all, went to the machine. A [Level.Debug] fact: one per batch, never one per datagram. */
+@InternalIoApi
+class DatagramsReceived
+    @InternalIoApi
+    constructor(
+        val count: Int,
+        val bytes: ByteCount,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = Level.Debug
+
+        override fun write(out: FactWriter) {
+            out.put("count", count)
+            out.put("bytes", bytes)
+        }
+    }
+
+/** One send call took [count] datagrams, [bytes] in all. A [Level.Debug] fact: one per call, never one per datagram. */
+@InternalIoApi
+class DatagramsSent
+    @InternalIoApi
+    constructor(
+        val count: Int,
+        val bytes: ByteCount,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = Level.Debug
+
+        override fun write(out: FactWriter) {
+            out.put("count", count)
+            out.put("bytes", bytes)
+        }
+    }
+
+private fun SendBatching.shown(): String =
+    when (this) {
+        SendBatching.OneByOne -> "OneByOne"
+        is SendBatching.Multi -> "Multi($maxDatagrams)"
+        is SendBatching.Segmented -> "Segmented($maxDatagrams x $maxSegments)"
+    }
+
+private fun ReceiveBatching.shown(): String =
+    when (this) {
+        ReceiveBatching.OneByOne -> "OneByOne"
+        is ReceiveBatching.Multi -> "Multi($max)"
+        is ReceiveBatching.Coalesced -> "Coalesced($max)"
+    }
+
+/** A refusal as a word: its leaf, and the platform's number where it has no leaf. Never the platform's message text. */
+private fun DatagramRefusal.shown(): String =
+    when (this) {
+        DatagramRefusal.WouldBlock -> "WouldBlock"
+        is DatagramRefusal.TooLarge.Over -> "TooLarge(${limit.inWholeBytes} B)"
+        DatagramRefusal.TooLarge.LimitUnknown -> "TooLarge"
+        DatagramRefusal.NoRoute.Network -> "NoRoute.Network"
+        DatagramRefusal.NoRoute.Host -> "NoRoute.Host"
+        DatagramRefusal.PortUnreachable -> "PortUnreachable"
+        DatagramRefusal.NoBuffers -> "NoBuffers"
+        DatagramRefusal.NotPermitted -> "NotPermitted"
+        DatagramRefusal.Closed -> "Closed"
+        DatagramRefusal.Address.InUse -> "Address.InUse"
+        DatagramRefusal.Address.Unavailable -> "Address.Unavailable"
+        DatagramRefusal.Address.FamilyUnsupported -> "Address.FamilyUnsupported"
+        DatagramRefusal.Pin.Unpinnable -> "Pin.Unpinnable"
+        is DatagramRefusal.Pin.Refused -> "Pin.Refused(${cause.shown()})"
+        DatagramRefusal.Descriptors.Process -> "Descriptors.Process"
+        DatagramRefusal.Descriptors.System -> "Descriptors.System"
+        is DatagramRefusal.CallRefused -> "CallRefused($call)"
+        DatagramRefusal.Unsupported -> "Unsupported"
+        DatagramRefusal.Invalid -> "Invalid"
+        DatagramRefusal.OutOfMemory -> "OutOfMemory"
+        DatagramRefusal.Io -> "Io"
+        DatagramRefusal.IoUringUnavailable -> "IoUringUnavailable"
+        is DatagramRefusal.Os -> "Os($errno)"
+        is DatagramRefusal.Platform -> "Platform($domain, $code)"
+    }
+
+/** An address as the TCP layer shows a resolved one: the IP, then the port (an IPv6 one in brackets). */
+private fun PeerKey.shown(): Shown =
+    when (family) {
+        PeerFamily.V4 -> {
+            val v = ipv4
+            Shown("${(v shr 24) and 0xFFu}.${(v shr 16) and 0xFFu}.${(v shr 8) and 0xFFu}.${v and 0xFFu}:$port")
+        }
+        PeerFamily.V6 -> {
+            val hi = ipv6Hi
+            val lo = ipv6Lo
+            val groups = (0 until 8).joinToString(":") { i -> (((if (i < 4) hi else lo) shr ((3 - i % 4) * 16)) and 0xFFFFu).toString(16) }
+            Shown("[$groups]:$port")
+        }
+        PeerFamily.Unknown -> Shown("unknown")
+    }

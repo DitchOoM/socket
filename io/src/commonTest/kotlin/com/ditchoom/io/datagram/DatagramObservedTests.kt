@@ -1,0 +1,325 @@
+@file:OptIn(InternalIoApi::class, ExperimentalSansIoApi::class)
+
+package com.ditchoom.io.datagram
+
+import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.testkit.datagram.VirtualDatagramLink
+import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
+import com.ditchoom.sansio.AllLayers
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.DrainStart
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.Observation
+import com.ditchoom.sansio.Pass
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.Where
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+
+private const val MS = 1_000_000L
+
+/**
+ * What a datagram link tells its observer, forced on the virtual datagram net and read back from a recorder: each fact, its level,
+ * the order, and that no payload byte is in any of them. The same body runs on every platform.
+ */
+class DatagramObservedTests {
+    private val memory = TestMemory()
+    private val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+    private val a = PeerKey.v4(5000, 0x0A000001u)
+    private val b = PeerKey.v4(3478, 0x0A000009u)
+
+    @AfterTest
+    fun giveBack() = memory.releaseAll()
+
+    private val clock =
+        object : Clock {
+            var reads = 0L
+
+            override fun now(): Nanos = Nanos(++reads)
+
+            override suspend fun sleepUntil(time: Nanos) = Unit
+        }
+
+    private fun watch(level: com.ditchoom.sansio.Selection = Udp.Debug): Watch =
+        Watch.of(listOf(Observation.Kept(level, recorder)), DrainStart { error("nothing is delivered live") }, clock)
+
+    /** Sends [count] numbered datagrams from [a] to [b] in one flush, then nothing. */
+    private class Sender(
+        val from: PeerKey,
+        val to: PeerKey,
+        val count: Int,
+    ) : DatagramMachine {
+        var next = 0
+        val refused = ArrayList<DatagramRefusal>()
+
+        override fun onDatagram(
+            from: PeerKey,
+            on: PeerKey,
+            payload: ReadBuffer,
+            mark: EcnMark,
+            now: Nanos,
+        ) = Unit
+
+        override fun onPeerRefused(
+            peer: PeerKey,
+            on: PeerKey,
+            why: DatagramRefusal,
+            now: Nanos,
+        ) {
+            refused += why
+        }
+
+        override fun onLinkLost(
+            on: PeerKey,
+            why: DatagramRefusal,
+            now: Nanos,
+        ) = Unit
+
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake {
+            while (next < count) {
+                // A recognisable payload: the facts must never carry it.
+                out.buffer(from).writeLong(0x5EC2E7_5EC2E7L + next)
+                if (out.cut(to) == com.ditchoom.sansio.Put.Full) break
+                next++
+            }
+            return DatagramWake.Idle
+        }
+    }
+
+    private class Sink : DatagramMachine {
+        var got = 0
+
+        override fun onDatagram(
+            from: PeerKey,
+            on: PeerKey,
+            payload: ReadBuffer,
+            mark: EcnMark,
+            now: Nanos,
+        ) {
+            got++
+        }
+
+        override fun onPeerRefused(
+            peer: PeerKey,
+            on: PeerKey,
+            why: DatagramRefusal,
+            now: Nanos,
+        ) = Unit
+
+        override fun onLinkLost(
+            on: PeerKey,
+            why: DatagramRefusal,
+            now: Nanos,
+        ) = Unit
+
+        override fun onFlush(
+            out: DatagramOutlet,
+            now: Nanos,
+        ): DatagramWake = DatagramWake.Idle
+    }
+
+    /**
+     * A link a test steers: its first send finds the interface queue full, its second refuses its first record for a peer and takes
+     * the rest, and its batching and route can be changed from outside.
+     */
+    private class Steered(
+        private val inner: VirtualDatagramLink,
+    ) : DatagramLink by inner {
+        var sends = 0
+        var batching = LinkCapability(SendBatching.Multi(8), ReceiveBatching.Multi(8))
+        var epoch = PathEpoch.First
+        private var waiting = SendWait.Open
+
+        override val capability: LinkCapability get() = batching
+        override val pathEpoch: PathEpoch get() = epoch
+        override val sendWait: SendWait get() = waiting
+        override val roomWake: RoomWake = RoomWake.Signalled
+
+        override fun send(records: SendRecords): SendResult {
+            sends++
+            if (sends == 1) {
+                waiting = SendWait.QueueFull
+                records.settle(0, RecordOutcome.NoBuffers)
+                return SendResult.Took(0)
+            }
+            waiting = SendWait.Open
+            if (sends == 2) {
+                records.settle(0, RecordOutcome.Refused(DatagramRefusal.PortUnreachable))
+                val rest = inner.send(OffsetBy(records, 1))
+                return SendResult.Took(1 + (rest as SendResult.Took).count)
+            }
+            return inner.send(records)
+        }
+    }
+
+    /** [records] without its first [skip] records. */
+    private class OffsetBy(
+        private val records: SendRecords,
+        private val skip: Int,
+    ) : SendRecords {
+        override val count: Int get() = records.count - skip
+        override val memory get() = records.memory
+
+        override fun offset(index: Int) = records.offset(index + skip)
+
+        override fun length(index: Int) = records.length(index + skip)
+
+        override fun segmentSize(index: Int) = records.segmentSize(index + skip)
+
+        override fun target(index: Int) = records.target(index + skip)
+
+        override fun source(index: Int) = records.source(index + skip)
+
+        override fun mark(index: Int) = records.mark(index + skip)
+
+        override fun settle(
+            index: Int,
+            outcome: RecordOutcome,
+        ) = records.settle(index + skip, outcome)
+    }
+
+    @Test
+    fun aSessionOfTheVirtualNetIsRecordedAndReadBackFactByFactWithoutAPayloadByte() {
+        val net = VirtualDatagramNet(memory, latencyNanos = 0L)
+        val sender = Sender(a, b, 3)
+        val sink = Sink()
+        val linkA = Steered(net.link(a))
+        val hostA = DatagramHost(sender, memory, watch = watch())
+        val hostB = DatagramHost(sink, memory, watch = watch())
+        val nameA = Where.Link("udp#1")
+        val nameB = Where.Link("udp#2")
+        hostA.add(a, linkA, nameA)
+        hostB.add(b, net.link(b), nameB)
+
+        // Turn 1: the interface queue is full. The send waits on the timer, not on the socket.
+        val wake = hostA.turn(Nanos(0))
+        assertFalse(hostA.awaitingRoom)
+        assertEquals(1 * MS, wake.fold({ error("a timer") }, { it.raw }))
+        // Turn 2, a millisecond later: the first record is refused (its peer), the other two go. The route changes and batching steps down.
+        linkA.epoch = linkA.epoch.next()
+        linkA.batching = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
+        hostA.turn(Nanos(1 * MS))
+        hostB.turn(Nanos(1 * MS))
+        assertEquals(2, sink.got)
+        hostA.close(Nanos(2 * MS))
+        hostB.close(Nanos(2 * MS))
+
+        val mine =
+            recorder
+                .recording()
+                .of(Udp)
+                .filter { it.fact.at == nameA }
+                .map { it.fact }
+        val kinds = mine.map { it::class.simpleName }
+        assertEquals(
+            listOf(
+                "SendBlocked",
+                "PeerRefused",
+                "DatagramsSent",
+                "PathEpochChanged",
+                "BatchingSteppedDown",
+                "SendUnblocked",
+                "LinkEnded",
+            ),
+            kinds,
+        )
+        val blocked = assertIs<SendBlocked>(mine[0])
+        assertEquals(SendWait.QueueFull, blocked.by)
+        assertEquals(Level.Warning, blocked.level)
+        val refused = assertIs<PeerRefused>(mine[1])
+        assertEquals(DatagramRefusal.PortUnreachable, refused.why)
+        assertEquals(Level.Warning, refused.level, "the first refusal of a kind is told above Debug")
+        val sent = assertIs<DatagramsSent>(mine[2])
+        assertEquals(2, sent.count)
+        assertEquals(Level.Debug, sent.level)
+        assertEquals(Level.Info, mine[3].level)
+        assertEquals(Level.Warning, mine[4].level)
+        val unblocked = assertIs<SendUnblocked>(mine[5])
+        assertEquals(SendWait.QueueFull, unblocked.by)
+        assertEquals(1.milliseconds, unblocked.after)
+        val closed = assertIs<LinkEnded>(mine[6])
+        assertEquals(Closing.ByHost, closed.closing)
+        assertEquals(2L, closed.totals.datagramsOut)
+        assertEquals(16L, closed.totals.bytesOut.inWholeBytes)
+        assertEquals(1L, closed.totals.refused)
+        assertEquals(Level.Info, closed.level)
+        // Made on the host's turn: each fact says which pass, and that is told by type.
+        assertTrue(mine.all { it.pass is Pass.On })
+
+        val theirs =
+            recorder
+                .recording()
+                .of(Udp)
+                .filter { it.fact.at == nameB }
+                .map { it.fact }
+        val received = theirs.filterIsInstance<DatagramsReceived>().single()
+        assertEquals(2, received.count)
+        assertEquals(16L, received.bytes.inWholeBytes)
+
+        // What was said is a line without the payload (0x5EC2E7...), and an address as the TCP layer shows it.
+        val text = recorder.recording().of(Udp).joinToString("\n") { it.fact.toString() }
+        assertFalse(text.contains("5EC2E7", ignoreCase = true) || text.contains((0x5EC2E7_5EC2E7L).toString()), text)
+        assertTrue(text.contains("10.0.0.9:3478"), text)
+        // Every layer at Info shows the same facts, no more than the levels say: a Debug fact is not in it.
+        val atInfo = recorder.recording().of(AllLayers.Info).map { it.fact }
+        assertTrue(atInfo.none { it.level == Level.Debug })
+        assertTrue(atInfo.any { it is SendBlocked })
+    }
+
+    @Test
+    fun aHostWithNoObserverMakesNoFact() {
+        val net = VirtualDatagramNet(memory, latencyNanos = 0L)
+        val host = DatagramHost(Sender(a, b, 2), memory)
+        host.add(a, net.link(a))
+        host.turn(Nanos(0))
+        host.close(Nanos(1))
+        assertEquals(0, recorder.recording().all.size)
+    }
+
+    @Test
+    fun aLinkLostForGoodIsAProblemWithItsTotalsAndALinkClosedUnderTheHostAWarning() {
+        val net = VirtualDatagramNet(memory, latencyNanos = 0L)
+        val host = DatagramHost(Sink(), memory, watch = watch(Udp.Warning))
+        val name = Where.Link("udp#9")
+        host.add(a, RefusingLink(DatagramRefusal.Io), name)
+        host.turn(Nanos(5))
+        host.close(Nanos(6))
+        val facts = recorder.recording().of(Udp).map { it.fact }
+        val closed = assertIs<LinkEnded>(facts.single(), "nothing under Warning but the end")
+        assertEquals(Level.Problem, closed.level)
+        assertIs<Closing.Refused>(closed.closing)
+        assertEquals(name, closed.at)
+        assertTrue(net.takenCount == 0)
+    }
+
+    private class RefusingLink(
+        private val why: DatagramRefusal,
+    ) : DatagramLink {
+        override val capability = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
+        override val waits: LinkWaits = LinkWaits.Callbacks
+
+        override fun maxPayload(peer: PeerKey) = PayloadLimit.Unknown
+
+        override fun send(records: SendRecords): SendResult = SendResult.Refused(why)
+
+        override fun receive(into: ReceiveRecords): ReceiveResult = ReceiveResult.Refused(why)
+
+        override fun forget(peer: PeerKey) = Unit
+
+        override fun close(): LinkClosed = LinkClosed.Closed
+    }
+}

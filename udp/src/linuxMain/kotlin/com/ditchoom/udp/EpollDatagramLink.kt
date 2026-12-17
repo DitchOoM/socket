@@ -27,6 +27,7 @@ import com.ditchoom.io.datagram.RoomWake
 import com.ditchoom.io.datagram.SendBatching
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
+import com.ditchoom.io.datagram.SendWait
 import com.ditchoom.udp.qnet.QN_ENOSYS
 import com.ditchoom.udp.qnet.QN_GRO_MAX_DATAGRAMS
 import com.ditchoom.udp.qnet.QN_IO_MULTI
@@ -66,8 +67,9 @@ import kotlin.concurrent.Volatile
  * the one block of memory the caller lends, with no copy.
  *
  * Its [waits] is the descriptor ([LinkWaits.Readiness]) for the loop's epoll, and a send the socket would not take is a
- * [RecordOutcome.WouldBlock] that sets [isSendBlocked], so the loop waits for the socket to take writes ([RoomWake.Signalled]).
- * "No buffer space" from the interface queue is the same outcome.
+ * [RecordOutcome.WouldBlock] that sets [sendWait] to [SendWait.SocketFull], so the loop waits for the socket to take writes
+ * ([RoomWake.Signalled]). "No buffer space" from the interface queue is a [RecordOutcome.NoBuffers] and [SendWait.QueueFull]: the
+ * socket takes writes at once, so the host asks again on its own timer.
  *
  * Per datagram this makes nothing: records are written into native memory made once, a sender's [PeerKey] is found in a table
  * of the keys made before, and the results are objects made once per count. A refusal of a peer makes the objects that say why.
@@ -107,7 +109,7 @@ internal class EpollDatagramLink(
 
     override val roomWake: RoomWake = RoomWake.Signalled
 
-    override var isSendBlocked: Boolean = false
+    override var sendWait: SendWait = SendWait.Open
         private set
 
     override var pathEpoch: PathEpoch = PathEpoch.First
@@ -222,7 +224,7 @@ internal class EpollDatagramLink(
             val taken = (result and 0xffffffffL).toInt()
             val code = ((result shr 32) and 0xffffL).toInt()
             if (result and QN_RESULT_SEGMENT_REFUSED != 0L) stepSendDown(QN_IO_MULTI)
-            if (taken > 0) isSendBlocked = false
+            if (taken > 0) sendWait = SendWait.Open
             for (k in 0 until taken) records.settle(at + k, RecordOutcome.Sent)
             at += taken
             if (code == 0) continue
@@ -233,15 +235,21 @@ internal class EpollDatagramLink(
                 continue
             }
             when (val refusal = refusalOfQnet(code, limitBytes())) {
-                DatagramRefusal.WouldBlock, DatagramRefusal.NoBuffers -> {
-                    isSendBlocked = true
+                DatagramRefusal.WouldBlock -> {
+                    sendWait = SendWait.SocketFull
                     records.settle(at, RecordOutcome.WouldBlock)
+                    return took(at)
+                }
+                // The interface queue is full though the socket takes writes: a wait for writability would end at once, so the host's timer is the wait.
+                DatagramRefusal.NoBuffers -> {
+                    sendWait = SendWait.QueueFull
+                    records.settle(at, RecordOutcome.NoBuffers)
                     return took(at)
                 }
                 is DatagramRefusal.PerPeer -> {
                     records.settle(at, RecordOutcome.Refused(refusal))
                     at++
-                    isSendBlocked = false
+                    sendWait = SendWait.Open
                 }
                 else -> return if (at == 0) SendResult.Refused(refusal) else took(at)
             }
@@ -467,7 +475,7 @@ internal class EpollDatagramLink(
                     chooseBatching()
                     mtu = limitOf(made.local)
                     pathEpoch = pathEpoch.next()
-                    isSendBlocked = false
+                    sendWait = SendWait.Open
                     null
                 }
             }

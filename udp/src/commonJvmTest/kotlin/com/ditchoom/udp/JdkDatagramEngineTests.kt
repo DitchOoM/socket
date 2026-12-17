@@ -6,6 +6,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.EcnMark
 import com.ditchoom.io.datagram.LinkWaits
+import com.ditchoom.io.datagram.SendWait
 import com.ditchoom.transport.InternalSocketApi
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
@@ -43,7 +44,7 @@ internal class JdkDatagramEngineTests : SocketLinkContract() {
             } finally {
                 selector.close()
             }
-            assertTrue(!a.link.isSendBlocked)
+            assertSame(SendWait.Open, a.link.sendWait)
         }
 
     @Test

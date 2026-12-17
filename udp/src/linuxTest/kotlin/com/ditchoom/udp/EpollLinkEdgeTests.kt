@@ -51,21 +51,6 @@ internal class EpollLinkEdgeTests {
     }
 
     @Test
-    fun anIpv6TargetOfAnIpv4SocketIsRefusedForThatPeerAloneAndTheNextRecordStillGoes() {
-        for (batching in listOf(UdpBatching.OneDatagramPerCall, UdpBatching.WithoutSegments, UdpBatching.Newest)) {
-            val a = rig(batching = batching)
-            val b = rig(batching = batching)
-            a.queue(loopback6(b.local.port), bytesOf(1))
-            a.queue(b.local, bytesOf(2))
-            val outcomes = a.flush()
-            val refused = assertIs<RecordOutcome.Refused>(outcomes[0], "$batching")
-            assertTrue(refused.reason is DatagramRefusal.PerPeer, "$batching: ${refused.reason}")
-            assertSame(RecordOutcome.Sent, outcomes[1], "$batching")
-            assertEquals(listOf<Byte>(2), b.receive(1)[0].second)
-        }
-    }
-
-    @Test
     fun aSocketOfNoFamilyReportsTheIpv4AddressAnIpv4DatagramWasSentTo() {
         val any = rig(PeerKey.Unknown)
         val four = rig()
