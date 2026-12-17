@@ -7,16 +7,20 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.MiB
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Abandoned
 import com.ditchoom.sansio.Arrived
+import com.ditchoom.sansio.BytesSent
 import com.ditchoom.sansio.CallBuilder
 import com.ditchoom.sansio.CallParts
 import com.ditchoom.sansio.CloseAsked
 import com.ditchoom.sansio.DialAnswered
+import com.ditchoom.sansio.Fields
 import com.ditchoom.sansio.FlushBegan
 import com.ditchoom.sansio.FlushEnded
 import com.ditchoom.sansio.FromStart
@@ -25,12 +29,16 @@ import com.ditchoom.sansio.HoldsBytes
 import com.ditchoom.sansio.LinkAnswered
 import com.ditchoom.sansio.LinkEnded
 import com.ditchoom.sansio.LinkOpened
+import com.ditchoom.sansio.MessageHandled
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Op
 import com.ditchoom.sansio.OpResult
 import com.ditchoom.sansio.Protocol
 import com.ditchoom.sansio.Put
+import com.ditchoom.sansio.RandomSource
+import com.ditchoom.sansio.RandomUsed
 import com.ditchoom.sansio.ReadBack
+import com.ditchoom.sansio.RecordedUpload
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Recording
 import com.ditchoom.sansio.RecordsRealBytes
@@ -42,9 +50,14 @@ import com.ditchoom.sansio.Replayable
 import com.ditchoom.sansio.Replaying
 import com.ditchoom.sansio.Reserved
 import com.ditchoom.sansio.RoomGiven
+import com.ditchoom.sansio.SentBytes
 import com.ditchoom.sansio.Seq
 import com.ditchoom.sansio.Session
+import com.ditchoom.sansio.Settle
 import com.ditchoom.sansio.Submitted
+import com.ditchoom.sansio.UploadEnded
+import com.ditchoom.sansio.UploadRefused
+import com.ditchoom.sansio.UploadSent
 import com.ditchoom.sansio.Wanted
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
@@ -94,12 +107,28 @@ private class Playing(
     private val first = facts.firstOrNull()?.at ?: Nanos(0)
     private val clock = VirtualClock(first)
     private val replayed: Recorder<FromStart> = Recorder(budget(), WhenFull.Stop)
-    private val replaying = Replaying.of(replayed, clock, memory)
+    private val replaying =
+        Replaying.of(
+            replayed,
+            clock,
+            memory,
+            if (facts.any {
+                    it.fact is BytesSent
+                }
+            ) {
+                SentBytes.Keep
+            } else {
+                SentBytes.Checksum
+            },
+        )
     private val lanes = LinkedHashMap<String, Lane>()
     private val differences = ArrayList<Difference>()
     private val deliveredInputs = ArrayList<Int>()
     private val misfitInputs = ArrayList<Int>()
     private var refused = false
+
+    /** The fact the step under way plays: where a draw the recording does not hold is told. */
+    private var stepping = 0
 
     /** Which input a fact is: the number of the inputs up to and including it, per fact. */
     private val numbered = IntArray(facts.size)
@@ -120,7 +149,7 @@ private class Playing(
     private inner class Lane(
         val at: Where.Session,
     ) {
-        val session: Session = player.session(at)
+        val session: Session = player.session(at, Draws(at))
         val transport = VirtualTransport(clock, memory).also { it.replaying = replaying }
         val run = session.startOn(transport)
         val played: String = session.driven.at.name
@@ -135,7 +164,82 @@ private class Playing(
         fun drop() = open.clear()
 
         val places = HashMap<Long, Forwarding>()
+
+        /** What each replayed call that uploads is offered, by place. */
+        val uploads = HashMap<Long, RecordedUpload>()
+
+        /** How many steps (pieces, then the end) of each call's upload are queued to be offered, and how many the recording has reached. */
+        val queued = HashMap<Long, Int>()
+        val reached = HashMap<Long, Int>()
         val answers = ArrayList<Pair<Int, ReplayAnswer>>()
+    }
+
+    /** The random values the recording holds for [at], in the order drawn: what the machine of the replay draws from. */
+    private inner class Draws(
+        at: Where.Session,
+    ) : RandomSource {
+        private val recorded = facts.withIndex().filter { (_, r) -> r.fact is RandomUsed && (r.fact as RandomUsed).at == at }
+        private var next = 0
+
+        override fun nextInt(): Int = drawn("an int (4 B)", none = { 0 }) { held -> intOf(held) }
+
+        private fun intOf(held: RandomUsed): Int {
+            if (held.size != Int.SIZE_BYTES) {
+                differ(stepping, "a draw of ${held.size} B", "an int (4 B)")
+                return 0
+            }
+            val buffer = memory.allocate(Int.SIZE_BYTES.bytes)
+            try {
+                held.writeTo(buffer)
+                buffer.resetForRead()
+                return buffer.readInt()
+            } finally {
+                buffer.freeNativeMemory()
+            }
+        }
+
+        override fun fill(buffer: WriteBuffer) {
+            val room = buffer.remaining()
+            drawn("a draw of $room B", none = { pad(buffer, room) }) { held -> fillFrom(held, buffer, room) }
+        }
+
+        private fun fillFrom(
+            held: RandomUsed,
+            buffer: WriteBuffer,
+            room: Int,
+        ) {
+            if (held.size != room) differ(stepping, "a draw of ${held.size} B", "a draw of $room B")
+            val copy = memory.allocate(maxOf(held.size, 1).bytes)
+            try {
+                held.writeTo(copy)
+                copy.resetForRead()
+                val n = minOf(held.size, room)
+                buffer.write(copy, 0, n)
+                pad(buffer, room - n)
+            } finally {
+                copy.freeNativeMemory()
+            }
+        }
+
+        private fun pad(
+            buffer: WriteBuffer,
+            n: Int,
+        ) {
+            for (i in 0 until n) buffer.writeByte(0)
+        }
+
+        /** What [held] makes of the next recorded draw; [none] (after the difference is told) when the recording holds no more. */
+        private inline fun <T> drawn(
+            asked: String,
+            none: () -> T,
+            held: (RandomUsed) -> T,
+        ): T {
+            if (next >= recorded.size) {
+                differ(stepping, "no further draw", asked)
+                return none()
+            }
+            return held(recorded[next++].value.fact as RandomUsed)
+        }
     }
 
     private fun budget(): ByteCount {
@@ -160,7 +264,10 @@ private class Playing(
         try {
             while (i < facts.size) i = next(i)
         } finally {
-            for (lane in lanes.values) lane.link?.dispose()
+            for (lane in lanes.values) {
+                lane.link?.dispose()
+                for (u in lane.uploads.values) u.close()
+            }
         }
         val last = facts.lastOrNull()?.at ?: Nanos(0)
         // Time goes on after the last input, as far as the test says: a session that waits to redial may dial, and nobody answers.
@@ -232,6 +339,7 @@ private class Playing(
         body: () -> Unit,
     ) {
         refused = false
+        stepping = index
         try {
             body()
             if (refused) misfitInputs.add(numbered[index]) else deliveredInputs.add(numbered[index])
@@ -313,7 +421,9 @@ private class Playing(
                 ) {
                     return stuck(index, "the call at place ${f.seq} did not say what it was: no player can repeat it")
                 }
-                place.to = player.again(lane.session, RecordedCall(f.at, Seq(f.seq), f.call))
+                val upload = RecordedUpload(lane.session, Seq(f.seq))
+                lane.uploads[f.seq] = upload
+                place.to = player.again(lane.session, RecordedCall(f.at, Seq(f.seq), f.call.withUpload(upload)))
                 val _ = lane.session.submit(Seq(f.seq))
             }
             is Abandoned -> {
@@ -336,8 +446,91 @@ private class Playing(
                     refuse(index, "${f.bytes} B released of credit ${f.credit}", "the machine kept no such credit")
                 }
             }
-            is Arrived, is FlushBegan, is RoomGiven, is LinkAnswered, is ReplayAnswer -> Unit
+            is UploadSent -> {
+                val upload =
+                    lane.uploads[f.seq] ?: return refuse(index, "${f.size} B uploaded by place ${f.seq}", "no call was placed there")
+                // A step the connection was offered and refused in an earlier turn is queued already: it is taken in this one.
+                if (reached(lane, f.seq) >= (lane.queued[f.seq] ?: 0)) {
+                    upload.piece(copyOfPiece(f))
+                    lane.queued[f.seq] = (lane.queued[f.seq] ?: 0) + 1
+                }
+            }
+            is UploadEnded -> {
+                val upload =
+                    lane.uploads[f.seq] ?: return refuse(index, "the end of the upload of place ${f.seq}", "no call was placed there")
+                if (reached(lane, f.seq) >= (lane.queued[f.seq] ?: 0)) {
+                    upload.end(f.trailers)
+                    lane.queued[f.seq] = (lane.queued[f.seq] ?: 0) + 1
+                }
+            }
+            is UploadRefused -> {
+                val upload =
+                    lane.uploads[f.seq] ?: return refuse(index, "step ${f.step} of place ${f.seq} refused", "no call was placed there")
+                // The connection was offered step [f.step] now and had no room: the replay offers it now too, from the recording's later facts.
+                val steps = stepsOf(f.at, f.seq)
+                while ((lane.queued[f.seq] ?: 0) <= f.step) {
+                    val next = lane.queued[f.seq] ?: 0
+                    val held = steps.getOrElse(next) { null }
+                    when (held) {
+                        is UploadSent -> upload.piece(copyOfPiece(held))
+                        is UploadEnded -> upload.end(held.trailers)
+                        // The connection never took it: no byte of it was read, so a piece of the recorded size stands in for it.
+                        else -> if (f.size >= 0) upload.piece(blankPiece(f.size)) else upload.end(Fields.Empty)
+                    }
+                    lane.queued[f.seq] = next + 1
+                }
+            }
+            is MessageHandled -> {
+                clock.advanceTo(r.at)
+                val settle = lane.session.settleRing(f.ring, Seq(f.seq), f.how)
+                if (settle ==
+                    Settle.Superseded
+                ) {
+                    refuse(index, "ring ${f.ring} place ${f.seq} handled as ${f.how}", "the session made no such place")
+                }
+            }
+            is RandomUsed, is Arrived, is FlushBegan, is RoomGiven, is LinkAnswered, is ReplayAnswer -> Unit
         }
+    }
+
+    /** Counts [seq]'s next step reached in the recording's order, and answers how many were reached before it. */
+    private fun reached(
+        lane: Lane,
+        seq: Long,
+    ): Int {
+        val before = lane.reached[seq] ?: 0
+        lane.reached[seq] = before + 1
+        return before
+    }
+
+    /** The steps the recording holds of the upload of the call at [seq] in [at], in order: its pieces, then its end. */
+    private fun stepsOf(
+        at: Where.Session,
+        seq: Long,
+    ): List<ReplayFact> =
+        facts
+            .map { it.fact }
+            .filter {
+                (it is UploadSent && it.at == at && it.seq == seq) ||
+                    (it is UploadEnded && it.at == at && it.seq == seq)
+            }.map { it as ReplayFact }
+
+    /** An owned piece of [size] zero bytes: the stand-in for a piece the recording never saw taken. */
+    @OptIn(InternalBufferApi::class)
+    private fun blankPiece(size: Int): com.ditchoom.buffer.pool.ByteSegments {
+        val chunk = memory.allocate(maxOf(size, 1).bytes)
+        repeat(size) { chunk.writeByte(0) }
+        chunk.resetForRead()
+        return byteSegmentsOfChunk(chunk)
+    }
+
+    /** An owned copy of the piece [f] kept: the replayed call offers it to its connection, which closes it. */
+    @OptIn(InternalBufferApi::class)
+    private fun copyOfPiece(f: UploadSent): com.ditchoom.buffer.pool.ByteSegments {
+        val chunk = memory.allocate(f.size.bytes)
+        f.writeTo(chunk)
+        chunk.resetForRead()
+        return byteSegmentsOfChunk(chunk)
     }
 
     @OptIn(InternalBufferApi::class)
@@ -365,12 +558,22 @@ private class Playing(
         began: FlushBegan,
     ): Int {
         var room = 0
+        // Bodies the machine linked before it first asked for the buffer: the room recorded is what was left after them.
+        var linkedFirst = 0L
+        var asked = false
         val puts = ArrayList<Boolean>()
         var j = i + 1
         while (j < facts.size && facts[j].fact !is FlushEnded && facts[j].fact !is FlushBegan) {
             when (val g = facts[j].fact) {
-                is RoomGiven -> room = g.room
-                is LinkAnswered -> puts += g.answer == Put.Taken
+                is RoomGiven -> {
+                    room = g.room
+                    asked = true
+                }
+                is LinkAnswered -> {
+                    puts += g.answer == Put.Taken
+                    if (!asked && g.answer == Put.Taken) linkedFirst += g.size
+                }
+                is ReplayAnswer -> lane(g.at, facts[j].at).answers.add(j to g)
                 else -> step(j) { execute(j) }
             }
             j++
@@ -379,7 +582,7 @@ private class Playing(
             val lane = lane(began.at, facts[i].at)
             clock.advanceTo(began.now)
             val link = lane.link ?: return@step refuse(i, "a turn to write", "no link is open")
-            val next = link.flush(room.coerceIn(0, MAX_ROOM), puts)
+            val next = link.flush((room + linkedFirst).coerceIn(0L, MAX_ROOM.toLong()).toInt(), puts)
             // A pump ends the link of a machine that aborts, telling it so.
             next.fold({ }, { }, { }) { code -> if (link.ended == null) link.end(End.WeReset(code)) }
         }
@@ -425,8 +628,10 @@ private class Playing(
             val now = played.map { it.fact }.filter { it is ReplayAnswer && it.at.name == lane.played }
             val was = lane.answers
             for (k in 0 until maxOf(now.size, was.size)) {
-                val recordedText = was.getOrNull(k)?.let { answerText(it.second) }
-                val playedText = now.getOrNull(k)?.let { answerText(it as ReplayAnswer) }
+                val recordedAnswer = was.getOrNull(k)?.second
+                val playedAnswer = now.getOrNull(k) as ReplayAnswer?
+                val recordedText = recordedAnswer?.let { answerText(it, playedAnswer ?: it, recorded = true) }
+                val playedText = playedAnswer?.let { answerText(it, recordedAnswer ?: it, recorded = false) }
                 if (recordedText == playedText) continue
                 val at = was.getOrNull(k)?.first
                 // An answer the recording has not: it belongs after the lane's last input.
@@ -506,11 +711,44 @@ private class Playing(
         )
     }
 
-    private fun answerText(a: ReplayAnswer): String =
+    /** What [a] says, for comparing with [other], the answer at its place in the other run: bytes that were kept say where they first differ. */
+    private fun answerText(
+        a: ReplayAnswer,
+        other: ReplayAnswer,
+        recorded: Boolean,
+    ): String =
         when (a) {
+            is BytesSent -> if (other is BytesSent) sentText(a, other, recorded) else "sent ${a.size} B"
             is Wanted -> "wanted ${a.want}"
             is FlushEnded -> "wrote ${a.wrote} B (hash ${a.hash.toULong().toString(16)}), ${a.cuts} cuts, ${a.links} links, then ${a.next}"
         }
+
+    /** [a] as sent bytes, and where it first differs from [other]: the first different byte, or the end of the shorter. */
+    private fun sentText(
+        a: BytesSent,
+        other: BytesSent,
+        recorded: Boolean,
+    ): String {
+        val mine = memory.allocate(maxOf(a.size, 1).bytes)
+        val theirs = memory.allocate(maxOf(other.size, 1).bytes)
+        try {
+            a.writeTo(mine)
+            other.writeTo(theirs)
+            val common = minOf(a.size, other.size)
+            var at = 0
+            while (at < common && mine[at] == theirs[at]) at++
+            if (at == a.size && at == other.size) return "sent ${a.size} B"
+            val what =
+                when {
+                    at == a.size -> "ends there"
+                    else -> "byte 0x${(mine[at].toInt() and 0xff).toString(16).padStart(2, '0')}"
+                }
+            return "sent ${a.size} B, ${if (recorded) "recorded" else "played"} $what at byte $at"
+        } finally {
+            mine.freeNativeMemory()
+            theirs.freeNativeMemory()
+        }
+    }
 
     private fun describe(f: ReplayFact): String =
         when (f) {

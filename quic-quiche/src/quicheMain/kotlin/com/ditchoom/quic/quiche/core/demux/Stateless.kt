@@ -9,7 +9,6 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
@@ -17,6 +16,7 @@ import com.ditchoom.quic.quiche.core.udp.Room
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.replyFrom
+import com.ditchoom.sansio.SystemEntropy
 
 /** Whether a server checks and issues address-validation tokens, and with what. */
 internal sealed interface Tokens {

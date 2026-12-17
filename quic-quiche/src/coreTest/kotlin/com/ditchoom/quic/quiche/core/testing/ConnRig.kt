@@ -15,7 +15,6 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.conn.ChainSource
@@ -80,6 +79,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.trace.TraceCapture
+import com.ditchoom.sansio.SystemEntropy
 import kotlinx.coroutines.Runnable
 
 /** What a connection told its sink. */

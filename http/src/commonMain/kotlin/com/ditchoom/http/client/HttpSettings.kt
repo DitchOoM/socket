@@ -13,6 +13,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.RecordsRealBytes
 import com.ditchoom.sansio.Replayable
+import com.ditchoom.sansio.SentBytes
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
@@ -138,6 +139,7 @@ internal sealed interface ReplayKept {
 
     class In(
         val recorder: Recorder<out Replayable>,
+        val sent: SentBytes,
     ) : ReplayKept
 }
 
@@ -178,19 +180,23 @@ public class HttpSettings private constructor(
      * (passwords, tokens, bodies), copied into the transport's memory and counted exactly in [recorder]'s budget; given back with
      * [Recorder.release]. Nothing is written or sent anywhere by itself; the recording is yours to save or drop. Only this
      * protocol's input is kept, not the other layers' facts: those are `observe`'s, and one recorder may serve both. A recorder
-     * that does not keep the start cannot replay, so it does not compile here. With no replay set (the default) a call does one
-     * check at each input and nothing else.
+     * that does not keep the start cannot replay, so it does not compile here. The content of a request is kept as the connection
+     * takes it, piece by piece. Of the bytes a connection writes, [sent] keeps a checksum ([SentBytes.Checksum], the default) or
+     * the bytes ([SentBytes.Keep], for a test recording: a replay then says the first byte that differs). With no replay set (the
+     * default) a call does one check at each input and nothing else.
      *
      * ```
      * val recorder = Recorder(16.MiB, WhenFull.Stop)
      * @OptIn(RecordsRealBytes::class)
-     * val settings = HttpSettings.Default.withReplay(recorder)
+     * val settings = HttpSettings.Default.withReplay(recorder, SentBytes.Keep)
      * ```
      */
     @RecordsRealBytes
     @ExperimentalSansIoApi
-    public fun withReplay(recorder: Recorder<out Replayable>): HttpSettings =
-        HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, ReplayKept.In(recorder))
+    public fun withReplay(
+        recorder: Recorder<out Replayable>,
+        sent: SentBytes = SentBytes.Checksum,
+    ): HttpSettings = HttpSettings(pool, h1, maxContentBytes, dispatcher, evidence, ReplayKept.In(recorder, sent))
 
     /** @throws ContentBoundOutOfRange when [bytes] is below 0 or above `Int.MAX_VALUE`. */
     public fun withMaxContentBytes(bytes: ByteCount): HttpSettings {

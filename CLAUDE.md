@@ -88,7 +88,7 @@ The table above covers TCP in the root module. QUIC (`:quic-quiche`) is Cloudfla
 
 ### Randomness and the simulation library
 
-No published artifact can seed, pin or replace the randomness behind TLS, connection ids, stateless-reset tokens, token keys, PATH_CHALLENGE data or packet-number skips. Production sources (`*Main/`) name no `kotlin.random.Random`; ids, tokens and keys draw from `SystemEntropy`, a final class with a private constructor that takes nothing. `scripts/CoreDefaultsCheck.java` rule G and the release guards (`.github/scripts/release-entropy-guard.py`, `release-entropy-lookup.py`) fail the build otherwise.
+No published artifact can seed, pin or replace the randomness behind TLS, connection ids, stateless-reset tokens, token keys, PATH_CHALLENGE data or packet-number skips. Production sources (`*Main/`) name no `kotlin.random.Random`; ids, tokens and keys draw from `SystemEntropy` (in `:sans-io`, `@InternalSansIoApi`), the one source: a final class with a private constructor that takes nothing. A replay puts recorded values in place of a machine's `RandomSource` only (`@ReplaysRandomness`); QUIC and TLS never see one (`ReplayRandomnessReachTest`). `scripts/CoreDefaultsCheck.java` rule G and the release guards (`.github/scripts/release-entropy-guard.py`, `release-entropy-lookup.py`) fail the build otherwise.
 
 `:quic-quiche-sim` is the one place quiche's own draws can be seeded. It is never published (`checkSimNeverPublished`), builds `libquiche_sim` from the same source and patches as `libquiche` plus the entropy pin under `--cfg socket_sim`, and holds the seeding API (`QuicheRandomPin`, `QuicheEntropy`, `QuicheEntropySource`, `QuicheSimLibrary`). JVM hosts only.
 

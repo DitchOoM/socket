@@ -37,6 +37,12 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-16 a8/replay-facts: hot paths touched by the replay facts, not measured yet (663a42f95 -> this branch)
+
+Change: uploads, handled messages, random draws and kept sent bytes are now facts of a replay recording. It touches two hot paths: `OrderedRing.settle` (one load and one type check of its keeper before each settle; the keeper is `RingKeeper.None` unless the ring was made with a session's wake) and `Line.writeTo` (one `UploadTap.over` call: it returns the connection's own outlet when the session does not record, and keeps a step count only while it does). The pooled HTTP call with recording off allocates 376 B, the figure pinned before (`PooledCallAllocationTest`, min of 8 rounds of 2,000).
+
+Not measured: no speed comparison was made (the owner wants those at the end). To measure: the pooled-client and sessions-per-second cases of `benchmarks/jvm`, base 663a42f95 against the tip of a8/replay-facts, recording off.
+
 ## 2026-12-16 a8/quic-facts-2: QUIC Debug facts, observing off (ed3c92aea -> 918af0358)
 
 Change under test: the per-datagram, per-stream and per-timer fact hooks (`ConnFacts`, `StreamTold`, `ConnCounts`) that merged with a8/quic-facts, with nobody observing. The first check (quicBulk median 1389 -> 1313 MiB/s, quicLongLived64 20083 -> 18928 ops/s) did not decide: the spread was larger than the difference.

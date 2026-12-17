@@ -6,6 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.HttpCall
 import com.ditchoom.http.HttpCalls
+import com.ditchoom.http.RecordedRequest
+import com.ditchoom.http.ReplayedContent
+import com.ditchoom.http.RequestContent
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.BytesEncoding
 import com.ditchoom.sansio.CallParts
@@ -40,9 +43,7 @@ public class Http1Protocol(
 ) : Protocol(NAME) {
     override val bytesEncoding: BytesEncoding get() = BytesEncoding.Plain
 
-    override fun contentParts(call: CallParts): IntRange = HttpCalls.contentParts(call)
-
-    override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = Http1Session(settings, memory, heads)
+    override fun newSession(onMessage: (Any) -> Unit): ProtocolSession = Http1Session(settings, heads)
 
     public companion object {
         /** The call kind of a request this protocol sends, as it is recorded. */
@@ -59,10 +60,8 @@ public class Http1Protocol(
 @ExperimentalHttpApi
 public class Http1Session(
     settings: H1Settings,
-    /** Where the content a replay repeats is made. */
-    private val memory: BufferFactory,
-    /** Where the fields of the requests a replay repeats come from; nobody gives them back. */
-    private val heads: BufferFactory = memory,
+    /** Where the fields of the requests a replay repeats come from; nobody gives them back. The replayed content comes from the recording. */
+    private val heads: BufferFactory,
 ) : ProtocolSession {
     /** The connection's machine. */
     public val client: H1Client = H1Client(settings)
@@ -81,6 +80,11 @@ public class Http1Session(
         reply: Reply<Any>,
     ): Op {
         val request = HttpCalls.read(call, heads)
-        return HttpCall(Http1Protocol.SEND, request.head, request.pieces, memory, reply, client::send)
+        return HttpCall(Http1Protocol.SEND, request.head, content(request, call), reply, client::send)
     }
+
+    private fun content(
+        request: RecordedRequest,
+        call: CallParts,
+    ): RequestContent = if (request.hasContent != 0) ReplayedContent(call.upload) else RequestContent.None
 }

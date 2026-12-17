@@ -106,7 +106,7 @@ public class RecordingMiscounted(
 }
 
 /**
- * The `v2` recording file: written from a recording the app saves, read back into a recording a test replays.
+ * The `v3` recording file: written from a recording the app saves, read back into a recording a test replays.
  *
  * ```
  * @OptIn(RecordsRealBytes::class)
@@ -125,7 +125,7 @@ public class RecordingMiscounted(
 @ExperimentalSansIoApi
 public object RecordingFile {
     /** The format this build writes and reads. */
-    public const val VERSION: Int = 2
+    public const val VERSION: Int = 3
 
     /** The longest line of the text header. */
     public const val MAX_LINE: Int = 256

@@ -6,11 +6,11 @@ import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
 import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.ProbeOutcome
 import com.ditchoom.quic.quiche.QuichePairByHand
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.testDriverActions
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.quic.quiche.migrationSimOptions
+import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.testkit.flight.recordedTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

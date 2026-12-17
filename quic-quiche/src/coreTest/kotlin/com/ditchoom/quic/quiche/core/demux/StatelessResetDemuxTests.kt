@@ -2,11 +2,11 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.initial
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.peer
 import com.ditchoom.quic.quiche.core.demux.ServerRig.Companion.short
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.sansio.SystemEntropy
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals

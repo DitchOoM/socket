@@ -11,6 +11,8 @@ import com.ditchoom.buffer.pool.openSegmentCount
 import com.ditchoom.http.AnsweredBy
 import com.ditchoom.http.HttpCalls
 import com.ditchoom.http.Method
+import com.ditchoom.http.RecordedContent
+import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.BytesEncoding
@@ -81,11 +83,26 @@ class HttpScrubTest {
             var seq: Seq = Seq(-1),
             private val pieces: List<String> = emptyList(),
         ) : Op() {
+            private val content =
+                if (pieces.isEmpty()) {
+                    RequestContent.None
+                } else {
+                    RecordedContent(
+                        session,
+                        PiecesContent(
+                            BufferFactory.managed(),
+                            pieces.map {
+                                it.encodeToByteArray()
+                            },
+                        ),
+                    )
+                }
+
             override fun run(now: Nanos) {
                 val _ =
                     client.send(
                         head,
-                        HttpCalls.content(pieces, BufferFactory.managed()),
+                        content,
                         AnsweredBy<ReceivedResponse> {
                             answered += it
                             val _ = session.settle(seq, OpResult(0))
@@ -93,11 +110,15 @@ class HttpScrubTest {
                     )
             }
 
+            fun placed(seq: Seq) {
+                if (content is RecordedContent) content.placed(seq)
+            }
+
             override fun settled(outcome: OpResult) = Unit
 
             override fun ended(end: Failure) = Unit
 
-            override fun save(into: CallBuilder) = HttpCalls.describe(into, Http1Protocol.SEND, head, pieces)
+            override fun save(into: CallBuilder) = HttpCalls.describe(into, Http1Protocol.SEND, head, pieces.isNotEmpty())
         }
     }
 
@@ -112,6 +133,7 @@ class HttpScrubTest {
         val post = rig.Get(requestHead(Method.Post, "/items/7", "host" to "example.test", "transfer-encoding" to "chunked"), pieces = body)
         rig.session.reserve(post, { error("full") }, { error("ended") }) { place ->
             post.seq = place
+            post.placed(place)
             val _ = rig.session.submit(place)
         }
         transport.advance(1_000)
@@ -145,7 +167,7 @@ class HttpScrubTest {
     private fun player() = Http1Protocol(memory, heads = BufferFactory.managed())
 
     @Test
-    fun overwriteChangesTheBodyOfAnHttp1Call_whereAPlayerThatNamesNoPartsChangesNothing() {
+    fun overwriteChangesTheBodyOfAnHttp1Call_whateverPartsThePlayerNames() {
         val file = savedSession(listOf("private-bo", "dy-text"))
         assertTrue(contains(file, "private-bo"), "the original holds the body")
         val read = assertIs<ReadBack.Replayable>(RecordingFile.read(file, memory))
@@ -159,7 +181,14 @@ class HttpScrubTest {
                 override fun contentParts(call: CallParts): IntRange = IntRange.EMPTY
             }
         val before = read.recorder.recording().edit(memory, RecordingEdit.Scrub(Secrets.None, ScrubContents.Overwrite(silent)))
-        assertEquals(0L, before.overwritten.inWholeBytes, "a player that names no content parts leaves the body alone")
+        assertEquals(
+            "private-body-text"
+                .count {
+                    it != 'x'
+                }.toLong(),
+            before.overwritten.inWholeBytes,
+            "what a call uploads is content whatever parts the player names",
+        )
         before.release()
         val done =
             assertIs<Scrubbed.Done<String>>(

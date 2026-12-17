@@ -349,7 +349,6 @@ public final class com/ditchoom/http/h2/Http2Protocol : com/ditchoom/sansio/Prot
 	public static final field SEND Ljava/lang/String;
 	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun contentParts (Lcom/ditchoom/sansio/CallParts;)Lkotlin/ranges/IntRange;
 	public fun getBytesEncoding ()Lcom/ditchoom/sansio/BytesEncoding;
 	public fun newSession (Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/sansio/ProtocolSession;
 }
@@ -358,8 +357,7 @@ public final class com/ditchoom/http/h2/Http2Protocol$Companion {
 }
 
 public final class com/ditchoom/http/h2/Http2Session : com/ditchoom/sansio/ProtocolSession {
-	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/buffer/BufferFactory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/h2/H2Settings;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getClient ()Lcom/ditchoom/http/h2/H2Client;
 	public fun getLimits ()Lcom/ditchoom/sansio/Limits;
 	public fun getReconnect ()Lcom/ditchoom/sansio/Reconnect;

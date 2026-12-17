@@ -76,6 +76,7 @@ kotlin {
 
     compilerOptions {
         freeCompilerArgs.add("-Xreturn-value-checker=check")
+        freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
     applyDefaultHierarchyTemplate()
@@ -83,6 +84,7 @@ kotlin {
         all {
             languageSettings.optIn("kotlin.concurrent.atomics.ExperimentalAtomicApi")
             languageSettings.optIn("com.ditchoom.sansio.ExperimentalSansIoApi")
+            languageSettings.optIn("com.ditchoom.sansio.InternalSansIoApi")
         }
         commonMain.dependencies {
             // api: ReadBuffer and WriteBuffer are in the contract's signatures. buffer has no coroutines dependency.

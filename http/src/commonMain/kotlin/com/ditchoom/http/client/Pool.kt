@@ -91,7 +91,7 @@ internal class Pool(
     private val replaying: Replaying =
         when (val kept = settings.replay) {
             ReplayKept.Off -> Replaying.Off
-            is ReplayKept.In -> Replaying.of(kept.recorder, transport.clock, transport.memory)
+            is ReplayKept.In -> Replaying.of(kept.recorder, transport.clock, transport.memory, kept.sent)
         }
     private val permits = Permits(limits.maxConnections)
     private val slots = Array(limits.maxConnections) { AtomicReference<Slot>(Slot.Vacant) }

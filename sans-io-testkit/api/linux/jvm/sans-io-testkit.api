@@ -63,11 +63,18 @@ public final class com/ditchoom/sansio/testkit/ContractViolation : java/lang/Ass
 }
 
 public final class com/ditchoom/sansio/testkit/Conversation {
+	public static final field Companion Lcom/ditchoom/sansio/testkit/Conversation$Companion;
+	public static final field DEFAULT_FLUSH I
 	public final fun app (Lkotlin/jvm/functions/Function1;)V
 	public final fun connect ()V
 	public final fun getRecorder ()Lcom/ditchoom/sansio/Recorder;
 	public final fun getTransport ()Lcom/ditchoom/sansio/testkit/VirtualTransport;
+	public final fun peerSends (Lcom/ditchoom/buffer/ReadBuffer;)V
 	public final fun peerSends (Ljava/lang/String;)V
+	public final fun peerTakes ()J
+}
+
+public final class com/ditchoom/sansio/testkit/Conversation$Companion {
 }
 
 public abstract interface class com/ditchoom/sansio/testkit/CutDown {
@@ -204,6 +211,11 @@ public final class com/ditchoom/sansio/testkit/NotSearched$SentSecret : com/ditc
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/testkit/NotSearched$SentSecretKept : com/ditchoom/sansio/testkit/NotSearched {
+	public final fun getWhere ()Lcom/ditchoom/sansio/Where$Session;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/sansio/testkit/Played {
 	public final fun assertSameAsRecorded ()V
 	public final fun call (I)Lcom/ditchoom/sansio/PlayedCall;
@@ -225,7 +237,8 @@ public final class com/ditchoom/sansio/testkit/PlayingKt {
 }
 
 public final class com/ditchoom/sansio/testkit/ProtocolReplayTestKt {
-	public static final fun protocolReplayTest (Lcom/ditchoom/sansio/Protocol;Lkotlin/jvm/functions/Function1;)I
+	public static final fun protocolReplayTest (Lcom/ditchoom/sansio/Protocol;ILkotlin/jvm/functions/Function1;)I
+	public static synthetic fun protocolReplayTest$default (Lcom/ditchoom/sansio/Protocol;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)I
 }
 
 public final class com/ditchoom/sansio/testkit/RecordingObserver : com/ditchoom/sansio/Observer {

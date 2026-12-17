@@ -33,7 +33,7 @@ private object NoRoute : Unavailable {
 }
 
 /**
- * The `v2` recording file: what is written is what is read back, fact for fact; a file that is cut, damaged, of another
+ * The `v3` recording file: what is written is what is read back, fact for fact; a file that is cut, damaged, of another
  * version or of lying sizes is refused with a typed reason and makes nothing it cannot give back.
  */
 class RecordingFileTests {
@@ -141,7 +141,7 @@ class RecordingFileTests {
                 .lineSequence()
                 .take(2)
                 .toList()
-        assertEquals("socket-recording v2 REAL-BYTES do not share", first[0])
+        assertEquals("socket-recording v3 REAL-BYTES do not share", first[0])
         assertEquals("machine echo/1", first[1])
         file.freeNativeMemory()
         recorder.release()
@@ -153,7 +153,7 @@ class RecordingFileTests {
         scenario()
         val facts = recorder.recording().encodeFacts(memory)
         val whole = facts.readText(facts.remaining())
-        assertTrue(whole.startsWith("socket-recording v2 FACTS\n"))
+        assertTrue(whole.startsWith("socket-recording v3 FACTS\n"))
         for (secret in listOf("abcdefg", "hello", "never settled", "KEEP")) assertFalse(secret in whole, "a file of facts held '$secret'")
         val copy = copyOf(facts, memory) { _, b -> b }
         val read = readBack(copy)
@@ -216,10 +216,14 @@ class RecordingFileTests {
     fun anotherVersionIsNamedNotGuessed() {
         scenario()
         val file = saved()
-        val future = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '3'.code.toByte() else b }
+        val future = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '4'.code.toByte() else b }
         val answer = assertIs<ReadBack.Unreadable>(readBack(future))
         val failure = assertIs<ReadFailure.UnknownVersion>(answer.failure)
-        assertEquals("3", failure.found)
+        assertEquals("4", failure.found)
+        // A file of the version before this one is named too, never read as this version's.
+        val older = copyOf(file, memory) { i, b -> if (i == "socket-recording v".length) '2'.code.toByte() else b }
+        assertEquals("2", assertIs<ReadFailure.UnknownVersion>(assertIs<ReadBack.Unreadable>(readBack(older)).failure).found)
+        older.freeNativeMemory()
         val notOne = readBack("hello, this is not a recording at all\n".toReadBuffer())
         assertEquals(ReadFailure.NotARecording, assertIs<ReadBack.Unreadable>(notOne).failure)
         assertEquals(ReadFailure.CutShort, assertIs<ReadBack.Unreadable>(readBack("".toReadBuffer())).failure)
@@ -378,7 +382,7 @@ class RecordingFileTests {
         cut: String,
         body: ByteArray,
     ): PlatformBuffer {
-        val head = "socket-recording v2 REAL-BYTES do not share\nmachine echo/1\n$counts\n$cut\n---\n"
+        val head = "socket-recording v3 REAL-BYTES do not share\nmachine echo/1\n$counts\n$cut\n---\n"
         val out = memory.allocate((head.length + body.size + 12).bytes)
         out.writeText(head)
         var hash = RecordingWriter.FNV_BASIS

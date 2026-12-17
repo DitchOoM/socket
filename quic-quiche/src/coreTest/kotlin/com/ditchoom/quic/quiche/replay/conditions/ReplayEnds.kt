@@ -22,7 +22,6 @@ import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.ReceiveCeiling
-import com.ditchoom.quic.quiche.SystemEntropy
 import com.ditchoom.quic.quiche.applyQuicOptions
 import com.ditchoom.quic.quiche.core.conn.ClientSession
 import com.ditchoom.quic.quiche.core.conn.FlightArena
@@ -89,6 +88,7 @@ import com.ditchoom.quic.quiche.encodeToNative
 import com.ditchoom.quic.quiche.testScid
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.sansio.SystemEntropy
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope

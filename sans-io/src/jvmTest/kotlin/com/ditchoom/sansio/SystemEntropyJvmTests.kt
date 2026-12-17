@@ -1,4 +1,4 @@
-package com.ditchoom.quic.quiche
+package com.ditchoom.sansio
 
 import java.lang.reflect.Modifier
 import kotlin.test.Test
@@ -7,7 +7,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotSame
 import kotlin.test.assertTrue
 
-/** The JVM and Android half of [SystemEntropyTests]: the class a caller cannot build, subclass or hand a source. */
+/** The JVM and Android half of the shared entropy source: the class a caller cannot build, subclass or hand a source. */
 class SystemEntropyJvmTests {
     @Test
     fun noCallerCanBuildOneOrSubclassIt() {
