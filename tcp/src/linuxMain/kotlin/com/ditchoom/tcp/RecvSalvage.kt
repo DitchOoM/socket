@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
+import com.ditchoom.buffer.freeIfNeeded
 import kotlin.concurrent.AtomicReference
 
 /**
@@ -14,7 +15,7 @@ import kotlin.concurrent.AtomicReference
  */
 internal class RecvSalvage(
     /** Where bytes nobody will read go: the pool they came from, which gives them to its factory once the socket is closed. */
-    private val release: (ReadBuffer) -> Unit = { it.freeNativeMemory() },
+    private val release: (ReadBuffer) -> Unit = { it.freeIfNeeded() },
 ) {
     private val slot = AtomicReference<Salvaged>(Salvaged.None)
 
