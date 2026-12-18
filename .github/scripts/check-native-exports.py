@@ -12,6 +12,8 @@ the names from the Kotlin sources and the export table from the binary:
                compared with the Kotlin class by check-jni-signatures.py --registered, and checked again by the load
   ffm-quiche   each "quiche_*" name FfmDowncalls.kt binds
   ffm-qnet     each "qn_*" name FfmQnet.kt binds
+  jni-tcpnat   JNI_OnLoad: libditchoom_tcpnat (:tcp-natives') binds its natives with RegisterNatives too
+  ffm-tcpnat   each "tn_*" name FfmTcpNat.kt binds
 
 Which sets a library carries is the caller's statement about that platform: Windows' DLL carries jni-quiche and
 ffm-quiche (qnet is #ifndef _WIN32, so Windows runs the JDK stack); a Linux or macOS libquiche_jni carries
@@ -35,6 +37,7 @@ QUIC = os.path.join(ROOT, "quic-quiche/src")
 JNI_QUICHE = os.path.join(QUIC, "commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt")
 FFM_QUICHE = os.path.join(QUIC, "jvm21Main/kotlin/com/ditchoom/quic/quiche/FfmDowncalls.kt")
 FFM_QNET = os.path.join(ROOT, "udp-natives/src/jvm21Main/kotlin/com/ditchoom/udp/natives/FfmQnet.kt")
+FFM_TCPNAT = os.path.join(ROOT, "tcp-natives/src/jvm21Main/kotlin/com/ditchoom/tcp/natives/FfmTcpNat.kt")
 
 
 def signatures():
@@ -65,6 +68,8 @@ SETS = {
     "jni-qnet": lambda: ["JNI_OnLoad"],
     "ffm-quiche": lambda: ffm_names(FFM_QUICHE, "quiche_"),
     "ffm-qnet": lambda: ffm_names(FFM_QNET, "qn_"),
+    "jni-tcpnat": lambda: ["JNI_OnLoad"],
+    "ffm-tcpnat": lambda: ffm_names(FFM_TCPNAT, "tn_"),
 }
 
 

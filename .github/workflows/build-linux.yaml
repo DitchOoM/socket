@@ -611,6 +611,8 @@ jobs:
           :quic-quiche:buildJvmJniShimLinuxArm64
           :udp-natives:buildQnetLinuxX64
           :udp-natives:buildQnetLinuxArm64
+          :tcp-natives:buildTcpnatLinuxX64
+          :tcp-natives:buildTcpnatLinuxArm64
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # ⚠️ The producer checks its own output (#461). Every file every consumer relies on — per target:
@@ -636,6 +638,8 @@ jobs:
               --carries jni-quiche --tool "$nm"
             python3 -I .github/scripts/check-native-exports.py --library "udp-natives/libs/qnet/${t%%:*}/lib/libditchoom_qnet.so" \
               --carries jni-qnet,ffm-qnet --tool "$nm"
+            python3 -I .github/scripts/check-native-exports.py --library "tcp-natives/libs/tcpnat/${t%%:*}/lib/libditchoom_tcpnat.so" \
+              --carries jni-tcpnat,ffm-tcpnat --tool "$nm"
             python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche.so" \
               --carries ffm-quiche --tool "$nm"
           done
@@ -701,6 +705,33 @@ jobs:
         with:
           name: qnet-linux-natives
           path: udp-natives/libs/qnet/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+      # The TCP connection's native library of :tcp-natives, for the same fan-out: its own artifact, as it has its own sources and
+      # no cargo build, so the quiche caches and the quiche natives artifact never carry it. The `.tcpnat-built-<digest>`
+      # marker is a dotfile, like the quiche ones. Uploaded BEFORE the quiche natives: a job that waits for that artifact
+      # (await-artifact) then finds this one too.
+      - name: Upload tcpnat natives for the fanned-out jobs
+        id: upload_tcpnat
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: tcpnat-linux-natives
+          # Least common ancestor is tcp-natives/libs/tcpnat: the artifact holds <platform>/lib/...
+          path: tcp-natives/libs/tcpnat/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload tcpnat natives for the fanned-out jobs (retry after transient finalize failure)
+        if: steps.upload_tcpnat.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tcpnat-linux-natives
+          path: tcp-natives/libs/tcpnat/*/lib/
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
@@ -2063,6 +2094,19 @@ jobs:
             quic-quiche/libs/quiche/linux-x64/lib/libquiche_jni.so
             udp-natives/libs/qnet/linux-x64/lib/libditchoom_qnet.so
           retention-days: 90
+          if-no-files-found: ignore
+
+      # The leak kit's merged report, whatever the verdict: what each test's connections still held when it ended, and the
+      # LATE and LOOP lines that never fail a lane, so a finding can be read beside the passing runs.
+      - name: Upload leak kit report
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: leakkit-linux-quiche-jvm-${{ strategy.job-index }}
+          path: |
+            quic-quiche/build/jvm-logs/leakkit/
+          retention-days: 30
           if-no-files-found: ignore
 
       # Every gated count and allocation, whatever the outcome: perf-trend.py (review.yaml's perf-trend job) compares

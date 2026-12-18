@@ -138,6 +138,18 @@ try {
 Each call sends all of its bytes whole, and may be called from many coroutines. See
 [Memory: who owns a buffer](./memory-ownership) for which calls free for you.
 
+### When the peer stops reading
+
+A connection limits how many bytes it lets sit unsent in the kernel for a peer that does not read, so a stalled peer costs a bounded amount of memory and a `write` waits (suspends) instead of queueing without end. The limit follows the connection: it is twice what the peer drained per round of waiting, between 64 KiB and 4 MiB, it grows at once when the peer reads fast, shrinks an eighth a cycle, and halves at once when the peer made no progress for a whole round trip. A fast reader is never held back, and nothing here depends on how fast the machine is.
+
+| Platform | What it does |
+|---|---|
+| JVM on Linux and Android | the kernel enforces it (`TCP_NOTSENT_LOWAT`) |
+| JVM on macOS | the connection keeps a byte allowance, refreshed from the kernel's own count |
+| Apple Network.framework, Node.js, Windows | today's behaviour; the observer is told once that no limit applies (`UnsentLimitUnavailable`) |
+
+On the JVM the limit needs the `tcp-natives-<host>` artifact (or `tcp-natives-all`) at runtime; without it the connection behaves as it did before and says so once. An observer at Debug is told when the limit moves (`UnsentLimitMoved`) and when a write starts waiting on it (`UnsentWait`); the `Ended` totals carry the peak unsent bytes.
+
 ## Buffer Factory
 
 The config's `bufferFactory` controls how the socket's read and write buffers are allocated. The default is `BufferPool.io`, which provides native memory with explicit cleanup, required for I/O paths that need `nativeAddress` (TLS handler, NIO channels, io_uring).

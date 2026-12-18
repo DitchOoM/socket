@@ -1,9 +1,4 @@
-import com.vanniktech.maven.publish.JavaLibrary
-import com.vanniktech.maven.publish.JavadocJar
-import com.vanniktech.maven.publish.MavenPublishBaseExtension
-import com.vanniktech.maven.publish.SourcesJar
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -118,140 +113,25 @@ android {
 }
 
 // --- libditchoom_qnet for this host (JVM, desktop macOS / Linux) ---
-// The task has no dependency on a cargo build, and its output is current when the marker named for the digest of its
-// sources is there: a marker keyed on content, not on an mtime, which an artifact round trip rewrites.
-// The library lands in libs/qnet/<os>-<arch>/lib/, the directory CI's native caches save and restore.
-fun createBuildQnetTask(
-    os: String,
-    arch: String,
-): TaskProvider<Task> {
-    val outputDir = projectDir.resolve("libs/qnet/$os-$arch/lib")
-    val libExt = if (os == "macos") "dylib" else "so"
-    val outputLib = outputDir.resolve("libditchoom_qnet.$libExt")
-    val qnetDir = projectDir.resolve("src/qnet")
-    val qnetSources = fileTree(qnetDir) { exclude("test/**") }
+// Its build tasks, the host artifacts (udp-natives-<host>, udp-natives-all) and this module's own publishing are written once for
+// every JVM natives module: gradle/natives-artifacts.gradle.kts. The library lands in libs/qnet/<os>-<arch>/lib/, the
+// directory CI's native caches save and restore.
+extra["nativesLibRoot"] = projectDir.resolve("libs/qnet")
+extra["nativesPrepareTask"] = ":udp-natives:prepareQnetNativeLib"
+extra["nativesBuildTaskPrefix"] = "buildQnet"
+extra["nativesLibName"] = "ditchoom_qnet"
+extra["nativesSourceDir"] = projectDir.resolve("src/qnet")
+extra["nativesJniSource"] = projectDir.resolve("src/qnet/qnet_jni.c")
+extra["nativesTaskStem"] = "Qnet"
+extra["nativesMarker"] = ".qnet-built-"
+apply(from = rootProject.file("gradle/natives-artifacts.gradle.kts"))
 
-    return tasks.register("buildQnet${os.replaceFirstChar { it.uppercase() }}${arch.replaceFirstChar { it.uppercase() }}") {
-        group = "build"
-        description = "Build libditchoom_qnet (the network I/O library) for $os-$arch"
-        inputs.files(qnetSources)
-        outputs.file(outputLib)
-
-        // The digest of every source and of the link line's platform, named by the marker beside the library.
-        fun digest(): String {
-            val md = MessageDigest.getInstance("SHA-256")
-            md.update("$os-$arch\n".toByteArray())
-            for (f in qnetSources.files.sortedBy { it.relativeTo(qnetDir).path }) {
-                md.update("${f.relativeTo(qnetDir).path}\n".toByteArray())
-                md.update(f.readBytes())
-            }
-            return md.digest().joinToString("") { "%02x".format(it) }.take(16)
-        }
-        onlyIf { !outputLib.isFile || !outputDir.resolve(".qnet-built-${digest()}").exists() }
-
-        doLast {
-            val javaHome =
-                System.getenv("JAVA_HOME") ?: org.gradle.internal.jvm.Jvm
-                    .current()
-                    .javaHome.absolutePath
-            val jdkIncludeOs = if (os == "macos") "darwin" else "linux"
-            val source = qnetDir.resolve("qnet_jni.c")
-            outputDir.mkdirs()
-            val command =
-                if (os == "macos") {
-                    listOf(
-                        "clang",
-                        "-dynamiclib",
-                        // Explicit, so either arch builds on either host (see the JNI shim's task).
-                        "-arch",
-                        if (arch == "x64") "x86_64" else "arm64",
-                        "-O2",
-                        "-fno-omit-frame-pointer",
-                        "-Wall",
-                        "-o",
-                        outputLib.absolutePath,
-                        source.absolutePath,
-                        "-I$javaHome/include",
-                        "-I$javaHome/include/$jdkIncludeOs",
-                        "-Wl,-install_name,@rpath/${outputLib.name}",
-                    )
-                } else {
-                    val hostArch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
-                    val cc =
-                        if (arch == hostArch) {
-                            "cc"
-                        } else if (arch == "arm64") {
-                            "aarch64-linux-gnu-gcc"
-                        } else {
-                            "x86_64-linux-gnu-gcc"
-                        }
-                    listOf(
-                        cc,
-                        "-shared",
-                        "-fPIC",
-                        "-O2",
-                        "-fno-omit-frame-pointer",
-                        "-Wall",
-                        "-o",
-                        outputLib.absolutePath,
-                        source.absolutePath,
-                        "-I$javaHome/include",
-                        "-I$javaHome/include/$jdkIncludeOs",
-                        "-lm",
-                        "-ldl",
-                        "-lpthread",
-                        "-Wl,--no-undefined",
-                    )
-                }
-            logger.lifecycle("Compiling ${outputLib.name} for $os-$arch...")
-            val process = ProcessBuilder(command).redirectErrorStream(true).start()
-            process.inputStream.bufferedReader().forEachLine { logger.lifecycle(it) }
-            val result = process.waitFor()
-            if (result != 0) throw GradleException("${outputLib.name} compilation failed for $os-$arch (exit $result)")
-            // --strip-debug (NOT --strip-all): keep the .symtab names, as the JNI shim does, so a crash names qn_* frames.
-            val strip =
-                if (os ==
-                    "macos"
-                ) {
-                    listOf("strip", "-x", outputLib.absolutePath)
-                } else {
-                    listOf("strip", "--strip-debug", outputLib.absolutePath)
-                }
-            ProcessBuilder(strip).inheritIO().start().waitFor()
-            outputDir.listFiles { f -> f.name.startsWith(".qnet-built-") }?.forEach { it.delete() }
-            outputDir.resolve(".qnet-built-${digest()}").writeText("libditchoom_qnet $os-$arch built on ${System.currentTimeMillis()}")
-            logger.lifecycle("libditchoom_qnet built successfully ($os-$arch, ${outputLib.length() / 1024}KB)")
-        }
-    }
-}
-
-val qnetMacosX64 = if (isMacOS) createBuildQnetTask("macos", "x64") else null
-val qnetMacosArm64 = if (isMacOS) createBuildQnetTask("macos", "arm64") else null
-val qnetLinuxX64 = if (isLinux) createBuildQnetTask("linux", "x64") else null
-val qnetLinuxArm64 = if (isLinux) createBuildQnetTask("linux", "arm64") else null
+val qnetMacosX64 = if (isMacOS) tasks.named("buildQnetMacosX64") else null
+val qnetMacosArm64 = if (isMacOS) tasks.named("buildQnetMacosArm64") else null
+val qnetLinuxX64 = if (isLinux) tasks.named("buildQnetLinuxX64") else null
+val qnetLinuxArm64 = if (isLinux) tasks.named("buildQnetLinuxArm64") else null
 
 val hostQnetArch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"
-val hostQnetTask: TaskProvider<Task>? =
-    when {
-        isMacOS -> if (hostQnetArch == "arm64") qnetMacosArm64 else qnetMacosX64
-        isLinux -> if (hostQnetArch == "arm64") qnetLinuxArm64 else qnetLinuxX64
-        else -> null
-    }
-
-tasks.register("prepareQnetNativeLib") {
-    group = "build"
-    description = "Build libditchoom_qnet for the current host OS/arch"
-    hostQnetTask?.let { dependsOn(it) }
-}
-
-// Every macOS qnet the host artifacts publish, for both arches, whatever the host's own.
-if (isMacOS) {
-    tasks.register("buildPublishedMacosQnetNatives") {
-        group = "build"
-        description = "Build libditchoom_qnet for macos-arm64 and macos-x64 (the published macOS natives)"
-        dependsOn(qnetMacosArm64!!, qnetMacosX64!!)
-    }
-}
 
 // The fault library of the load-check tests: the same C, built with QN_JNI_TEST_FAULTS, which lets QN_JNI_FAULT bind a native
 // the Kotlin class does not declare (name) or one with a descriptor it does not have (signature). Never shipped.
@@ -539,160 +419,6 @@ kotlin
         compileDependencyFiles += java21Output
         runtimeDependencyFiles += java21Output
     }
-
-// --- The host artifacts: udp-natives-<host>, one per host, and udp-natives-all ---
-val udpNatives = project
-val hosts = listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64")
-val thisHost = (if (isMacOS) "macos" else "linux") + (if (System.getProperty("os.arch") == "aarch64") "-arm64" else "-x64")
-
-subprojects {
-    apply(plugin = "java-library")
-    apply(plugin = "com.vanniktech.maven.publish")
-    apply(plugin = "signing")
-
-    repositories { mavenCentral() }
-
-    group = property("publishedGroupId").toString()
-    version = rootProject.version
-
-    val artifact = property("artifactName").toString()
-    extensions.configure<BasePluginExtension> { archivesName.set(artifact) }
-    extensions.configure<JavaPluginExtension> {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    val signingInMemoryKey = findProperty("signingInMemoryKey")
-    val signingInMemoryKeyPassword = findProperty("signingInMemoryKeyPassword")
-    val shouldSignAndPublish = isMainBranchGithub && signingInMemoryKey is String && signingInMemoryKeyPassword is String
-    if (shouldSignAndPublish) {
-        extensions.configure<SigningExtension> {
-            useInMemoryPgpKeys(signingInMemoryKey as String, signingInMemoryKeyPassword as String)
-        }
-    }
-    extensions.configure<MavenPublishBaseExtension> {
-        // Maven Central requires a sources and a javadoc jar of every artifact; there is nothing to put in them.
-        configure(JavaLibrary(javadocJar = JavadocJar.Empty(), sourcesJar = SourcesJar.Sources()))
-        if (shouldSignAndPublish) {
-            publishToMavenCentral()
-            signAllPublications()
-        }
-        coordinates(group.toString(), artifact, version.toString())
-        pom {
-            name.set(property("libraryName").toString())
-            description.set(property("libraryDescription").toString())
-            url.set(property("siteUrl").toString())
-            licenses {
-                license {
-                    name.set(property("licenseName").toString())
-                    url.set(property("licenseUrl").toString())
-                }
-            }
-            developers {
-                developer {
-                    id.set(property("developerId").toString())
-                    name.set(property("developerName").toString())
-                    email.set(property("developerEmail").toString())
-                }
-            }
-            organization { name.set(property("developerOrg").toString()) }
-            scm {
-                connection.set(property("gitUrl").toString())
-                developerConnection.set(property("gitUrl").toString())
-                url.set(property("siteUrl").toString())
-            }
-        }
-    }
-}
-
-for (host in hosts) {
-    project(":udp-natives:$host") {
-        val libDir = udpNatives.projectDir.resolve("libs/qnet/$host/lib")
-        val libraries = property("natives").toString().split(',').map(libDir::resolve)
-        tasks.named<Jar>("jar") {
-            into("META-INF/native/$host") { from(libraries) }
-            // This machine's own library is built on demand; any other host's is packaged if it is there.
-            if (host == thisHost) dependsOn(":udp-natives:prepareQnetNativeLib")
-            mustRunAfter(
-                udpNatives.tasks.matching { it.name.startsWith("buildQnet") },
-            )
-        }
-        tasks.withType<AbstractPublishToMaven>().configureEach {
-            onlyIf("this machine has the library of $host") { libraries.all { it.isFile } }
-        }
-    }
-}
-
-project(":udp-natives:all") {
-    dependencies {
-        for (host in hosts) add("runtimeOnly", project(":udp-natives:$host"))
-    }
-}
-
-// --- Publishing ---
-
-val publishedGroupId: String by project
-val libraryName: String by project
-val artifactName: String by project
-val libraryDescription: String by project
-val siteUrl: String by project
-val gitUrl: String by project
-val licenseName: String by project
-val licenseUrl: String by project
-val developerOrg: String by project
-val developerName: String by project
-val developerEmail: String by project
-val developerId: String by project
-
-project.group = publishedGroupId
-project.version = rootProject.version
-
-val signingInMemoryKey = project.findProperty("signingInMemoryKey")
-val signingInMemoryKeyPassword = project.findProperty("signingInMemoryKeyPassword")
-val shouldSignAndPublish = isMainBranchGithub && signingInMemoryKey is String && signingInMemoryKeyPassword is String
-
-if (shouldSignAndPublish) {
-    signing {
-        useInMemoryPgpKeys(signingInMemoryKey as String, signingInMemoryKeyPassword as String)
-        sign(publishing.publications)
-    }
-}
-
-mavenPublishing {
-    if (shouldSignAndPublish) {
-        publishToMavenCentral()
-        signAllPublications()
-    }
-
-    coordinates(publishedGroupId, artifactName, project.version.toString())
-
-    pom {
-        name.set(libraryName)
-        description.set(libraryDescription)
-        url.set(siteUrl)
-        licenses {
-            license {
-                name.set(licenseName)
-                url.set(licenseUrl)
-            }
-        }
-        developers {
-            developer {
-                id.set(developerId)
-                name.set(developerName)
-                email.set(developerEmail)
-            }
-        }
-        organization {
-            name.set(developerOrg)
-        }
-        scm {
-            connection.set(gitUrl)
-            developerConnection.set(gitUrl)
-            url.set(siteUrl)
-        }
-    }
-}
 
 ktlint {
     verbose.set(true)

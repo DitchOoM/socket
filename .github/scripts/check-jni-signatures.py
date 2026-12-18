@@ -65,6 +65,7 @@ JNI_TYPES = {
     "LongArray": "jlongArray",
     "IntArray": "jintArray",
     "ByteArray": "jbyteArray",
+    "Any": "jobject",
 }
 
 
@@ -119,13 +120,14 @@ def parse_c(path, macro_name="JNI_FN"):
 def parse_registered(path, macro_name):
     """The functions and the QN_ENTRY table of a RegisterNatives library: (class path, functions, {name: descriptor})."""
     src = strip_comments(open(path, encoding="utf-8").read())
-    cls = re.search(r'#define\s+QN_JNI_CLASS\s+"([^"]+)"', src)
+    family = macro_name.split("_")[0]  # QN_JNI -> QN (qnet), TN_JNI -> TN (tcpnat): the prefix of its _JNI_CLASS and _ENTRY macros
+    cls = re.search(r'#define\s+' + family + r'_JNI_CLASS\s+"([^"]+)"', src)
     funs = {}
     pattern = re.compile(r"static\s+(\w+)\s+" + macro_name + r"\(\s*(\w+)\s*\)\s*\(([^)]*)\)", re.S)
     for m in pattern.finditer(src):
         ret, name, params = m.group(1), m.group(2), split_params(m.group(3))
         funs[name] = {"ret": ret, "params": [re.sub(r"\s*\b\w+$", "", p).strip() for p in params]}
-    table = dict(re.findall(r'QN_ENTRY\(\s*(\w+)\s*,\s*"([^"]*)"\s*\)', src))
+    table = dict(re.findall(family + r'_ENTRY\(\s*(\w+)\s*,\s*"([^"]*)"\s*\)', src))
     return (cls.group(1) if cls else None), funs, table
 
 

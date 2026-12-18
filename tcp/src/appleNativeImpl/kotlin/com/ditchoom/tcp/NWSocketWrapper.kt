@@ -34,6 +34,7 @@ import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
@@ -184,7 +185,10 @@ open class NWSocketWrapper(
         } ?: -1
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true)
-    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
+    private val linkReads =
+        ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also {
+            it.limitUnavailable(NoLimitReason.NetworkFramework)
+        }
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

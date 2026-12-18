@@ -13,6 +13,8 @@ kt="$root/quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuich
 c="$root/quic-quiche/src/jni/quiche_jni.c"
 qkt="$root/udp-natives/src/commonJvmMain/kotlin/com/ditchoom/udp/natives/JniQnet.kt"
 qc="$root/udp-natives/src/qnet/qnet_jni.c"
+tkt="$root/tcp-natives/src/jvmMain/kotlin/com/ditchoom/tcp/natives/JniTcpNat.kt"
+tc="$root/tcp-natives/src/tcpnat/tcpnat_jni.c"
 pass=0
 fail=0
 
@@ -33,6 +35,9 @@ check "the real Kotlin and C agree" 0 "$rc" "$out" "ok: "
 
 out="$(python3 -I "$script" --registered --kotlin "$qkt" --c "$qc" --macro QN_JNI 2>&1)"; rc=$?
 check "qnet's JNI externals and qnet_jni.c agree" 0 "$rc" "$out" "ok: "
+
+out="$(python3 -I "$script" --registered --kotlin "$tkt" --c "$tc" --macro TN_JNI 2>&1)"; rc=$?
+check "tcpnat's JNI externals and tcpnat_jni.c agree" 0 "$rc" "$out" "ok: "
 
 # Run the check on a copy of both files with one edit applied: mutate <file: kt|c> <python-expr on s>.
 mutate() {

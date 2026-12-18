@@ -107,6 +107,10 @@ include(":udp-natives")
 for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64", "all")) {
     include(":udp-natives:$host")
 }
+include(":tcp-natives")
+for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64", "all")) {
+    include(":tcp-natives:$host")
+}
 include(":tcp")
 include(":socket-bom")
 include(":io")

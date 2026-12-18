@@ -59,7 +59,7 @@ class SeatCloseTests {
     ) : SeatTcpConnection(TransportConfig.Default.leaked()) {
         init {
             channel.configureBlocking(false)
-            seated(TcpSeat(channel, TcpSeat.loops.next(), chunks))
+            seated(TcpSeat(channel, TcpSeat.loops.next(), chunks = chunks))
         }
 
         val tcp: TcpSeat get() = seat

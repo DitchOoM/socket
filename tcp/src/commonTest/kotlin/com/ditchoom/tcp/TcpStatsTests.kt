@@ -86,7 +86,8 @@ class TcpStatsTests {
     fun anUnobservedConnection_answersNotCounted_notZero() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
-            val (during, connection) = roundTrip(TransportConfig.Default.leaked())
+            // Not leaked(): the leak kit's tracked config carries an observer, and this test is about a config with none.
+            val (during, connection) = roundTrip(TransportConfig.Default)
             assertSame(LinkStats.NotCounted, during)
             assertSame(LinkStats.NotCounted, connection.stats())
         }

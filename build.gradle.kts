@@ -18,6 +18,60 @@ plugins {
 
 apply(from = "gradle/setup.gradle.kts")
 
+// The publishing configuration of the JVM natives modules (:udp-natives, :tcp-natives and their host artifacts), written once.
+// gradle/natives-artifacts.gradle.kts is a script plugin, which cannot see the publishing plugin's types; this build can.
+extra["configureNativesPublishing"] =
+    { target: Project, jvmArtifact: Boolean, sign: Boolean ->
+        target.extensions.configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
+            // Maven Central requires a sources and a javadoc jar of every artifact; there is nothing to put in them.
+            if (jvmArtifact) {
+                configure(
+                    com.vanniktech.maven.publish.JavaLibrary(
+                        javadocJar =
+                            com.vanniktech.maven.publish.JavadocJar
+                                .Empty(),
+                        sourcesJar =
+                            com.vanniktech.maven.publish.SourcesJar
+                                .Sources(),
+                    ),
+                )
+            }
+            if (sign) {
+                publishToMavenCentral()
+                signAllPublications()
+            }
+            coordinates(
+                target.property("publishedGroupId").toString(),
+                target.property("artifactName").toString(),
+                target.version.toString(),
+            )
+            pom {
+                name.set(target.property("libraryName").toString())
+                description.set(target.property("libraryDescription").toString())
+                url.set(target.property("siteUrl").toString())
+                licenses {
+                    license {
+                        name.set(target.property("licenseName").toString())
+                        url.set(target.property("licenseUrl").toString())
+                    }
+                }
+                developers {
+                    developer {
+                        id.set(target.property("developerId").toString())
+                        name.set(target.property("developerName").toString())
+                        email.set(target.property("developerEmail").toString())
+                    }
+                }
+                organization { name.set(target.property("developerOrg").toString()) }
+                scm {
+                    connection.set(target.property("gitUrl").toString())
+                    developerConnection.set(target.property("gitUrl").toString())
+                    url.set(target.property("siteUrl").toString())
+                }
+            }
+        }
+    }
+
 group = "com.ditchoom"
 
 // Version of the canonical :boringssl-canonical OWNER klib: the single libcrypto.a/libssl.a every linux K/N final link
@@ -1768,7 +1822,8 @@ subprojects {
 
 // Evidence for later performance analysis, opt-in with `-PjfrEvidence` (CI's JVM test lanes pass it; local runs do not):
 // every test JVM records with Java Flight Recorder's DEFAULT profile (settings=default, not profile: low overhead) and
-// writes one file per fork, build/jvm-logs/jfr-<task>-<pid>.jfr, when it exits. Open with `jfr print --events
+// writes one file per fork, build/jvm-logs/jfr-<task>/hotspot-pid-<pid>-id-<n>-<time>.jfr, when it exits (a directory as the
+// filename: JDK 17 leaves `%p` in a file name as it is, so the lane on a JDK 17 launcher kept one file named `jfr-<task>-%p.jfr`). Open with `jfr print --events
 // jdk.ExecutionSample <file>` or JDK Mission Control (TESTING_STRATEGY.md, "CI performance evidence").
 // Left out, on purpose: lincheckTest (Lincheck fails open under another JVM agent), every allocation gate task, any
 // task named *Allocation* (coreAllocationTest, jvmAllocationC1Test, http3AllocationTest: they assert exact bytes in a JVM that must stay as production runs it),
@@ -1787,7 +1842,10 @@ if (oomEvidence) {
             val logs = layout.buildDirectory.dir("jvm-logs")
             val worker = this
             val task = name
-            doFirst { logs.get().asFile.mkdirs() }
+            doFirst {
+                logs.get().asFile.mkdirs()
+                logs.get().dir("jfr-$task").asFile.mkdirs()
+            }
             jvmArgumentProviders.add(
                 CommandLineArgumentProvider {
                     val dir =
@@ -1800,7 +1858,7 @@ if (oomEvidence) {
                     val recorder =
                         if (jfrEvidence) {
                             listOf(
-                                "-XX:StartFlightRecording=filename=$dir/jfr-$task-%p.jfr,settings=default,dumponexit=true,maxsize=64m",
+                                "-XX:StartFlightRecording=filename=$dir/jfr-$task,settings=default,dumponexit=true,maxsize=64m",
                                 "-XX:FlightRecorderOptions=repository=$dir/jfr-chunks",
                             )
                         } else {
