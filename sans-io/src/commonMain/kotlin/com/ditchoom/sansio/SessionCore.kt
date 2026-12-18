@@ -250,6 +250,10 @@ public class Session internal constructor(
     private var attempt: LinkAttempt = LinkAttempt.First
     private var carriers: List<Machine> = emptyList()
     private var closeAt = Long.MAX_VALUE
+
+    /** When the lane first saw the close ask, and the ask its [closeAt] was computed from (a stricter one replaces it). */
+    private var closeBegan = 0L
+    private var closeSeen: Life.Closing? = null
     private var liveSince = 0L
     private var turn: LinkTurn = LinkTurn.None
 
@@ -346,7 +350,12 @@ public class Session internal constructor(
         if (lane !== ReplayLane.Off) lane.closeAsked(within, code)
         while (true) {
             val l = life.load()
-            if (l !is Life.Running) return
+            when (l) {
+                is Life.Ended -> return
+                // A close already asked: a stricter one (a shorter limit) overtakes it, a looser or equal one changes nothing.
+                is Life.Closing -> if (within >= l.within) return
+                is Life.Running -> Unit
+            }
             if (life.compareAndSet(l, Life.Closing(within, code))) {
                 laneWake.wake()
                 redial.ring()
@@ -553,6 +562,7 @@ public class Session internal constructor(
         phase = Phase.Down
         carriers = emptyList()
         closeAt = Long.MAX_VALUE
+        closeSeen = null
         return when (p) {
             is Phase.Up -> {
                 p.machine.onEnd(linkEnd, now)
@@ -626,9 +636,12 @@ public class Session internal constructor(
         table.drain(now)
         val l = life.load()
         if (l is Life.Closing) {
-            if (closeAt == Long.MAX_VALUE) {
-                closeAt = now.raw + l.within.inWholeNanoseconds.coerceAtMost(Long.MAX_VALUE - 1 - now.raw)
-                changed(SessionState.Closing(l.within))
+            if (closeSeen !== l) {
+                val first = closeSeen == null
+                if (first) closeBegan = now.raw
+                closeSeen = l
+                closeAt = closeBegan + l.within.inWholeNanoseconds.coerceAtMost(Long.MAX_VALUE - 1 - closeBegan)
+                if (first) changed(SessionState.Closing(l.within))
             }
             if (now.raw >= closeAt) return Next.abort(l.code)
         }
