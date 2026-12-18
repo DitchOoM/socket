@@ -78,7 +78,9 @@ jobs:
             echo "full matrix: $1"
           }
           if [ "$EVENT" != pull_request ]; then full "a $EVENT run always runs the full matrix"; exit 0; fi
-          out="$(python3 .github/scripts/affected-modules.py --root . --diff "$BASE_SHA" "$HEAD_SHA" --ref "$HEAD_REF")" \
+          # The checkout is the pull request's merge commit; the base commit may not be among the fetched objects.
+          git fetch -q origin "$BASE_SHA" "$HEAD_SHA" || true
+          out="$(python3 .github/scripts/affected-modules.py --root . --diff "$BASE_SHA" HEAD --ref "$HEAD_REF")" \
             || { full "the planner failed, so nothing is skipped"; exit 0; }
           echo "$out" | grep -E '^(full|reason|checks_shards|quic_lanes)=' >> "$GITHUB_OUTPUT"
           echo "$out" | cut -c1-600
