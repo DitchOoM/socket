@@ -353,6 +353,8 @@ class CoreNetworkFeedTests {
                     val echoed = withTimeout(5.seconds) { echoOver(client.connection.openStream(), payload) }
 
                     assertContentEquals(payload, echoed)
+                    // The loop promotes the new socket after the echo may already have crossed it: wait for the promotion.
+                    withTimeout(10.seconds) { while (socket.local() == bound) delay(5) }
                     assertTrue(socket.local() != bound, "the socket moved to a new local endpoint: ${socket.local()}")
                     val marks = marksOf(client)
                     assertTrue("Moved" in marks && "Migrated" in marks, "the flight recording shows the move: $marks")
