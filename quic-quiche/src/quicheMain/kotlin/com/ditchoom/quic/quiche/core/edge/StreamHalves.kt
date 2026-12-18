@@ -18,6 +18,7 @@ import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.quiche.core.conn.Arrival
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -157,6 +158,18 @@ internal class SendHalf(
 
     internal fun addressOf(buffer: ReadBuffer): Long =
         NativeBytes.addressing(buffer, { it }, { raise(Raised.NotNative(id, buffer), QuicCloseCircumstance.Ended) })
+
+    /**
+     * Resets this half with [code] once the [queued] bytes its callers queued are acknowledged (or after the write bound):
+     * what a cancelled block does to a stream it did not finish. A half already finished, finishing or reset is left alone.
+     */
+    fun resetAfterAcked(
+        code: QuicAppErrorCode,
+        queued: Long,
+        release: Runnable,
+    ) {
+        if (use.compareAndSet(Sending.Open, Sending.Reset)) connection.resetSendingAfterAcked(id, code, queued, release)
+    }
 
     /** Resets this half with [code] (RESET_STREAM), finished or not; once only. */
     fun reset(code: QuicAppErrorCode) {

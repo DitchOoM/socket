@@ -16,7 +16,7 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.NonCancellable
@@ -93,7 +93,7 @@ suspend fun <R> withHttp3Connection(
     webTransport: WebTransportUse = WebTransportUse.Off,
     block: suspend Http3Connection.() -> R,
 ): Outcome<R> =
-    QuicConnection.connect(engine, hostname, port, H3, quicOptions.forHttp3Client(webTransport.transport()), connectionOptions) {
+    connectQuic(engine, hostname, port, H3, quicOptions.forHttp3Client(webTransport.transport()), connectionOptions) {
         withHttp3(connectionOptions, maxPushId, webTransport, block)
     }
 

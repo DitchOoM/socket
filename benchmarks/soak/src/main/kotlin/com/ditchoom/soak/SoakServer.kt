@@ -9,7 +9,6 @@ import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
@@ -17,19 +16,24 @@ import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.bind
+import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.tcp.BoundServer
 import com.ditchoom.tcp.bind
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -61,7 +65,7 @@ class QuicStreamEnder(
     }
 
     override suspend fun closeConnectionNow() {
-        connection?.close(QuicCloseChoice.Immediate())
+        connection?.close(Shutdown.Immediate)
     }
 }
 
@@ -120,6 +124,9 @@ object SoakServer {
         val quicTls = QuicTlsConfig(certChainPath = File(certDir, "cert.crt").path, privKeyPath = File(certDir, "cert.key").path)
         runBlocking {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            // The owner of the QUIC listeners for the life of the process: each is closed by name (the bounce), and what is left ends with it.
+            val quicOwner = CompletableDeferred<ConnectionScope>()
+            scope.launch { connectionScope { quicOwner.complete(this).also { awaitCancellation() } } }
 
             suspend fun bindTcp(
                 port: Int,
@@ -160,7 +167,7 @@ object SoakServer {
             ): QuicListener {
                 var tries = 0
                 while (true) {
-                    val bound = QuicListener.bind(Quiche, port, ALPN, quicTls, quicOptions(), "127.0.0.1", mem.config())
+                    val bound = quicOwner.await().bindQuic(Quiche, port, ALPN, quicTls, quicOptions(), "127.0.0.1", mem.config())
                     var l: QuicListener? = null
                     bound.fold({ l = it }, { Stats.add("bounce.rebind.retries") })
                     l?.let { listener ->

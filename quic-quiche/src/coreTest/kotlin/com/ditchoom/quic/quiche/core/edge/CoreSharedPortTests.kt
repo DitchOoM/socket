@@ -11,7 +11,6 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicListener
@@ -34,6 +33,7 @@ import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.MultiplexedDatagram
 import com.ditchoom.udp.MultiplexedProtocol
@@ -70,7 +70,7 @@ class CoreSharedPortTests {
                 assertSharedPortEchoes(connection, 0)
                 assertStunCrosses(server, client)
                 assertSharedPortEchoes(connection, 1)
-                connection.close(QuicCloseChoice.Immediate())
+                connection.close(Shutdown.Immediate)
                 handlers.cancel()
                 listener.close()
             }
@@ -84,7 +84,7 @@ class CoreSharedPortTests {
                 val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
                 val connection = dial(client, server)
                 assertSharedPortEchoes(connection, 0)
-                connection.close(QuicCloseChoice.Immediate())
+                connection.close(Shutdown.Immediate)
                 handlers.cancel()
                 // The listener's close returns once its loop stopped and let go of its socket.
                 listener.close()
@@ -98,7 +98,7 @@ class CoreSharedPortTests {
                 val reconnected = dial(client, server)
                 assertSharedPortEchoes(reconnected, 2)
                 assertTrue(client.socket.quic.isOpen, "the client's QUIC branch is the caller's, and stays open")
-                reconnected.close(QuicCloseChoice.Immediate())
+                reconnected.close(Shutdown.Immediate)
                 again.cancel()
                 second.close()
                 assertStunCrosses(client, server)

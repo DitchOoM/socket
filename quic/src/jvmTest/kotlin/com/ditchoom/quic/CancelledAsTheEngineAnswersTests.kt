@@ -6,6 +6,7 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -23,7 +24,7 @@ class CancelledAsTheEngineAnswersTests {
     private inline fun <reified T : Any> countingCloses(): T =
         Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { self, method, args ->
             when (method.name) {
-                "close" -> Unit.also { closes++ }
+                "close", "closeAll" -> Unit.also { closes++ }
                 "getPort" -> 4433
                 "toString" -> "a ${T::class.simpleName} that counts its closes"
                 "hashCode" -> System.identityHashCode(self)
@@ -86,11 +87,11 @@ class CancelledAsTheEngineAnswersTests {
     @Test
     fun aConnectClosesItsConnection() =
         cancelled { engine ->
-            QuicConnection.connect(engine, QuicPeer.Candidates(listOf(PEER), "example.test"), ALPN, QuicOptions.Default, observed)
+            connectionScope { connectQuic(engine, QuicPeer.Candidates(listOf(PEER), "example.test"), ALPN, QuicOptions.Default, observed) }
         }
 
     @Test
-    fun aBindClosesItsListener() = cancelled { engine -> QuicListener.bind(engine, 0, ALPN, TLS, config = observed) }
+    fun aBindClosesItsListener() = cancelled { engine -> connectionScope { bindQuic(engine, 0, ALPN, TLS, config = observed) } }
 
     private companion object {
         val ALPN = Alpn("test")

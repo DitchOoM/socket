@@ -12,7 +12,7 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
@@ -100,19 +100,18 @@ class RemoteQuicLoad {
                 thread(name = "load-conn-$i", isDaemon = true) {
                     try {
                         runBlocking(Dispatchers.IO) {
-                            QuicConnection
-                                .connect(
-                                    Quiche,
-                                    host,
-                                    port,
-                                    AndroidQuicLoopback.ALPN,
-                                    AndroidQuicLoopback.OPTIONS,
-                                    TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
-                                ) {
-                                    val connection = this
-                                    ready.complete(connection)
-                                    stop.await()
-                                }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $i did not connect: $it")) }
+                            connectQuic(
+                                Quiche,
+                                host,
+                                port,
+                                AndroidQuicLoopback.ALPN,
+                                AndroidQuicLoopback.OPTIONS,
+                                TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
+                            ) {
+                                val connection = this
+                                ready.complete(connection)
+                                stop.await()
+                            }.getOrElse { ready.completeExceptionally(IllegalStateException("connection $i did not connect: $it")) }
                         }
                     } catch (t: Throwable) {
                         ready.completeExceptionally(t)
@@ -151,7 +150,7 @@ class RemoteQuicLoad {
                 try {
                     val connect =
                         runBlocking(Dispatchers.IO) {
-                            QuicConnection.connect(
+                            connectQuic(
                                 Quiche,
                                 host,
                                 port,

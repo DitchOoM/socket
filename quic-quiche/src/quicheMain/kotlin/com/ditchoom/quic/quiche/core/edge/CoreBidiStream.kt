@@ -28,6 +28,12 @@ internal class CoreBidiStream(
         receive.complete()
     }
 
+    /** The block that owned this stream was cancelled: our direction is reset once what it wrote is acknowledged, theirs stopped now. */
+    fun abandonAfterAcked(code: QuicAppErrorCode) {
+        receive.stop(code)
+        send.resetAfterAcked(code)
+    }
+
     /** The block that owned this stream threw: both directions are abandoned with [code]. */
     fun abandon(code: QuicAppErrorCode) {
         receive.stop(code)

@@ -19,8 +19,6 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -28,13 +26,13 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.quiche.bind
-import com.ditchoom.quic.quiche.connect
+import com.ditchoom.quic.quiche.bindQuic
+import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.readEach
 import com.ditchoom.quic.session.QuicEarlyDataOutcome
 import com.ditchoom.quic.session.QuicResumption
@@ -46,14 +44,13 @@ import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
 import kotlin.concurrent.Volatile
@@ -160,29 +157,30 @@ class JvmHttp3EarlyDataTest {
             val channel = HandshakeDropChannel(socket)
             val handled = Channel<Handled>(Channel.UNLIMITED)
             val serverOptions = clientOptions.withEarlyData(ServerEarlyData.Accepted).forHttp3Server()
-            val listener = QuicListener.bind(Quiche, channel, H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
             try {
-                val serving =
-                    launch {
-                        listener.serve {
-                            val connection = this
-                            connection.serveHttp3(replaySafety = replaySafety) {
-                                handled.send(Handled(request.method, request.path, beforeConfirmation = channel.dropping))
-                                response.send(200)
+                connectionScope {
+                    val listener = bindQuic(Quiche, channel, H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
+                    val serving =
+                        launch {
+                            listener.serve {
+                                val connection = this
+                                connection.serveHttp3(replaySafety = replaySafety) {
+                                    handled.send(Handled(request.method, request.path, beforeConfirmation = channel.dropping))
+                                    response.send(200)
+                                }
                             }
                         }
+                    try {
+                        val port = listener.port
+                        val ticket = firstConnection(port)
+                        withTimeout(STEP) { handled.receive() }
+                        channel.dropHandshakes()
+                        body(port, ticket, channel, handled)
+                    } finally {
+                        serving.cancel()
                     }
-                try {
-                    val port = listener.port
-                    val ticket = firstConnection(port)
-                    withTimeout(STEP) { handled.receive() }
-                    channel.dropHandshakes()
-                    body(port, ticket, channel, handled)
-                } finally {
-                    serving.cancel()
                 }
             } finally {
-                withContext(NonCancellable) { listener.close() }
                 socket.close()
             }
         }
@@ -199,15 +197,14 @@ class JvmHttp3EarlyDataTest {
         val kept = KeptTicket()
         val options = clientOptions.forHttp3Client().withSessionStore(QuicSessionStore.Supplied(kept))
         val status =
-            QuicConnection
-                .connect(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.leaked().withConnectTimeout(STEP)) {
-                    val connection = this
-                    connection
-                        .openStream {
-                            send.seam.write(requestBytes(Request("GET", "/first")), SendEnd.Finish)
-                            readStatus(receive)
-                        }.getOrElse { fail("no stream: $it") }
-                }.getOrElse { fail("not connected: $it") }
+            connectQuic(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.leaked().withConnectTimeout(STEP)) {
+                val connection = this
+                connection
+                    .openStream {
+                        send.seam.write(requestBytes(Request("GET", "/first")), SendEnd.Finish)
+                        readStatus(receive)
+                    }.getOrElse { fail("no stream: $it") }
+            }.getOrElse { fail("not connected: $it") }
         assertEquals(200, status)
         return withTimeout(STEP) { kept.ticket.await() }
     }
@@ -239,16 +236,15 @@ class JvmHttp3EarlyDataTest {
                     )
                 },
             )
-        return QuicConnection
-            .connect(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.leaked().withConnectTimeout(STEP)) {
-                val connection = this
-                assertEquals(
-                    QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
-                    connection.handshake.resumption,
-                    "0-RTT must be accepted",
-                )
-                onStreams(withTimeout(STEP) { early.await() })
-            }.getOrElse { fail("not connected: $it") }
+        return connectQuic(Quiche, "127.0.0.1", port, H3, options, TransportConfig.Default.leaked().withConnectTimeout(STEP)) {
+            val connection = this
+            assertEquals(
+                QuicResumptionOutcome.Resumed(QuicEarlyDataOutcome.Accepted),
+                connection.handshake.resumption,
+                "0-RTT must be accepted",
+            )
+            onStreams(withTimeout(STEP) { early.await() })
+        }.getOrElse { fail("not connected: $it") }
     }
 
     /** The one ticket a server issues, kept as the app's own cache keeps it. */

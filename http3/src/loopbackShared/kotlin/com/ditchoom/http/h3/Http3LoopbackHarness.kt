@@ -23,7 +23,7 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.bind
+import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.testkit.flight.recordedTest
@@ -191,11 +191,10 @@ abstract class Http3LoopbackHarness {
         alpn: Alpn = H3,
         block: suspend LoopbackQuicServer.() -> R,
     ): R =
-        QuicListener
-            .bind(Quiche, port, alpn, tlsConfig, quicOptions) {
-                val listener = this
-                coroutineScope { LoopbackQuicServer(listener, this).block() }
-            }.getOrElse { fail("QUIC server not serving: $it") }
+        bindQuic(Quiche, port, alpn, tlsConfig, quicOptions) {
+            val listener = this
+            coroutineScope { LoopbackQuicServer(listener, this).block() }
+        }.getOrElse { fail("QUIC server not serving: $it") }
 }
 
 /** A raw QUIC listener as [Http3LoopbackHarness]'s tests drive it: its port, and its connections to a handler. */

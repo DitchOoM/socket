@@ -18,21 +18,20 @@ import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicDatagramBatch
 import com.ditchoom.quic.QuicDatagrams
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -162,9 +161,9 @@ class WebTransportDatagramAllocationTest {
                         .withPeerVerification(PeerVerification.Skipped)
                         .withIdleTimeout(IdleTimeout.After(30.seconds))
                         .withDatagrams(DatagramSupport.Enabled())
-                val listener =
-                    QuicListener
-                        .bind(
+                connectionScope {
+                    val listener =
+                        bindQuic(
                             Quiche,
                             0,
                             Alpn("w1"),
@@ -172,12 +171,11 @@ class WebTransportDatagramAllocationTest {
                             options,
                             "127.0.0.1",
                         ).getOrElse { fail("not serving: $it") }
-                val done = CompletableDeferred<Unit>()
-                val serving = launch { listener.serve { done.await() } }
-                try {
-                    val perRound =
-                        QuicConnection
-                            .connect(Quiche, "127.0.0.1", listener.port, Alpn("w1"), options) {
+                    val done = CompletableDeferred<Unit>()
+                    val serving = launch { listener.serve { done.await() } }
+                    try {
+                        val perRound =
+                            connectQuic(Quiche, "127.0.0.1", listener.port, Alpn("w1"), options) {
                                 val connection = this
                                 val link = QuicLink(connection, TransportConfig.Default)
                                 val demux = WebTransportDatagramDemux(link, link.bufferFactory)
@@ -203,13 +201,13 @@ class WebTransportDatagramAllocationTest {
                                 assertTrue(sent > 0, "nothing was sent")
                                 rounds.drop(WARM_UP)
                             }.getOrElse { fail("not connected: $it") }
-                    val smallest = perRound.min()
-                    println("[webtransport datagram send allocation] $SENDS sends per round: ${perRound.joinToString()} B")
-                    assertEquals(0L, smallest, "$SENDS session sends, rounds ${perRound.joinToString()} B")
-                } finally {
-                    done.complete(Unit)
-                    serving.cancel()
-                    listener.close()
+                        val smallest = perRound.min()
+                        println("[webtransport datagram send allocation] $SENDS sends per round: ${perRound.joinToString()} B")
+                        assertEquals(0L, smallest, "$SENDS session sends, rounds ${perRound.joinToString()} B")
+                    } finally {
+                        done.complete(Unit)
+                        serving.cancel()
+                    }
                 }
             }
         }

@@ -3,13 +3,13 @@ package com.ditchoom.testsuite.quic
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -165,7 +165,7 @@ abstract class QuicImpairmentTestSuite {
                         body(this, proxy)
                     }.orFail()
                 // At once: under a blackhole a graceful close would wait out its limit for acknowledgements that never come.
-                connection.close(QuicCloseChoice.Immediate())
+                connection.close(Shutdown.Immediate)
             }
         } finally {
             serving.cancel()

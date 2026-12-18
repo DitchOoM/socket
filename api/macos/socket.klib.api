@@ -2853,6 +2853,12 @@ sealed interface com.ditchoom.transport/StreamOnThrow { // com.ditchoom.transpor
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/StreamOnThrow.CutConnection.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/StreamOnThrow.CutConnection.toString|toString(){}[0]
     }
+
+    final object Inherit : com.ditchoom.transport/StreamOnThrow { // com.ditchoom.transport/StreamOnThrow.Inherit|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/StreamOnThrow.Inherit.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/StreamOnThrow.Inherit.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/StreamOnThrow.Inherit.toString|toString(){}[0]
+    }
 }
 
 sealed interface com.ditchoom.transport/SystemTrustFailure { // com.ditchoom.transport/SystemTrustFailure|null[0]
@@ -5017,6 +5023,7 @@ final fun com.ditchoom.transport/happyEyeballsOrder(kotlin.collections/List<com.
 final fun com.ditchoom.transport/levelOf(com.ditchoom.outcome/End): com.ditchoom.sansio/Level // com.ditchoom.transport/levelOf|levelOf(com.ditchoom.outcome.End){}[0]
 final fun com.ditchoom.transport/linkEnd(kotlin/Throwable): com.ditchoom.outcome/End // com.ditchoom.transport/linkEnd|linkEnd(kotlin.Throwable){}[0]
 final fun com.ditchoom.transport/resolvedInOrder(kotlin.collections/List<com.ditchoom.transport/ResolvedAddress>, kotlin/String): com.ditchoom.transport/Resolution // com.ditchoom.transport/resolvedInOrder|resolvedInOrder(kotlin.collections.List<com.ditchoom.transport.ResolvedAddress>;kotlin.String){}[0]
+final fun com.ditchoom.transport/shutdownReportOf(kotlin.collections/List<com.ditchoom.transport/Unfinished>, kotlin/Int = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/shutdownReportOf|shutdownReportOf(kotlin.collections.List<com.ditchoom.transport.Unfinished>;kotlin.Int){}[0]
 final fun com.ditchoom.transport/tlsServerName(kotlin/String): kotlin/String? // com.ditchoom.transport/tlsServerName|tlsServerName(kotlin.String){}[0]
 final suspend fun (com.ditchoom.io/ByteSink).com.ditchoom.transport/writeString(kotlin/String, com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): com.ditchoom.io/BytesWritten // com.ditchoom.transport/writeString|writeString@com.ditchoom.io.ByteSink(kotlin.String;com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readBuffer(kotlin.time/Duration = ...): com.ditchoom.buffer/ReadBuffer // com.ditchoom.transport/readBuffer|readBuffer@com.ditchoom.io.ByteSource(kotlin.time.Duration){}[0]

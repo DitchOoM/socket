@@ -6,7 +6,6 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
@@ -15,16 +14,18 @@ import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.quiche.connect
+import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.read
 import com.ditchoom.quic.send
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.UdpSocket
@@ -102,17 +103,19 @@ abstract class QuicIdleTimeoutTestSuite {
                             val channel = DeafenableChannel(UdpSocket.bind("127.0.0.1"))
                             try {
                                 val server = QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port)
-                                QuicConnection.connect(Quiche, channel, server, "localhost", TEST_ALPN, opts, connectBound).fold(
-                                    { connection ->
-                                        try {
-                                            idleOut(connection, channel, confirmLive)
-                                        } finally {
-                                            connection.close(QuicCloseChoice.Immediate())
-                                        }
-                                        Outcome.ok(Unit)
-                                    },
-                                    { Outcome.failed(it) },
-                                )
+                                connectionScope {
+                                    connectQuic(Quiche, channel, server, "localhost", TEST_ALPN, opts, connectBound).fold(
+                                        { connection ->
+                                            try {
+                                                idleOut(connection, channel, confirmLive)
+                                            } finally {
+                                                connection.close(Shutdown.Immediate)
+                                            }
+                                            Outcome.ok(Unit)
+                                        },
+                                        { Outcome.failed(it) },
+                                    )
+                                }
                             } finally {
                                 channel.close()
                             }
@@ -178,7 +181,7 @@ abstract class QuicIdleTimeoutTestSuite {
                             "as a connect that failed at its own $bound bound",
                     ) {
                         withTimeout(parentDeadline) {
-                            QuicConnection.connect(
+                            connectQuic(
                                 Quiche,
                                 "127.0.0.1",
                                 silent.localAddress.port,

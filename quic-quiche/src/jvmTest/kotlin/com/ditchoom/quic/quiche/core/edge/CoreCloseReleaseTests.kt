@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.LoopPort
-import com.ditchoom.quic.QuicCloseOutcome
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -14,6 +13,7 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
+import com.ditchoom.transport.ShutdownReport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -156,8 +156,8 @@ class CoreCloseReleaseTests {
 
     private suspend fun closeReturns(
         situation: String,
-        close: suspend () -> QuicCloseOutcome,
-    ): QuicCloseOutcome =
+        close: suspend () -> ShutdownReport,
+    ): ShutdownReport =
         withTimeoutOrNull(BOUND) { close() } ?: throw AssertionError("close() did not return after $situation: released never completed")
 
     /** A socket whose close closes it and then throws, as a JDK channel's may. */

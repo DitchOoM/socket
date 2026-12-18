@@ -26,8 +26,6 @@ import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicCloseChoice
-import com.ditchoom.quic.QuicCloseOutcome
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionIdentity
@@ -61,6 +59,9 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.StreamOnThrow
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -531,8 +532,10 @@ internal class FakeQuicConnection(
             StreamOpen.opened(bidi.removeFirst())
         }
 
-    override suspend fun <R> openStreamBlock(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R> =
-        throw UnsupportedOperationException("HTTP/3 opens plain streams")
+    override suspend fun <R> openStreamBlock(
+        onThrow: StreamOnThrow,
+        block: @IoDsl suspend QuicStream.() -> R,
+    ): StreamOpen<R> = throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
     override suspend fun openSendStream(): StreamOpen<QuicSendStream> =
         when (opens) {
@@ -540,10 +543,15 @@ internal class FakeQuicConnection(
             is Opens.Ended -> StreamOpen.notOpened(StreamOpen.NotOpened.ConnectionEnded(opens.end))
         }
 
-    override suspend fun <R> openSendStreamBlock(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> =
-        throw UnsupportedOperationException("HTTP/3 opens plain streams")
+    override suspend fun <R> openSendStreamBlock(
+        onThrow: StreamOnThrow,
+        block: @IoDsl suspend QuicSendStream.() -> R,
+    ): StreamOpen<R> = throw UnsupportedOperationException("HTTP/3 opens plain streams")
 
-    override suspend fun handleStreamsBlock(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd {
+    override suspend fun handleStreamsBlock(
+        onThrow: StreamOnThrow,
+        handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
+    ): QuicConnectionEnd {
         coroutineScope {
             incoming.collect { stream ->
                 launch {
@@ -564,14 +572,13 @@ internal class FakeQuicConnection(
         return ENDED
     }
 
-    override suspend fun close(choice: QuicCloseChoice): QuicCloseOutcome {
-        closeErrorCode.complete(
-            when (choice) {
-                is QuicCloseChoice.Immediate -> choice.error.code
-                is QuicCloseChoice.Graceful -> 0L
-            },
-        )
-        return QuicCloseOutcome.Immediate
+    override suspend fun close(how: Shutdown): ShutdownReport {
+        closeErrorCode.complete(0L)
+        return ShutdownReport.Clean
+    }
+
+    override suspend fun abort(error: QuicError) {
+        closeErrorCode.complete(error.code)
     }
 
     override suspend fun stats(): QuicStatsRead = QuicStatsRead.Ended

@@ -2,7 +2,11 @@ package com.ditchoom.quic.quiche.core.patch
 
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.quiche.DEFAULT_PATH_LATENCY
+import com.ditchoom.quic.quiche.NO_STREAM_COUNT
 import com.ditchoom.quic.quiche.QuichePairByHand
+import com.ditchoom.quic.quiche.STREAM_COUNT_ACKED
+import com.ditchoom.quic.quiche.STREAM_COUNT_SENT
+import com.ditchoom.quic.quiche.STREAM_COUNT_WRITTEN
 import com.ditchoom.quic.quiche.jvmMigrationSimEnv
 import com.ditchoom.testkit.flight.recordedTest
 import kotlin.test.Test
@@ -67,6 +71,54 @@ class QuichePatchStreamTests {
                 )
                 pair.deliver(third.take(2), pair.client)
                 assertEquals(before + 1, pair.recvGaps(pair.client), "the late datagrams fill the hole and are not counted again")
+            } finally {
+                pair.close()
+            }
+        }
+
+    /**
+     * A stream's send counts survive its RESET_STREAM (`quiche_conn_stream_send_count`, patched in by
+     * `patchQuicheStreamSendCountsFfi`). Upstream's `SendBuf::reset` marks everything up to the reset offset acknowledged, so
+     * after a reset "acked" is the whole write and what the peer really had is lost. Here the peer acknowledges a prefix of
+     * a reply, the sender resets the stream, and the counts still say how much was written, how much was sent and that only
+     * a prefix was acknowledged.
+     *
+     * Red against a quiche built without the `socket_reset_counts` save in `SendBuf::reset`.
+     */
+    @Test
+    fun aResetKeepsTheCountsOfWhatWasWrittenSentAndAcknowledged() =
+        recordedTest {
+            val pair = QuichePairByHand.open(env)
+            try {
+                val stream = QuicStreamId(0)
+                pair.settle()
+                assertEquals(7, pair.streamSend(pair.client, stream, "request", fin = true))
+                pair.settle()
+                assertEquals(7 to true, pair.readAll(pair.server, stream))
+                val reply = "reply;".repeat(STAGED_REPLY_BYTES / 6)
+                assertEquals(reply.length, pair.streamSend(pair.server, stream, reply, fin = false))
+                val flight = pair.sends(pair.server)
+                assertTrue(flight.size >= 4, "the reply must span at least four datagrams, was ${flight.size}")
+                // The client sees the first two datagrams and acknowledges them; the rest never arrive.
+                pair.deliver(flight.take(2), pair.client)
+                pair.deliver(pair.sends(pair.client), pair.server)
+
+                val written = pair.streamSendCount(pair.server, stream, STREAM_COUNT_WRITTEN)
+                val sent = pair.streamSendCount(pair.server, stream, STREAM_COUNT_SENT)
+                val acked = pair.streamSendCount(pair.server, stream, STREAM_COUNT_ACKED)
+                assertEquals(reply.length.toLong(), written, "everything the application wrote")
+                assertTrue(sent in 1..written, "sent $sent of $written")
+                assertTrue(acked in 1 until sent, "the peer acknowledged a prefix, $acked of $sent sent")
+
+                assertEquals(0, pair.streamShutdown(pair.server, stream, direction = 1, error = 7))
+                assertEquals(written, pair.streamSendCount(pair.server, stream, STREAM_COUNT_WRITTEN), "written after the reset")
+                assertEquals(sent, pair.streamSendCount(pair.server, stream, STREAM_COUNT_SENT), "sent after the reset")
+                assertEquals(acked, pair.streamSendCount(pair.server, stream, STREAM_COUNT_ACKED), "acknowledged after the reset")
+                assertEquals(
+                    NO_STREAM_COUNT,
+                    pair.streamSendCount(pair.server, QuicStreamId(8), STREAM_COUNT_ACKED),
+                    "a stream quiche never held has no counts",
+                )
             } finally {
                 pair.close()
             }

@@ -16,13 +16,12 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.ManagedMemoryStaged
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamOpen
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
@@ -74,39 +73,37 @@ class ManagedFactoryTests {
         var result: Pair<R, Int>? = null
         recordedBlocking {
             val drained = Channel<Int>(Channel.UNLIMITED)
-            QuicListener
-                .bind(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
-                    val serving =
-                        launch {
-                            serve {
-                                handleStreams {
-                                    val stream = this as QuicStream
-                                    var total = 0
-                                    while (true) {
-                                        val n = stream.receive.read { remaining.also { skip() } }.outcomeGetOrElse { break }
-                                        total += n
-                                        drained.trySend(n)
-                                    }
+            bindQuic(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+                val serving =
+                    launch {
+                        serve {
+                            handleStreams {
+                                val stream = this as QuicStream
+                                var total = 0
+                                while (true) {
+                                    val n = stream.receive.read { remaining.also { skip() } }.outcomeGetOrElse { break }
+                                    total += n
+                                    drained.trySend(n)
                                 }
                             }
                         }
-                    val config =
-                        TransportConfig.Default
-                            .leaked()
-                            .withBufferFactory(
-                                factory,
-                            ).observe(AllLayers.Info, Observer { seen.trySend(it) })
-                    // The connection stays open until the listener has drained what was sent: closing it first may drop bytes in flight.
-                    result =
-                        QuicConnection
-                            .connect(Quiche, LOOPBACK, port, ALPN, options, config) {
-                                val value = client()
-                                var got = 0
-                                withTimeout(WAIT) { while (got < expected) got += drained.receive() }
-                                value to got
-                            }.orReturn { fail("not connected: $it") }
-                    serving.cancel()
-                }.orReturn { fail("not bound: $it") }
+                    }
+                val config =
+                    TransportConfig.Default
+                        .leaked()
+                        .withBufferFactory(
+                            factory,
+                        ).observe(AllLayers.Info, Observer { seen.trySend(it) })
+                // The connection stays open until the listener has drained what was sent: closing it first may drop bytes in flight.
+                result =
+                    connectQuic(Quiche, LOOPBACK, port, ALPN, options, config) {
+                        val value = client()
+                        var got = 0
+                        withTimeout(WAIT) { while (got < expected) got += drained.receive() }
+                        value to got
+                    }.orReturn { fail("not connected: $it") }
+                serving.cancel()
+            }.orReturn { fail("not bound: $it") }
         }
         return result!!
     }

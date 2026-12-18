@@ -480,6 +480,20 @@ internal interface QuicheApi {
     fun connStreamDataUnacknowledged(conn: QuicheConn): Boolean
 
     /**
+     * One count of [stream]'s send side (`quiche_conn_stream_send_count`, a patched-in export): [which] is
+     * [STREAM_COUNT_WRITTEN] (the highest offset the application wrote), [STREAM_COUNT_SENT] (the highest offset put in
+     * a packet) or [STREAM_COUNT_ACKED] (the contiguous prefix the peer acknowledged). The counts are kept across a reset
+     * of the send side, as they stood at the reset. [NO_STREAM_COUNT] for a stream quiche no longer holds, which carried
+     * nothing unacknowledged. Same threading contract as [connStats]. A default of [NO_STREAM_COUNT] for a backend with no
+     * such export.
+     */
+    fun connStreamSendCount(
+        conn: QuicheConn,
+        stream: Long,
+        which: Int,
+    ): Long = NO_STREAM_COUNT
+
+    /**
      * Ack-eliciting packets this connection received after a gap of at least two packet numbers in their
      * space (`quiche_conn_recv_gaps`, a patched-in export): a loss or a reorder, RFC 9000 §13.2.1's
      * immediate-ACK trigger. A gap of one is not counted: quiche itself skips single numbers. Monotonic over the connection's life, over all packet-number
@@ -1220,3 +1234,15 @@ internal sealed interface QuichePeerClose {
 
 /** The connection handle [QuicheApi.qlogBuiltOut] passes: non-null for the bindings, never read by either qlog answer. */
 internal const val PLACEHOLDER_HANDLE = 1L
+
+/** [QuicheApi.connStreamSendCount]'s `which` for the bytes the application wrote. */
+const val STREAM_COUNT_WRITTEN: Int = 0
+
+/** [QuicheApi.connStreamSendCount]'s `which` for the bytes put in a packet. */
+const val STREAM_COUNT_SENT: Int = 1
+
+/** [QuicheApi.connStreamSendCount]'s `which` for the bytes the peer acknowledged, as a contiguous prefix. */
+const val STREAM_COUNT_ACKED: Int = 2
+
+/** What [QuicheApi.connStreamSendCount] answers for a stream quiche no longer holds: quiche's `UINT64_MAX`, as a signed -1. */
+const val NO_STREAM_COUNT: Long = -1L

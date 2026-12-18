@@ -9,7 +9,6 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.NeverThis
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
@@ -291,7 +290,7 @@ class CoreReceiverTests {
         recordedBlocking {
             withCoreServer(onConnection = { core ->
                 val connection = core.public()
-                connection.handleStreams { connection.close(QuicCloseChoice.Immediate(QuicError.ApplicationError(CLOSE_CODE))) }
+                connection.handleStreams { connection.abort(QuicError.ApplicationError(CLOSE_CODE)) }
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()

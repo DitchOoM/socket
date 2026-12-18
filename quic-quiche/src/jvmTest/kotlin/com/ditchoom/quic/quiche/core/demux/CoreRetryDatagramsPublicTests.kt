@@ -10,10 +10,9 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.HandshakePolicy
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
@@ -22,6 +21,7 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.quiche.core.edge.withCoreServer
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlin.test.Test
@@ -72,18 +72,20 @@ class CoreRetryDatagramsPublicTests {
             onConnection = { core -> core.public().handleStreams { if (this is QuicStream) readEach { write(this).let { } } } },
         ) { server ->
             repeat(2) {
-                val c =
-                    QuicConnection.connect(Quiche, "127.0.0.1", server.port, Alpn("test"), options(clientDatagrams)).orReturn {
-                        val k = server.counts
-                        fail(
-                            "not connected: $it; accepted=${k.accepted} unknown=${k.droppedUnknown} adm=${k.droppedAdmission} backlog=${k.droppedBacklog}/${k.backlogged} token=${k.droppedToken} proven=${k.tokensProven} retries=${k.retriesSent} routed=${k.routed}",
-                        )
-                    }
-                val s = c.openStream().getOrElse { fail("no stream: $it") }
-                s.write { repeat(1000) { writeByte(1) } }.orReturn { fail("write: $it") }
-                var got = 0
-                while (got < 1000) got += s.read { remaining.also { skip() } }.orReturn { fail("read: $it") }
-                c.close()
+                connectionScope {
+                    val c =
+                        connectQuic(Quiche, "127.0.0.1", server.port, Alpn("test"), options(clientDatagrams)).orReturn {
+                            val k = server.counts
+                            fail(
+                                "not connected: $it; accepted=${k.accepted} unknown=${k.droppedUnknown} adm=${k.droppedAdmission} backlog=${k.droppedBacklog}/${k.backlogged} token=${k.droppedToken} proven=${k.tokensProven} retries=${k.retriesSent} routed=${k.routed}",
+                            )
+                        }
+                    val s = c.openStream().getOrElse { fail("no stream: $it") }
+                    s.write { repeat(1000) { writeByte(1) } }.orReturn { fail("write: $it") }
+                    var got = 0
+                    while (got < 1000) got += s.read { remaining.also { skip() } }.orReturn { fail("read: $it") }
+                    c.close()
+                }
             }
             assertEquals(2L, server.counts.accepted)
         }

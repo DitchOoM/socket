@@ -34,17 +34,15 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
@@ -114,51 +112,49 @@ class MainActivity : Activity() {
             try {
                 roundTrip(client, tcpRequest)
                 framesRoundTrip(codecClient)
-                QuicListener
-                    .bind(Quiche, 0, BENCH_ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
-                        val listener = this
-                        val quicEcho = launch { listener.serve { handleStreams { echoQuic(this) } } }
-                        try {
-                            QuicConnection
-                                .connect(
-                                    Quiche,
-                                    "127.0.0.1",
-                                    listener.port,
-                                    BENCH_ALPN,
-                                    OPTIONS,
-                                    TransportConfig.Default.withConnectTimeout(30.seconds),
-                                ) {
-                                    val connection = this
-                                    val stream = connection.openStream().getOrElse { error("no stream was opened: $it") }
-                                    val small = filled(connection.bufferFactory, 64, ECHO)
-                                    val large = filled(connection.bufferFactory, 1024, ECHO)
-                                    try {
-                                        roundTrip(stream, small)
-                                        framesRoundTrip(stream)
-                                        firstRequestsDone()
-                                        repeat(ROUNDS) {
-                                            roundTrip(client, tcpRequest)
-                                            framesRoundTrip(codecClient)
-                                            framesRoundTrip(stream)
-                                            roundTrip(stream, small)
-                                            roundTrip(stream, large)
-                                            connection
-                                                .openStream {
-                                                    small.position(0)
-                                                    send.write(small, SendEnd.Finish, Deadline.Within(TIMEOUT))
-                                                    receive.drain(Int.MAX_VALUE)
-                                                }.getOrElse { error("no stream was opened: $it") }
-                                        }
-                                    } finally {
-                                        small.freeIfNeeded()
-                                        large.freeIfNeeded()
-                                        stream.send.finish()
-                                    }
-                                }.getOrElse { error("the QUIC connection was not made: $it") }
-                        } finally {
-                            quicEcho.cancel()
-                        }
-                    }.getOrElse { error("the QUIC server was not served: $it") }
+                bindQuic(Quiche, 0, BENCH_ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                    val listener = this
+                    val quicEcho = launch { listener.serve { handleStreams { echoQuic(this) } } }
+                    try {
+                        connectQuic(
+                            Quiche,
+                            "127.0.0.1",
+                            listener.port,
+                            BENCH_ALPN,
+                            OPTIONS,
+                            TransportConfig.Default.withConnectTimeout(30.seconds),
+                        ) {
+                            val connection = this
+                            val stream = connection.openStream().getOrElse { error("no stream was opened: $it") }
+                            val small = filled(connection.bufferFactory, 64, ECHO)
+                            val large = filled(connection.bufferFactory, 1024, ECHO)
+                            try {
+                                roundTrip(stream, small)
+                                framesRoundTrip(stream)
+                                firstRequestsDone()
+                                repeat(ROUNDS) {
+                                    roundTrip(client, tcpRequest)
+                                    framesRoundTrip(codecClient)
+                                    framesRoundTrip(stream)
+                                    roundTrip(stream, small)
+                                    roundTrip(stream, large)
+                                    connection
+                                        .openStream {
+                                            small.position(0)
+                                            send.write(small, SendEnd.Finish, Deadline.Within(TIMEOUT))
+                                            receive.drain(Int.MAX_VALUE)
+                                        }.getOrElse { error("no stream was opened: $it") }
+                                }
+                            } finally {
+                                small.freeIfNeeded()
+                                large.freeIfNeeded()
+                                stream.send.finish()
+                            }
+                        }.getOrElse { error("the QUIC connection was not made: $it") }
+                    } finally {
+                        quicEcho.cancel()
+                    }
+                }.getOrElse { error("the QUIC server was not served: $it") }
             } finally {
                 tcpRequest.freeIfNeeded()
                 client.close()

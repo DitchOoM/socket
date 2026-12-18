@@ -30,9 +30,8 @@ import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.InternalQuicApi
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.StreamOpen
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.sansio.AllLayers
@@ -59,6 +58,7 @@ import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -155,17 +155,16 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 val config = connectionOptions.withInterceptor(probe)
                 withLoopbackQuicServer(0, testTlsConfig(), serverQuicOptions) {
                     val serving = launch { connections { awaitEnd() } }
-                    QuicConnection
-                        .connect(
-                            Quiche,
-                            "localhost",
-                            port,
-                            com.ditchoom.http.h3.client.H3,
-                            clientQuicOptions,
-                            config.withConnectTimeout(15.seconds.scaled),
-                        ) {
-                            openStream { }.fold({ }, { fail("no stream: $it") })
-                        }.orReturn { fail("not connected: $it") }
+                    connectQuic(
+                        Quiche,
+                        "localhost",
+                        port,
+                        com.ditchoom.http.h3.client.H3,
+                        clientQuicOptions,
+                        config.withConnectTimeout(15.seconds.scaled),
+                    ) {
+                        openStream { }.fold({ }, { fail("no stream: $it") })
+                    }.orReturn { fail("not connected: $it") }
                     serving.cancel()
                 }
                 assertEquals(1, probe.count("Dial"), "${probe.calls}")
@@ -181,17 +180,16 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 withLoopbackQuicServer(0, testTlsConfig(), serverQuicOptions) {
                     val serving = launch { connections { awaitEnd() } }
                     val opened =
-                        QuicConnection
-                            .connect(
-                                Quiche,
-                                "localhost",
-                                port,
-                                com.ditchoom.http.h3.client.H3,
-                                clientQuicOptions,
-                                config.withConnectTimeout(15.seconds.scaled),
-                            ) {
-                                openStream()
-                            }.orReturn { fail("not connected: $it") }
+                        connectQuic(
+                            Quiche,
+                            "localhost",
+                            port,
+                            com.ditchoom.http.h3.client.H3,
+                            clientQuicOptions,
+                            config.withConnectTimeout(15.seconds.scaled),
+                        ) {
+                            openStream()
+                        }.orReturn { fail("not connected: $it") }
                     val why = opened.fold({ fail("a stream opened") }, { it })
                     assertEquals(BusyKind.Queue, assertIs<Busy>(assertIs<StreamOpen.NotOpened.Intercepted>(why).failure).what)
                     serving.cancel()
@@ -219,9 +217,10 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                         )
                 val gone = withLoopbackQuicServer(0, testTlsConfig(), serverQuicOptions) { port }
                 val why =
-                    QuicConnection
-                        .connect(Quiche, "localhost", gone, com.ditchoom.http.h3.client.H3, clientQuicOptions, config)
-                        .fold({ fail("connected to nothing") }, { it })
+                    connectionScope {
+                        connectQuic(Quiche, "localhost", gone, com.ditchoom.http.h3.client.H3, clientQuicOptions, config)
+                            .fold({ fail("connected to nothing") }, { it })
+                    }
                 assertIs<Unreachable>(why, "was $why")
                 assertEquals(2, inner.count("Dial"), "${inner.calls}")
             }

@@ -205,7 +205,7 @@ internal fun ConnParts.heldAtEnd(
                     held,
                 ) { slots.datagrams.heldAtEnd(now, if (readOut) DatagramHold.ReadOut else DatagramHold.Drop) }
         }
-    return HeldReads(held, live, datagrams)
+    return HeldReads(held, live, datagrams, UndeliveredStreams.of(streams, streams.io))
 }
 
 /** What [read] answered; a read that throws frees what was [held] for the streams, which nobody else will. */

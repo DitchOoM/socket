@@ -10,7 +10,6 @@ import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.routing
 import com.ditchoom.http.h3.webtransport.transport
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -18,14 +17,12 @@ import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.bind
+import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.TransportConfig
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** A bound HTTP/3 server, handed to the [withHttp3Server] block. */
 class Http3Server internal constructor(
@@ -65,7 +62,7 @@ suspend fun <R> withHttp3Server(
     onRequest: suspend Http3ServerExchange.() -> Unit,
     block: suspend Http3Server.() -> R,
 ): Outcome<R> =
-    QuicListener.bind(engine, port, H3, tlsConfig, quicOptions.forHttp3Server(webTransport.transport()), host) {
+    bindQuic(engine, port, H3, tlsConfig, quicOptions.forHttp3Server(webTransport.transport()), host) {
         runHttp3Server(connectionOptions, qpackCapacity, replaySafety, Http3WebTransport(webTransport, onWebTransport), onRequest, block)
     }
 
@@ -88,15 +85,11 @@ suspend fun <R> withHttp3Server(
     onRequest: suspend Http3ServerExchange.() -> Unit,
     block: suspend Http3Server.() -> R,
 ): Outcome<R> {
-    val listener =
-        certificate
-            .withPemFiles { tls -> QuicListener.bind(engine, port, H3, tls, quicOptions.forHttp3Server(webTransport.transport()), host) }
-            .orReturn { return Outcome.failed(it) }
     val wt = Http3WebTransport(webTransport, onWebTransport)
-    return try {
-        Outcome.ok(listener.runHttp3Server(connectionOptions, qpackCapacity, replaySafety, wt, onRequest, block))
-    } finally {
-        withContext(NonCancellable) { listener.close() }
+    return certificate.withPemFiles { tls ->
+        bindQuic(engine, port, H3, tls, quicOptions.forHttp3Server(webTransport.transport()), host) {
+            runHttp3Server(connectionOptions, qpackCapacity, replaySafety, wt, onRequest, block)
+        }
     }
 }
 
@@ -131,7 +124,7 @@ private suspend fun <R> QuicListener.runHttp3Server(
  * ALPN, say, and share one UDP port between HTTP/3 and other QUIC protocols:
  *
  * ```kotlin
- * QuicListener.bind(engine, 443, Alpn(ApplicationProtocol.Http3, listOf(ApplicationProtocol("my-proto"))), tls) {
+ * bindQuic(engine, 443, Alpn(ApplicationProtocol.Http3, listOf(ApplicationProtocol("my-proto"))), tls) {
  *     serve {
  *         when (handshake.applicationProtocol) {
  *             ApplicationProtocol.Http3 -> serveHttp3(onRequest = { /* … */ })

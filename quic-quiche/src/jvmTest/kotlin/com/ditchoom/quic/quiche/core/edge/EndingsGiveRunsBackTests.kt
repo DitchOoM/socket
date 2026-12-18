@@ -19,7 +19,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicCloseLinger
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
@@ -29,8 +28,8 @@ import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamOpen
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
@@ -50,13 +49,17 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketKeys
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
@@ -377,33 +380,44 @@ class EndingsGiveRunsBackTests {
             tls: QuicTlsConfig = platformTlsConfig(),
             block: suspend (QuicListener) -> R,
         ): R =
-            QuicListener
-                .bind(Quiche, 0, ALPN, tls, options, host, config("server")) {
-                    val listener = this
-                    coroutineScope {
-                        val serving =
-                            launch {
-                                serve {
-                                    if (PLANT == "server") planted += BufferPool.io.allocate(64.bytes)
-                                    handler()
-                                }
+            bindQuic(Quiche, 0, ALPN, tls, options, host, config("server")) {
+                val listener = this
+                coroutineScope {
+                    val serving =
+                        launch {
+                            serve {
+                                if (PLANT == "server") planted += BufferPool.io.allocate(64.bytes)
+                                handler()
                             }
-                        try {
-                            block(listener)
-                        } finally {
-                            listener.close()
-                            serving.join()
                         }
+                    try {
+                        block(listener)
+                    } finally {
+                        listener.close()
+                        serving.join()
                     }
-                }.orReturn { fail("not bound: $it") }
+                }
+            }.orReturn { fail("not bound: $it") }
+
+        /** The owner of what [dial] connects: it lives with this environment, and each test closes its own connections. */
+        private val dialOwnerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val dialOwner: CompletableDeferred<ConnectionScope> by lazy {
+            CompletableDeferred<ConnectionScope>().also { ready ->
+                dialOwnerScope.launch { connectionScope { ready.complete(this).also { awaitCancellation() } } }
+            }
+        }
 
         suspend fun dial(
             port: Int,
             options: QuicOptions = options(),
         ): QuicConnection =
-            QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, options, config("client")).orReturn { fail("not connected: $it") }.also {
-                if (PLANT == "client") planted += BufferPool.io.allocate(64.bytes)
-            }
+            dialOwner
+                .await()
+                .connectQuic(Quiche, LOOPBACK, port, ALPN, options, config("client"))
+                .orReturn { fail("not connected: $it") }
+                .also {
+                    if (PLANT == "client") planted += BufferPool.io.allocate(64.bytes)
+                }
 
         /** Sends [DATAGRAMS] datagrams that nobody reads, when the ending runs with datagrams. */
         suspend fun unread(connection: QuicConnection) {
@@ -518,13 +532,13 @@ class EndingsGiveRunsBackTests {
                 val c = env.dial(port)
                 env.unread(c)
                 c.echoOnce()
-                c.close(QuicCloseChoice.Graceful())
+                c.close(Shutdown.Graceful())
             },
             onServer("close by client, immediate") { port, _ ->
                 val c = env.dial(port)
                 env.unread(c)
                 c.echoOnce()
-                c.close(QuicCloseChoice.Immediate())
+                c.close(Shutdown.Immediate)
             },
             onServer(
                 "close by server",
@@ -563,7 +577,7 @@ class EndingsGiveRunsBackTests {
             onServer("caller cancelled while connecting") { port, i ->
                 val job =
                     launch {
-                        QuicConnection.connect(
+                        connectQuic(
                             Quiche,
                             LOOPBACK,
                             port,
@@ -579,7 +593,7 @@ class EndingsGiveRunsBackTests {
                 val inside = CompletableDeferred<Unit>()
                 val job =
                     launch {
-                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
+                        connectQuic(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
                             env.unread(this)
                             openStream {
                                 inside.complete(Unit)
@@ -594,7 +608,7 @@ class EndingsGiveRunsBackTests {
                 val inside = CompletableDeferred<Unit>()
                 val job =
                     launch {
-                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
+                        connectQuic(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
                             env.unread(this)
                             openStream {
                                 inside.complete(Unit)
@@ -615,7 +629,7 @@ class EndingsGiveRunsBackTests {
                 val held = CompletableDeferred<Unit>()
                 val job =
                     launch {
-                        QuicConnection.connect(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
+                        connectQuic(Quiche, LOOPBACK, port, ALPN, env.options(), env.config("client")) {
                             env.unread(this)
                             val first = openStream().opened()
                             first.sayAnyway(1)
@@ -632,8 +646,8 @@ class EndingsGiveRunsBackTests {
                 // once), and the connect would reach it.
                 DatagramChannel.open().bind(InetSocketAddress(LOOPBACK, 0)).use { silent ->
                     val port = (silent.localAddress as InetSocketAddress).port
-                    QuicConnection
-                        .connect(
+                    connectionScope {
+                        connectQuic(
                             Quiche,
                             LOOPBACK,
                             port,
@@ -641,11 +655,12 @@ class EndingsGiveRunsBackTests {
                             env.options { it.copy(handshakePolicy = HandshakePolicy.Bounded(300.milliseconds)) },
                             env.config("client"),
                         ).fold({ fail("connected to nobody") }, { })
+                    }
                 }
             },
             onServer("certificate check fails") { port, _ ->
-                QuicConnection
-                    .connect(
+                connectionScope {
+                    connectQuic(
                         Quiche,
                         LOOPBACK,
                         port,
@@ -653,11 +668,13 @@ class EndingsGiveRunsBackTests {
                         env.options { it.copy(peerVerification = PeerVerification.Required) },
                         env.config("client"),
                     ).fold({ fail("connected past a failing check") }, { })
+                }
             },
             onServer("no common protocol") { port, _ ->
-                QuicConnection
-                    .connect(Quiche, LOOPBACK, port, Alpn("other"), env.options(), env.config("client"))
-                    .fold({ fail("connected with no common protocol") }, { })
+                connectionScope {
+                    connectQuic(Quiche, LOOPBACK, port, Alpn("other"), env.options(), env.config("client"))
+                        .fold({ fail("connected with no common protocol") }, { })
+                }
             },
             Ending.OnServer("peer goes silent, idle timeout ends it", env, shortIdle, env.echo) { port, _ ->
                 UdpProxy(port).use { proxy ->
@@ -706,8 +723,8 @@ class EndingsGiveRunsBackTests {
                     }
                 }
             },
-            Ending.Alone("client and server close at the same moment, graceful", env) { _ -> bothClose(env, QuicCloseChoice.Graceful()) },
-            Ending.Alone("client and server close at the same moment, immediate", env) { _ -> bothClose(env, QuicCloseChoice.Immediate()) },
+            Ending.Alone("client and server close at the same moment, graceful", env) { _ -> bothClose(env, Shutdown.Graceful()) },
+            Ending.Alone("client and server close at the same moment, immediate", env) { _ -> bothClose(env, Shutdown.Immediate) },
             Ending.Alone("stream: client resets, server stops after", env) { _ -> streamEnds(env, StreamFirst.ClientResets) },
             Ending.Alone("stream: server stops, client resets after", env) { _ -> streamEnds(env, StreamFirst.ServerStops) },
             Ending.Alone("stream: server resets, client stops after", env) { _ -> streamEnds(env, StreamFirst.ServerResets) },
@@ -729,7 +746,7 @@ class EndingsGiveRunsBackTests {
                         }
                     }
                 heard.await()
-                c.close(QuicCloseChoice.Immediate())
+                c.close(Shutdown.Immediate)
                 writer.cancelAndJoin()
                 reader.cancelAndJoin()
             },
@@ -778,8 +795,8 @@ class EndingsGiveRunsBackTests {
                     coroutineScope {
                         List(ADMISSION_CLIENTS) {
                             async {
-                                QuicConnection
-                                    .connect(
+                                connectionScope {
+                                    connectQuic(
                                         Quiche,
                                         LOOPBACK,
                                         server.port,
@@ -790,6 +807,7 @@ class EndingsGiveRunsBackTests {
                                         c.echoOnce()
                                         c.close()
                                     }, { })
+                                }
                             }
                         }.awaitAll()
                     }
@@ -821,7 +839,7 @@ class EndingsGiveRunsBackTests {
 
     private suspend fun bothClose(
         env: Env,
-        choice: QuicCloseChoice,
+        choice: Shutdown,
     ) {
         val serverReady = CompletableDeferred<Unit>()
         val clientReady = CompletableDeferred<Unit>()

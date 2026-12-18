@@ -12,7 +12,7 @@ you `fold` or `when` over.
 
 ## Client
 
-`QuicConnection.connect(host, port, alpn)` opens a connection and answers an `Outcome`: the connection once the
+`connectQuic(host, port, alpn)` opens a connection and answers an `Outcome`: the connection once the
 handshake completed, or why there is none, in the leaves a TCP connect answers: `QuicRejected` (an option this
 platform cannot honour, before anything opened), `Untrusted` (the server's certificate), `NoCommonProtocol` (the
 server took none of the offered protocols), `EarlyDataRefused`, or `Unreachable` (no such name, no route, refused, no
@@ -21,7 +21,7 @@ The block form runs your block with the connection as its receiver and closes it
 is cancelled:
 
 ```kotlin
-val connected = QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {  // this: QuicConnection
+val connected = connectQuic(Quiche, "example.com", 443, Alpn("myproto")) {  // this: QuicConnection
     openStream {                                                                       // this: QuicStream
         // Write: the bytes are built in the stream's own memory, so there is nothing to free.
         write { writeText("hello quic!") }
@@ -48,15 +48,40 @@ connected.fold(
 
 `TransportConfig.connectTimeout` of the `config` argument bounds the whole connect.
 
+## Owners
+
+A connection, and a listener, can belong to an owner (`connectionScope { }`), which ends everything it holds when it ends.
+`connectQuic` and `bindQuic` come in three forms: plain on an owner (the connection or listener is yours to use, and ends
+with the owner), a block on an owner (the block's end closes it), and a block that makes its own owner:
+
+```kotlin
+connectionScope {
+    connectQuic(Quiche, "example.com", 443, Alpn("myproto")).fold(
+        { connection ->
+            // The connection ends with this scope, or earlier through close(how) or abort(error).
+            val report: ShutdownReport = connection.close(Shutdown.Graceful(within = 5.seconds))
+            println(report)
+        },
+        { why -> println("not connected: $why") },
+    )
+}
+```
+
+`close(how)` answers a `ShutdownReport`: `Clean`, or `Incomplete` with a `QuicUnfinished` that lists, per stream, the bytes
+`notSent`, `sentNoAck` and `acked` (the delivery words of `QuicStreamDelivery`) and the datagrams that never left. A
+failure ends the smallest unit: a stream block that throws resets only its stream (`StreamOnThrow` says otherwise, e.g.
+`StreamOnThrow.CutConnection`), and a cancelled stream block resets its stream once everything it wrote is acknowledged.
+A listener's `stopAccepting()` refuses new clients and leaves the port and its connections until the owner ends.
+
 ## Server
 
-`QuicListener.bind(port, alpn, tls)` binds a UDP socket and answers an `Outcome`: the `QuicListener`, or why nothing
+`bindQuic(port, alpn, tls)` binds a UDP socket and answers an `Outcome`: the `QuicListener`, or why nothing
 is served, `QuicRejected` or `NotBound(port, why)`. Pass port 0 for an OS-assigned ephemeral port (read it
 back from `port`). The block form runs with the listener as its receiver and closes it when the block returns.
 
 ```kotlin
 val tls = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem")
-QuicListener.bind(Quiche, 4433, Alpn("myproto"), tls) {
+bindQuic(Quiche, 4433, Alpn("myproto"), tls) {
     // One handler per connection (this: QuicConnection), placed by the library; returns once the listener is closed.
     // A handler that throws ends only its own connection.
     serve {
@@ -142,7 +167,7 @@ refused.
 ```kotlin
 val opts = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())
 
-QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto"), opts) {
+connectQuic(Quiche, "example.com", 443, Alpn("myproto"), opts) {
     // Send: never suspends and never throws; the answer says whether it was queued.
     val sent: DatagramSend = datagrams.send(Ping(1), PingEncoder)
 
@@ -203,7 +228,7 @@ import com.ditchoom.buffer.pool.BufferPool
 val factory = BufferPool.io
 ```
 
-To override, pass `TransportConfig.Default.withBufferFactory(…)` as the `config` of `QuicConnection.connect`. Whatever the connection ends
+To override, pass `TransportConfig.Default.withBufferFactory(…)` as the `config` of `connectQuic`. Whatever the connection ends
 up with is what `connection.bufferFactory` reports, so `connection.bufferFactory.allocate(n)`
 always matches the connection.
 

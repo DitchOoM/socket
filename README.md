@@ -9,7 +9,7 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 
 | Concern | Without | With socket + buffer |
 |---------|---------|---------------------|
-| **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `TcpConnection.connect()` / `QuicConnection.connect()` |
+| **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `TcpConnection.connect()` / `connectQuic()` |
 | **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, tls separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `ReadBuffer` / `WriteBuffer` everywhere via `BufferFactory` |
 | **Memory** | Manual pool or GC pressure | `BufferPool.io`: reads lend you its memory, `write { }` builds in it |
@@ -67,7 +67,7 @@ val transport = TcpConnection.transport("broker.example.com", 1883, config)
 
 ### Sister modules: `quic` and `quic-quiche`
 
-`quic` is the contract (`QuicConnection`, `QuicListener`, options and results); `quic-quiche` is the engine you pass at the call site (`QuicConnection.connect(Quiche, …)`), and depends on `quic`. QUIC client and server live in separate artifacts so the `transport` and `tcp` artifacts stay small for TCP-only consumers. Same buffer discipline and the same two forms as TCP: `connect(host, port, …)` and `bind(port, …)`, each answering an `Outcome`. The application protocol (ALPN) is a required `Alpn` argument: QUIC always negotiates one.
+`quic` is the contract (`QuicConnection`, `QuicListener`, options and results); `quic-quiche` is the engine you pass at the call site (`connectQuic(Quiche, …)`), and depends on `quic`. QUIC client and server live in separate artifacts so the `transport` and `tcp` artifacts stay small for TCP-only consumers. Same buffer discipline and the same two forms as TCP: `connect(host, port, …)` and `bind(port, …)`, each answering an `Outcome`. The application protocol (ALPN) is a required `Alpn` argument: QUIC always negotiates one.
 
 ```kotlin skip="Gradle build script"
 dependencies {
@@ -79,7 +79,7 @@ dependencies {
 
 ```kotlin given="certChainPath: String, privKeyPath: String"
 // Client: the handshake completes before the block runs (this: QuicConnection); the connection closes on block exit.
-val reply = QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
+val reply = connectQuic(Quiche, "example.com", 443, Alpn("myproto")) {
     openStream {
         write { writeText("hello") }                    // built in the stream's own memory: nothing to free
             .fold({ finish() }, { Outcome.failed(it) }) // our FIN: the request is complete
@@ -90,7 +90,7 @@ val reply = QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) 
 reply.fold({ opened -> println(opened) }, { why -> println(why) }) // QuicRejected, Untrusted, NoCommonProtocol, Unreachable
 
 // Server: the UDP socket is bound for the block's lifetime (this: QuicListener).
-QuicListener.bind(Quiche, 4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
+bindQuic(Quiche, 4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
     serve {                                   // this: QuicConnection, one per connection
         handleStreams {
             if (this is QuicStream) readEach { write(this) } // echo
@@ -121,7 +121,7 @@ val out = File("captured.trace").bufferedWriter()
 val opts = QuicOptions.Default.withTrace(
     Tracing.Captured(QuicTraceCapture(sink = TraceSink { event -> out.write(event.toString() + "\n") })),
 )
-QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto"), opts) { /* … every packet is recorded … */ }
+connectQuic(Quiche, "example.com", 443, Alpn("myproto"), opts) { /* … every packet is recorded … */ }
 ```
 
 On a minified release build (R8/ProGuard, Android **or** JVM), the class names in `STATE`/`ERROR` lines are obfuscated — capture uses **qualified** names precisely so they can be mapped back afterward (no keep-rules; keep your `mapping.txt`). The `quic-trace-tools` artifact retraces them offline:

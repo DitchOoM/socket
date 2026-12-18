@@ -14,7 +14,7 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trust.ServerCertVerdict
@@ -28,6 +28,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -70,13 +71,15 @@ abstract class ServerCertVerifierTestSuite {
         transport: TransportConfig,
         timeout: Duration,
     ): Outcome<QuicConnection> =
-        QuicConnection.connect(
-            Quiche,
-            QuicPeer.Candidates(listOf(endpoint), serverName),
-            TEST_ALPN,
-            options,
-            transport.withConnectTimeout(timeout),
-        )
+        connectionScope {
+            connectQuic(
+                Quiche,
+                QuicPeer.Candidates(listOf(endpoint), serverName),
+                TEST_ALPN,
+                options,
+                transport.withConnectTimeout(timeout),
+            )
+        }
 
     // Split by markers rather than a regex: DOT_MATCHES_ALL is JVM-only, and this compiles for every target.
     private fun expectedChainDer(): List<ReadBuffer> =
@@ -122,7 +125,7 @@ abstract class ServerCertVerifierTestSuite {
                             )
                         var blockRan = false
                         val connect =
-                            QuicConnection.connect(Quiche, "127.0.0.1", listener.port, TEST_ALPN, verifying, within(10.seconds.scaled)) {
+                            connectQuic(Quiche, "127.0.0.1", listener.port, TEST_ALPN, verifying, within(10.seconds.scaled)) {
                                 blockRan =
                                     true
                             }
@@ -157,7 +160,7 @@ abstract class ServerCertVerifierTestSuite {
                                 ),
                             )
                         val connect =
-                            QuicConnection.connect(Quiche, "127.0.0.1", listener.port, TEST_ALPN, rejecting, within(10.seconds.scaled)) {
+                            connectQuic(Quiche, "127.0.0.1", listener.port, TEST_ALPN, rejecting, within(10.seconds.scaled)) {
                                 blockRan =
                                     true
                             }
@@ -196,7 +199,7 @@ abstract class ServerCertVerifierTestSuite {
                                 ),
                             )
                         val connect =
-                            QuicConnection.connect(
+                            connectQuic(
                                 Quiche,
                                 "127.0.0.1",
                                 listener.port,

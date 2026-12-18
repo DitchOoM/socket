@@ -37,6 +37,9 @@ sealed interface Shutdown {
 sealed interface StreamOnThrow {
     /** The stream's whole connection is cut, as if the connection's own block threw. */
     data object CutConnection : StreamOnThrow
+
+    /** The default for a stream: what the connection's own [OnThrow] says. */
+    data object Inherit : StreamOnThrow
 }
 
 /** What a throw out of a block or handler cuts: the smallest thing whose code threw. */
@@ -72,6 +75,16 @@ sealed interface ShutdownReport {
         override fun toString(): String = "Incomplete(unfinished=${unfinished.size}, unseen=$unseen)"
     }
 }
+
+/**
+ * The report of one connection, server or link that ended on its own (`QuicConnection.close(how)`): [ShutdownReport.Clean]
+ * when it left nothing, else [ShutdownReport.Incomplete] with [unfinished] and [unseen]. The owner builds its own.
+ */
+@InternalSocketApi
+fun shutdownReportOf(
+    unfinished: List<Unfinished>,
+    unseen: Int = 0,
+): ShutdownReport = if (unfinished.isEmpty() && unseen == 0) ShutdownReport.Clean else ShutdownReport.Incomplete(unfinished, unseen)
 
 /**
  * One connection, server or link that ended with something missing. Each protocol has its own type, in its own module and

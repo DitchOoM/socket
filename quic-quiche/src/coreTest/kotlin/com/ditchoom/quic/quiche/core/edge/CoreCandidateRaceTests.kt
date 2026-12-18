@@ -10,7 +10,6 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
@@ -41,6 +40,7 @@ import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TracePath
@@ -109,7 +109,7 @@ class CoreCandidateRaceTests {
                     connected.value.handshake.applicationProtocol,
                     "the winner is an established connection",
                 )
-                connected.value.close(QuicCloseChoice.Immediate())
+                connected.value.close(Shutdown.Immediate)
             }
         }
 
@@ -137,7 +137,7 @@ class CoreCandidateRaceTests {
                 val blackhole = UdpSocket.resolve(BLACKHOLE, listener.port).toPathKey()
                 val ended = withTimeoutOrNull(ABANDON_BOUND) { while (!endedSendingTo(blackhole)) delay(10) }
                 assertTrue(ended != null, "the abandoned candidate's connection was still open $ABANDON_BOUND after the race")
-                connected.value.close(QuicCloseChoice.Immediate())
+                connected.value.close(Shutdown.Immediate)
             }
         }
 
@@ -187,7 +187,7 @@ class CoreCandidateRaceTests {
                         connected.value.handshake.applicationProtocol,
                         "the surviving connection is usable",
                     )
-                    connected.value.close(QuicCloseChoice.Immediate())
+                    connected.value.close(Shutdown.Immediate)
                     jobs.forEach { it.cancel() }
                 }
             }
@@ -229,7 +229,7 @@ class CoreCandidateRaceTests {
                     "a 0-RTT block belongs to a connection attempt: each candidate is its own connection with its own " +
                         "first flight, so a raced connect runs the block once per candidate it reaches",
                 )
-                connected.value.close(QuicCloseChoice.Immediate())
+                connected.value.close(Shutdown.Immediate)
                 job.cancel()
             }
         }

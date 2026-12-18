@@ -25,8 +25,8 @@ import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
@@ -35,10 +35,9 @@ import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -67,25 +66,17 @@ internal suspend fun <R> withListener(
     block: suspend CoroutineScope.(QuicListener) -> R,
 ): R =
     coroutineScope {
-        val listener =
-            QuicListener
-                .bind(
-                    Quiche,
-                    port,
-                    alpn,
-                    tls,
-                    options,
-                    host,
-                ).getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
-        try {
-            block(listener)
-        } finally {
-            withContext(NonCancellable) { listener.close() }
+        val caller = this
+        connectionScope {
+            val listener =
+                bindQuic(Quiche, port, alpn, tls, options, host)
+                    .getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
+            caller.block(listener)
         }
     }
 
 /**
- * [QuicConnection.Companion.connect]'s block form: connects, runs [block] on the connection and answers its value; a connect that answered
+ * [connectQuic]'s block form: connects, runs [block] on the connection and answers its value; a connect that answered
  * why there is no connection fails the test with that answer.
  */
 internal suspend fun <R> withConnection(
@@ -96,7 +87,7 @@ internal suspend fun <R> withConnection(
     alpn: Alpn = TEST_ALPN,
     block: suspend (QuicConnection) -> R,
 ): R =
-    QuicConnection.connect(Quiche, host, port, alpn, options, within(timeout)) { block(this) }.getOrElse {
+    connectQuic(Quiche, host, port, alpn, options, within(timeout)) { block(this) }.getOrElse {
         throw AssertionError("not connected to $host:$port: $it")
     }
 

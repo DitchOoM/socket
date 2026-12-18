@@ -22,11 +22,9 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.InternalQuicApi
-import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicSendStream
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
@@ -352,29 +350,28 @@ private fun quicServer(
 ) = runBlocking<Unit>(Dispatchers.IO) {
     val codec = PingCodec()
     val viewCodec = PingViewCodec()
-    QuicListener
-        .bind(Quiche, udpPort, QuicLoopback.ALPN, QuicLoopback.tlsConfig(), QuicLoopback.OPTIONS, host) {
-            val listener = this
-            launch {
-                listener.serve {
-                    handleStreams {
-                        val stream = this as com.ditchoom.quic.QuicStream
-                        if (callback) {
-                            stream.receiveFrames(viewCodec) { ping: Ping, reply: QuicSendStream -> reply.trySend(ping, viewCodec) }
-                            awaitCancellation()
-                        } else {
-                            while (true) {
-                                val seq = stream.receive.read(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@handleStreams })
-                                stream.send.write(Ping(seq), codec).fold({ }, { return@handleStreams })
-                            }
+    bindQuic(Quiche, udpPort, QuicLoopback.ALPN, QuicLoopback.tlsConfig(), QuicLoopback.OPTIONS, host) {
+        val listener = this
+        launch {
+            listener.serve {
+                handleStreams {
+                    val stream = this as com.ditchoom.quic.QuicStream
+                    if (callback) {
+                        stream.receiveFrames(viewCodec) { ping: Ping, reply: QuicSendStream -> reply.trySend(ping, viewCodec) }
+                        awaitCancellation()
+                    } else {
+                        while (true) {
+                            val seq = stream.receive.read(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@handleStreams })
+                            stream.send.write(Ping(seq), codec).fold({ }, { return@handleStreams })
                         }
                     }
                 }
             }
-            println("READY")
-            System.out.flush()
-            kotlinx.coroutines.delay(Long.MAX_VALUE)
-        }.getOrElse { error("quic server: $it") }
+        }
+        println("READY")
+        System.out.flush()
+        kotlinx.coroutines.delay(Long.MAX_VALUE)
+    }.getOrElse { error("quic server: $it") }
 }
 
 private fun quicClient(
@@ -386,33 +383,32 @@ private fun quicClient(
 ) = runBlocking<Unit>(Dispatchers.IO) {
     assertQuicheBackend()
     val codec = PingCodec()
-    QuicConnection
-        .connect(
-            Quiche,
-            host,
-            port + 1,
-            QuicLoopback.ALPN,
-            QuicLoopback.OPTIONS,
-            TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
-        ) {
-            val conn = this
-            val stream = conn.openBenchStream()
-            val ping = Ping(1)
+    connectQuic(
+        Quiche,
+        host,
+        port + 1,
+        QuicLoopback.ALPN,
+        QuicLoopback.OPTIONS,
+        TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
+    ) {
+        val conn = this
+        val stream = conn.openBenchStream()
+        val ping = Ping(1)
 
-            suspend fun trip() {
-                stream.send.write(ping, codec).fold({ }, { error("send: $it") })
-                stream.receive.read(codec) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
-            }
-            repeat(warm) { trip() }
-            val lat = LongArray(trips)
-            val c0 = cpuNs()
-            val s0 = ctl(host, port)
-            for (i in 0 until trips) {
-                val t = System.nanoTime()
-                trip()
-                lat[i] = System.nanoTime() - t
-            }
-            report(arm, lat, cpuNs() - c0, ctl(host, port) - s0)
-            stream.send.finish()
-        }.getOrElse { error("quic client: $it") }
+        suspend fun trip() {
+            stream.send.write(ping, codec).fold({ }, { error("send: $it") })
+            stream.receive.read(codec) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
+        }
+        repeat(warm) { trip() }
+        val lat = LongArray(trips)
+        val c0 = cpuNs()
+        val s0 = ctl(host, port)
+        for (i in 0 until trips) {
+            val t = System.nanoTime()
+            trip()
+            lat[i] = System.nanoTime() - t
+        }
+        report(arm, lat, cpuNs() - c0, ctl(host, port) - s0)
+        stream.send.finish()
+    }.getOrElse { error("quic client: $it") }
 }

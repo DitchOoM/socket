@@ -26,8 +26,8 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
@@ -77,8 +77,7 @@ internal class QuicLoopback(
     private val runner =
         scope.launch {
             try {
-                QuicListener
-                    .bind(Quiche, 0, ALPN, tls, options, "127.0.0.1") {
+                bindQuic(Quiche, 0, ALPN, tls, options, "127.0.0.1") {
                         val listener = this
                         val serving =
                             launch {
@@ -91,8 +90,7 @@ internal class QuicLoopback(
                                 }
                             }
                         coroutineScope {
-                            QuicConnection
-                                .connect(Quiche, "127.0.0.1", listener.port, ALPN, options, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
+                            connectQuic(Quiche, "127.0.0.1", listener.port, ALPN, options, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
                                     ready.complete(this)
                                     stop.await()
                                 }.getOrElse {

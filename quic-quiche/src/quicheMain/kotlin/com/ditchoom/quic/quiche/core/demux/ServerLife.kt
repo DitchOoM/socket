@@ -10,7 +10,7 @@ import com.ditchoom.quic.quiche.core.sched.LoopWork
 import kotlinx.coroutines.Runnable
 
 /** Where a server stands: taking connections, closing the ones it has, or done. */
-internal enum class ServerPhase { Running, Draining, Stopped }
+internal enum class ServerPhase { Running, Refusing, Draining, Stopped }
 
 /** What a server's pass leads to. */
 internal enum class ServerStep {
@@ -25,6 +25,9 @@ internal enum class ServerStep {
 
 private sealed interface Phase {
     data object Running : Phase
+
+    /** Still serving its connections, and starting no new one: the owner asked it to stop accepting. */
+    data object Refusing : Phase
 
     /** Connections were told to close; the server stops by [until] at the latest, when [wake] wakes the loop. */
     class Draining(
@@ -56,6 +59,7 @@ internal class ServerLife(
     fun view(): ServerPhase =
         when (phase) {
             is Phase.Running -> ServerPhase.Running
+            is Phase.Refusing -> ServerPhase.Refusing
             is Phase.Draining -> ServerPhase.Draining
             is Phase.Stopped -> ServerPhase.Stopped
         }
@@ -65,7 +69,7 @@ internal class ServerLife(
         now: Nanos,
         port: LoopPort<LoopWork, ConnEnd>,
     ): ServerPhase {
-        if (phase !is Phase.Running) return view()
+        if (phase !is Phase.Running && phase !is Phase.Refusing) return view()
         val until = now + limit + SETTLE_MARGIN
         phase = Phase.Draining(until, port.arm(until, atBound))
         return ServerPhase.Running
@@ -83,13 +87,18 @@ internal class ServerLife(
                     now >= at.until -> ServerStep.FinishAtBound
                     else -> ServerStep.Serving
                 }
-            is Phase.Running, is Phase.Stopped -> ServerStep.Serving
+            is Phase.Running, is Phase.Refusing, is Phase.Stopped -> ServerStep.Serving
         }
+
+    /** Takes no new connection from here on; the ones it has are served as before. A server already closing is left as it is. */
+    fun refuse() {
+        if (phase is Phase.Running) phase = Phase.Refusing
+    }
 
     fun stopped() {
         when (val at = phase) {
             is Phase.Draining -> at.wake.disarm()
-            is Phase.Running, is Phase.Stopped -> Unit
+            is Phase.Running, is Phase.Refusing, is Phase.Stopped -> Unit
         }
         phase = Phase.Stopped
     }

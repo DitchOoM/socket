@@ -284,6 +284,17 @@ internal class CoreSendStream(
         half.reset(code)
     }
 
+    /**
+     * The block that owned this stream was cancelled with this direction open: it is reset with [code] once what was
+     * written is acknowledged, or at the write bound (owner answer 5). What is queued still goes first. A direction that
+     * finished, or is finishing, keeps its FIN.
+     */
+    fun resetAfterAcked(code: QuicAppErrorCode) {
+        if (plainState() != PlainState.Open) return
+        verdict.compareAndSet(Verdict.Writing, Verdict.Reset(End.WeReset(code)))
+        half.resetAfterAcked(code, outbox.queuedEver()) { outbox.resetHere() }
+    }
+
     /** The block that owned this stream returned: a direction still open is finished. */
     suspend fun complete() {
         if (plainState() == PlainState.Open) finish()

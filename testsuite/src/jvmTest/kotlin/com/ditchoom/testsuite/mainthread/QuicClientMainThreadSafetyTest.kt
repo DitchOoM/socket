@@ -1,9 +1,7 @@
 package com.ditchoom.testsuite.mainthread
 
-import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testsuite.mainthread.QuicFixtures.echoRoundTrip
 import com.ditchoom.testsuite.mainthread.QuicFixtures.serveEcho
@@ -34,16 +32,15 @@ class QuicClientMainThreadSafetyTest {
         DatagramSocket(0, InetAddress.getLoopbackAddress()).use { silent ->
             runOnMainLike {
                 assertIs<Unreachable>(
-                    QuicConnection
-                        .connect(
-                            Quiche,
-                            "localhost",
-                            silent.localPort,
-                            QuicFixtures.alpn,
-                            QuicFixtures.options,
-                            TransportConfig.Default.withConnectTimeout(1.seconds),
-                        ) {
-                        }.failure(),
+                    connectQuic(
+                        Quiche,
+                        "localhost",
+                        silent.localPort,
+                        QuicFixtures.alpn,
+                        QuicFixtures.options,
+                        TransportConfig.Default.withConnectTimeout(1.seconds),
+                    ) {
+                    }.failure(),
                 )
                 assertOnMainLike("a first connect that timed out")
 
@@ -51,14 +48,14 @@ class QuicClientMainThreadSafetyTest {
                 val mainLike = coroutineContext[ContinuationInterceptor]!!
                 withContext(Dispatchers.IO) {
                     val served =
-                        QuicListener.bind(Quiche, 0, QuicFixtures.alpn, QuicFixtures.tlsConfig(), QuicFixtures.options) {
+                        bindQuic(Quiche, 0, QuicFixtures.alpn, QuicFixtures.tlsConfig(), QuicFixtures.options) {
                             val listener = this
                             coroutineScope {
                                 val echo = launch { listener.serveEcho() }
                                 try {
                                     withContext(mainLike) {
                                         val connect =
-                                            QuicConnection.connect(
+                                            connectQuic(
                                                 Quiche,
                                                 "localhost",
                                                 listener.port,

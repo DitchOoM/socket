@@ -10,7 +10,6 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
@@ -39,6 +38,7 @@ import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.trace.TraceSink
 import kotlinx.coroutines.CompletableDeferred
@@ -135,7 +135,7 @@ class CoreApplicationCodeTests {
                             }.getOrElse { fail("no stream was opened: $it") }
                         probe.note("after the open")
                         assertTrue(withTimeout(WAIT) { echoed.await() } == PAYLOAD, "the echo came back whole")
-                        client.close(QuicCloseChoice.Immediate())
+                        client.close(Shutdown.Immediate)
                         serving.cancel()
                     }
                 assertIs<QuicServe.Serving<Unit>>(served)

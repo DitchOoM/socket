@@ -807,6 +807,12 @@ internal class FfmQuicheApi private constructor(
     override fun connStreamDataUnacknowledged(conn: QuicheConn): Boolean =
         HotCalls.hStreamDataUnacknowledged.invokeExact(conn.handle) as Boolean
 
+    override fun connStreamSendCount(
+        conn: QuicheConn,
+        stream: Long,
+        which: Int,
+    ): Long = HotCalls.hStreamSendCount.invokeExact(conn.handle, stream, which) as Long
+
     override fun connRecvGaps(conn: QuicheConn): Long = HotCalls.hRecvGaps.invokeExact(conn.handle) as Long
 
     override fun connTimeout(conn: QuicheConn): Duration? {

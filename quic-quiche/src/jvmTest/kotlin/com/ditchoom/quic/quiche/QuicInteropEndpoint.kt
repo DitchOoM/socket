@@ -17,7 +17,6 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.connect
 import com.ditchoom.quic.fold
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.handleStreams

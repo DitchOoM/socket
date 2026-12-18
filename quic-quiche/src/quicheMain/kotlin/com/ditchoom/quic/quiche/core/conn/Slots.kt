@@ -81,4 +81,7 @@ internal class ConnSlots(
     val datagrams: Datagrams,
     val keepAlive: KeepAlive,
     val qlog: Qlog,
-)
+) {
+    /** The streams a cancelled block gave up that wait for the peer's acknowledgement before they are reset. */
+    val resetsAfterAck = ResetsAfterAck()
+}

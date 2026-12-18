@@ -8,7 +8,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.StreamWrite
@@ -25,6 +24,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -210,7 +210,7 @@ class CoreLoopWritesTests {
                     }
                 }
             } finally {
-                c.close(QuicCloseChoice.Immediate())
+                c.close(Shutdown.Immediate)
             }
         }
 
@@ -222,7 +222,7 @@ class CoreLoopWritesTests {
                 val s = c.open()
                 assertIs<StreamWrite.Written>(s.send.seam.writeAndFree(bytes(20_000, COUNT), policy = WRITE))
                 s.send.finish()
-                c.close(QuicCloseChoice.Graceful())
+                c.close(Shutdown.Graceful())
             }
             assertEquals(20_000, counted.await())
         }

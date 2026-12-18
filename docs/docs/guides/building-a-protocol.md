@@ -236,7 +236,7 @@ The key value of this stack is what you **don't** have to write:
 | Concern | Without this library | With socket + buffer |
 |---------|---------------------|---------------------|
 | **Platform I/O** | Separate implementations for NIO, NWConnection, io_uring, net.Socket | One `TcpConnection.connect()` call |
-| **QUIC backend** | Bind quiche (or another stack) per platform yourself | One `QuicConnection.connect()` call — quiche everywhere |
+| **QUIC backend** | Bind quiche (or another stack) per platform yourself | One `connectQuic()` call — quiche everywhere |
 | **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, and Node tls module separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `PlatformBuffer` everywhere |
 | **Memory** | Manual pool management or GC pressure | `BufferPool.io`, lent to every read |

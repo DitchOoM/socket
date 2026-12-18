@@ -17,7 +17,6 @@ import com.ditchoom.quic.KeepAlivePolicy
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
@@ -48,6 +47,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -135,7 +135,7 @@ class QuicFactsVirtualTests {
             release.complete(Unit)
             var closed = false
             launch {
-                client.close(QuicCloseChoice.Graceful())
+                client.close(Shutdown.Graceful())
                 closed = true
             }
             pair.runUntil { closed && server.life() !is QuicConnectionLife.Open }

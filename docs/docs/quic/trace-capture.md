@@ -59,7 +59,7 @@ val capture = QuicTraceCapture(
     recordNetworkObservations = true,
 )
 
-QuicConnection.connect(
+connectQuic(
     Quiche,
     "example.com",
     443,
@@ -110,7 +110,7 @@ val capture = QuicTraceCapture(
     },
 )
 
-QuicListener.bind(Quiche, 4433, Alpn("myproto"), tlsConfig, quicOptions.withTrace(Tracing.Captured(capture))) {
+bindQuic(Quiche, 4433, Alpn("myproto"), tlsConfig, quicOptions.withTrace(Tracing.Captured(capture))) {
     serve { /* this: QuicConnection */ }
 }.orReturn { return Outcome.failed(it) }
 ```

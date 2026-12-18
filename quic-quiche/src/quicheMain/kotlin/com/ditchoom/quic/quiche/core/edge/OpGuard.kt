@@ -55,6 +55,34 @@ internal inline fun <R> handlerCode(
     }
 
 /**
+ * The stream-block containment site: runs [body], a stream block or handler of the application's. What it throws,
+ * cancellation included, is told to [thrown] first, which does what the owner's rule asks (reset the stream, finish it, cut the
+ * connection) and answers whether the throw goes on; one that does is rethrown unchanged.
+ */
+internal suspend inline fun streamCode(
+    thrown: suspend (Throwable) -> Boolean,
+    body: suspend () -> Unit,
+) {
+    try {
+        body()
+    } catch (failure: Throwable) {
+        if (thrown(failure)) rethrownUnchanged(failure)
+    }
+}
+
+/** [streamCode] for a block that answers a value: the throw always goes on, after [thrown] did what the owner's rule asks. */
+internal suspend inline fun <R> streamCodeThrough(
+    thrown: suspend (Throwable) -> Unit,
+    body: suspend () -> R,
+): R =
+    try {
+        body()
+    } catch (failure: Throwable) {
+        thrown(failure)
+        rethrownUnchanged(failure)
+    }
+
+/**
  * The pool-tier containment site, which a handler pool runs every step and its observation sink under: what [code]
  * throws, `Error` included, is caught and answered, so the pool thread goes on.
  */

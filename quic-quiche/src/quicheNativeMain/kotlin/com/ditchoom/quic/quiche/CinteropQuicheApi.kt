@@ -112,6 +112,7 @@ import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_capacity
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_data_unacknowledged
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_recv
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_send
+import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_send_count
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_shutdown
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_stream_writable_next
 import com.ditchoom.quic.quiche.cinterop.quiche.quiche_conn_take_new_token
@@ -865,6 +866,12 @@ internal object CinteropQuicheApi : QuicheApi, QuicheClockPin, QuicheVirtualCloc
 
     override fun connStreamDataUnacknowledged(conn: QuicheConn): Boolean =
         quiche_conn_stream_data_unacknowledged(conn.handle.toCPointer()!!)
+
+    override fun connStreamSendCount(
+        conn: QuicheConn,
+        stream: Long,
+        which: Int,
+    ): Long = quiche_conn_stream_send_count(conn.handle.toCPointer()!!, stream.toULong(), which.toUInt()).toLong()
 
     override fun connRecvGaps(conn: QuicheConn): Long = quiche_conn_recv_gaps(conn.handle.toCPointer()!!).toLong()
 

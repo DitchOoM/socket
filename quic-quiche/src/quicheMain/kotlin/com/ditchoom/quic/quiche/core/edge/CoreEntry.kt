@@ -6,7 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCandidateRace
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
@@ -21,6 +20,7 @@ import com.ditchoom.quic.quiche.resolveStreamReadPolicy
 import com.ditchoom.quic.quiche.resolveStreamWritePolicy
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.raceCandidates
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.candidatesFor
 import com.ditchoom.udp.AddressedDatagramChannel
@@ -66,7 +66,7 @@ internal suspend fun connectOnTheCore(
     val raced =
         QuicPeer.Candidates(candidates, peer.serverName).raceCandidates(
             transport,
-            close = { late: CoreQuicConnection -> late.close(QuicCloseChoice.Immediate()) },
+            close = { late: CoreQuicConnection -> late.close(Shutdown.Immediate) },
             attempt = { endpoint ->
                 connectOne(endpoint, peer.serverName, options, api, deadline, factory, radios, loops, transport.maxFrameBytes)
             },

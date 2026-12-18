@@ -13,12 +13,12 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.edge.End
 import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -116,7 +116,7 @@ class Http3BodyAtCloseVirtualTest {
                 // The body's DATA and the FIN are held at the link; then the connection's close joins them.
                 pair.runUntil(within = 5.seconds) { pair.heldFrom(End.Client) >= 1 }
                 pair.runFor(5.milliseconds)
-                val closing = launch { client.close(QuicCloseChoice.Immediate()) }
+                val closing = launch { client.close(Shutdown.Immediate) }
                 pair.runFor(5.milliseconds)
                 pair.release(End.Client)
                 if (parked) {
@@ -190,7 +190,7 @@ class Http3BodyAtCloseVirtualTest {
                 bodyGate.complete(Unit)
                 pair.runUntil(within = 5.seconds) { finished && pair.heldFrom(End.Server) >= 1 }
                 pair.runFor(5.milliseconds)
-                val closing = launch { server.close(QuicCloseChoice.Immediate()) }
+                val closing = launch { server.close(Shutdown.Immediate) }
                 pair.runFor(5.milliseconds)
                 pair.release(End.Server)
                 if (parked) {

@@ -23,7 +23,6 @@ import com.ditchoom.quic.NextFrame
 import com.ditchoom.quic.NotNow
 import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
@@ -45,6 +44,7 @@ import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -117,14 +117,14 @@ internal class QuicLink(
 
     /** Closes the connection at once with the HTTP/3 [errorCode] as its application error. */
     suspend fun closeWithError(errorCode: Long) {
-        connection.close(QuicCloseChoice.Immediate(QuicError.ApplicationError(errorCode)))
+        connection.abort(QuicError.ApplicationError(errorCode))
     }
 
     /** Closes the connection as an HTTP/3 block's [ending] says: gracefully after a return, at once after a throw. */
     suspend fun close(ending: BlockEnding) {
         when (ending) {
-            BlockEnding.Returned -> connection.close(QuicCloseChoice.Graceful())
-            BlockEnding.Threw -> connection.close(QuicCloseChoice.Immediate())
+            BlockEnding.Returned -> connection.close(Shutdown.Graceful())
+            BlockEnding.Threw -> connection.close(Shutdown.Immediate)
         }
     }
 

@@ -18,13 +18,4 @@ class ResultVariantEqualityTests {
             ScopedRead.End.ConnectionEnded(QuicConnectionEnd.Lifecycle.Released),
         )
     }
-
-    @Test
-    fun aVariantFormerlyWithoutAPayloadIsAnObject() {
-        assertEquals(QuicCloseOutcome.LimitReached, QuicCloseOutcome.LimitReached)
-        assertEquals(
-            QuicCloseOutcome.EndedFirst(QuicConnectionEnd.Lifecycle.Released),
-            QuicCloseOutcome.EndedFirst(QuicConnectionEnd.Lifecycle.Released),
-        )
-    }
 }

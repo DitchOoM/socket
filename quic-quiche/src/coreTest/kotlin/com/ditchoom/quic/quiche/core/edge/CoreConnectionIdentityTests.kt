@@ -5,7 +5,6 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicPeer
@@ -18,6 +17,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,8 +51,8 @@ class CoreConnectionIdentityTests {
                         second.identity.session,
                         "two concurrent connections report one session id, so a log cannot tell them apart",
                     )
-                    first.close(QuicCloseChoice.Immediate())
-                    second.close(QuicCloseChoice.Immediate())
+                    first.close(Shutdown.Immediate)
+                    second.close(Shutdown.Immediate)
                 }
             assertIs<QuicServe.Serving<Unit>>(served)
             Unit

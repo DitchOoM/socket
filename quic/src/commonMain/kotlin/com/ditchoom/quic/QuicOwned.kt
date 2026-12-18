@@ -1,0 +1,201 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+
+package com.ditchoom.quic
+
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Where
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Owned
+import com.ditchoom.transport.OwnedEnd
+import com.ditchoom.transport.Placed
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.UnfinishedWhy
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
+
+/**
+ * A QUIC connection as its owner holds it: the owner ends it through [QuicConnection.closeAs], so a close the owner asks for
+ * is told as the owner's, and what it left undelivered is the connection's own [QuicUnfinished]. Every end may come twice
+ * (a refused open ends the connection while the owner's end may too); the connection's close is one close, and a later call
+ * answers the same report.
+ */
+internal class OwnedQuic(
+    private val connection: QuicConnection,
+    override val at: Where.Link,
+    override val onThrow: OnThrow,
+) : Owned {
+    private val placed = AtomicReference<Placed?>(null)
+
+    /** The place this connection holds on its owner, once it has one. */
+    fun placed(place: Placed) {
+        placed.store(place)
+    }
+
+    fun place(): Placed? = placed.load()
+
+    override suspend fun endGracefully(
+        by: ScopeEnd,
+        within: Duration,
+    ): OwnedEnd = connection.closeAs(Shutdown.Graceful(within), CloseAsker.Owner(by), UnfinishedWhy.LimitReached).ownedEnd()
+
+    override suspend fun endImmediately(
+        by: ScopeEnd,
+        why: UnfinishedWhy,
+    ): OwnedEnd = connection.closeAs(Shutdown.Immediate, CloseAsker.Owner(by), why).ownedEnd()
+}
+
+private fun ShutdownReport.ownedEnd(): OwnedEnd =
+    when (this) {
+        ShutdownReport.Clean -> OwnedEnd.Clean
+        is ShutdownReport.Incomplete -> OwnedEnd.of(unfinished, unseen)
+    }
+
+/** What a connection's facts are named by: the name it was dialled or accepted under, else one made now. */
+private fun QuicConnection.linkName(): Where.Link =
+    when (val named = (this.withoutInterceptors() as? ObservableQuicLink)?.name) {
+        is QuicName.Named -> named.link
+        QuicName.Unnamed, null -> LinkNames.next("quic")
+    }
+
+/**
+ * Takes [connection], which just connected or was accepted, onto this owner: it ends with the owner, and leaves it when it
+ * ends by itself. An owner that began to end meanwhile has [connection] closed at once and answers
+ * [com.ditchoom.transport.ScopeEnded]; the shutdown never waits for it.
+ */
+@InternalQuicApi
+suspend fun ConnectionScope.takenOnto(
+    connection: QuicConnection,
+    onThrow: OnThrow,
+): Outcome<QuicConnection> {
+    val owned = OwnedQuic(connection, connection.linkName(), onThrow)
+    val place = admit(owned) ?: return Outcome.failed(refuse(owned))
+    owned.placed(place)
+    connection.ownedWith(onThrow)
+    connection.onEnded { leave(place) }
+    return Outcome.ok(connection)
+}
+
+/** The listener [inner] as this owner holds it: its accepted connections are the owner's too, and it closes the socket once they ended. */
+@InternalQuicApi
+suspend fun ConnectionScope.listenedOn(
+    inner: QuicListener,
+    onThrow: OnThrow,
+): Outcome<QuicListener> {
+    val listener = OwnedQuicListener(inner, this, onThrow, LinkNames.next("quic-server"))
+    val place = admit(listener) ?: return Outcome.failed(refuse(listener))
+    listener.placed(place)
+    return Outcome.ok(listener)
+}
+
+/**
+ * A bound listener whose accepted connections belong to the owner that bound it. Ending it stops accepting, waits for the
+ * connections it accepted to end (the owner ends them, in parallel, newest first), and then closes the socket; an
+ * immediate end closes everything at once.
+ */
+internal class OwnedQuicListener(
+    private val inner: QuicListener,
+    private val scope: ConnectionScope,
+    override val onThrow: OnThrow,
+    override val at: Where.Link,
+) : QuicListener,
+    Owned {
+    private val placed = AtomicReference<Placed?>(null)
+    private val live = AtomicInt(0)
+    private val closing = AtomicReference(false)
+    private val noneLeft = CompletableDeferred<Unit>()
+
+    fun placed(place: Placed) {
+        placed.store(place)
+    }
+
+    override val port: Int get() = inner.port
+
+    override suspend fun accept(): QuicAccept {
+        while (true) {
+            when (val next = inner.accept()) {
+                is QuicAccept.Closed -> return next
+                is QuicAccept.Accepted -> if (adopted(next.connection)) return next
+            }
+        }
+    }
+
+    override suspend fun serve(handler: suspend QuicConnection.() -> Unit) =
+        inner.serve {
+            val connection = this
+            if (this@OwnedQuicListener.adopted(connection)) {
+                try {
+                    handler()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    // A throw out of a handler cuts its connection as the owner says: the default, a close with an error, is the library's.
+                    if (this@OwnedQuicListener.onThrow == OnThrow.Finish) connection.close(Shutdown.Graceful())
+                    throw t
+                }
+            }
+        }
+
+    /** [connection] is the owner's; false when the owner already ended, and the connection was closed. */
+    private suspend fun adopted(connection: QuicConnection): Boolean {
+        live.addAndFetch(1)
+        val owned = OwnedQuic(connection, connection.linkName(), onThrow)
+        val place = scope.admit(owned)
+        if (place == null) {
+            scope.refuse(owned)
+            connection.onEnded { left() }
+            return false
+        }
+        owned.placed(place)
+        connection.ownedWith(onThrow)
+        connection.onEnded {
+            scope.leave(place)
+            left()
+        }
+        return true
+    }
+
+    private fun left() {
+        if (live.addAndFetch(-1) == 0 && closing.load()) noneLeft.complete(Unit)
+    }
+
+    override suspend fun stopAccepting() = inner.stopAccepting()
+
+    override suspend fun closeAll() {
+        inner.closeAll()
+    }
+
+    override suspend fun endGracefully(
+        by: ScopeEnd,
+        within: Duration,
+    ): OwnedEnd {
+        inner.stopAccepting()
+        closing.store(true)
+        if (live.load() == 0) noneLeft.complete(Unit)
+        // The owner ends the connections itself, in parallel; the socket closes after the last of them.
+        noneLeft.await()
+        withContext(NonCancellable) { inner.closeAll() }
+        return OwnedEnd.Clean
+    }
+
+    override suspend fun endImmediately(
+        by: ScopeEnd,
+        why: UnfinishedWhy,
+    ): OwnedEnd {
+        withContext(NonCancellable) { inner.closeAll() }
+        return OwnedEnd.Clean
+    }
+
+    override fun toString(): String = "OwnedQuicListener($inner)"
+}

@@ -1,5 +1,6 @@
 // Klib ABI Dump
 // Targets: [iosArm64, iosSimulatorArm64, js, macosArm64, tvosArm64, tvosSimulatorArm64, wasmJs, watchosDeviceArm64, watchosSimulatorArm64]
+// Alias: ios => [iosArm64, iosSimulatorArm64]
 // Rendering settings:
 // - Signature version: 2
 // - Show manifest properties: true
@@ -19,5 +20,21 @@ final object com.ditchoom.quic.quiche/Quiche : com.ditchoom.quic/QuicEngine { //
     final suspend fun serveOver(com.ditchoom.udp/AddressedDatagramChannel, com.ditchoom.quic/QuicTlsConfig, com.ditchoom.quic/QuicOptions): com.ditchoom.quic/QuicServe<com.ditchoom.quic/QuicListener> // com.ditchoom.quic.quiche/Quiche.serveOver|serveOver(com.ditchoom.udp.AddressedDatagramChannel;com.ditchoom.quic.QuicTlsConfig;com.ditchoom.quic.QuicOptions){}[0]
 }
 
-final suspend fun (com.ditchoom.quic/QuicConnection.Companion).com.ditchoom.quic.quiche/connect(com.ditchoom.quic.quiche/Quiche, com.ditchoom.udp/AddressedDatagramChannel, com.ditchoom.quic/QuicCandidate, kotlin/String, com.ditchoom.quic/Alpn, com.ditchoom.quic/QuicOptions = ..., kotlin.time/Duration = ...): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicConnection> // com.ditchoom.quic.quiche/connect|connect@com.ditchoom.quic.QuicConnection.Companion(com.ditchoom.quic.quiche.Quiche;com.ditchoom.udp.AddressedDatagramChannel;com.ditchoom.quic.QuicCandidate;kotlin.String;com.ditchoom.quic.Alpn;com.ditchoom.quic.QuicOptions;kotlin.time.Duration){}[0]
-final suspend fun (com.ditchoom.quic/QuicListener.Companion).com.ditchoom.quic.quiche/bind(com.ditchoom.quic.quiche/Quiche, com.ditchoom.udp/AddressedDatagramChannel, com.ditchoom.quic/Alpn, com.ditchoom.quic/QuicTlsConfig, com.ditchoom.quic/QuicOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicListener> // com.ditchoom.quic.quiche/bind|bind@com.ditchoom.quic.QuicListener.Companion(com.ditchoom.quic.quiche.Quiche;com.ditchoom.udp.AddressedDatagramChannel;com.ditchoom.quic.Alpn;com.ditchoom.quic.QuicTlsConfig;com.ditchoom.quic.QuicOptions){}[0]
+final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.quic.quiche/bindQuic(com.ditchoom.quic.quiche/Quiche, com.ditchoom.udp/AddressedDatagramChannel, com.ditchoom.quic/Alpn, com.ditchoom.quic/QuicTlsConfig, com.ditchoom.quic/QuicOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicListener> // com.ditchoom.quic.quiche/bindQuic|bindQuic@com.ditchoom.transport.ConnectionScope(com.ditchoom.quic.quiche.Quiche;com.ditchoom.udp.AddressedDatagramChannel;com.ditchoom.quic.Alpn;com.ditchoom.quic.QuicTlsConfig;com.ditchoom.quic.QuicOptions){}[0]
+final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.quic.quiche/connectQuic(com.ditchoom.quic.quiche/Quiche, com.ditchoom.udp/AddressedDatagramChannel, com.ditchoom.quic/QuicCandidate, kotlin/String, com.ditchoom.quic/Alpn, com.ditchoom.quic/QuicOptions = ..., kotlin.time/Duration = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.outcome/Outcome<com.ditchoom.quic/QuicConnection> // com.ditchoom.quic.quiche/connectQuic|connectQuic@com.ditchoom.transport.ConnectionScope(com.ditchoom.quic.quiche.Quiche;com.ditchoom.udp.AddressedDatagramChannel;com.ditchoom.quic.QuicCandidate;kotlin.String;com.ditchoom.quic.Alpn;com.ditchoom.quic.QuicOptions;kotlin.time.Duration;com.ditchoom.transport.OnThrow){}[0]
+
+// Targets: [ios, macosArm64]
+final const val com.ditchoom.quic.quiche/NO_STREAM_COUNT // com.ditchoom.quic.quiche/NO_STREAM_COUNT|{}NO_STREAM_COUNT[0]
+    final fun <get-NO_STREAM_COUNT>(): kotlin/Long // com.ditchoom.quic.quiche/NO_STREAM_COUNT.<get-NO_STREAM_COUNT>|<get-NO_STREAM_COUNT>(){}[0]
+
+// Targets: [ios, macosArm64]
+final const val com.ditchoom.quic.quiche/STREAM_COUNT_ACKED // com.ditchoom.quic.quiche/STREAM_COUNT_ACKED|{}STREAM_COUNT_ACKED[0]
+    final fun <get-STREAM_COUNT_ACKED>(): kotlin/Int // com.ditchoom.quic.quiche/STREAM_COUNT_ACKED.<get-STREAM_COUNT_ACKED>|<get-STREAM_COUNT_ACKED>(){}[0]
+
+// Targets: [ios, macosArm64]
+final const val com.ditchoom.quic.quiche/STREAM_COUNT_SENT // com.ditchoom.quic.quiche/STREAM_COUNT_SENT|{}STREAM_COUNT_SENT[0]
+    final fun <get-STREAM_COUNT_SENT>(): kotlin/Int // com.ditchoom.quic.quiche/STREAM_COUNT_SENT.<get-STREAM_COUNT_SENT>|<get-STREAM_COUNT_SENT>(){}[0]
+
+// Targets: [ios, macosArm64]
+final const val com.ditchoom.quic.quiche/STREAM_COUNT_WRITTEN // com.ditchoom.quic.quiche/STREAM_COUNT_WRITTEN|{}STREAM_COUNT_WRITTEN[0]
+    final fun <get-STREAM_COUNT_WRITTEN>(): kotlin/Int // com.ditchoom.quic.quiche/STREAM_COUNT_WRITTEN.<get-STREAM_COUNT_WRITTEN>|<get-STREAM_COUNT_WRITTEN>(){}[0]

@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.io.loop.reportOnThisThread
+import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicAccept
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
@@ -69,7 +70,10 @@ internal class CoreListener(
         handlerCode(failed = ::connectionHandlerFailed) { connection.asBlock { it.handler() } }
     }
 
-    override suspend fun close() = server.close()
+    override suspend fun stopAccepting() = server.stopAccepting()
+
+    @InternalQuicApi
+    override suspend fun closeAll() = server.close()
 }
 
 /** A connection handler's failure is its connection's alone, an `Error` excepted. */

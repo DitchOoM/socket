@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+
 package com.ditchoom.quic
 
 import com.ditchoom.buffer.BufferFactory
@@ -10,13 +12,19 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.io.Lent
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.quic.trust.CertificateHash
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.StreamOnThrow
+import com.ditchoom.transport.UnfinishedWhy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * A QUIC connection whose handshake completed, from [QuicConnection.Companion.connect]. Every call suspends, never blocks a thread, and is safe from a main
@@ -63,20 +71,30 @@ interface QuicConnection {
      * [com.ditchoom.io.ByteOut] verb), placed by the library; answers [block]'s value, or why no
      * stream was opened, in which case [block] did not run. When [block] returns, a sending direction still open is
      * finished and a receiving direction not read to its end is stopped; when it throws, both are reset with
-     * [QuicAbortCodes.handlerFailed] and the exception reaches the caller.
+     * [QuicAbortCodes.handlerFailed] and the exception reaches the caller. What a throw cuts is [onThrow]'s: the stream
+     * only ([OnThrow.Cut], the default of a default owner), the stream finished as if [block] had returned
+     * ([OnThrow.Finish]), or the whole connection ([StreamOnThrow.CutConnection]); [StreamOnThrow.Inherit] is the
+     * connection's own. A block that is cancelled before it finished the stream resets it after what was written is
+     * acknowledged, or at the write bound; a stream finished already keeps its FIN.
      *
      * [block] runs where [handleStreams]' handlers do, under the same rule for blocking work. The verb is the extension [openStream]
      * (`connection.openStream { }`), which tells the compiler [block] runs at most once, before it returns.
      */
     @InternalQuicApi
-    suspend fun <R> openStreamBlock(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R>
+    suspend fun <R> openStreamBlock(
+        onThrow: StreamOnThrow,
+        block: @IoDsl suspend QuicStream.() -> R,
+    ): StreamOpen<R>
 
     /** Opens a stream this side only sends on. Waits and answers as [openStream] does. */
     suspend fun openSendStream(): StreamOpen<QuicSendStream>
 
     /** The member behind the [openSendStream] extension: runs [block] on a stream this side only sends on. */
     @InternalQuicApi
-    suspend fun <R> openSendStreamBlock(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R>
+    suspend fun <R> openSendStreamBlock(
+        onThrow: StreamOnThrow,
+        block: @IoDsl suspend QuicSendStream.() -> R,
+    ): StreamOpen<R>
 
     /**
      * Runs [handler] once for every stream the peer opens, placed by the library, and returns how the connection ended
@@ -89,7 +107,8 @@ interface QuicConnection {
      * connection's thread, never moved; in any other dispatcher off it.
      *
      * When [handler] returns, the stream is completed as [openStream]'s block form completes it; when it throws, the
-     * stream is reset with [QuicAbortCodes.handlerFailed], and the other streams and the connection go on. Once the
+     * stream is reset with [QuicAbortCodes.handlerFailed], and the other streams and the connection go on, unless [onThrow]
+     * says otherwise as for [openStream]. Once the
      * connection ends no stream call waits, and each handler runs to its own return.
      *
      * A handler that blocks its thread holds up whatever else runs there until the library moves it: blocking work goes
@@ -102,14 +121,51 @@ interface QuicConnection {
      * @throws QuicStreamsAlreadyHandledException when another call is handling this connection's streams.
      */
     @InternalQuicApi
-    suspend fun handleStreamsBlock(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd
+    suspend fun handleStreamsBlock(
+        onThrow: StreamOnThrow,
+        handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
+    ): QuicConnectionEnd
 
     /**
-     * Closes the connection as [choice] says and returns how the close went, once the connection has ended and quiche
-     * freed it: its qlog and key log are written out whole by then, so a process may exit right after. A write, an
-     * open or a datagram that comes after this call is refused at once.
+     * Ends the connection [how] and answers what it left undelivered, once the connection has ended and quiche freed it:
+     * its qlog and key log are written out whole by then, so a process may exit right after. A write, an open or a
+     * datagram that comes after this call is refused at once, and the connection leaves its owner.
+     *
+     * [Shutdown.Graceful] delivers what was written, as far as the peer acknowledges it, then closes with no error, within
+     * its limit; what is left at the limit is cut. [Shutdown.Immediate] closes at once with no error and drops what is
+     * queued. A close of a connection that already ended, or is ending, is one close: the later call answers the same
+     * report. [ShutdownReport.Clean] when nothing was left, else [ShutdownReport.Incomplete] with one [QuicUnfinished].
      */
-    suspend fun close(choice: QuicCloseChoice = QuicCloseChoice.Graceful()): QuicCloseOutcome
+    suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport
+
+    /** Ends the connection at once with [error] as its CONNECTION_CLOSE, dropping what is queued: [close]'s immediate end with a code of its own. */
+    suspend fun abort(error: QuicError)
+
+    /**
+     * [close] for an owner or the library: [by] is who asked (what the observer's close fact says), and [why] is what an
+     * [Unfinished] of a cut end says. The default is [close].
+     */
+    @InternalQuicApi
+    suspend fun closeAs(
+        how: Shutdown,
+        by: CloseAsker,
+        why: UnfinishedWhy,
+    ): ShutdownReport = close(how)
+
+    /**
+     * Runs [action] once when the connection has ended, on the thread that ended it, or at once when it has. A connection
+     * that cannot say it ended never runs it. What an owner uses to free the connection's place.
+     */
+    @InternalQuicApi
+    fun onEnded(action: () -> Unit) = Unit
+
+    /** The connection is on an owner whose throw rule is [onThrow]: what a stream block's throw cuts when the block says [StreamOnThrow.Inherit]. */
+    @InternalQuicApi
+    fun ownedWith(onThrow: OnThrow) = Unit
+
+    /** A connection's block ended: the streams opened in the plain form that are still open are reset with [QuicAbortCodes.writeCut] and stopped. */
+    @InternalQuicApi
+    fun blockEnded() = Unit
 
     /** The connection's counters and its active path's estimates. Nothing is counted for it while nobody asks. */
     suspend fun stats(): QuicStatsRead
@@ -139,17 +195,27 @@ interface QuicConnection {
  * It is placed by the library and runs where [QuicConnection.handleStreams]' handlers do, so it is not inline.
  */
 @OptIn(ExperimentalContracts::class, InternalQuicApi::class)
-suspend fun <R> QuicConnection.openStream(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R> {
+suspend fun <R> QuicConnection.openStream(
+    onThrow: StreamOnThrow = StreamOnThrow.Inherit,
+    block: @IoDsl suspend QuicStream.() -> R,
+): StreamOpen<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return openStreamBlock(block)
+    return openStreamBlock(onThrow, block)
 }
 
 /** Opens a stream this side only sends on and runs [block] on it, as [openStream] does for both directions. */
 @OptIn(ExperimentalContracts::class, InternalQuicApi::class)
-suspend fun <R> QuicConnection.openSendStream(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> {
+suspend fun <R> QuicConnection.openSendStream(
+    onThrow: StreamOnThrow = StreamOnThrow.Inherit,
+    block: @IoDsl suspend QuicSendStream.() -> R,
+): StreamOpen<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return openSendStreamBlock(block)
+    return openSendStreamBlock(onThrow, block)
 }
+
+/** [handleStreams] where a throw out of [handler] is what the connection's owner says; the form that takes a function reference. */
+suspend fun QuicConnection.handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd =
+    handleStreams(StreamOnThrow.Inherit, handler)
 
 /**
  * Runs [handler] once for every stream the peer opens, with the stream as its receiver, and answers how the connection ended
@@ -159,9 +225,12 @@ suspend fun <R> QuicConnection.openSendStream(block: @IoDsl suspend QuicSendStre
  * place, so a `var` it assigns can be read after.
  */
 @OptIn(ExperimentalContracts::class, InternalQuicApi::class)
-suspend fun QuicConnection.handleStreams(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd {
+suspend fun QuicConnection.handleStreams(
+    onThrow: StreamOnThrow = StreamOnThrow.Inherit,
+    handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
+): QuicConnectionEnd {
     contract { callsInPlace(handler, InvocationKind.UNKNOWN) }
-    return handleStreamsBlock(handler)
+    return handleStreamsBlock(onThrow, handler)
 }
 
 /**
@@ -316,44 +385,6 @@ sealed interface QuicConnectionLife {
         val end: QuicConnectionEnd,
         val network: NetworkAtClose,
     ) : QuicConnectionLife
-}
-
-/** How [QuicConnection.close] closes. */
-sealed interface QuicCloseChoice {
-    /**
-     * Delivers everything written before the close, then closes with no error: as soon as the peer has acknowledged it,
-     * and [limit] after the close at the latest. A [limit] that is not positive is reached at once.
-     */
-    data class Graceful(
-        val limit: Duration = DEFAULT_LIMIT,
-    ) : QuicCloseChoice
-
-    /** Closes at once with [error]; what was not delivered is abandoned. Cuts short a graceful close that is waiting. */
-    data class Immediate(
-        val error: QuicError = QuicError.NoError,
-    ) : QuicCloseChoice
-
-    companion object {
-        /** The longest a graceful close waits unless the caller says otherwise. */
-        val DEFAULT_LIMIT: Duration = 10.seconds
-    }
-}
-
-/** How a [QuicConnection.close] went. */
-sealed interface QuicCloseOutcome {
-    /** Everything written before the close was acknowledged, and then the connection closed. */
-    data object Drained : QuicCloseOutcome
-
-    /** The graceful close's limit passed first: the connection closed then, and what was undelivered is abandoned. */
-    data object LimitReached : QuicCloseOutcome
-
-    /** The connection closed at once: an immediate close, or one that cut a graceful close short. */
-    data object Immediate : QuicCloseOutcome
-
-    /** The connection had ended, or was ending, another way: [end] says how. */
-    data class EndedFirst(
-        val end: QuicConnectionEnd,
-    ) : QuicCloseOutcome
 }
 
 /** A second [QuicConnection.handleStreams] while a first is still handling the connection's streams. */
