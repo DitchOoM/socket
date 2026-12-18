@@ -294,7 +294,7 @@ class FrameFeed<T>(
             while (!over.load()) {
                 // The link keeps what a partial frame leaves unread, so a worker needs no carry of its own.
                 val read =
-                    source.read {
+                    source.read(com.ditchoom.io.Deadline.UntilClosed) {
                         try {
                             drain(unguarded(), onLoop = false)
                         } catch (thrown: Throwable) {
