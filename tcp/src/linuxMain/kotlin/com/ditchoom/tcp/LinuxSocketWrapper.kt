@@ -234,7 +234,7 @@ open class LinuxSocketWrapper(
      */
     private val packer: Lazy<PackingWriter> =
         lazy(LazyThreadSafetyMode.PUBLICATION) {
-            val sink = IoUringGatherSink(descriptor, ::closeInternal)
+            val sink = IoUringGatherSink(descriptor, closeLink = ::closeInternal)
             PackingWriter(sink, WriteCounting.tally("linux-uring")) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
         }
 

@@ -23,6 +23,8 @@ import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -187,6 +189,35 @@ class LinuxDirectTcpTests {
                 writes[0].go(rig.writer)
                 // Counted by the thread each completed on, not by how many are done when go returns: the ring runs on
                 // another thread meanwhile and may already have finished the rest.
+                assertEquals(INLINE_GATHERS, writes.count { it.completedOn == caller }, "gathers completed on the caller's thread")
+                withTimeout(10.seconds) { writes.last().finished.await() }
+                assertTrue(writes.all { it.done }, "every write completed")
+                rig.drain(count * 8) { i, v -> check(v == (((i % 8) * 31 + i / 8) and 0xFF).toByte()) { "byte $i out of order" } }
+            }
+        }
+
+    /**
+     * The budget holds when the ring's answer is there before the caller awaits it: a gather sent that way must not
+     * continue on the caller's thread, or its completion would write the rest of the queue there (a fresh budget each
+     * time). The ring here completes without suspending, which is what a completion that beat the await does.
+     */
+    @Test
+    fun aRingGatherThatCompletesBeforeItIsAwaitedStillDoesNotContinueOnTheCaller() =
+        runTestNoTimeSkipping(timeout = 30.seconds) {
+            val completesAtOnce =
+                RingSend { _, fd, first, count ->
+                    withVectors(first, count) { message ->
+                        platform.posix.sendmsg(fd, message.ptr.reinterpret(), platform.posix.MSG_NOSIGNAL).toInt()
+                    }
+                }
+            SinkRig(completesAtOnce).use { rig ->
+                val count = 40
+                val writes = ArrayList<ProbeWrite>()
+                for (k in 0 until count) {
+                    writes += ProbeWrite(filled(8, k)) { if (k + 1 < count) writes[k + 1].go(rig.writer) }
+                }
+                val caller = pthread_self()
+                writes[0].go(rig.writer)
                 assertEquals(INLINE_GATHERS, writes.count { it.completedOn == caller }, "gathers completed on the caller's thread")
                 withTimeout(10.seconds) { writes.last().finished.await() }
                 assertTrue(writes.all { it.done }, "every write completed")
@@ -477,7 +508,9 @@ private class ProbeWrite(
 }
 
 /** A sink and writer over one end of a non-blocking `socketpair`; [drain] reads the other end. */
-private class SinkRig : AutoCloseable {
+private class SinkRig(
+    ringSend: RingSend = RingSend.Ring,
+) : AutoCloseable {
     private val theirs: Int
     val descriptor = SocketDescriptor(clocks = { Clocks.System })
     val writer: PackingWriter
@@ -488,7 +521,7 @@ private class SinkRig : AutoCloseable {
         setNonBlocking(fds[0])
         theirs = fds[1]
         descriptor.adopt(fds[0])
-        val sink = IoUringGatherSink(descriptor) { descriptor.close() }
+        val sink = IoUringGatherSink(descriptor, ringSend) { descriptor.close() }
         writer = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }
         sink.writer = writer
     }
