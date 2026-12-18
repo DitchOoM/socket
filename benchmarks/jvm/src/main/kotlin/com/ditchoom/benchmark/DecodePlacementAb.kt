@@ -29,10 +29,10 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.receiveFrames
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpFrameHandler
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.receiveFrames
@@ -47,6 +47,9 @@ import kotlinx.coroutines.yield
 import java.lang.management.ManagementFactory
 import java.net.InetAddress
 import kotlin.concurrent.thread
+
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 // The decode-placement A/B (docs/perf-log.md, 2026-12-14): a fixed-size 64-byte codec echoed over TCP and QUIC, with
 //   tcp-recv   the server handler is a suspend receive(codec) loop (the old path decodes on the reader; the new one on the loop)
@@ -225,7 +228,7 @@ private fun tcpServer(
     port: Int,
 ) = runBlocking<Unit> {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val echo = TcpListener.bind(port, host = host).orReturn { error("echo bind: $it") }
+    val echo = tcpOwner.bindTcp(port, host = host).orReturn { error("echo bind: $it") }
     val codec = PingCodec()
     scope.launch {
         echo.serve {
@@ -253,7 +256,7 @@ private fun tcpSuspendServer(
     arm: String,
 ) = runBlocking<Unit> {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val echo = TcpListener.bind(port, host = host).orReturn { error("echo bind: $it") }
+    val echo = tcpOwner.bindTcp(port, host = host).orReturn { error("echo bind: $it") }
     val viewCodec = PingViewCodec()
     var seen = 0L
     val handler: TcpFrameHandler<Ping> =
@@ -322,7 +325,7 @@ private fun tcpClient(
 ) = runBlocking<Unit> {
     val codec = PingCodec()
     val answer = if (arm == "tcp-reply") PingCodec(REPLY) else codec
-    val c = TcpConnection.connect(host, port + 1).orReturn { error("connect: $it") }
+    val c = tcpOwner.connectTcp(host, port + 1).orReturn { error("connect: $it") }
     val ping = Ping(1)
 
     suspend fun trip() {

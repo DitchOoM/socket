@@ -19,16 +19,20 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
-import com.ditchoom.transport.TcpConnection
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformTcpListener
+import com.ditchoom.transport.TcpConnection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 /** A message of [payload] bytes: on the wire a 4-byte total, a 4-byte id, then the payload (left as the buffer had it). */
 internal class Blob(
@@ -87,9 +91,9 @@ internal class TcpCodecEcho(
     private val message = Blob(1, payload)
 
     override suspend fun setUp(config: Config) {
-        server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
     }
 
     override suspend fun tearDown() {
@@ -126,7 +130,7 @@ internal class WireTcpCodecEcho(
 
     override suspend fun setUp(config: Config) {
         val (host, port) = config.peer()
-        client = TcpConnection.connect(host, port + 3).orReturn { error("no tcp connection: $it") }
+        client = tcpOwner.connectTcp(host, port + 3).orReturn { error("no tcp connection: $it") }
     }
 
     override suspend fun tearDown() {
@@ -144,7 +148,7 @@ internal suspend fun serveCodecEcho(
     bind: String?,
     port: Int,
 ) {
-    val tcp = TcpListener.bind(port, host = bind ?: "::").orReturn { error("tcp codec echo not bound: $it") }
+    val tcp = tcpOwner.bindTcp(port, host = bind ?: "::").orReturn { error("tcp codec echo not bound: $it") }
     tcp.serve {
         val peer = this
         try {

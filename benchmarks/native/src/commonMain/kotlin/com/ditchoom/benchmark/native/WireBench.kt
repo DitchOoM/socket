@@ -2,7 +2,6 @@
 
 package com.ditchoom.benchmark.native
 
-import com.ditchoom.tcp.TcpListener
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -26,12 +25,14 @@ import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
-import com.ditchoom.transport.TcpConnection
+import com.ditchoom.tcp.TcpListener
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformTcpListener
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.ConnectedDatagramChannel
@@ -50,6 +51,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 /**
  * Wire benchmarks: the client half of a pair whose server half is `knbench --serve` (any platform, another machine). The same
@@ -358,7 +362,7 @@ internal class WireTcpBulk : WireBench("wireTcpBulk", Kind.Throughput, unitsPerO
 
     override suspend fun setUp(config: Config) {
         val (host, port) = config.peer()
-        client = TcpConnection.connect(host, port + 2).orReturn { error("no tcp connection: $it") }
+        client = tcpOwner.connectTcp(host, port + 2).orReturn { error("no tcp connection: $it") }
         chunk = BufferFactory.Default.allocate(CHUNK.bytes)
         repeat(CHUNK) { chunk.writeByte('D'.code.toByte()) }
     }
@@ -396,7 +400,7 @@ internal suspend fun serveWire(
     val host = bind ?: "::"
     coroutineScope {
         launch(Dispatchers.Default) {
-            val tcp = TcpListener.bind(port + 2, host = bind ?: "::").orReturn { error("tcp not bound: $it") }
+            val tcp = tcpOwner.bindTcp(port + 2, host = bind ?: "::").orReturn { error("tcp not bound: $it") }
             tcp.serve {
                 val peer = this
                 var seen = 0L

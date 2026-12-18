@@ -107,12 +107,22 @@ internal class OwnedHttp(
     }
 
     /** A graceful end of this origin alone, as it runs: what cuts it ([cutoff]) and the one report every caller of the end gets. */
-    private class Ending(
-        val cutoff: CompletableDeferred<UnfinishedWhy> = CompletableDeferred(),
-        val report: CompletableDeferred<ShutdownReport> = CompletableDeferred(),
-    )
+    private class Ending {
+        val cutoff = CompletableDeferred<UnfinishedWhy>()
+        val report = CompletableDeferred<ShutdownReport>()
+    }
 
-    private val ending = AtomicReference<Ending?>(null)
+    /** How the wait of a graceful end came out: it finished, or something cut it for [why]. */
+    private sealed interface Waited {
+        object Finished : Waited
+
+        class Cut(
+            val why: UnfinishedWhy,
+        ) : Waited
+    }
+
+    private val ending = Ending()
+    private val gracefulStarted = AtomicBoolean(false)
 
     /**
      * This origin ending alone, [how]: its own report; it leaves its owner. An immediate end that comes while a graceful one runs
@@ -120,57 +130,50 @@ internal class OwnedHttp(
      */
     suspend fun closeAlone(how: Shutdown): ShutdownReport =
         when (how) {
-            Shutdown.Immediate -> {
-                val running = ending.load()
-                if (running == null) {
-                    shutdownReportOf(endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate))
-                } else {
+            Shutdown.Immediate ->
+                if (gracefulStarted.load()) {
                     // A graceful end is running or done: this one overtakes it, and both answer with its one report.
-                    running.cutoff.complete(UnfinishedWhy.Overtaken)
-                    running.report.await()
+                    ending.cutoff.complete(UnfinishedWhy.Overtaken)
+                    ending.report.await()
+                } else {
+                    shutdownReportOf(endImmediately(ScopeEnd.ShutdownCalled, UnfinishedWhy.Immediate))
                 }
-            }
-            is Shutdown.Graceful -> {
-                val mine = Ending()
-                if (!ending.compareAndSet(null, mine)) {
-                    ending.load()!!.report.await()
+            is Shutdown.Graceful ->
+                if (!gracefulStarted.compareAndSet(expectedValue = false, newValue = true)) {
+                    ending.report.await()
                 } else {
                     try {
-                        val report = gracefulOrCut(how, mine.cutoff)
-                        mine.report.complete(report)
-                        report
+                        gracefulOrCut(how).also { ending.report.complete(it) }
                     } catch (e: Throwable) {
-                        mine.report.cancel()
+                        ending.report.cancel()
                         throw e
                     }
                 }
-            }
         }
 
     private fun shutdownReportOf(end: OwnedEnd): ShutdownReport = shutdownReportOf(end.unfinished, end.unseen)
 
-    /** The graceful end, until its limit passes or [cutoff] says an immediate one overtook it; then what is left is cut. */
-    private suspend fun gracefulOrCut(
-        how: Shutdown.Graceful,
-        cutoff: CompletableDeferred<UnfinishedWhy>,
-    ): ShutdownReport =
+    /** The graceful end, until its limit passes or the [Ending.cutoff] says an immediate one overtook it; then what is left is cut. */
+    private suspend fun gracefulOrCut(how: Shutdown.Graceful): ShutdownReport =
         coroutineScope {
-            val limit = launch {
-                delay(how.within)
-                cutoff.complete(UnfinishedWhy.LimitReached)
-            }
+            val limit =
+                launch {
+                    delay(how.within)
+                    ending.cutoff.complete(UnfinishedWhy.LimitReached)
+                }
             val attempt = async(start = CoroutineStart.UNDISPATCHED) { graceful(CloseAsker.App, how.within) }
-            val cut: UnfinishedWhy? =
+            val waited: Waited =
                 select {
-                    attempt.onAwait { null }
-                    cutoff.onAwait { it }
+                    attempt.onAwait { Waited.Finished }
+                    ending.cutoff.onAwait { Waited.Cut(it) }
                 }
             limit.cancel()
-            if (cut == null) {
-                shutdownReportOf(attempt.await())
-            } else {
-                attempt.cancelAndJoin()
-                withContext(NonCancellable) { shutdownReportOf(endImmediately(ScopeEnd.ShutdownCalled, cut)) }
+            when (waited) {
+                Waited.Finished -> shutdownReportOf(attempt.await())
+                is Waited.Cut -> {
+                    attempt.cancelAndJoin()
+                    withContext(NonCancellable) { shutdownReportOf(endImmediately(ScopeEnd.ShutdownCalled, waited.why)) }
+                }
             }
         }
 

@@ -12,9 +12,9 @@ import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
-import com.ditchoom.tcp.allocate
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +39,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
+
 /**
  * Many small writes from concurrent callers on one connection, until the peer has read every byte: where packing
  * (several callers' writes in one `writev`) and the caller's inline write show. Messages per second.
@@ -59,9 +62,9 @@ open class TcpBurst {
     @Setup(Level.Trial)
     fun setUp() {
         runBlocking {
-            server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { drain(this) } }
-            client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+            client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         }
         messages =
             Array(WRITERS * PER_WRITER) {
@@ -76,7 +79,7 @@ open class TcpBurst {
     fun tearDown() {
         runBlocking {
             client.close()
-            server.close()
+            server.stopAccepting()
         }
         serverScope.cancel()
         messages.forEach { it.freeIfNeeded() }

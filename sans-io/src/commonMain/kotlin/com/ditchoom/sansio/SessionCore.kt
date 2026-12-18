@@ -253,7 +253,7 @@ public class Session internal constructor(
 
     /** When the lane first saw the close ask, and the ask its [closeAt] was computed from (a stricter one replaces it). */
     private var closeBegan = 0L
-    private var closeSeen: Life.Closing? = null
+    private var closeSeen: Life = Life.Running
     private var liveSince = 0L
     private var turn: LinkTurn = LinkTurn.None
 
@@ -562,7 +562,7 @@ public class Session internal constructor(
         phase = Phase.Down
         carriers = emptyList()
         closeAt = Long.MAX_VALUE
-        closeSeen = null
+        closeSeen = Life.Running
         return when (p) {
             is Phase.Up -> {
                 p.machine.onEnd(linkEnd, now)
@@ -637,7 +637,7 @@ public class Session internal constructor(
         val l = life.load()
         if (l is Life.Closing) {
             if (closeSeen !== l) {
-                val first = closeSeen == null
+                val first = closeSeen === Life.Running
                 if (first) closeBegan = now.raw
                 closeSeen = l
                 closeAt = closeBegan + l.within.inWholeNanoseconds.coerceAtMost(Long.MAX_VALUE - 1 - closeBegan)

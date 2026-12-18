@@ -1,3 +1,5 @@
+@file:OptIn(com.ditchoom.quic.InternalQuicApi::class)
+
 package com.ditchoom.soak
 
 import com.ditchoom.buffer.BufferFactory
@@ -21,7 +23,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.tuning.FlowControl
 import com.ditchoom.tcp.TcpListener
-import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.bindTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TcpConnection
@@ -41,6 +43,9 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
+
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 class TcpEnder(
     private val c: TcpConnection,
@@ -145,7 +150,7 @@ object SoakServer {
                             TransportConfig.Default
                         }
                     val cfg = mem.config(base).let { if (tls) it.withServerTls(identity) else it }
-                    val bound = TcpListener.bind(port, cfg, "127.0.0.1", 4096)
+                    val bound = tcpOwner.bindTcp(port, cfg, "127.0.0.1", 4096)
                     var server: TcpListener? = null
                     bound.fold({ server = it }, { Stats.add("bounce.rebind.retries") })
                     server?.let { s ->
@@ -216,19 +221,19 @@ object SoakServer {
                             }
                         when (which) {
                             0 -> {
-                                tcp.close()
+                                tcp.stopAccepting()
                                 delay(300)
                                 tcp = bindTcp(tcpPort, tcpMem, false)
                                 Stats.add("bounce.tcp")
                             }
                             1 -> {
-                                tls.close()
+                                tls.stopAccepting()
                                 delay(300)
                                 tls = bindTcp(tlsPort, tlsMem, true)
                                 Stats.add("bounce.tls")
                             }
                             else -> {
-                                quicB.close()
+                                quicB.closeAll()
                                 delay(300)
                                 quicB = bindQuic(quicBPort, quicBMem)
                                 Stats.add("bounce.quicB")
@@ -319,10 +324,10 @@ object SoakServer {
             println("server quitting: failures=${Failures.total()} ${Failures.summary()}")
             for ((k, v) in Stats.all()) println("STAT $k=$v")
             for (m in mems) println("END-LIVE ${m.kind} ${m.tap.live()} ${m.describe()}")
-            tcp.close()
-            tls.close()
-            quic.close()
-            quicB.close()
+            tcp.stopAccepting()
+            tls.stopAccepting()
+            quic.closeAll()
+            quicB.closeAll()
         }
         System.out.flush()
         Runtime.getRuntime().halt(0)
