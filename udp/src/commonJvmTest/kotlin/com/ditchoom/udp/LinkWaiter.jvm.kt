@@ -8,12 +8,12 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.ChannelWait
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.LinkWaits
-import java.nio.channels.SelectionKey
-import java.nio.channels.Selector
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetCalls
 import com.ditchoom.udp.natives.QnetCodes
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
 import kotlin.test.assertIs
 import kotlin.test.fail
 

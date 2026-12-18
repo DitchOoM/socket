@@ -39,7 +39,7 @@ class NativeLinksJvmTests {
         assertIs<QnetDatagramEngine>(links.engine)
         val server = peer()
         try {
-            val spec = specOf(loopback, pathOf(server), buffers, links.unconnectedClients)
+            val spec = specOf(loopback, pathOf(server), buffers, links.clients)
             val opened = assertIs<Opened.Link>(links.engine.open(spec))
             try {
                 val waits = assertIs<LinkWaits.Readiness>(opened.link.waits)
@@ -60,8 +60,8 @@ class NativeLinksJvmTests {
         val server = peer()
         try {
             val peerPath = pathOf(server)
-            val opened = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.unconnectedClients)))
-            val io = LinkedSocket(opened, links, peerPath, buffers, links.unconnectedClients).io()
+            val opened = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
+            val io = LinkedSocket(opened, links, peerPath, buffers, links.clients).io()
             val firstPort = opened.local.port
             val beside = assertIs<Beside.Opened>(io.openBeside(loopback, SocketTicket(1), SocketPin.Default))
             assertNotEquals(firstPort, beside.local.port, "the second socket shares the first one's port")

@@ -116,12 +116,12 @@ class QnetDatagramEngine(
 /** Whether this host has the native engine. */
 @InternalDatagramLoopApi
 sealed interface QnetEngineLoad {
-    class Ready(
+    data class Ready(
         val engine: QnetDatagramEngine,
     ) : QnetEngineLoad
 
     /** [why] names what is missing; the artifact to add is in its message. */
-    class Absent(
+    data class Absent(
         val why: QnetLoadRefusal,
     ) : QnetEngineLoad
 }
@@ -206,8 +206,18 @@ private fun makeSocketOn(
         }
         val sizes = spec.buffers
         if (sizes is SocketBufferSizes.Sized) {
-            block.putInt(QN_SPEC_RCVBUF, sizes.receive.inWholeBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-            block.putInt(QN_SPEC_SNDBUF, sizes.send.inWholeBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            block.putInt(
+                QN_SPEC_RCVBUF,
+                sizes.receive.inWholeBytes
+                    .coerceAtMost(Int.MAX_VALUE.toLong())
+                    .toInt(),
+            )
+            block.putInt(
+                QN_SPEC_SNDBUF,
+                sizes.send.inWholeBytes
+                    .coerceAtMost(Int.MAX_VALUE.toLong())
+                    .toInt(),
+            )
         }
         val fd = calls.udpOpenSocket(block.address)
         if (fd < 0) return MadeSocket.Failed(refusalOfOpen(fd))

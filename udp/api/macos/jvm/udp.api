@@ -766,12 +766,24 @@ public abstract interface class com/ditchoom/udp/QnetEngineLoad {
 
 public final class com/ditchoom/udp/QnetEngineLoad$Absent : com/ditchoom/udp/QnetEngineLoad {
 	public fun <init> (Lcom/ditchoom/udp/natives/QnetLoadRefusal;)V
+	public final fun component1 ()Lcom/ditchoom/udp/natives/QnetLoadRefusal;
+	public final fun copy (Lcom/ditchoom/udp/natives/QnetLoadRefusal;)Lcom/ditchoom/udp/QnetEngineLoad$Absent;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/QnetEngineLoad$Absent;Lcom/ditchoom/udp/natives/QnetLoadRefusal;ILjava/lang/Object;)Lcom/ditchoom/udp/QnetEngineLoad$Absent;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getWhy ()Lcom/ditchoom/udp/natives/QnetLoadRefusal;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/QnetEngineLoad$Ready : com/ditchoom/udp/QnetEngineLoad {
 	public fun <init> (Lcom/ditchoom/udp/QnetDatagramEngine;)V
+	public final fun component1 ()Lcom/ditchoom/udp/QnetDatagramEngine;
+	public final fun copy (Lcom/ditchoom/udp/QnetDatagramEngine;)Lcom/ditchoom/udp/QnetEngineLoad$Ready;
+	public static synthetic fun copy$default (Lcom/ditchoom/udp/QnetEngineLoad$Ready;Lcom/ditchoom/udp/QnetDatagramEngine;ILjava/lang/Object;)Lcom/ditchoom/udp/QnetEngineLoad$Ready;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEngine ()Lcom/ditchoom/udp/QnetDatagramEngine;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/udp/Reopened {

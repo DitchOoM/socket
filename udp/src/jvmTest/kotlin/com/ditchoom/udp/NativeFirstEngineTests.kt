@@ -59,7 +59,12 @@ internal class NativeFirstEngineTests {
             first.link.close()
             second.link.close()
         }
-        val told = recorder.recording().of(Udp).map { it.fact }.filterIsInstance<EngineFellBack>()
+        val told =
+            recorder
+                .recording()
+                .of(Udp)
+                .map { it.fact }
+                .filterIsInstance<EngineFellBack>()
         assertEquals(1, told.size, "the fall-back is told once, not at every open")
         assertEquals(Level.Warning, told[0].level)
         assertTrue(told[0].toString().contains("udp-natives-linux-x64"), "the fact names the artifact to add: ${told[0]}")
@@ -75,6 +80,12 @@ internal class NativeFirstEngineTests {
         } finally {
             opened.link.close()
         }
-        assertTrue(recorder.recording().of(Udp).map { it.fact }.none { it is EngineFellBack })
+        assertTrue(
+            recorder
+                .recording()
+                .of(Udp)
+                .map { it.fact }
+                .none { it is EngineFellBack },
+        )
     }
 }

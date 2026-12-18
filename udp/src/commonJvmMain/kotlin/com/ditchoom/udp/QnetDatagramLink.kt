@@ -50,7 +50,6 @@ import com.ditchoom.udp.natives.QnetCodes.QN_SOURCE_CONNECTED
 import com.ditchoom.udp.natives.QnetCodes.QN_SOURCE_NAMED
 import com.ditchoom.udp.natives.QnetCodes.QN_SOURCE_SHIFT
 import java.io.IOException
-import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import kotlin.concurrent.Volatile
 

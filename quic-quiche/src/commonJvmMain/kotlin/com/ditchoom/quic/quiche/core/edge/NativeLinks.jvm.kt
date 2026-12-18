@@ -42,6 +42,6 @@ internal actual fun nativeLinks(): NativeLinks {
         // the link lane's full suite failed intermittently with them on (a different test in each of three runs, none in two runs with
         // them off), and no run saw the ENOBUFS they are meant to return. Until that is understood, a connected socket and one datagram
         // per call is what macOS gets.
-        unconnectedClients = false,
+        clients = ClientSockets.ConnectedToPeer,
     )
 }

@@ -1,4 +1,10 @@
-@file:OptIn(InternalIoApi::class, InternalSocketApi::class, InternalDatagramLoopApi::class, ExperimentalSansIoApi::class, InternalQnetApi::class)
+@file:OptIn(
+    InternalIoApi::class,
+    InternalSocketApi::class,
+    InternalDatagramLoopApi::class,
+    ExperimentalSansIoApi::class,
+    InternalQnetApi::class,
+)
 
 package com.ditchoom.udp
 

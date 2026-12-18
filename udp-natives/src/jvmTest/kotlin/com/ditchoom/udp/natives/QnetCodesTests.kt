@@ -18,7 +18,12 @@ class QnetCodesTests {
 
     // The header's right-hand sides are a number, `(1 << n)`, or `1LL << n`.
     private fun evaluate(expression: String): Long {
-        val text = expression.removePrefix("(").removeSuffix(")").replace("LL", "").trim()
+        val text =
+            expression
+                .removePrefix("(")
+                .removeSuffix(")")
+                .replace("LL", "")
+                .trim()
         val shift = Regex("""(\d+)\s*<<\s*(\d+)""").matchEntire(text)
         if (shift != null) return shift.groupValues[1].toLong() shl shift.groupValues[2].toInt()
         return if (text.startsWith("0x")) text.removePrefix("0x").toLong(16) else text.toLong()
@@ -27,7 +32,12 @@ class QnetCodesTests {
     @Test
     fun everyConstantIsTheHeadersOwn() {
         for (field in QnetCodes::class.java.declaredFields) {
-            if (!java.lang.reflect.Modifier.isStatic(field.modifiers) || !field.name.startsWith("QN_")) continue
+            if (!java.lang.reflect.Modifier
+                    .isStatic(field.modifiers) ||
+                !field.name.startsWith("QN_")
+            ) {
+                continue
+            }
             field.isAccessible = true
             val value = (field.get(null) as Number).toLong()
             assertEquals(defined(field.name), value, field.name)

@@ -33,6 +33,9 @@ import com.ditchoom.udp.PortShare
 import com.ditchoom.udp.SocketBufferSizes
 import com.ditchoom.udp.UdpBatching
 
+/** How a client's sockets are set up: connected to the peer, or unconnected and naming it on each send. */
+internal enum class ClientSockets { ConnectedToPeer, UnconnectedNamingPeer }
+
 /** What a platform's native stack opens links with: an engine, or nothing. */
 @OptIn(InternalDatagramLoopApi::class)
 internal sealed interface NativeLinks {
@@ -49,7 +52,7 @@ internal sealed interface NativeLinks {
          * wait for kernel memory (macOS: `sendmsg_x` on a connected datagram socket sleeps, an unconnected one takes the per-message path
          * that returns ENOBUFS instead).
          */
-        val unconnectedClients: Boolean = false,
+        val clients: ClientSockets = ClientSockets.ConnectedToPeer,
     ) : NativeLinks
 }
 
@@ -65,7 +68,7 @@ internal class LinkedSocket(
     val peer: PathKey,
     val buffers: SocketBuffers,
     /** The sockets are unconnected, naming [peer] on each send and dropping what arrives from any other address. */
-    val unconnected: Boolean,
+    val clients: ClientSockets,
 )
 
 /**
@@ -87,7 +90,7 @@ internal fun openLinkedSocket(
             is NativeLinks.Absent -> return LinkedOpen.NotLinked
             is NativeLinks.Engine -> available
         }
-    val spec = specOf(bind, peer.peer, buffers, links.unconnectedClients)
+    val spec = specOf(bind, peer.peer, buffers, links.clients)
     return when (val opened = links.engine.open(spec)) {
         is Opened.Refused -> raise(Raised.Thrown(LinkSocketRefused(opened.refusal)), QuicCloseCircumstance.HandshakeFailed)
         is Opened.Link -> {
@@ -99,7 +102,7 @@ internal fun openLinkedSocket(
                 }
             LinkedOpen.Linked(
                 StackSocket.Linked(
-                    LinkedSocket(opened, links, peer.peer, buffers, links.unconnectedClients),
+                    LinkedSocket(opened, links, peer.peer, buffers, links.clients),
                     io,
                     SocketBound(sourceOf(links, opened, bind, peer.peer, buffers), GrantedBuffers(buffers, receive, send)),
                 ),
@@ -122,8 +125,8 @@ private fun sourceOf(
     buffers: SocketBuffers,
 ): PathKey {
     val local = opened.local.toPathKey()
-    if (!links.unconnectedClients || local.hi != 0L || local.lo != 0L) return local
-    val routed = links.engine.open(specOf(PathKey(bind.family, 0, bind.hi, bind.lo), peer, buffers, unconnected = false))
+    if (links.clients != ClientSockets.UnconnectedNamingPeer || local.hi != 0L || local.lo != 0L) return local
+    val routed = links.engine.open(specOf(PathKey(bind.family, 0, bind.hi, bind.lo), peer, buffers, ClientSockets.ConnectedToPeer))
     if (routed !is Opened.Link) return local
     val source = routed.local.toPathKey()
     routed.link.close()
@@ -147,11 +150,11 @@ internal fun specOf(
     bind: PathKey,
     peer: PathKey,
     buffers: SocketBuffers,
-    unconnected: Boolean,
+    clients: ClientSockets,
 ): LinkSpec =
     LinkSpec(
         local = bind.toPeerKey(),
-        peering = if (unconnected) Peering.Unconnected else Peering.Connected(peer.toPeerKey()),
+        peering = if (clients == ClientSockets.UnconnectedNamingPeer) Peering.Unconnected else Peering.Connected(peer.toPeerKey()),
         binding = NetworkBinding.DefaultRoute,
         share = PortShare.Alone,
         buffers = SocketBufferSizes.Sized(send = buffers.sendBytes.bytes, receive = buffers.receiveBytes.bytes),
@@ -169,12 +172,12 @@ internal fun LinkedSocket.io(): LinkBatchIo =
                 // A radio's network is the platform's to pin; the epoll engine opens on the default route only.
                 is SocketPin.Network -> BesideLink.Unpinnable
                 is SocketPin.Default ->
-                    when (val made = links.engine.open(specOf(bind, peer, buffers, unconnected))) {
+                    when (val made = links.engine.open(specOf(bind, peer, buffers, clients))) {
                         is Opened.Link -> BesideLink.Made(made, sourceOf(links, made, bind, peer, buffers))
                         is Opened.Refused -> BesideLink.Refused(Thrown(LinkSocketRefused(made.refusal)))
                     }
             }
         },
         links.probe,
-        unconnectedTo = if (unconnected) peer else null,
+        unconnectedTo = if (clients == ClientSockets.UnconnectedNamingPeer) peer else null,
     )
