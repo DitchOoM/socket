@@ -325,6 +325,38 @@ runs:
         "$GITHUB_WORKSPACE/.github/scripts/artifact-download-retry.sh" \
           qnet-linux-natives udp-natives/libs/qnet
 
+    # The TCP connection's native library of :tcp-natives (tcp-natives/libs/tcpnat/<platform>/lib/), which the natives job
+    # uploads on its own: it has its own sources and no cargo build, so it is not part of the quiche caches or artifact.
+    - name: Download prebuilt Linux tcpnat natives (this run)
+      id: tcpnat-download
+      if: inputs.natives-run-id == ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: tcpnat-linux-natives
+        path: tcp-natives/libs/tcpnat
+
+    - name: Download prebuilt Linux tcpnat natives (another run)
+      id: tcpnat-download-run
+      if: inputs.natives-run-id != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: tcpnat-linux-natives
+        path: tcp-natives/libs/tcpnat
+        run-id: ${{ inputs.natives-run-id }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Retry the tcpnat natives download
+      if: steps.tcpnat-download.outcome == 'failure' || steps.tcpnat-download-run.outcome == 'failure'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token || github.token }}
+        ARTIFACT_RUN_ID: ${{ inputs.natives-run-id }}
+      run: |
+        "$GITHUB_WORKSPACE/.github/scripts/artifact-download-retry.sh" \
+          tcpnat-linux-natives tcp-natives/libs/tcpnat
+
     # The action treats an edge 403 as non-retryable and gives up in ~400ms, which deletes the whole
     # job. Retried here, and a persistent failure prints which kind of 403 it was.
     - name: Retry the natives download
@@ -413,6 +445,8 @@ runs:
             if [ ! -f "$p" ]; then echo "::error::missing $p"; missing=1; else echo "ok: $p"; fi
           done
           p="udp-natives/libs/qnet/$d/lib/libditchoom_qnet.so"
+          if [ ! -f "$p" ]; then echo "::error::missing $p"; missing=1; else echo "ok: $p"; fi
+          p="tcp-natives/libs/tcpnat/$d/lib/libditchoom_tcpnat.so"
           if [ ! -f "$p" ]; then echo "::error::missing $p"; missing=1; else echo "ok: $p"; fi
         done
         [ "$missing" = 0 ] || {

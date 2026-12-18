@@ -36,6 +36,7 @@ import java.net.StandardSocketOptions
 import java.nio.ByteBuffer
 import java.nio.channels.ServerSocketChannel
 import java.nio.channels.SocketChannel
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -212,10 +213,10 @@ open class ScopedIoAllocationTest {
     fun aSendTheKernelTakesAllocatesNothing() =
         withLink { link, peer ->
             val bytes = BufferFactory.Default.allocate(MESSAGE.bytes)
-            val drain = ByteBuffer.allocateDirect(OPS * MESSAGE)
+            peer.drainInBackground()
             repeat(MESSAGE) { bytes.writeByte(1) }
             val rounds =
-                leastPerRound({ peer.drainReady(drain) }) {
+                leastPerRound({ }) {
                     repeat(OPS) {
                         bytes.resetForRead()
                         link.write(bytes).fold({ }, { error("$it") })
@@ -228,14 +229,14 @@ open class ScopedIoAllocationTest {
     fun aMessageSentAndOneReceivedAllocateAtMostTheirFrame() =
         withLink { link, peer ->
             val fill = ByteBuffer.allocateDirect(OPS * MESSAGE)
-            val drain = ByteBuffer.allocateDirect(OPS * MESSAGE)
+            peer.drainInBackground()
             repeat(OPS) {
                 fill.put(0)
                 fill.put((MESSAGE - 2).toByte())
                 fill.position(fill.position() + MESSAGE - 2)
             }
             val sent =
-                leastPerRound({ peer.drainReady(drain) }) { repeat(OPS) { link.write(MESSAGE, Padding).fold({ }, { error("$it") }) } }
+                leastPerRound({ }) { repeat(OPS) { link.write(MESSAGE, Padding).fold({ }, { error("$it") }) } }
             val received =
                 leastPerRound({ peer.fill(fill) }) {
                     repeat(OPS) { link.read(Padding) { n: Int -> check(n == MESSAGE) }.fold({ }, { error("$it") }) }
@@ -264,11 +265,21 @@ open class ScopedIoAllocationTest {
         }
     }
 
-    /** Reads off what the link has sent, so its next round never fills the kernel's buffers. */
-    private fun SocketChannel.drainReady(into: ByteBuffer) {
-        configureBlocking(false)
-        do into.clear() while (read(into) > 0)
-        configureBlocking(true)
+    /**
+     * Reads off what the link sends, on a thread of its own until the peer closes, so a send never waits on the unsent limit for a
+     * peer that reads only between rounds (a limit that holds a stalled peer's queue to 64 KiB is the point of it, and this test's
+     * peer must not look stalled to it). Only the sender's thread is measured.
+     */
+    private fun SocketChannel.drainInBackground() {
+        val peer = this
+        thread(name = "peer-drain", isDaemon = true) {
+            val sink = ByteBuffer.allocateDirect(1 shl 16)
+            try {
+                while (peer.read(sink.clear()) >= 0) Unit
+            } catch (_: java.io.IOException) {
+                // closed by the test
+            }
+        }
     }
 
     /** A frame of [MESSAGE] bytes, its length in the first two; the value is its size. */

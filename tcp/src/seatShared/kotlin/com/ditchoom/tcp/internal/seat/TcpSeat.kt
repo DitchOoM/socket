@@ -15,6 +15,7 @@ import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.io.loop.Ops
 import com.ditchoom.io.loop.SeatKey
 import com.ditchoom.io.loop.resumeOffThisThread
+import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.PlatformIOException
 import com.ditchoom.transport.SocketClosedException
 import kotlinx.coroutines.CancellableContinuation
@@ -69,6 +70,8 @@ internal class TcpSeat(
     val loop: ChannelLoop,
     /** Where the seat's reads take their buffers, and where a buffer the seat is done with goes back. */
     val chunks: ChunkSource,
+    /** Who keeps this connection's unsent bytes in the kernel within its limit. */
+    val limit: UnsentLimit = UnsentLimit.PlatformKept(NoLimitReason.UnsupportedHost("unspecified")),
 ) : ChannelSeat {
     /**
      * Resumes a caller whose write finished. On the loop: hand the caller back through its dispatcher. On a caller's
@@ -101,6 +104,7 @@ internal class TcpSeat(
             coalescing = WriteCoalescing.platformDefault,
             clock = loop.clock,
             start = SendCost.platformStart,
+            limit = limit,
         )
 
     /** Every write on the channel: inline while it is free, packed while one is in flight (see [SeatGathers]). */
@@ -289,6 +293,7 @@ internal class TcpSeat(
             Key.Unregistered, Key.Detached -> Unit
         }
         key = Key.Detached
+        limit.release()
     }
 
     private fun run(job: Job) {
@@ -340,6 +345,8 @@ internal class TcpSeat(
         override fun armWrite() = submit(Job.ArmWrite)
 
         override fun handOff() = submit(Job.Gather)
+
+        override fun readySince(now: Long): Long = loop.readySince(now)
 
         /** A writer gave up with its bytes in a gather: the seat closes (so a waiting reader learns it), then the channel. */
         override fun closeLink() {

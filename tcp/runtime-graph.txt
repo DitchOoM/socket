@@ -13,6 +13,7 @@ jsRuntimeElements transport
 jvmRuntimeElements com.ditchoom:buffer
 jvmRuntimeElements io-loop
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
+jvmRuntimeElements tcp-natives
 jvmRuntimeElements transport
 linuxArm64ApiElements com.ditchoom:buffer
 linuxArm64ApiElements io-loop

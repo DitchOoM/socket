@@ -26,15 +26,19 @@ expected="
 linux-x64    libquiche.so             x86-64
 linux-x64    libquiche_jni.so         x86-64
 linux-x64    libditchoom_qnet.so      x86-64
+linux-x64    libditchoom_tcpnat.so    x86-64
 linux-arm64  libquiche.so             aarch64
 linux-arm64  libquiche_jni.so         aarch64
 linux-arm64  libditchoom_qnet.so      aarch64
+linux-arm64  libditchoom_tcpnat.so    aarch64
 macos-x64    libquiche.dylib          x86_64
 macos-x64    libquiche_jni.dylib      x86_64
 macos-x64    libditchoom_qnet.dylib   x86_64
+macos-x64    libditchoom_tcpnat.dylib x86_64
 macos-arm64  libquiche.dylib          arm64
 macos-arm64  libquiche_jni.dylib      arm64
 macos-arm64  libditchoom_qnet.dylib   arm64
+macos-arm64  libditchoom_tcpnat.dylib arm64
 windows-x64  quiche_jni.dll           x86-64
 "
 
@@ -49,6 +53,7 @@ while read -r platform lib arch; do
   [ -n "$platform" ] || continue
   case "$lib" in
     libditchoom_qnet.*) artifact="udp-natives-$platform" ;;
+    libditchoom_tcpnat.*) artifact="tcp-natives-$platform" ;;
     *) artifact="quic-quiche-natives-$platform" ;;
   esac
   jar="$(jar_of "$artifact")"
@@ -77,6 +82,13 @@ for platform in $(awk '$2 ~ /^libditchoom_qnet/ {print $1}' <<< "$expected" | so
     bad "udp-natives-all does not bring udp-natives-$platform"
   grep -q "<artifactId>udp-natives-$platform</artifactId>" "$group/quic-quiche-natives-$platform/$version/quic-quiche-natives-$platform-$version.pom" 2>/dev/null ||
     bad "quic-quiche-natives-$platform does not bring udp-natives-$platform"
+done
+
+# The one that brings every platform's TCP send-limit library names each of them.
+tcp_all="$group/tcp-natives-all/$version/tcp-natives-all-$version.pom"
+for platform in $(awk '$2 ~ /^libditchoom_tcpnat/ {print $1}' <<< "$expected" | sort -u); do
+  grep -q "<artifactId>tcp-natives-$platform</artifactId>" "$tcp_all" 2>/dev/null ||
+    bad "tcp-natives-all does not bring tcp-natives-$platform"
 done
 
 quic="$(jar_of quic-jvm)"

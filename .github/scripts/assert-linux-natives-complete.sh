@@ -19,6 +19,8 @@
 #                            + the JNI-shim skip marker .jni-built-<quiche>                     (dotfile!)
 #   qnet (:udp-natives'), in the artifact of its own (qnet-linux-natives):
 #   linux-x64, linux-arm64   udp-natives/libs/qnet/<t>/lib/libditchoom_qnet.so + its marker .qnet-built-<source digest> (dotfile!)
+#   tcpnat (:tcp-natives'), in the artifact of its own (tcpnat-linux-natives):
+#   linux-x64, linux-arm64   tcp-natives/libs/tcpnat/<t>/lib/libditchoom_tcpnat.so + its marker .tcpnat-built-<source digest>
 #   android arm64-v8a        quic-quiche/src/androidMain/jniLibs/arm64-v8a/{libquiche.so,libquiche_jni.so}
 #                            udp-natives/src/androidMain/jniLibs/arm64-v8a/libditchoom_qnet.so
 #   windows-x64              quic-quiche/libs/quiche/windows-x64/lib/quiche_jni.dll — REQUIRED as of #515.
@@ -108,6 +110,9 @@ for t in linux-x64 linux-arm64; do
   q="udp-natives/libs/qnet/$t/lib"
   require_file "$q/libditchoom_qnet.so"
   require_marker_glob "$q" ".qnet-built-*"
+  tn="tcp-natives/libs/tcpnat/$t/lib"
+  require_file "$tn/libditchoom_tcpnat.so"
+  require_marker_glob "$tn" ".tcpnat-built-*"
 done
 
 d="quic-quiche/src/androidMain/jniLibs/arm64-v8a"
@@ -132,6 +137,6 @@ done
 echo "--- what IS there (dotfiles included): ---"
 # A listing that finds nothing is still a listing; `|| true` keeps a missing tree from masking the
 # real exit status below with find's own.
-( cd "$root" && find quic-quiche/libs/quiche quic-quiche/src/androidMain/jniLibs udp-natives/libs/qnet udp-natives/src/androidMain/jniLibs -type f 2>/dev/null | LC_ALL=C sort ) || true
+( cd "$root" && find quic-quiche/libs/quiche quic-quiche/src/androidMain/jniLibs udp-natives/libs/qnet udp-natives/src/androidMain/jniLibs tcp-natives/libs/tcpnat -type f 2>/dev/null | LC_ALL=C sort ) || true
 echo "--- a missing libquiche.so/.a/marker means the shared build or the JNI-shim Gradle step above FAILED — read its own ::error:: annotation, not a consumer's. ---"
 exit 1

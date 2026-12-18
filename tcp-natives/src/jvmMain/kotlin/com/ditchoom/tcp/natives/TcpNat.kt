@@ -1,0 +1,30 @@
+package com.ditchoom.tcp.natives
+
+/**
+ * The calls on a TCP connection's descriptor that Java cannot make, over whichever binding the runtime uses ([Backend]).
+ * Integers only: a negative answer of the three calls that return one is a negated `TN_E*` code of the library.
+ */
+@InternalTcpNatApi
+interface TcpNat {
+    enum class Backend { Jni, Ffm }
+
+    val backend: Backend
+
+    /** The descriptor of a `java.nio.channels.SocketChannel`, or -1 when [channel] is not one this JVM exposes it for. */
+    fun fdOf(channel: Any): Int
+
+    /** `TCP_NOTSENT_LOWAT` to [bytes]: 0, or a negated error. */
+    fun setUnsentLowat(
+        fd: Int,
+        bytes: Int,
+    ): Int
+
+    /** The `TCP_NOTSENT_LOWAT` now, or a negated error. */
+    fun unsentLowat(fd: Int): Long
+
+    /** The bytes in the kernel's send queue never sent, or a negated error. */
+    fun unsent(fd: Int): Long
+
+    /** The smoothed round trip in nanoseconds, 0 when unknown. */
+    fun roundTripNanos(fd: Int): Long
+}

@@ -476,6 +476,7 @@ final class com.ditchoom.io.loop/ChannelLoop : kotlinx.coroutines/Runnable { // 
     final fun detach(com.ditchoom.io.loop/SeatKey) // com.ditchoom.io.loop/ChannelLoop.detach|detach(com.ditchoom.io.loop.SeatKey){}[0]
     final fun lateness(): com.ditchoom.io.loop/LoopLateness // com.ditchoom.io.loop/ChannelLoop.lateness|lateness(){}[0]
     final fun now(): com.ditchoom.io.loop/Nanos // com.ditchoom.io.loop/ChannelLoop.now|now(){}[0]
+    final fun readySince(kotlin/Long): kotlin/Long // com.ditchoom.io.loop/ChannelLoop.readySince|readySince(kotlin.Long){}[0]
     final fun run() // com.ditchoom.io.loop/ChannelLoop.run|run(){}[0]
     final fun start() // com.ditchoom.io.loop/ChannelLoop.start|start(){}[0]
     final fun submit(com.ditchoom.io.loop/LoopTask) // com.ditchoom.io.loop/ChannelLoop.submit|submit(com.ditchoom.io.loop.LoopTask){}[0]

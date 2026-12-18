@@ -243,6 +243,48 @@ runs:
         done
         [ "$missing" = 0 ] || { echo "::error::Apple qnet natives missing: check the qnet-apple-natives upload of the natives job."; exit 1; }
 
+    # The TCP connection's native library of :tcp-natives (tcp-natives/libs/tcpnat/<platform>/lib/), uploaded on its own by `natives`.
+    - name: Download prebuilt Apple tcpnat natives (this run)
+      id: tcpnat-download
+      if: inputs.natives-run-id == ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: tcpnat-apple-natives
+        path: tcp-natives/libs/tcpnat
+
+    - name: Download prebuilt Apple tcpnat natives (another run)
+      id: tcpnat-download-run
+      if: inputs.natives-run-id != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: tcpnat-apple-natives
+        path: tcp-natives/libs/tcpnat
+        run-id: ${{ inputs.natives-run-id || github.run_id }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Retry the tcpnat natives download
+      if: steps.tcpnat-download.outcome == 'failure' || steps.tcpnat-download-run.outcome == 'failure'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token || github.token }}
+        ARTIFACT_RUN_ID: ${{ inputs.natives-run-id }}
+      run: |
+        "$GITHUB_WORKSPACE/.github/scripts/artifact-download-retry.sh" \
+          tcpnat-apple-natives tcp-natives/libs/tcpnat
+
+    - name: Verify Apple tcpnat libs are present
+      shell: bash
+      run: |
+        set -euo pipefail
+        missing=0
+        for d in macos-arm64 macos-x64; do
+          p="tcp-natives/libs/tcpnat/$d/lib/libditchoom_tcpnat.dylib"
+          if [ ! -f "$p" ]; then echo "::error::missing $p"; missing=1; else echo "ok: $p"; fi
+        done
+        [ "$missing" = 0 ] || { echo "::error::Apple tcpnat natives missing: check the tcpnat-apple-natives upload of the natives job."; exit 1; }
+
     # The action gives up at once on an edge 403, and on a Not Found the artifact service can answer for an
     # artifact it listed seconds after the upload finalized (run 44967402750). Retried here.
     - name: Retry the natives download

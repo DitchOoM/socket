@@ -430,6 +430,8 @@ kotlin {
             dependsOn(seatShared)
         }
         jvmMain.get().dependsOn(commonJvmMain)
+        // The unsent limit's native calls on a JVM (the library of tcp-natives-<host> is the application's to add, runtimeOnly).
+        jvmMain.dependencies { implementation(project(":tcp-natives")) }
         androidMain.get().dependsOn(commonJvmMain)
         // The seat logic's tests that need no thread, socket or JVM: they run wherever the seat does (JVM, Android, Linux).
         val seatSharedTest by creating {
@@ -612,6 +614,18 @@ ktlint {
     android.set(true)
     filter {
         exclude("**/generated/**")
+    }
+}
+
+// The tests that make real calls on a socket's descriptor (the unsent limit) load libditchoom_tcpnat from the classpath, as an
+// application does with its tcp-natives-<host> artifact: this host's library, staged by :tcp-natives.
+afterEvaluate {
+    tasks.named<Test>("jvmTest") {
+        classpath += files(project(":tcp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
+    }
+    // The other JVM test tasks (allocation gates, lanes) copy that classpath, so each one waits for the staging too.
+    tasks.withType<Test>().matching { it.name.startsWith("jvm") }.configureEach {
+        dependsOn(":tcp-natives:stageTcpnatNativeResources")
     }
 }
 
