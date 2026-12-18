@@ -63,6 +63,25 @@ class WebTransportSessionTableTests {
         }
 
     @Test
+    fun aConnectAfterTheConnectionSaidGoodbyeIsResetWithRequestRejectedAndTheSessionsInTheTableAreAskedToDrain() =
+        recordedTest {
+            val table = testSessions(limit = WebTransportSessionLimit(2u))
+            val first = assertIs<SessionAdmit.Admitted>(table.admit(QuicStreamId(0))).session
+            table.drainAll()
+            assertEquals(true, first.drainAsked.isCompleted, "the session in the table was asked to wind down")
+
+            val late = ConnectStreamPeer()
+            assertSame(SessionAdmit.GoingAway, table.admitConnect(connectStream(4, late)))
+            val rejected = Http3ErrorCode.REQUEST_REJECTED
+            assertEquals(
+                listOf(EndpointDid.Reset(rejected), EndpointDid.Stopped(rejected)),
+                late.did,
+                "no application saw it: it may go elsewhere",
+            )
+            assertSame(SessionLookup.NotFound, table.find(QuicStreamId(4)))
+        }
+
+    @Test
     fun aSessionThatHasEndedNoLongerCountsAgainstTheLimitWhileItsOwnerIsStillWritingTheClose() =
         recordedTest {
             val table = testSessions()

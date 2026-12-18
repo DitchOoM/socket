@@ -24,7 +24,9 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -33,7 +35,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
-/** The neutral facade over a real http3 server: [connect], [connectMultiplexed] with [MultiplexedWebTransport.openSession], and failures. */
+/** The neutral facade over a real http3 server: [connectWebTransport] in its forms, the owner, and failures. */
 class Http3WebTransportFacadeTest {
     private fun certPath(name: String): String {
         val url = this::class.java.classLoader.getResource("certs/$name") ?: error("Test cert not found: certs/$name")
@@ -42,6 +44,10 @@ class Http3WebTransportFacadeTest {
 
     private val tls = QuicTlsConfig(certChainPath = certPath("cert.crt"), privKeyPath = certPath("cert.key"))
     private val client = Http3WebTransportConfig(quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped))
+    private val sessions = SessionOwner()
+
+    @AfterTest
+    fun endSessions() = runBlocking { sessions.end() }
 
     private fun text(value: String): ReadBuffer =
         BufferFactory.managed().allocate(value.length.bytes).also {
@@ -88,7 +94,7 @@ class Http3WebTransportFacadeTest {
     fun connectAndTheBidiStreamEchoes() =
         recordedBlocking {
             echoServer { port ->
-                val session = webTransportSupport().connect("https://localhost:$port/wt", client)
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 try {
                     val stream = session.openBidiStream()
                     val out = text("hello")
@@ -104,26 +110,39 @@ class Http3WebTransportFacadeTest {
         }
 
     @Test
-    fun openSessionOnAMultiplexedConnectionOpensSessionsOnePerCall() =
+    fun theSessionBelongsToItsOwnerWhichAsksTheServerToDrainAndWaitsForTheServerToEndIt() =
+        recordedBlocking {
+            // The server ends its session when the owner's graceful end asks it to wind down (WT_DRAIN_SESSION): the end waits for that.
+            echoServer(
+                onSession = { server ->
+                    server.awaitDrain()
+                    server.close()
+                },
+            ) { port ->
+                val session = sessions.connect("https://localhost:$port/", client)
+                assertTrue(!session.isClosed)
+                val report =
+                    sessions.owner.shutdown(
+                        com.ditchoom.transport.Shutdown
+                            .Graceful(30.seconds),
+                    )
+                assertTrue(session.isClosed, "the owner's end ended the session")
+                assertEquals(com.ditchoom.transport.ShutdownReport.Clean, report, "the session finished in flight: nothing was left")
+            }
+        }
+
+    @Test
+    fun theBlockFormClosesTheSessionAndItsConnectionWhenItEnds() =
         recordedBlocking {
             echoServer { port ->
-                val multiplexed =
-                    (webTransportSupport() as WebTransportSupport.Multiplexed).connectMultiplexed(
-                        "https://localhost:$port/",
-                        client,
-                    )
-                try {
-                    val first = multiplexed.openSession("/one")
-                    assertEquals("echo:one", first.echo("one"))
-                    first.close(7u, "done")
-                    assertEquals(WebTransportCloseInfo(7u, "done"), withTimeout(10.seconds) { first.awaitClosed() })
-                    val second = multiplexed.openSession("/two")
-                    assertEquals("echo:two", second.echo("two"), "the connection serves the next session after the first closed")
-                    assertTrue(!second.isClosed)
-                    second.close()
-                } finally {
-                    multiplexed.close()
-                }
+                var seen: WebTransportSession? = null
+                val outcome =
+                    connectWebTransport("https://localhost:$port/wt", client) {
+                        seen = this
+                        echo("block")
+                    }
+                assertEquals("echo:block", outcome.getOrElse { fail("no session: $it") })
+                assertTrue(seen!!.isClosed, "the session is closed when the block ends")
             }
         }
 
@@ -139,26 +158,24 @@ class Http3WebTransportFacadeTest {
     fun aServerThatRejectsTheConnectIsATypedConnectRejected() =
         recordedBlocking {
             echoServer(accepting = false) { port ->
-                val raised = assertFailsWith<WebTransportException> { webTransportSupport().connect("https://localhost:$port/wt", client) }
-                assertEquals(WebTransportFailure.ConnectRejected(403), raised.failure)
+                val failed = sessions.owner.connectWebTransport("https://localhost:$port/wt", client)
+                val why = failed.fold({ fail("a rejected CONNECT made a session") }, { it })
+                assertEquals(WebTransportFailure.ConnectRejected(403), assertIs<WebTransportRejected>(why).failure)
             }
         }
 
     @Test
     fun anUnreachableServerIsASessionFailureNotAHang() =
         recordedBlocking {
-            val raised =
-                assertFailsWith<WebTransportException> {
-                    withTimeout(30.seconds) { webTransportSupport().connect("https://localhost:1/wt", client) }
-                }
-            assertIs<WebTransportFailure.SessionError>(raised.failure)
+            val failed = withTimeout(30.seconds) { sessions.owner.connectWebTransport("https://localhost:1/wt", client) }
+            failed.fold({ fail("an unreachable server made a session") }, { it })
             Unit
         }
 
     @Test
     fun aNonHttpsUrlIsRefusedBeforeAnythingIsDialed() =
         recordedBlocking {
-            assertFailsWith<IllegalArgumentException> { webTransportSupport().connect("http://localhost:4433/wt", client) }
+            assertFailsWith<IllegalArgumentException> { sessions.connect("http://localhost:4433/wt", client) }
             Unit
         }
 
@@ -166,7 +183,7 @@ class Http3WebTransportFacadeTest {
     fun aDatagramSentOnTheSessionIsAcceptedOrTyped() =
         recordedBlocking {
             echoServer { port ->
-                val session = webTransportSupport().connect("https://localhost:$port/wt", client)
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 try {
                     val ping = text("ping")
                     session.sendDatagram(ping)
@@ -184,7 +201,7 @@ class Http3WebTransportFacadeTest {
                 session.openSendStream { write(text("from-server"), com.ditchoom.quic.SendEnd.Finish) }
             }
             echoServer(onSession = { launchedBy -> server(launchedBy) }) { port ->
-                val session = webTransportSupport().connect("https://localhost:$port/wt", client)
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 try {
                     val incoming = withTimeout(10.seconds) { session.incomingUniStreams.first() }
                     assertEquals("from-server", withTimeout(10.seconds) { incoming.read() }.buffer().string())
@@ -218,7 +235,7 @@ class Http3WebTransportFacadeTest {
                     }
                 },
             ) { port ->
-                val session = webTransportSupport().connect("https://localhost:$port/wt", client)
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 try {
                     assertEquals("dgram", withTimeout(10.seconds) { session.datagrams.first() }.string())
                 } finally {
