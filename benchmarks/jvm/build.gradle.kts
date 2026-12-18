@@ -251,6 +251,7 @@ tasks.register<JavaExec>("multiConnectionLoad") {
         "-Dquiche.expectedJvmBackend=$expectedBackend",
         "-Dbench.certDir=${certDir.asFile.absolutePath}",
     )
+    providers.gradleProperty("quicheClientIo").orNull?.let { jvmArgs("-Dsocket.quic.client.io=$it") }
     if (!multiRelease) jvmArgs("-Djdk.util.jar.enableMultiRelease=false")
     if (quicheBackend == "jni") {
         dependsOn(quicheJniOnlyJar)
@@ -280,6 +281,7 @@ tasks.withType<JavaExec>().matching { it.name.endsWith("Benchmark") }.configureE
         "-Dquiche.expectedJvmBackend=$expectedBackend",
         "-Dbench.certDir=${certDir.asFile.absolutePath}",
     )
+    providers.gradleProperty("quicheClientIo").orNull?.let { jvmArgs("-Dsocket.quic.client.io=$it") }
     if (!multiRelease) jvmArgs("-Djdk.util.jar.enableMultiRelease=false")
     if (quicheBackend == "jni") {
         dependsOn(quicheJniOnlyJar)
