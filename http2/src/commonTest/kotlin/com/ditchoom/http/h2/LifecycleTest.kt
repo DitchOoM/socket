@@ -5,6 +5,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
+import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Mark
@@ -235,5 +236,49 @@ class LifecycleTest {
         rig.h.feed(buffer(frame(PING, 0, 0, ByteArray(8)).copyOfRange(0, 5)), Mark.Finished)
         assertTrue(rig.h.isEnded, "aborted, nothing written after Finished")
         assertIs<End.Truncated>(rig.client.verdict(End.Lost(LossKind.Other)))
+    }
+
+    @Test
+    fun cancelHalfWayThroughAnUploadResetsTheStreamWithCancelAndLeavesTheConnectionAndTheOthers() {
+        // Answer 4: the server must never read a cut upload as complete. The window holds the content at two bytes.
+        val rig = Rig(hello = settings(0x4 to 2L) + settingsAck)
+        rig.frames()
+        val (up, a) = rig.open(request(Method.Post, "/", "host" to "h"), Scripted(listOf("abcdef")), name = "up")
+        val (_, other) = rig.open(get, name = "other")
+        val before = rig.frames()
+        assertTrue(before.any { it.stream == 1 && it.type == DATA }, "part of the upload left: $before")
+        rig.client.cancel(up)
+        val after = rig.frames()
+        assertEquals(H2Code.Cancel.wire.toLong(), rig.resetCode(after, 1), "RST_STREAM(CANCEL), not END_STREAM: $after")
+        assertTrue((before + after).none { it.stream == 1 && it.flags and END_STREAM != 0 && it.type == DATA }, "the cut upload never ends")
+        assertEquals(-1L, rig.goAwayCode(after), "the connection goes on")
+        assertEquals(H2Code.Cancel, assertIs<End.WeReset>(a.end).code)
+        rig.feed(headers(3, END_STREAM, status200))
+        assertIs<End.PeerFinished>(other.end)
+    }
+
+    @Test
+    fun unfinishedNamesWhatNoResponseHeadAnsweredAsNotSentOrSentNoAckAndGoAwayRefusalsAreNotListedAgain() {
+        // Stream 1: head and part of its content left; stream 3: answered; stream 5: above the GOAWAY, refused (already told to its events).
+        val rig = Rig(hello = settings(0x4 to 2L) + settingsAck)
+        rig.frames()
+        rig.open(request(Method.Post, "/", "host" to "h"), Scripted(listOf("abcdef")), name = "up")
+        rig.open(get, name = "answered")
+        rig.open(get, name = "refused")
+        rig.frames()
+        rig.feed(headers(3, END_STREAM, status200))
+        rig.feed(frame(GOAWAY, 0, 0, int32(3) + int32(0)))
+        val owed = rig.client.unfinished()
+        val only = assertIs<RequestUnfinished.SentNoAck>(owed.single(), "$owed")
+        assertEquals(1L, only.id)
+        assertEquals(2L, only.bodySent.inWholeBytes, "what the window let out")
+    }
+
+    @Test
+    fun aStreamWhoseHeadWasNeverWrittenIsNotSent() {
+        val rig = Rig(room = 0, hello = ByteArray(0))
+        rig.open(get, name = "a")
+        val only = assertIs<RequestUnfinished.NotSent>(rig.client.unfinished().single())
+        assertEquals(1L, only.id)
     }
 }

@@ -241,11 +241,11 @@ class LateEventTest {
             val conn = ex.conn as Conn
             val r = Reception(o.pool, BufferFactory.managed(), 1024)
             val handler = FlowCollector<ReadBuffer> { }
-            val over = r.begin(conn, ex.lease, handler, NoPieceHandler)
+            val over = r.begin(0L, conn, ex.lease, handler, NoPieceHandler)
             r.settle(over, Reception.O_ENDED, End.WeFinished)
             r.finish(over).let { }
             assertTrue(r.isReusable)
-            r.begin(conn, ex.lease, handler, NoPieceHandler)
+            r.begin(0L, conn, ex.lease, handler, NoPieceHandler)
             val before = o.pool.refusedLate
             var released = 0
             val late = foreignByteSegments(listOf(ReadBuffer.EMPTY_BUFFER)) { released++ }
