@@ -48,28 +48,12 @@ class CancelledAsTheEngineAnswersTests {
                 caller().cancel()
             }
 
-        override suspend fun <R> connect(
-            peer: QuicPeer,
-            options: QuicOptions,
-            transport: TransportConfig,
-            timeout: Duration,
-            block: suspend (QuicConnection) -> R,
-        ): QuicConnect<R> = error("the block form closes its own")
-
         override suspend fun serve(
             port: Int,
             host: String,
             tls: QuicTlsConfig,
             options: QuicOptions,
         ): QuicServe<QuicListener> = QuicServe.Serving(countingCloses<QuicListener>()).also { caller().cancel() }
-
-        override suspend fun <R> serve(
-            port: Int,
-            host: String,
-            tls: QuicTlsConfig,
-            options: QuicOptions,
-            block: suspend (QuicListener) -> R,
-        ): QuicServe<R> = error("the block form closes its own")
     }
 
     private val observed = TransportConfig.Default.observe(Quic.Info, Observer { })

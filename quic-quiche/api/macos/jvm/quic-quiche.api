@@ -7,12 +7,10 @@ public final class com/ditchoom/quic/quiche/QuicOverChannelKt {
 
 public final class com/ditchoom/quic/quiche/Quiche : com/ditchoom/quic/QuicEngine {
 	public static final field INSTANCE Lcom/ditchoom/quic/quiche/Quiche;
-	public fun connect-gwCluXo (Lcom/ditchoom/quic/QuicPeer;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun connect-zkXUZaI (Lcom/ditchoom/quic/QuicPeer;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun connectOver-myKFqkg (Lcom/ditchoom/udp/AddressedDatagramChannel;Lcom/ditchoom/quic/QuicCandidate;Ljava/lang/String;Lcom/ditchoom/quic/QuicOptions;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getPeerCertificates ()Lcom/ditchoom/quic/trust/PeerCertificateSupport;
 	public fun serve (ILjava/lang/String;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun serve (ILjava/lang/String;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun serveOver (Lcom/ditchoom/udp/AddressedDatagramChannel;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
 }

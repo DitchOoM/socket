@@ -135,7 +135,7 @@ class AndroidQuicMigrationTests {
     private suspend fun <R> withStream(
         connection: QuicConnection,
         block: suspend (QuicStream) -> R,
-    ): R = connection.openStream(block).getOrElse { throw AssertionError("no stream: $it") }
+    ): R = connection.openStream { block(this) }.getOrElse { throw AssertionError("no stream: $it") }
 
     /**
      * Each UDP-block test asserts its premise before its conclusion: the block dropped this app's

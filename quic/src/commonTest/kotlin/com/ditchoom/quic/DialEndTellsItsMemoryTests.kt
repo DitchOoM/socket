@@ -42,31 +42,12 @@ class DialEndTellsItsMemoryTests {
             return ending()
         }
 
-        override suspend fun <R> connect(
-            peer: QuicPeer,
-            options: QuicOptions,
-            transport: TransportConfig,
-            timeout: Duration,
-            block: suspend (QuicConnection) -> R,
-        ): QuicConnect<R> {
-            transport.bufferFactory.allocate(LEAKED)
-            return ending()
-        }
-
         override suspend fun serve(
             port: Int,
             host: String,
             tls: QuicTlsConfig,
             options: QuicOptions,
         ): QuicServe<QuicListener> = error("not dialled")
-
-        override suspend fun <R> serve(
-            port: Int,
-            host: String,
-            tls: QuicTlsConfig,
-            options: QuicOptions,
-            block: suspend (QuicListener) -> R,
-        ): QuicServe<R> = error("not dialled")
     }
 
     private val recorder = Recorder(1.MiB, WhenFull.DropOldest)

@@ -2224,11 +2224,9 @@ public final class com/ditchoom/quic/QuicEndsKt {
 }
 
 public abstract interface class com/ditchoom/quic/QuicEngine {
-	public abstract fun connect-gwCluXo (Lcom/ditchoom/quic/QuicPeer;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun connect-zkXUZaI (Lcom/ditchoom/quic/QuicPeer;Lcom/ditchoom/quic/QuicOptions;Lcom/ditchoom/transport/TransportConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getPeerCertificates ()Lcom/ditchoom/quic/trust/PeerCertificateSupport;
 	public abstract fun serve (ILjava/lang/String;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun serve (ILjava/lang/String;Lcom/ditchoom/quic/QuicTlsConfig;Lcom/ditchoom/quic/QuicOptions;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/quic/QuicEntryKt {

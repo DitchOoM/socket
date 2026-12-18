@@ -1,0 +1,101 @@
+@file:OptIn(ExperimentalDatagramApi::class)
+
+package com.ditchoom.quic.quiche.core.edge
+
+import com.ditchoom.leakkit.leakedMemory
+import com.ditchoom.quic.IdleTimeout
+import com.ditchoom.quic.PeerVerification
+import com.ditchoom.quic.QuicAccept
+import com.ditchoom.quic.QuicCandidate
+import com.ditchoom.quic.QuicConnect
+import com.ditchoom.quic.QuicListener
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.getOrElse
+import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.connectQuicOnCore
+import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
+import com.ditchoom.quic.quiche.serveQuicOnCore
+import com.ditchoom.testkit.flight.recordedTest
+import com.ditchoom.testkit.net.FakeNetwork
+import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.IpFamily
+import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertIs
+import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * A listener that stopped accepting takes no new client but keeps its port and the connections it has: real quiche on both
+ * ends, the datagrams crossing a fake network. The outcomes are the assertions, never a time: a new client's connect does not
+ * succeed, and the connection that was there before goes on echoing over the same port.
+ */
+class ListenerStopsAcceptingTests {
+    @Test
+    fun aListenerThatStoppedAcceptingRefusesANewClientAndKeepsItsPortAndItsConnection() =
+        recordedTest(timeout = 60.seconds) {
+            val net = FakeNetwork(this)
+            net.path(oneWay = 5.milliseconds)
+            withContext(Dispatchers.Default) {
+                val serverPort = net.udp("chat.test", SERVER_PORT)
+                val first = net.udp("first.test")
+                val second = net.udp("second.test")
+                val served =
+                    assertIs<QuicServe.Serving<QuicListener>>(
+                        serveQuicOnCore(FakeDatagramChannel.over(net, serverPort), platformTlsConfig(), options, memory = leakedMemory()),
+                    )
+                val listener = served.value
+                val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
+                val at = QuicCandidate(ResolvedAddress(net.addressOf("chat.test"), IpFamily.V4), SERVER_PORT)
+                val before =
+                    connectQuicOnCore(FakeDatagramChannel.over(net, first), at, "localhost", options, 30.seconds, memory = leakedMemory())
+                        .getOrElse { throw AssertionError("not connected before the listener stopped: $it") }
+                assertSharedPortEchoes(before, 0)
+
+                listener.stopAccepting()
+
+                val after =
+                    connectQuicOnCore(FakeDatagramChannel.over(net, second), at, "localhost", options, 2.seconds, memory = leakedMemory())
+                assertIs<QuicConnect.Failed>(after, "a new client's Initial is dropped, so nothing connects: $after")
+                assertSharedPortEchoes(before, 1)
+                before.close(Shutdown.Immediate)
+                handlers.cancel()
+                listener.close()
+            }
+        }
+
+    @Test
+    fun aListenerThatStoppedAcceptingAnswersWhatWasOfferedThenClosed() =
+        recordedTest(timeout = 60.seconds) {
+            val net = FakeNetwork(this)
+            net.path(oneWay = 5.milliseconds)
+            withContext(Dispatchers.Default) {
+                val serverPort = net.udp("chat.test", SERVER_PORT)
+                val served =
+                    assertIs<QuicServe.Serving<QuicListener>>(
+                        serveQuicOnCore(FakeDatagramChannel.over(net, serverPort), platformTlsConfig(), options, memory = leakedMemory()),
+                    )
+                val listener = served.value
+                listener.stopAccepting()
+                assertSame(QuicAccept.Closed, listener.accept())
+                listener.close()
+            }
+        }
+
+    private companion object {
+        const val SERVER_PORT = 4433
+        val options =
+            QuicOptions(
+                applicationProtocols = listOf(ApplicationProtocol("test")),
+                peerVerification = PeerVerification.Skipped,
+                idleTimeout = IdleTimeout.After(10.seconds),
+            )
+    }
+}
