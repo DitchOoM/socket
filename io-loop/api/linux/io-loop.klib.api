@@ -160,6 +160,7 @@ abstract interface <#A: com.ditchoom.io.loop/InboxItem<#A>, #B: kotlin/Any?> com
 abstract interface com.ditchoom.io.loop/ChannelSeat { // com.ditchoom.io.loop/ChannelSeat|null[0]
     abstract fun loopStopped(com.ditchoom.io.loop/LoopStopped) // com.ditchoom.io.loop/ChannelSeat.loopStopped|loopStopped(com.ditchoom.io.loop.LoopStopped){}[0]
     abstract fun ready(kotlin/Int) // com.ditchoom.io.loop/ChannelSeat.ready|ready(kotlin.Int){}[0]
+    open fun loopLate(com.ditchoom.io/LateLoop) // com.ditchoom.io.loop/ChannelSeat.loopLate|loopLate(com.ditchoom.io.LateLoop){}[0]
 }
 
 abstract interface com.ditchoom.io.loop/LoopPass { // com.ditchoom.io.loop/LoopPass|null[0]
