@@ -1,5 +1,6 @@
 package com.ditchoom.soak
 
+import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.PeerReason
@@ -117,6 +118,41 @@ class JudgingTest {
         RestartEnds.add("quicB", "STREAM_END", noError, "no window")
         RestartEnds.judge(emptyList(), Long.MAX_VALUE)
         assertEquals(before + 1, Failures.total())
+    }
+
+    @Test
+    fun aTcpResetIsExplainedOnlyInsideARestartOfThatListener() {
+        val reset = End.PeerReset(EndCode.None)
+        val now = System.currentTimeMillis()
+        val open = listOf(BounceWindow("tcp", now - 10_000, BounceWindow.OPEN))
+        assertTrue(Judging.isExpectedTcpRestartReset("tcp", reset, now, open))
+        assertFalse(Judging.isExpectedTcpRestartReset("tcp", reset, now - 20_000, open), "before the restart began")
+        assertFalse(Judging.isExpectedTcpRestartReset("tls", reset, now, open), "another listener's restart")
+        assertFalse(
+            Judging.isExpectedTcpRestartReset("quicB", reset, now, listOf(BounceWindow("quicB", now - 10_000, BounceWindow.OPEN))),
+            "QUIC",
+        )
+        assertFalse(Judging.isExpectedTcpRestartReset("tcp", End.PeerFinished, now, open), "a FIN")
+        assertFalse(Judging.isExpectedTcpRestartReset("tcp", null, now, open), "no end")
+        assertFalse(
+            Judging.isExpectedTcpRestartReset("tcp", reset, now + 100_000, listOf(BounceWindow("tcp", now - 10_000, now - 5_000))),
+            "after the notice time",
+        )
+    }
+
+    @Test
+    fun aSilentLinkResetInsideARestartIsCountedAndOutsideItIsAFailure() {
+        val before = Failures.total()
+        val reset = End.PeerReset(EndCode.None)
+        RestartEnds.add("tcp", "SILENT_CLIENT", reset, "inside")
+        RestartEnds.add("tcp", "SILENT_SERVER", DeadlinePassed(0L), "a deadline is never a restart's effect")
+        val now = System.currentTimeMillis()
+        RestartEnds.judge(listOf(BounceWindow("tcp", now - 10_000, BounceWindow.OPEN)), Long.MAX_VALUE)
+        assertEquals(before + 1, Failures.total())
+        assertEquals(1L, Expected.all()["TcpRestartReset.tcp.SILENT_CLIENT"])
+        RestartEnds.add("tcp", "SILENT_CLIENT", reset, "no window")
+        RestartEnds.judge(emptyList(), Long.MAX_VALUE)
+        assertEquals(before + 2, Failures.total())
     }
 
     private val listing =

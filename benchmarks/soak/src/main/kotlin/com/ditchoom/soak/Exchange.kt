@@ -43,6 +43,9 @@ class Exp(
     val extra: Long,
 )
 
+/** How long a link whose write failed is still read, to learn how its read side ended. */
+const val READ_END_GRACE_MS = 3_000L
+
 class ExchangeResult {
     var wrote: Failure? = null
     var readEnd: Failure? = null
@@ -225,7 +228,14 @@ suspend fun <L> exchange(
             ok = put(T_BYE, res.bytesSent, 0, res.framesSent.toLong())
             res.byeSent = ok
         }
-        if (!ok) reader?.cancel() else reader?.join()
+        if (!ok) {
+            // The write failed first. The reader is not cancelled at once: the read side of the same link is given a moment to say how it
+            // ended, so `read=none` means the read side did not end in that time, not that the harness stopped looking.
+            kotlinx.coroutines.withTimeoutOrNull(READ_END_GRACE_MS) { reader?.join() }
+            reader?.cancel()
+        } else {
+            reader?.join()
+        }
     }
     return res
 }
