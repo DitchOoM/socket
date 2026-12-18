@@ -189,12 +189,12 @@ class PackingWriterTests {
         }
 
     @Test
-    fun aCancelledCallerWhoseBytesAreInFlightIsTheSinksCall() =
+    fun aCancelledCallerWhoseBytesAreInFlightLeavesTheWriteToFinishAndEndsNoLink() =
         runTest {
             val w = async(start = CoroutineStart.UNDISPATCHED) { writer.write(bytes("a")) }
             w.cancel()
             runCurrent()
-            assertEquals(1, sink.takenCancels)
+            assertEquals(0, sink.takenCancels, "a cancel ends no link: the message goes out whole")
             sink.complete()
         }
 

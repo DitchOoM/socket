@@ -80,7 +80,7 @@ class NowWriteCancelChecked : NowWriteCancelModel() {
                 it.resetForRead()
             },
         ) as NowWrite
-    private val waiting = AtomicReference<CompletableDeferred<Unit>?>(null)
+    private val waiting = AtomicReference<CompletableDeferred<Boolean>?>(null)
     private val left = AtomicBoolean()
 
     override fun leave() {
@@ -89,16 +89,16 @@ class NowWriteCancelChecked : NowWriteCancelModel() {
         waiting.set(wait)
         // The wait is awaited by the caller; the model returns it when told.
         if (wait.isCompleted) {
-            finish()
+            finish(wait.getCompleted())
         } else {
-            wait.invokeOnCompletion { finish() }
+            wait.invokeOnCompletion { finish(wait.getCompleted()) }
         }
     }
 
-    private fun finish() {
+    private fun finish(frees: Boolean) {
         if (left.compareAndSet(false, true)) {
             callerReturned()
-            now.free()
+            if (frees) now.free()
         }
     }
 

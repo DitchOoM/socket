@@ -303,9 +303,11 @@ open class NodeSocket(
             throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
         }
         val written = packerFor(socket).writeGroupWithin(buffers, deadline)
-        if (written == WRITE_EXPIRED) {
-            cleanSocket(socket)
-            netSocket = null
+        if (written < 0) {
+            if (written == WRITE_EXPIRED) {
+                cleanSocket(socket)
+                netSocket = null
+            }
             throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
         }
         buffers.movedPastWritten()

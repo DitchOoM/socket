@@ -303,6 +303,15 @@ final class com.ditchoom.outcome/LimitExceeded : com.ditchoom.outcome/Rejected {
     final fun toString(): kotlin/String // com.ditchoom.outcome/LimitExceeded.toString|toString(){}[0]
 }
 
+final class com.ditchoom.outcome/NotEncoded : com.ditchoom.outcome/Rejected { // com.ditchoom.outcome/NotEncoded|null[0]
+    constructor <init>(kotlin/Throwable) // com.ditchoom.outcome/NotEncoded.<init>|<init>(kotlin.Throwable){}[0]
+
+    final val cause // com.ditchoom.outcome/NotEncoded.cause|{}cause[0]
+        final fun <get-cause>(): kotlin/Throwable // com.ditchoom.outcome/NotEncoded.cause.<get-cause>|<get-cause>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.outcome/NotEncoded.toString|toString(){}[0]
+}
+
 final class com.ditchoom.outcome/NotNegotiated : com.ditchoom.outcome/Rejected { // com.ditchoom.outcome/NotNegotiated|null[0]
     constructor <init>(com.ditchoom.outcome/Feature) // com.ditchoom.outcome/NotNegotiated.<init>|<init>(com.ditchoom.outcome.Feature){}[0]
 

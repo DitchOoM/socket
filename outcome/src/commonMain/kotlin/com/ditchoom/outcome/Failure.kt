@@ -39,6 +39,16 @@ public class TooLarge(
     override fun toString(): String = "Failure/Rejected/TooLarge(size=$size, max=$max)"
 }
 
+/**
+ * What the caller asked to send could not be turned into bytes: its encoder or builder threw [cause]. Nothing was sent, the
+ * memory it took is back, and the link goes on, so the next write is as good as the one before the failed one. The text names no cause: read [cause].
+ */
+public class NotEncoded(
+    public val cause: Throwable,
+) : Rejected {
+    override fun toString(): String = "Failure/Rejected/NotEncoded"
+}
+
 /** A local choice asked [asked] for [which], where [allowed] is the bound. */
 public class LimitExceeded(
     public val which: Limit,

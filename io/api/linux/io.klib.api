@@ -245,6 +245,7 @@ abstract interface com.ditchoom.io.chunk/GatherSink { // com.ditchoom.io.chunk/G
 
     abstract fun gather(com.ditchoom.io.chunk/PendingWrite, kotlin/Int) // com.ditchoom.io.chunk/GatherSink.gather|gather(com.ditchoom.io.chunk.PendingWrite;kotlin.Int){}[0]
     abstract fun takenCancelled() // com.ditchoom.io.chunk/GatherSink.takenCancelled|takenCancelled(){}[0]
+    open fun abandoned(kotlin/Boolean) // com.ditchoom.io.chunk/GatherSink.abandoned|abandoned(kotlin.Boolean){}[0]
 }
 
 abstract interface com.ditchoom.io.chunk/PoolBackedMemory { // com.ditchoom.io.chunk/PoolBackedMemory|null[0]
@@ -1262,7 +1263,7 @@ final class com.ditchoom.io.chunk/LeaseTable { // com.ditchoom.io.chunk/LeaseTab
 final class com.ditchoom.io.chunk/NowWrite : com.ditchoom.io.chunk/PendingWrite { // com.ditchoom.io.chunk/NowWrite|null[0]
     constructor <init>(com.ditchoom.io.chunk/PackingWriter, com.ditchoom.io.chunk/WriterResume) // com.ditchoom.io.chunk/NowWrite.<init>|<init>(com.ditchoom.io.chunk.PackingWriter;com.ditchoom.io.chunk.WriterResume){}[0]
 
-    final var buffer // com.ditchoom.io.chunk/NowWrite.buffer|{}buffer[0]
+    final val buffer // com.ditchoom.io.chunk/NowWrite.buffer|{}buffer[0]
         final fun <get-buffer>(): com.ditchoom.buffer/ReadBuffer // com.ditchoom.io.chunk/NowWrite.buffer.<get-buffer>|<get-buffer>(){}[0]
 
     final fun begin(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.io.chunk/NowWrite.begin|begin(com.ditchoom.buffer.ReadBuffer){}[0]
@@ -1291,6 +1292,10 @@ final class com.ditchoom.io.chunk/OwnedChunks : com.ditchoom.io.chunk/ChunkReads
 final class com.ditchoom.io.chunk/PackingWriter { // com.ditchoom.io.chunk/PackingWriter|null[0]
     constructor <init>(com.ditchoom.io.chunk/GatherSink, com.ditchoom.io.chunk/WriteTally = ..., com.ditchoom.io.chunk/WriterResume) // com.ditchoom.io.chunk/PackingWriter.<init>|<init>(com.ditchoom.io.chunk.GatherSink;com.ditchoom.io.chunk.WriteTally;com.ditchoom.io.chunk.WriterResume){}[0]
 
+    final val abandonedPending // com.ditchoom.io.chunk/PackingWriter.abandonedPending|{}abandonedPending[0]
+        final fun <get-abandonedPending>(): kotlin/Boolean // com.ditchoom.io.chunk/PackingWriter.abandonedPending.<get-abandonedPending>|<get-abandonedPending>(){}[0]
+    final val giveUpsWithBytesOut // com.ditchoom.io.chunk/PackingWriter.giveUpsWithBytesOut|{}giveUpsWithBytesOut[0]
+        final fun <get-giveUpsWithBytesOut>(): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.giveUpsWithBytesOut.<get-giveUpsWithBytesOut>|<get-giveUpsWithBytesOut>(){}[0]
     final val stagedCount // com.ditchoom.io.chunk/PackingWriter.stagedCount|{}stagedCount[0]
         final fun <get-stagedCount>(): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.stagedCount.<get-stagedCount>|<get-stagedCount>(){}[0]
     final val stagedFirst // com.ditchoom.io.chunk/PackingWriter.stagedFirst|{}stagedFirst[0]
@@ -1307,9 +1312,10 @@ final class com.ditchoom.io.chunk/PackingWriter { // com.ditchoom.io.chunk/Packi
     final fun joinQueued() // com.ditchoom.io.chunk/PackingWriter.joinQueued|joinQueued(){}[0]
     final fun startDeferred() // com.ditchoom.io.chunk/PackingWriter.startDeferred|startDeferred(){}[0]
     final fun submit(com.ditchoom.io.chunk/PendingWrite) // com.ditchoom.io.chunk/PackingWriter.submit|submit(com.ditchoom.io.chunk.PendingWrite){}[0]
+    final fun sweepOwned(): kotlin/Boolean // com.ditchoom.io.chunk/PackingWriter.sweepOwned|sweepOwned(){}[0]
     final fun writeGroupNow(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Any // com.ditchoom.io.chunk/PackingWriter.writeGroupNow|writeGroupNow(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
     final fun writeNow(com.ditchoom.buffer/ReadBuffer): kotlin/Any // com.ditchoom.io.chunk/PackingWriter.writeNow|writeNow(com.ditchoom.buffer.ReadBuffer){}[0]
-    final suspend fun giveUp(com.ditchoom.io.chunk/PendingWrite) // com.ditchoom.io.chunk/PackingWriter.giveUp|giveUp(com.ditchoom.io.chunk.PendingWrite){}[0]
+    final suspend fun giveUp(com.ditchoom.io.chunk/PendingWrite, kotlin/Boolean = ...): kotlin/Boolean // com.ditchoom.io.chunk/PackingWriter.giveUp|giveUp(com.ditchoom.io.chunk.PendingWrite;kotlin.Boolean){}[0]
     final suspend fun write(com.ditchoom.buffer/ReadBuffer): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.write|write(com.ditchoom.buffer.ReadBuffer){}[0]
     final suspend fun writeGroup(kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>): kotlin/Int // com.ditchoom.io.chunk/PackingWriter.writeGroup|writeGroup(kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>){}[0]
 }
