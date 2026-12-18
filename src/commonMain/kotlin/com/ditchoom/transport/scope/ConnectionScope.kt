@@ -76,16 +76,6 @@ class ConnectionScope private constructor(
     private val tie = AtomicReference<DisposableHandle?>(null)
     private val inParent = AtomicReference<Placed?>(null)
 
-    /**
-     * Tests only: called once an end of one held thing is fully taken (its result kept, its slot free). A test that must move the
-     * clock only after one thing ended in time waits on this; nothing else says when the background closer got that far.
-     */
-    private val afterEachEnd = AtomicReference<((Owned) -> Unit)?>(null)
-
-    internal fun onEachEndTaken(call: (Owned) -> Unit) {
-        afterEachEnd.store(call)
-    }
-
     init {
         if (birth is ScopeState.Ended) {
             table.seal()
@@ -331,7 +321,9 @@ class ConnectionScope private constructor(
                 CloseFailedUnfinished.end(owned.at, t)
             }
         table.finish(held)
-        afterEachEnd.load()?.invoke(owned)
+        config.watch.tell(Scopes, if (end.unfinished.isEmpty() && end.unseen == 0) Level.Info else Level.Warning) {
+            ScopeItemEnded(at, owned.at, end.unfinished.size, end.unseen, end.unfinished.firstOrNull()?.why)
+        }
         return end
     }
 

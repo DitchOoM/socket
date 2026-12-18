@@ -2060,6 +2060,23 @@ public final class com/ditchoom/transport/ScopeEnded : com/ditchoom/outcome/Reje
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/ScopeItemEnded : com/ditchoom/sansio/Fact, com/ditchoom/transport/ScopeObserved {
+	public final fun component1 ()Lcom/ditchoom/sansio/Where;
+	public final fun component2 ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()Lcom/ditchoom/transport/UnfinishedWhy;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getItem ()Lcom/ditchoom/sansio/Where$Link;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getUnfinished ()I
+	public final fun getUnseen ()I
+	public final fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public abstract interface class com/ditchoom/transport/ScopeObserved : com/ditchoom/sansio/Observed {
 }
 

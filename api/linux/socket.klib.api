@@ -4369,6 +4369,30 @@ final class com.ditchoom.transport/ScopeEnded : com.ditchoom.outcome/Rejected { 
     final fun toString(): kotlin/String // com.ditchoom.transport/ScopeEnded.toString|toString(){}[0]
 }
 
+final class com.ditchoom.transport/ScopeItemEnded : com.ditchoom.sansio/Fact, com.ditchoom.transport/ScopeObserved { // com.ditchoom.transport/ScopeItemEnded|null[0]
+    final val at // com.ditchoom.transport/ScopeItemEnded.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport/ScopeItemEnded.at.<get-at>|<get-at>(){}[0]
+    final val item // com.ditchoom.transport/ScopeItemEnded.item|{}item[0]
+        final fun <get-item>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/ScopeItemEnded.item.<get-item>|<get-item>(){}[0]
+    final val level // com.ditchoom.transport/ScopeItemEnded.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport/ScopeItemEnded.level.<get-level>|<get-level>(){}[0]
+    final val unfinished // com.ditchoom.transport/ScopeItemEnded.unfinished|{}unfinished[0]
+        final fun <get-unfinished>(): kotlin/Int // com.ditchoom.transport/ScopeItemEnded.unfinished.<get-unfinished>|<get-unfinished>(){}[0]
+    final val unseen // com.ditchoom.transport/ScopeItemEnded.unseen|{}unseen[0]
+        final fun <get-unseen>(): kotlin/Int // com.ditchoom.transport/ScopeItemEnded.unseen.<get-unseen>|<get-unseen>(){}[0]
+    final val why // com.ditchoom.transport/ScopeItemEnded.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.transport/UnfinishedWhy? // com.ditchoom.transport/ScopeItemEnded.why.<get-why>|<get-why>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where // com.ditchoom.transport/ScopeItemEnded.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/ScopeItemEnded.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // com.ditchoom.transport/ScopeItemEnded.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // com.ditchoom.transport/ScopeItemEnded.component4|component4(){}[0]
+    final fun component5(): com.ditchoom.transport/UnfinishedWhy? // com.ditchoom.transport/ScopeItemEnded.component5|component5(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeItemEnded.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeItemEnded.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/ScopeItemEnded.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.transport/ScopeShutdownAsked : com.ditchoom.sansio/Fact, com.ditchoom.transport/ScopeObserved { // com.ditchoom.transport/ScopeShutdownAsked|null[0]
     final val at // com.ditchoom.transport/ScopeShutdownAsked.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport/ScopeShutdownAsked.at.<get-at>|<get-at>(){}[0]
