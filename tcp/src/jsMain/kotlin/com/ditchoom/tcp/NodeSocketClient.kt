@@ -202,7 +202,9 @@ open class NodeSocket(
     override suspend fun remotePort() = netSocket?.remotePort ?: -1
 
     private val linkReads =
-        ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also { it.limitUnavailable(NoLimitReason.Node) }
+        ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also {
+            it.limitUnavailable(NoLimitReason.Node)
+        }
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

@@ -27,8 +27,12 @@ extra["configureNativesPublishing"] =
             if (jvmArtifact) {
                 configure(
                     com.vanniktech.maven.publish.JavaLibrary(
-                        javadocJar = com.vanniktech.maven.publish.JavadocJar.Empty(),
-                        sourcesJar = com.vanniktech.maven.publish.SourcesJar.Sources(),
+                        javadocJar =
+                            com.vanniktech.maven.publish.JavadocJar
+                                .Empty(),
+                        sourcesJar =
+                            com.vanniktech.maven.publish.SourcesJar
+                                .Sources(),
                     ),
                 )
             }
@@ -36,7 +40,11 @@ extra["configureNativesPublishing"] =
                 publishToMavenCentral()
                 signAllPublications()
             }
-            coordinates(target.property("publishedGroupId").toString(), target.property("artifactName").toString(), target.version.toString())
+            coordinates(
+                target.property("publishedGroupId").toString(),
+                target.property("artifactName").toString(),
+                target.version.toString(),
+            )
             pom {
                 name.set(target.property("libraryName").toString())
                 description.set(target.property("libraryDescription").toString())

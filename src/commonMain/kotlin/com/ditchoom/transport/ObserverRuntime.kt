@@ -287,7 +287,9 @@ class LinkEnd(
     ) {
         val armed = state.load()
         if (armed is State.Armed && state.compareAndSet(armed, State.Told)) {
-            armed.watch.offer(facts.ended(end, LinkTotals(bytesIn.bytes, bytesOut.bytes, peakUnsent.bytes), armed.since.elapsedNow(), armed.at))
+            armed.watch.offer(
+                facts.ended(end, LinkTotals(bytesIn.bytes, bytesOut.bytes, peakUnsent.bytes), armed.since.elapsedNow(), armed.at),
+            )
         }
     }
 }

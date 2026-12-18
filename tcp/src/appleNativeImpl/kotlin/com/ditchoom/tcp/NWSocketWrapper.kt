@@ -185,7 +185,10 @@ open class NWSocketWrapper(
         } ?: -1
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true)
-    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also { it.limitUnavailable(NoLimitReason.NetworkFramework) }
+    private val linkReads =
+        ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also {
+            it.limitUnavailable(NoLimitReason.NetworkFramework)
+        }
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

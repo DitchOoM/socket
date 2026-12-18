@@ -50,7 +50,14 @@ class UnsentLimitSocketTest {
             limit =
                 if (limited) {
                     val ready = assertIs<UnsentOpened.Ready>(opened, "the natives of this host are on the test classpath")
-                    if (ready.counted) UnsentLimit.Counted(UnsentRule(), ready.socket) else UnsentLimit.KernelKept(UnsentRule(), ready.socket)
+                    if (ready.counted) {
+                        UnsentLimit.Counted(
+                            UnsentRule(),
+                            ready.socket,
+                        )
+                    } else {
+                        UnsentLimit.KernelKept(UnsentRule(), ready.socket)
+                    }
                 } else {
                     UnsentLimit.PlatformKept(NoLimitReason.UnsupportedHost("the control: no limit"))
                 }
@@ -107,7 +114,10 @@ class UnsentLimitSocketTest {
         }
     }
 
-    private fun drain(peer: SocketChannel, total: AtomicLong): Thread =
+    private fun drain(
+        peer: SocketChannel,
+        total: AtomicLong,
+    ): Thread =
         thread(isDaemon = true, name = "unsent-limit-drain") {
             val sink = ByteBuffer.allocateDirect(1 shl 18)
             try {
