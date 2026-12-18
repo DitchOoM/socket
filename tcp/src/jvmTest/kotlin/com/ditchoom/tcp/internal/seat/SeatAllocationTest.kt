@@ -97,6 +97,7 @@ class SeatAllocationTest {
     /** The same inline writes with the unsent limit on (the kernel's own question included): still nothing on the caller's thread. */
     @Test
     fun inlineWritesOnASeatWithAnUnsentLimitAllocateNothing() {
+        assumeNativesBuiltForThisHost()
         val listener = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
         val client = SocketChannel.open(listener.localAddress)
         val peer = listener.accept()

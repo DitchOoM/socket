@@ -57,6 +57,7 @@ class FrameFeedPlacementTests {
     private fun feed(
         wire: Wire,
         ran: MutableList<String>,
+        replying: Boolean = false,
         onCaller: () -> Boolean,
     ): FrameFeed<Tick> {
         val codec = TickCodec(WireSize.atLeast(8.bytes), DecodeCost.Transform)
@@ -72,6 +73,7 @@ class FrameFeedPlacementTests {
                             reply: TcpReply,
                         ) {
                             ran += "${value.id}:${if (onCaller()) "loop" else "worker"}"
+                            if (replying) reply.trySend(value, codec)
                         }
                     },
                 link = wire.client,
@@ -135,6 +137,27 @@ class FrameFeedPlacementTests {
                 // The worker caught up and holds no part of a frame: the next small frame is the loop's again.
                 pass(chunk(4 to 48))
                 assertEquals(listOf("1:loop", "2:worker", "3:worker", "4:loop"), ran)
+                feed.onEnd(End.PeerFinished)
+            } finally {
+                wire.close()
+            }
+        }
+
+    @Test
+    fun theRepliesOfOnePassLeaveInOneSendNotOnePerFrame() =
+        runTestNoTimeSkipping {
+            val wire = Wire(leakedConfig())
+            wire.open()
+            try {
+                val ran = ArrayList<String>()
+                val feed = feed(wire, ran, replying = true) { true }
+                // Three small frames in one chunk: three callbacks and three replies, in one pass.
+                feed.onChunk(chunk(1 to 24, 2 to 24, 3 to 24))
+                assertEquals(listOf("1:loop", "2:loop", "3:loop"), ran)
+                assertEquals(listOf(3 * (24 + TickCodec.HEADER)), sends, "one send of the pass's three replies")
+                // A later pass is a later send.
+                feed.onChunk(chunk(4 to 24))
+                assertEquals(listOf(3 * (24 + TickCodec.HEADER), 24 + TickCodec.HEADER), sends)
                 feed.onEnd(End.PeerFinished)
             } finally {
                 wire.close()
