@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -92,7 +92,7 @@ class AppleListenerHandleLifetimeTests {
     @Test
     fun connectionsNobodyAcceptedAreClosedWithTheServer() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             server.bindLoopback() // no collector: every arriving connection is queued and never taken
             val clients =
                 List(3) {

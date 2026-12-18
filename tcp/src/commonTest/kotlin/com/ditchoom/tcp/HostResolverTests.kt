@@ -9,11 +9,10 @@ import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.ResolvedAddress
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.happyEyeballsOrder
@@ -109,7 +108,7 @@ class HostResolverTests {
     fun aConnectFallsBackToTheNextAddressWhenTheFirstDoesNotAnswer() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bind(host = "127.0.0.1")
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -127,11 +126,10 @@ class HostResolverTests {
                     },
                 )
             try {
-                TcpConnection
-                    .connect("echo.example", server.port(), config) {
-                        writeString("fallback")
-                        assertEquals("fallback", readString())
-                    }.orReturn { error("no connection: $it") }
+                connectTcp("echo.example", server.port(), config) {
+                    writeString("fallback")
+                    assertEquals("fallback", readString())
+                }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
                 serverJob.cancel()

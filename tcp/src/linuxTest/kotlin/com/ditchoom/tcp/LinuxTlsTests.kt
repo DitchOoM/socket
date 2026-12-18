@@ -21,8 +21,7 @@ class LinuxTlsTests {
         runTestNoTimeSkipping {
             // Verify that TLS connections work (implicitly tests CA loading succeeds)
             // If CA loading threw an exception, this test would fail
-            TcpConnection
-                .connect(
+            connectTcp(
                     "www.google.com",
                     443,
                     (

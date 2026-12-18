@@ -34,6 +34,7 @@ import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.KernelAcks
 import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
@@ -83,7 +84,8 @@ import kotlin.time.Duration
 open class NWSocketWrapper(
     /** Injected-once configuration, supplied at `allocate(config)` / accept time. */
     internal val config: TransportConfig = TransportConfig.Default,
-) : TcpConnection {
+) : TcpConnection,
+    KernelAcks {
     override val tls: Tls get() = Tls.None
     internal var connection: nw_connection_t = null
         private set
@@ -335,6 +337,12 @@ open class NWSocketWrapper(
     )
 
     private val packerCell = AtomicReference<Sending?>(null)
+
+    /**
+     * What Network.framework still holds of the bytes we handed it: sends it took and has not completed. The bytes it already passed
+     * to the socket are not visible from here, so this is a floor on what the peer has not acknowledged, never a guess above it.
+     */
+    override fun unackedBytes(): Long = packerCell.value?.sink?.bytesInPlatform ?: 0L
 
     /**
      * Writes [buffer]'s remaining bytes and advances its position past them, matching the JVM NIO contract. The

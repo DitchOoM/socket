@@ -5,8 +5,8 @@ package com.ditchoom.tcp
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.nio.SelectorTcpListener
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
@@ -26,11 +26,11 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-/** What `TcpListener.allocate` returns on the JVM, and how that listener behaves. */
+/** What `PlatformTcpListener.allocate` returns on the JVM, and how that listener behaves. */
 class TcpListenerAllocateTests {
     @Test
     fun allocateReturnsTheLoopSeatedListener() {
-        assertIs<SelectorTcpListener>(TcpListener.allocate())
+        assertIs<SelectorTcpListener>(PlatformTcpListener.allocate())
     }
 
     @Test

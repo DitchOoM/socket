@@ -5,11 +5,10 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.isHarnessAvailable
 import com.ditchoom.tcp.runTestNoTimeSkipping
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
@@ -40,13 +39,12 @@ class HarnessConformanceTests {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val payload = "harness-echo-roundtrip"
             val echoed =
-                TcpConnection
-                    .connect(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                        val socket = this
-                        socket.writeString(payload, Charset.UTF8, 2.seconds)
-                        val buf = socket.readBuffer(2.seconds)
-                        buf.readText(buf.remaining())
-                    }.orReturn { error("no connection: $it") }
+                connectTcp(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                    val socket = this
+                    socket.writeString(payload, Charset.UTF8, 2.seconds)
+                    val buf = socket.readBuffer(2.seconds)
+                    buf.readText(buf.remaining())
+                }.orReturn { error("no connection: $it") }
             assertTrue(
                 echoed.startsWith(payload),
                 "expected echoed payload to start with '$payload', got '$echoed'",
@@ -65,20 +63,19 @@ class HarnessConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val prefix =
-                TcpConnection
-                    .connect(harnessHost(), HarnessConfig.httpPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                        val socket = this
-                        val request =
-                            "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
-                                .toReadBuffer()
-                        socket.writeAvailable(request, 2.seconds)
-                        val firstChunk = socket.readBuffer(5.seconds)
-                        buildString {
-                            repeat(minOf(5, firstChunk.remaining())) {
-                                append(firstChunk.readByte().toInt().toChar())
-                            }
+                connectTcp(harnessHost(), HarnessConfig.httpPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                    val socket = this
+                    val request =
+                        "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
+                            .toReadBuffer()
+                    socket.writeAvailable(request, 2.seconds)
+                    val firstChunk = socket.readBuffer(5.seconds)
+                    buildString {
+                        repeat(minOf(5, firstChunk.remaining())) {
+                            append(firstChunk.readByte().toInt().toChar())
                         }
-                    }.orReturn { error("no connection: $it") }
+                    }
+                }.orReturn { error("no connection: $it") }
             assertEquals("HTTP/", prefix, "expected HTTP/ status-line prefix")
         }
 }

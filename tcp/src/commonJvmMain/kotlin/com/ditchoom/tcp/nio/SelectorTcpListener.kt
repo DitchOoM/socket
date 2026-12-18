@@ -23,9 +23,9 @@ import com.ditchoom.tcp.preparingAccepted
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
 import com.ditchoom.transport.heldUntilReturned
@@ -47,13 +47,13 @@ import kotlin.coroutines.cancellation.CancellationException
  * A listener on plain NIO whose accepted connections are seated on the shared owned loops: an accept with nothing
  * queued waits on the listener's seat, and every read and write of an accepted connection runs on its [TcpSeat][
  * com.ditchoom.tcp.internal.seat.TcpSeat], so no thread is parked in `accept()` or in a read. It is what
- * `TcpListener.allocate` returns on the JVM and Android. Binds through `socket().bind(…)` because
+ * `PlatformTcpListener.allocate` returns on the JVM and Android. Binds through `socket().bind(…)` because
  * `ServerSocketChannel.bind(…)` needs API 24.
  */
 @OptIn(InternalSocketApi::class)
 class SelectorTcpListener(
     private val config: TransportConfig = TransportConfig.Default,
-) : TcpListener,
+) : PlatformTcpListener,
     TlsTerminatingServer {
     private sealed interface Listener {
         data object Unbound : Listener

@@ -193,7 +193,36 @@ class SocketReads(
     override fun closed(end: End) {
         val counted = tally
         if (counted is LinkTally.On) counted.told(end)
+        val seen = ended.compareAndSet(null, end)
+        if (seen) hook.exchange(null)?.invoke(end)
     }
+
+    private val ended = AtomicReference<End?>(null)
+    private val hook = AtomicReference<((End) -> Unit)?>(null)
+
+    /**
+     * Runs [then] once, when this link is over (its final close ran), with how it ended; at once, on the caller's thread, when it
+     * already is. One hook: the connection's owner. Any thread; [then] must not suspend or block.
+     */
+    fun onEnded(then: (End) -> Unit) {
+        hook.store(then)
+        // The end may have come between the two steps: whoever takes the hook runs it, so it runs once.
+        val over = ended.load()
+        if (over != null) hook.exchange(null)?.invoke(over)
+    }
+
+    private val holder = AtomicReference<TcpOwnership?>(null)
+
+    /** What the connection's owner holds of it: set once, when the connection is taken onto an owner; null until then. */
+    val ownership: TcpOwnership? get() = holder.load()
+
+    /** The connection is [owner]'s from now on. */
+    fun heldBy(owner: TcpOwnership) {
+        holder.store(owner)
+    }
+
+    /** What this link's facts are named by, once an observer watches it. */
+    val observedAt: Where.Link? get() = (tally as? LinkTally.On)?.at
 
     /**
      * [bytes], an owned read's, counted when an observer watches. Called inside the transport's read, after its own

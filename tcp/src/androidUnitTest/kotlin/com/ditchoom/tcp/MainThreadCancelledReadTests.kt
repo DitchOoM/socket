@@ -10,8 +10,8 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.bytesOf
@@ -89,7 +89,7 @@ class MainThreadCancelledReadTests {
     fun overPlainTcpTheBytesAreTheNextReads() =
         runBlocking {
             for ((verb, read) in verbs) {
-                val server = TcpListener.allocate()
+                val server = PlatformTcpListener.allocate()
                 val accepted = CompletableDeferred<TcpConnection>()
                 val flow = server.bindLoopback()
                 val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }

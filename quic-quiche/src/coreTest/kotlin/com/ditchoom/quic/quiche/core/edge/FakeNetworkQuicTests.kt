@@ -82,7 +82,7 @@ class FakeNetworkQuicTests {
         assertSharedPortEchoes(connection, 0)
         connection.close(Shutdown.Immediate)
         handlers.cancel()
-        listener.close()
+        listener.closeAll()
     }
 
     private companion object {

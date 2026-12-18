@@ -12,10 +12,10 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -41,7 +41,7 @@ import kotlin.coroutines.suspendCoroutine
 @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
 class NWTcpListener(
     private val config: TransportConfig = TransportConfig.Default,
-) : TcpListener,
+) : PlatformTcpListener,
     TcpListenerDiagnostics,
     TlsTerminatingServer {
     private var listener: nw_listener_t = null

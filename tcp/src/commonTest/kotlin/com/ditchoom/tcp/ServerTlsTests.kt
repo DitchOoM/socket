@@ -53,12 +53,11 @@ class ServerTlsTests {
                 seen.complete(negotiated)
                 echoUntilEnd()
             }) { port ->
-                TcpConnection
-                    .connect(LOOPBACK, port, client()) {
-                        writeString("ping")
-                        assertEquals("ping", readString(deadline = 5.seconds))
-                        assertEquals(TlsVersion.Tls13, negotiated.version)
-                    }.orReturn { error("no connection: $it") }
+                connectTcp(LOOPBACK, port, client()) {
+                    writeString("ping")
+                    assertEquals("ping", readString(deadline = 5.seconds))
+                    assertEquals(TlsVersion.Tls13, negotiated.version)
+                }.orReturn { error("no connection: $it") }
                 val server = withTimeout(10.seconds) { seen.await() }
                 assertEquals(TlsVersion.Tls13, server.version)
                 assertEquals(ProtocolNegotiation.NotOffered, server.alpn)
@@ -74,12 +73,11 @@ class ServerTlsTests {
                 seen.complete(negotiated)
                 echoUntilEnd()
             }) { port ->
-                TcpConnection
-                    .connect(LOOPBACK, port, client(listOf(ApplicationProtocol.Http1, ApplicationProtocol.Http2))) {
-                        assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.Http2), negotiated.alpn)
-                        writeString("x")
-                        assertEquals("x", readString(deadline = 5.seconds))
-                    }.orReturn { error("no connection: $it") }
+                connectTcp(LOOPBACK, port, client(listOf(ApplicationProtocol.Http1, ApplicationProtocol.Http2))) {
+                    assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.Http2), negotiated.alpn)
+                    writeString("x")
+                    assertEquals("x", readString(deadline = 5.seconds))
+                }.orReturn { error("no connection: $it") }
                 assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.Http2), withTimeout(10.seconds) { seen.await() }.alpn)
             }
         }
@@ -112,12 +110,11 @@ class ServerTlsTests {
                 writeString("pong:$got")
                 shutdownWrite()
             }) { port ->
-                TcpConnection
-                    .connect(LOOPBACK, port, client()) {
-                        writeString("ping")
-                        assertEquals(WriteShutdown.Sent, shutdownWrite())
-                        assertEquals("pong:ping", readToEndString())
-                    }.orReturn { error("no connection: $it") }
+                connectTcp(LOOPBACK, port, client()) {
+                    writeString("ping")
+                    assertEquals(WriteShutdown.Sent, shutdownWrite())
+                    assertEquals("pong:ping", readToEndString())
+                }.orReturn { error("no connection: $it") }
             }
         }
 
@@ -127,38 +124,37 @@ class ServerTlsTests {
             if (skippedOnArt(ServerTlsTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
             val size = 2 * 1024 * 1024
             withTlsServer(ServerTlsTests::class) { port ->
-                TcpConnection
-                    .connect(LOOPBACK, port, client()) {
-                        val socket = this
-                        val writing =
-                            async {
-                                var sent = 0
-                                while (sent < size) {
-                                    val n = minOf(16 * 1024, size - sent)
-                                    val b = BufferFactory.managed().allocate(n.bytes)
-                                    for (i in 0 until n) b.writeByte(((sent + i) % 251).toByte())
-                                    b.resetForRead()
-                                    socket.writeAll(b)
-                                    sent += n
-                                }
-                                socket.shutdownWrite()
+                connectTcp(LOOPBACK, port, client()) {
+                    val socket = this
+                    val writing =
+                        async {
+                            var sent = 0
+                            while (sent < size) {
+                                val n = minOf(16 * 1024, size - sent)
+                                val b = BufferFactory.managed().allocate(n.bytes)
+                                for (i in 0 until n) b.writeByte(((sent + i) % 251).toByte())
+                                b.resetForRead()
+                                socket.writeAll(b)
+                                sent += n
                             }
-                        var received = 0
-                        while (true) {
-                            val b =
-                                socket.readCopyOrNull(
-                                    com.ditchoom.io.Deadline
-                                        .Within(20.seconds),
-                                ) ?: break
-                            while (b.hasRemaining()) {
-                                assertEquals(((received) % 251).toByte(), b.readByte(), "byte $received")
-                                received++
-                            }
-                            b.freeIfNeeded()
+                            socket.shutdownWrite()
                         }
-                        writing.await()
-                        assertEquals(size, received)
-                    }.orReturn { error("no connection: $it") }
+                    var received = 0
+                    while (true) {
+                        val b =
+                            socket.readCopyOrNull(
+                                com.ditchoom.io.Deadline
+                                    .Within(20.seconds),
+                            ) ?: break
+                        while (b.hasRemaining()) {
+                            assertEquals(((received) % 251).toByte(), b.readByte(), "byte $received")
+                            received++
+                        }
+                        b.freeIfNeeded()
+                    }
+                    writing.await()
+                    assertEquals(size, received)
+                }.orReturn { error("no connection: $it") }
             }
         }
 
@@ -170,11 +166,10 @@ class ServerTlsTests {
                     (0 until 32)
                         .map { n ->
                             async {
-                                TcpConnection
-                                    .connect(LOOPBACK, port, client()) {
-                                        writeString("hello $n")
-                                        readString(deadline = 10.seconds)
-                                    }.orReturn { error("no connection $n: $it") }
+                                connectTcp(LOOPBACK, port, client()) {
+                                    writeString("hello $n")
+                                    readString(deadline = 10.seconds)
+                                }.orReturn { error("no connection $n: $it") }
                             }
                         }.awaitAll()
                 assertEquals((0 until 32).map { "hello $it" }, answers)
@@ -196,11 +191,10 @@ class ServerTlsTests {
                 assertIs<SSLSocketException>(refused.failure)
                 plain.close()
                 // The next client is served.
-                TcpConnection
-                    .connect(LOOPBACK, port, client()) {
-                        writeString("still here")
-                        assertEquals("still here", readString(deadline = 5.seconds))
-                    }.orReturn { error("no connection: $it") }
+                connectTcp(LOOPBACK, port, client()) {
+                    writeString("still here")
+                    assertEquals("still here", readString(deadline = 5.seconds))
+                }.orReturn { error("no connection: $it") }
             }
         }
 
@@ -209,11 +203,10 @@ class ServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withTlsServer(ServerTlsTests::class) { port ->
                 val silent = TcpConnection.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
-                TcpConnection
-                    .connect(LOOPBACK, port, client()) {
-                        writeString("served")
-                        assertEquals("served", readString(deadline = 5.seconds))
-                    }.orReturn { error("no connection: $it") }
+                connectTcp(LOOPBACK, port, client()) {
+                    writeString("served")
+                    assertEquals("served", readString(deadline = 5.seconds))
+                }.orReturn { error("no connection: $it") }
                 silent.close()
                 assertTrue(true)
             }

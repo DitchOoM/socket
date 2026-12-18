@@ -2,8 +2,7 @@ package com.ditchoom.testsuite.mainthread
 
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.connect
-import com.ditchoom.transport.TcpConnection
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString
@@ -35,23 +34,21 @@ abstract class TlsMainThreadSafetyScenarios(
             runOnMainLike {
                 if (verifying) {
                     assertFails {
-                        TcpConnection
-                            .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) {
-                                val socket = this
-                                socket.writeString("hello")
-                                socket.read { readString() }.orReturn { error("no reply: $it") }
-                            }.orReturn { error("no connection: $it") }
+                        connectTcp("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) {
+                            val socket = this
+                            socket.writeString("hello")
+                            socket.read { readString() }.orReturn { error("no reply: $it") }
+                        }.orReturn { error("no connection: $it") }
                     }
                     assertOnMainLike("a failed TLS connect")
                 } else {
-                    TcpConnection
-                        .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
-                            val socket = this
-                            assertOnMainLike("TLS connect")
-                            socket.writeString("hello")
-                            assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
-                            assertOnMainLike("TLS read")
-                        }.orReturn { error("no connection: $it") }
+                    connectTcp("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                        val socket = this
+                        assertOnMainLike("TLS connect")
+                        socket.writeString("hello")
+                        assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
+                        assertOnMainLike("TLS read")
+                    }.orReturn { error("no connection: $it") }
                     assertOnMainLike("TLS close")
                 }
             }

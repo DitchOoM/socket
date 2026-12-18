@@ -74,7 +74,7 @@ class CoreDescriptorExhaustionNativeTests {
                 assertEquals(DescriptorExhaustion(DescriptorTable.Process, DescriptorLimit.Soft(limit)), fault.exhaustion)
             } finally {
                 serving.cancel()
-                listener.close()
+                listener.closeAll()
             }
         }
 

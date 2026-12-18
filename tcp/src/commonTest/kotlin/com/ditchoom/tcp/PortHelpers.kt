@@ -5,7 +5,6 @@ package com.ditchoom.tcp
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
-import com.ditchoom.transport.TcpListener
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -23,10 +22,10 @@ internal suspend fun assertSecondBindRefused(
     val first = TcpListener.bind(0, host = firstHost).orReturn { fail("not bound: $it") }
     try {
         var ran = false
-        val why = TcpListener.bind(first.port, host = secondHost) { ran = true }.fold({ fail("bound twice") }, { it })
+        val why = bindTcp(first.port, host = secondHost) { ran = true }.fold({ fail("bound twice") }, { it })
         assertFalse(ran)
         assertEquals(first.port, assertIs<NotBound>(why).port)
     } finally {
-        first.close()
+        first.stopAccepting()
     }
 }

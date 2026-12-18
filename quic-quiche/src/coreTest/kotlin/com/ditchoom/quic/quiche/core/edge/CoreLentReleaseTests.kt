@@ -48,7 +48,7 @@ class CoreLentReleaseTests {
                 }
             } finally {
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
                 shared.close()
             }
         }
@@ -69,7 +69,7 @@ class CoreLentReleaseTests {
                     assertSharedPortEchoes(client.connection.public(), round)
                     hanging.store(1)
                     handlers.cancel()
-                    listener.close()
+                    listener.closeAll()
                     hanging.store(0)
                     client.connection.closeNow(QuicError.NoError)
                 }

@@ -50,7 +50,7 @@ class CoreLentSendFaultTests {
                 first.connection.closeNow(QuicError.NoError)
             } finally {
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
                 shared.close()
             }
         }
@@ -79,7 +79,7 @@ class CoreLentSendFaultTests {
             } finally {
                 loops.close()
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
                 shared.close()
             }
         }
@@ -106,7 +106,7 @@ class CoreLentSendFaultTests {
             } finally {
                 loops.close()
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
                 shared.close()
             }
         }

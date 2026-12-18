@@ -3,7 +3,7 @@ package com.ditchoom.tcp
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +31,7 @@ class LinuxCloseCancelTests {
     @Test
     fun closeSubmitsCancelForParkedReadAndCompletesPromptly() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val acceptedClientFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 

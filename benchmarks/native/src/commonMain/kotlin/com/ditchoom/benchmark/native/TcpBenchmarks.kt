@@ -13,13 +13,12 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.BoundServer
-import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.PlatformTcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,7 +36,7 @@ internal class TcpRoundTrip(
     private val size: Int,
 ) : Bench("tcpRoundTrip$size", Bench.Kind.Latency) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var server: BoundServer
+    private lateinit var server: TcpListener
     private lateinit var client: TcpConnection
     private lateinit var request: PlatformBuffer
 
@@ -52,7 +51,7 @@ internal class TcpRoundTrip(
 
     override suspend fun tearDown() {
         client.close()
-        server.close()
+        server.stopAccepting()
         serverScope.cancel()
         request.freeIfNeeded()
     }
@@ -92,7 +91,7 @@ internal class TcpGatheredRoundTrip(
     private val size: Int,
 ) : Bench("tcpGathered$size", Bench.Kind.Latency) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var server: BoundServer
+    private lateinit var server: TcpListener
     private lateinit var client: TcpConnection
     private lateinit var header: PlatformBuffer
     private lateinit var request: PlatformBuffer
@@ -111,7 +110,7 @@ internal class TcpGatheredRoundTrip(
 
     override suspend fun tearDown() {
         client.close()
-        server.close()
+        server.stopAccepting()
         serverScope.cancel()
         header.freeIfNeeded()
         request.freeIfNeeded()
@@ -159,7 +158,7 @@ internal class TcpGatheredRoundTrip(
 internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp = WRITERS * PER_WRITER, unit = "msgs") {
     private val size = 16
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var server: BoundServer
+    private lateinit var server: TcpListener
     private lateinit var client: TcpConnection
     private val received = AtomicLong(0)
     private lateinit var messages: Array<PlatformBuffer>
@@ -181,7 +180,7 @@ internal class TcpBurst : Bench("tcpBurst16", Bench.Kind.Throughput, unitsPerOp 
 
     override suspend fun tearDown() {
         client.close()
-        server.close()
+        server.stopAccepting()
         serverScope.cancel()
         messages.forEach { it.freeIfNeeded() }
     }

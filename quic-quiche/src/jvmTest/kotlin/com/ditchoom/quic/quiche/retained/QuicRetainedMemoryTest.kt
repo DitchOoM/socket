@@ -237,7 +237,7 @@ class QuicRetainedMemoryTest {
             }
         } finally {
             serving.cancelAndJoin()
-            listener.close()
+            listener.closeAll()
         }
     }
 

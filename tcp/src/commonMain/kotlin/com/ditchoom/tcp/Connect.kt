@@ -3,10 +3,8 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
-import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.call.Interceptors
@@ -114,30 +112,4 @@ private suspend fun dial(
         )
     }
     return Outcome.ok(socket)
-}
-
-/**
- * [connect], then [block] with the socket as its receiver; the socket closes when [block] returns, throws or is
- * cancelled. Answers [block]'s value, or why there was no connection: the failure is only ever the dial's, so a block
- * that returns an `End` answers `Outcome<End>`. What [block] throws reaches the caller as it is.
- *
- * ```
- * val end = TcpConnection.connect("example.com", 7000) {
- *     send("HELLO\n", LineCodec).orReturn { return@connect it }
- *     readEach { readInto(file) }
- * }.orReturn { why -> return log("no connection: $why") }
- * ```
- */
-suspend fun <R> TcpConnection.Companion.connect(
-    host: String,
-    port: Int,
-    config: TransportConfig = TransportConfig.Default,
-    block: @IoDsl suspend TcpConnection.() -> R,
-): Outcome<R> {
-    val socket = connect(host, port, config).orReturn { return Outcome.failed(it) }
-    return try {
-        Outcome.ok(socket.block())
-    } finally {
-        socket.close()
-    }
 }

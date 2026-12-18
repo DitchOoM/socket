@@ -581,7 +581,6 @@ abstract interface com.ditchoom.quic/QuicListener { // com.ditchoom.quic/QuicLis
     abstract suspend fun closeAll() // com.ditchoom.quic/QuicListener.closeAll|closeAll(){}[0]
     abstract suspend fun serve(kotlin.coroutines/SuspendFunction1<com.ditchoom.quic/QuicConnection, kotlin/Unit>) // com.ditchoom.quic/QuicListener.serve|serve(kotlin.coroutines.SuspendFunction1<com.ditchoom.quic.QuicConnection,kotlin.Unit>){}[0]
     abstract suspend fun stopAccepting() // com.ditchoom.quic/QuicListener.stopAccepting|stopAccepting(){}[0]
-    open suspend fun close() // com.ditchoom.quic/QuicListener.close|close(){}[0]
 
     final object Companion // com.ditchoom.quic/QuicListener.Companion|null[0]
 }

@@ -2,10 +2,9 @@ package com.ditchoom.testsuite.mainthread
 
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
@@ -33,19 +32,18 @@ abstract class TcpMainThreadSafetyScenarios {
                         served.complete(Unit)
                     }
                 }
-            TcpConnection
-                .connect("localhost", server.port) {
-                    val socket = this
-                    assertOnMainLike("TcpConnection.connect")
-                    socket.writeString("hello")
-                    assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
-                    assertOnMainLike("read")
-                }.orReturn { error("no connection: $it") }
+            connectTcp("localhost", server.port) {
+                val socket = this
+                assertOnMainLike("TcpConnection.connect")
+                socket.writeString("hello")
+                assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
+                assertOnMainLike("read")
+            }.orReturn { error("no connection: $it") }
             assertOnMainLike("close")
             served.await()
             echo.cancelAndJoin()
-            server.close()
-            assertOnMainLike("TcpListener.close")
+            server.stopAccepting()
+            assertOnMainLike("PlatformTcpListener.close")
         }
 }
 

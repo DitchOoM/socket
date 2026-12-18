@@ -14,8 +14,8 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +43,7 @@ class FileSocketZeroCopyTests {
         block: suspend (TcpConnection, TcpConnection) -> Unit,
     ) = runTestNoTimeSkipping {
         if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-        val server = TcpListener.allocate(TransportConfig.Default.leaked().withBufferFactory(peer))
+        val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withBufferFactory(peer))
         val flow = server.bind(-1, "127.0.0.1", 0)
         val accepted = CompletableDeferred<TcpConnection>()
         val job = CoroutineScope(Dispatchers.Default).launch { flow.collect { accepted.complete(it) } }

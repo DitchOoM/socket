@@ -3,12 +3,12 @@ package com.ditchoom.tcp
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -72,7 +72,7 @@ class WrapNodeErrorTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
 
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
@@ -112,7 +112,7 @@ class WrapNodeErrorTests {
 
             // The server's close keeps the connection while it drops what the client still sends (a reset would cost the client's
             // peer its data): the connection is gone once the goodbye limit, which is the write policy here, has passed.
-            val server = TcpListener.allocate(TransportConfig.Default.leaked().withWritePolicy(Deadline.Within(50.milliseconds)))
+            val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withWritePolicy(Deadline.Within(50.milliseconds)))
             val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 

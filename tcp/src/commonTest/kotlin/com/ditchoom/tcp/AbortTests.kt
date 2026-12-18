@@ -12,9 +12,9 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +47,7 @@ class AbortTests {
     private fun withConnectedPair(block: suspend CoroutineScope.(client: TcpConnection, accepted: TcpConnection) -> Unit) =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
             val first = CompletableDeferred<TcpConnection>()
             val accepting = launch(Dispatchers.Default) { connections.collect { first.complete(it) } }

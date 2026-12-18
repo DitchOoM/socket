@@ -7,7 +7,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -70,11 +69,10 @@ class CloseUnderCancellationTests {
                 val inside = CompletableDeferred<TcpConnection>()
                 val caller =
                     launch {
-                        TcpConnection
-                            .connect(LOOPBACK, port) {
-                                inside.complete(this)
-                                awaitCancellation()
-                            }.orReturn { fail("no connection: $it") }
+                        connectTcp(LOOPBACK, port) {
+                            inside.complete(this)
+                            awaitCancellation()
+                        }.orReturn { fail("no connection: $it") }
                     }
                 val socket = withTimeout(WAIT) { inside.await() }
                 caller.cancelAndJoin()
@@ -96,7 +94,7 @@ class CloseUnderCancellationTests {
                 }
             }
         } finally {
-            server.close()
+            server.stopAccepting()
         }
     }
 

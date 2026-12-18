@@ -122,7 +122,7 @@ class ListenerGivesBuffersBackTests {
                 try {
                     block(listener)
                 } finally {
-                    listener.close()
+                    listener.closeAll()
                     serving.join()
                 }
             }

@@ -7,6 +7,7 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TcpConnection
@@ -93,11 +94,10 @@ private suspend fun download(
             socket.close()
         }
     } else {
-        TcpConnection
-            .connect(host, port, config.withTls(TlsConfig.Insecure)) {
-                val socket = this
-                fetch(socket, path, total)
-            }.orReturn { error("no connection: $it") }
+        connectTcp(host, port, config.withTls(TlsConfig.Insecure)) {
+            val socket = this
+            fetch(socket, path, total)
+        }.orReturn { error("no connection: $it") }
     }
 }
 

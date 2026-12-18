@@ -54,7 +54,6 @@ import com.ditchoom.transport.StepHeld
 import com.ditchoom.transport.StillWaiting
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.UnsentLimitMoved
 import com.ditchoom.transport.UnsentLimitUnavailable
@@ -97,7 +96,7 @@ class TcpObserveTests {
             assertIs<End.PeerFinished>(withTimeout(10.seconds) { closed.await() }.last)
             serving.cancel()
         } finally {
-            server.close()
+            server.stopAccepting()
         }
     }
 
@@ -242,7 +241,7 @@ class TcpObserveTests {
                 assertTrue(seen.indexOfFirst { it is Ended } < seen.indexOfFirst { it is BuffersEnded }, "$seen")
                 serving.cancel()
             } finally {
-                server.close()
+                server.stopAccepting()
             }
         }
 
@@ -268,7 +267,7 @@ class TcpObserveTests {
                     assertEquals(kept.first().at, asked.at)
                     serving.cancel()
                 } finally {
-                    server.close()
+                    server.stopAccepting()
                 }
             }
         }

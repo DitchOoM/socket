@@ -18,7 +18,7 @@ import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.call.ReplaySafety
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.InternalSocketApi
@@ -55,8 +55,7 @@ class NscChainRejection {
         val target = target("trustedPort")
         assumeTrue("no host/trustedPort argument", target != null)
         runBlocking {
-            TcpConnection
-                .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
+            connectTcp(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
                 .orReturn {
                     error("no connection: $it")
                 }
@@ -69,8 +68,7 @@ class NscChainRejection {
         assumeTrue("no host/untrustedPort argument", target != null)
         val refused =
             runBlocking {
-                TcpConnection
-                    .connect(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
+                connectTcp(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
                     .fold({ null }, { it })
             }
         assertTrue("connected to an untrusted server", refused is Untrusted)

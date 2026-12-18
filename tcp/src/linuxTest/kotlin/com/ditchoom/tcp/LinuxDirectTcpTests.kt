@@ -20,7 +20,7 @@ import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
@@ -64,7 +64,7 @@ class LinuxDirectTcpTests {
         config: TransportConfig = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
         block: suspend (client: TcpConnection, peer: TcpConnection) -> T,
     ): T {
-        val server = TcpListener.allocate()
+        val server = PlatformTcpListener.allocate()
         val accepted = server.bindLoopback()
         val serverSide = CompletableDeferred<TcpConnection>()
         val collection = CoroutineScope(Dispatchers.Default).launch { accepted.collect { serverSide.complete(it) } }
@@ -323,7 +323,7 @@ class LinuxDirectTcpTests {
     @Test
     fun aResetPeerEndsTheReadAsAResetOrClose() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             val serverSide = CompletableDeferred<TcpConnection>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }

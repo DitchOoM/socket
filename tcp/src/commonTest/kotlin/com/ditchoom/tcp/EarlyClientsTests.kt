@@ -10,9 +10,9 @@ import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
@@ -38,7 +38,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class EarlyClientsTests {
     private class Open(
-        val server: TcpListener,
+        val server: PlatformTcpListener,
         val accepted: Flow<TcpConnection>,
         val client: TransportConfig,
     )
@@ -46,7 +46,7 @@ class EarlyClientsTests {
     /** Binds loopback without collecting; null where the platform cannot terminate TLS (recorded as a skip). */
     private suspend fun open(tls: Boolean): Open? {
         val config = if (tls) TransportConfig.Default.leaked().withServerTls(testServerTls()) else TransportConfig.Default.leaked()
-        val server = TcpListener.allocate(config)
+        val server = PlatformTcpListener.allocate(config)
         if (tls && server !is TlsTerminatingServer) {
             server.close()
             recordSkip(

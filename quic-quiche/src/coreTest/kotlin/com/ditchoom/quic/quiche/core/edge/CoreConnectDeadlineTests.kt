@@ -51,7 +51,7 @@ class CoreConnectDeadlineTests {
                 assertEquals(QuicHandshakeReached.PeerAnswered, timedOut.progress.reached, "the handshake itself completed")
             } finally {
                 serving.cancel()
-                listener.close()
+                listener.closeAll()
             }
         }
 

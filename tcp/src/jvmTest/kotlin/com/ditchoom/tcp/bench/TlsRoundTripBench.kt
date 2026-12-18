@@ -5,9 +5,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.testServerTlsContext
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
@@ -53,39 +52,38 @@ fun main(args: Array<String>) {
         }
     }
     runBlocking {
-        TcpConnection
-            .connect(host, server.localPort, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
-                val socket = this
-                val message = BufferFactory.Default.allocate(size.bytes)
+        connectTcp(host, server.localPort, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+            val socket = this
+            val message = BufferFactory.Default.allocate(size.bytes)
 
-                suspend fun trip() {
-                    message.resetForWrite()
-                    repeat(size) { message.writeByte(7) }
-                    message.resetForRead()
-                    while (message.hasRemaining()) socket.writeAvailable(message, Duration.INFINITE)
-                    var back = 0
-                    while (back < size) {
-                        back += socket.read { consume() }.fold({ it }, { error("the echo ended: $it") })
-                    }
+            suspend fun trip() {
+                message.resetForWrite()
+                repeat(size) { message.writeByte(7) }
+                message.resetForRead()
+                while (message.hasRemaining()) socket.writeAvailable(message, Duration.INFINITE)
+                var back = 0
+                while (back < size) {
+                    back += socket.read { consume() }.fold({ it }, { error("the echo ended: $it") })
                 }
-                repeat(warmups) { trip() }
-                repeat(lines) {
-                    val samples = LongArray(trips)
-                    for (i in 0 until trips) {
-                        val t0 = System.nanoTime()
-                        trip()
-                        samples[i] = System.nanoTime() - t0
-                    }
-                    samples.sort()
-                    println(
-                        listOf(
-                            engine,
-                            "%.1f".format(samples[trips / 2] / 1e3),
-                            "%.1f".format(samples[trips * 99 / 100] / 1e3),
-                        ).joinToString("\t"),
-                    )
-                    System.out.flush()
+            }
+            repeat(warmups) { trip() }
+            repeat(lines) {
+                val samples = LongArray(trips)
+                for (i in 0 until trips) {
+                    val t0 = System.nanoTime()
+                    trip()
+                    samples[i] = System.nanoTime() - t0
                 }
-            }.orReturn { error("no connection: $it") }
+                samples.sort()
+                println(
+                    listOf(
+                        engine,
+                        "%.1f".format(samples[trips / 2] / 1e3),
+                        "%.1f".format(samples[trips * 99 / 100] / 1e3),
+                    ).joinToString("\t"),
+                )
+                System.out.flush()
+            }
+        }.orReturn { error("no connection: $it") }
     }
 }

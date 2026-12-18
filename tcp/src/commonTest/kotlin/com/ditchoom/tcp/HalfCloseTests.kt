@@ -7,8 +7,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class HalfCloseTests {
     /** The listener each test serves on; a platform's own test swaps in another of its servers. */
-    internal var newServer: () -> TcpListener = { TcpListener.allocate() }
+    internal var newServer: () -> PlatformTcpListener = { PlatformTcpListener.allocate() }
 
     @Test
     fun aClientThatEndsItsDirectionReadsWhatThePeerWritesAfterReadingThatEnd() =
@@ -92,20 +92,19 @@ class HalfCloseTests {
             if (skippedOnArt(HalfCloseTests::class, ART_NO_HALF_CLOSE)) return@runTestNoTimeSkipping
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
-                TcpConnection
-                    .connect(
-                        LOOPBACK,
-                        server.port,
-                        (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
-                    ) {
-                        val it = this
-                        it.writeFully(ascii("ping"))
-                        val shutdown = it.shutdownWrite()
-                        assertEquals(tlsWriteShutdown, shutdown)
-                        if (shutdown == WriteShutdown.Unsupported) return@connect
-                        // The server echoes, and writes its trailer only once it read our close_notify.
-                        assertEquals("ping$TLS_SERVER_TRAILER", withTimeout(10.seconds) { readToEnd(it) })
-                    }.orReturn { error("no connection: $it") }
+                connectTcp(
+                    LOOPBACK,
+                    server.port,
+                    (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                ) {
+                    val it = this
+                    it.writeFully(ascii("ping"))
+                    val shutdown = it.shutdownWrite()
+                    assertEquals(tlsWriteShutdown, shutdown)
+                    if (shutdown == WriteShutdown.Unsupported) return@connectTcp
+                    // The server echoes, and writes its trailer only once it read our close_notify.
+                    assertEquals("ping$TLS_SERVER_TRAILER", withTimeout(10.seconds) { readToEnd(it) })
+                }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
             }
