@@ -1,6 +1,9 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.udp
 
-import kotlin.concurrent.AtomicInt
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /**
  * Decides which party releases resources that in-flight users are still touching — the last one out —
@@ -18,7 +21,7 @@ import kotlin.concurrent.AtomicInt
  * number the process has already recycled and read *another socket's* datagram. No ordering of
  * `close()`'s steps fixes either: whatever releases a resource has to know nobody can still reach it,
  * and a flag cannot say so — it records that closing began, not who is still inside. That is why this
- * type lives in `nativeMain`: one answer, both backends.
+ * type is shared: one answer for every backend that releases a descriptor.
  *
  * ## One word, one CAS
  *
@@ -53,7 +56,7 @@ internal class LastOutHandoff {
     private val state = AtomicInt(OPEN_EMPTY)
 
     /** Whether [close] has been called. The fence for reporting a closed channel (`isOpen`). */
-    val closed: Boolean get() = state.value and CLOSED_BIT != 0
+    val closed: Boolean get() = state.load() and CLOSED_BIT != 0
 
     /** What [enter] decided. */
     sealed interface Admission {
@@ -88,7 +91,7 @@ internal class LastOutHandoff {
 
     fun enter(): Admission {
         while (true) {
-            val current = state.value
+            val current = state.load()
             if (current and CLOSED_BIT != 0) return Admission.Refused
             if (state.compareAndSet(current, current + ONE_PARTY)) return Admission.Admitted
         }
@@ -96,7 +99,7 @@ internal class LastOutHandoff {
 
     fun exit(): Departure {
         while (true) {
-            val current = state.value
+            val current = state.load()
             check(current >= ONE_PARTY) { "exit() without a matching admitted enter()/close()" }
             val next = current - ONE_PARTY
             if (state.compareAndSet(current, next)) {
@@ -107,7 +110,7 @@ internal class LastOutHandoff {
 
     fun close(): Closing {
         while (true) {
-            val current = state.value
+            val current = state.load()
             if (current and CLOSED_BIT != 0) return Closing.AlreadyClosed
             if (state.compareAndSet(current, (current or CLOSED_BIT) + ONE_PARTY)) return Closing.Admitted
         }

@@ -211,7 +211,11 @@ kotlin {
         val commonJvmMain by creating {
             dependsOn(commonMain.get())
             // The owned selector loops a channel waits for readiness on, shared with TCP (JVM and Android only).
-            dependencies { implementation(project(":io-loop")) }
+            dependencies {
+                implementation(project(":io-loop"))
+                // The datagram engine's native library (qnet): its JNI and FFM bindings and the load that checks them.
+                implementation(project(":udp-natives"))
+            }
         }
         jvmMain.get().dependsOn(commonJvmMain)
         androidMain.get().dependsOn(commonJvmMain)
@@ -290,6 +294,23 @@ android {
         singleVariant("release") {
             withSourcesJar()
             withJavadocJar()
+        }
+    }
+}
+
+// --- JVM tests that load qnet ---
+// The engine over qnet is tested on real loopback sockets with this host's libditchoom_qnet, staged by :udp-natives under META-INF/native.
+// FFM (JDK 21 and newer) needs native access enabled for the unnamed module; a launcher older than that runs the JNI binding.
+afterEvaluate {
+    tasks.named<Test>("jvmTest").configure {
+        dependsOn(":udp-natives:stageQnetNativeResources")
+        classpath += files(project(":udp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
+        if (javaLauncher
+                .get()
+                .metadata.languageVersion
+                .asInt() >= 21
+        ) {
+            jvmArgs("--enable-native-access=ALL-UNNAMED")
         }
     }
 }
