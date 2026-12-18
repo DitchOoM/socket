@@ -151,7 +151,7 @@ class Http3CutBodyVirtualTest {
         }
 
     @Test
-    fun aRequestBodyThatThrowsResetsTheRequestAndTheServerSeesRequestCancelledNotAFin() =
+    fun aRequestBodyThatThrowsResetsTheRequestAndTheServerSeesInternalErrorNotAFin() =
         VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
             val accepted = async { pair.accept() }
             pair.runUntil(within = 60.seconds) { accepted.isCompleted }
@@ -211,7 +211,7 @@ class Http3CutBodyVirtualTest {
                 val failed = assertIs<BodyEnd.Failed>(serverSaw.await(), "a cut upload must not read as complete")
                 val stream = assertIs<Http3StreamException>(failed.error)
                 val reset = assertIs<Http3Violation.StreamResetByPeer>(stream.violation)
-                assertEquals(Http3ErrorCode.REQUEST_CANCELLED, reset.resetCode, "the server's typed end of the request")
+                assertEquals(Http3ErrorCode.INTERNAL_ERROR, reset.resetCode, "the server's typed end of the request")
                 pair.runUntil(within = 30.seconds) { responseRefusal.isCompleted }
                 val refused = assertIs<Http3TransportException>(responseRefusal.await(), "the response is not wanted")
                 assertIs<Http3TransportFailure.Gone.PeerStopped>(refused.failure, "the client's STOP_SENDING for the response")
