@@ -35,6 +35,7 @@ import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SocketCloseAsked
 import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.UnsentLimitUnavailable
 import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
@@ -61,8 +62,8 @@ class ObserverEventsTests {
     private class Seen {
         val events = Channel<Observed>(Channel.UNLIMITED)
 
-        // The memory and close-asked facts have their own tests (TcpObserveTests); this suite is the connect and end order.
-        val observer = Observer { if (it !is BuffersEnded && it !is SocketCloseAsked) events.trySend(it) }
+        // The memory, close-asked and unsent-limit facts have their own tests (TcpObserveTests); this suite is the connect and end order.
+        val observer = Observer { if (it !is BuffersEnded && it !is SocketCloseAsked && it !is UnsentLimitUnavailable) events.trySend(it) }
 
         suspend fun next(): Observed = withTimeout(10.seconds) { events.receive() }
 

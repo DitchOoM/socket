@@ -139,6 +139,19 @@ class TcpObserveTests {
         }
 
     @Test
+    fun aConnectionWithNoUnsentLimitSaysSoOnce_atInfo_andNeverRepeatsIt() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+            roundTrip(TransportConfig.Default.observe(Tcp.Info, recorder))
+            val said = recorder.recording().of(Tcp).map { it.fact }.filterIsInstance<UnsentLimitUnavailable>()
+            // A platform that holds the limit (a JVM with its natives) says nothing; one that cannot says why, once per connection
+            // (the loopback echo makes two: the client's and the server's).
+            assertTrue(said.size <= 2, "$said")
+            assertEquals(said.map { it.at }.distinct().size, said.size, "once per connection: $said")
+        }
+
+    @Test
     fun anObserverAndARecorderTogether_theObserverIsToldOnlyWhatItAskedFor() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
