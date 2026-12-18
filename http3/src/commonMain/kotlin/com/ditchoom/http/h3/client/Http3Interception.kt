@@ -103,7 +103,7 @@ internal fun replaySafety(
     }
 
 /** A session that [WebTransportConnect.NotEstablished] made none of, as an interceptor sees it. */
-internal class SessionNotEstablished(
+internal class NoSessionMade(
     val answer: WebTransportConnect.NotEstablished,
 ) : Unavailable {
     override fun toString(): String = "Failure/Unavailable/WebTransport/NotEstablished($answer)"
@@ -118,7 +118,7 @@ internal class SessionOpen<R>(
     override fun split(answer: WebTransportConnect<R>): CallResult<WebTransportConnect.Established<R>> =
         when (answer) {
             is WebTransportConnect.Established -> CallResult.ok(answer)
-            is WebTransportConnect.NotEstablished -> CallResult.failed(SessionNotEstablished(answer))
+            is WebTransportConnect.NotEstablished -> CallResult.failed(NoSessionMade(answer))
         }
 
     override fun join(value: WebTransportConnect.Established<R>): WebTransportConnect<R> = value
@@ -127,7 +127,7 @@ internal class SessionOpen<R>(
 
     /** Nothing was sent for a limit or a settings wait that ran out: again. A CONNECT the server did not take is no session, so again if safe. */
     override fun repeat(why: Failure): Repeat {
-        val answer = (why as? SessionNotEstablished)?.answer ?: return Repeat.Never
+        val answer = (why as? NoSessionMade)?.answer ?: return Repeat.Never
         return when (answer) {
             is WebTransportConnect.Refused ->
                 when (answer.refusal) {
