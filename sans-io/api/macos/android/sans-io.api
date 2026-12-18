@@ -2114,3 +2114,47 @@ public final class com/ditchoom/sansio/Where$Stream : com/ditchoom/sansio/Where 
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/transport/Unfinished {
+	public abstract fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public abstract fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
+}
+
+public abstract interface class com/ditchoom/transport/UnfinishedWhy {
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$CloseFailed : com/ditchoom/transport/UnfinishedWhy {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$Cut : com/ditchoom/transport/UnfinishedWhy {
+	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$Cut;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$Immediate : com/ditchoom/transport/UnfinishedWhy {
+	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$Immediate;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$LimitReached : com/ditchoom/transport/UnfinishedWhy {
+	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$LimitReached;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$Overtaken : com/ditchoom/transport/UnfinishedWhy {
+	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$Overtaken;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$PeerGone : com/ditchoom/transport/UnfinishedWhy {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

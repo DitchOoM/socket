@@ -3296,64 +3296,6 @@ public final class com/ditchoom/transport/TrustStoreUsed$UnreadableKeyStoreFile 
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/transport/Unfinished {
-	public abstract fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public abstract fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
-}
-
-public abstract interface class com/ditchoom/transport/UnfinishedWhy {
-}
-
-public final class com/ditchoom/transport/UnfinishedWhy$CloseFailed : com/ditchoom/transport/UnfinishedWhy {
-	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
-	public final fun component1 ()Lcom/ditchoom/outcome/Failure;
-	public final fun copy (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/transport/UnfinishedWhy$CloseFailed;
-	public static synthetic fun copy$default (Lcom/ditchoom/transport/UnfinishedWhy$CloseFailed;Lcom/ditchoom/outcome/Failure;ILjava/lang/Object;)Lcom/ditchoom/transport/UnfinishedWhy$CloseFailed;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/transport/UnfinishedWhy$Cut : com/ditchoom/transport/UnfinishedWhy {
-	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$Cut;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/transport/UnfinishedWhy$Immediate : com/ditchoom/transport/UnfinishedWhy {
-	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$Immediate;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/transport/UnfinishedWhy$LimitReached : com/ditchoom/transport/UnfinishedWhy {
-	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$LimitReached;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/transport/UnfinishedWhy$Overtaken : com/ditchoom/transport/UnfinishedWhy {
-	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$Overtaken;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/transport/UnfinishedWhy$PeerGone : com/ditchoom/transport/UnfinishedWhy {
-	public fun <init> (Lcom/ditchoom/outcome/End;)V
-	public final fun component1 ()Lcom/ditchoom/outcome/End;
-	public final fun copy (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/transport/UnfinishedWhy$PeerGone;
-	public static synthetic fun copy$default (Lcom/ditchoom/transport/UnfinishedWhy$PeerGone;Lcom/ditchoom/outcome/End;ILjava/lang/Object;)Lcom/ditchoom/transport/UnfinishedWhy$PeerGone;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEnd ()Lcom/ditchoom/outcome/End;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/transport/Unreachable : com/ditchoom/outcome/Unavailable, com/ditchoom/sansio/Described {
 	public fun <init> (Lcom/ditchoom/transport/ConnectionFailureReason;)V
 	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V

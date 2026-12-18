@@ -12,6 +12,7 @@ import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
+import com.ditchoom.http.client.http
 import com.ditchoom.http.h1.Http1
 import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Settings
@@ -57,10 +58,12 @@ import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkStats
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.Tls
@@ -69,7 +72,9 @@ import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -187,13 +192,16 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                             write(answer).orReturn { return@serve }
                         }
                     }
-                val http = Http(TcpConnection.transport("127.0.0.1", server.port, config), Authority("127.0.0.1:${server.port}"))
+                val http =
+                    ConnectionScope(
+                        CoroutineScope(SupervisorJob()),
+                    ).http(TcpConnection.transport("127.0.0.1", server.port, config), Authority("127.0.0.1:${server.port}"))
                 try {
                     val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
                     exchange.path("/")
                     assertEquals("ok", exchange.read(Bodies.Text).orReturn { fail("no response: $it") })
                 } finally {
-                    http.close()
+                    http.shutdown(Shutdown.Immediate)
                 }
                 serving.cancelAndJoin()
             }

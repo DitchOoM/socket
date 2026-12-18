@@ -15,6 +15,7 @@ import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
+import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.RetryHint
 import com.ditchoom.http.Status
 import com.ditchoom.http.StatusClass
@@ -66,6 +67,7 @@ internal class Reception(
     private var conn: Slot = Slot.Vacant
     private var lease = 0L
     private var seq = Seq(0)
+    private var call = 0L
     private var handler: FlowCollector<ReadBuffer> = NoHandler
     private var onLane: PieceHandler = NoPieceHandler
     private var content: ReadBuffer = ReadBuffer.EMPTY_BUFFER
@@ -78,6 +80,19 @@ internal class Reception(
         private set
 
     // ── written by the lane, read by the caller once resumed ─────────────────────────────────────────────────────
+
+    /**
+     * What the pool's end left of this attempt, in [RequestUnfinished]'s words, when the end cut it before any response head came:
+     * written on the lane, read once the connection's pump is over. Null when nothing is owed.
+     */
+    var owes = false
+        private set
+    private var owedHead = false
+    private var owedContent = 0L
+
+    /** What [owes] says is owed, in [RequestUnfinished]'s words. Only when [owes]. */
+    fun owedRequest(): RequestUnfinished =
+        if (owedHead) RequestUnfinished.SentNoAck(call, owedContent.bytes) else RequestUnfinished.NotSent(call)
 
     /** How far the attempt came: [O_NONE], [O_NOT_PROCESSED], [O_ENDED] or [O_ANSWERED]. */
     var outcome = O_NONE
@@ -135,14 +150,17 @@ internal class Reception(
         this.hasContent = hasContent
     }
 
-    /** The next attempt, on [conn] lent under [lease], its response to [handler] ([onLane] for one on the lane). */
+    /** The next attempt of call number [call], on [conn] lent under [lease], its response to [handler] ([onLane] for one on the lane). */
     fun begin(
+        call: Long,
         conn: Conn,
         lease: Long,
         handler: FlowCollector<ReadBuffer>,
         onLane: PieceHandler,
     ): Turn {
         releaseContent()
+        this.call = call
+        owes = false
         this.conn = conn
         this.lease = lease
         this.handler = handler
@@ -340,6 +358,21 @@ internal class Reception(
             offered = OFFER_PIECE
         }
         if (offered == OFFER_PIECE && out.finish(Fields.Empty) == Put.Taken) offered = OFFER_DONE
+    }
+
+    /**
+     * The pool is ending and [turn]'s attempt was cut by that before any head came: it owes the server [headSent] and
+     * [contentSent] bytes, as [RequestUnfinished.NotSent] or [RequestUnfinished.SentNoAck]. An attempt its caller left is not the end's.
+     */
+    fun cutByEnd(
+        turn: Turn,
+        headSent: Boolean,
+        contentSent: Long,
+    ) {
+        if (!pool.isClosed || !admits(turn) || status != 0) return
+        owes = true
+        owedHead = headSent
+        owedContent = contentSent
     }
 
     /** How [turn] came out, before [finish] hands it over. */

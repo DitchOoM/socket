@@ -3,12 +3,9 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.outcome.End
-import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
-import com.ditchoom.sansio.Where
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -85,40 +82,6 @@ fun shutdownReportOf(
     unfinished: List<Unfinished>,
     unseen: Int = 0,
 ): ShutdownReport = if (unfinished.isEmpty() && unseen == 0) ShutdownReport.Clean else ShutdownReport.Incomplete(unfinished, unseen)
-
-/**
- * One connection, server or link that ended with something missing. Each protocol has its own type, in its own module and
- * worded in its own delivery type (`TcpDelivery`, `QuicStreamDelivery`), so a TCP ack never makes an MQTT message acked.
- */
-interface Unfinished {
-    val at: Where.Link
-    val why: UnfinishedWhy
-}
-
-/** Why something was left. */
-sealed interface UnfinishedWhy {
-    /** The graceful limit passed first. */
-    data object LimitReached : UnfinishedWhy
-
-    /** An immediate shutdown overtook a graceful one. */
-    data object Overtaken : UnfinishedWhy
-
-    /** Asked to end immediately. */
-    data object Immediate : UnfinishedWhy
-
-    /** A throw cut it ([OnThrow.Cut]). */
-    data object Cut : UnfinishedWhy
-
-    /** The peer or the network ended it first, as [end] says. */
-    data class PeerGone(
-        val end: End,
-    ) : UnfinishedWhy
-
-    /** The close itself failed, as [failure] says; the rest still closed. */
-    data class CloseFailed(
-        val failure: Failure,
-    ) : UnfinishedWhy
-}
 
 /** Bytes counted at the end. A layer that cannot see a count says so; it never guesses. */
 sealed interface Counted {

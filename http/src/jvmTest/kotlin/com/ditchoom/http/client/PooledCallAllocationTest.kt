@@ -11,6 +11,7 @@ import com.ditchoom.sansio.testkit.VirtualTransport
 import com.ditchoom.testshared.AllocationWindows
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
@@ -47,10 +48,10 @@ class PooledCallAllocationTest {
     private val response = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nhi".toReadBuffer()
     private val net = VirtualTransport(VirtualClock())
     private val http =
-        Http(net, Authority("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+        httpForTest(net, Authority("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
 
     @AfterTest
-    fun close() = http.close()
+    fun close() = runBlocking { http.endNow() }
 
     @Test
     fun aPooledCallWithRecordingOffAllocatesWhatItDid() {

@@ -567,13 +567,6 @@ abstract interface com.ditchoom.transport/TcpReply { // com.ditchoom.transport/T
     abstract suspend fun send(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/TcpReply.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
 }
 
-abstract interface com.ditchoom.transport/Unfinished { // com.ditchoom.transport/Unfinished|null[0]
-    abstract val at // com.ditchoom.transport/Unfinished.at|{}at[0]
-        abstract fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/Unfinished.at.<get-at>|<get-at>(){}[0]
-    abstract val why // com.ditchoom.transport/Unfinished.why|{}why[0]
-        abstract fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.transport/Unfinished.why.<get-why>|<get-why>(){}[0]
-}
-
 sealed interface com.ditchoom.transport.trace.net/TracedBlockReason { // com.ditchoom.transport.trace.net/TracedBlockReason|null[0]
     final object CaptivePortal : com.ditchoom.transport.trace.net/TracedBlockReason { // com.ditchoom.transport.trace.net/TracedBlockReason.CaptivePortal|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace.net/TracedBlockReason.CaptivePortal.equals|equals(kotlin.Any?){}[0]
@@ -3347,58 +3340,6 @@ sealed interface com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transpo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TrustStoreUsed.SystemAnchors.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.SystemAnchors.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.SystemAnchors.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy|null[0]
-    final class CloseFailed : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.CloseFailed|null[0]
-        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.transport/UnfinishedWhy.CloseFailed.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
-
-        final val failure // com.ditchoom.transport/UnfinishedWhy.CloseFailed.failure|{}failure[0]
-            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.transport/UnfinishedWhy.CloseFailed.failure.<get-failure>|<get-failure>(){}[0]
-
-        final fun component1(): com.ditchoom.outcome/Failure // com.ditchoom.transport/UnfinishedWhy.CloseFailed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.outcome/Failure = ...): com.ditchoom.transport/UnfinishedWhy.CloseFailed // com.ditchoom.transport/UnfinishedWhy.CloseFailed.copy|copy(com.ditchoom.outcome.Failure){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/UnfinishedWhy.CloseFailed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/UnfinishedWhy.CloseFailed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.CloseFailed.toString|toString(){}[0]
-    }
-
-    final class PeerGone : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.PeerGone|null[0]
-        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.transport/UnfinishedWhy.PeerGone.<init>|<init>(com.ditchoom.outcome.End){}[0]
-
-        final val end // com.ditchoom.transport/UnfinishedWhy.PeerGone.end|{}end[0]
-            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.transport/UnfinishedWhy.PeerGone.end.<get-end>|<get-end>(){}[0]
-
-        final fun component1(): com.ditchoom.outcome/End // com.ditchoom.transport/UnfinishedWhy.PeerGone.component1|component1(){}[0]
-        final fun copy(com.ditchoom.outcome/End = ...): com.ditchoom.transport/UnfinishedWhy.PeerGone // com.ditchoom.transport/UnfinishedWhy.PeerGone.copy|copy(com.ditchoom.outcome.End){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/UnfinishedWhy.PeerGone.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/UnfinishedWhy.PeerGone.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.PeerGone.toString|toString(){}[0]
-    }
-
-    final object Cut : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.Cut|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/UnfinishedWhy.Cut.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/UnfinishedWhy.Cut.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.Cut.toString|toString(){}[0]
-    }
-
-    final object Immediate : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.Immediate|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/UnfinishedWhy.Immediate.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/UnfinishedWhy.Immediate.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.Immediate.toString|toString(){}[0]
-    }
-
-    final object LimitReached : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.LimitReached|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/UnfinishedWhy.LimitReached.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/UnfinishedWhy.LimitReached.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.LimitReached.toString|toString(){}[0]
-    }
-
-    final object Overtaken : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.Overtaken|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/UnfinishedWhy.Overtaken.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/UnfinishedWhy.Overtaken.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.Overtaken.toString|toString(){}[0]
     }
 }
 
