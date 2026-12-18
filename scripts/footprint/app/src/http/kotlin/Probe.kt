@@ -27,7 +27,7 @@ fun probe(n: Int, s: String): String {
         val http = ConnectionScope(CoroutineScope(SupervisorJob())).http(TcpConnection.transport(s, n, TransportConfig.Default), Authority(s), BufferFactory.managed())
         val ex = http.begin(Route(Method.Get, ReplaySafety.Safe))
         ex.path("/")
-        ex.receive(Bodies.Text)
+        ex.read(Bodies.Text)
         http.shutdown(Shutdown.Immediate)
     }
     return s

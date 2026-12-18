@@ -145,6 +145,79 @@ class HttpOwnerTest {
         }
 
     @Test
+    fun anImmediateShutdownThatArrivesDuringAGracefulOneCutsTheIdleGoodbyesAtOnceAndSaysOvertaken() =
+        runTest {
+            val o = Origin()
+            val first = async { o.get("/a") }
+            val second = async { o.post("/b", "hello") }
+            runCurrent()
+            val idleLink = o.open()
+            val busyLink = o.open()
+            assertEquals("GET /a HTTP/1.1", idleLink.requestLine())
+            busyLink.requestLine()
+            idleLink.feed(Origin.ok("one"))
+            assertEquals("one", first.await().value())
+            val graceful = async { o.http.shutdown(Shutdown.Graceful(60.seconds)) }
+            runCurrent()
+            idleLink.flush()
+            assertTrue(idleLink.writtenHex().endsWith("|Finished|"), "the idle one said its goodbye and waits for the peer")
+            assertFalse(idleLink.isEnded)
+            val immediate = async { o.http.shutdown(Shutdown.Immediate) }
+            runCurrent()
+            // No virtual time passed: the goodbye wait of the idle link and the call under way were cut by the overtaking end.
+            assertTrue(immediate.isCompleted, "the immediate end does not wait out the graceful limit")
+            assertTrue(idleLink.isEnded)
+            assertTrue(busyLink.isEnded)
+            val report = immediate.await()
+            assertSame(report, graceful.await(), "one end, one report")
+            val unfinished = unfinishedOf(report)
+            assertSame(UnfinishedWhy.Overtaken, unfinished.why)
+            assertIs<RequestUnfinished.SentNoAck>(unfinished.requests.single())
+            assertTrue(second.await().fold({ false }, { true }))
+        }
+
+    @Test
+    fun aCallWaitingForAPermitWhenAnImmediateShutdownComesIsListedAsNotSent() =
+        runTest {
+            val o = Origin(maxConnections = 1)
+            val sent = async { o.post("/a", "hello") }
+            runCurrent()
+            o.open().requestLine()
+            val waiting = async { o.get("/b") }
+            runCurrent()
+            assertEquals(1, o.net.dials, "the second call waits for the one permit")
+            val unfinished = unfinishedOf(o.http.shutdown(Shutdown.Immediate))
+            val byId = unfinished.requests.associateBy { it.id }
+            assertEquals(2, byId.size, "${unfinished.requests}")
+            assertIs<RequestUnfinished.SentNoAck>(byId.getValue(1L))
+            assertIs<RequestUnfinished.NotSent>(byId.getValue(2L), "it never left: safe to send again")
+            assertTrue(sent.await().fold({ false }, { true }))
+            assertTrue(waiting.await().fold({ false }, { true }), "and its caller got a typed failure")
+        }
+
+    @Test
+    fun aCallWaitingForAPermitWhenAGracefulLimitPassesIsListedAsNotSent() =
+        runTest {
+            val o = Origin(maxConnections = 1)
+            val sent = async { o.post("/a", "hello") }
+            runCurrent()
+            o.open().requestLine()
+            val waiting = async { o.get("/b") }
+            runCurrent()
+            val ending = async { o.http.shutdown(Shutdown.Graceful(2.seconds)) }
+            runCurrent()
+            advanceTimeBy(2.seconds)
+            runCurrent()
+            val unfinished = unfinishedOf(ending.await())
+            assertSame(UnfinishedWhy.LimitReached, unfinished.why)
+            val byId = unfinished.requests.associateBy { it.id }
+            assertIs<RequestUnfinished.SentNoAck>(byId.getValue(1L))
+            assertIs<RequestUnfinished.NotSent>(byId.getValue(2L))
+            assertTrue(sent.await().fold({ false }, { true }))
+            assertTrue(waiting.await().fold({ false }, { true }))
+        }
+
+    @Test
     fun aCallerThatCancelsHalfWayThroughItsUploadClosesTheConnectionAndTheNextCallDialsAnother() =
         runTest {
             val o = Origin()

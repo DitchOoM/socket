@@ -13,9 +13,9 @@ import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
-import com.ditchoom.tcp.allocate
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +36,9 @@ import org.openjdk.jmh.annotations.State
 import org.openjdk.jmh.annotations.TearDown
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
+
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 /**
  * The same long-lived round trip as [QuicLongLivedStreamRoundTrip], over this library's TCP socket:
@@ -65,9 +68,9 @@ open class TcpRoundTrip {
     fun setUp() {
         ioDeadline = if (deadline == "infinite") Duration.INFINITE else IO_TIMEOUT
         runBlocking {
-            server = TcpListener.bind(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = TcpConnection.connect("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+            client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
         }
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('r'.code.toByte()) }
@@ -78,7 +81,7 @@ open class TcpRoundTrip {
     fun tearDown() {
         runBlocking {
             client.close()
-            server.close()
+            server.stopAccepting()
         }
         serverScope.cancel()
         request.freeIfNeeded()
