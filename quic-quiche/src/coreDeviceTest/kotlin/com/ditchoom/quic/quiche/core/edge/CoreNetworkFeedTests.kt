@@ -29,6 +29,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.link.LinkBatchIo
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -153,6 +154,13 @@ class CoreNetworkFeedTests {
             override fun open(): Boolean = channel.isOpen
         }
 
+        class Link(
+            private val io: LinkBatchIo,
+        ) : SecondHandle {
+            /** The io answers its carrying link's waits for the second once none is open. */
+            override fun open(): Boolean = io.secondWaits() !== io.carryingWaits()
+        }
+
         class Native(
             private val io: NativeIo,
         ) : SecondHandle {
@@ -165,6 +173,7 @@ class CoreNetworkFeedTests {
                 when (io) {
                     is NioOneByOne -> Jdk(io.secondChannel)
                     is NativeIo -> Native(io)
+                    is LinkBatchIo -> Link(io)
                     else -> throw AssertionError("no view of ${io::class}")
                 }
         }
