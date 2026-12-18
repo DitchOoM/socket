@@ -146,7 +146,15 @@ class NWTcpListener(
     ): ListenStart {
         val serverTls = tls
         val nwListener =
-            (if (serverTls == null) nw_helper_create_listener(port, backlog) else serverTls.createListener(port, backlog))
+            (
+                if (serverTls ==
+                    null
+                ) {
+                    nw_helper_create_listener(port, backlog, config.io.noDelay, config.io.keepAlive)
+                } else {
+                    serverTls.createListener(port, backlog, config.io)
+                }
+            )
                 ?: throw SocketIOException("Failed to configure server listener")
 
         // Set new connection handler — each accepted connection gets a state handler

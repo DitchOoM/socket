@@ -141,6 +141,7 @@ class NodeTcpListener(
         nodeSocket.onReleased = { connections.remove(nodeSocket) }
         nodeSocket.isClosed = false
         nodeSocket.netSocket = clientSocket
+        clientSocket.applyTcpOptions(config.io)
         // The first `data` listener starts the flow: what the peer sent, and its end, while the connection waited come now.
         clientSocket.on("data") { data ->
             val buffer = PlatformBuffer.wrapNodeBuffer(data)

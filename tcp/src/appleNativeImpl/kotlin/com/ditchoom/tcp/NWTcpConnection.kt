@@ -21,7 +21,6 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpClientConnection
-import com.ditchoom.transport.TcpOption
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
@@ -175,9 +174,9 @@ class NWTcpConnection internal constructor(
                         is TrustAnchors.Only -> anchors.certificates
                     },
                 timeout_seconds = config.connectTimeout.inWholeSeconds.toInt(),
-                // Honor TcpOption.NoDelay like the JVM/Node/Linux paths do.
-                // null (unset) keeps the platform default (Nagle on).
-                no_delay = NSNumber(bool = TcpOption.NoDelay in config.io.options),
+                // TcpOption.NoDelay and KeepAlive, as the JVM/Node/Linux paths apply them; a listener's accepted connections take the same.
+                no_delay = NSNumber(bool = config.io.noDelay),
+                keep_alive = NSNumber(bool = config.io.keepAlive),
                 alpn = tlsConfig?.applicationProtocols?.map { it.name },
                 identity = identity,
             ) ?: throw SocketIOException("Failed to create NW connection")

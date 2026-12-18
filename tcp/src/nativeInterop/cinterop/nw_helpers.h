@@ -84,6 +84,7 @@ nw_connection_t _Nullable nw_helper_create_tcp_connection(
     NSArray<NSData *> * _Nullable anchor_certificates,
     int32_t timeout_seconds,
     NSNumber * _Nonnull no_delay,
+    NSNumber * _Nonnull keep_alive,
     NSArray<NSString *> * _Nullable alpn,
     id _Nullable identity);
 
@@ -220,7 +221,8 @@ typedef void (^nw_helper_listener_state_handler_t)(
     NSString * _Nullable error_desc,
     uint64_t nw_entry_ns);
 
-nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog);
+// no_delay / keep_alive: the TCP options every accepted connection takes, as a dialled one does.
+nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool no_delay, bool keep_alive);
 
 // A port for a dual-stack listener whose IPv4 half is free too: [port], or for 0 one drawn from the
 // IPv6 table. Probes with throwaway sockets it closes again. Returns the port, or -errno when its
@@ -243,7 +245,9 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
     NSArray<NSString *> * _Nullable alpn,
     int32_t min_minor,
     int32_t client_auth,
-    NSData * _Nullable client_anchors_pem);
+    NSData * _Nullable client_anchors_pem,
+    bool no_delay,
+    bool keep_alive);
 
 void nw_helper_listener_set_new_connection_handler(
     nw_listener_t _Nonnull listener,
