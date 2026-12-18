@@ -4,14 +4,28 @@ import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.SelectedKeys
 import com.ditchoom.io.loop.SelectorPoller
 import com.ditchoom.quic.quiche.core.time.WaitResolution
-import com.ditchoom.quic.quiche.link.JdkIoMode
 import com.ditchoom.quic.quiche.loadNetShim
 import java.nio.channels.Selector
 import java.util.function.Consumer
 
-/** The JVM: [NetStack.Native] wherever `qnet` has a poller (macOS, Linux, Android), [NetStack.Jdk] on Windows and where a test asks for it ([JdkIoMode]). */
+/** The JVM: [NetStack.Native] wherever `qnet` has a poller (macOS, Linux, Android), [NetStack.Jdk] on Windows. */
 internal actual fun SetupLaneProof.loadNetStack(): NetStack =
-    if (isWindows() || JdkIoMode.current != JdkIoMode.Shipping) jdkStackOfThisRuntime() else NetStack.Native(loadNetShim(), MILLISECOND)
+    if (isWindows()) jdkStackOfThisRuntime() else NetStack.Native(loadNetShim(), MILLISECOND)
+
+/**
+ * The stack a client's loops run on: a client's sockets are links of the JDK engine ([ClientIo.Link]), whose channels the
+ * JDK's selector watches, so its loops are [NetStack.Jdk] where the process's stack is [NetStack.Native] (`qnet` watches
+ * descriptors it opened itself). A server's stays the process's. [ClientIo.Direct] keeps the client on the process's stack.
+ */
+internal actual fun SetupLaneProof.loadClientNetStack(process: NetStack): NetStack =
+    when (process) {
+        is NetStack.Jdk -> process
+        is NetStack.Native ->
+            when (clientIoOfThisProcess()) {
+                ClientIo.Link -> jdkStackOfThisRuntime()
+                ClientIo.Direct -> process
+            }
+    }
 
 /**
  * The JDK stack with the key scan this runtime supports (`Selector.select(Consumer)` where it exists, Android from API

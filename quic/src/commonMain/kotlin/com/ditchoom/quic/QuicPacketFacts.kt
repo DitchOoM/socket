@@ -243,6 +243,9 @@ enum class PathMoveStep {
     LeftClosedSocketFailed,
     LeftClosedFurtherMove,
     LeftClosedMoveGivenUp,
+
+    /** A reopen of the carrying socket on another network was refused: the old socket carries on and is probed at once. */
+    ReopenKept,
     ;
 
     /** How much the step matters: a refusal, a failed probe and a silent path are warnings; the rest is told as it happens. */
@@ -250,7 +253,7 @@ enum class PathMoveStep {
         get() =
             when (this) {
                 Refused, OpenRefused, LentRefused, NoSecond, Unpinnable, PinnedRefused, ProbeFailed, Abandoned, SecondLost, Silent,
-                PushRefused, RebindForbidden, RebindGaveUp,
+                PushRefused, RebindForbidden, RebindGaveUp, ReopenKept,
                 -> Level.Warning
                 else -> Level.Info
             }
@@ -275,7 +278,7 @@ enum class NetworkChangeKind {
     /** A usable network appeared where there was none. */
     Usable,
 
-    /** The usable network changed to another one, and the carrying socket was reopened on it at the same address and port. */
+    /** The usable network changed to another one under the carrying socket's address: a socket on a port of its own is asked for on it. */
     Rehomed,
 
     /** No usable network at all. */
@@ -286,9 +289,6 @@ enum class NetworkChangeKind {
 
     /** The network the connection's socket is pinned to is gone. */
     PinnedLost,
-
-    /** A move's second socket was reopened on the network up now. */
-    SecondRehomed,
     ;
 
     /** A network with nothing to carry the connection is a warning. */

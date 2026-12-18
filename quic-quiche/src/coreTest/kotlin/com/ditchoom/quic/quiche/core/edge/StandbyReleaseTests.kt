@@ -105,6 +105,12 @@ class StandbyReleaseTests {
             network: NetworkId,
         ) = Unit
 
+        override fun reopen(
+            bind: PathKey,
+            prior: RttPrior,
+            network: NetworkId,
+        ) = Unit
+
         override fun rebind(
             bind: PathKey,
             prior: RttPrior,

@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.io.Clocks
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -12,16 +11,10 @@ import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.TEST_NETWORK
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.Reopened
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.CarryingSocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketFault
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.trace.QuicTraceRecorder
-import com.ditchoom.quic.quiche.trace.TraceCapture
-import com.ditchoom.transport.trace.TraceEvent
-import com.ditchoom.transport.trace.TraceSink
-import java.net.BindException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -35,36 +28,29 @@ import kotlin.time.Duration.Companion.seconds
 class EndpointRehomeTests {
     private val ms = 1_000_000L
 
+    /**
+     * A rehome of a socket that is still open changes nothing on the loop: the socket carries on, and what moves the
+     * connection to the new network is the move the edge asks for (a socket beside it, on a port of its own).
+     */
     @Test
-    fun aRehomedSocketIsReopenedAndTheConnectionSendsFromItInThatPassAndRecordsIt() {
-        // A PTO backed off to eight seconds: quiche sends nothing until then on its own.
+    fun aRehomeOfAnOpenSocketLeavesItCarryingAndEndsNothing() {
         val api = StubQuicheApi().apply { connTimeout = 8.seconds }
         val io = FakeIo()
-        var sent = 0
-        io.onSend = { pending ->
-            sent += pending
-            SendBatchResult.AllTaken
-        }
-        val recorded = ArrayList<TraceEvent>()
-        val rig =
-            ConnRig(api, io = io, capture = TraceCapture.On(QuicTraceRecorder(TraceSink { recorded += it }, Clocks.System.marks.markNow())))
+        val rig = ConnRig(api, io = io)
         rig.pass(0)
-        api.onProbeNow = { api.connSendQueue.addLast(60) }
 
         rig.rehome()
         rig.pass(10 * ms)
 
-        assertEquals(1, io.reopens, "the socket was reopened")
-        assertEquals(1, sent, "the datagram left the new socket in the pass that reopened it, not eight seconds later")
+        assertEquals(0, io.closes, "an open socket was closed for a rehome")
         assertEquals(emptyList(), rig.sink.ended)
-        assertTrue(recorded.any { it is TraceEvent.PathState && it.phase == "Rehomed" }, "the flight recording shows it: $recorded")
+        assertEquals(SocketTicket.FIRST, rig.carried.read().ticket)
     }
 
     @Test
-    fun aSocketThatCannotBeReopenedEndsItsConnectionWithWhy() {
+    fun aRehomeOfASocketTheOsClosedEndsItsConnectionWithWhy() {
         val io = FakeIo()
-        val refusal = BindException("Address already in use")
-        io.reopenAnswer = Reopened.Refused(Thrown(refusal))
+        io.probeAnswer = SocketProbe.Closed
         val rig = ConnRig(StubQuicheApi(), io = io)
         rig.pass(0)
 
@@ -72,14 +58,14 @@ class EndpointRehomeTests {
         rig.pass(1 * ms)
 
         val fault = assertIs<SocketFault.ReopenRefused>(assertIs<ConnEnd.SocketFailed>(rig.sink.ended.single()).fault)
-        assertEquals(refusal, fault.thrown.throwable)
+        assertIs<CarryingSocketClosed>(fault.thrown.throwable)
     }
 
-    /** A connection past its close point has its socket reopened by no rehome: quiche holds its close on the socket it has. */
+    /** A connection past its close point is ended by no rehome: quiche holds its close on the socket it has. */
     @Test
-    fun aRehomeAfterTheCloseReopensNothing() {
+    fun aRehomeAfterTheCloseEndsNothing() {
         val io = FakeIo()
-        io.reopenAnswer = Reopened.Refused(Thrown(BindException("Address already in use")))
+        io.probeAnswer = SocketProbe.Closed
         val rig = ConnRig(StubQuicheApi(), io = io)
         rig.pass(0)
         rig.conn.submit(CloseWork(QuicError.NoError))
@@ -89,7 +75,10 @@ class EndpointRehomeTests {
         rig.rehome()
         rig.pass(2 * ms)
 
-        assertEquals(0, io.reopens, "the socket of a closed connection was reopened")
+        assertTrue(
+            rig.sink.ended.none { it is ConnEnd.SocketFailed },
+            "a rehome past the close point ended the connection: ${rig.sink.ended}",
+        )
     }
 
     /** A promotion the loop runs after the connection's close point publishes nothing: nothing reads where it went. */

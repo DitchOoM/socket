@@ -13,12 +13,11 @@ private val idleEnd = ConnEnd.IdleTimeout(LocalStall.Unsupported)
 class NetworkWatchTests {
     private val watch = NetworkWatch()
 
-    /** A usable or changed network nudges; a carrying socket reopened on it also has its path judged afresh. */
+    /** A usable network, or another one under the socket's address, nudges the connection to send at once. */
     @Test
     fun aUsableOrChangedNetworkNudges() {
         assertEquals(NetworkStep.Nudge, watch.changed(NetworkChange.Usable))
-        assertEquals(NetworkStep.Nudge, watch.changed(NetworkChange.SecondRehomed))
-        assertEquals(NetworkStep.NudgeAfresh, watch.changed(NetworkChange.Rehomed))
+        assertEquals(NetworkStep.Nudge, watch.changed(NetworkChange.Rehomed))
     }
 
     @Test

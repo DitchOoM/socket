@@ -92,15 +92,14 @@ class SecondSocketIoTests {
 
     /**
      * Desktop `qnet` pins no socket to a network: the spec's network handle is refused typed by the library itself, no
-     * descriptor is left open, and the carrying socket's own network (the default route) is what it reopens on.
+     * descriptor is left open, and a socket with no pin opens after it.
      */
     @Test
-    fun aDesktopNativeSocketPinnedByANetworkHandleIsUnpinnableAndTheCarryingSocketReopensUnpinned() {
+    fun aDesktopNativeSocketPinnedByANetworkHandleIsUnpinnableAndAnUnpinnedOneOpensAfter() {
         val io = nativeClient(server().localAddress as InetSocketAddress)
         val pin = SocketPin.Network(CELLULAR, PinHandle.NetworkHandle(NETWORK_HANDLE))
         assertIs<Beside.Unpinnable>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), pin))
         assertEquals(io.descriptor(), io.secondDescriptor(), "a descriptor was opened for a pin that cannot be made")
-        assertIs<Reopened.SameEndpoint>(io.reopen(), "the carrying socket reopened on the refused pin's network")
         assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(2), SocketPin.Default))
         io.close()
     }

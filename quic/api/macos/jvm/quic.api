@@ -891,7 +891,6 @@ public final class com/ditchoom/quic/NetworkChangeKind : java/lang/Enum {
 	public static final field Moved Lcom/ditchoom/quic/NetworkChangeKind;
 	public static final field PinnedLost Lcom/ditchoom/quic/NetworkChangeKind;
 	public static final field Rehomed Lcom/ditchoom/quic/NetworkChangeKind;
-	public static final field SecondRehomed Lcom/ditchoom/quic/NetworkChangeKind;
 	public static final field Usable Lcom/ditchoom/quic/NetworkChangeKind;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getLevel-al5wPf0 ()I
@@ -1116,6 +1115,7 @@ public final class com/ditchoom/quic/PathMoveStep : java/lang/Enum {
 	public static final field RebindServed Lcom/ditchoom/quic/PathMoveStep;
 	public static final field RebindStale Lcom/ditchoom/quic/PathMoveStep;
 	public static final field Refused Lcom/ditchoom/quic/PathMoveStep;
+	public static final field ReopenKept Lcom/ditchoom/quic/PathMoveStep;
 	public static final field Reprobed Lcom/ditchoom/quic/PathMoveStep;
 	public static final field SecondLost Lcom/ditchoom/quic/PathMoveStep;
 	public static final field Silent Lcom/ditchoom/quic/PathMoveStep;

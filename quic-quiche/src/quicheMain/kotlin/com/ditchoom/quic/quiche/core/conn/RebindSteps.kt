@@ -53,7 +53,7 @@ internal fun ConnParts.unpinned() =
  */
 internal fun ConnParts.openRefused(ticket: SocketTicket): SecondHeld =
     when (val paths = slots.paths) {
-        is Paths.Client -> paths.paths.refused(ticket).also { if (it == SecondHeld.Lost) paths.paths.rebinds.answered() }
+        is Paths.Client -> paths.paths.refused(ticket).also { if (it != SecondHeld.Stale) paths.paths.rebinds.answered() }
         is Paths.Server -> SecondHeld.Stale
     }
 

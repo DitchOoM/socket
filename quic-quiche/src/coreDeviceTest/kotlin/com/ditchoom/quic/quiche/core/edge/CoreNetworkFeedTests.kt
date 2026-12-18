@@ -25,11 +25,11 @@ import com.ditchoom.quic.quiche.core.udp.NativeIo
 import com.ditchoom.quic.quiche.core.udp.NioOneByOne
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.Reopened
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.link.LinkBatchIo
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
@@ -83,14 +83,24 @@ class CoreNetworkFeedTests {
 
     /**
      * A socket of a network that went away, as Android leaves it: sends are taken and go nowhere, and nothing arrives,
-     * until the socket is reopened.
+     * until a socket is opened beside it on the new network.
      */
     private class DeadAfterOutage(
         val real: DatagramBatchIo,
     ) : DatagramBatchIo by real {
         @Volatile var dead = false
 
-        @Volatile var reopens = 0
+        @Volatile var opened = 0
+
+        override fun openBeside(
+            bind: PathKey,
+            ticket: SocketTicket,
+            pin: SocketPin,
+        ): Beside =
+            real.openBeside(bind, ticket, pin).also {
+                dead = false
+                opened++
+            }
 
         override fun send(batch: SendBatch): SendBatchResult = if (dead) SendBatchResult.AllTaken else real.send(batch)
 
@@ -99,13 +109,6 @@ class CoreNetworkFeedTests {
             if (!dead || got !is ReceiveBatchResult.Got && got !is ReceiveBatchResult.GotLast) return got
             into.release()
             return ReceiveBatchResult.Nothing
-        }
-
-        override fun reopen(): Reopened {
-            val reopened = real.reopen()
-            dead = false
-            reopens++
-            return reopened
         }
     }
 
@@ -151,6 +154,13 @@ class CoreNetworkFeedTests {
             override fun open(): Boolean = channel.isOpen
         }
 
+        class Link(
+            private val io: LinkBatchIo,
+        ) : SecondHandle {
+            /** The io answers its carrying link's waits for the second once none is open. */
+            override fun open(): Boolean = io.secondWaits() !== io.carryingWaits()
+        }
+
         class Native(
             private val io: NativeIo,
         ) : SecondHandle {
@@ -163,6 +173,7 @@ class CoreNetworkFeedTests {
                 when (io) {
                     is NioOneByOne -> Jdk(io.secondChannel)
                     is NativeIo -> Native(io)
+                    is LinkBatchIo -> Link(io)
                     else -> throw AssertionError("no view of ${io::class}")
                 }
         }
@@ -204,7 +215,7 @@ class CoreNetworkFeedTests {
         }
 
     @Test
-    fun theSameAddressOnANewNetworkReopensTheSocketOnTheSamePortAndTheConnectionEchoesAtOnce() =
+    fun theSameAddressOnANewNetworkOpensASocketOnAFreshPortAndTheConnectionEchoesFromIt() =
         recordedBlocking {
             skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
                 withEchoServer { port ->
@@ -231,23 +242,15 @@ class CoreNetworkFeedTests {
                     monitor.state.value = WIFI_AFTER
                     assertContentEquals(payload, echo.await())
 
-                    assertEquals(1, io.reopens, "the socket was reopened once")
+                    // The old socket carried until the new one did: the new one is a socket of its own, on the same address.
+                    assertEquals(1, io.opened, "one socket was opened beside the old one")
                     socket.assertReplaced(before)
-                    assertEquals(bound, socket.local(), "on the same address and port: the path is unchanged")
-                    // The reopen sends what was lost in the outage in the pass that reopened, so no timer of quiche's falls
-                    // between: on a backed-off timer the first send after it would follow a TIMER_FIRED.
-                    val afterReopen = flightOf(client).dropWhile { !(it is TraceEvent.PathState && it.phase == "Rehomed") }
-                    val firstSend = afterReopen.indexOfFirst { it is TraceEvent.DgramOut }
-                    val kinds = afterReopen.map { if (it is TraceEvent.PathState) it.phase else it::class.simpleName }
-                    assertTrue(firstSend > 0, "the flight recording shows a send after the reopen: $kinds")
-                    assertTrue(
-                        afterReopen.take(firstSend).none { it is TraceEvent.TimerFired },
-                        "the first send after the reopen waited for a timer: ${kinds.take(firstSend + 1)}",
-                    )
+                    val now = socket.local() as PathKey
+                    val was = bound as PathKey
+                    assertTrue(now.port != was.port, "the new socket shares no port with the old one: $now, $was")
+                    assertEquals(was.copy(port = now.port), now, "on the same address")
                     val marks = marksOf(client)
-                    assertTrue("Rehomed" in marks, "the flight recording shows it: $marks")
-                    // The silence declared on the socket the reopen replaced is answered by the reopen: no fresh port is asked.
-                    assertTrue("Rebind" !in marks && "Moved" !in marks, "the reopen raced a rebind to a fresh port: $marks")
+                    assertTrue("Rehomed" in marks && "Moved" in marks && "Migrated" in marks, "the flight recording shows it: $marks")
                     client.connection.close(QuicError.NoError)
                 }
             }

@@ -27,7 +27,18 @@ internal class MoveWanted(
     val pin: SocketPin = SocketPin.Default,
     val need: Need = Need.Required,
     val next: NextRung = NextRung.Same,
+    /** Why the socket is wanted there: the route's address, or a socket on another network than the one named. */
+    val asked: WantCause = WantCause.Route,
 )
+
+/** Why a client's socket is wanted where a [MoveWanted] says. */
+internal enum class WantCause {
+    /** The route to the peer leaves from there, or a silent path asks for a fresh port. */
+    Route,
+
+    /** The socket's address is on another network than the one the socket was opened on: the same address, on a port of its own. */
+    Reopen,
+}
 
 /** Where a silent path's rebind ladder asks at its next rung once this want's rung was asked. */
 internal sealed interface NextRung {
@@ -110,7 +121,7 @@ internal fun PathKey.sameAddress(other: PathKey): Boolean = family == other.fami
  */
 internal fun MoveWanted.unnamed(): MoveWanted =
     when (pin) {
-        is SocketPin.Default -> MoveWanted(bind, prior, NetworkId.Unidentified, named, need = need)
+        is SocketPin.Default -> MoveWanted(bind, prior, NetworkId.Unidentified, named, need = need, asked = asked)
         is SocketPin.Network -> this
     }
 

@@ -3,29 +3,13 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.io.loop.Published
+import com.ditchoom.quic.quiche.PathKey
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.StandardSocketOptions
 import java.nio.channels.DatagramChannel
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-
-/** The channel in use, or the one being replaced while its successor is opened. */
-internal sealed interface Held {
-    class Live(
-        val channel: DatagramChannel,
-    ) : Held
-
-    class Replacing(
-        val channel: DatagramChannel,
-    ) : Held
-}
-
-internal fun Held.channel(): DatagramChannel =
-    when (this) {
-        is Held.Live -> channel
-        is Held.Replacing -> channel
-    }
 
 /** The channel opened beside the carrying one while a move is open, the one a landed move left while it drains, or none. */
 internal sealed interface SecondChannel {
@@ -45,14 +29,13 @@ internal sealed interface SecondChannel {
 
 /** A socket's channels as one reading: the carrying one and its ticket, and the second one beside it. */
 internal class Channels(
-    val held: Held,
+    val held: DatagramChannel,
     val ticket: SocketTicket,
     val second: SecondChannel,
 )
 
 /**
- * The channel a socket's datagrams go through now, and the second one beside it while a client moves. The loop replaces
- * the carrying one when the network under it changed ([reopen]), opens a second ([openBeside]) and promotes or closes
+ * The channel a socket's datagrams go through now, and the second one beside it while a client moves. The loop opens a second ([openBeside]) and promotes or closes
  * it; any thread sending reads them per send, and a send that met the old channel closed can tell ([replaced]),
  * because the cell no longer holds it as live.
  */
@@ -60,55 +43,15 @@ internal class Channels(
 internal class ChannelCell(
     first: DatagramChannel,
 ) {
-    private val current = AtomicReference(Channels(Held.Live(first), SocketTicket.FIRST, SecondChannel.None))
+    private val current = AtomicReference(Channels(first, SocketTicket.FIRST, SecondChannel.None))
 
-    fun load(): DatagramChannel = current.load().held.channel()
+    fun load(): DatagramChannel = current.load().held
 
     /** The channels as one reading, for a send. */
     fun channels(): Channels = current.load()
 
     /** The second channel, while one is open. */
     fun second(): SecondChannel = current.load().second
-
-    /**
-     * Loop thread, with the channel out of its selector: closes the channel and opens one in its place, bound to the
-     * same local address and port and connected to the same peer, with the same buffer sizes. A fresh socket is what
-     * a changed network needs: Android tags a socket with the network it was connected on, and a socket of a network
-     * that is gone carries nothing even when the new network hands back the same address.
-     */
-    fun reopen(): Reopened {
-        val was = current.load()
-        val old = was.held.channel()
-        current.store(Channels(Held.Replacing(old), was.ticket, was.second))
-        return when (val fresh = reopenedChannel(old)) {
-            is ChannelOpened.Channel -> {
-                current.store(Channels(Held.Live(fresh.channel), was.ticket, was.second))
-                Reopened.SameEndpoint
-            }
-            is ChannelOpened.Refused -> {
-                current.store(Channels(Held.Live(old), was.ticket, was.second))
-                Reopened.Refused(fresh.thrown)
-            }
-        }
-    }
-
-    /** Loop thread, with the second channel out of the selector: [reopen] for the second channel. */
-    fun reopenSecond(): Reopened {
-        val was = current.load()
-        val second =
-            when (val now = was.second) {
-                is SecondChannel.Open -> now
-                is SecondChannel.Left, is SecondChannel.None -> return Reopened.SameEndpoint
-            }
-        current.store(Channels(was.held, was.ticket, SecondChannel.None))
-        return when (val fresh = reopenedChannel(second.channel)) {
-            is ChannelOpened.Channel -> {
-                current.store(Channels(was.held, was.ticket, SecondChannel.Open(fresh.channel, second.ticket)))
-                Reopened.SameEndpoint
-            }
-            is ChannelOpened.Refused -> Reopened.Refused(fresh.thrown)
-        }
-    }
 
     /**
      * Loop thread: opens a channel bound to [bind] on a port of its own, connected to the same peer, with the same buffer
@@ -122,44 +65,14 @@ internal class ChannelCell(
     ): Beside {
         closeSecond()
         val was = current.load()
-        val old = was.held.channel()
-        val fresh =
-            try {
-                DatagramChannel.open()
-            } catch (refused: IOException) {
-                return Beside.Refused(Thrown(refused))
+        return when (val opened = openBesideChannel(was.held, bind, pin)) {
+            is BesideChannel.Made -> {
+                current.store(Channels(was.held, was.ticket, SecondChannel.Open(opened.channel, ticket)))
+                Beside.Opened(opened.local)
             }
-        return try {
-            fresh.forbidFragmentation()
-            fresh.setOption(StandardSocketOptions.SO_RCVBUF, old.getOption(StandardSocketOptions.SO_RCVBUF))
-            fresh.setOption(StandardSocketOptions.SO_SNDBUF, old.getOption(StandardSocketOptions.SO_SNDBUF))
-            when (val pinned = pinned(fresh, pin)) {
-                is Pinning.Pinned -> Unit
-                is Pinning.Refused -> {
-                    fresh.close()
-                    return Beside.Refused(pinned.thrown)
-                }
-                is Pinning.Unpinnable -> {
-                    fresh.close()
-                    return Beside.Unpinnable
-                }
-            }
-            fresh.bind(bind)
-            val peer = old.remoteAddress
-            if (peer is InetSocketAddress) fresh.connect(peer)
-            fresh.configureBlocking(false)
-            val local = fresh.localAddress
-            if (local is InetSocketAddress) {
-                current.store(Channels(was.held, was.ticket, SecondChannel.Open(fresh, ticket)))
-                Beside.Opened(local.toPathKey())
-            } else {
-                // A channel bound to an internet address reports one; one that does not cannot carry the path.
-                fresh.close()
-                Beside.Unsupported
-            }
-        } catch (refused: IOException) {
-            fresh.close()
-            Beside.Refused(Thrown(refused))
+            is BesideChannel.Refused -> Beside.Refused(opened.thrown)
+            is BesideChannel.Unpinnable -> Beside.Unpinnable
+            is BesideChannel.Unsupported -> Beside.Unsupported
         }
     }
 
@@ -175,7 +88,7 @@ internal class ChannelCell(
                 is SecondChannel.Open -> now
                 is SecondChannel.Left, is SecondChannel.None -> return
             }
-        current.store(Channels(Held.Live(second.channel), second.ticket, SecondChannel.Left(was.held.channel(), was.ticket)))
+        current.store(Channels(second.channel, second.ticket, SecondChannel.Left(was.held, was.ticket)))
     }
 
     /** Loop thread, with the second channel out of the selector: closes it, open or left. */
@@ -199,55 +112,8 @@ internal class ChannelCell(
             is SecondChannel.None -> load()
         }
 
-    /** Whether [used] is being or was replaced since a sender read it: its failure is the swap's, not the socket's. */
-    fun replaced(used: DatagramChannel): Boolean =
-        when (val held = current.load().held) {
-            is Held.Live -> held.channel !== used
-            is Held.Replacing -> true
-        }
-}
-
-/** What opening a channel in an old one's place made. */
-internal sealed interface ChannelOpened {
-    class Channel(
-        val channel: DatagramChannel,
-    ) : ChannelOpened
-
-    class Refused(
-        val thrown: Thrown,
-    ) : ChannelOpened
-}
-
-/**
- * A channel bound to [old]'s local address and port and connected to its peer, with its buffer sizes. [old] is closed
- * first, so its port is free, whether or not the new one opens.
- */
-internal fun reopenedChannel(old: DatagramChannel): ChannelOpened {
-    val fresh =
-        try {
-            DatagramChannel.open()
-        } catch (refused: IOException) {
-            old.close()
-            return ChannelOpened.Refused(Thrown(refused))
-        }
-    return try {
-        val local = old.localAddress
-        val peer = old.remoteAddress
-        val receive = old.getOption(StandardSocketOptions.SO_RCVBUF)
-        val send = old.getOption(StandardSocketOptions.SO_SNDBUF)
-        old.close()
-        fresh.forbidFragmentation()
-        fresh.setOption(StandardSocketOptions.SO_RCVBUF, receive)
-        fresh.setOption(StandardSocketOptions.SO_SNDBUF, send)
-        fresh.bind(local)
-        if (peer is InetSocketAddress) fresh.connect(peer)
-        fresh.configureBlocking(false)
-        ChannelOpened.Channel(fresh)
-    } catch (refused: IOException) {
-        fresh.close()
-        old.close()
-        ChannelOpened.Refused(Thrown(refused))
-    }
+    /** Whether [used] is no longer the carrying channel since a sender read it (a promotion carried the second): its failure is the swap's, not the socket's. */
+    fun replaced(used: DatagramChannel): Boolean = current.load().held !== used
 }
 
 /** [channel] pinned as [pin] says, before it binds: the default route needs nothing, and a network handle is `qnet`'s. */
@@ -263,3 +129,68 @@ internal fun pinned(
                 is PinHandle.NetworkHandle -> Pinning.Unpinnable
             }
     }
+
+/** What opening a channel beside a carrying one made. */
+internal sealed interface BesideChannel {
+    /** A channel bound at [local], non-blocking, connected to the carrying one's peer. */
+    class Made(
+        val channel: DatagramChannel,
+        val local: PathKey,
+    ) : BesideChannel
+
+    class Refused(
+        val thrown: Thrown,
+    ) : BesideChannel
+
+    data object Unpinnable : BesideChannel
+
+    /** A channel bound to an internet address that reports none cannot carry a path. */
+    data object Unsupported : BesideChannel
+}
+
+/**
+ * A channel bound to [bind] on a port of its own, connected to [carrying]'s peer, with its buffer sizes, pinned as [pin]
+ * says: what a client's move opens beside the carrying channel, which is untouched. Nothing is left open on a refusal.
+ */
+internal fun openBesideChannel(
+    carrying: DatagramChannel,
+    bind: InetSocketAddress,
+    pin: SocketPin,
+): BesideChannel {
+    val fresh =
+        try {
+            DatagramChannel.open()
+        } catch (refused: IOException) {
+            return BesideChannel.Refused(Thrown(refused))
+        }
+    return try {
+        fresh.forbidFragmentation()
+        fresh.setOption(StandardSocketOptions.SO_RCVBUF, carrying.getOption(StandardSocketOptions.SO_RCVBUF))
+        fresh.setOption(StandardSocketOptions.SO_SNDBUF, carrying.getOption(StandardSocketOptions.SO_SNDBUF))
+        when (val pinned = pinned(fresh, pin)) {
+            is Pinning.Pinned -> Unit
+            is Pinning.Refused -> {
+                fresh.close()
+                return BesideChannel.Refused(pinned.thrown)
+            }
+            is Pinning.Unpinnable -> {
+                fresh.close()
+                return BesideChannel.Unpinnable
+            }
+        }
+        fresh.bind(bind)
+        val peer = carrying.remoteAddress
+        if (peer is InetSocketAddress) fresh.connect(peer)
+        fresh.configureBlocking(false)
+        val local = fresh.localAddress
+        if (local is InetSocketAddress) {
+            BesideChannel.Made(fresh, local.toPathKey())
+        } else {
+            fresh.close()
+            BesideChannel.Unsupported
+        }
+    } catch (refused: IOException) {
+        fresh.close()
+        BesideChannel.Refused(Thrown(refused))
+    }
+}

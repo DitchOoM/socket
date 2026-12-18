@@ -5,11 +5,11 @@ package com.ditchoom.quic.quiche.core.loop
  * ends only the io's own use of a lent socket.
  */
 internal sealed interface SocketOwnership {
-    /** The loop opened the socket: it reopens it on a changed network, opens a second one for a move, and closes it. */
+    /** The loop opened the socket: it opens a second one for a move, and closes it. */
     data object Owned : SocketOwnership
 
     /**
-     * The caller lent the socket and keeps it: the loop never closes or reopens it, and a move is refused, the
+     * The caller lent the socket and keeps it: the loop never closes it, and a move is refused, the
      * connection staying on it.
      */
     data object Lent : SocketOwnership

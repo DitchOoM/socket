@@ -42,19 +42,6 @@ internal interface DatagramBatchIo {
     fun probe(): SocketProbe
 
     /**
-     * Loop thread, with the socket out of the poller: closes the carrying socket and opens one bound to the same local
-     * address and port, connected to the same peer, on whatever network carries that address now. The 4-tuple is
-     * unchanged, so the peer sees the same path. A send racing the swap is answered [UdpError.Replaced].
-     */
-    fun reopen(): Reopened
-
-    /**
-     * Loop thread, with the second socket out of the poller: [reopen] for the second socket, which holds the address
-     * the connection is moving to and so the one a changed network carries now.
-     */
-    fun reopenSecond(): Reopened = Reopened.SameEndpoint
-
-    /**
      * Loop thread: opens one beside the carrying socket, bound to [bind]'s address on a port of its own and connected
      * to the same peer, pinned as [pin] says, and names it [ticket]; a second one still open is closed first, so there
      * are never three. The carrying socket is untouched: the peer sees a new path, and the old one carries until the
@@ -109,17 +96,6 @@ internal sealed interface Beside {
 
     /** This kind of socket cannot be pinned to a network: none is opened, and the carrying one is unchanged. */
     data object Unpinnable : Beside
-}
-
-/** What a [DatagramBatchIo.reopen] did. */
-internal sealed interface Reopened {
-    /** A new socket holds the same local address and port. */
-    data object SameEndpoint : Reopened
-
-    /** No socket could be opened there again: the old one is closed. */
-    class Refused(
-        val thrown: Thrown,
-    ) : Reopened
 }
 
 internal sealed interface BatchCapability {

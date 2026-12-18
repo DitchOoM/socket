@@ -19,7 +19,7 @@ internal sealed interface Carrying {
 /**
  * A socket the loop holds, named [ticket], on [network]: the one its connect opened on, or the one the ask that made it
  * named; [NetworkId.Unidentified] until a rehome names one. [pin] is how it was opened: on the default route, or pinned
- * to a network, which a rehome never reopens.
+ * to a network, which a rehome never looks at.
  */
 internal class Held(
     val ticket: SocketTicket,
@@ -75,14 +75,11 @@ internal sealed interface Carriage {
         val token: Int,
     ) : Carriage
 
-    /** The caller's socket, the connection's first: never reopened, replaced or joined by a second. */
+    /** The caller's socket, the connection's first: never replaced or joined by a second. */
     data object Lent : Single
 
     /** The carrying socket died: the connection ends, and what it sends is dropped until the endpoint leaves. */
     data object Dead : Single
-
-    /** As [Dead], for a carrying socket that could not be reopened: it is already off the poller. */
-    data object Unpolled : Single
 
     /** Off the poller for good. */
     data object Left : Single
@@ -95,7 +92,7 @@ internal fun Carriage.carries(): Carries =
     when (this) {
         is Carriage.Unplaced, is Carriage.One, is Carriage.Opening, is Carriage.Two, is Carriage.Draining, is Carriage.Lent ->
             Carries.Live
-        is Carriage.Dead, is Carriage.Unpolled -> Carries.Dead
+        is Carriage.Dead -> Carries.Dead
         is Carriage.Left -> Carries.Gone
     }
 
@@ -106,7 +103,7 @@ internal fun Carriage.carryingNow(): Carrying =
         is Carriage.Opening -> carrying
         is Carriage.Two -> carrying
         is Carriage.Draining -> carrying
-        is Carriage.Unplaced, is Carriage.Lent, is Carriage.Dead, is Carriage.Unpolled, is Carriage.Left -> Carrying.None
+        is Carriage.Unplaced, is Carriage.Lent, is Carriage.Dead, is Carriage.Left -> Carrying.None
     }
 
 /** An owned first socket on a network nobody named, as every server's is placed: shared, so placing allocates nothing. */
@@ -125,8 +122,9 @@ internal sealed interface SocketEvent : CarriageEvent {
     ) : SocketEvent
 
     /**
-     * The socket [ticket] names has its address on [network] now: one on another network is reopened there, and one
-     * on no named network takes it. A ticket that no longer carries is a no-op.
+     * The socket [ticket] names has its address on [network] now: one on no named network takes it, and one on another
+     * network is only looked at: its connection moves to a new socket beside it when its edge asks. A ticket that no longer
+     * carries is a no-op.
      */
     class Rehome(
         val ticket: SocketTicket,
@@ -252,12 +250,6 @@ internal sealed interface MoveFact {
         val why: LeftEnd,
     ) : MoveFact
 
-    /** The carrying socket was reopened on the network up now. */
-    data object CarryingRehomed : MoveFact
-
     /** The carrying socket is on the network a rehome named already, or took it: the connection sends at once. */
     data object OnNetwork : MoveFact
-
-    /** The second socket was reopened on the network up now. */
-    data object BesideRehomed : MoveFact
 }

@@ -49,8 +49,19 @@ internal interface FeedTarget {
         need: Need,
     )
 
+    /** The socket [ticket] names has its address on [network] now: its loop takes the name, or looks at the socket ([FeedTarget.reopen] follows). */
     fun rehome(
         ticket: SocketTicket,
+        network: NetworkId,
+    )
+
+    /**
+     * The socket's address is on another network than the one the socket was opened on: the connection is wanted on a socket
+     * of a port of its own at [bind]'s address, on [network], and keeps the socket it has until that one carries.
+     */
+    fun reopen(
+        bind: PathKey,
+        prior: RttPrior,
         network: NetworkId,
     )
 
@@ -98,6 +109,12 @@ internal class ClientFeed(
         ticket: SocketTicket,
         network: NetworkId,
     ) = parts.rehome(ticket, network)
+
+    override fun reopen(
+        bind: PathKey,
+        prior: RttPrior,
+        network: NetworkId,
+    ) = parts.reopen(bind, prior, network)
 
     override fun rebind(
         bind: PathKey,

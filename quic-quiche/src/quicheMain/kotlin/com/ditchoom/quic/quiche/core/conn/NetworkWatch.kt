@@ -12,7 +12,7 @@ internal enum class NetworkChange {
     /** A usable network appeared where there was none. */
     Usable,
 
-    /** The usable network changed to another one, and the carrying socket was reopened on it at the same address and port. */
+    /** The usable network changed to another one under the carrying socket's address: a socket on a port of its own is asked on it. */
     Rehomed,
 
     /** No usable network at all. */
@@ -23,18 +23,12 @@ internal enum class NetworkChange {
 
     /** The network the connection's socket is pinned to is reported gone: the pinned socket stays, and nothing moves it. */
     PinnedLost,
-
-    /** A move's second socket was reopened on the network up now, at the same address and port; the carrying one stays. */
-    SecondRehomed,
 }
 
 /** What a connection does about a change. None of it ends the connection. */
 internal enum class NetworkStep {
     /** Have quiche send its probes at once: what the outage lost is resent now and answered in one round trip. */
     Nudge,
-
-    /** [Nudge], from a carrying socket reopened in the old one's place: its path is judged afresh. */
-    NudgeAfresh,
 
     /**
      * Probe the socket it has, at once: a peer that answers shows the report was stale, and a socket that cannot send fails
@@ -75,13 +69,9 @@ internal class NetworkWatch {
 
     fun changed(change: NetworkChange): NetworkStep =
         when (change) {
-            NetworkChange.Usable, NetworkChange.SecondRehomed -> {
+            NetworkChange.Usable, NetworkChange.Rehomed -> {
                 watch = Watch.Usable
                 NetworkStep.Nudge
-            }
-            NetworkChange.Rehomed -> {
-                watch = Watch.Usable
-                NetworkStep.NudgeAfresh
             }
             NetworkChange.Gone -> {
                 watch = Watch.NoNetwork

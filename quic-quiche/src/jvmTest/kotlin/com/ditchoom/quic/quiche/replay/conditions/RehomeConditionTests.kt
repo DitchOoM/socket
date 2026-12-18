@@ -7,8 +7,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A network that comes back after an outage, on virtual time: the client's socket is reopened on the new network
- * with the same address ([com.ditchoom.quic.quiche.core.edge.CoreNetworkFeedTests] does it on real sockets and the
+ * A network that comes back after an outage, on virtual time: the client's socket is reopened on the new network:
+ * a socket on a port of its own at the same address carries once the path is validated ([com.ditchoom.quic.quiche.core.edge.CoreNetworkFeedTests] does it on real sockets and the
  * wall clock, where only a slow host shows what this replays every time).
  */
 class RehomeConditionTests {
@@ -20,15 +20,18 @@ class RehomeConditionTests {
     @Test
     fun anOutageThatFilledTheCongestionWindowStillEchoesWithinOneSecondOfTheNetworksReturn() {
         val replayed = replayTwice(flap(oneWay = 5.milliseconds, echoBytes = 2_000), Expect.Survives(firstEchoWithin = 1.seconds))
-        assertEquals(1, replayed.reopens, replayed.describe())
+        assertEquals(1, replayed.moves, replayed.describe())
     }
 
-    /** The data lost in the outage is resent when the network returns, not once a PING's acknowledgement shows it lost. */
+    /**
+     * The data lost in the outage is resent when the network returns, not once a PING's acknowledgement shows it lost: the
+     * new socket's path is validated by one round trip, and the echo follows on it, so two round trips in all.
+     */
     @Test
     fun theEchoLostInTheOutageIsAnsweredOneRoundTripAfterTheNetworksReturn() {
         for (oneWay in listOf(1.milliseconds, 5.milliseconds, 25.milliseconds)) {
             for (bytes in listOf(PROBE_ECHO_BYTES, 2_000)) {
-                replayTwice(flap(oneWay, bytes), Expect.Survives(firstEchoWithin = oneWay * 2))
+                replayTwice(flap(oneWay, bytes), Expect.Survives(firstEchoWithin = oneWay * 4))
             }
         }
     }

@@ -25,10 +25,9 @@ import com.ditchoom.quic.quiche.core.testing.unreadCarried
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.Reopened
 import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import kotlinx.coroutines.Runnable
 import java.io.IOException
@@ -93,15 +92,15 @@ class CarriageFailureTests {
     }
 
     @Test
-    fun aRefusedCarryingReopenClosesTheSocketAndShutsItsLanes() {
-        val io = FakeIo().apply { reopenAnswer = Reopened.Refused(Thrown(IOException("no network"))) }
+    fun aCarryingSocketFoundClosedByARehomeEndsTheConnectionClosesTheSocketAndShutsItsLanes() {
+        val io = FakeIo().apply { probeAnswer = SocketProbe.Closed }
         val rig = ConnRig(io = io, lanes = lanes())
         rig.pass(0)
         rig.rehome()
         for (at in 1L..20L) rig.pass(at)
         assertIs<ConnEnd.SocketFailed>(rig.sink.ended.single())
-        assertEquals(1, io.closes, "the io of a socket that could not be reopened was not closed")
-        assertIs<LaneTake.None>(rig.socket.takeLane(), "the socket that could not be reopened still lends lanes")
+        assertEquals(1, io.closes, "the io of a socket that a rehome found closed was not closed")
+        assertIs<LaneTake.None>(rig.socket.takeLane(), "the socket that a rehome found closed still lends lanes")
     }
 
     /** A dead socket stays while a lane is out: it is read, opened beside and sent on by nobody, and then leaves clean. */

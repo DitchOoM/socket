@@ -8,3 +8,6 @@ import com.ditchoom.quic.quiche.core.time.WaitResolution
  * so pacing releases alike on every platform.
  */
 internal actual fun SetupLaneProof.loadNetStack(): NetStack = NetStack.Native(CinteropNetShim, WaitResolution(1_000_000L))
+
+/** A client's loops run on the process's stack: epoll watches its sockets' descriptors, links' included. */
+internal actual fun SetupLaneProof.loadClientNetStack(process: NetStack): NetStack = process

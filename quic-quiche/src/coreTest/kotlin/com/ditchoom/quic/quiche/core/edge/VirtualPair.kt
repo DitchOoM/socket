@@ -33,7 +33,6 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
-import com.ditchoom.quic.quiche.core.udp.Reopened
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -219,20 +218,6 @@ internal class VirtualPair private constructor(
 
     /** How many second sockets the client's loop asked its io for. */
     var opensAsked = 0
-        private set
-
-    /** Whether reopening the client's second socket fails, as at an address its new network does not hold. */
-    var refuseSecondReopen = false
-
-    /** Whether reopening the client's carrying socket fails, as at an address its new network does not hold. */
-    var refuseCarryingReopen = false
-
-    /** How many times the client's loop reopened its carrying socket. */
-    var carryingReopens = 0
-        private set
-
-    /** How many times the client's loop reopened its second socket. */
-    var secondReopens = 0
         private set
 
     /** The ticket of the client's second socket, while the loop holds one. */
@@ -635,17 +620,6 @@ internal class VirtualPair private constructor(
             return got
         }
 
-        override fun reopenSecond(): Reopened {
-            secondReopens++
-            return if (refuseSecondReopen) {
-                Reopened.Refused(
-                    Thrown(testBindFailure("Can't assign requested address")),
-                )
-            } else {
-                Reopened.SameEndpoint
-            }
-        }
-
         override fun settleBeside(): Beside =
             when {
                 opensStayInTheMaking -> Beside.Arriving
@@ -677,16 +651,6 @@ internal class VirtualPair private constructor(
         }
 
         override fun probe(): SocketProbe = SocketProbe.Open
-
-        override fun reopen(): Reopened {
-            if (end == End.Server) return Reopened.SameEndpoint
-            carryingReopens++
-            return if (refuseCarryingReopen) {
-                Reopened.Refused(Thrown(testBindFailure("Can't assign requested address")))
-            } else {
-                Reopened.SameEndpoint
-            }
-        }
 
         /**
          * The client's second socket opens on the next port, or on the port a test queued ([movePorts]): the server sees

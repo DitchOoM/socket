@@ -6,17 +6,14 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.conn.MoveTo
-import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.Reopened
-import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 
 /**
  * Every transition of a client's [Carriage]: [event] in this state makes its changes to [endpoint]'s sockets through
  * [io], [poller] and the loop's slots, [seats], and says what follows. An answer naming a ticket the state does not hold
- * is [Step.Same]. Nothing opens, promotes or reopens once the carriage is dead or left. A move and a second socket's
+ * is [Step.Same]. Nothing opens or promotes once the carriage is dead or left. A move and a second socket's
  * event are a [Step.Kept]: neither ends the connection.
  */
 @LoopOnly
@@ -57,7 +54,7 @@ internal fun Carriage.Single.held(
             }
         is Carriage.One ->
             when (event) {
-                is SocketEvent.Rehome -> rehome(event, io, poller, token)
+                is SocketEvent.Rehome -> rehome(event, io)
                 is SocketEvent.CarryingDied -> Step.Ends(Carriage.Dead, event.end)
                 is SocketEvent.Leave -> left(poller, token)
                 is SocketEvent.Placed -> Step.Same
@@ -72,11 +69,6 @@ internal fun Carriage.Single.held(
         is Carriage.Dead ->
             when (event) {
                 is SocketEvent.Leave -> left(poller, token)
-                is SocketEvent.Placed, is SocketEvent.Rehome, is SocketEvent.CarryingDied -> Step.Same
-            }
-        is Carriage.Unpolled ->
-            when (event) {
-                is SocketEvent.Leave -> Step.Moves(Carriage.Left, MoveFact.None)
                 is SocketEvent.Placed, is SocketEvent.Rehome, is SocketEvent.CarryingDied -> Step.Same
             }
         is Carriage.Left -> Step.Same
@@ -103,7 +95,7 @@ private fun Carriage.socketOn(
         is Carriage.Single -> held(event, io, poller, endpoint.token)
         is Carriage.Opening ->
             when (event) {
-                is SocketEvent.Rehome -> rehome(event, io, poller, endpoint.token)
+                is SocketEvent.Rehome -> rehome(event, io)
                 is SocketEvent.CarryingDied -> {
                     io.closeBeside()
                     Step.Ends(Carriage.Dead, event.end)
@@ -136,10 +128,6 @@ internal fun left(
     poller.remove(token)
     return Step.Moves(Carriage.Left, MoveFact.None)
 }
-
-/** The carrying socket could not be reopened: it is off the poller, its connection ends, and its io is still closed. */
-internal fun reopenRefused(refused: Reopened.Refused): Step.Ends<Carriage.Unpolled> =
-    Step.Ends(Carriage.Unpolled, ConnEnd.SocketFailed(SocketFault.ReopenRefused(refused.thrown)))
 
 private fun Carriage.moveOn(
     event: MoveEvent,
@@ -190,7 +178,7 @@ private fun Carriage.moveOn(
                 is MoveEvent.OpenBeside -> Step.Moves(this, MoveFact.Refused(event.ticket, MoveRefusal.SocketLent))
                 is MoveEvent.Promote, is MoveEvent.CloseSecond -> Step.Same
             }
-        is Carriage.Unplaced, is Carriage.Dead, is Carriage.Unpolled, is Carriage.Left -> Step.Same
+        is Carriage.Unplaced, is Carriage.Dead, is Carriage.Left -> Step.Same
     }
 
 /**

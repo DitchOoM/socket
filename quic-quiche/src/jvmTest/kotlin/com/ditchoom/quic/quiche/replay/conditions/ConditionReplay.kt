@@ -216,7 +216,6 @@ internal class ConditionReplay(
             conditions,
             outcomeOf(conditions, echoes, finish),
             echoes.toList(),
-            link.reopens,
             link.moves,
             link.clientSends.map { it.nanoseconds },
             link.clientSizes.toList(),

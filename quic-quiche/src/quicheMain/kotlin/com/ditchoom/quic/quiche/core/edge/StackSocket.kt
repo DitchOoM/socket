@@ -48,6 +48,13 @@ internal sealed interface StackSocket {
         val bound: SocketBound,
     ) : StackSocket
 
+    /** A client's socket on the native stack that is a link of the platform's engine (epoll), watched by its descriptor. */
+    class Linked(
+        val socket: LinkedSocket,
+        val loop: LoopIo.Native,
+        val bound: SocketBound,
+    ) : StackSocket
+
     class Network(
         val socket: NwSocket,
         /** The local address the connection's path leaves from. */
@@ -73,21 +80,21 @@ internal fun StackSocket.report(port: Int): SocketReport = SocketReport(granted(
 /** Whose this socket is, as its connection's or listener's close and statistics see it. */
 internal fun StackSocket.hold(): ChannelHold =
     when (this) {
-        is StackSocket.Jdk, is StackSocket.Native, is StackSocket.Network -> ChannelHold.Owned
+        is StackSocket.Jdk, is StackSocket.Native, is StackSocket.Linked, is StackSocket.Network -> ChannelHold.Owned
         is StackSocket.Lent -> ChannelHold.Lent(channel.claim, drops)
     }
 
 /** What this socket's own io drops: counted for a lent channel, the kernel's alone otherwise. */
 internal fun StackSocket.ioDrops(): IoDrops =
     when (this) {
-        is StackSocket.Jdk, is StackSocket.Native, is StackSocket.Network -> IoDrops.Kernel
+        is StackSocket.Jdk, is StackSocket.Native, is StackSocket.Linked, is StackSocket.Network -> IoDrops.Kernel
         is StackSocket.Lent -> IoDrops.Lent(drops)
     }
 
 /** Who owns this socket: the loop, or the caller who lent it. */
 internal fun StackSocket.ownership(): SocketOwnership =
     when (this) {
-        is StackSocket.Jdk, is StackSocket.Native, is StackSocket.Network -> SocketOwnership.Owned
+        is StackSocket.Jdk, is StackSocket.Native, is StackSocket.Linked, is StackSocket.Network -> SocketOwnership.Owned
         is StackSocket.Lent -> SocketOwnership.Lent
     }
 
@@ -101,6 +108,7 @@ internal fun StackSocket.local(): PathKey =
     when (this) {
         is StackSocket.Jdk -> bound.local
         is StackSocket.Native -> bound.local
+        is StackSocket.Linked -> bound.local
         is StackSocket.Network -> local
         is StackSocket.Lent -> local
     }
@@ -109,6 +117,7 @@ internal fun StackSocket.granted(): Granted =
     when (this) {
         is StackSocket.Jdk -> Granted.Reported(bound.granted)
         is StackSocket.Native -> Granted.Reported(bound.granted)
+        is StackSocket.Linked -> Granted.Reported(bound.granted)
         is StackSocket.Network, is StackSocket.Lent -> Granted.NotReported
     }
 
@@ -117,6 +126,7 @@ internal fun StackSocket.close() {
     when (this) {
         is StackSocket.Jdk -> closeJdkSocket(socket)
         is StackSocket.Native -> socket.cell.close { fd -> loop.shim.close(fd) }
+        is StackSocket.Linked -> socket.opened.link.close()
         is StackSocket.Network -> closeNwSocket(socket)
         is StackSocket.Lent -> Unit
     }
@@ -125,7 +135,7 @@ internal fun StackSocket.close() {
 /** When the loop reads this socket: when its poller says so, or every pass for one that reports by completion. */
 internal fun StackSocket.readiness(): Readiness =
     when (this) {
-        is StackSocket.Jdk, is StackSocket.Native -> Readiness.Polled
+        is StackSocket.Jdk, is StackSocket.Native, is StackSocket.Linked -> Readiness.Polled
         is StackSocket.Network, is StackSocket.Lent -> Readiness.EveryPass
     }
 
@@ -158,7 +168,7 @@ internal fun StackSocket.ioOf(
     wake: () -> Unit,
 ): SocketIo =
     when (this) {
-        is StackSocket.Jdk -> jdkSocketIo(this, sends, maxPeersCached)
+        is StackSocket.Jdk -> jdkSocketIo(this, sends, maxPeersCached, role)
         is StackSocket.Native -> {
             val from =
                 when (role) {
@@ -167,6 +177,10 @@ internal fun StackSocket.ioOf(
                 }
             val native = NativeIo(loop.shim, socket, loop.sendRecords, loop.receiveRecords, PeerKeys(peerSets), sendFrom = from)
             SocketIo(native, SocketRefs(descriptorRef(native), secondDescriptorRef(native)))
+        }
+        is StackSocket.Linked -> {
+            val link = socket.io()
+            SocketIo(link, SocketRefs(socket.links.watch { link.carryingWaits() }, socket.links.watch { link.secondWaits() }))
         }
         is StackSocket.Network -> nwSocketIo(this, wake)
         is StackSocket.Lent -> SocketIo(LentIo(channel, peers, factory, drops, wake), SocketRefs(notPolledRef(), notPolledRef()))
@@ -190,37 +204,53 @@ internal fun openStackSocket(
     when (io) {
         is LoopIo.Jdk -> openJdkSocket(io, bind, peer, buffers, pin)
         is LoopIo.Native ->
-            when (
-                val opened =
-                    NativeSocket.open(
-                        io.shim,
-                        memory.native(NativeSocket.SPEC_BYTES),
-                        bindKeyOf(bind, peer),
-                        peer,
-                        buffers.receiveBytes,
-                        buffers.sendBytes,
-                        ceiling,
-                        maxDatagrams,
-                        GroRequest.of(ceiling),
-                        pin.nativeNetwork(),
-                    )
-            ) {
-                is NativeOpened.Opened -> {
-                    val socket = opened.socket
-                    StackSocket.Native(
-                        socket,
-                        io,
-                        SocketBound(socket.local, GrantedBuffers(buffers, socket.grantedReceive, socket.grantedSend)),
-                    )
-                }
-                is NativeOpened.Refused ->
-                    raise(
-                        pin.nativeRefused(NativeSocketRefusal(opened.refusal)),
-                        QuicCloseCircumstance.HandshakeFailed,
-                    )
-                is NativeOpened.LayoutMismatch ->
-                    raise(Raised.SpecLayoutRefused(opened.mismatch), QuicCloseCircumstance.HandshakeFailed)
+            when (val linked = openLinkedSocket(io, bind, peer, buffers, pin)) {
+                is LinkedOpen.Linked -> linked.socket
+                is LinkedOpen.NotLinked -> openNativeSocket(io, memory, bind, peer, buffers, ceiling, maxDatagrams, pin)
             }
+    }
+
+/** Opens the core's own `qnet` socket for a loop on the native stack. */
+private fun openNativeSocket(
+    io: LoopIo.Native,
+    memory: EdgeMemory,
+    bind: PathKey,
+    peer: SocketPeer,
+    buffers: SocketBuffers,
+    ceiling: UdpBatching,
+    maxDatagrams: Int,
+    pin: FirstPin,
+): StackSocket.Native =
+    when (
+        val opened =
+            NativeSocket.open(
+                io.shim,
+                memory.native(NativeSocket.SPEC_BYTES),
+                bindKeyOf(bind, peer),
+                peer,
+                buffers.receiveBytes,
+                buffers.sendBytes,
+                ceiling,
+                maxDatagrams,
+                GroRequest.of(ceiling),
+                pin.nativeNetwork(),
+            )
+    ) {
+        is NativeOpened.Opened -> {
+            val socket = opened.socket
+            StackSocket.Native(
+                socket,
+                io,
+                SocketBound(socket.local, GrantedBuffers(buffers, socket.grantedReceive, socket.grantedSend)),
+            )
+        }
+        is NativeOpened.Refused ->
+            raise(
+                pin.nativeRefused(NativeSocketRefusal(opened.refusal)),
+                QuicCloseCircumstance.HandshakeFailed,
+            )
+        is NativeOpened.LayoutMismatch ->
+            raise(Raised.SpecLayoutRefused(opened.mismatch), QuicCloseCircumstance.HandshakeFailed)
     }
 
 /**
@@ -255,6 +285,7 @@ internal expect fun jdkSocketIo(
     socket: StackSocket.Jdk,
     sends: List<NativeBytes>,
     maxPeersCached: Int,
+    role: SocketRole,
 ): SocketIo
 
 /** The handle the poller watches for a native socket: its descriptor now, read again after a reopen. */

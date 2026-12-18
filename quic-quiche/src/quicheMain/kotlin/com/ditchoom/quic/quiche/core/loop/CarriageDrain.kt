@@ -42,7 +42,7 @@ internal fun Carriage.Draining.drainingOn(
     endpoint: Endpoint,
 ): Step<Carriage> =
     when (event) {
-        is SocketEvent.Rehome -> rehome(event, io, poller, seats, endpoint.token)
+        is SocketEvent.Rehome -> rehome(event, io, poller, seats)
         is SocketEvent.CarryingDied -> {
             io.dropBeside(poller, seats, token)
             Step.Ends(Carriage.Dead, event.end)
@@ -125,5 +125,5 @@ private fun Carriage.Draining.over(
     return Step.Moves(Carriage.One(carrying), MoveFact.None)
 }
 
-/** This drain, its carrying socket on another network or reopened there. */
+/** This drain, its carrying socket on another network. */
 internal fun Carriage.Draining.carryingOn(carrying: Held): Carriage.Draining = Carriage.Draining(carrying, left, token)

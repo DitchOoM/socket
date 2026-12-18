@@ -19,6 +19,7 @@ import com.ditchoom.quic.quiche.core.path.SecondHeld
 import com.ditchoom.quic.quiche.core.path.SecondLoss
 import com.ditchoom.quic.quiche.core.path.Served
 import com.ditchoom.quic.quiche.core.path.Want
+import com.ditchoom.quic.quiche.core.path.WantCause
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.time.LoopClock
@@ -106,6 +107,30 @@ internal class Inside(
         }
     }
 
+    /**
+     * The client's socket carries an address that is on another network now ([MoveWanted.asked] is [WantCause.Reopen]): the
+     * report is a hint, so the connection probes the socket it has at once, and asks for a socket on a port of its own at the
+     * same address, on that network, to move to once its path is validated. The socket it has carries until then, and
+     * after: nothing closes it on this report. A move already open toward that address and network serves the want; one
+     * the peer's spare ids or migration setting do not allow leaves the connection where it is.
+     */
+    fun reopen(wanted: MoveWanted) {
+        when (life.view()) {
+            is Life.Running -> Unit
+            is Life.Closing, is Life.Over -> return
+        }
+        turn.network(clock.now(), NetworkChange.Rehomed)
+        when (c.reopens(wanted)) {
+            Served.Already -> return
+            Served.Not -> Unit
+        }
+        when (c.want(clock.now(), wanted)) {
+            Want.Moving, Want.Waiting, Want.Unconfirmed, Want.Skipped -> Unit
+            // Never answered to an optional want: the old path works until its own end says otherwise.
+            Want.NoUsablePath -> Unit
+        }
+    }
+
     /** The client's path was read silent: its socket is wanted on a fresh port of [wanted]'s address, if still silent. */
     fun rebind(wanted: MoveWanted) = c.rebind(clock.now(), wanted)
 
@@ -134,7 +159,16 @@ internal class Inside(
         ticket: SocketTicket,
         why: MoveRefusal,
     ) {
-        if (c.openRefused(ticket) == SecondHeld.Stale) return
+        val held = c.openRefused(ticket)
+        if (held == SecondHeld.Stale) return
+        when (held) {
+            // The report that asked for the socket was a hint: the old socket carries on and is probed at once.
+            SecondHeld.LostReopen -> {
+                c.reopenKept(clock.now())
+                return
+            }
+            SecondHeld.Lost, SecondHeld.Stale -> Unit
+        }
         c.flight.path(
             clock.now(),
             when (why) {

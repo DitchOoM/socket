@@ -25,7 +25,7 @@ internal fun StackSocket.listenerPlan(
     val host =
         when (this) {
             is StackSocket.Native -> NativeHostAddresses(loop.shim, memory.native(ADDRESS_RECORD))
-            is StackSocket.Jdk, is StackSocket.Network, is StackSocket.Lent -> UnknownHostAddresses
+            is StackSocket.Jdk, is StackSocket.Linked, is StackSocket.Network, is StackSocket.Lent -> UnknownHostAddresses
         }
     return ListenerPlan(within, plannerFor(siblings, local(), choice, within, host), listenerScope())
 }
@@ -38,14 +38,14 @@ private fun StackSocket.siblings(): Siblings =
                 is KernelSiblings.None -> Siblings.None
                 is KernelSiblings.ByAddress -> Siblings.BySpecificity(kernel.kernel, loop.shim.fdBudget().coerceAtLeast(0))
             }
-        is StackSocket.Jdk, is StackSocket.Network, is StackSocket.Lent -> Siblings.None
+        is StackSocket.Jdk, is StackSocket.Linked, is StackSocket.Network, is StackSocket.Lent -> Siblings.None
     }
 
 /** Which datagrams this listening socket takes. */
 private fun StackSocket.listenerScope(): SocketScope =
     when (this) {
         is StackSocket.Native -> socket.listenerScope()
-        is StackSocket.Jdk, is StackSocket.Network, is StackSocket.Lent -> SocketScope.Wildcard
+        is StackSocket.Jdk, is StackSocket.Linked, is StackSocket.Network, is StackSocket.Lent -> SocketScope.Wildcard
     }
 
 /** One `qnet` address record. */

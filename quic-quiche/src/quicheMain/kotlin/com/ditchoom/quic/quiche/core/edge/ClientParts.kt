@@ -18,6 +18,7 @@ import com.ditchoom.quic.quiche.core.conn.MoveAsk
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.conn.MoveWantedWork
 import com.ditchoom.quic.quiche.core.conn.RebindWork
+import com.ditchoom.quic.quiche.core.conn.ReopenWork
 import com.ditchoom.quic.quiche.core.conn.SlotRules
 import com.ditchoom.quic.quiche.core.conn.UnpinnedWork
 import com.ditchoom.quic.quiche.core.conn.buildConn
@@ -41,6 +42,7 @@ import com.ditchoom.quic.quiche.core.path.NextRung
 import com.ditchoom.quic.quiche.core.path.PathNewsCell
 import com.ditchoom.quic.quiche.core.path.SilenceRule
 import com.ditchoom.quic.quiche.core.path.SocketAsk
+import com.ditchoom.quic.quiche.core.path.WantCause
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.Entrant
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
@@ -259,6 +261,26 @@ internal class ClientParts(
         ticket: SocketTicket,
         network: NetworkId,
     ) = loop.rehome(endpoint, ticket, network)
+
+    /**
+     * Any thread, after [start]: the socket's address is on [network], another network than the socket was opened on, so
+     * the connection asks for a socket on a port of its own at [bind]'s address on that network, and moves to it once its
+     * path is validated. A connection on a lent socket or a pinned one is never asked; the socket it has carries until the
+     * new one does, and carries on if no new one can be opened.
+     */
+    fun reopen(
+        bind: PathKey,
+        prior: RttPrior,
+        network: NetworkId,
+    ) = when (w.pin) {
+        is SocketPin.Network -> Unit
+        is SocketPin.Default ->
+            when (ownership) {
+                is SocketOwnership.Owned ->
+                    conn.submit(ReopenWork(MoveWanted(bind, prior, network, network, need = Need.Optional, asked = WantCause.Reopen)))
+                is SocketOwnership.Lent -> Unit
+            }
+    }
 
     /**
      * Any thread, after [start]: a second socket opens on [bind]'s address, on [network], assumed to have a round trip

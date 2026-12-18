@@ -148,6 +148,7 @@ class NetworkFeedSilenceTests {
         val rebinds = ArrayList<PathKey>()
         val migrates = ArrayList<PathKey>()
         var rehomes = 0
+        var reopens = 0
         val changes = ArrayList<NetworkChange>()
 
         override fun network(change: NetworkChange) {
@@ -169,6 +170,14 @@ class NetworkFeedSilenceTests {
             network: NetworkId,
         ) {
             rehomes++
+        }
+
+        override fun reopen(
+            bind: PathKey,
+            prior: RttPrior,
+            network: NetworkId,
+        ) {
+            reopens++
         }
 
         override fun rebind(

@@ -8,7 +8,7 @@ import com.ditchoom.quic.quiche.core.testing.TEST_NETWORK
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.Reopened
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.core.udp.UdpError
@@ -36,8 +36,7 @@ class CarriageTableTests {
         CloseSecond(Repeat.NoMore),
         CloseStale(Repeat.NoMore),
         Rehome(Repeat.Replaces),
-        RehomeBesideRefused(Repeat.Replaces),
-        RehomeCarryingRefused(Repeat.Replaces),
+        RehomeCarryingGone(Repeat.Replaces),
         BesideLost(Repeat.NoMore),
         DrainOver(Repeat.NoMore),
         CarryingDies(Repeat.NoMore),
@@ -106,12 +105,8 @@ class CarriageTableTests {
                 Event.CloseSecond -> rig.loop.closeSecond(rig.endpoint, ASKED)
                 Event.CloseStale -> rig.loop.closeSecond(rig.endpoint, STALE)
                 Event.Rehome -> rig.rehome()
-                Event.RehomeBesideRefused -> {
-                    io.reopenSecondAnswer = Reopened.Refused(Thrown(IOException("no network for the second")))
-                    rig.rehome()
-                }
-                Event.RehomeCarryingRefused -> {
-                    io.reopenAnswer = Reopened.Refused(Thrown(IOException("no network for the carrying")))
+                Event.RehomeCarryingGone -> {
+                    io.probeAnswer = SocketProbe.Closed
                     rig.rehome()
                 }
                 Event.BesideLost -> {
@@ -138,7 +133,7 @@ class CarriageTableTests {
         /** What the carriage did to the poller, the io and the connection so far. */
         fun seen(): String =
             "added=${poller.added} removed=${poller.removed} opened=${io.openedAs} secondsClosed=${io.secondsClosed} " +
-                "reopens=${io.reopens} secondReopens=${io.secondReopens} promotes=${io.promotes} ended=${rig.sink.ended.map {
+                "promotes=${io.promotes} ended=${rig.sink.ended.map {
                     it::class
                         .simpleName
                 }}"
@@ -197,7 +192,7 @@ class CarriageTableTests {
     /** Only the carrying socket's end ends the connection: no second socket's failure, refusal or answer does. */
     @Test
     fun onlyTheCarryingSocketsEndEndsTheConnection() {
-        val ending = setOf(Event.CarryingDies, Event.RehomeCarryingRefused, Event.Leave)
+        val ending = setOf(Event.CarryingDies, Event.RehomeCarryingGone, Event.Leave)
         for (state in listOf(State.One, State.Opening, State.Two, State.Draining, State.Lent)) {
             for (event in Event.entries.filter { it !in ending }) {
                 val cell = Cell(state).apply { hand(event) }
@@ -206,15 +201,15 @@ class CarriageTableTests {
         }
     }
 
-    /** A carrying socket that dies, or cannot be reopened, closes the second socket in the same pass. */
+    /** A carrying socket that dies, or is found closed by a rehome, closes the second socket in the same pass. */
     @Test
     fun aCarryingSocketsEndClosesTheSecondAtOnce() {
         for ((state, event) in listOf(
             State.Two to Event.CarryingDies,
             State.Draining to Event.CarryingDies,
-            State.Draining to Event.RehomeCarryingRefused,
+            State.Draining to Event.RehomeCarryingGone,
             State.Opening to Event.CarryingDies,
-            State.Opening to Event.RehomeCarryingRefused,
+            State.Opening to Event.RehomeCarryingGone,
         )) {
             val cell = Cell(state)
             cell.hand(event, passes = 1)

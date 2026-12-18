@@ -72,6 +72,13 @@ class JdkDatagramEngine(
         reopening: (DatagramChannel) -> DatagramChannel,
     ): Opened.Link = linkOver(channel, connectedTo = channel.remoteAddress as? InetSocketAddress, reopening)
 
+    /**
+     * A link over [channel] as [adopt] makes it, for an owner that never has the link re-opened in place (it moves to a socket
+     * of a port of its own instead): a [LinkPaths.reopen] of it is refused.
+     */
+    fun adopt(channel: DatagramChannel): Opened.Link =
+        adopt(channel) { throw IOException("this link is never re-opened in place: its owner moves to a new socket") }
+
     private fun linkOver(
         first: DatagramChannel,
         connectedTo: InetSocketAddress?,

@@ -12,7 +12,6 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
-import com.ditchoom.quic.quiche.core.udp.Reopened
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -105,8 +104,6 @@ internal class ConditionLink(
 
     /** Every datagram either end sent or the link delivered: what the replay watches to know it has settled. */
     var moved = 0L
-        private set
-    var reopens = 0
         private set
 
     /** How many datagrams the link delivered a second time. */
@@ -296,26 +293,7 @@ internal class ConditionLink(
             return if (got > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
         }
 
-        override fun reopenSecond(): Reopened {
-            val now = second ?: return Reopened.SameEndpoint
-            reopens++
-            when (val up = os) {
-                is OsNow.On -> second = Second(now.key, up.network, now.ticket)
-                is OsNow.Offline -> Unit
-            }
-            return Reopened.SameEndpoint
-        }
-
         override fun probe(): SocketProbe = SocketProbe.Open
-
-        override fun reopen(): Reopened {
-            reopens++
-            when (val now = os) {
-                is OsNow.On -> socketHome = now.network
-                is OsNow.Offline -> Unit
-            }
-            return Reopened.SameEndpoint
-        }
 
         /** The second socket is on [bind]'s address, as a real socket bound there is, on a port of the link's choosing. */
         override fun openBeside(
