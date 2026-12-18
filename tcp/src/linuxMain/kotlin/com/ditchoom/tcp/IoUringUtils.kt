@@ -208,16 +208,16 @@ internal fun setReuseAddr(sockfd: Int) {
 }
 
 /**
- * Apply [IoTuning] TCP options to a socket fd.
+ * Apply [IoTuning] TCP options to a socket fd; TCP_NODELAY is always set.
  */
 @OptIn(ExperimentalForeignApi::class)
 internal fun applySocketOptions(
     sockfd: Int,
     options: IoTuning,
 ) {
+    setTcpNoDelay(sockfd)
     for (option in options.options) {
         when (option) {
-            TcpOption.NoDelay -> setTcpNoDelay(sockfd)
             TcpOption.ReuseAddress -> setReuseAddr(sockfd)
             TcpOption.KeepAlive -> setKeepAlive(sockfd)
         }

@@ -10,8 +10,8 @@ read and write deadlines, name resolution, and the TCP knobs. Start from `Transp
 answers a new value.
 
 ```kotlin 
-// TLS with certificate validation, a 5 s connect bound, Nagle off
-val config = TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds).withNoDelay()
+// TLS with certificate validation and a 5 s connect bound
+val config = TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds)
 TcpConnection.connect("example.com", 443, config) { /* the socket is this */ }
 
 // TLS with all validation disabled (development only)
@@ -20,14 +20,13 @@ TransportConfig.Default.withTls(TlsConfig.Insecure)
 
 ## TCP knobs
 
-The socket-level options live in `IoTuning`, set with `withIo`. Start from `IoTuning.Default` (no option on, the
-kernel's buffer sizes, reads of at most 64 KiB):
+The socket-level options live in `IoTuning`, set with `withIo`. Start from `IoTuning.Default` (no option on besides the
+always-on TCP_NODELAY, the kernel's buffer sizes, reads of at most 64 KiB):
 
 ```kotlin
 val config =
     TransportConfig.Default.withIo(
         IoTuning.Default
-            .withNoDelay()               // low-latency, disable batching
             .withKeepAlive()             // detect dead connections
             .withReceiveBuffer(64.KiB)   // 64 KiB receive buffer
             .withSendBuffer(64.KiB),     // 64 KiB send buffer
@@ -38,9 +37,13 @@ TcpConnection.connect("example.com", 80, config) { /* the socket is this */ }.or
 
 ## Option Details
 
-### `withNoDelay()` (`TcpOption.NoDelay`)
+### TCP_NODELAY (always on, no setting)
 
-Disables Nagle's algorithm: small packets are sent immediately without waiting to batch them. Use for latency-sensitive protocols (e.g., interactive sessions, real-time messaging). `TransportConfig.withNoDelay()` is the same.
+Nagle's algorithm is off on every connection, dialled or accepted, on every platform: small writes leave at once, so
+request/response protocols never wait for a delayed ACK. There is no option to turn it off. The library batches in user
+space instead, before the kernel: writes queued together leave in one send per loop pass, and `writeGathered` /
+`writeGroup` send several buffers as one. An application that writes a header and a body as two awaited writes in two
+separate passes sends two segments; send them with `writeGathered` to make them one.
 
 ### `withReuseAddress()` (`TcpOption.ReuseAddress`)
 

@@ -80,7 +80,6 @@ class TlsConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Default),
                 ) {
@@ -108,7 +107,6 @@ class TlsConformanceTests {
                         (
                             TransportConfig.Default
                                 .leaked()
-                                .withNoDelay()
                                 .withConnectTimeout(5.seconds)
                         ).withTls(TlsConfig.Default),
                     ) {
@@ -140,7 +138,6 @@ class TlsConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Default),
                 ),
@@ -158,7 +155,6 @@ class TlsConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Insecure),
                 ) {
@@ -180,7 +176,6 @@ class TlsConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Default),
                 ),
@@ -198,7 +193,6 @@ class TlsConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Insecure),
                 ) {
@@ -221,7 +215,6 @@ class TlsConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Default),
                 ),
@@ -243,7 +236,6 @@ class TlsConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Insecure),
                 ) {
@@ -265,7 +257,6 @@ class TlsConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Default),
                 ),
@@ -283,7 +274,6 @@ class TlsConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Insecure),
                 ) {

@@ -88,7 +88,7 @@ class ServerTlsPerfTest {
                     TcpListener
                         .bind(
                             0,
-                            TransportConfig.Default.withServerTls(TlsServerConfig.of(testServerIdentity())).withNoDelay(),
+                            TransportConfig.Default.withServerTls(TlsServerConfig.of(testServerIdentity())),
                             "127.0.0.1",
                             1024,
                         ).orReturn { error("not bound: $it") }
@@ -145,7 +145,7 @@ class ServerTlsPerfTest {
         when (client) {
             Client.Ours ->
                 TcpConnection
-                    .connect("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                    .connect("127.0.0.1", port, TransportConfig.Default.withTls(TlsConfig.Insecure)) {
                         val socket = this
                         val message = BufferFactory.managed().allocate(size.bytes)
                         repeat(trips) {
@@ -253,7 +253,7 @@ class ServerTlsPerfTest {
         when (client) {
             Client.Ours ->
                 TcpConnection
-                    .connect("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                    .connect("127.0.0.1", port, TransportConfig.Default.withTls(TlsConfig.Insecure)) {
                         val socket = this
                         val message = BufferFactory.managed().allocate(size.bytes)
                         for (i in 0 until trips) {

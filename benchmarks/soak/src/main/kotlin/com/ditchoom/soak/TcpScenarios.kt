@@ -126,7 +126,7 @@ class TcpSide(
     val cfg: TransportConfig =
         mem
             .config(
-                TransportConfig.Default.withNoDelay().withConnectTimeout(10.seconds),
+                TransportConfig.Default.withConnectTimeout(10.seconds),
             ).let { if (tls) it.withTls(TlsConfig.Insecure) else it }
 
     suspend fun dial(): TcpConnection? {

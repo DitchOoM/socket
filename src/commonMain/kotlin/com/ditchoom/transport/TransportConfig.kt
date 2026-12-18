@@ -36,7 +36,7 @@ import kotlin.time.Duration.Companion.seconds
  * `with…`; every knob a connection reads lives here, never on a global or a per-call default:
  *
  * ```
- * val config = TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds).withNoDelay()
+ * val config = TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds)
  * TcpConnection.connect("example.com", 443, config) { … }
  * ```
  *
@@ -201,9 +201,6 @@ class TransportConfig private constructor(
     fun withoutTls(): TransportConfig = with(security = Security.Plain)
 
     fun withIo(io: IoTuning): TransportConfig = with(io = io)
-
-    /** This configuration with TCP_NODELAY on: small writes leave at once (WebSocket, MQTT, HTTP). */
-    fun withNoDelay(): TransportConfig = with(io = io.withNoDelay())
 
     fun withNameResolution(resolution: NameResolution): TransportConfig = with(nameResolution = resolution)
 
@@ -543,11 +540,15 @@ fun interface RedialHints {
  * A connection's TCP options and read size: [Default], changed by the `with` functions, each answering a new value.
  *
  * ```
- * TransportConfig.Default.withIo(IoTuning.Default.withNoDelay().withReceiveBuffer(4 shl 20))
+ * TransportConfig.Default.withIo(IoTuning.Default.withReceiveBuffer(4 shl 20))
  * ```
  */
 class IoTuning private constructor(
-    /** The TCP options turned on; every other is left as the platform has it (off). */
+    /**
+     * The TCP options turned on; every other is left as the platform has it (off). TCP_NODELAY is not one of them: it is
+     * always on, for dialled and accepted connections on every platform (small writes leave at once; the write path packs
+     * writes queued together before the kernel, so nothing waits for an ack or a timer).
+     */
     val options: Set<TcpOption>,
     /** SO_RCVBUF: the kernel's receive window for the socket. */
     val receiveBuffer: KernelBuffer,
@@ -569,9 +570,6 @@ class IoTuning private constructor(
         sendBuffer: KernelBuffer = this.sendBuffer,
         readBufferSize: ByteCount = this.readBufferSize,
     ): IoTuning = IoTuning(options, receiveBuffer, sendBuffer, readBufferSize)
-
-    /** TCP_NODELAY on: small writes leave at once (WebSocket, MQTT, HTTP). */
-    fun withNoDelay(): IoTuning = with(options = options + TcpOption.NoDelay)
 
     /** SO_KEEPALIVE on: the kernel probes an idle connection. */
     fun withKeepAlive(): IoTuning = with(options = options + TcpOption.KeepAlive)

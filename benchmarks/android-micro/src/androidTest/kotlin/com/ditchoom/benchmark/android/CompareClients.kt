@@ -55,7 +55,6 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.HostResolver
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
@@ -112,11 +111,10 @@ internal class CompareTarget(
         val base =
             if (tls) {
                 TransportConfig.Default
-                    .withNoDelay()
                     .withNameResolution(resolution())
                     .withTls(TlsConfig.Default.withApplicationProtocols(listOf(alpn)))
             } else {
-                TransportConfig.Default.withIo(IoTuning.Default.withNoDelay()).withNameResolution(resolution())
+                TransportConfig.Default.withNameResolution(resolution())
             }
         return readBufferSize?.let { base.withIo(base.io.withReadBufferSize(it.bytes)) } ?: base
     }

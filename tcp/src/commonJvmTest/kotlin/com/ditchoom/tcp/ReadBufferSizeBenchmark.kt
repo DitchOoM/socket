@@ -94,7 +94,7 @@ class ReadBufferSizeBenchmark {
                     TransportConfig.Default
                         .withBufferFactory(
                             counting,
-                        ).withIo(IoTuning.Default.withNoDelay().withReadBufferSize(readBufferSize.bytes))
+                        ).withIo(IoTuning.Default.withReadBufferSize(readBufferSize.bytes))
                 val socket = TcpConnection.connect("127.0.0.1", port, config).orReturn { error("no connection: $it") }
                 val mark = TimeSource.Monotonic.markNow()
                 try {

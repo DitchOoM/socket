@@ -37,6 +37,31 @@ Unless an entry says otherwise: Apple silicon desktop Mac, loopback, JDK 25, one
 processes, rounds interleaved. "1000 streams" is 64-byte messages echoed on 1000 streams; "bulk 64" is 64 streams sending at once.
 
 
+## 2026-12-18 b3/auto-tuning: TCP_NODELAY always on (the setting is removed); `TcpPackingBench`, nodelay on against off, the cost of Nagle off for small writes
+
+Perf: tiny messages written one at a time, 1 writer, 16 B: 1.47 M msg/s, 0.04 data segments/msg (Nagle on) -> 0.39 M msg/s, 0.98 segments/msg (no-delay), echo; 128 B: 1.82 M -> 0.40 M msg/s; 8 writers 16 B echo: 1.55 M -> 0.77 M msg/s, 0.03 -> 0.24 segments/msg; 64 writers: 1.69 M -> 1.68 M msg/s, 0.014 -> 0.038 segments/msg (equal); clear for 1 and 8 writers, within noise at 64
+Rig: Linux x86 desktop (WSL2, benchmark lane), JDK 21, `::1` loopback, 3 s a cell, 1 round, one run (no repeats); base a8/assemble (6066a06fa)
+
+What it is: `TcpPackingBench` (`oneway` and `echo`, 16 B and 128 B, 1, 8 and 64 writers, no-delay on and off), before the option was removed. Columns are msg/s, write syscalls a message, data segments a message (`ss` on the client's socket), client CPU ms a MiB.
+
+| mode | size | writers | no-delay | msg/s | write syscalls/msg | segments/msg | cpu ms/MiB |
+|---|---|---|---|---|---|---|---|
+| oneway | 16 | 1 | on / off | 630,774 / 2,775,946 | 1.03 / 1.00 | 0.98 / 0.02 | 181 / 32 |
+| oneway | 16 | 8 | on / off | 906,283 / 1,430,102 | 0.50 / 0.85 | 0.48 / 0.05 | 144 / 97 |
+| oneway | 16 | 64 | on / off | 1,747,440 / 1,521,406 | 0.045 / 0.20 | 0.040 / 0.011 | 112 / 143 |
+| oneway | 128 | 1 | on / off | 593,442 / 2,388,485 | 1.02 / 1.00 | 0.99 / 0.02 | 24 / 5 |
+| oneway | 128 | 8 | on / off | 793,849 / 1,177,410 | 0.24 / 0.81 | 0.22 / 0.03 | 25 / 15 |
+| oneway | 128 | 64 | on / off | 1,319,765 / 1,236,792 | 0.041 / 0.17 | 0.036 / 0.012 | 17 / 18 |
+| echo | 16 | 1 | on / off | 392,781 / 1,473,341 | 1.31 / 1.05 | 0.98 / 0.04 | 329 / 79 |
+| echo | 16 | 8 | on / off | 770,015 / 1,550,588 | 0.34 / 0.87 | 0.24 / 0.03 | 198 / 85 |
+| echo | 16 | 64 | on / off | 1,675,009 / 1,694,305 | 0.063 / 0.27 | 0.038 / 0.014 | 118 / 120 |
+| echo | 128 | 1 | on / off | 399,318 / 1,824,753 | 1.32 / 1.02 | 0.99 / 0.02 | 40 / 7 |
+| echo | 128 | 8 | on / off | 743,742 / 1,374,719 | 0.34 / 0.84 | 0.23 / 0.03 | 26 / 12 |
+| echo | 128 | 64 | on / off | 1,673,613 / 1,731,884 | 0.062 / 0.26 | 0.037 / 0.014 | 14 / 14 |
+
+Reading: our user-space packing does not replace Nagle for one writer that awaits every write: each write is its own pass, finds the link idle and leaves as its own segment (about one segment a message), so a flood of tiny writes from 1 writer sends about 25-50x the segments a message and 4-5x the CPU a MiB, and from 8 writers 5-8x the segments and 1.5-2.3x the CPU, of Nagle on; throughput falls 2-4x. With 64 writers the queue is deep enough that packing merges them and the two are equal. This is the flood case (nothing but small writes back to back); the case Nagle hurts, a request/response whose small write waits for a delayed ACK, was measured at 1.34-1.40 ms with Nagle against 0.32-0.33 ms without (entry of the resumed TLS 1.2 handshake) and 40 ms-bound accepted sockets before (2.2 k msg/s at 64 B x 100). The owner decided no-delay always on on 12-18; applications that flood small writes use `writeGathered` / `writeGroup`. Not measured: macOS (no segment counts there), a real network path, a Linux kernel with autocorking turned off (the Linux kernel may autocork, which would favour Nagle-off less than shown, not tested here).
+Rig: as above; the bench file no longer has the on/off axis.
+
 ## 2026-12-17 a8/fin-with-data: a last read that took every byte leaves the stream spent as its block returns (30df4e5f1 -> this branch)
 
 Perf: quicStreams32x64 p50 460 -> 348 us (-24%), p99 492 -> 385 us, 69.4k -> 91.5k streams/s; quicStreamPerRequest64 p50 101.4 -> 72.4 us (-29%), p99 116.8 -> 86.8 us, 9.8k -> 13.6k ops/s; quicLongLived64 35.6 -> 35.4 us, quicBulk 1618 -> 1630 MiB/s; clear on the two stream rows (ranges 456-489 against 344-365, and 100.2-105.1 against 71.2-75.7), within noise on the other two.

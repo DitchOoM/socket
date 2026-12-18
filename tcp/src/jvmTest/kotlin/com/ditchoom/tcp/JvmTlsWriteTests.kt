@@ -152,7 +152,6 @@ open class JvmTlsWriteTests {
                     port,
                     TransportConfig.Default
                         .leaked()
-                        .withNoDelay()
                         .withTls(TlsConfig.Insecure),
                 ) {
                     val socket = this

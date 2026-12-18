@@ -13,7 +13,7 @@ import java.nio.channels.SocketChannel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** A server's accepted connection takes the config's TCP options as a dialled one does: `withNoDelay` means no delay on both ends. */
+/** A server's accepted connection takes the config's TCP options as a dialled one does: TCP_NODELAY is always on, on both ends. */
 class AcceptedSocketOptionsTest {
     private fun noDelayOfAccepted(config: TransportConfig): Boolean =
         runBlocking {
@@ -32,12 +32,7 @@ class AcceptedSocketOptionsTest {
         }
 
     @Test
-    fun anAcceptedConnectionHasNoDelayWhenTheConfigAsksForIt() {
-        assertEquals(true, noDelayOfAccepted(TransportConfig.Default.leaked().withNoDelay()))
-    }
-
-    @Test
-    fun anAcceptedConnectionKeepsTheDefaultWhenTheConfigDoesNotAsk() {
-        assertEquals(false, noDelayOfAccepted(TransportConfig.Default.leaked()))
+    fun anAcceptedConnectionHasNoDelayByDefault() {
+        assertEquals(true, noDelayOfAccepted(TransportConfig.Default.leaked()))
     }
 }

@@ -253,7 +253,6 @@ final enum class com.ditchoom.transport/OpenKind : kotlin/Enum<com.ditchoom.tran
 
 final enum class com.ditchoom.transport/TcpOption : kotlin/Enum<com.ditchoom.transport/TcpOption> { // com.ditchoom.transport/TcpOption|null[0]
     enum entry KeepAlive // com.ditchoom.transport/TcpOption.KeepAlive|null[0]
-    enum entry NoDelay // com.ditchoom.transport/TcpOption.NoDelay|null[0]
     enum entry ReuseAddress // com.ditchoom.transport/TcpOption.ReuseAddress|null[0]
 
     final val entries // com.ditchoom.transport/TcpOption.entries|#static{}entries[0]
@@ -3797,7 +3796,6 @@ final class com.ditchoom.transport/IoTuning { // com.ditchoom.transport/IoTuning
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/IoTuning.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.transport/IoTuning.toString|toString(){}[0]
     final fun withKeepAlive(): com.ditchoom.transport/IoTuning // com.ditchoom.transport/IoTuning.withKeepAlive|withKeepAlive(){}[0]
-    final fun withNoDelay(): com.ditchoom.transport/IoTuning // com.ditchoom.transport/IoTuning.withNoDelay|withNoDelay(){}[0]
     final fun withReadBufferSize(com.ditchoom.buffer/ByteCount): com.ditchoom.transport/IoTuning // com.ditchoom.transport/IoTuning.withReadBufferSize|withReadBufferSize(com.ditchoom.buffer.ByteCount){}[0]
     final fun withReceiveBuffer(com.ditchoom.buffer/ByteCount): com.ditchoom.transport/IoTuning // com.ditchoom.transport/IoTuning.withReceiveBuffer|withReceiveBuffer(com.ditchoom.buffer.ByteCount){}[0]
     final fun withReuseAddress(): com.ditchoom.transport/IoTuning // com.ditchoom.transport/IoTuning.withReuseAddress|withReuseAddress(){}[0]
@@ -4343,7 +4341,6 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
     final fun withMaxFrameBytes(com.ditchoom.buffer/ByteCount): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withMaxFrameBytes|withMaxFrameBytes(com.ditchoom.buffer.ByteCount){}[0]
     final fun withNameResolution(com.ditchoom.transport/NameResolution): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withNameResolution|withNameResolution(com.ditchoom.transport.NameResolution){}[0]
     final fun withNetwork(com.ditchoom.transport/SocketNetwork): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withNetwork|withNetwork(com.ditchoom.transport.SocketNetwork){}[0]
-    final fun withNoDelay(): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withNoDelay|withNoDelay(){}[0]
     final fun withReadPolicy(com.ditchoom.io/Deadline): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withReadPolicy|withReadPolicy(com.ditchoom.io.Deadline){}[0]
     final fun withRedialHints(com.ditchoom.transport/RedialHints): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withRedialHints|withRedialHints(com.ditchoom.transport.RedialHints){}[0]
     final fun withSecretsShown(): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/TransportConfig.withSecretsShown|withSecretsShown(){}[0]

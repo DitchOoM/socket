@@ -127,7 +127,7 @@ private suspend fun rtt(
     trips: Int,
 ): List<String> {
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val config = TransportConfig.Default.withNoDelay()
+    val config = TransportConfig.Default
     val server = TcpListener.allocate(config)
     val accepted = server.bind(0, host)
     serverScope.launch {

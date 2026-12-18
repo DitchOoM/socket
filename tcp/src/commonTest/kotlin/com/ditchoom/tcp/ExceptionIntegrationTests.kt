@@ -240,7 +240,6 @@ class ExceptionIntegrationTests {
                     server.port(),
                     TransportConfig.Default
                         .leaked()
-                        .withNoDelay()
                         .withConnectTimeout(5.seconds.scaled)
                         .withTls(TlsConfig.Default),
                 )

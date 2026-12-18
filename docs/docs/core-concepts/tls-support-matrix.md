@@ -71,7 +71,7 @@ val strictOptions = TransportConfig.Default.withTls(TlsConfig.Default)
 val devOptions = TransportConfig.Default.withTls(TlsConfig.Insecure)
 
 // TLS on top of other settings
-val custom = TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)
+val custom = TransportConfig.Default.withTls(TlsConfig.Default)
 ```
 
 **Warning:** Only use `TlsConfig.Insecure` for development and testing. Never use in production.

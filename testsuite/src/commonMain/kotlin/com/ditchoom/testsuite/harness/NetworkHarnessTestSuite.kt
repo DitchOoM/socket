@@ -173,7 +173,7 @@ abstract class NetworkHarnessTestSuite {
                     }
                     // Default validation must reject the backdated cert regardless of CA trust.
                     val ep = tls(TlsScenario.EXPIRED)
-                    val config = TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds.scaled)
+                    val config = TransportConfig.Default.withConnectTimeout(5.seconds.scaled)
                     val refused =
                         TcpConnection.connect(
                             ep.host,

@@ -36,7 +36,7 @@ abstract class TlsMainThreadSafetyScenarios(
                 if (verifying) {
                     assertFails {
                         TcpConnection
-                            .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) {
+                            .connect("localhost", server.port, TransportConfig.Default.withTls(TlsConfig.Default)) {
                                 val socket = this
                                 socket.writeString("hello")
                                 socket.read { readString() }.orReturn { error("no reply: $it") }
@@ -45,7 +45,7 @@ abstract class TlsMainThreadSafetyScenarios(
                     assertOnMainLike("a failed TLS connect")
                 } else {
                     TcpConnection
-                        .connect("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                        .connect("localhost", server.port, TransportConfig.Default.withTls(TlsConfig.Insecure)) {
                             val socket = this
                             assertOnMainLike("TLS connect")
                             socket.writeString("hello")

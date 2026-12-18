@@ -150,7 +150,7 @@ class NWTcpListener(
                 if (serverTls ==
                     null
                 ) {
-                    nw_helper_create_listener(port, backlog, config.io.noDelay, config.io.keepAlive)
+                    nw_helper_create_listener(port, backlog, config.io.keepAlive)
                 } else {
                     serverTls.createListener(port, backlog, config.io)
                 }

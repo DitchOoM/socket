@@ -353,11 +353,11 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     }
 }
 
-/** The TCP options of [io] on this channel: a connecting socket's, and an accepted one's (`withNoDelay` is a server's too). */
+/** The TCP options of [io] on this channel: a connecting socket's, and an accepted one's (TCP_NODELAY always, on a server's too). */
 internal fun NetworkChannel.applyTcpOptions(io: IoTuning) {
+    setOption(StandardSocketOptions.TCP_NODELAY, true)
     for (option in io.options) {
         when (option) {
-            TcpOption.NoDelay -> setOption(StandardSocketOptions.TCP_NODELAY, true)
             TcpOption.ReuseAddress -> setOption(StandardSocketOptions.SO_REUSEADDR, true)
             TcpOption.KeepAlive -> setOption(StandardSocketOptions.SO_KEEPALIVE, true)
         }

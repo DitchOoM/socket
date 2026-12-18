@@ -40,7 +40,7 @@ import kotlin.time.TimeSource
  * The Apple leg of `TcpPackingBench` (jvmTest): many small writes in flight on one Network.framework connection.
  * Not a test: it runs only when `PACKING_BENCH=<seconds>,<rounds>` is set, from the test binary
  * (`test.kexe --ktest_filter=*ApplePackingBench*`). One tab-separated line per cell on stdout:
- * `round mode size writers nodelay msgs/s socket-sends/msg cpu-ms/MiB`, sends from `getrusage`'s `ru_msgsnd`
+ * `round mode size writers msgs/s socket-sends/msg cpu-ms/MiB`, sends from `getrusage`'s `ru_msgsnd`
  * (the process's socket sends: the server only reads in `oneway`). Network.framework's own send path may batch below
  * that count; the count is what this process asked of the kernel.
  */
@@ -54,10 +54,8 @@ class ApplePackingBench {
         repeat(rounds) { round ->
             for (size in intArrayOf(16, 128)) {
                 for (writers in intArrayOf(1, 8, 64)) {
-                    for (nd in listOf(true, false)) {
-                        val r = runBlocking { cell(size, writers, nd, seconds) }
-                        println("BENCH\t$round\toneway\t$size\t$writers\t${if (nd) "on" else "off"}\t${r.joinToString("\t")}")
-                    }
+                    val r = runBlocking { cell(size, writers, seconds) }
+                    println("BENCH\t$round\toneway\t$size\t$writers\t${r.joinToString("\t")}")
                 }
             }
         }
@@ -84,10 +82,9 @@ class ApplePackingBench {
     private suspend fun cell(
         size: Int,
         writers: Int,
-        noDelay: Boolean,
         seconds: Int,
     ): List<String> {
-        val config = if (noDelay) TransportConfig.Default.withNoDelay() else TransportConfig.Default
+        val config = TransportConfig.Default
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val server = TcpListener.allocate(config)
         val accepted = server.bind(0, "127.0.0.1")

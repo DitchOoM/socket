@@ -111,7 +111,7 @@ private class TlsServerBench(
             )
         }
 
-    private val clientConfig = TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)
+    private val clientConfig = TransportConfig.Default.withTls(TlsConfig.Insecure)
 
     private fun dropSessions() {
         val context = if (oursClient) TlsClientContexts.Process.of(TlsConfig.Insecure) else trustAll
@@ -149,7 +149,7 @@ private class TlsServerBench(
                     TcpListener
                         .bind(
                             0,
-                            TransportConfig.Default.withServerTls(TlsServerConfig.of(testServerIdentity())).withNoDelay(),
+                            TransportConfig.Default.withServerTls(TlsServerConfig.of(testServerIdentity())),
                             "127.0.0.1",
                             1024,
                         ).orReturn { error("not bound: $it") }

@@ -174,8 +174,7 @@ class NWTcpConnection internal constructor(
                         is TrustAnchors.Only -> anchors.certificates
                     },
                 timeout_seconds = config.connectTimeout.inWholeSeconds.toInt(),
-                // TcpOption.NoDelay and KeepAlive, as the JVM/Node/Linux paths apply them; a listener's accepted connections take the same.
-                no_delay = NSNumber(bool = config.io.noDelay),
+                // KeepAlive as the JVM/Node/Linux paths apply it (TCP_NODELAY is always set in the helper); a listener's accepted connections take the same.
                 keep_alive = NSNumber(bool = config.io.keepAlive),
                 alpn = tlsConfig?.applicationProtocols?.map { it.name },
                 identity = identity,

@@ -1,14 +1,20 @@
 package com.ditchoom.quic.tuning
 
-/** Send pacing configuration. Exhaustive — `when` requires handling all cases. */
+/**
+ * Send pacing. Pacing is always on: the library never sends a connection's packets in unpaced bursts by choice, so there is
+ * no way to turn it off. Exhaustive: `when` requires handling all cases.
+ *
+ * quiche paces only under [CongestionControl.Bbr2], from its bandwidth model. [CongestionControl.Cubic] and
+ * [CongestionControl.Reno] send as soon as their window allows, with either case here.
+ */
 sealed interface Pacing {
-    /** Pacing disabled — packets sent as fast as the congestion window allows. */
-    data object Disabled : Pacing
+    /** The pacing rate is whatever the congestion controller works out, with no cap of ours. The default. */
+    data object Automatic : Pacing
 
-    /** Pacing enabled with no explicit rate limit (quiche default). */
-    data object Unlimited : Pacing
-
-    /** Pacing enabled with an explicit maximum rate. */
+    /**
+     * The same automatic pacing, never faster than [maxBytesPerSec]. A cap, not a target: the controller still paces
+     * below it. Applies to [CongestionControl.Bbr2] only; Cubic and Reno do not pace, so they ignore it.
+     */
     data class Limited(
         /** Maximum send rate in bytes per second. */
         val maxBytesPerSec: Long,

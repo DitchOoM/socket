@@ -632,9 +632,9 @@ private sealed interface NodeEndpoint {
     }
 }
 
-/** The TCP options of [io] on this socket: a dialled one's, and an accepted one's (`withNoDelay` is a server's too). */
+/** The TCP options of [io] on this socket: a dialled one's, and an accepted one's (TCP_NODELAY always, on a server's too). */
 internal fun Socket.applyTcpOptions(io: IoTuning) {
-    if (TcpOption.NoDelay in io.options) setNoDelay(true)
+    setNoDelay(true)
     // Not on the public `Socket` external, to keep the library's API as it was.
     if (TcpOption.KeepAlive in io.options) asDynamic().setKeepAlive(true)
 }

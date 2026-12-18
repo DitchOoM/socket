@@ -51,7 +51,7 @@ object Repro {
     }
 
     private suspend fun resetOnAccept() {
-        val server = TcpListener.bind(0, TransportConfig.Default.withNoDelay(), "127.0.0.1").getOrElse { error("bind $it") }
+        val server = TcpListener.bind(0, TransportConfig.Default, "127.0.0.1").getOrElse { error("bind $it") }
         var serveEnded: Throwable? = null
         val serving =
             kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {

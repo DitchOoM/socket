@@ -14,7 +14,6 @@ import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
@@ -115,7 +114,7 @@ class AcceptedConnectionFailureTests {
     @Test
     fun aClientThatResetsBeforeItIsAcceptedDoesNotTakeTheServerDown() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate(TransportConfig.Default.leaked().withIo(IoTuning.Default.withNoDelay()))
+            val server = TcpListener.allocate(TransportConfig.Default.leaked())
             val accepted = server.bindLoopback()
             val client = TransportConfig.Default.leaked().withConnectTimeout(5.seconds)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

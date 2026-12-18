@@ -17,7 +17,6 @@ import com.ditchoom.http.client.Route
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineDispatcher
@@ -73,7 +72,7 @@ fun main(args: Array<String>) {
     val caller: CoroutineDispatcher = if (count) callerCounting else callerCounting.inner
     val http =
         Http(
-            TcpConnection.transport(host, port, TransportConfig.Default.withIo(IoTuning.Default.withNoDelay())),
+            TcpConnection.transport(host, port, TransportConfig.Default),
             Authority(if (':' in host) "[$host]:$port" else "$host:$port"),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pool),

@@ -111,7 +111,6 @@ class CodecWriteGatherTests {
                 TransportConfig.Default
                     .leaked()
                     .withConnectTimeout(5.seconds)
-                    .withNoDelay()
                     .withSendBudget(SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = early))
             val client = TcpConnection.allocate(config)
             client.open(server.port(), "127.0.0.1")
@@ -173,8 +172,7 @@ class CodecWriteGatherTests {
                 TcpConnection.allocate(
                     TransportConfig.Default
                         .leaked()
-                        .withConnectTimeout(5.seconds)
-                        .withNoDelay(),
+                        .withConnectTimeout(5.seconds),
                 )
             client.open(server.port(), "127.0.0.1")
             val peer = accepted.await()

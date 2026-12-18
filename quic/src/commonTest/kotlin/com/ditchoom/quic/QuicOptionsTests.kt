@@ -223,15 +223,13 @@ class QuicOptionsTests {
     fun pacing_exhaustiveWhen() {
         val configs: List<Pacing> =
             listOf(
-                Pacing.Disabled,
-                Pacing.Unlimited,
+                Pacing.Automatic,
                 Pacing.Limited(1_000_000),
             )
         for (p in configs) {
             val desc =
                 when (p) {
-                    is Pacing.Disabled -> "off"
-                    is Pacing.Unlimited -> "on"
+                    is Pacing.Automatic -> "on"
                     is Pacing.Limited -> "limited(${p.maxBytesPerSec})"
                 }
             kotlin.test.assertTrue(desc.isNotEmpty())
@@ -271,8 +269,8 @@ class QuicOptionsTests {
     }
 
     @Test
-    fun defaultPacing_isUnlimited() {
+    fun defaultPacing_isAutomatic() {
         val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3))
-        assertIs<Pacing.Unlimited>(options.pacing)
+        assertIs<Pacing.Automatic>(options.pacing)
     }
 }

@@ -83,7 +83,7 @@ private suspend fun download(
     engine: String,
     chunk: Int?,
 ): Pair<Long, Long> {
-    val io = chunk?.let { IoTuning.Default.withNoDelay().withReadBufferSize(it.bytes) } ?: IoTuning.Default.withNoDelay()
+    val io = chunk?.let { IoTuning.Default.withReadBufferSize(it.bytes) } ?: IoTuning.Default
     val config = TransportConfig.Default.withIo(io)
     return if (engine == "plain") {
         val socket = TcpConnection.connect(host, port, config).orReturn { error("no connection: $it") }

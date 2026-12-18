@@ -41,7 +41,6 @@ class SniStrictHostsTest {
                         (
                             TransportConfig.Default
                                 .leaked()
-                                .withNoDelay()
                                 .withConnectTimeout(15.seconds)
                         ).withTls(TlsConfig.Default),
                     ) {

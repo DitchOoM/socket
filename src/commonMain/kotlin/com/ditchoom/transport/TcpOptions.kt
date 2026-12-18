@@ -4,9 +4,6 @@ import com.ditchoom.buffer.ByteCount
 
 /** A TCP socket option [IoTuning] can turn on. */
 enum class TcpOption {
-    /** TCP_NODELAY: Nagle's algorithm off. */
-    NoDelay,
-
     /** SO_KEEPALIVE. */
     KeepAlive,
 

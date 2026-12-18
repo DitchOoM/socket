@@ -28,7 +28,6 @@ class LinuxTlsTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(10.seconds)
                     ).withTls(TlsConfig.Default),
                 ) {

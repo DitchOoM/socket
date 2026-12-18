@@ -1750,16 +1750,10 @@ sealed interface com.ditchoom.quic.tuning/Pacing { // com.ditchoom.quic.tuning/P
         final fun toString(): kotlin/String // com.ditchoom.quic.tuning/Pacing.Limited.toString|toString(){}[0]
     }
 
-    final object Disabled : com.ditchoom.quic.tuning/Pacing { // com.ditchoom.quic.tuning/Pacing.Disabled|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/Pacing.Disabled.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/Pacing.Disabled.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.tuning/Pacing.Disabled.toString|toString(){}[0]
-    }
-
-    final object Unlimited : com.ditchoom.quic.tuning/Pacing { // com.ditchoom.quic.tuning/Pacing.Unlimited|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/Pacing.Unlimited.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/Pacing.Unlimited.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.quic.tuning/Pacing.Unlimited.toString|toString(){}[0]
+    final object Automatic : com.ditchoom.quic.tuning/Pacing { // com.ditchoom.quic.tuning/Pacing.Automatic|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic.tuning/Pacing.Automatic.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic.tuning/Pacing.Automatic.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic.tuning/Pacing.Automatic.toString|toString(){}[0]
     }
 }
 

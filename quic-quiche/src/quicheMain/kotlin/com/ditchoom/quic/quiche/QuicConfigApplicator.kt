@@ -198,6 +198,7 @@ internal fun applyQuicOptions(
             calls.setInitialMaxStreamsUni(QuicStreamLimit.Default.streams.toLong())
         }
     }
+    // The caps quiche's autotuner grows each receive window up to; the windows start at the initial values above.
     calls.setMaxConnectionWindow(fc.maxConnectionWindow.inWholeBytes)
     calls.setMaxStreamWindow(fc.maxStreamWindow.inWholeBytes)
 
@@ -226,13 +227,11 @@ internal fun applyQuicOptions(
     }
 
     // Pacing
+    // Always on; only BBR2 paces in quiche (Cubic and Reno release at once whatever is set here).
+    calls.enablePacing(true)
     when (val pacing = options.pacing) {
-        is Pacing.Disabled -> calls.enablePacing(false)
-        is Pacing.Unlimited -> calls.enablePacing(true)
-        is Pacing.Limited -> {
-            calls.enablePacing(true)
-            calls.setMaxPacingRate(pacing.maxBytesPerSec)
-        }
+        is Pacing.Automatic -> Unit
+        is Pacing.Limited -> calls.setMaxPacingRate(pacing.maxBytesPerSec)
     }
 
     calls.discoverPmtu(options.pmtuDiscovery == PmtuDiscovery.Probing)

@@ -37,14 +37,15 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * Not a test: a `main` run by hand on the jvmTest classpath (`java -cp <jvmTest runtime classpath> …TcpPackingBenchKt`).
  * One line per cell on stdout, tab-separated:
- * `mode size writers nodelay msgs/s write-syscalls/msg data-segments/msg cpu-ms/MiB`.
+ * `mode size writers msgs/s write-syscalls/msg data-segments/msg cpu-ms/MiB`.
  * `oneway`: every writer writes [size]-byte messages back to back; the server only reads. `echo`: the server writes
  * back what it reads (its own write path packs too) and one client reader counts what returns.
  * Write syscalls come from `/proc/self/io` (`syscw`: write and writev; the server only reads in `oneway`) and data
  * segments from `ss` on the client's socket, so both are Linux only and print `-` elsewhere.
  *
  * Args: `host` (`::1` on WSL2, where 127.0.0.1 is a virtual NIC), seconds per cell, rounds, then optional filters
- * `modes=oneway,echo sizes=16,128 writers=1,8,64 nodelay=on,off`.
+ * `modes=oneway,echo sizes=16,128 writers=1,8,64`. TCP_NODELAY is always on; the nodelay=on,off comparison
+ * that settled dropping the option is in `docs/perf-log.md`.
  */
 fun main(args: Array<String>) {
     val host = args.getOrElse(0) { "127.0.0.1" }
@@ -54,16 +55,13 @@ fun main(args: Array<String>) {
     val modes = opts["modes"] ?: listOf("oneway", "echo")
     val sizes = (opts["sizes"] ?: listOf("16", "128")).map(String::toInt)
     val writerCounts = (opts["writers"] ?: listOf("1", "8", "64")).map(String::toInt)
-    val noDelays = opts["nodelay"] ?: listOf("on", "off")
     repeat(rounds) { round ->
         for (mode in modes) {
             for (size in sizes) {
                 for (writers in writerCounts) {
-                    for (nd in noDelays) {
-                        val r = runBlocking { cell(host, mode, size, writers, nd == "on", seconds) }
-                        println("$round\t$mode\t$size\t$writers\t$nd\t${r.joinToString("\t")}")
-                        System.out.flush()
-                    }
+                    val r = runBlocking { cell(host, mode, size, writers, seconds) }
+                    println("$round\t$mode\t$size\t$writers\t${r.joinToString("\t")}")
+                    System.out.flush()
                 }
             }
         }
@@ -108,10 +106,9 @@ private suspend fun cell(
     mode: String,
     size: Int,
     writers: Int,
-    noDelay: Boolean,
     seconds: Int,
 ): List<String> {
-    val config = if (noDelay) TransportConfig.Default.withNoDelay() else TransportConfig.Default
+    val config = TransportConfig.Default
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val server = TcpListener.allocate(config)
     val accepted = server.bind(0, host)

@@ -72,7 +72,6 @@ class TlsValidPathConformanceTests {
                         (
                             TransportConfig.Default
                                 .leaked()
-                                .withNoDelay()
                                 .withConnectTimeout(5.seconds)
                         ).withTls(TlsConfig.Default),
                     ) {
@@ -116,7 +115,6 @@ class TlsValidPathConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Default),
                 ) {
@@ -160,7 +158,6 @@ class TlsValidPathConformanceTests {
                         (
                             TransportConfig.Default
                                 .leaked()
-                                .withNoDelay()
                                 .withConnectTimeout(5.seconds)
                         ).withTls(TlsConfig.Default),
                     ) {
@@ -178,7 +175,6 @@ class TlsValidPathConformanceTests {
                         (
                             TransportConfig.Default
                                 .leaked()
-                                .withNoDelay()
                                 .withConnectTimeout(5.seconds)
                         ).withTls(TlsConfig.Default),
                     ) {
@@ -224,7 +220,6 @@ class TlsValidPathConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Default),
                 ) {
@@ -278,7 +273,6 @@ class TlsValidPathConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Default),
                 ) {
@@ -313,7 +307,7 @@ class TlsValidPathConformanceTests {
                                     harnessHost(),
                                     HarnessConfig.tlsValidPort,
                                     (
-                                        TransportConfig.Default.leaked().withNoDelay().withConnectTimeout(
+                                        TransportConfig.Default.leaked().withConnectTimeout(
                                             5.seconds,
                                         )
                                     ).withTls(TlsConfig.Default),
@@ -361,7 +355,6 @@ class TlsValidPathConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Default),
                 ) {
@@ -435,7 +428,6 @@ class TlsValidPathConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Default),
                 ) {
@@ -453,7 +445,6 @@ class TlsValidPathConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
                     ).withTls(TlsConfig.Default),
                 ) {

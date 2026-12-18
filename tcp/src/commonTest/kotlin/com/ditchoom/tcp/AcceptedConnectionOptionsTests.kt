@@ -28,8 +28,8 @@ internal expect fun prepareToReadTcpOptions()
 internal expect suspend fun heldTcpOptions(connection: TcpConnection): HeldTcpOptions
 
 /**
- * A server's accepted connection takes the config's TCP options as a dialled one does: `withNoDelay` and `withKeepAlive` mean
- * the same on both ends. The option is read from the accepted socket itself, on every platform.
+ * A server's accepted connection takes the TCP options as a dialled one does: TCP_NODELAY is always on, and `withKeepAlive`
+ * means the same on both ends. The option is read from the accepted socket itself, on every platform.
  */
 class AcceptedConnectionOptionsTests {
     private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
@@ -64,24 +64,17 @@ class AcceptedConnectionOptionsTests {
     }
 
     @Test
-    fun anAcceptedConnectionHasNoDelayWhenTheConfigAsksForIt() =
+    fun anAcceptedConnectionHasNoDelayByDefault() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            assertEquals(HeldTcpOptions(noDelay = true, keepAlive = false), heldByAccepted(TransportConfig.Default.leaked().withNoDelay()))
+            assertEquals(HeldTcpOptions(noDelay = true, keepAlive = false), heldByAccepted(TransportConfig.Default.leaked()))
         }
 
     @Test
-    fun anAcceptedConnectionHasKeepAliveWhenTheConfigAsksForIt() =
+    fun anAcceptedConnectionHasKeepAliveAndStillNoDelayWhenTheConfigAsksForKeepAlive() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val config = TransportConfig.Default.leaked().let { it.withIo(it.io.withKeepAlive()) }
-            assertEquals(HeldTcpOptions(noDelay = false, keepAlive = true), heldByAccepted(config))
-        }
-
-    @Test
-    fun anAcceptedConnectionKeepsTheDefaultsWhenTheConfigDoesNotAsk() =
-        runTestNoTimeSkipping {
-            if (!tcpAvailable()) return@runTestNoTimeSkipping
-            assertEquals(HeldTcpOptions(noDelay = false, keepAlive = false), heldByAccepted(TransportConfig.Default.leaked()))
+            assertEquals(HeldTcpOptions(noDelay = true, keepAlive = true), heldByAccepted(config))
         }
 }

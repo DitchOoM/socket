@@ -27,6 +27,42 @@ class FlowWindowDefaultsTests {
         assertEquals(9_000_000L, handed.connection)
     }
 
+    @Test
+    fun theCapsAreQuichesMaximumWindowsAndNeverItsInitialOnes() {
+        val fc = FlowControl(maxStreamWindow = 8_000_000.bytes, maxConnectionWindow = 9_000_000.bytes)
+        val initials = mutableListOf<Long>()
+        val calls =
+            object : QuicConfigCalls by SimQuicConfigCalls(StubQuicheApi(), QuicheConfig(1L)) {
+                override fun setInitialMaxData(v: Long) {
+                    initials += v
+                }
+
+                override fun setInitialMaxStreamDataBidiLocal(v: Long) {
+                    initials += v
+                }
+
+                override fun setInitialMaxStreamDataBidiRemote(v: Long) {
+                    initials += v
+                }
+
+                override fun setInitialMaxStreamDataUni(v: Long) {
+                    initials += v
+                }
+            }
+        applyQuicOptions(QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")), flowControl = fc), calls, QuicRole.Client)
+        assertEquals(
+            listOf(
+                fc.initialMaxData,
+                fc.initialMaxStreamDataBidiLocal,
+                fc.initialMaxStreamDataBidiRemote,
+                fc.initialMaxStreamDataUni,
+            ).map {
+                it.inWholeBytes
+            },
+            initials,
+        )
+    }
+
     private class Windows(
         val stream: Long,
         val connection: Long,

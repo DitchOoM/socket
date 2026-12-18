@@ -5,7 +5,6 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
@@ -18,10 +17,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * Regression coverage for [IoTuning.tcpNoDelay] on the Network.framework path.
+ * Regression coverage for TCP_NODELAY on the Network.framework path.
  *
  * Before the fix, `nw_helper_create_tcp_connection` never called
- * `nw_tcp_options_set_no_delay`, so `tcpNoDelay = true` was silently ignored on Apple
+ * `nw_tcp_options_set_no_delay`, so the no-delay setting was silently ignored on Apple
  * targets while the JVM/Node/Linux implementations honored it. Sequential
  * request/response traffic (WebSocket echo, MQTT ping) then stalled on Nagle +
  * delayed-ACK — observed in CI as ~12-35ms per Autobahn echo round-trip on macOS vs
@@ -62,7 +61,6 @@ class NWTcpNoDelayTests {
                 TcpConnection.allocate(
                     TransportConfig.Default
                         .leaked()
-                        .withIo(IoTuning.Default.withNoDelay())
                         .withConnectTimeout(5.seconds),
                 )
             client.open(

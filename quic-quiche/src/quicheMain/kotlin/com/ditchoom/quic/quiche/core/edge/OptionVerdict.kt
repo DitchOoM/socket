@@ -120,7 +120,7 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
         is CongestionControl.Reno, is CongestionControl.Cubic, is CongestionControl.Bbr2 -> Unit
     }
     when (options.pacing) {
-        is Pacing.Disabled, is Pacing.Unlimited, is Pacing.Limited -> Unit
+        is Pacing.Automatic, is Pacing.Limited -> Unit
     }
     when (options.closeLinger) {
         is QuicCloseLinger.Immediate, is QuicCloseLinger.UntilPeerDone, is QuicCloseLinger.UntilAcknowledged -> Unit

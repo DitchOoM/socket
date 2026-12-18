@@ -36,7 +36,7 @@ class AppleServerHandshakeGates {
             withTlsServer(AppleServerHandshakeGates::class) { port ->
                 suspend fun handshake() {
                     TcpConnection
-                        .connect("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                        .connect("127.0.0.1", port, TransportConfig.Default.withTls(TlsConfig.Insecure)) {
                             writeString("x")
                             assertTrue(readString(deadline = 10.seconds) == "x")
                         }.orReturn { error("no connection: $it") }
@@ -57,7 +57,7 @@ class AppleServerHandshakeGates {
                 // wall: 2000 echoes of 1 byte on one connection, the JVM perf test's round-trip figure
                 val trips = LongArray(TRIPS)
                 TcpConnection
-                    .connect("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                    .connect("127.0.0.1", port, TransportConfig.Default.withTls(TlsConfig.Insecure)) {
                         for (i in 0 until TRIPS) {
                             val began = TimeSource.Monotonic.markNow()
                             writeString("x")

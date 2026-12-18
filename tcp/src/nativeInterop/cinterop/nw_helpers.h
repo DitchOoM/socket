@@ -64,10 +64,8 @@ void nw_helper_send(
 // ============================================================
 
 // Create a TCP connection (replaces Swift ClientSocketWrapper.init).
-// no_delay maps to nw_tcp_options_set_no_delay (disables Nagle); pass false to keep
-// the platform default. Without it, sequential request/response messaging stalls on
-// Nagle + delayed-ACK (observed as ~12-35ms per WebSocket echo round-trip vs 1-8ms
-// on the Linux/JVM paths, which honor TransportConfig.io.tcpNoDelay).
+// TCP_NODELAY is always set (nw_tcp_options_set_no_delay): without it, sequential request/response messaging stalls on
+// Nagle + delayed-ACK (observed as ~12-35ms per WebSocket echo round-trip vs 1-8ms on the Linux/JVM paths).
 // host: the name or literal connected to. server_name: the name TLS sends (SNI) and checks the certificate against;
 // it differs from host when the caller resolved the name itself, and such a connection resumes no session and offers none.
 // security: one of the ConnectionSecurity constants below.
@@ -83,7 +81,6 @@ nw_connection_t _Nullable nw_helper_create_tcp_connection(
     int32_t security,
     NSArray<NSData *> * _Nullable anchor_certificates,
     int32_t timeout_seconds,
-    NSNumber * _Nonnull no_delay,
     NSNumber * _Nonnull keep_alive,
     NSArray<NSString *> * _Nullable alpn,
     id _Nullable identity);
@@ -221,8 +218,8 @@ typedef void (^nw_helper_listener_state_handler_t)(
     NSString * _Nullable error_desc,
     uint64_t nw_entry_ns);
 
-// no_delay / keep_alive: the TCP options every accepted connection takes, as a dialled one does.
-nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool no_delay, bool keep_alive);
+// keep_alive: the TCP option every accepted connection takes, as a dialled one does; TCP_NODELAY is always set.
+nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool keep_alive);
 
 // A port for a dual-stack listener whose IPv4 half is free too: [port], or for 0 one drawn from the
 // IPv6 table. Probes with throwaway sockets it closes again. Returns the port, or -errno when its
@@ -246,7 +243,6 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
     int32_t min_minor,
     int32_t client_auth,
     NSData * _Nullable client_anchors_pem,
-    bool no_delay,
     bool keep_alive);
 
 void nw_helper_listener_set_new_connection_handler(

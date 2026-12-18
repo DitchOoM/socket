@@ -151,7 +151,6 @@ class AndroidMainThreadSafetyTests {
                         server.port,
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withTls(TlsConfig.Insecure),
                     ) {
                         val socket = this
@@ -167,7 +166,6 @@ class AndroidMainThreadSafetyTests {
                             server.port,
                             TransportConfig.Default
                                 .leaked()
-                                .withNoDelay()
                                 .withTls(TlsConfig.Default),
                         ) {
                             val socket = this

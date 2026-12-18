@@ -8,7 +8,6 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.transport
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +60,7 @@ class PumpedDeliveryTest {
 
     private fun http(pumps: Pumps): Http =
         Http(
-            TcpConnection.transport("127.0.0.1", origin.localPort, TransportConfig.Default.leaked().withIo(IoTuning.Default.withNoDelay())),
+            TcpConnection.transport("127.0.0.1", origin.localPort, TransportConfig.Default.leaked()),
             Authority("127.0.0.1:${origin.localPort}"),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pumps),

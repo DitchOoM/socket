@@ -1107,7 +1107,6 @@ public final class com/ditchoom/transport/IoTuning {
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 	public final fun withKeepAlive ()Lcom/ditchoom/transport/IoTuning;
-	public final fun withNoDelay ()Lcom/ditchoom/transport/IoTuning;
 	public final fun withReadBufferSize-LRkh7Os (J)Lcom/ditchoom/transport/IoTuning;
 	public final fun withReceiveBuffer-LRkh7Os (J)Lcom/ditchoom/transport/IoTuning;
 	public final fun withReuseAddress ()Lcom/ditchoom/transport/IoTuning;
@@ -2447,7 +2446,6 @@ public final class com/ditchoom/transport/TcpListener$DefaultImpls {
 
 public final class com/ditchoom/transport/TcpOption : java/lang/Enum {
 	public static final field KeepAlive Lcom/ditchoom/transport/TcpOption;
-	public static final field NoDelay Lcom/ditchoom/transport/TcpOption;
 	public static final field ReuseAddress Lcom/ditchoom/transport/TcpOption;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/TcpOption;
@@ -2790,7 +2788,6 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun withMaxFrameBytes-LRkh7Os (J)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withNameResolution (Lcom/ditchoom/transport/NameResolution;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withNetwork (Lcom/ditchoom/transport/SocketNetwork;)Lcom/ditchoom/transport/TransportConfig;
-	public final fun withNoDelay ()Lcom/ditchoom/transport/TransportConfig;
 	public final fun withReadPolicy (Lcom/ditchoom/io/Deadline;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withRedialHints (Lcom/ditchoom/transport/RedialHints;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withSecretsShown ()Lcom/ditchoom/transport/TransportConfig;

@@ -5803,8 +5803,8 @@ public final class com/ditchoom/quic/tuning/InitialCongestionWindow$Packets : co
 public abstract interface class com/ditchoom/quic/tuning/Pacing {
 }
 
-public final class com/ditchoom/quic/tuning/Pacing$Disabled : com/ditchoom/quic/tuning/Pacing {
-	public static final field INSTANCE Lcom/ditchoom/quic/tuning/Pacing$Disabled;
+public final class com/ditchoom/quic/tuning/Pacing$Automatic : com/ditchoom/quic/tuning/Pacing {
+	public static final field INSTANCE Lcom/ditchoom/quic/tuning/Pacing$Automatic;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -5817,13 +5817,6 @@ public final class com/ditchoom/quic/tuning/Pacing$Limited : com/ditchoom/quic/t
 	public static synthetic fun copy$default (Lcom/ditchoom/quic/tuning/Pacing$Limited;JILjava/lang/Object;)Lcom/ditchoom/quic/tuning/Pacing$Limited;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMaxBytesPerSec ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/quic/tuning/Pacing$Unlimited : com/ditchoom/quic/tuning/Pacing {
-	public static final field INSTANCE Lcom/ditchoom/quic/tuning/Pacing$Unlimited;
-	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

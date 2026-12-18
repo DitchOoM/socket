@@ -134,7 +134,7 @@ object SoakServer {
                         if (System.getProperty("soak.serverNoDelay") ==
                             "true"
                         ) {
-                            TransportConfig.Default.withNoDelay()
+                            TransportConfig.Default
                         } else {
                             TransportConfig.Default
                         }
