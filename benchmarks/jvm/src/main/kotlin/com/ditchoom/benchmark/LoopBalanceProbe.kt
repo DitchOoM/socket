@@ -318,7 +318,6 @@ private class ServerState {
                             .withIndex()
                             .filter { it.value > 0 }
                             .sortedByDescending { it.value }
-                            .take(8)
                     sb.append("\tcpus=" + top.joinToString(",") { "${it.index}:${it.value}" })
                 }
                 sb.append('\n')
