@@ -281,7 +281,10 @@ internal class Conn(
                 // A connection this caller ended is let go of by its endpoint, which leaves only in a pass of the loop; no datagram or
                 // timer is left to start one (the end disarmed the timer), so the loop is told.
                 when (turn.life()) {
-                    is Life.Ended, is Life.Lingering -> scheduleServe()
+                    is Life.Ended, is Life.Lingering -> {
+                        counts.endLeftToLoop()
+                        scheduleServe()
+                    }
                     is Life.Open -> Unit
                 }
                 // Every pass of this entry served and sent in place, so a close that ran in it is out.

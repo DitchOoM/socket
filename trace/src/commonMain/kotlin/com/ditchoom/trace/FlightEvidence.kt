@@ -80,6 +80,21 @@ sealed interface SpillWrite {
     data object Refused : SpillWrite
 }
 
+/**
+ * The files a passed test's connections were written to, kept past its end ([FlightEvidence.park]). [files] are on disk until
+ * [drop] deletes them; [drop] is safe to call more than once.
+ */
+class ParkedFlights internal constructor(
+    val files: List<SpilledFlight>,
+    private val spill: FlightSpill?,
+) {
+    /** Deletes the files. */
+    fun drop() {
+        val at = spill ?: return
+        for (file in files) at.delete(file.path)
+    }
+}
+
 /** Why an engine's event loop stopped. */
 sealed interface LoopStop {
     /** Its owner closed it. */
@@ -221,6 +236,13 @@ object FlightEvidence {
     fun discard() {
         (state.exchange(Evidence.Off) as? Evidence.Keeping)?.ledger?.discard()
     }
+
+    /**
+     * Stops keeping like [discard], but the files already written stay, on disk and in the answer, until [ParkedFlights.drop]:
+     * for a test that passed whose connections may still be named after it, by a check that settles later. Nothing is held in
+     * memory but the file names, at most the limit's worth of files.
+     */
+    fun park(): ParkedFlights = (state.exchange(Evidence.Off) as? Evidence.Keeping)?.ledger?.park() ?: ParkedFlights(emptyList(), null)
 
     private fun oldestFirst(evidence: Evidence): List<KeptRecord> {
         val kept = ArrayList<KeptRecord>()

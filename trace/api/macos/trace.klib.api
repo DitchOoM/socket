@@ -460,6 +460,13 @@ final class com.ditchoom.trace/OpenedSocket : com.ditchoom.trace/KeptRecord { //
     final fun toString(): kotlin/String // com.ditchoom.trace/OpenedSocket.toString|toString(){}[0]
 }
 
+final class com.ditchoom.trace/ParkedFlights { // com.ditchoom.trace/ParkedFlights|null[0]
+    final val files // com.ditchoom.trace/ParkedFlights.files|{}files[0]
+        final fun <get-files>(): kotlin.collections/List<com.ditchoom.trace/SpilledFlight> // com.ditchoom.trace/ParkedFlights.files.<get-files>|<get-files>(){}[0]
+
+    final fun drop() // com.ditchoom.trace/ParkedFlights.drop|drop(){}[0]
+}
+
 final class com.ditchoom.trace/Recording { // com.ditchoom.trace/Recording|null[0]
     constructor <init>(kotlin/String, kotlin.collections/List<com.ditchoom.transport.trace/TraceEvent>) // com.ditchoom.trace/Recording.<init>|<init>(kotlin.String;kotlin.collections.List<com.ditchoom.transport.trace.TraceEvent>){}[0]
 
@@ -547,6 +554,7 @@ final object com.ditchoom.trace/FlightEvidence { // com.ditchoom.trace/FlightEvi
     final fun keep(): com.ditchoom.trace/KeepStart // com.ditchoom.trace/FlightEvidence.keep|keep(){}[0]
     final fun kept(): kotlin.collections/List<com.ditchoom.trace/KeptRecord> // com.ditchoom.trace/FlightEvidence.kept|kept(){}[0]
     final fun limitBytes(kotlin/Long) // com.ditchoom.trace/FlightEvidence.limitBytes|limitBytes(kotlin.Long){}[0]
+    final fun park(): com.ditchoom.trace/ParkedFlights // com.ditchoom.trace/FlightEvidence.park|park(){}[0]
     final fun release(): kotlin.collections/List<com.ditchoom.trace/KeptRecord> // com.ditchoom.trace/FlightEvidence.release|release(){}[0]
     final fun spillTo(com.ditchoom.trace/FlightSpill?) // com.ditchoom.trace/FlightEvidence.spillTo|spillTo(com.ditchoom.trace.FlightSpill?){}[0]
 }

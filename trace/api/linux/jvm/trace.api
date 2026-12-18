@@ -122,6 +122,7 @@ public final class com/ditchoom/trace/FlightEvidence {
 	public final fun keep ()Lcom/ditchoom/trace/KeepStart;
 	public final fun kept ()Ljava/util/List;
 	public final fun limitBytes (J)V
+	public final fun park ()Lcom/ditchoom/trace/ParkedFlights;
 	public final fun release ()Ljava/util/List;
 	public final fun spillTo (Lcom/ditchoom/trace/FlightSpill;)V
 }
@@ -403,6 +404,11 @@ public final class com/ditchoom/trace/OpenedSocket : com/ditchoom/trace/KeptReco
 	public final fun getSocket ()Lcom/ditchoom/trace/WatchedSocket;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/ParkedFlights {
+	public final fun drop ()V
+	public final fun getFiles ()Ljava/util/List;
 }
 
 public final class com/ditchoom/trace/Recording {

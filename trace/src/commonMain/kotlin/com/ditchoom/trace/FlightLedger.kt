@@ -99,6 +99,24 @@ internal class FlightLedger(
         }
     }
 
+    /**
+     * The test passed, but what was written stays until [ParkedFlights.drop]: the files handed over are on disk when this
+     * returns, and what was kept in memory is let go. Only the files of recordings written as connections ended are parked.
+     */
+    fun park(): ParkedFlights {
+        val spill = spillAt.load()
+        spill?.flush()
+        val files = ArrayList<SpilledFlight>()
+        locked {
+            for (entry in ordinary) entry.file?.let { files += it }
+            for (entry in errors) entry.file?.let { files += it }
+            ordinary.clear()
+            errors.clear()
+        }
+        files.sortBy { it.label }
+        return ParkedFlights(files, spill)
+    }
+
     private inline fun locked(body: () -> Unit) {
         while (!lock.compareAndSet(0, 1)) Unit
         try {

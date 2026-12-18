@@ -73,6 +73,7 @@ class LeakKitListener : TestExecutionListener {
                     (if (f.entry.sawEnd) leaked else held).incrementAndGet()
                     violations?.add("$verdict $name: ${f.describe()}")
                     report?.add("$verdict $name: ${f.describe()}")
+                    LeakVerdicts.named?.invoke(id, "$verdict $name: ${f.describe()}")
                 }
                 LeakFinding.Kind.LateGiveBack -> {
                     late.incrementAndGet()

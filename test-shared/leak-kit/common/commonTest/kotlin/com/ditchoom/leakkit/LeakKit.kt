@@ -28,3 +28,13 @@ fun TransportConfig.leaked(): TransportConfig = LeakKitHooks.active?.wrap(this) 
 
 /** The memory a listener or a channel-lent connect is given in place of its default: a tracked factory when the kit is on, the default otherwise. */
 fun leakedMemory(): BufferFactory = LeakKitHooks.active?.memory() ?: TransportConfig.Default.bufferFactory
+
+/**
+ * Told, by the kit's listener, of each LEAK or HELD it settles for a test, so the runner's other evidence (a passed test's flight
+ * recordings, which its own listener would have deleted by then) can be kept for the test the kit names. [named] is called with the
+ * JUnit unique id of the test and the finding's line; unset, the kit tells no one.
+ */
+object LeakVerdicts {
+    @kotlin.concurrent.Volatile
+    var named: ((testId: String, finding: String) -> Unit)? = null
+}

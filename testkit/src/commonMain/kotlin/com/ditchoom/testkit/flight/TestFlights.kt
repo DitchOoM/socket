@@ -23,6 +23,7 @@ import com.ditchoom.trace.LoopRead
 import com.ditchoom.trace.LoopStop
 import com.ditchoom.trace.LoopTally
 import com.ditchoom.trace.OpenedSocket
+import com.ditchoom.trace.ParkedFlights
 import com.ditchoom.trace.Recording
 import com.ditchoom.trace.SocketDropsRead
 import com.ditchoom.trace.SpilledFlight
@@ -446,6 +447,12 @@ object TestFlights {
     fun passed() {
         FlightEvidence.discard()
     }
+
+    /**
+     * [passed], except that the files already written stay until [ParkedFlights.drop]: for a runner whose later check (the leak
+     * kit settles a test's memory after it ended) may still name the test's connections.
+     */
+    fun passedKeeping(): ParkedFlights = FlightEvidence.park()
 
     /**
      * A test runner's hook: [test] failed. Writes what was kept under [flightDirectory] (a `.loop` file per stopped
