@@ -108,7 +108,7 @@ internal class Inside(
     }
 
     /**
-     * The client's socket carries an address that is on another network now ([MoveWanted.cause] is [WantCause.Reopen]): the
+     * The client's socket carries an address that is on another network now ([MoveWanted.asked] is [WantCause.Reopen]): the
      * report is a hint, so the connection probes the socket it has at once, and asks for a socket on a port of its own at the
      * same address, on that network, to move to once its path is validated. The socket it has carries until then, and
      * after: nothing closes it on this report. A move already open toward that address and network serves the want; one

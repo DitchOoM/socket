@@ -198,7 +198,7 @@ internal class ClientPaths(
     fun refused(ticket: SocketTicket): SecondHeld =
         when (val awaited = move.awaiting(ticket)) {
             is Awaited.Ask ->
-                when (awaited.asked.toward.cause) {
+                when (awaited.asked.toward.asked) {
                     WantCause.Route -> SecondHeld.Lost
                     WantCause.Reopen -> SecondHeld.LostReopen
                 }.also { move = Move.Settled(awaited.asked.from) }

@@ -5,6 +5,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.quic.quiche.core.udp.CarryingSocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.Thrown
 
@@ -173,5 +174,5 @@ internal sealed interface Look {
 internal fun CarriageIo.carryingLook(): Look =
     when (probe()) {
         SocketProbe.Open -> Look.Open
-        SocketProbe.Closed -> Look.Gone(Thrown(IllegalStateException("the carrying socket is closed")))
+        SocketProbe.Closed -> Look.Gone(Thrown(CarryingSocketClosed()))
     }

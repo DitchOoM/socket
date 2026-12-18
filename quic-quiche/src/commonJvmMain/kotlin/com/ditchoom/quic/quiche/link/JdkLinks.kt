@@ -4,10 +4,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.quic.quiche.core.udp.BesideChannel
-import com.ditchoom.quic.quiche.core.udp.BesideLink
-import com.ditchoom.quic.quiche.core.udp.BesideLinks
-import com.ditchoom.quic.quiche.core.udp.LinkBatchIo
-import com.ditchoom.quic.quiche.core.udp.LinkProbe
 import com.ditchoom.quic.quiche.core.udp.MAX_CACHED_TARGETS
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.openBesideChannel
@@ -28,8 +24,8 @@ internal fun linkOver(
     val engine = JdkDatagramEngine()
     return LinkBatchIo(
         engine.adopt(channel),
-        BesideLinks { carrying, bind, pin ->
-            val address = bind.toInetSocketAddress() ?: return@BesideLinks BesideLink.Unsupported
+        { carrying, bind, pin ->
+            val address = bind.toInetSocketAddress() ?: return@LinkBatchIo BesideLink.Unsupported
             when (val opened = openBesideChannel(channelOf(carrying.link), address, pin)) {
                 is BesideChannel.Made -> BesideLink.Made(engine.adopt(opened.channel), opened.local)
                 is BesideChannel.Refused -> BesideLink.Refused(opened.thrown)
@@ -37,7 +33,7 @@ internal fun linkOver(
                 is BesideChannel.Unsupported -> BesideLink.Unsupported
             }
         },
-        LinkProbe { link -> if (channelOf(link).isOpen) SocketProbe.Open else SocketProbe.Closed },
+        { link -> if (channelOf(link).isOpen) SocketProbe.Open else SocketProbe.Closed },
         maxCachedPeers,
     )
 }

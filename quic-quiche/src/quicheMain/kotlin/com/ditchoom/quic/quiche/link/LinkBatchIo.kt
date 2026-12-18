@@ -1,4 +1,4 @@
-package com.ditchoom.quic.quiche.core.udp
+package com.ditchoom.quic.quiche.link
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
@@ -17,24 +17,28 @@ import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.udp.BatchCapability
+import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
+import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
+import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
+import com.ditchoom.quic.quiche.core.udp.ArrivedOn
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
+import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.quic.quiche.core.udp.Beside
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.quic.quiche.core.udp.SocketClosed
+import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.core.udp.Thrown
+import com.ditchoom.quic.quiche.core.udp.MAX_CACHED_TARGETS
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-
-/**
- * What opens the link of a client's second socket: the platform's own sockets, beside the carrying one's link, bound to
- * [bind]'s address on a port of its own, connected to the same peer, pinned as [pin] says.
- */
-@OptIn(InternalDatagramLoopApi::class)
-internal fun interface BesideLinks {
-    fun open(
-        carrying: Opened.Link,
-        bind: PathKey,
-        pin: SocketPin,
-    ): BesideLink
-}
 
 /** What opening a second socket's link made. */
 @OptIn(InternalDatagramLoopApi::class)
@@ -52,11 +56,6 @@ internal sealed interface BesideLink {
 
     /** A socket that reports no internet address cannot carry a path. */
     data object Unsupported : BesideLink
-}
-
-/** Whether the socket under a link is still open: the platform reads its channel or its descriptor. */
-internal fun interface LinkProbe {
-    fun of(link: DatagramLink): SocketProbe
 }
 
 /** A link of this io, and the ticket its socket goes by. */
@@ -104,15 +103,18 @@ private sealed interface Second {
 @OptIn(InternalIoApi::class, InternalDatagramLoopApi::class, ExperimentalAtomicApi::class)
 internal class LinkBatchIo(
     first: Opened.Link,
-    private val besides: BesideLinks,
-    private val probing: LinkProbe,
+    /** Opens the link of a second socket beside the carrying one: bound to the address, on a port of its own, pinned as asked. */
+    private val besides: (carrying: Opened.Link, bind: PathKey, pin: SocketPin) -> BesideLink,
+    /** Whether the socket under a link is still open: the platform reads its channel or its descriptor. */
+    private val probing: (DatagramLink) -> SocketProbe,
     private val maxCachedPeers: Int = MAX_CACHED_TARGETS,
 ) : DatagramBatchIo {
     override val capability: BatchCapability = BatchCapability.OneByOne
 
     private val links = AtomicReference(Links(Held(first, SocketTicket.FIRST), Second.None))
 
-    private val sendLock = Any()
+    /** Held for the length of one send call: a lane's send and the loop's are never at the link at once. */
+    private val sending = AtomicInt(0)
     private val sendRecords = OneRecord()
     private val slot = OneSlot()
     private val peers = HashMap<PathKey, PeerKey>()
@@ -129,37 +131,45 @@ internal class LinkBatchIo(
             is Second.None -> carryingWaits()
         }
 
-    override fun send(batch: SendBatch): SendBatchResult =
-        synchronized(sendLock) {
-            val now = links.load()
-            val memory = batch.storage.owner
-            for (n in 0 until batch.pending) {
-                val ticket = batch.socketOf(n)
-                val target =
-                    when (val to = batch.targetOf(n)) {
-                        is SendTarget.ConnectedPeer -> PeerKey.Unknown
-                        is SendTarget.ServerReply -> peerOf(to.to)
-                    }
-                sendRecords.set(memory, batch.offsetOf(n), batch.lengthOf(n), target)
-                if (ticket != now.carrying.ticket) {
-                    sendBeside(now.second, ticket)
-                    continue
-                }
-                val link = now.carrying.opened.link
-                when (val result = link.send(sendRecords)) {
-                    is SendResult.Refused -> return SendBatchResult.Partial(n, errorOf(result.refusal, now))
-                    is SendResult.Took ->
-                        when (val outcome = sendRecords.outcome) {
-                            RecordOutcome.Sent -> Unit
-                            RecordOutcome.WouldBlock -> return SendBatchResult.Partial(n, UdpError.WouldBlock)
-                            // A full interface queue: QUIC's own policy for ENOBUFS (a datagram of its own that is dropped and retransmitted) applies.
-                            RecordOutcome.NoBuffers -> return SendBatchResult.Partial(n, UdpError.NoBufferSpace)
-                            is RecordOutcome.Refused -> return SendBatchResult.Partial(n, udpErrorOf(outcome.reason))
-                        }
-                }
-            }
-            SendBatchResult.AllTaken
+    override fun send(batch: SendBatch): SendBatchResult {
+        while (!sending.compareAndSet(0, 1)) Unit
+        try {
+            return sendHeld(batch)
+        } finally {
+            sending.store(0)
         }
+    }
+
+    private fun sendHeld(batch: SendBatch): SendBatchResult {
+        val now = links.load()
+        val memory = batch.storage.owner
+        for (n in 0 until batch.pending) {
+            val ticket = batch.socketOf(n)
+            val target =
+                when (val to = batch.targetOf(n)) {
+                    is SendTarget.ConnectedPeer -> PeerKey.Unknown
+                    is SendTarget.ServerReply -> peerOf(to.to)
+                }
+            sendRecords.set(memory, batch.offsetOf(n), batch.lengthOf(n), target)
+            if (ticket != now.carrying.ticket) {
+                sendBeside(now.second, ticket)
+                continue
+            }
+            val link = now.carrying.opened.link
+            when (val result = link.send(sendRecords)) {
+                is SendResult.Refused -> return SendBatchResult.Partial(n, errorOf(result.refusal, now))
+                is SendResult.Took ->
+                    when (val outcome = sendRecords.outcome) {
+                        RecordOutcome.Sent -> Unit
+                        RecordOutcome.WouldBlock -> return SendBatchResult.Partial(n, UdpError.WouldBlock)
+                        // A full interface queue: QUIC's own policy for ENOBUFS (a datagram of its own that is dropped and retransmitted) applies.
+                        RecordOutcome.NoBuffers -> return SendBatchResult.Partial(n, UdpError.NoBufferSpace)
+                        is RecordOutcome.Refused -> return SendBatchResult.Partial(n, udpErrorOf(outcome.reason))
+                    }
+            }
+        }
+        return SendBatchResult.AllTaken
+    }
 
     /** The datagram in the send record, for the second socket [ticket] names, if it is open: best effort, so what it refuses is dropped. */
     private fun sendBeside(
@@ -225,7 +235,7 @@ internal class LinkBatchIo(
         return if (got + cut > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
     }
 
-    override fun probe(): SocketProbe = probing.of(links.load().carrying.opened.link)
+    override fun probe(): SocketProbe = probing(links.load().carrying.opened.link)
 
     override fun openBeside(
         bind: PathKey,
@@ -234,7 +244,7 @@ internal class LinkBatchIo(
     ): Beside {
         closeSecond()
         val was = links.load()
-        return when (val made = besides.open(was.carrying.opened, bind, pin)) {
+        return when (val made = besides(was.carrying.opened, bind, pin)) {
             is BesideLink.Made -> {
                 links.store(Links(was.carrying, Second.Open(Held(made.opened, ticket))))
                 Beside.Opened(made.local)
@@ -402,5 +412,16 @@ internal fun udpErrorOf(refusal: DatagramRefusal): UdpError =
         DatagramRefusal.WouldBlock -> UdpError.WouldBlock
         DatagramRefusal.NoBuffers -> UdpError.NoBufferSpace
         DatagramRefusal.Closed -> UdpError.SocketClosed
-        else -> UdpError.Unnamed(Thrown(IllegalStateException("the link refused: $refusal")))
+        is DatagramRefusal.Address,
+        is DatagramRefusal.Pin,
+        is DatagramRefusal.Descriptors,
+        is DatagramRefusal.CallRefused,
+        DatagramRefusal.Unsupported,
+        DatagramRefusal.Invalid,
+        DatagramRefusal.OutOfMemory,
+        DatagramRefusal.Io,
+        DatagramRefusal.IoUringUnavailable,
+        is DatagramRefusal.Os,
+        is DatagramRefusal.Platform,
+        -> UdpError.Unnamed(Thrown(IllegalStateException("the link refused: $refusal")))
     }

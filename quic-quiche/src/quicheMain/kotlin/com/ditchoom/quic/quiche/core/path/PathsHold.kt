@@ -28,7 +28,7 @@ internal class MoveWanted(
     val need: Need = Need.Required,
     val next: NextRung = NextRung.Same,
     /** Why the socket is wanted there: the route's address, or a socket on another network than the one named. */
-    val cause: WantCause = WantCause.Route,
+    val asked: WantCause = WantCause.Route,
 )
 
 /** Why a client's socket is wanted where a [MoveWanted] says. */
@@ -121,7 +121,7 @@ internal fun PathKey.sameAddress(other: PathKey): Boolean = family == other.fami
  */
 internal fun MoveWanted.unnamed(): MoveWanted =
     when (pin) {
-        is SocketPin.Default -> MoveWanted(bind, prior, NetworkId.Unidentified, named, need = need, cause = cause)
+        is SocketPin.Default -> MoveWanted(bind, prior, NetworkId.Unidentified, named, need = need, asked = asked)
         is SocketPin.Network -> this
     }
 

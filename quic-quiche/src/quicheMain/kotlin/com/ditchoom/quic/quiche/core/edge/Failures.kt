@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
@@ -219,6 +220,11 @@ internal class SendPastChunkEnd(
     val queued: Long,
     val sent: Long,
     val headStart: Long,
+) : IllegalStateException()
+
+/** The platform's engine refused the socket a client's link was asked for, for [refusal]. */
+internal class LinkSocketRefused(
+    val refusal: DatagramRefusal,
 ) : IllegalStateException()
 
 /** The native library this process loaded does not lay out the socket spec block as this code does. */

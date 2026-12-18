@@ -3,25 +3,24 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkWaits
-import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.ready.ClientIo
 import com.ditchoom.quic.quiche.core.ready.clientIoOfThisProcess
-import com.ditchoom.quic.quiche.core.udp.BesideLink
-import com.ditchoom.quic.quiche.core.udp.BesideLinks
+import com.ditchoom.quic.quiche.link.BesideLink
+import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.toPathKey
+import com.ditchoom.quic.quiche.link.toPeerKey
 import com.ditchoom.quic.quiche.core.udp.GrantedBuffers
-import com.ditchoom.quic.quiche.core.udp.LinkBatchIo
-import com.ditchoom.quic.quiche.core.udp.LinkProbe
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.toPathKey
-import com.ditchoom.quic.quiche.core.udp.toPeerKey
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.DatagramEngine
@@ -42,7 +41,7 @@ internal sealed interface NativeLinks {
     /** [engine] opens the links, and [probe] says whether the socket under one is still open. */
     class Engine(
         val engine: DatagramEngine,
-        val probe: LinkProbe,
+        val probe: (DatagramLink) -> SocketProbe,
         /** What the loop's poller watches for a link's socket. */
         val watch: (LinkWaits) -> SocketRef,
     ) : NativeLinks
@@ -82,7 +81,7 @@ internal fun openLinkedSocket(
         }
     val spec = specOf(bind, peer.peer, buffers)
     return when (val opened = links.engine.open(spec)) {
-        is Opened.Refused -> raise(Raised.Thrown(IllegalStateException("the client's socket was refused: ${opened.refusal}")), QuicCloseCircumstance.HandshakeFailed)
+        is Opened.Refused -> raise(Raised.Thrown(LinkSocketRefused(opened.refusal)), QuicCloseCircumstance.HandshakeFailed)
         is Opened.Link -> {
             val granted = opened.granted
             val (receive, send) =
@@ -134,14 +133,14 @@ internal fun specOf(
 internal fun LinkedSocket.io(): LinkBatchIo =
     LinkBatchIo(
         opened,
-        BesideLinks { _, bind, pin ->
+        { _, bind, pin ->
             when (pin) {
                 // A radio's network is the platform's to pin; the epoll engine opens on the default route only.
                 is SocketPin.Network -> BesideLink.Unpinnable
                 is SocketPin.Default ->
                     when (val made = links.engine.open(specOf(bind, peer, buffers))) {
                         is Opened.Link -> BesideLink.Made(made, made.local.toPathKey())
-                        is Opened.Refused -> BesideLink.Refused(Thrown(IllegalStateException("the second socket was refused: ${made.refusal}")))
+                        is Opened.Refused -> BesideLink.Refused(Thrown(LinkSocketRefused(made.refusal)))
                     }
             }
         },

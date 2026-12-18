@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche.core.testing
 
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.LinkBatchIo
 import com.ditchoom.quic.quiche.core.udp.NativeIo
 import com.ditchoom.quic.quiche.core.udp.NioOneByOne
 import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.link.LinkBatchIo
 import com.ditchoom.quic.quiche.link.channelOf
 import kotlin.test.assertNotSame
 import kotlin.test.fail

@@ -277,7 +277,7 @@ internal class ClientParts(
         is SocketPin.Default ->
             when (ownership) {
                 is SocketOwnership.Owned ->
-                    conn.submit(ReopenWork(MoveWanted(bind, prior, network, network, need = Need.Optional, cause = WantCause.Reopen)))
+                    conn.submit(ReopenWork(MoveWanted(bind, prior, network, network, need = Need.Optional, asked = WantCause.Reopen)))
                 is SocketOwnership.Lent -> Unit
             }
     }
