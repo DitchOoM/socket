@@ -98,13 +98,16 @@ class StatelessResetEndedInPlaceTests {
                     assertTrue(gate.sentByCaller.await(WAIT_SECONDS, TimeUnit.SECONDS), "the caller sent the stream's datagram in place")
                     loopGoes.countDown()
                     val closed =
-                        withTimeout(WAIT) {
+                        withTimeout(HANG) {
                             client.connection.state
                                 .filterIsInstance<ConnectionPhase.Closed>()
                                 .first()
                         }
                     assertEquals<QuicConnectionEnd>(QuicConnectionEnd.Network.NoErrorRecorded, closed.end, "the reset ended the client")
                     write.cancel()
+                    // The caller's thread is still inside its send, or just past it, when the state turns Closed: what it did after
+                    // (the hold's result, its ask to the loop) is read only once it has left the connection.
+                    withTimeout(HANG) { write.join() }
                 } finally {
                     loopGoes.countDown()
                 }
@@ -150,7 +153,8 @@ class StatelessResetEndedInPlaceTests {
             if (Thread.currentThread().name.startsWith(LOOP_THREAD) || !armed.compareAndSet(true, false)) return
             val counts = copiedFor.get() ?: return
             sentByCaller.countDown()
-            val limit = System.nanoTime() + WAIT_SECONDS * 1_000_000_000L
+            // The reset's arrival depends on the network and the host, not on the order under test: only a hang ends this wait early.
+            val limit = System.nanoTime() + HANG.inWholeNanoseconds
             // Held until the reset was copied for this caller: it leaves with the reset in its work, and only its own ask can reach the loop.
             while (counts.datagramsCopied == 0L && System.nanoTime() < limit) {
                 java.util.concurrent.locks.LockSupport
@@ -188,6 +192,7 @@ class StatelessResetEndedInPlaceTests {
 
     private companion object {
         val WAIT = 5.seconds
+        val HANG = 60.seconds
         const val WAIT_SECONDS = 5L
         const val PAYLOAD = 64
     }
