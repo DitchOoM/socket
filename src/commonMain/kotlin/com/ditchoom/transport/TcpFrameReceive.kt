@@ -209,6 +209,9 @@ class FrameFeed<T>(
     private var carry: PlatformBuffer? = null
 
     private var sender: ReplyNow? = null
+
+    /** What the connection runs when it is done with a pass's replies: one object, so a send allocates none. */
+    private val replyDone = Runnable { reply.released() }
     private var resume: Runnable = Runnable {}
 
     /**
@@ -506,7 +509,7 @@ class FrameFeed<T>(
         val out = reply.takeOwed() ?: return
         sent(out.remaining().toLong())
         val port = sender
-        if (port == null || port.sendNow(out, reply::released)) reply.released()
+        if (port == null || port.sendNow(out, replyDone)) reply.released()
     }
 
     private suspend fun flushOnWorker() {

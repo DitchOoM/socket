@@ -67,7 +67,18 @@ internal class TickCodec(
     override fun wireSize(
         value: Tick,
         context: EncodeContext,
-    ): WireSize = WireSize.exact((HEADER + value.payload).bytes)
+    ): WireSize {
+        // The size of the last value's frame is kept: a codec that states a size per send must not allocate one per send.
+        val kept = lastSize
+        if (lastPayload == value.payload && kept != null) return kept
+        return WireSize.exact((HEADER + value.payload).bytes).also {
+            lastPayload = value.payload
+            lastSize = it
+        }
+    }
+
+    private var lastPayload = -1
+    private var lastSize: WireSize? = null
 
     override fun decode(
         buffer: ReadBuffer,
