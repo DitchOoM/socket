@@ -22,6 +22,7 @@ import com.ditchoom.transport.TcpFrameCallback
 import com.ditchoom.transport.TcpReply
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlin.test.Test
