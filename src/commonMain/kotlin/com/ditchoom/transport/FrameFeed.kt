@@ -34,6 +34,7 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -47,8 +48,7 @@ import kotlin.time.Duration.Companion.nanoseconds
 
 /**
  * What a connection's frames go through: assembled from the chunks the connection's thread reads, decoded where the frame's
- * size and cost say, handed to the [delivery], with a pass's replies sent in one send. One per receive, made by [receiveFrames]
- * or [handleFrames].
+ * size and cost say, handed to the [handler], with a pass's replies sent in one send. One per receive, made by [receiveFrames].
  *
  * Two places run it, and only one at a time: the connection's thread ([onChunk]), and a worker when a frame is too large for
  * the thread's turn, or when a [TcpFrameHandler] suspended. The hand-over is one atomic [stage]: the worker keeps the stage until
@@ -65,11 +65,11 @@ class FrameFeed<T>(
     private val decoder: Decoder<T>,
     private val framing: FrameDetector,
     private val maxFrameBytes: ByteCount,
-    private val delivery: FrameDelivery<T>,
+    private val handler: TcpFrameHandler<T>,
     private val link: ByteOut,
     private val memory: BufferFactory,
     private val clock: Clock,
-    replyBytes: ByteCount,
+    replyCap: ByteCount,
     /** Past how many nanoseconds on the connection's thread a frame's callback or handler is reported ([SlowStep]). */
     private val heldBoundNanos: Long,
     private val watch: (took: kotlin.time.Duration, bound: kotlin.time.Duration) -> Unit,
@@ -83,31 +83,24 @@ class FrameFeed<T>(
     private val bound = maxFrameBytes.toIntClamped()
     private val look = FrameLook()
     private val view = LoopView()
-    private val reply = ReplyQueue(memory, replyBytes.toIntClamped())
+    private val reply = ReplyQueue(memory, replyCap.toIntClamped())
 
     /** What the frame logic holds of a frame that has not all arrived: owned by whoever runs the feed. */
     private var carry: PlatformBuffer? = null
 
-    private var sender: ReplyNow? = null
+    private var port: FeedPort? = null
 
     /** What the connection runs when it is done with a pass's replies: one object, so a send allocates none. */
     private val replyDone = Runnable { reply.released() }
-    private var resume: Runnable = Runnable {}
-    private var kept: KeptChunks = KeptChunks { }
 
-    /**
-     * The connection's: [now] sends a pass's replies from its thread, [resume] makes it read again after a worker caught up,
-     * and [giveBack] takes back a chunk the feed kept for a suspended handler. Set once, before the first chunk.
-     */
-    fun attach(
-        now: ReplyNow,
-        resume: Runnable,
-        giveBack: KeptChunks,
-    ) {
-        sender = now
-        this.resume = resume
-        kept = giveBack
+    /** The connection's side (see [FeedPort]): set once, before the first chunk. Without one, everything runs on workers. */
+    fun attach(port: FeedPort) {
+        this.port = port
     }
+
+    private fun resumeReading() = port?.resumeReading()
+
+    private fun onLoopThread(): Boolean = port?.onLoopThread() == true
 
     private val stage = AtomicInt(LOOP)
     private val queued = Channel<PlatformBuffer>(Channel.UNLIMITED)
@@ -118,6 +111,9 @@ class FrameFeed<T>(
     private val released = AtomicBoolean(false)
     private val paused = AtomicBoolean(false)
     private val reported = AtomicInt(0)
+
+    /** The bytes the reply buffer holds room for now (0 while it has none): it follows what the replies need, within the cap. */
+    val replyBufferBytes: Int get() = reply.bufferBytes
 
     /** Whether the decoder may run on the connection's thread at all: only a view codec's value is safe to lend. */
     private val onLoopAllowed = decoder is ViewCodec<*>
@@ -133,7 +129,7 @@ class FrameFeed<T>(
     /** Where a suspended handler's bytes are until it returns. */
     private var parked: Parked = Parked.Nothing
 
-    private val afterThePass = AfterThePass()
+    private val afterThePass = ResumeWhereItCompletes()
 
     /** The feed's one completion for every handler started on the connection's thread: resumed only by one that suspended. */
     private val finished =
@@ -149,41 +145,78 @@ class FrameFeed<T>(
     /** A resumption of a suspended handler that came while the connection's thread was still in the pass. */
     private val deferred = AtomicReference<Runnable?>(null)
 
-    /**
-     * The dispatcher of a handler started on the connection's thread: the scope's, except that a resumption that comes while
-     * the connection's thread is still in the pass the handler suspended in (it parks the frame's bytes, sends the pass's
-     * replies) is held until the pass ended. So a resumed handler never runs beside the pass, and finds its bytes parked.
-     */
-    private inner class AfterThePass : CoroutineDispatcher() {
-        private val next: CoroutineDispatcher =
-            scope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher ?: Dispatchers.Default
+    /** Whether the resumption held in [deferred] came from the connection's own thread. */
+    private val deferredFromLoop = AtomicBoolean(false)
 
+    /** Where work that does not belong on the connection's thread runs: the scope's own dispatcher. */
+    private val workers: CoroutineDispatcher =
+        scope.coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher ?: Dispatchers.Default
+
+    /**
+     * The dispatcher of a suspended handler, and of what follows it: it continues where the operation it awaited completed. A
+     * resumption that comes from the connection's own thread (our own I/O, a timer, another link on the same loop) runs on that
+     * thread, in a turn of its own; one from any other thread (a database driver, another pool) runs on a worker. One check, nothing
+     * allocated for a handler that never suspends.
+     *
+     * A resumption that comes while the connection's thread is still in the pass the handler suspended in (the pass parks the
+     * frame's bytes and sends the pass's replies) is held until the pass ended, so a resumed handler never runs beside the pass
+     * and finds its bytes parked.
+     */
+    private inner class ResumeWhereItCompletes : CoroutineDispatcher() {
         override fun dispatch(
             context: CoroutineContext,
             block: Runnable,
         ) {
-            if (!loopPass.load()) return next.dispatch(context, block)
+            val here = onLoopThread()
+            if (!loopPass.load()) return route(here, context, block)
+            deferredFromLoop.store(here)
             deferred.store(block)
             // The pass may have ended between the check and the store: whoever takes the block dispatches it.
-            if (!loopPass.load()) deferred.exchange(null)?.let { next.dispatch(context, it) }
+            if (!loopPass.load()) deferred.exchange(null)?.let { route(here, context, it) }
+        }
+
+        private fun route(
+            fromLoop: Boolean,
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            val to = port
+            if (fromLoop && to != null) to.runOnLoop(timed(block)) else workers.dispatch(context, block)
         }
 
         /** The connection's thread, as its pass ends: a resumption that waited for it goes on. */
         fun passEnded() {
-            if (deferred.load() != null) deferred.exchange(null)?.let { next.dispatch(finished.context, it) }
+            deferred.exchange(null)?.let { route(deferredFromLoop.load(), finished.context, it) }
         }
     }
+
+    /** [block], run on the connection's thread: the time it holds the thread is measured against the same bound as a frame's. */
+    private fun timed(block: Runnable): Runnable =
+        Runnable {
+            val began = clock.now().raw
+            try {
+                block.run()
+            } finally {
+                val took = clock.now().raw - began
+                if (took > heldBoundNanos) overran(took)
+            }
+        }
 
     /** The start of the handler for [current]: a reference to a function that tail-calls the handler, made once. */
     private val start: suspend FrameFeed<T>.() -> Unit = FrameFeed<T>::handleCurrent
 
     @Suppress("UNCHECKED_CAST")
-    private suspend fun handleCurrent() = (delivery as FrameDelivery.Suspending<T>).handler.onFrame(current as T, reply)
+    private suspend fun handleCurrent() = handler.onFrame(current as T, reply)
 
     init {
-        reply.roomMaker =
-            RoomMaker {
-                if (onLoopNow) flushReplies() else flushOnWorker()
+        reply.route =
+            object : ReplyRoute {
+                override suspend fun sendQueued() = if (onLoopNow) flushReplies() else flushOnWorker()
+
+                override suspend fun writeLarge(
+                    queued: PlatformBuffer?,
+                    bytes: ReadBuffer,
+                ) = writeBig(queued, bytes)
             }
     }
 
@@ -244,12 +277,12 @@ class FrameFeed<T>(
         return queuedBytes.load() < backlogLimit() && paused.compareAndSet(expectedValue = true, newValue = false)
     }
 
-    /** The connection's reads ended, as [end] says: a suspended handler is cancelled, the delivery is told once, what the feed holds goes back. */
+    /** The connection's reads ended, as [end] says: a suspended handler is cancelled, the handler is told once, what the feed holds goes back. */
     fun onEnd(end: End) {
         if (!over.compareAndSet(expectedValue = false, newValue = true)) return
         scope.cancel()
         try {
-            delivery.ended(end)
+            handler.onEnd(end)
         } catch (_: Throwable) {
             // The link already ended: nothing more is told of what its end callback threw.
         }
@@ -360,19 +393,14 @@ class FrameFeed<T>(
         val value = decode(held, size)
         var suspended = false
         try {
-            when (val to = delivery) {
-                is FrameDelivery.Quick -> to.callback.onFrame(value, reply)
-                is FrameDelivery.Suspending -> {
-                    current = value
-                    val result =
-                        try {
-                            start.startOnThisThread(this, finished)
-                        } finally {
-                            current = null
-                        }
-                    suspended = result === COROUTINE_SUSPENDED
+            current = value
+            val result =
+                try {
+                    start.startOnThisThread(this, finished)
+                } finally {
+                    current = null
                 }
-            }
+            suspended = result === COROUTINE_SUSPENDED
         } finally {
             if (!suspended) view.end()
         }
@@ -429,7 +457,7 @@ class FrameFeed<T>(
         view.end()
         result.exceptionOrNull()?.let { fail(it) }
         // Atomic: a connection that ended cancelled the scope, and what is parked must still go back.
-        scope.launch(start = CoroutineStart.ATOMIC) { afterParked() }
+        scope.launch(afterThePass, start = CoroutineStart.ATOMIC) { afterParked() }
     }
 
     private suspend fun afterParked() {
@@ -452,8 +480,9 @@ class FrameFeed<T>(
             inPass.store(0)
             if (over.load()) releaseOnce()
         }
-        work()
-        if (!over.load() && paused.compareAndSet(expectedValue = true, newValue = false)) resume.run()
+        // Frames that came meanwhile were copied for a worker: on the connection's thread they go on a worker's turn.
+        if (onLoopThread() && !queued.isEmpty) withContext(workers) { work() } else work()
+        if (!over.load() && paused.compareAndSet(expectedValue = true, newValue = false)) resumeReading()
     }
 
     /** What a suspended handler held goes back: a part of a frame left in the chunk is copied first. */
@@ -461,7 +490,7 @@ class FrameFeed<T>(
         when (val was = parked) {
             is Parked.InChunk -> {
                 if (!over.load() && was.chunk.remaining() > 0) carry = keep(was.chunk)
-                kept.giveBack(was.chunk)
+                port?.giveBack(was.chunk) ?: was.chunk.freeIfNeeded()
             }
             Parked.InCarry -> {
                 val held = carry
@@ -578,7 +607,7 @@ class FrameFeed<T>(
                 queuedBytes.load() < backlogLimit() &&
                 paused.compareAndSet(expectedValue = true, newValue = false)
             ) {
-                resume.run()
+                resumeReading()
             }
         }
     }
@@ -601,12 +630,11 @@ class FrameFeed<T>(
         while (held.remaining() > 0) {
             val declared = declared(held)
             if (declared < 0 || declared > held.remaining()) return
+            // Resumed on the connection's thread, a frame that does not belong there goes to a worker with all that follows it.
+            if (onLoopThread() && !belongsOnLoop(declared)) return withContext(workers) { drainOnWorker(held) }
             val value = decode(held, declared)
             try {
-                when (val to = delivery) {
-                    is FrameDelivery.Quick -> to.callback.onFrame(value, reply)
-                    is FrameDelivery.Suspending -> to.handler.onFrame(value, reply)
-                }
+                handler.onFrame(value, reply)
             } finally {
                 view.end()
             }
@@ -619,8 +647,8 @@ class FrameFeed<T>(
     private fun flushReplies() {
         val out = reply.takeOwed() ?: return
         sent(out.remaining().toLong())
-        val port = sender
-        if (port == null || port.sendNow(out, replyDone)) reply.released()
+        val to = port
+        if (to == null || to.sendNow(out, replyDone)) reply.released()
     }
 
     private suspend fun flushOnWorker() {
@@ -631,6 +659,18 @@ class FrameFeed<T>(
         } finally {
             reply.released()
         }
+    }
+
+    /** A reply too big to copy: [queued] and [bytes] leave together, from where they are, and this returns once the socket took them. */
+    private suspend fun writeBig(
+        queued: PlatformBuffer?,
+        bytes: ReadBuffer,
+    ) {
+        sent((queued?.remaining() ?: 0).toLong() + bytes.remaining())
+        val to = port
+        if (to != null) return to.write(queued, bytes)
+        if (queued != null) link.write(queued)
+        link.write(bytes)
     }
 
     private fun releaseOnce() {

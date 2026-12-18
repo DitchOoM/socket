@@ -20,6 +20,7 @@ import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
+import com.ditchoom.io.write
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
@@ -40,11 +41,11 @@ import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
 import com.ditchoom.tcp.writeGroupWithin
 import com.ditchoom.transport.AdaptiveReadSize
+import com.ditchoom.transport.FeedPort
 import com.ditchoom.transport.FrameFeed
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LoopReceivable
 import com.ditchoom.transport.ReadBufferSource
-import com.ditchoom.transport.ReplyNow
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
@@ -241,9 +242,17 @@ internal abstract class SeatTcpConnection(
 
     // ---- receiveFrames, run on the loop ----
 
-    /** The loop thread's reply path: a pass's replies leave in one write at the end of the pass, with no hop. */
-    final override val replies: ReplyNow =
-        object : ReplyNow {
+    /** The feed's side on the loop: a pass's replies leave in one write at the end of the pass, with no hop. */
+    final override val port: FeedPort =
+        object : FeedPort {
+            override fun resumeReading() = seat.resumePush()
+
+            override fun giveBack(chunk: PlatformBuffer) = seat.giveBackKept(chunk)
+
+            override fun onLoopThread(): Boolean = seat.onLoopThread()
+
+            override fun runOnLoop(block: Runnable) = seat.runOnLoop(block)
+
             override fun sendNow(
                 bytes: PlatformBuffer,
                 done: Runnable,
@@ -274,6 +283,38 @@ internal abstract class SeatTcpConnection(
                     }
                 }
             }
+
+            override suspend fun write(
+                queued: PlatformBuffer?,
+                bytes: ReadBuffer,
+            ) {
+                if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+                val first = queued?.unwrapFully()
+                val second = bytes.unwrapFully()
+                if (second !is BaseJvmBuffer || (first != null && first !is BaseJvmBuffer)) {
+                    // Memory the channel cannot take as it is: written one after the other, in order.
+                    if (queued != null) this@SeatTcpConnection.write(queued)
+                    this@SeatTcpConnection.write(bytes)
+                    return
+                }
+                if (first == null) return writeAlone(second)
+                val group = listOf<ReadBuffer>(first, second)
+                when (val now = seat.writer.writeGroupNow(group)) {
+                    Unit -> return
+                    is Throwable -> throw now
+                    is NowWrite -> now.await()
+                    else -> seat.writer.writeGroupWithin(group, Duration.INFINITE)
+                }
+            }
+
+            private suspend fun writeAlone(jvm: BaseJvmBuffer) {
+                when (val now = seat.writer.writeNow(jvm)) {
+                    Unit -> return
+                    is Throwable -> throw now
+                    is NowWrite -> now.await()
+                    else -> seat.writer.write(jvm)
+                }
+            }
         }
 
     override fun installOnLoop(receiver: FrameFeed<*>): TcpReceiving {
@@ -281,7 +322,7 @@ internal abstract class SeatTcpConnection(
         // TLS decrypts in the reader's own turn: no loop to hand it to. A worker runs the same callback.
         if (tlsHandler != null || !::seat.isInitialized || onAndroidMainThread()) return receiver.runOnWorkers(this)
         if (!readMutex.tryLock()) return TcpReceiving.NotReceiving.AlreadyReading
-        receiver.attach(replies, { seat.resumePush() }, { chunk -> seat.giveBackKept(chunk) })
+        receiver.attach(port)
         return when (val installed = seat.push(receiver, PushEnds { state -> receiver.onEnd(endOf(state)) })) {
             PushInstall.Installed -> {
                 receiving = true

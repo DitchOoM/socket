@@ -19,10 +19,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.ChunkUse
-import com.ditchoom.transport.FrameDelivery
 import com.ditchoom.transport.FrameFeed
-import com.ditchoom.transport.KeptChunks
-import com.ditchoom.transport.ReplyNow
 import com.ditchoom.transport.TcpFrameHandler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -68,6 +65,27 @@ class FrameFeedSuspendTests {
 
     private fun where() = if (onLoop) "loop" else "worker"
 
+    /** The connection's side: the thread is "the loop" while [onLoop] is set; what the loop sends is read here as the peer would. */
+    private val port =
+        TestFeedPort(
+            onLoop = { onLoop },
+            send = { bytes, done ->
+                while (bytes.remaining() >= FRAME) {
+                    bytes.readInt()
+                    loopSent += bytes.readInt()
+                    bytes.position(bytes.position() + FRAME - TickCodec.HEADER)
+                }
+                if (sendsComplete) {
+                    true
+                } else {
+                    pendingDone = done
+                    false
+                }
+            },
+            resumed = { resumed++ },
+            givenBack = { givenBack += it },
+        )
+
     private fun chunk(vararg ids: Int): PlatformBuffer {
         val buffer = BufferFactory.Default.allocate((ids.size * FRAME).bytes)
         for (id in ids) codec.encode(buffer, tick(id), EncodeContext.Empty)
@@ -91,11 +109,11 @@ class FrameFeedSuspendTests {
                 decoder = codec,
                 framing = codec,
                 maxFrameBytes = (1 shl 20).bytes,
-                delivery = FrameDelivery.Suspending(handler),
+                handler = handler,
                 link = wire.client,
                 memory = BufferFactory.Default,
                 clock = FixedClock,
-                replyBytes = replyBytes.bytes,
+                replyCap = replyBytes.bytes,
                 heldBoundNanos = Long.MAX_VALUE,
                 watch = { _, _ -> },
                 sent = { },
@@ -103,25 +121,7 @@ class FrameFeedSuspendTests {
                 failed = { failedWith = it },
                 scope = CoroutineScope(StandardTestDispatcher(scheduler)),
             )
-        feed.attach(
-            object : ReplyNow {
-                override fun sendNow(
-                    bytes: PlatformBuffer,
-                    done: Runnable,
-                ): Boolean {
-                    while (bytes.remaining() >= FRAME) {
-                        bytes.readInt()
-                        loopSent += bytes.readInt()
-                        bytes.position(bytes.position() + FRAME - TickCodec.HEADER)
-                    }
-                    if (sendsComplete) return true
-                    pendingDone = done
-                    return false
-                }
-            },
-            Runnable { resumed++ },
-            KeptChunks { givenBack += it },
-        )
+        feed.attach(port)
         return feed
     }
 
@@ -200,11 +200,14 @@ class FrameFeedSuspendTests {
                 )
                 assertEquals(1, givenBack.size, "the kept chunk goes back once")
                 assertSame(first, givenBack.single())
-                assertEquals(listOf(2, 3, 4), workerSent(wire, 3), "the replies after frame 1's, in order")
+                val workerIds = workerSent(wire, 3)
+                assertEquals(listOf(2, 3, 4), workerIds, "the replies after frame 1's, in order")
                 // The worker caught up: the next frame is the connection thread's again.
                 assertEquals(ChunkUse.Read, feed.pass(chunk(5)))
                 assertEquals("5:start:loop", ran.last())
                 assertEquals(listOf(1, 5), loopSent)
+                // Loop (frame 1), then the worker (2 to 4), then the loop again (5): one order, the sender's.
+                assertEquals(listOf(1, 2, 3, 4, 5), loopSent.take(1) + workerIds + loopSent.drop(1))
                 feed.onEnd(End.PeerFinished)
             } finally {
                 wire.close()
@@ -326,6 +329,181 @@ class FrameFeedSuspendTests {
                 assertTrue(givenBack.isEmpty())
                 assertEquals(ChunkUse.Read, feed.pass(chunk(9)))
                 assertEquals("9:start:loop", ran.last())
+                feed.onEnd(End.PeerFinished)
+            } finally {
+                wire.close()
+            }
+        }
+
+    /** The loop's turn: runs what the feed posted to the connection's thread, with the test as that thread, until nothing is posted. */
+    private fun runPosted() {
+        onLoop = true
+        try {
+            while (port.posted.isNotEmpty()) port.posted.removeAt(0).run()
+        } finally {
+            onLoop = false
+        }
+    }
+
+    private suspend fun settleLoop(done: () -> Boolean) {
+        withTimeout(10.seconds) {
+            while (true) {
+                runPosted()
+                scheduler.advanceUntilIdle()
+                if (port.posted.isEmpty() && done()) return@withTimeout
+                delay(1)
+            }
+        }
+    }
+
+    private fun bigBuffer(size: Int): PlatformBuffer {
+        val buffer = BufferFactory.Default.allocate(size.bytes)
+        repeat(size / 4) { buffer.writeInt(it) }
+        buffer.resetForRead()
+        return buffer
+    }
+
+    @Test
+    fun aHandlerResumedFromTheLoopsOwnThreadContinuesThereAndOneResumedFromAnyOtherThreadContinuesOnAWorker() =
+        runTestNoTimeSkipping {
+            val wire = Wire(leakedConfig())
+            wire.open()
+            try {
+                val fromLoop = CompletableDeferred<Unit>()
+                val fromElsewhere = CompletableDeferred<Unit>()
+                val feed =
+                    feed(wire) { t, _ ->
+                        ran += "${t.id}:start:${where()}"
+                        when (t.id) {
+                            2 -> {
+                                fromLoop.await()
+                                ran += "${t.id}:resumed:${where()}"
+                            }
+                            5 -> {
+                                fromElsewhere.await()
+                                ran += "${t.id}:resumed:${where()}"
+                            }
+                        }
+                    }
+                assertEquals(ChunkUse.Kept, feed.pass(chunk(1, 2, 3)))
+                // The awaited operation completes on the connection's own thread (our own I/O, a timer, another link on its loop).
+                onLoop = true
+                fromLoop.complete(Unit)
+                onLoop = false
+                assertEquals(1, port.posted.size, "the resumption is a turn of the loop's, not a call inside the completer")
+                assertEquals(listOf("1:start:loop", "2:start:loop"), ran)
+                settleLoop { resumed == 1 }
+                assertEquals(listOf("1:start:loop", "2:start:loop", "2:resumed:loop", "3:start:loop"), ran)
+                assertEquals(1, givenBack.size)
+
+                // The next one's operation completes anywhere else: a worker continues it, and nothing is posted to the loop.
+                assertEquals(ChunkUse.Kept, feed.pass(chunk(4, 5, 6)))
+                fromElsewhere.complete(Unit)
+                assertTrue(port.posted.isEmpty())
+                settle { resumed == 2 }
+                assertEquals(
+                    listOf("4:start:loop", "5:start:loop", "5:resumed:worker", "6:start:worker"),
+                    ran.drop(4),
+                )
+                feed.onEnd(End.PeerFinished)
+            } finally {
+                wire.close()
+            }
+        }
+
+    @Test
+    fun aLargeReplyIsWrittenFromWhereItIsInOneGatherBehindTheSmallOnesQueuedBeforeIt() =
+        runTestNoTimeSkipping {
+            val wire = Wire(leakedConfig())
+            wire.open()
+            try {
+                val big = bigBuffer(8_192)
+                val feed =
+                    feed(wire, replyBytes = 16_384) { t, reply ->
+                        if (t.id < 3) reply.send(t, codec) else reply.send(big)
+                    }
+                // Two small replies are queued; the third is large: queued ones and large leave in one write, nothing copied.
+                assertEquals(ChunkUse.Read, feed.pass(chunk(1, 2, 3)))
+                assertEquals(1, port.writes.size)
+                assertEquals(2 * FRAME, port.writes.single().first, "the queued replies lead the gather")
+                assertSame(big, port.writes.single().second, "the caller's own bytes are written from where they are")
+                assertEquals(8_192, big.remaining(), "the bytes were not copied or consumed by the feed")
+                assertTrue(loopSent.isEmpty(), "the queue went in the gather, not as a send of its own")
+                // The queue is the connection's again: the next pass replies as before.
+                assertEquals(ChunkUse.Read, feed.pass(chunk(1)))
+                assertEquals(listOf(1), loopSent)
+                feed.onEnd(End.PeerFinished)
+            } finally {
+                wire.close()
+            }
+        }
+
+    @Test
+    fun aLargeReplyWaitsBehindWhatTheSocketStillHasOfTheQueueAndThenLeavesAlone() =
+        runTestNoTimeSkipping {
+            val wire = Wire(leakedConfig())
+            wire.open()
+            try {
+                val big = bigBuffer(8_192)
+                sendsComplete = false
+                val feed =
+                    feed(wire, replyBytes = 16_384) { t, reply ->
+                        if (t.id == 1) reply.send(t, codec) else reply.send(big)
+                    }
+                assertEquals(ChunkUse.Read, feed.pass(chunk(1)))
+                assertEquals(listOf(1), loopSent, "the socket took part of the first reply and has the rest")
+                // The next reply is large: it may not overtake what the socket still has, so it waits, and the connection stops reading.
+                assertEquals(ChunkUse.Kept, feed.pass(chunk(2)))
+                scheduler.advanceUntilIdle()
+                assertTrue(port.writes.isEmpty(), "nothing leaves while the socket has the earlier bytes")
+                sendsComplete = true
+                pendingDone!!.run()
+                settle { resumed == 1 }
+                assertEquals(1, port.writes.size)
+                assertEquals(-1, port.writes.single().first, "nothing was queued: the large reply is alone")
+                assertSame(big, port.writes.single().second)
+                feed.onEnd(End.PeerFinished)
+            } finally {
+                wire.close()
+            }
+        }
+
+    @Test
+    fun theReplyBufferGrowsWithWhatTheRepliesNeedAndShrinksWhenTheyNoLongerDoAndABigReplyLeavesItAlone() =
+        runTestNoTimeSkipping {
+            val wire = Wire(leakedConfig())
+            wire.open()
+            try {
+                val feed =
+                    feed(wire, replyBytes = 64 * 1024) { t, reply ->
+                        when (t.id) {
+                            1 -> reply.trySend(t, codec)
+                            2 -> reply.send(3_000.bytes) { out -> repeat(750) { out.writeInt(it) } }
+                            3 -> reply.send(100_000.bytes) { out -> repeat(25_000) { out.writeInt(it) } }
+                            4 -> {
+                                reply.send(600.bytes) { out -> repeat(150) { out.writeInt(it) } }
+                                reply.send(600.bytes) { out -> repeat(150) { out.writeInt(it) } }
+                            }
+                        }
+                    }
+                assertEquals(0, feed.replyBufferBytes, "no reply, no buffer")
+                feed.pass(chunk(1))
+                assertEquals(1_024, feed.replyBufferBytes, "it starts small")
+                // A reply of 3,000 bytes does not fit: the buffer is made again, big enough, with nothing to copy.
+                feed.pass(chunk(2))
+                assertEquals(4_096, feed.replyBufferBytes)
+                // A reply past the cap leaves from memory of its own: the buffer stays what it was.
+                feed.pass(chunk(3))
+                assertEquals(1, port.writes.size)
+                assertEquals(100_000, port.writes.single().second.remaining())
+                assertEquals(4_096, feed.replyBufferBytes)
+                // Many small passes: it shrinks, a step at a time.
+                repeat(600) { feed.pass(chunk(1)) }
+                feed.pass(chunk(1))
+                assertEquals(1_024, feed.replyBufferBytes)
+                // Two replies that do not fit together: the second waited for the first to leave, and the next buffer is bigger.
+                feed.pass(chunk(4))
+                assertEquals(2_048, feed.replyBufferBytes)
                 feed.onEnd(End.PeerFinished)
             } finally {
                 wire.close()

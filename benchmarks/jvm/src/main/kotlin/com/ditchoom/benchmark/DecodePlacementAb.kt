@@ -33,12 +33,10 @@ import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpFrameCallback
 import com.ditchoom.transport.TcpFrameHandler
 import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TcpReply
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.handleFrames
 import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -54,8 +52,10 @@ import kotlin.concurrent.thread
 
 // The decode-placement A/B (docs/perf-log.md, 2026-12-14): a fixed-size 64-byte codec echoed over TCP and QUIC, with
 //   tcp-recv   the server handler is a suspend receive(codec) loop (the old path decodes on the reader; the new one on the loop)
-//   tcp-cb     the server's frames arrive in TcpConnection.receiveFrames(ViewCodec) { value, reply -> reply.trySend }, in the loop's own pass
-//   tcp-susp   handleFrames(ViewCodec) { value, reply -> reply.send(value, codec) }: a suspend handler whose send is a tail call
+//   tcp-cb     (a build from before the one frame handler only) the quick TcpFrameCallback: reply.trySend in the loop's own pass
+//   tcp-try    receiveFrames(ViewCodec) { value, reply -> reply.trySend(value, codec) }: the same shape through the one suspend handler
+//   tcp-susp   receiveFrames(ViewCodec) { value, reply -> reply.send(value, codec) }: a suspend handler whose send is a tail call
+//   tcp-direct a suspend handler whose last call is the direct-write send(maxBytes) { buffer -> ... }
 //   tcp-susp-more   the same with code after the send (a state machine: one continuation a frame)
 //   tcp-susp-yield  a suspend handler that really suspends (yield) on every frame: the slow path, reads stop, a worker goes on
 //   quic-recv  the same over one QUIC stream
@@ -178,9 +178,8 @@ fun main(args: Array<String>) {
     if (role == "server") {
         controlServer(host, port)
         when (arm) {
-            "tcp-recv" -> tcpServer(host, port + 1, callback = false)
-            "tcp-cb" -> tcpServer(host, port + 1, callback = true)
-            "tcp-susp", "tcp-susp-more", "tcp-susp-yield" -> tcpSuspendServer(host, port + 1, arm)
+            "tcp-recv" -> tcpServer(host, port + 1)
+            "tcp-try", "tcp-susp", "tcp-direct", "tcp-susp-more", "tcp-susp-yield" -> tcpSuspendServer(host, port + 1, arm)
             "quic-recv" -> quicServer(host, port + 1, callback = false)
             "quic-cb" -> quicServer(host, port + 1, callback = true)
             else -> error("arm $arm")
@@ -190,7 +189,7 @@ fun main(args: Array<String>) {
         val trips = args[5].toInt()
         println("# arm=$arm host=$host jdk=${System.getProperty("java.version")} cpus=${Runtime.getRuntime().availableProcessors()}")
         when (arm) {
-            "tcp-recv", "tcp-cb", "tcp-susp", "tcp-susp-more", "tcp-susp-yield" -> tcpClient(arm, host, port, warm, trips)
+            "tcp-recv", "tcp-try", "tcp-susp", "tcp-direct", "tcp-susp-more", "tcp-susp-yield" -> tcpClient(arm, host, port, warm, trips)
             "quic-recv", "quic-cb" -> quicClient(arm, host, port, warm, trips)
             else -> error("arm $arm")
         }
@@ -215,37 +214,13 @@ private fun report(
 private fun tcpServer(
     host: String,
     port: Int,
-    callback: Boolean,
 ) = runBlocking<Unit> {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val echo = TcpListener.bind(port, host = host).orReturn { error("echo bind: $it") }
     val codec = PingCodec()
-    val viewCodec = PingViewCodec()
     scope.launch {
         echo.serve {
             val peer = this
-            if (callback) {
-                val ended = CompletableDeferred<Unit>()
-                peer.receiveFrames(
-                    viewCodec,
-                    callback =
-                        object : TcpFrameCallback<Ping> {
-                            override fun onFrame(
-                                value: Ping,
-                                reply: TcpReply,
-                            ) {
-                                reply.trySend(value, viewCodec)
-                            }
-
-                            override fun onEnd(end: End) {
-                                ended.complete(Unit)
-                            }
-                        },
-                )
-                ended.await()
-                peer.close()
-                return@serve
-            }
             try {
                 while (true) {
                     val seq = peer.read(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@serve })
@@ -262,7 +237,7 @@ private fun tcpServer(
     awaitCancellation()
 }
 
-/** The suspend handler arms: the frames arrive in handleFrames on the loop's thread, as [arm] says what the handler does. */
+/** The handler arms: the frames arrive in receiveFrames on the loop's thread, as [arm] says what the handler does. */
 private fun tcpSuspendServer(
     host: String,
     port: Int,
@@ -274,7 +249,17 @@ private fun tcpSuspendServer(
     var seen = 0L
     val handler: TcpFrameHandler<Ping> =
         when (arm) {
+            "tcp-try" -> TcpFrameHandler { value, reply -> reply.trySend(value, viewCodec) }
             "tcp-susp" -> TcpFrameHandler { value, reply -> reply.send(value, viewCodec) }
+            // Writes the frame itself, with nothing captured: no closure per frame (the client reads the sequence number but needs no echo of it).
+            "tcp-direct" ->
+                TcpFrameHandler { _, reply ->
+                    reply.send(FRAME.bytes) { out ->
+                        out.writeInt(FRAME)
+                        out.writeLong(1L)
+                        repeat((FRAME - 12) / 4) { out.writeInt(0) }
+                    }
+                }
             "tcp-susp-more" ->
                 TcpFrameHandler { value, reply ->
                     reply.send(value, viewCodec)
@@ -290,7 +275,7 @@ private fun tcpSuspendServer(
         echo.serve {
             val peer = this
             val ended = CompletableDeferred<Unit>()
-            peer.handleFrames(
+            peer.receiveFrames(
                 viewCodec,
                 handler =
                     object : TcpFrameHandler<Ping> by handler {

@@ -165,6 +165,23 @@ internal class TcpSeat(
         submit(Job.ReturnKept)
     }
 
+    /** Whether the calling thread is this seat's loop thread. */
+    fun onLoopThread(): Boolean = loop.onLoop
+
+    /**
+     * Any thread: [block] runs on the loop's thread, in a turn of its own. When the loop stopped it runs where [LoopTask.gone] is
+     * told, on a worker: what it carries (a suspended handler's resumption) must still run, to end.
+     */
+    fun runOnLoop(block: Runnable) {
+        loop.submit(
+            object : LoopTask() {
+                override fun run(loop: ChannelLoop) = block.run()
+
+                override fun gone(end: LoopStopped) = kotlinx.coroutines.Dispatchers.Default.dispatch(kotlin.coroutines.EmptyCoroutineContext, block)
+            },
+        )
+    }
+
     /** Any thread, once: reads and writes still waiting fail, and the loop lets go of the channel. */
     fun close(cause: Throwable = SocketClosedException.General("Socket is closed.")) {
         if (!life.compareAndSet(Life.Open, Life.Closed(cause))) return

@@ -6,6 +6,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.decode.DecodeCost
@@ -15,7 +16,6 @@ import com.ditchoom.testshared.AllocationWindows
 import com.ditchoom.transport.TcpFrameHandler
 import com.ditchoom.transport.TcpReceiving
 import com.ditchoom.transport.TcpReply
-import com.ditchoom.transport.handleFrames
 import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.yield
 import java.util.concurrent.atomic.AtomicLong
@@ -23,7 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * What a suspend frame handler costs the connection's thread per echo, against today's quick callback: the bytes the loop's thread
+ * What a suspend frame handler costs the connection's thread per echo: the bytes the loop's thread
  * allocated over [ROUNDS] echoes, smallest of [AllocationWindows.WINDOWS] windows, divided by [ROUNDS]. Each shape is its own test,
  * on its own connection. Prints one `ALLOC <shape> <bytes per echo>` line per shape; the gates hold
  * the shapes the design promises at 0 B (see the design note suspend-handler-on-loop-2026-12-18).
@@ -32,21 +32,11 @@ class TcpSuspendHandlerAllocationTest {
     private val codec = TickCodec(WireSize.exact(32.bytes), DecodeCost.Parse)
     private val counted = AtomicLong(0L)
 
-    /** Today's quick callback: the baseline. */
-    @Test
-    fun quickCallback() =
-        gate("quick-callback", 0L) { wire, thread ->
-            wire.served.receiveFrames(codec) { t: Tick, reply ->
-                thread.mark()
-                reply.trySend(t, codec)
-            }
-        }
-
     /** A suspend handler (lambda, SAM-converted) that calls no suspend function. */
     @Test
     fun suspendHandlerCallingNothingSuspending() =
         gate("suspend-no-call", 0L) { wire, thread ->
-            wire.served.handleFrames(codec) { t: Tick, reply ->
+            wire.served.receiveFrames(codec) { t: Tick, reply ->
                 thread.mark()
                 reply.trySend(t, codec)
             }
@@ -56,7 +46,7 @@ class TcpSuspendHandlerAllocationTest {
     @Test
     fun suspendHandlerClassCallingNothingSuspending() =
         gate("suspend-class-no-call", 0L) { wire, thread ->
-            wire.served.handleFrames(
+            wire.served.receiveFrames(
                 codec,
                 handler =
                     object : TcpFrameHandler<Tick> {
@@ -75,9 +65,29 @@ class TcpSuspendHandlerAllocationTest {
     @Test
     fun suspendHandlerTailCallingSend() =
         gate("suspend-send-tail", 0L) { wire, thread ->
-            wire.served.handleFrames(codec) { t: Tick, reply ->
+            wire.served.receiveFrames(codec) { t: Tick, reply ->
                 thread.mark()
                 reply.send(t, codec)
+            }
+        }
+
+    /** A handler whose last call is a direct-write `send` (a lambda that captures nothing) that finds room: a tail call, 0 B. */
+    @Test
+    fun suspendHandlerTailCallingDirectWriteSend() =
+        gate("suspend-send-direct-tail", 0L) { wire, thread ->
+            wire.served.receiveFrames(codec) { _: Tick, reply ->
+                thread.mark()
+                reply.send(32.bytes, WRITE_FRAME)
+            }
+        }
+
+    /** A handler whose only call is the non-suspending direct write: 0 B. */
+    @Test
+    fun suspendHandlerTryingDirectWrite() =
+        gate("suspend-trysend-direct", 0L) { wire, thread ->
+            wire.served.receiveFrames(codec) { _: Tick, reply ->
+                thread.mark()
+                reply.trySend(32.bytes, WRITE_FRAME)
             }
         }
 
@@ -85,7 +95,7 @@ class TcpSuspendHandlerAllocationTest {
     @Test
     fun suspendHandlerCallingSendThatDoesNotSuspend() =
         gate("suspend-send-then-more", null) { wire, thread ->
-            wire.served.handleFrames(codec) { t: Tick, reply ->
+            wire.served.receiveFrames(codec) { t: Tick, reply ->
                 thread.mark()
                 reply.send(t, codec)
                 counted.incrementAndGet()
@@ -101,7 +111,7 @@ class TcpSuspendHandlerAllocationTest {
                 reply.send(t, codec)
                 counted.incrementAndGet()
             }
-            wire.served.handleFrames(codec, handler = { t: Tick, reply -> f(t, reply) })
+            wire.served.receiveFrames(codec, handler = { t: Tick, reply -> f(t, reply) })
         }
 
     /** Variant (b) with no suspend call in the lambda at all. */
@@ -112,14 +122,14 @@ class TcpSuspendHandlerAllocationTest {
                 thread.mark()
                 reply.trySend(t, codec)
             }
-            wire.served.handleFrames(codec, handler = { t: Tick, reply -> f(t, reply) })
+            wire.served.receiveFrames(codec, handler = { t: Tick, reply -> f(t, reply) })
         }
 
     /** A handler that really suspends on every frame (yield): the slow path, measured on the loop's thread only. */
     @Test
     fun suspendHandlerThatSuspendsEveryFrame() =
         gate("suspend-yield-every-frame", null) { wire, thread ->
-            wire.served.handleFrames(codec) { t: Tick, reply ->
+            wire.served.receiveFrames(codec) { t: Tick, reply ->
                 thread.markOnce()
                 yield()
                 reply.send(t, codec)
@@ -180,6 +190,15 @@ class TcpSuspendHandlerAllocationTest {
     }
 
     private companion object {
+        /** A 32-byte frame the peer's codec reads: written by a lambda that captures nothing, so the call allocates nothing. */
+        val WRITE_FRAME: (WriteBuffer) -> Unit = { out ->
+            out.writeInt(0)
+            out.writeInt(0)
+            out.writeLong(0L)
+            out.writeLong(0L)
+            out.writeLong(0L)
+        }
+
         const val WARM_UP = 20_000
         const val ROUNDS = 2_000
     }

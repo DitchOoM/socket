@@ -49,7 +49,7 @@ Where your code runs is decided by what you write. A `suspend` handler (everythi
 and one that blocks holds up its own connection only. A **frame callback** is quick and never suspends, so it can run on the
 thread that read the bytes and answer in the same pass, with no hand-off to a worker.
 
-```kotlin skip="PingCodec and PongCodec stand for an app's own ViewCodec + FrameDetector pair; receiveFrames itself is compiled in TcpFrameCallbackTests"
+```kotlin skip="PingCodec and PongCodec stand for an app's own ViewCodec + FrameDetector pair; receiveFrames itself is compiled in TcpFrameHandlerTests"
 // PingCodec is a ViewCodec and a FrameDetector: the value is a view of the received bytes, borrowed for the callback.
 socket.receiveFrames(codec) { ping, reply ->
     // Use `ping` here; copy what must outlive the callback. A reply is queued, and leaves with the pass's other replies in one send.
