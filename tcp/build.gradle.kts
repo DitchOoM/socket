@@ -683,6 +683,16 @@ afterEvaluate {
 
 // The TCP seat's and TLS write path's allocation gates again with C2 off: a 0 B pass that only C2's escape analysis earns
 // shows here as bytes, as it would on a cold JVM, on Android's interpreter, or under a profiler. Part of `check`.
+// Measurement only (b2/tailcall-measure): compile this module's TESTS the way a user's build does. The root build turns the wrap off for
+// every module; `-PuserTailWrap=on` puts Kotlin 2.5's default back for the test sources (the handler under measurement), the library
+// stays as published.
+if (findProperty("userTailWrap") == "on") {
+    tasks.matching { it.name == "compileTestKotlinJvm" }.configureEach {
+        (this as org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile).compilerOptions.freeCompilerArgs
+            .add("-XXLanguage:+WrapContinuationForTailCallFunctions")
+    }
+}
+
 tasks.register<Test>("jvmAllocationC1Test") {
     description = "Runs the TCP seat's and the TLS write path's allocation gates with -XX:TieredStopAtLevel=1 (no C2)"
     group = "verification"
@@ -700,6 +710,7 @@ afterEvaluate {
             includeTestsMatching("com.ditchoom.tcp.TlsRecordsAllocationTest")
             includeTestsMatching("com.ditchoom.tcp.TcpLoopCallbackAllocationTest")
             includeTestsMatching("com.ditchoom.tcp.TcpSuspendHandlerAllocationTest")
+            includeTestsMatching("com.ditchoom.tcp.TcpTailCallWrapCostTest")
             includeTestsMatching("com.ditchoom.tcp.internal.seat.LoopBuffersTest.aTakeAndGiveBackAllocateNothingOnceWarm")
             includeTestsMatching(
                 "com.ditchoom.tcp.internal.seat.SeatReaderUnreadTest.rawReadsWithUnreadRestsCostNothingBeyondTheReadersOwnFrames",
