@@ -11,8 +11,8 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.consume
 import com.ditchoom.transport.readCopyOrNull
@@ -113,7 +113,7 @@ private suspend fun cell(
 ): List<String> {
     val config = if (noDelay) TransportConfig.Default.withNoDelay() else TransportConfig.Default
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val server = TcpListener.allocate(config)
+    val server = PlatformTcpListener.allocate(config)
     val accepted = server.bind(0, host)
     val received = AtomicLong()
     val echo = mode == "echo"

@@ -10,7 +10,7 @@ import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.read
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.consume
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
@@ -150,9 +150,9 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             // Keeps the open-socket count above zero: a last close asks the held poller to release its ring
             // and would wait on it.
-            val keeper = TcpListener.allocate()
+            val keeper = PlatformTcpListener.allocate()
             keeper.bindLoopback()
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
             val number = listenerDescriptorOf(server.port())
             val emitted = Channel<TcpConnection>(Channel.UNLIMITED)
@@ -227,7 +227,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
     /** A connected client and its accepted socket, both closed after [body]. */
     private suspend fun withConnection(body: suspend CoroutineScope.(client: TcpConnection, serverSide: TcpConnection) -> Unit) =
         coroutineScope {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = Channel<TcpConnection>(Channel.UNLIMITED)
             val connections = server.bindLoopback()
             val acceptJob = launch(Dispatchers.Default) { connections.collect { accepted.send(it) } }

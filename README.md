@@ -9,7 +9,7 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 
 | Concern | Without | With socket + buffer |
 |---------|---------|---------------------|
-| **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `TcpConnection.connect()` / `connectQuic()` |
+| **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `connectTcp()` / `connectQuic()` |
 | **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, tls separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `ReadBuffer` / `WriteBuffer` everywhere via `BufferFactory` |
 | **Memory** | Manual pool or GC pressure | `BufferPool.io`: reads lend you its memory, `write { }` builds in it |
@@ -176,7 +176,7 @@ See the [QUIC][quic-docs] and [HTTP/3 & WebTransport][http3-docs] guides for the
 // Same code on JVM, Android, iOS/macOS, Linux and Node.js.
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val response: Outcome<String> =
-    TcpConnection.connect("example.com", 443, config) {          // this: TcpConnection
+    connectTcp("example.com", 443, config) {          // this: TcpConnection
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }                    // Unreachable, Untrusted, NoCommonProtocol
@@ -192,7 +192,7 @@ The block form's failure is only the dial's; what the block returns is its own v
 
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
-TcpConnection.connect("example.com", 443, config) { read { readString() } }.fold(
+connectTcp("example.com", 443, config) { read { readString() } }.fold(
     { text -> println(text) },
     { why ->
         when (why) {
@@ -213,7 +213,7 @@ TLS is a setting of the config, `TransportConfig.withTls(TlsConfig)`. Every sock
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    TcpConnection.connect("broker.example.com", 8883, config) {
+    connectTcp("broker.example.com", 8883, config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) } // socket closed automatically
@@ -227,7 +227,7 @@ Return a cold Flow: the socket opens on collection and closes when done:
 fun streamEvents(host: String): Flow<String> =
     flow {
         val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        TcpConnection.connect(host, 8883, config) {
+        connectTcp(host, 8883, config) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -248,7 +248,7 @@ socket.write {
 ## Server Example
 
 ```kotlin
-TcpListener.bind(7000) {                       // this: BoundServer; unbound when the block returns
+bindTcp(7000) {                       // this: TcpListener; unbound when the block returns
     println("listening on $port")
     serve {                                     // this: TcpConnection, one per accepted connection
         readEach { write(this) }                // echo each read back, in place

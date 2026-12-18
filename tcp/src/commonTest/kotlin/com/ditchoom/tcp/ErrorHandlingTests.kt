@@ -6,9 +6,9 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -71,7 +71,7 @@ class ErrorHandlingTests {
     @Test
     fun readTimeoutOnNoData() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 
@@ -112,7 +112,7 @@ class ErrorHandlingTests {
     @Test
     fun writeToClosedSocket() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
@@ -167,7 +167,7 @@ class ErrorHandlingTests {
     @Test
     fun readFromClosedSocket() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
 
@@ -204,7 +204,7 @@ class ErrorHandlingTests {
     @Test
     fun serverClosedWhileClientConnected() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val clientConnected = Mutex(locked = true)
             var serverTcpConnection: TcpConnection? = null
@@ -235,7 +235,7 @@ class ErrorHandlingTests {
     @Test
     fun multipleCloseCalls() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
 
             val serverJob =
@@ -280,7 +280,7 @@ class ErrorHandlingTests {
     @Test
     fun zeroLengthWrite() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
             var receivedData = ""
@@ -322,13 +322,13 @@ class ErrorHandlingTests {
     @Test
     fun serverBindToUsedPort() =
         runTestNoTimeSkipping {
-            val server1 = TcpListener.allocate()
+            val server1 = PlatformTcpListener.allocate()
             server1.bindLoopback()
             val port = server1.port()
 
             // Try to bind another server to the same port
             try {
-                val server2 = TcpListener.allocate()
+                val server2 = PlatformTcpListener.allocate()
                 server2.bindLoopback(port = port)
                 // If we get here, the OS allowed it (unlikely)
                 server2.close()

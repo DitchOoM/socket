@@ -58,6 +58,9 @@ interface GatherSink {
      */
     val cancelledCaller: CancelledCaller get() = CancelledCaller.Leaves
 
+    /** Where the copy of a cancelled write's unsent rest lives: the connection's injected factory where the sink has one. */
+    val copies: BufferFactory get() = BufferFactory.managed()
+
     /** When a suspending caller that found the link free writes its gather. Read by that caller, the queue's new owner. */
     val start: GatherStart get() = GatherStart.Now
 
@@ -570,7 +573,7 @@ class PackingWriter(
                     settled(w)
                 } else {
                     val length = w.unsent
-                    w.detach(BufferFactory.managed().allocate(length.bytes).also { it.set(0, w.buffer, w.unsentFrom, length) }, length)
+                    w.detach(sink.copies.allocate(length.bytes).also { it.set(0, w.buffer, w.unsentFrom, length) }, length)
                     settled(w)
                     w.released()
                 }

@@ -4,9 +4,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CompletableDeferred
@@ -31,7 +30,7 @@ class AcceptedSocketScopeTests {
     fun aHandlerCancelledMidReadStillClosesItsAcceptedSocket() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bind(host = "127.0.0.1")
             val handling = CompletableDeferred<Unit>()
             val serverJob =
@@ -42,14 +41,13 @@ class AcceptedSocketScopeTests {
                     }
                 }
             try {
-                TcpConnection
-                    .connect("127.0.0.1", server.port()) {
-                        handling.await()
-                        serverJob.cancelAndJoin()
-                        assertFailsWith<SocketClosedException>("the server's close must reach the client as its stream's end") {
-                            readBuffer(5.seconds)
-                        }
-                    }.orReturn { error("no connection: $it") }
+                connectTcp("127.0.0.1", server.port()) {
+                    handling.await()
+                    serverJob.cancelAndJoin()
+                    assertFailsWith<SocketClosedException>("the server's close must reach the client as its stream's end") {
+                        readBuffer(5.seconds)
+                    }
+                }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
             }
@@ -63,7 +61,7 @@ class AcceptedSocketScopeTests {
     fun aHandlerWhoseReadOurOwnCloseEndedLeavesNoUncaughtException() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bind(host = "127.0.0.1")
             val handling = CompletableDeferred<Unit>()
             val uncaught = CompletableDeferred<Throwable>()
@@ -76,10 +74,9 @@ class AcceptedSocketScopeTests {
                     }
                 }
             try {
-                TcpConnection
-                    .connect("127.0.0.1", server.port()) {
-                        handling.await()
-                    }.orReturn { error("no connection: $it") }
+                connectTcp("127.0.0.1", server.port()) {
+                    handling.await()
+                }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
             }

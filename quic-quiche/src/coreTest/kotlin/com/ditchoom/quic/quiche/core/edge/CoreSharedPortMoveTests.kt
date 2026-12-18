@@ -77,7 +77,7 @@ class CoreSharedPortMoveTests {
                 loops.close()
                 shared.close()
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
             }
         }
 

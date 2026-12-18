@@ -27,6 +27,144 @@ public final class com/ditchoom/udp/natives/JniQnet {
 	public static final fun udpSetGro (I)I
 }
 
+public final class com/ditchoom/udp/natives/JniQnetCalls : com/ditchoom/udp/natives/QnetCalls {
+	public static final field Companion Lcom/ditchoom/udp/natives/JniQnetCalls$Companion;
+	public fun close (I)I
+	public fun fdBudget ()I
+	public fun getBinding ()Lcom/ditchoom/udp/natives/QnetBinding;
+	public fun hostHas (J)I
+	public fun pollerAdd (JII)I
+	public fun pollerClose (J)V
+	public fun pollerModify (JIII)I
+	public fun pollerOpen (I)J
+	public fun pollerReadyAt (JI)I
+	public fun pollerRemove (JI)I
+	public fun pollerWait (JIJ)I
+	public fun pollerWake (J)I
+	public fun specLayout ()I
+	public fun udpCapabilities (I)I
+	public fun udpError (I)I
+	public fun udpOpenSocket (J)I
+	public fun udpRecv (IIJII)J
+	public fun udpRecvCoalesced (IJII)J
+	public fun udpSend (IIIJIJII)J
+	public fun udpSetDontFragment (II)I
+	public fun udpSetGro (I)I
+}
+
+public final class com/ditchoom/udp/natives/JniQnetCalls$Companion {
+	public final fun load ()Lcom/ditchoom/udp/natives/JniQnetCalls;
+}
+
+public final class com/ditchoom/udp/natives/QnetBinding : java/lang/Enum {
+	public static final field Ffm Lcom/ditchoom/udp/natives/QnetBinding;
+	public static final field Jni Lcom/ditchoom/udp/natives/QnetBinding;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/natives/QnetBinding;
+	public static fun values ()[Lcom/ditchoom/udp/natives/QnetBinding;
+}
+
+public abstract interface class com/ditchoom/udp/natives/QnetCalls {
+	public abstract fun close (I)I
+	public abstract fun fdBudget ()I
+	public abstract fun getBinding ()Lcom/ditchoom/udp/natives/QnetBinding;
+	public abstract fun hostHas (J)I
+	public abstract fun pollerAdd (JII)I
+	public abstract fun pollerClose (J)V
+	public abstract fun pollerModify (JIII)I
+	public abstract fun pollerOpen (I)J
+	public abstract fun pollerReadyAt (JI)I
+	public abstract fun pollerRemove (JI)I
+	public abstract fun pollerWait (JIJ)I
+	public abstract fun pollerWake (J)I
+	public abstract fun specLayout ()I
+	public abstract fun udpCapabilities (I)I
+	public abstract fun udpError (I)I
+	public abstract fun udpOpenSocket (J)I
+	public abstract fun udpRecv (IIJII)J
+	public abstract fun udpRecvCoalesced (IJII)J
+	public abstract fun udpSend (IIIJIJII)J
+	public abstract fun udpSetDontFragment (II)I
+	public abstract fun udpSetGro (I)I
+}
+
+public final class com/ditchoom/udp/natives/QnetCallsLoaderKt {
+	public static final fun qnetCallsOfThisRuntime ()Lcom/ditchoom/udp/natives/QnetCalls;
+}
+
+public final class com/ditchoom/udp/natives/QnetCodes {
+	public static final field INSTANCE Lcom/ditchoom/udp/natives/QnetCodes;
+	public static final field QN_CAP_DARWIN I
+	public static final field QN_CAP_GRO I
+	public static final field QN_CAP_GSO I
+	public static final field QN_CAP_MULTI I
+	public static final field QN_CAP_PRIVATE I
+	public static final field QN_CAP_SEGMENTS_SHIFT I
+	public static final field QN_CAP_SIBLINGS I
+	public static final field QN_CAUSE_SHIFT I
+	public static final field QN_EACCES I
+	public static final field QN_EADDRINUSE I
+	public static final field QN_EADDRNOTAVAIL I
+	public static final field QN_EAFNOSUPPORT I
+	public static final field QN_EAGAIN I
+	public static final field QN_EBADF I
+	public static final field QN_ECONNREFUSED I
+	public static final field QN_EHOSTUNREACH I
+	public static final field QN_EINVAL I
+	public static final field QN_EIO I
+	public static final field QN_EMFILE I
+	public static final field QN_EMSGSIZE I
+	public static final field QN_ENETUNREACH I
+	public static final field QN_ENFILE I
+	public static final field QN_ENOBUFS I
+	public static final field QN_ENOMEM I
+	public static final field QN_ENOPROTOOPT I
+	public static final field QN_ENOSYS I
+	public static final field QN_EPERM I
+	public static final field QN_EPINREFUSED I
+	public static final field QN_EPIPE I
+	public static final field QN_EUNPINNABLE I
+	public static final field QN_GRO_MAX_DATAGRAMS I
+	public static final field QN_IO_MULTI I
+	public static final field QN_IO_ONE I
+	public static final field QN_IO_SEGMENT I
+	public static final field QN_READABLE I
+	public static final field QN_RECV_DEST I
+	public static final field QN_RECV_ECN_REPORTED I
+	public static final field QN_RECV_ECN_SHIFT I
+	public static final field QN_RECV_OUTCOME I
+	public static final field QN_RECV_OUTCOME_MASK I
+	public static final field QN_RECV_RECORD I
+	public static final field QN_RECV_TRUNCATED I
+	public static final field QN_RESULT_BACKLOG J
+	public static final field QN_RESULT_SEGMENT_REFUSED J
+	public static final field QN_SEND_ECN I
+	public static final field QN_SEND_ECN_MAPPED I
+	public static final field QN_SEND_RECORD I
+	public static final field QN_SEND_SOURCE I
+	public static final field QN_SHARE_ADDRESS I
+	public static final field QN_SHARE_NONE I
+	public static final field QN_SOURCE_BOUND I
+	public static final field QN_SOURCE_CONNECTED I
+	public static final field QN_SOURCE_NAMED I
+	public static final field QN_SOURCE_SHIFT I
+	public static final field QN_SPEC_BIND I
+	public static final field QN_SPEC_BYTES I
+	public static final field QN_SPEC_GRANTED_RCV I
+	public static final field QN_SPEC_GRANTED_SND I
+	public static final field QN_SPEC_LOCAL I
+	public static final field QN_SPEC_NET I
+	public static final field QN_SPEC_PEER I
+	public static final field QN_SPEC_RCVBUF I
+	public static final field QN_SPEC_SHARE I
+	public static final field QN_SPEC_SNDBUF I
+	public static final field QN_WAIT_FOREVER I
+	public static final field QN_WAIT_NOW I
+	public static final field QN_WAIT_TIMED I
+	public static final field QN_WOKEN I
+	public static final field QN_WRITABLE I
+}
+
 public final class com/ditchoom/udp/natives/QnetHost : java/lang/Enum {
 	public static final field Companion Lcom/ditchoom/udp/natives/QnetHost$Companion;
 	public static final field LinuxArm64 Lcom/ditchoom/udp/natives/QnetHost;

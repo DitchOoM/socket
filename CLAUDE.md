@@ -60,7 +60,7 @@ The library uses Kotlin's `expect`/`actual` mechanism for platform-specific sock
 
 ### Core Types (in `com.ditchoom.transport`)
 
-- `TcpConnection` - The connection interface: `ByteIn`, `ByteOut` and `SocketController`; `TcpConnection.connect { }` dials one
+- `TcpConnection` - The connection interface: `ByteIn`, `ByteOut` and `SocketController`; `connectTcp { }` dials one
 - `TcpListener` - Server that emits `Flow<TcpConnection>` from `bind()`
 - `TcpClientConnection` - The not-yet-connected connection `TcpConnection.allocate()` hands back; `open(port, hostname)` dials it
 - `SocketOptions` - TCP options (noDelay, keepAlive, buffer sizes)
@@ -129,11 +129,11 @@ Apple targets use C helper functions in `tcp/src/nativeInterop/cinterop/nw_helpe
 
 - JVM: `JvmTlsHandler` runs the `SSLEngine` over the connection's non-blocking `SocketChannel`
 - Apple: TCP TLS handled natively by Network.framework (`NWProtocolTLS`). QUIC's TLS 1.3 is quiche/BoringSSL, not Network.framework.
-- Enabled with `TransportConfig.withTls(...)` passed to `TcpConnection.connect()` (or `TcpConnection.allocate()`)
+- Enabled with `TransportConfig.withTls(...)` passed to `connectTcp()` (or `TcpConnection.allocate()`)
 
 ## Testing
 
-Tests in `src/commonTest/` run on all platforms. They use real network connections (echo servers via `TcpListener.bind()`). Platform-specific test helpers use `expect`/`actual` in test source sets.
+Tests in `src/commonTest/` run on all platforms. They use real network connections (echo servers via `bindTcp()`). Platform-specific test helpers use `expect`/`actual` in test source sets.
 
 ### Leak kit
 

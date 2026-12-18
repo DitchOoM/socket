@@ -104,6 +104,13 @@ internal suspend fun connect(
             socket.on("error") { e ->
                 if (timeoutHandle != null) jsClearTimeout(timeoutHandle)
                 if (!cont.isCompleted) {
+                    if (!tls && isResetAtConnect(e)) {
+                        // The kernel reports a reset on a connect only after the peer's SYN-ACK (a refusal is ECONNREFUSED): the peer
+                        // accepted and reset, which every other platform reports as a connection whose reads end with the reset.
+                        socket.asDynamic()[RESET_AT_CONNECT] = true
+                        cont.resume(Unit)
+                        return@on
+                    }
                     cont.resumeWithException(
                         if (errorCode(e) == NO_APPLICATION_PROTOCOL_ALERT) {
                             NoApplicationProtocolException(offered)
@@ -245,3 +252,11 @@ private val tlsCertErrorCodes =
         "INVALID_PURPOSE",
         "PATH_LENGTH_EXCEEDED",
     )
+
+private fun isResetAtConnect(e: dynamic): Boolean = errorCode(e) == "ECONNRESET" && e.syscall == "connect"
+
+/** Marks a socket whose connect ended in a reset: the connection was made, then reset. */
+private const val RESET_AT_CONNECT = "ditchoomResetAtConnect"
+
+/** Whether [connect] found this socket reset before its `connect` event (a connection made, then reset). */
+internal val Socket.resetAtConnect: Boolean get() = asDynamic()[RESET_AT_CONNECT] == true

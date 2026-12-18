@@ -7,10 +7,9 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
@@ -51,7 +50,7 @@ class HappyEyeballsDualStackTests {
         servingHost: String,
         body: suspend (port: Int) -> Unit,
     ) {
-        val serving = TcpListener.allocate()
+        val serving = PlatformTcpListener.allocate()
         val accepted =
             try {
                 serving.bind(host = servingHost)
@@ -79,12 +78,11 @@ class HappyEyeballsDualStackTests {
                 .withNameResolution(NameResolution.Via { Resolution.Resolved(order) })
         val started = TimeSource.Monotonic.markNow()
         var took = 0.seconds
-        TcpConnection
-            .connect("dual.example", port, config) {
-                took = started.elapsedNow()
-                writeString("dual")
-                assertEquals("dual", readString(), "the answering family is the one serving")
-            }.orReturn { error("no connection: $it") }
+        connectTcp("dual.example", port, config) {
+            took = started.elapsedNow()
+            writeString("dual")
+            assertEquals("dual", readString(), "the answering family is the one serving")
+        }.orReturn { error("no connection: $it") }
         return took
     }
 
@@ -130,7 +128,7 @@ class HappyEyeballsDualStackTests {
                     held += filler
                     runCatching { filler.connect(InetSocketAddress(v6, stalled.localPort), 300) }
                 }
-                val serving = TcpListener.allocate()
+                val serving = PlatformTcpListener.allocate()
                 val accepted =
                     try {
                         serving.bind(port = stalled.localPort, host = v4)

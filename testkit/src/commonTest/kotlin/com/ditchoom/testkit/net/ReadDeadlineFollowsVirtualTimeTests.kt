@@ -11,11 +11,9 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,7 +40,7 @@ class ReadDeadlineFollowsVirtualTimeTests {
         val bound = CompletableDeferred<Unit>()
         net.host("slow.test") {
             launch {
-                TcpListener.bind(9100, config) {
+                bindTcp(9100, config) {
                     bound.complete(Unit)
                     serve {
                         delay(6.seconds)
@@ -54,10 +52,9 @@ class ReadDeadlineFollowsVirtualTimeTests {
             }
         }
         bound.await()
-        return TcpConnection
-            .connect("slow.test", 9100, config) {
-                read(Deadline.Within(10.seconds), atLeast = 4) { readString(4) }
-            }.fold({ it }, { error("not connected: $it") })
+        return connectTcp("slow.test", 9100, config) {
+            read(Deadline.Within(10.seconds), atLeast = 4) { readString(4) }
+        }.fold({ it }, { error("not connected: $it") })
     }
 
     private fun part(text: String) =

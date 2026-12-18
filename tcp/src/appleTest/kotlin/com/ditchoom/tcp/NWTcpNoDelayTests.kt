@@ -6,8 +6,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +37,7 @@ class NWTcpNoDelayTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val rounds = 100
             val payloadSize = 1024
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
 
             val serverJob =

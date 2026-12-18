@@ -145,6 +145,9 @@ internal class PendingRuns(
 
     fun owes(): Boolean = owed.load() != 0L
 
+    /** The bytes owed now (queued and in flight). */
+    fun owedBytes(): Long = owed.load()
+
     private fun acquire() {
         while (!lock.compareAndSet(expectedValue = false, newValue = true)) { /* spin: held for an encode at most */ }
     }

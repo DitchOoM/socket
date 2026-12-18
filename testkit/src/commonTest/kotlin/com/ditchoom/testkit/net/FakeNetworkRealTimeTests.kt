@@ -9,11 +9,9 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +32,7 @@ class FakeNetworkRealTimeTests {
             val bound = CompletableDeferred<Unit>()
             net.host("echo.test") {
                 launch {
-                    TcpListener.bind(9000, config) {
+                    bindTcp(9000, config) {
                         bound.complete(Unit)
                         serve {
                             readEach {
@@ -53,16 +51,15 @@ class FakeNetworkRealTimeTests {
             backgroundScope.launch { delay(FAR_TIMER_MILLIS) }
             withContext(Dispatchers.Default) { delay(20.milliseconds) }
             val answer =
-                TcpConnection
-                    .connect("echo.test", 9000, config) {
-                        val ping = BufferFactory.Default.allocate(8.bytes)
-                        ping.writeText("ping")
-                        ping.resetForRead()
-                        write(ping)
-                        var text = ""
-                        read(atLeast = 4) { text = readString(4) }
-                        text
-                    }.fold({ it }, { error("not connected: $it") })
+                connectTcp("echo.test", 9000, config) {
+                    val ping = BufferFactory.Default.allocate(8.bytes)
+                    ping.writeText("ping")
+                    ping.resetForRead()
+                    write(ping)
+                    var text = ""
+                    read(atLeast = 4) { text = readString(4) }
+                    text
+                }.fold({ it }, { error("not connected: $it") })
             assertEquals("pong", answer)
         }
 }

@@ -63,7 +63,7 @@ class CoreSharedPortLoopTests {
                 loops.close()
                 shared.close()
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
             }
         }
 

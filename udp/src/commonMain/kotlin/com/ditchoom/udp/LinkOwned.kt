@@ -1,0 +1,276 @@
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+
+package com.ditchoom.udp
+
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.outcome.Failure
+import com.ditchoom.sansio.Clock
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Where
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Owned
+import com.ditchoom.transport.OwnedEnd
+import com.ditchoom.transport.Placed
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.Unfinished
+import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.transport.shutdownReportOf
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Datagrams queued for one peer that never left: safe to send again. */
+@InternalIoApi
+class PeerNotSent(
+    val peer: PeerKey,
+    val notSent: Int,
+) {
+    override fun toString(): String = "PeerNotSent($peer, $notSent)"
+}
+
+/**
+ * What a datagram link left at its end: datagrams the link queued that the system never took, in [notSent] and per peer in
+ * [perPeer]. A datagram the system took has no ack and is never reported (its word is `Sent`). Only a link that ended with
+ * something queued, or whose close failed, has one.
+ *
+ * ```
+ * for (u in report.unfinished) if (u is LinkUnfinished) u.perPeer.forEach { resend(it.peer, it.notSent) }
+ * ```
+ */
+@InternalIoApi
+@ConsistentCopyVisibility
+data class LinkUnfinished internal constructor(
+    override val at: Where.Link,
+    override val why: UnfinishedWhy,
+    /** Datagrams queued and not sent, over every peer. */
+    val notSent: Int,
+    /** The same count by the peer each was addressed to; empty when [notSent] is 0. */
+    val perPeer: List<PeerNotSent>,
+) : Unfinished
+
+/** What one attempt to send what a link has queued did. */
+internal sealed interface Flush {
+    /** Nothing is queued any more. */
+    data object Drained : Flush
+
+    /** The system would not take the rest now: try again later. */
+    data object Waiting : Flush
+
+    /** The socket refused for good: what is queued will not leave. */
+    class Stuck(
+        val failure: Failure,
+    ) : Flush
+}
+
+/**
+ * What an owned datagram socket is, to its owner: the queue it keeps (a link's outbox; a channel has none, because its send
+ * suspends until the system took the datagram) and the sockets it holds. Ownership is built once, in [OwnedUdp], over this seam: the
+ * link and every `UdpSocket` channel form sit on it, so graceful, immediate, the report and the owner's groups are one thing.
+ */
+internal interface UdpBody {
+    /** Sends what is queued, as much as the system takes now. */
+    fun flushQueued(): Flush
+
+    /** What is queued now, by peer, empty when nothing is. */
+    fun queuedNow(): List<PeerNotSent>
+
+    /** Drops what is queued: it will not be sent. */
+    fun discardQueued()
+
+    /** Closes every socket and frees the memory; null when it closed, else why not. */
+    fun closeSockets(): Failure?
+}
+
+/**
+ * One datagram socket (a link, or a `UdpSocket` channel) as its owner holds it. Every end may come twice or at once (a refused open
+ * ends it while the owner's end may too, and the app may close it): the first end that gets in does the work, a later one answers
+ * [OwnedEnd.Clean]. The graceful end sends what is queued and then closes; the immediate end drops the queue and closes, and says how
+ * many datagrams per peer it dropped.
+ *
+ * Mid-end the app's calls on the link are refused (see [enter]), so the queue the end counts is the queue the end drops.
+ */
+internal class OwnedUdp(
+    private val body: UdpBody,
+    override val at: Where.Link,
+    override val onThrow: OnThrow,
+    private val clock: Clock,
+) : Owned {
+    private val lane = AtomicInt(IDLE)
+    private val held = AtomicReference<Held?>(null)
+
+    private class Held(
+        val owner: ConnectionScope,
+        val place: Placed,
+    )
+
+    fun placedOn(
+        owner: ConnectionScope,
+        place: Placed,
+    ) {
+        held.store(Held(owner, place))
+    }
+
+    /** Whether it ended: every call of the app's is refused then. */
+    val isEnded: Boolean get() = lane.load() == ENDED
+
+    /** The app's call begins: false when the end is under way or done (the call is refused). One thread at a time is the link's contract. */
+    fun enter(): Boolean = lane.compareAndSet(IDLE, BUSY)
+
+    /** The app's call that [enter] let in is over. */
+    fun exit() {
+        lane.compareAndSet(BUSY, IDLE)
+    }
+
+    override suspend fun endGracefully(
+        by: ScopeEnd,
+        within: Duration,
+    ): OwnedEnd = gracefully()
+
+    override suspend fun endImmediately(
+        by: ScopeEnd,
+        why: UnfinishedWhy,
+    ): OwnedEnd = immediately(why)
+
+    /**
+     * Sends what is queued, then closes. Gives way to a cancel (the owner's limit): the end is left open, so the immediate end that
+     * follows counts what is still queued.
+     */
+    private suspend fun gracefully(): OwnedEnd {
+        if (!takeLane()) return OwnedEnd.Clean
+        var done = false
+        try {
+            while (true) {
+                when (val sent = body.flushQueued()) {
+                    Flush.Drained -> break
+                    Flush.Waiting -> clock.sleepUntil(Nanos(clock.now().raw + BLOCKED_RETRY.inWholeNanoseconds))
+                    is Flush.Stuck -> {
+                        done = true
+                        return finish(UnfinishedWhy.CloseFailed(sent.failure))
+                    }
+                }
+            }
+            done = true
+            return finish(UnfinishedWhy.Immediate)
+        } finally {
+            if (!done) lane.store(IDLE)
+        }
+    }
+
+    /** Drops what is queued and closes now. Waits only for a call of the app's that is running. */
+    private suspend fun immediately(why: UnfinishedWhy): OwnedEnd {
+        if (!takeLane()) return OwnedEnd.Clean
+        return finish(why)
+    }
+
+    /**
+     * Takes the right to end it: false when it ended already (a second end). Another end running at once, or an app call, is waited for
+     * (both are short: nothing here blocks).
+     */
+    private suspend fun takeLane(): Boolean {
+        while (true) {
+            when (lane.load()) {
+                ENDED -> return false
+                IDLE -> if (lane.compareAndSet(IDLE, ENDING)) return true
+                else -> yield()
+            }
+        }
+    }
+
+    /** Counts what is queued, drops it, closes, leaves the owner. The lane is [ENDING] on entry and [ENDED] on exit. */
+    private fun finish(why: UnfinishedWhy): OwnedEnd {
+        val queued = body.queuedNow()
+        body.discardQueued()
+        val closeFailed = body.closeSockets()
+        lane.store(ENDED)
+        held.load()?.let { it.owner.leave(it.place) }
+        return when {
+            queued.isNotEmpty() -> OwnedEnd.of(LinkUnfinished(at, why, queued.sumOf { it.notSent }, queued))
+            closeFailed != null -> OwnedEnd.of(LinkUnfinished(at, UnfinishedWhy.CloseFailed(closeFailed), 0, emptyList()))
+            else -> OwnedEnd.Clean
+        }
+    }
+
+    /** The channel's own `close()`: ends it at once and leaves the owner. Nothing when an end is already running or done. */
+    fun closeNow() {
+        if (lane.compareAndSet(IDLE, ENDING)) finish(UnfinishedWhy.Immediate)
+    }
+
+    /** One socket ending alone, [how]: its own report; it leaves its owner. */
+    suspend fun closeAlone(how: Shutdown): ShutdownReport {
+        val end =
+            when (how) {
+                Shutdown.Immediate -> immediately(UnfinishedWhy.Immediate)
+                is Shutdown.Graceful -> gracefullyWithin(how.within)
+            }
+        return shutdownReportOf(end.unfinished, end.unseen)
+    }
+
+    private suspend fun gracefullyWithin(within: Duration): OwnedEnd =
+        supervisorScope {
+            val deadline = Nanos(clock.now().raw + within.inWholeNanoseconds)
+            val attempt = async { gracefully() }
+            val limit = async { clock.sleepUntil(deadline) }
+            val finished =
+                select {
+                    attempt.onAwait { it }
+                    limit.onAwait { null }
+                }
+            if (finished != null) {
+                limit.cancel()
+                finished
+            } else {
+                // The graceful end has unwound before the immediate one starts: two ends never run at once from here.
+                attempt.cancel()
+                attempt.join()
+                withContext(NonCancellable) { immediately(UnfinishedWhy.LimitReached) }
+            }
+        }
+
+    /** The code of the app's that runs for this socket threw: end it as [onThrow] says. A second end does nothing. */
+    suspend fun threw() {
+        when (onThrow) {
+            OnThrow.Cut -> withContext(NonCancellable) { immediately(UnfinishedWhy.Cut) }
+            OnThrow.Finish -> withContext(NonCancellable) { gracefully() }
+        }
+    }
+
+    override fun toString(): String = "OwnedUdp($at)"
+
+    private companion object {
+        const val IDLE = 0
+        const val BUSY = 1
+        const val ENDING = 2
+        const val ENDED = 3
+
+        /** How long a send the system would not take waits before the end tries again, on the owner's clock. */
+        val BLOCKED_RETRY: Duration = 1.milliseconds
+    }
+}
+
+/**
+ * Takes [owned] onto this owner after it was opened: its place, which it leaves when it ends; null when the owner began to end since
+ * the open's first check, and then [owned] was ended at once and nothing waits for it.
+ */
+internal suspend fun ConnectionScope.admitted(owned: OwnedUdp): Boolean {
+    val place = admit(owned)
+    if (place == null) {
+        refuse(owned)
+        return false
+    }
+    owned.placedOn(this, place)
+    return true
+}

@@ -238,6 +238,8 @@ abstract interface com.ditchoom.io.chunk/ChunkReads { // com.ditchoom.io.chunk/C
 abstract interface com.ditchoom.io.chunk/GatherSink { // com.ditchoom.io.chunk/GatherSink|null[0]
     open val cancelledCaller // com.ditchoom.io.chunk/GatherSink.cancelledCaller|{}cancelledCaller[0]
         open fun <get-cancelledCaller>(): com.ditchoom.io.chunk/CancelledCaller // com.ditchoom.io.chunk/GatherSink.cancelledCaller.<get-cancelledCaller>|<get-cancelledCaller>(){}[0]
+    open val copies // com.ditchoom.io.chunk/GatherSink.copies|{}copies[0]
+        open fun <get-copies>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.chunk/GatherSink.copies.<get-copies>|<get-copies>(){}[0]
     open val mayDefer // com.ditchoom.io.chunk/GatherSink.mayDefer|{}mayDefer[0]
         open fun <get-mayDefer>(): com.ditchoom.io.chunk/GatherStart // com.ditchoom.io.chunk/GatherSink.mayDefer.<get-mayDefer>|<get-mayDefer>(){}[0]
     open val start // com.ditchoom.io.chunk/GatherSink.start|{}start[0]
@@ -1187,6 +1189,7 @@ abstract class com.ditchoom.io/ScopedSends { // com.ditchoom.io/ScopedSends|null
     open fun <#A1: kotlin/Any?> appendNow(com.ditchoom.buffer.codec/Codec<#A1>, #A1, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ScopedSends.appendNow|appendNow(com.ditchoom.buffer.codec.Codec<0:0>;0:0;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
     open fun close() // com.ditchoom.io/ScopedSends.close|close(){}[0]
     open fun closeAfterFlush(com.ditchoom.io/Deadline, kotlin/Function0<kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction0<kotlin/Unit>): kotlin/Boolean // com.ditchoom.io/ScopedSends.closeAfterFlush|closeAfterFlush(com.ditchoom.io.Deadline;kotlin.Function0<kotlin.Unit>;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+    open fun owedBytes(): kotlin/Long // com.ditchoom.io/ScopedSends.owedBytes|owedBytes(){}[0]
     open fun sendRunNow(com.ditchoom.buffer.pool/ByteSegments, kotlin/Int, com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ScopedSends.sendRunNow|sendRunNow(com.ditchoom.buffer.pool.ByteSegments;kotlin.Int;com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
     open suspend fun <#A1: kotlin/Any?> appendWaiting(com.ditchoom.buffer.codec/Codec<#A1>, #A1, com.ditchoom.io/Deadline, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ScopedSends.appendWaiting|appendWaiting(com.ditchoom.buffer.codec.Codec<0:0>;0:0;com.ditchoom.io.Deadline;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]
     open suspend fun flushed(com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ScopedSends.flushed|flushed(com.ditchoom.io.Deadline){}[0]
@@ -1605,6 +1608,23 @@ final class com.ditchoom.io.datagram/DatagramsTruncated : com.ditchoom.io.datagr
         final fun <get-slot>(): com.ditchoom.buffer/ByteCount // com.ditchoom.io.datagram/DatagramsTruncated.slot.<get-slot>|<get-slot>(){}[0]
 
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/DatagramsTruncated.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.io.datagram/EngineFellBack : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/EngineFellBack|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/EngineFellBack.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;com.ditchoom.sansio.Where.Link){}[0]
+
+    final val at // com.ditchoom.io.datagram/EngineFellBack.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.io.datagram/EngineFellBack.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.io.datagram/EngineFellBack.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.io.datagram/EngineFellBack.level.<get-level>|<get-level>(){}[0]
+    final val using // com.ditchoom.io.datagram/EngineFellBack.using|{}using[0]
+        final fun <get-using>(): kotlin/String // com.ditchoom.io.datagram/EngineFellBack.using.<get-using>|<get-using>(){}[0]
+    final val wanted // com.ditchoom.io.datagram/EngineFellBack.wanted|{}wanted[0]
+        final fun <get-wanted>(): kotlin/String // com.ditchoom.io.datagram/EngineFellBack.wanted.<get-wanted>|<get-wanted>(){}[0]
+    final val why // com.ditchoom.io.datagram/EngineFellBack.why|{}why[0]
+        final fun <get-why>(): kotlin/String // com.ditchoom.io.datagram/EngineFellBack.why.<get-why>|<get-why>(){}[0]
+
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/EngineFellBack.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.io.datagram/LinkBindRefused : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkBindRefused|null[0]
@@ -2184,6 +2204,7 @@ open class com.ditchoom.io/ChunkedSends : com.ditchoom.io/ScopedSends { // com.d
     final fun chain(): com.ditchoom.buffer.pool/ChainedWriteBuffer // com.ditchoom.io/ChunkedSends.chain|chain(){}[0]
     final fun close() // com.ditchoom.io/ChunkedSends.close|close(){}[0]
     final fun closeAfterFlush(com.ditchoom.io/Deadline, kotlin/Function0<kotlin/Unit>, kotlin.coroutines/SuspendFunction0<kotlin/Unit>): kotlin/Boolean // com.ditchoom.io/ChunkedSends.closeAfterFlush|closeAfterFlush(com.ditchoom.io.Deadline;kotlin.Function0<kotlin.Unit>;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
+    final fun owedBytes(): kotlin/Long // com.ditchoom.io/ChunkedSends.owedBytes|owedBytes(){}[0]
     final fun sendDone(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.io/ChunkedSends.sendDone|sendDone(com.ditchoom.buffer.PlatformBuffer){}[0]
     final fun sendNow(com.ditchoom.buffer/ReadBuffer, com.ditchoom.io/Deadline): kotlin/Any // com.ditchoom.io/ChunkedSends.sendNow|sendNow(com.ditchoom.buffer.ReadBuffer;com.ditchoom.io.Deadline){}[0]
     final suspend fun <#A1: kotlin/Any?> appendWaiting(com.ditchoom.buffer.codec/Codec<#A1>, #A1, com.ditchoom.io/Deadline, kotlin.coroutines/CoroutineContext): kotlin/Any // com.ditchoom.io/ChunkedSends.appendWaiting|appendWaiting(com.ditchoom.buffer.codec.Codec<0:0>;0:0;com.ditchoom.io.Deadline;kotlin.coroutines.CoroutineContext){0§<kotlin.Any?>}[0]

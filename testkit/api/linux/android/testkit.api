@@ -761,7 +761,7 @@ public final class com/ditchoom/testkit/net/FakeNetwork : com/ditchoom/transport
 	public fun <init> (Lkotlinx/coroutines/test/TestScope;)V
 	public final fun addressOf (Ljava/lang/String;)Ljava/lang/String;
 	public fun allocateClient (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TcpClientConnection;
-	public fun allocateServer (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/TcpListener;
+	public fun allocateServer (Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/transport/PlatformTcpListener;
 	public final fun changeNetwork ()V
 	public final fun dials (Ljava/lang/String;)I
 	public fun disclosure (Lcom/ditchoom/sansio/Disclosure;)Lcom/ditchoom/sansio/Disclosure;

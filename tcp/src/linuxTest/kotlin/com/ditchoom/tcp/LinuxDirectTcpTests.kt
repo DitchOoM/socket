@@ -3,11 +3,14 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.buffer.managed
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
@@ -17,7 +20,7 @@ import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
@@ -32,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -60,7 +64,7 @@ class LinuxDirectTcpTests {
         config: TransportConfig = TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
         block: suspend (client: TcpConnection, peer: TcpConnection) -> T,
     ): T {
-        val server = TcpListener.allocate()
+        val server = PlatformTcpListener.allocate()
         val accepted = server.bindLoopback()
         val serverSide = CompletableDeferred<TcpConnection>()
         val collection = CoroutineScope(Dispatchers.Default).launch { accepted.collect { serverSide.complete(it) } }
@@ -205,7 +209,7 @@ class LinuxDirectTcpTests {
     fun aRingGatherThatCompletesBeforeItIsAwaitedStillDoesNotContinueOnTheCaller() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             val completesAtOnce =
-                RingSend { _, fd, first, count ->
+                RingSend { _, fd, first, count, _ ->
                     withVectors(first, count) { message ->
                         platform.posix.sendmsg(fd, message.ptr.reinterpret(), platform.posix.MSG_NOSIGNAL).toInt()
                     }
@@ -253,6 +257,43 @@ class LinuxDirectTcpTests {
             }
         }
 
+    /**
+     * A caller cancelled while its send is parked in the ring (the peer reads nothing) leaves at once and the link stays up:
+     * the kernel is asked to end the send, the owner copies the unsent rest into the injected factory's memory, and the message
+     * finishes from the copy, whole, ahead of the next write. Waits only on conditions (the ring holds the send), never on time.
+     */
+    @Test
+    fun aCancelledWriteParkedInTheRingFinishesFromACopyAndTheLinkStaysUp() =
+        runTestNoTimeSkipping(timeout = 30.seconds) {
+            var copiesMade = 0
+            val counting =
+                object : BufferFactory by BufferFactory.managed() {
+                    override fun allocate(
+                        size: ByteCount,
+                        byteOrder: ByteOrder,
+                    ): PlatformBuffer = BufferFactory.managed().allocate(size, byteOrder).also { copiesMade++ }
+                }
+            SinkRig(copies = counting).use { rig ->
+                val memory = filled(BIG, 1)
+                val caller = launch(Dispatchers.Default) { rig.writer.write(memory) }
+                withContext(Dispatchers.Default) {
+                    while (rig.descriptor.inFlight(SocketDescriptor.Lane.Write) == 0L) yield()
+                }
+                caller.cancelAndJoin()
+                assertTrue(rig.descriptor.isOpen, "a cancel after the message started must not close the link")
+                // The caller is gone: its memory is free to reuse. What reaches the peer must still be the whole message.
+                for (i in 0 until BIG) memory.set(i, 0.toByte())
+                val next = async(Dispatchers.Default) { rig.writer.write(filled(16, 9)) }
+                val tail = filled(16, 9)
+                rig.drain(BIG + 16) { i, v ->
+                    val want = if (i < BIG) ((i * 31 + 1) and 0xFF).toByte() else tail[i - BIG]
+                    check(v == want) { "byte $i: half a message, or the caller's reused memory, reached the peer" }
+                }
+                next.await()
+                assertEquals(1, copiesMade, "the unsent rest was copied once, from the injected factory")
+            }
+        }
+
     /** A read that times out with nothing buffered leaves the stream intact: bytes sent afterwards are not lost. */
     @Test
     fun aReadThatTimedOutLosesNoBytesSentAfterwards() =
@@ -282,7 +323,7 @@ class LinuxDirectTcpTests {
     @Test
     fun aResetPeerEndsTheReadAsAResetOrClose() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             val serverSide = CompletableDeferred<TcpConnection>()
             val collection = launch { accepted.collect { serverSide.complete(it) } }
@@ -510,6 +551,7 @@ private class ProbeWrite(
 /** A sink and writer over one end of a non-blocking `socketpair`; [drain] reads the other end. */
 private class SinkRig(
     ringSend: RingSend = RingSend.Ring,
+    copies: BufferFactory = BufferFactory.managed(),
 ) : AutoCloseable {
     private val theirs: Int
     val descriptor = SocketDescriptor(clocks = { Clocks.System })
@@ -521,7 +563,7 @@ private class SinkRig(
         setNonBlocking(fds[0])
         theirs = fds[1]
         descriptor.adopt(fds[0])
-        val sink = IoUringGatherSink(descriptor, ringSend) { descriptor.close() }
+        val sink = IoUringGatherSink(descriptor, ringSend, copies) { descriptor.close() }
         writer = PackingWriter(sink) { cont, result -> cont.resumeWith(result) }
         sink.writer = writer
     }

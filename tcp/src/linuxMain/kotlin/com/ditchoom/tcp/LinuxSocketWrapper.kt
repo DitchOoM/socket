@@ -25,6 +25,7 @@ import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.KernelAcks
 import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ScopedReads
@@ -42,6 +43,7 @@ import com.ditchoom.transport.io.OrderedWrites
 import kotlinx.cinterop.*
 import kotlinx.coroutines.yield
 import platform.posix.close
+import platform.posix.ioctl
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 
@@ -56,7 +58,8 @@ import kotlin.time.Duration
 open class LinuxSocketWrapper(
     /** The injected transport configuration, fixed for the socket's life: its reads keep the clock and the memory they were made with. */
     protected val config: TransportConfig = TransportConfig.Default,
-) : TcpConnection {
+) : TcpConnection,
+    KernelAcks {
     override val tls: Tls get() = Tls.None
 
     /**
@@ -82,6 +85,19 @@ open class LinuxSocketWrapper(
 
     /** Runs [block] with this socket's descriptor while it cannot be closed under it: for tests that read the descriptor's own state. */
     internal fun <T> withDescriptorNow(block: (fd: Int) -> T): T = descriptor.withOpenNow(block)
+
+    /** What the kernel's send queue holds that the peer has not acknowledged (`SIOCOUTQ`), now; negative when the descriptor is closed or unreadable. */
+    override fun unackedBytes(): Long =
+        try {
+            withDescriptorNow { fd ->
+                memScoped {
+                    val queued = alloc<IntVar>()
+                    if (ioctl(fd, SIOCOUTQ_REQUEST.convert(), queued.ptr) == 0) queued.value.toLong() else -1L
+                }
+            }
+        } catch (_: Throwable) {
+            -1L
+        }
 
     override val isOpen: Boolean get() = descriptor.isOpen
 
@@ -235,7 +251,7 @@ open class LinuxSocketWrapper(
      */
     private val packer: Lazy<PackingWriter> =
         lazy(LazyThreadSafetyMode.PUBLICATION) {
-            val sink = IoUringGatherSink(descriptor, closeLink = ::closeInternal)
+            val sink = IoUringGatherSink(descriptor, copies = config.bufferFactory, closeLink = ::closeInternal)
             PackingWriter(sink, WriteCounting.tally("linux-uring")) { cont, result -> cont.resumeWith(result) }.also { sink.writer = it }
         }
 

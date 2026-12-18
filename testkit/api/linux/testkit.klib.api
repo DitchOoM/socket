@@ -1435,7 +1435,7 @@ final class com.ditchoom.testkit.net/FakeNetwork : com.ditchoom.transport/Socket
 
     final fun addressOf(kotlin/String): kotlin/String // com.ditchoom.testkit.net/FakeNetwork.addressOf|addressOf(kotlin.String){}[0]
     final fun allocateClient(com.ditchoom.transport/TransportConfig): com.ditchoom.transport/TcpClientConnection // com.ditchoom.testkit.net/FakeNetwork.allocateClient|allocateClient(com.ditchoom.transport.TransportConfig){}[0]
-    final fun allocateServer(com.ditchoom.transport/TransportConfig): com.ditchoom.transport/TcpListener // com.ditchoom.testkit.net/FakeNetwork.allocateServer|allocateServer(com.ditchoom.transport.TransportConfig){}[0]
+    final fun allocateServer(com.ditchoom.transport/TransportConfig): com.ditchoom.transport/PlatformTcpListener // com.ditchoom.testkit.net/FakeNetwork.allocateServer|allocateServer(com.ditchoom.transport.TransportConfig){}[0]
     final fun changeNetwork() // com.ditchoom.testkit.net/FakeNetwork.changeNetwork|changeNetwork(){}[0]
     final fun dials(kotlin/String): kotlin/Int // com.ditchoom.testkit.net/FakeNetwork.dials|dials(kotlin.String){}[0]
     final fun disclosure(com.ditchoom.sansio/Disclosure): com.ditchoom.sansio/Disclosure // com.ditchoom.testkit.net/FakeNetwork.disclosure|disclosure(com.ditchoom.sansio.Disclosure){}[0]

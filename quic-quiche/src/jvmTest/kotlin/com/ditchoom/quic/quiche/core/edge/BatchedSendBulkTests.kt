@@ -6,7 +6,7 @@ import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
+import com.ditchoom.quic.quiche.core.testing.assumeCoreOwnsClientSocket
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.NativeIo
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -47,7 +47,7 @@ class BatchedSendBulkTests {
         impaired: Impaired,
         calls: Calls,
     ) = recordedBlocking {
-        assumeNativeStack()
+        assumeCoreOwnsClientSocket()
         val real = (testNetStack as NetStack.Native)
         val link = Link(real.shim, impaired, calls)
         val loops = LoopSet(1, stack = NetStack.Native(link, real.waits)).also { opened.add(it) }

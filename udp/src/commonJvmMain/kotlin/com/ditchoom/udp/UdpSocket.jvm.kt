@@ -6,6 +6,7 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.SocketAddress
 import java.io.IOException
@@ -33,6 +34,7 @@ actual object UdpSocket {
         SocketAddress.installResolver(JvmSocketAddressResolver)
     }
 
+    @InternalSocketApi
     actual suspend fun bind(
         localHost: String?,
         localPort: Int,
@@ -99,6 +101,7 @@ actual object UdpSocket {
             throw UdpBindException(host, port, jvmBindErrorOf(e), e)
         }
 
+    @InternalSocketApi
     actual suspend fun connect(
         remoteHost: String,
         remotePort: Int,
@@ -115,6 +118,7 @@ actual object UdpSocket {
      * other refused step. JVM/Android only.
      */
     @InternalDatagramLoopApi
+    @InternalSocketApi
     suspend fun connect(
         remoteHost: String,
         remotePort: Int,
@@ -170,6 +174,7 @@ actual object UdpSocket {
             throw UdpConnectException(jvmConnectErrorOf(e), e)
         }
 
+    @InternalSocketApi
     actual suspend fun bindMulticast(
         port: Int,
         family: AddressFamily,
@@ -280,3 +285,7 @@ actual object UdpSocket {
     private const val WILDCARD = "0.0.0.0"
     private const val WILDCARD_V6 = "::"
 }
+
+/** JVM and Android: the native-first engine (qnet's batched calls where the host has the library, the JDK's channel where it does not, told once). */
+@OptIn(InternalDatagramLoopApi::class)
+internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = NativeFirstDatagramEngine(factory)

@@ -13,14 +13,13 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.BoundServer
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsServerConfig
@@ -70,7 +69,7 @@ open class TcpGatheredRoundTrip {
     var tls: Boolean = false
 
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private lateinit var server: BoundServer
+    private lateinit var server: TcpListener
     private lateinit var client: TcpConnection
     private lateinit var header: PlatformBuffer
     private lateinit var payload: PlatformBuffer

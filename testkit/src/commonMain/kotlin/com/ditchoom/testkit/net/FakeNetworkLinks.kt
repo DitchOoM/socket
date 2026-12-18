@@ -16,10 +16,10 @@ import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.MemoryLink
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -200,7 +200,7 @@ internal class Listener(
 internal class NetServer(
     private val config: TransportConfig,
     private val net: FakeNetwork,
-) : TcpListener {
+) : PlatformTcpListener {
     private var listener: Listener? = null
     private var host: String = ANONYMOUS_HOST
     private var at: Int = -1

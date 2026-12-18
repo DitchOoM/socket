@@ -75,12 +75,33 @@ internal suspend inline fun CoreSendStream.queued(
             is Queued.All -> return StreamWrite.Written
             is Queued.Ended -> return over(sent.why(), taken(start))
             is Queued.Part ->
-                when (val room = outbox.awaitRoom(policy)) {
+                when (val room = outbox.awaitRoomOrFinish(bytes, first + taken(start), taken(start), end, policy)) {
                     is StreamRoom.Room -> Unit
                     is StreamRoom.DeadlinePassed -> return cut(taken(start))
                     is Gone.Over -> return over(room, taken(start))
                 }
         }
+    }
+}
+
+/**
+ * As the sender, inside a write that queued [taken] bytes so far: [awaitRoom]; a caller that leaves it without an answer
+ * (cancelled) with part of its message queued ([taken] more than zero) has the rest of the message queued past the bound
+ * on its way out, so the peer reads the whole message and the stream stays as it was. Earlier writes that returned are not
+ * touched. A write that queued nothing leaves nothing behind.
+ */
+internal suspend fun SendOutbox.awaitRoomOrFinish(
+    bytes: ReadBuffer,
+    at: Int,
+    taken: Int,
+    end: WriteEnd,
+    policy: Deadline,
+): StreamRoom {
+    var answered = false
+    try {
+        return awaitRoom(policy).also { answered = true }
+    } finally {
+        if (!answered && taken > 0) queueRest(bytes, at, end)
     }
 }
 

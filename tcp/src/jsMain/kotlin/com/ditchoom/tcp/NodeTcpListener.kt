@@ -7,12 +7,12 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
@@ -28,12 +28,9 @@ import kotlin.coroutines.resumeWithException
 @OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 class NodeTcpListener(
     private val config: TransportConfig = TransportConfig.Default,
-) : TcpListener,
+) : PlatformTcpListener,
     TlsTerminatingServer {
     private var server: Server? = null
-
-    /** Every accepted connection still open, so closing the server ends each one, its reads included. */
-    private val acceptedConnections = mutableListOf<NodeSocket>()
 
     /** What ends each running accept flow, for a [close] that does not wait for the server's own `close` event. */
     private val flowEnds = mutableListOf<() -> Unit>()
@@ -142,11 +139,8 @@ class NodeTcpListener(
                     return
                 }
             }
-        val connections = acceptedConnections
         val nodeSocket = NodeSocket(config.forAccepted())
         nodeSocket.acceptedTls = negotiated
-        connections.add(nodeSocket)
-        nodeSocket.onReleased = { connections.remove(nodeSocket) }
         nodeSocket.isClosed = false
         nodeSocket.netSocket = clientSocket
         clientSocket.applyTcpOptions(config.io)
@@ -158,7 +152,6 @@ class NodeTcpListener(
         // The client's end: reads drain what came before it, then end; this side may still write.
         clientSocket.on("end") { _ -> nodeSocket.endIncoming(SocketClosedException.EndOfStream()) }
         clientSocket.on("close") { _ ->
-            connections.remove(nodeSocket)
             clientSocket.removeAllListeners()
             clientSocket.on("error") { _ -> }
             // No error came first, so the peer closed gracefully.
@@ -166,7 +159,6 @@ class NodeTcpListener(
             nodeSocket.isClosed = true
         }
         clientSocket.on("error") { e ->
-            connections.remove(nodeSocket)
             clientSocket.removeAllListeners()
             clientSocket.on("error") { _ -> }
             nodeSocket.hadTransmissionError = true
@@ -175,21 +167,15 @@ class NodeTcpListener(
         }
         // A flow already ending takes no more: this connection is closed alone, not thrown from Node's event loop.
         if (sink.trySend(nodeSocket).isFailure) {
-            connections.remove(nodeSocket)
             clientSocket.destroy()
         }
     }
 
     /**
-     * Ends every accepted connection a collector took, gracefully (what each owes the peer goes out and its own drain ends it, as
-     * a close of the connection would), and ends its reads: its listeners go with it, so a read waiting on one would otherwise wait
-     * forever. What no collector took, and handshakes in flight, have nothing owed and are destroyed.
+     * Destroys what no collector took and the handshakes in flight: they have nothing owed. The connections a collector took stay
+     * as they are, as Node's own `server.close()` keeps them: their owners end them, as on every other platform.
      */
     private fun destroyAllConnections() {
-        acceptedConnections.toList().forEach { connection ->
-            connection.netSocket?.let(connection::endGracefully)
-        }
-        acceptedConnections.clear()
         untaken.forEach { it.destroy() }
         untaken.clear()
         handshaking.forEach { it.destroy() }
@@ -254,9 +240,9 @@ class NodeTcpListener(
     override fun port() = server?.address()?.port ?: -1
 
     /**
-     * Stops listening and ends the connections it accepted, each gracefully. It does not wait for them: Node's own `close` event
-     * waits for every connection to be gone, and a connection draining its goodbye (up to the goodbye limit) would hold this
-     * close, and each accept flow, that long. The listener's handle is closed at once, so the port is free when this returns.
+     * Stops listening. The connections it accepted go on with their owners. It does not wait for them: Node's own `close` event
+     * waits for every connection to be gone, which would hold this close, and each accept flow, until then. The listener's handle
+     * is closed at once, so the port is free when this returns.
      */
     override suspend fun close() {
         val server = server ?: return

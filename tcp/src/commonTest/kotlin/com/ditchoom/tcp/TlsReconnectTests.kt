@@ -9,7 +9,6 @@ import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TcpClientConnection
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsResumption
@@ -150,27 +149,25 @@ internal suspend fun handshakeWith(
     port: Int,
     tls: TlsConfig,
 ): Pair<HandshakeSeen, ProtocolNegotiation> =
-    TcpConnection
-        .connect("127.0.0.1", port, (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)) {
-            val socket = this
-            socket.writeString("hi")
-            HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.negotiated.alpn
-        }.orReturn { error("no connection: $it") }
+    connectTcp("127.0.0.1", port, (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)) {
+        val socket = this
+        socket.writeString("hi")
+        HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.negotiated.alpn
+    }.orReturn { error("no connection: $it") }
 
 /** What the server saw of a connection to [port], and what the client says of it. */
 private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption> =
-    TcpConnection
-        .connect(
-            "127.0.0.1",
-            port,
-            TransportConfig.Default
-                .leaked()
-                .withConnectTimeout(10.seconds)
-                .withTls(TlsConfig.Insecure),
-        ) {
-            writeString("hi")
-            HandshakeSeen.valueOf(readString(deadline = 10.seconds)) to negotiated.resumption
-        }.orReturn { error("no connection: $it") }
+    connectTcp(
+        "127.0.0.1",
+        port,
+        TransportConfig.Default
+            .leaked()
+            .withConnectTimeout(10.seconds)
+            .withTls(TlsConfig.Insecure),
+    ) {
+        writeString("hi")
+        HandshakeSeen.valueOf(readString(deadline = 10.seconds)) to negotiated.resumption
+    }.orReturn { error("no connection: $it") }
 
 /** [handshakeWith] through this unopened socket, whose config is [anyNameIsLoopback]'s. */
 internal suspend fun TcpClientConnection.handshakeAs(

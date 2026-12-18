@@ -35,15 +35,14 @@ import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.quic.write
-import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.HostResolver
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
@@ -129,15 +128,14 @@ class AndroidMainThreadSafetyTests {
                         ).also { served.complete(Unit) }
                     }
                 }
-            TcpConnection
-                .connect("localhost", server.port) {
-                    val socket = this
-                    socket.writeString("hello")
-                    assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
-                }.orReturn { error("no connection: $it") }
+            connectTcp("localhost", server.port) {
+                val socket = this
+                socket.writeString("hello")
+                assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
+            }.orReturn { error("no connection: $it") }
             served.await()
             echo.cancelAndJoin()
-            server.close()
+            server.stopAccepting()
         }
 
     @Test
@@ -145,35 +143,33 @@ class AndroidMainThreadSafetyTests {
         val server = LoopbackTlsEchoServer()
         try {
             onMainThread {
-                TcpConnection
-                    .connect(
+                connectTcp(
+                    "localhost",
+                    server.port,
+                    TransportConfig.Default
+                        .leaked()
+                        .withNoDelay()
+                        .withTls(TlsConfig.Insecure),
+                ) {
+                    val socket = this
+                    socket.writeString("hello")
+                    assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
+                }.orReturn { error("no connection: $it") }
+                // The default config verifies, so it must reject the self-signed peer — after loading the
+                // platform trust store, which is the part that must not happen on the main thread.
+                assertFails {
+                    connectTcp(
                         "localhost",
                         server.port,
                         TransportConfig.Default
                             .leaked()
                             .withNoDelay()
-                            .withTls(TlsConfig.Insecure),
+                            .withTls(TlsConfig.Default),
                     ) {
                         val socket = this
                         socket.writeString("hello")
-                        assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
+                        socket.read { readString() }.orReturn { error("no reply: $it") }
                     }.orReturn { error("no connection: $it") }
-                // The default config verifies, so it must reject the self-signed peer — after loading the
-                // platform trust store, which is the part that must not happen on the main thread.
-                assertFails {
-                    TcpConnection
-                        .connect(
-                            "localhost",
-                            server.port,
-                            TransportConfig.Default
-                                .leaked()
-                                .withNoDelay()
-                                .withTls(TlsConfig.Default),
-                        ) {
-                            val socket = this
-                            socket.writeString("hello")
-                            socket.read { readString() }.orReturn { error("no reply: $it") }
-                        }.orReturn { error("no connection: $it") }
                 }
             }
         } finally {

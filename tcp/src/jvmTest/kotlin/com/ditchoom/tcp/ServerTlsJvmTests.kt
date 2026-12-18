@@ -18,7 +18,6 @@ import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
@@ -374,11 +373,10 @@ class ServerTlsJvmTests {
                         .withConnectTimeout(10.seconds)
                         .withTls(TlsConfig.Insecure)
                 repeat(2) {
-                    TcpConnection
-                        .connect("127.0.0.1", port, client) {
-                            writeString("r")
-                            assertEquals("r", readString(deadline = 5.seconds))
-                        }.orReturn { error("no connection: $it") }
+                    connectTcp("127.0.0.1", port, client) {
+                        writeString("r")
+                        assertEquals("r", readString(deadline = 5.seconds))
+                    }.orReturn { error("no connection: $it") }
                 }
             }
             assertEquals(2, resumptions.size)
@@ -388,7 +386,7 @@ class ServerTlsJvmTests {
     private suspend fun unbindable(tls: TlsServerConfig): TlsIdentityFault {
         val why =
             TcpListener.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(tls)).fold({
-                it.close()
+                it.stopAccepting()
                 error("bound")
             }, { it })
         val reason = assertIs<NotBound>(why).why

@@ -4,8 +4,8 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.outcome.End
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -89,7 +89,7 @@ class ReadEndsTruthfullyTests {
     private fun withAcceptedRawPeer(block: suspend kotlinx.coroutines.CoroutineScope.(TcpConnection, RawTcpPeer) -> Unit) =
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
             // Keep collecting: on some backends (Node) ending the accept flow's collection closes the
             // connections it accepted.

@@ -8,8 +8,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.TallySnapshot
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +54,7 @@ class GatherOsCallTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             WriteCounting.enable()
             try {
-                val server = TcpListener.allocate()
+                val server = PlatformTcpListener.allocate()
                 val flow = server.bindLoopback()
                 val allRead = kotlinx.coroutines.CompletableDeferred<Unit>()
                 val job =
