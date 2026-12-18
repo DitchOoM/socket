@@ -109,6 +109,7 @@ public class H1Client(
     private var continueAt = 0L
     private var declared = 0L
     private var offered = 0L
+    private var headOut = false
     private var chunkEndOwed = 0
 
     // The handle of the piece a full link left with us after its chunk size line went out: owned, closed when it is gone.
@@ -171,6 +172,12 @@ public class H1Client(
             responsePhase != S_NONE -> Begun.Busy
             else -> Begun.Started
         }
+
+    /** Whether the head of the last exchange's request went to the link: read on the lane, valid from [send] until the next [send]. */
+    public fun requestHeadSent(): Boolean = headOut
+
+    /** How many request content bytes the connection took for the last exchange: read on the lane, valid from [send] until the next [send]. */
+    public fun requestContentSent(): Long = offered
 
     /** Closes the connection in order: now when idle, else once the exchange in flight ends. */
     public fun close(by: CloseAsker = CloseAsker.App) {
@@ -279,6 +286,7 @@ public class H1Client(
         var next = Next.Idle
         if (requestPhase == R_HEAD) {
             if (H1Writer.writeRequest(request, addedLine, out.buffer()) == Put.Full) return next
+            headOut = true
             requestPhase =
                 when {
                     content === RequestContent.None -> R_DONE
@@ -551,6 +559,7 @@ public class H1Client(
         expects = expectContinue
         declared = if (framing == OUT_LENGTH) length else 0
         offered = 0
+        headOut = false
         chunkEndOwed = 0
         requestCloses = closes
         responseCloses = KEEP
@@ -576,6 +585,7 @@ public class H1Client(
         if (chunkEndOwed != 0) H1Writer.writeChunkEnd(room).discard()
         H1Writer.writeChunkSizeLine(n.toLong(), room).discard()
         chunkEndOwed = 1
+        offered += n
         // The size line is out, so the piece is the connection's now; a link without room waits for the next flush.
         if (out.link(piece, Mark.None) == Put.Full) {
             pending = handleOf(piece)

@@ -118,10 +118,10 @@ final class com.ditchoom.http.client/Http { // com.ditchoom.http.client/Http|nul
         final fun <get-clock>(): com.ditchoom.sansio/Clock // com.ditchoom.http.client/Http.clock.<get-clock>|<get-clock>(){}[0]
 
     final fun begin(com.ditchoom.http.client/Route): com.ditchoom.http.client/Exchange // com.ditchoom.http.client/Http.begin|begin(com.ditchoom.http.client.Route){}[0]
-    final fun close() // com.ditchoom.http.client/Http.close|close(){}[0]
     final fun intercept(com.ditchoom.sansio.call/Interceptor): com.ditchoom.http.client/Http // com.ditchoom.http.client/Http.intercept|intercept(com.ditchoom.sansio.call.Interceptor){}[0]
     final fun step(com.ditchoom.sansio.call/Step<com.ditchoom.sansio/FieldsWriter>): com.ditchoom.http.client/Http // com.ditchoom.http.client/Http.step|step(com.ditchoom.sansio.call.Step<com.ditchoom.sansio.FieldsWriter>){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.client/Http.toString|toString(){}[0]
+    final suspend fun shutdown(com.ditchoom.transport/Shutdown = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.http.client/Http.shutdown|shutdown(com.ditchoom.transport.Shutdown){}[0]
 }
 
 final class com.ditchoom.http.client/HttpSettings { // com.ditchoom.http.client/HttpSettings|null[0]
@@ -243,5 +243,5 @@ final object com.ditchoom.http.client/HttpBusy { // com.ditchoom.http.client/Htt
         final fun <get-Connections>(): com.ditchoom.outcome/BusyKind // com.ditchoom.http.client/HttpBusy.Connections.<get-Connections>|<get-Connections>(){}[0]
 }
 
+final fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.client/http(com.ditchoom.sansio/Transport, com.ditchoom.http.client/Authority, com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/Http // com.ditchoom.http.client/http|http@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.http.client.Authority;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.client.HttpSettings){}[0]
 final fun <#A: kotlin/Any> (com.ditchoom.outcome/Evidence).com.ditchoom.http.client/body(com.ditchoom.http.client/BodyDecoder<#A>, com.ditchoom.buffer/BufferFactory): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.client/body|body@com.ditchoom.outcome.Evidence(com.ditchoom.http.client.BodyDecoder<0:0>;com.ditchoom.buffer.BufferFactory){0§<kotlin.Any>}[0]
-final fun com.ditchoom.http.client/Http(com.ditchoom.sansio/Transport, com.ditchoom.http.client/Authority, com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/Http // com.ditchoom.http.client/Http|Http(com.ditchoom.sansio.Transport;com.ditchoom.http.client.Authority;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.client.HttpSettings){}[0]

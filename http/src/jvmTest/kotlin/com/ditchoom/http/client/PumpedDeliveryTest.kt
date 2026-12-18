@@ -60,7 +60,7 @@ class PumpedDeliveryTest {
     }
 
     private fun http(pumps: Pumps): Http =
-        Http(
+        httpForTest(
             TcpConnection.transport("127.0.0.1", origin.localPort, TransportConfig.Default.leaked().withIo(IoTuning.Default.withNoDelay())),
             Authority("127.0.0.1:${origin.localPort}"),
             BufferFactory.Default,
@@ -153,8 +153,8 @@ class PumpedDeliveryTest {
             assertEquals(10, got)
             assertEquals("two", withTimeout(5.seconds) { callB.await() }.value())
         } finally {
-            a.close()
-            b.close()
+            a.endNow()
+            b.endNow()
         }
     }
 
@@ -187,7 +187,7 @@ class PumpedDeliveryTest {
                 assertEquals("ok", withTimeout(5.seconds) { next.await() }.value())
                 assertTrue(accepted.isEmpty(), "the connection was reused")
             } finally {
-                http.close()
+                http.endNow()
             }
         }
 
@@ -214,7 +214,7 @@ class PumpedDeliveryTest {
                 nextRequest().send("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok")
                 assertEquals("ok", withTimeout(5.seconds) { next.await() }.value())
             } finally {
-                http.close()
+                http.endNow()
             }
         }
 }

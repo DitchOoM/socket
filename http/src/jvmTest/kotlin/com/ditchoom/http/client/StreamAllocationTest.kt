@@ -26,6 +26,7 @@ import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
@@ -66,10 +67,10 @@ class StreamAllocationTest {
 
     private val net = VirtualTransport(VirtualClock())
     private val http =
-        Http(net, Authority("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+        httpForTest(net, Authority("example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
 
     @AfterTest
-    fun close() = http.close()
+    fun close() = runBlocking { http.endNow() }
 
     private inline fun perPiece(feedOne: () -> Unit): LongArray {
         repeat(WARM_UP * PER_ROUND) { feedOne() }

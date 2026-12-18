@@ -256,6 +256,14 @@ public abstract interface class com/ditchoom/http/HttpRejected : com/ditchoom/ou
 public abstract interface class com/ditchoom/http/HttpUnavailable : com/ditchoom/outcome/Unavailable {
 }
 
+public final class com/ditchoom/http/HttpUnfinished : com/ditchoom/transport/Unfinished {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/UnfinishedWhy;Ljava/util/List;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun getRequests ()Ljava/util/List;
+	public fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/HttpVersion {
 	public static final field Companion Lcom/ditchoom/http/HttpVersion$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/http/HttpVersion;
@@ -485,6 +493,23 @@ public final class com/ditchoom/http/RequestTarget {
 public final class com/ditchoom/http/RequestTarget$Companion {
 	public final fun getAsterisk-gQ8cwuM ()Ljava/lang/String;
 	public final fun getRoot-gQ8cwuM ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/RequestUnfinished {
+	public abstract fun getId ()J
+}
+
+public final class com/ditchoom/http/RequestUnfinished$NotSent : com/ditchoom/http/RequestUnfinished {
+	public fun <init> (J)V
+	public fun getId ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/RequestUnfinished$SentNoAck : com/ditchoom/http/RequestUnfinished {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBodySent-6dmygjs ()J
+	public fun getId ()J
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/http/ResponseEvents {

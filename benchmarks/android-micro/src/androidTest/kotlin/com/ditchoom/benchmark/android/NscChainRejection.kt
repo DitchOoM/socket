@@ -14,18 +14,22 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
-import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
+import com.ditchoom.http.client.http
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.transport.Untrusted
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -83,7 +87,7 @@ class NscChainRejection {
         val target = target("untrustedPort")
         assumeTrue("no host/untrustedPort argument", target != null)
         val http =
-            Http(
+            ConnectionScope(CoroutineScope(SupervisorJob())).http(
                 TcpConnection.transport(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)),
                 Authority(target.authority),
                 BufferFactory.Default,
@@ -94,7 +98,7 @@ class NscChainRejection {
             val why = runBlocking { ex.readEach { }.fold({ "ok" }, { it }) }
             assertTrue("$why", why is Untrusted)
         } finally {
-            http.close()
+            runBlocking { http.shutdown(Shutdown.Immediate) }
         }
     }
 }

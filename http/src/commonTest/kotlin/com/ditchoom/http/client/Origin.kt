@@ -7,12 +7,18 @@ import com.ditchoom.http.Method
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -29,11 +35,14 @@ internal class Origin(
     startAt: Long = 0,
     settings: (HttpSettings) -> HttpSettings = { it },
     watching: Watch = Watch.Off,
+    config: TransportConfig = TransportConfig.Default,
 ) {
     val clock = VirtualClock().also { it.advance(startAt) }
     val net = VirtualTransport(clock).also { it.watching = watching }
+    val owner = ConnectionScope(CoroutineScope(SupervisorJob()), config)
     val http =
-        httpForTest(
+        httpOn(
+            owner,
             net,
             Authority("example.test"),
             BufferFactory.managed(),
@@ -74,12 +83,35 @@ internal class Origin(
         val GET = Route(Method.Get, ReplaySafety.Safe)
         val POST = Route(Method.Post, ReplaySafety.Unsafe)
 
+        suspend fun get(
+            http: Http,
+            path: String,
+        ): Outcome<String> {
+            val ex = http.begin(GET)
+            ex.path(path)
+            return ex.read(Bodies.Text)
+        }
+
         fun ok(
             body: String,
             vararg fields: String,
         ): String = "HTTP/1.1 200 OK\r\ncontent-length: ${body.length}\r\n" + fields.joinToString("") { "$it\r\n" } + "\r\n" + body
     }
 }
+
+/** Ends this client's connections now, as an app's immediate shutdown does. */
+internal suspend fun Http.endNow() {
+    shutdown(Shutdown.Immediate).let { }
+}
+
+/** [httpOn] on an owner of its own, for a test that holds no owner. */
+internal fun httpForTest(
+    transport: Transport,
+    authority: Authority,
+    buffers: BufferFactory = transport.memory,
+    settings: HttpSettings = HttpSettings.Default,
+    pause: (Int) -> Unit = Pool.NoPause,
+): Http = httpOn(ConnectionScope(CoroutineScope(SupervisorJob())), transport, authority, buffers, settings, pause)
 
 internal fun <T> Outcome<T>.value(): T = fold({ it }, { fail("expected Ok, was $it") })
 
