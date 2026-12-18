@@ -273,8 +273,15 @@ private class ServerState {
     var wallBase = System.nanoTime()
     var processCpuBase = osBean.processCpuTime
 
+    /** Rows "S tMs loopIndex busyPct lagP50us lagMaxUs" every [SERIES_MS], from the last RESET. */
+    val series = java.util.concurrent.ConcurrentLinkedQueue<String>()
+
+    @Volatile var seriesStart = System.nanoTime()
+
     fun reset() {
         probes.forEach { it.reset() }
+        series.clear()
+        seriesStart = System.nanoTime()
         cpuBase = threadCpus()
         wallBase = System.nanoTime()
         processCpuBase = osBean.processCpuTime
@@ -364,6 +371,10 @@ private fun control(
                                 w.write("OK\n")
                             }
                             "STATS" -> w.write(state.stats())
+                            "SERIES" -> {
+                                for (row in state.series) w.write(row + "\n")
+                                w.write("END\n")
+                            }
                             else -> w.write("?\n")
                         }
                         w.flush()
@@ -396,6 +407,37 @@ private fun tcpServer(
             while (true) {
                 for (p in state.probes) p.loop.submit(ProbeTask(p, System.nanoTime()))
                 LockSupport.parkNanos(1_000_000)
+            }
+        }
+        thread(isDaemon = true, name = "probe-series") {
+            val lastCpu = LongArray(state.probes.size)
+            val lastCount = IntArray(state.probes.size)
+            var lastAt = System.nanoTime()
+            var lastStart = state.seriesStart
+            while (true) {
+                LockSupport.parkNanos(SERIES_MS * 1_000_000L)
+                val now = System.nanoTime()
+                if (state.seriesStart != lastStart) {
+                    lastStart = state.seriesStart
+                    lastCount.fill(0)
+                }
+                for ((i, p) in state.probes.withIndex()) {
+                    val cpu = threads.getThreadCpuTime(p.threadId)
+                    val n = p.count.get().coerceAtMost(p.lag.size)
+                    val from = lastCount[i].coerceAtMost(n)
+                    val slice = p.lag.copyOfRange(from, n).also { it.sort() }
+                    state.series +=
+                        "S\t%d\t%d\t%.1f\t%.1f\t%.1f".format(
+                            (now - state.seriesStart) / 1_000_000,
+                            i,
+                            (cpu - lastCpu[i]) * 100.0 / (now - lastAt),
+                            pctl(slice, 0.5) / 1000.0,
+                            (slice.lastOrNull() ?: 0L) / 1000.0,
+                        )
+                    lastCpu[i] = cpu
+                    lastCount[i] = n
+                }
+                lastAt = now
             }
         }
     }
@@ -467,7 +509,7 @@ private class Ctl(
     fun ask(cmd: String): String {
         w.write("$cmd\n")
         w.flush()
-        if (cmd != "STATS") return r.readLine()
+        if (cmd != "STATS" && cmd != "SERIES") return r.readLine()
         val sb = StringBuilder()
         while (true) {
             val line = r.readLine() ?: break
@@ -732,6 +774,117 @@ private fun quicBulk(
     Runtime.getRuntime().halt(0)
 }
 
+private val HOT: Int = Integer.getInteger("probe.hot", 4)
+
+private val SERIES_MS: Long = java.lang.Long.getLong("probe.seriesMs", 20L)
+
+/**
+ * Loads that change over time, 64 connections on 4 server loops (connection k on loop (k + 1) % 4):
+ *  burst:B   4 connections on loop 1 burst at full speed for B ms every second; the rest light
+ *  wave:P    4 hot connections, all on one loop, that loop changes every P ms (a different 4 connections each time)
+ *  rise:T    every connection light; at T ms the 4 on loop 1 turn heavy and stay heavy
+ *  short:N   32 light connections; every 2 s a wave of N short connections (connect, 64 frames, close) arrives at once
+ */
+private fun tcpScenario(
+    host: String,
+    port: Int,
+    scenario: String,
+    seconds: Int,
+) {
+    val loops = Integer.getInteger("probe.serverLoops", 4)
+    val kind = scenario.substringBefore(':')
+    val arg = scenario.substringAfter(':').toLong()
+    val total = if (kind == "short") 32 else 64
+    val codec = FrameCodec()
+    val stop = CompletableDeferred<Unit>()
+    val ready = Array(total) { CompletableDeferred<Unit>() }
+    val t0 =
+        java.util.concurrent.atomic
+            .AtomicLong(Long.MAX_VALUE)
+
+    fun hot(
+        k: Int,
+        tMs: Long,
+    ): Boolean {
+        val loop = (k + 1) % loops
+        return when (kind) {
+            "burst" -> loop == 1 && k < HOT * loops && tMs >= 0 && tMs % 1000 < arg
+            "wave" -> {
+                if (tMs < 0) return false
+                val phase = (tMs / arg).toInt()
+                val hotLoop = phase % loops
+                val round = (phase / loops) % (total / (HOT * loops)).coerceAtLeast(1)
+                loop == hotLoop && (k / loops) in (round * HOT) until (round * HOT + HOT)
+            }
+            "rise" -> loop == 1 && k < HOT * loops && tMs >= arg
+            else -> false
+        }
+    }
+    for (k in 0 until total) {
+        if (k > 0) runBlocking { ready[k - 1].await() }
+        thread(name = "sc-$k", isDaemon = true) {
+            runBlocking {
+                val c = TcpConnection.connect(host, port + 1).orReturn { error("connect $k: $it") }
+                c.write(Frame(k.toLong()), codec).fold({ }, { error("hello $k: $it") })
+                c.read(codec) { f: Frame -> f.seq }.fold({ }, { error("hello echo $k: $it") })
+                ready[k].complete(Unit)
+                val f = Frame(1)
+                while (!stop.isCompleted) {
+                    val tMs = (System.nanoTime() - t0.get()) / 1_000_000
+                    if (hot(k, tMs)) {
+                        repeat(PIPELINE) { c.write(f, codec).fold({ }, { error("send: $it") }) }
+                        repeat(PIPELINE) { c.read(codec) { e: Frame -> e.seq }.fold({ }, { error("read: $it") }) }
+                    } else {
+                        c.write(f, codec).fold({ }, { error("send: $it") })
+                        c.read(codec) { e: Frame -> e.seq }.fold({ }, { error("read: $it") })
+                        LockSupport.parkNanos(LIGHT_INTERVAL_NS)
+                    }
+                }
+                c.close()
+            }
+        }
+    }
+    runBlocking { ready[total - 1].await() }
+    if (kind == "short") {
+        thread(name = "sc-waves", isDaemon = true) {
+            runBlocking(Dispatchers.IO) {
+                while (!stop.isCompleted) {
+                    val now = System.nanoTime()
+                    if (now >= t0.get()) {
+                        val wave =
+                            List(arg.toInt()) {
+                                launch {
+                                    val c = TcpConnection.connect(host, port + 1).orReturn { return@launch }
+                                    val f = Frame(1_000_000)
+                                    c.write(f, codec).fold({ }, { })
+                                    c.read(codec) { e: Frame -> e.seq }.fold({ }, { })
+                                    repeat(64) {
+                                        c.write(f, codec).fold({ }, { })
+                                        c.read(codec) { e: Frame -> e.seq }.fold({ }, { })
+                                    }
+                                    c.close()
+                                }
+                            }
+                        wave.forEach { it.join() }
+                    }
+                    kotlinx.coroutines.delay(2_000)
+                }
+            }
+        }
+    }
+    Ctl(host, port).use { ctl ->
+        Thread.sleep(2_000)
+        ctl.ask("RESET")
+        t0.set(System.nanoTime())
+        Thread.sleep(seconds * 1000L)
+        val series = ctl.ask("SERIES")
+        stop.complete(Unit)
+        println("# scenario=$scenario seconds=$seconds serverLoops=$loops seriesMs=$SERIES_MS")
+        print(series)
+    }
+    Runtime.getRuntime().halt(0)
+}
+
 fun main(args: Array<String>) {
     val role = args[0]
     val mode = args[1]
@@ -746,6 +899,7 @@ fun main(args: Array<String>) {
     } else {
         println("# client mode=$mode cpus=${Runtime.getRuntime().availableProcessors()} jdk=${System.getProperty("java.version")}")
         when (mode) {
+            "tcp-scenario" -> tcpScenario(host, port, args[4], args[5].toInt())
             "tcp-mix" -> tcpMix(host, port, args[4].toInt(), args[5].toInt(), args[6].toInt(), args[7])
             "tcp-echo" -> tcpEcho(host, port, args[4].toInt(), args[5].toInt())
             "quic-bulk" -> quicBulk(host, port, args[4].toInt(), args[5].toInt())
