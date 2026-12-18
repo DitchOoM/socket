@@ -2686,7 +2686,13 @@ public abstract interface class com/ditchoom/quic/QuicIncomingStream {
 
 public abstract interface class com/ditchoom/quic/QuicLayerAbove {
 	public abstract fun finish (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun owed (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/UnfinishedWhy;)Ljava/util/List;
+	public abstract fun owed (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/UnfinishedWhy;Lcom/ditchoom/quic/QuicLeft;)Ljava/util/List;
+}
+
+public final class com/ditchoom/quic/QuicLeft {
+	public fun <init> (Ljava/util/List;I)V
+	public final fun getDatagramsNotSent ()I
+	public final fun getStreams ()Ljava/util/List;
 }
 
 public final class com/ditchoom/quic/QuicLinkFacts : com/ditchoom/transport/LinkFacts {

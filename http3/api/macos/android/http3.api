@@ -4210,6 +4210,7 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportSession {
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportSessionCore {
+	public final fun askDrain ()Lcom/ditchoom/http/h3/webtransport/WebTransportDrainAsk;
 	public final fun awaitDrain (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun connectionGoingAway ()V
@@ -4299,6 +4300,12 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportSessionId {
 	public fun toString ()Ljava/lang/String;
 	public static fun toString-impl (J)Ljava/lang/String;
 	public final synthetic fun unbox-impl ()J
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportSessionUnfinished {
+	public final fun getId-_CnkweE ()J
+	public final fun getStreams ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportStream : com/ditchoom/http/h3/webtransport/WebTransportIncomingStream {
@@ -4547,6 +4554,14 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportSubprotocolReso
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnswered ()Ljava/lang/String;
 	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportUnfinished : com/ditchoom/transport/Unfinished {
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun getDatagramsNotSent ()I
+	public final fun getSessions ()Ljava/util/List;
+	public fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
 	public fun toString ()Ljava/lang/String;
 }
 

@@ -20,11 +20,6 @@ final enum class com.ditchoom.webtransport/TransportKind : kotlin/Enum<com.ditch
     final fun values(): kotlin/Array<com.ditchoom.webtransport/TransportKind> // com.ditchoom.webtransport/TransportKind.values|values#static(){}[0]
 }
 
-abstract interface com.ditchoom.webtransport/MultiplexedWebTransport { // com.ditchoom.webtransport/MultiplexedWebTransport|null[0]
-    abstract suspend fun close() // com.ditchoom.webtransport/MultiplexedWebTransport.close|close(){}[0]
-    abstract suspend fun openSession(kotlin/String, com.ditchoom.webtransport/WebTransportOptions = ...): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.webtransport/MultiplexedWebTransport.openSession|openSession(kotlin.String;com.ditchoom.webtransport.WebTransportOptions){}[0]
-}
-
 abstract interface com.ditchoom.webtransport/WebTransportSession { // com.ditchoom.webtransport/WebTransportSession|null[0]
     abstract val closeInfo // com.ditchoom.webtransport/WebTransportSession.closeInfo|{}closeInfo[0]
         abstract fun <get-closeInfo>(): com.ditchoom.webtransport/WebTransportCloseInfo? // com.ditchoom.webtransport/WebTransportSession.closeInfo.<get-closeInfo>|<get-closeInfo>(){}[0]
@@ -43,14 +38,6 @@ abstract interface com.ditchoom.webtransport/WebTransportSession { // com.ditcho
     abstract suspend fun openBidiStream(): com.ditchoom.io/ByteStream // com.ditchoom.webtransport/WebTransportSession.openBidiStream|openBidiStream(){}[0]
     abstract suspend fun openUniStream(): com.ditchoom.io/ByteSink // com.ditchoom.webtransport/WebTransportSession.openUniStream|openUniStream(){}[0]
     abstract suspend fun sendDatagram(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.webtransport/WebTransportSession.sendDatagram|sendDatagram(com.ditchoom.buffer.ReadBuffer){}[0]
-}
-
-abstract interface com.ditchoom.webtransport/WebTransportSupport { // com.ditchoom.webtransport/WebTransportSupport|null[0]
-    abstract suspend fun connect(kotlin/String, com.ditchoom.webtransport/WebTransportOptions = ...): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.webtransport/WebTransportSupport.connect|connect(kotlin.String;com.ditchoom.webtransport.WebTransportOptions){}[0]
-
-    abstract interface Multiplexed : com.ditchoom.webtransport/WebTransportSupport { // com.ditchoom.webtransport/WebTransportSupport.Multiplexed|null[0]
-        abstract suspend fun connectMultiplexed(kotlin/String, com.ditchoom.webtransport/WebTransportOptions = ...): com.ditchoom.webtransport/MultiplexedWebTransport // com.ditchoom.webtransport/WebTransportSupport.Multiplexed.connectMultiplexed|connectMultiplexed(kotlin.String;com.ditchoom.webtransport.WebTransportOptions){}[0]
-    }
 }
 
 sealed interface com.ditchoom.webtransport/WebTransportFailure { // com.ditchoom.webtransport/WebTransportFailure|null[0]
@@ -226,6 +213,15 @@ final class com.ditchoom.webtransport/WebTransportOptions { // com.ditchoom.webt
     final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportOptions.toString|toString(){}[0]
 }
 
+final class com.ditchoom.webtransport/WebTransportRejected : com.ditchoom.outcome/Rejected { // com.ditchoom.webtransport/WebTransportRejected|null[0]
+    constructor <init>(com.ditchoom.webtransport/WebTransportFailure) // com.ditchoom.webtransport/WebTransportRejected.<init>|<init>(com.ditchoom.webtransport.WebTransportFailure){}[0]
+
+    final val failure // com.ditchoom.webtransport/WebTransportRejected.failure|{}failure[0]
+        final fun <get-failure>(): com.ditchoom.webtransport/WebTransportFailure // com.ditchoom.webtransport/WebTransportRejected.failure.<get-failure>|<get-failure>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.webtransport/WebTransportRejected.toString|toString(){}[0]
+}
+
 final class com.ditchoom.webtransport/WebTransportStreamAbortedWithoutCodeException : com.ditchoom.webtransport/WebTransportStreamAbortException { // com.ditchoom.webtransport/WebTransportStreamAbortedWithoutCodeException|null[0]
     constructor <init>(kotlin/Throwable? = ...) // com.ditchoom.webtransport/WebTransportStreamAbortedWithoutCodeException.<init>|<init>(kotlin.Throwable?){}[0]
 }
@@ -248,23 +244,26 @@ open class com.ditchoom.webtransport/WebTransportException : kotlin/Exception { 
 sealed class com.ditchoom.webtransport/WebTransportStreamAbortException : com.ditchoom.webtransport/WebTransportException // com.ditchoom.webtransport/WebTransportStreamAbortException|null[0]
 
 final fun com.ditchoom.webtransport/networkCapabilities(): com.ditchoom.webtransport/NetworkCapabilities // com.ditchoom.webtransport/networkCapabilities|networkCapabilities(){}[0]
-final fun com.ditchoom.webtransport/webTransportSupport(): com.ditchoom.webtransport/WebTransportSupport // com.ditchoom.webtransport/webTransportSupport|webTransportSupport(){}[0]
+final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/connectWebTransport(kotlin/String, com.ditchoom.webtransport/WebTransportOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/WebTransportSession> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport@com.ditchoom.transport.ConnectionScope(kotlin.String;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/connectWebTransport(kotlin/String, com.ditchoom.webtransport/WebTransportOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportSession, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport@com.ditchoom.transport.ConnectionScope(kotlin.String;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportSession,0:0>){0§<kotlin.Any?>}[0]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.webtransport/connectWebTransport(kotlin/String, com.ditchoom.webtransport/WebTransportOptions = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportSession, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport(kotlin.String;com.ditchoom.webtransport.WebTransportOptions;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportSession,0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [apple]
 final class com.ditchoom.webtransport/Http3WebTransportConfig { // com.ditchoom.webtransport/Http3WebTransportConfig|null[0]
-    constructor <init>(com.ditchoom.quic/QuicOptions? = ..., com.ditchoom.transport/TransportConfig = ...) // com.ditchoom.webtransport/Http3WebTransportConfig.<init>|<init>(com.ditchoom.quic.QuicOptions?;com.ditchoom.transport.TransportConfig){}[0]
+    constructor <init>(com.ditchoom.quic/QuicOptions? = ...) // com.ditchoom.webtransport/Http3WebTransportConfig.<init>|<init>(com.ditchoom.quic.QuicOptions?){}[0]
 
-    final val connectionOptions // com.ditchoom.webtransport/Http3WebTransportConfig.connectionOptions|{}connectionOptions[0]
-        final fun <get-connectionOptions>(): com.ditchoom.transport/TransportConfig // com.ditchoom.webtransport/Http3WebTransportConfig.connectionOptions.<get-connectionOptions>|<get-connectionOptions>(){}[0]
     final val quicOptions // com.ditchoom.webtransport/Http3WebTransportConfig.quicOptions|{}quicOptions[0]
         final fun <get-quicOptions>(): com.ditchoom.quic/QuicOptions? // com.ditchoom.webtransport/Http3WebTransportConfig.quicOptions.<get-quicOptions>|<get-quicOptions>(){}[0]
 }
 
 // Targets: [apple]
-final suspend fun (com.ditchoom.webtransport/WebTransportSupport).com.ditchoom.webtransport/connect(kotlin/String, com.ditchoom.webtransport/Http3WebTransportConfig): com.ditchoom.webtransport/WebTransportSession // com.ditchoom.webtransport/connect|connect@com.ditchoom.webtransport.WebTransportSupport(kotlin.String;com.ditchoom.webtransport.Http3WebTransportConfig){}[0]
+final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/connectWebTransport(kotlin/String, com.ditchoom.webtransport/Http3WebTransportConfig, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.outcome/Outcome<com.ditchoom.webtransport/WebTransportSession> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport@com.ditchoom.transport.ConnectionScope(kotlin.String;com.ditchoom.webtransport.Http3WebTransportConfig;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
 
 // Targets: [apple]
-final suspend fun (com.ditchoom.webtransport/WebTransportSupport.Multiplexed).com.ditchoom.webtransport/connectMultiplexed(kotlin/String, com.ditchoom.webtransport/Http3WebTransportConfig): com.ditchoom.webtransport/MultiplexedWebTransport // com.ditchoom.webtransport/connectMultiplexed|connectMultiplexed@com.ditchoom.webtransport.WebTransportSupport.Multiplexed(kotlin.String;com.ditchoom.webtransport.Http3WebTransportConfig){}[0]
+final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.webtransport/connectWebTransport(kotlin/String, com.ditchoom.webtransport/Http3WebTransportConfig, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportSession, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport@com.ditchoom.transport.ConnectionScope(kotlin.String;com.ditchoom.webtransport.Http3WebTransportConfig;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportSession,0:0>){0§<kotlin.Any?>}[0]
+
+// Targets: [apple]
+final suspend fun <#A: kotlin/Any?> com.ditchoom.webtransport/connectWebTransport(kotlin/String, com.ditchoom.webtransport/Http3WebTransportConfig, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.webtransport/WebTransportSession, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.webtransport/connectWebTransport|connectWebTransport(kotlin.String;com.ditchoom.webtransport.Http3WebTransportConfig;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.webtransport.WebTransportSession,0:0>){0§<kotlin.Any?>}[0]
 
 // Targets: [js]
 abstract interface com.ditchoom.webtransport/ReadChunkJs { // com.ditchoom.webtransport/ReadChunkJs|null[0]

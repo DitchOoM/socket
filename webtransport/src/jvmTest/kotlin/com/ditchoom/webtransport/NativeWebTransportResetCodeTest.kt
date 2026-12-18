@@ -22,7 +22,6 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -43,7 +42,7 @@ class NativeWebTransportResetCodeTest {
     private val sessions = SessionOwner()
 
     @AfterTest
-    fun endSessions() = runBlocking { sessions.end() }
+    fun endSessions() = recordedBlocking { sessions.end() }
 
     private fun text(value: String): ReadBuffer =
         BufferFactory.managed().allocate(value.length.bytes).also {

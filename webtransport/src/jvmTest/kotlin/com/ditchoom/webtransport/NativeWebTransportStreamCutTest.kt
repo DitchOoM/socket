@@ -27,7 +27,6 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlin.test.AfterTest
@@ -51,7 +50,7 @@ class NativeWebTransportStreamCutTest {
     private val sessions = SessionOwner()
 
     @AfterTest
-    fun endSessions() = runBlocking { sessions.end() }
+    fun endSessions() = recordedBlocking { sessions.end() }
 
     private fun text(value: String): ReadBuffer =
         BufferFactory.managed().allocate(value.length.bytes).also {

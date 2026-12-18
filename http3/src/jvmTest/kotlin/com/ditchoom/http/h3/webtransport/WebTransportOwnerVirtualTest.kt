@@ -214,6 +214,27 @@ class WebTransportOwnerVirtualTest {
         }
 
     @Test
+    fun aSessionTheConnectionsEndCutBeforeTheCloseIsStillNamedByTheClosesReport() =
+        VirtualPair.with(options.forHttp3Server(WebTransportTransport.On), oneWay = 5.milliseconds) { pair ->
+            sessions(pair) {
+                // The server's end is immediate: the peer is gone, and the client's session ends with its connection before any close of ours.
+                val serverEnding = async { owner.shutdown(Shutdown.Immediate) }
+                pair.runUntil(within = 30.seconds) { serverEnding.isCompleted && clientEnd.isCompleted }
+                assertIs<WebTransportSessionEnd.ConnectionEnded>(clientEnd.await(), "the session was cut by the connection's end")
+                val closing = async { h3.close(Shutdown.Graceful()) }
+                pair.runUntil(within = 30.seconds) { closing.isCompleted }
+                val report = assertIs<ShutdownReport.Incomplete>(closing.await())
+                val wt = report.unfinished.filterIsInstance<WebTransportUnfinished>().single()
+                assertEquals(
+                    listOf(QuicStreamId(0)),
+                    wt.sessions.map { it.id.connectStream },
+                    "the session is named though it left the table",
+                )
+                assertIs<UnfinishedWhy.PeerGone>(wt.why)
+            }
+        }
+
+    @Test
     fun aSessionThatEndedBeforeTheCloseIsNotListed() =
         VirtualPair.with(options.forHttp3Server(WebTransportTransport.On), oneWay = 5.milliseconds) { pair ->
             sessions(pair) {
