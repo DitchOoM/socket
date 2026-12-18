@@ -23,7 +23,6 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -119,7 +118,7 @@ internal class TickCodec(
 internal class Wire(
     private val config: TransportConfig,
 ) {
-    private var server: BoundServer? = null
+    private var server: TcpListener? = null
     private val accepted = CompletableDeferred<TcpConnection>()
     private var serving: Job? = null
     lateinit var client: TcpClientConnection
@@ -145,7 +144,7 @@ internal class Wire(
     suspend fun close() {
         client.close()
         serving?.cancel()
-        server?.close()
+        server?.stopAccepting()
     }
 }
 

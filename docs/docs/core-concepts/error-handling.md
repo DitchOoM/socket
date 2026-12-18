@@ -39,7 +39,7 @@ A connect never throws for a network outcome. It answers an `Outcome`: the socke
 
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
-TcpConnection.connect("example.com", 443, config) {
+connectTcp("example.com", 443, config) {
     write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n") }
         .fold({ read { readString() } }, { Outcome.failed(it) })
 }.fold(

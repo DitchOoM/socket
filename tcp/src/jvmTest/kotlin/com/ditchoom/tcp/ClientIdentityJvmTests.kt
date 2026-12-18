@@ -12,7 +12,6 @@ import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
@@ -51,11 +50,10 @@ class ClientIdentityJvmTests {
                 seen.complete((this.tls as Tls.Negotiated).peerCertificates)
                 echoUntilEnd()
             }) { port ->
-                TcpConnection
-                    .connect("127.0.0.1", port, config(TlsConfig.Insecure.withClientIdentity(clientKeys.pemIdentity()))) {
-                        writeString("mtls")
-                        assertEquals("mtls", readString(deadline = 5.seconds))
-                    }.orReturn { error("no connection: $it") }
+                connectTcp("127.0.0.1", port, config(TlsConfig.Insecure.withClientIdentity(clientKeys.pemIdentity()))) {
+                    writeString("mtls")
+                    assertEquals("mtls", readString(deadline = 5.seconds))
+                }.orReturn { error("no connection: $it") }
                 val peer = assertIs<PeerCertificates.Presented>(withTimeout(10.seconds) { seen.await() })
                 val der = peer.chain.single()
                 assertEquals(clientKeys.certificate.encoded.toList(), List(der.remaining()) { der[der.position() + it] })
@@ -66,11 +64,10 @@ class ClientIdentityJvmTests {
     fun aPkcs12ClientIdentityIsPresentedToo() =
         runBlocking {
             withTlsServer(ClientIdentityJvmTests::class, tls()) { port ->
-                TcpConnection
-                    .connect("127.0.0.1", port, config(TlsConfig.Insecure.withClientIdentity(clientKeys.pkcs12Identity()))) {
-                        writeString("p12")
-                        assertEquals("p12", readString(deadline = 5.seconds))
-                    }.orReturn { error("no connection: $it") }
+                connectTcp("127.0.0.1", port, config(TlsConfig.Insecure.withClientIdentity(clientKeys.pkcs12Identity()))) {
+                    writeString("p12")
+                    assertEquals("p12", readString(deadline = 5.seconds))
+                }.orReturn { error("no connection: $it") }
             }
         }
 
@@ -86,11 +83,10 @@ class ClientIdentityJvmTests {
                 // TLS 1.3 completes the client's handshake before the server's verdict arrives: the refusal reaches the client on
                 // its first read, and the server's observer hears it whatever the client saw.
                 assertFails {
-                    TcpConnection
-                        .connect("127.0.0.1", port, config(TlsConfig.Insecure)) {
-                            writeString("x")
-                            readString(deadline = 5.seconds)
-                        }.orReturn { error("no connection: $it") }
+                    connectTcp("127.0.0.1", port, config(TlsConfig.Insecure)) {
+                        writeString("x")
+                        readString(deadline = 5.seconds)
+                    }.orReturn { error("no connection: $it") }
                 }
                 val why = assertIs<ClientCertificateRejectedException>(events.next<HandshakeRefused>().failure)
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
@@ -104,12 +100,11 @@ class ClientIdentityJvmTests {
             val bad = TlsIdentity.pem(junk, TestKeys.buffer(clientKeys.keyPem.encodeToByteArray()))
             withTlsServer(ClientIdentityJvmTests::class, tls()) { port ->
                 val failure =
-                    TcpConnection
-                        .connect(
-                            "127.0.0.1",
-                            port,
-                            config(TlsConfig.Insecure.withClientIdentity(bad)),
-                        ) { }
+                    connectTcp(
+                        "127.0.0.1",
+                        port,
+                        config(TlsConfig.Insecure.withClientIdentity(bad)),
+                    ) { }
                         .fold({ null }, { it })
                 val reason = assertIs<Unreachable>(failure).why
                 assertIs<ConnectionFailureReason.TlsIdentityUnusable>(reason)

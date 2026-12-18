@@ -28,8 +28,7 @@ class LinuxTlsDuplexTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
-                TcpConnection
-                    .connect(
+                connectTcp(
                         "127.0.0.1",
                         server.port,
                         (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
@@ -69,8 +68,7 @@ class LinuxTlsDuplexTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
-                TcpConnection
-                    .connect(
+                connectTcp(
                         "127.0.0.1",
                         server.port,
                         (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),

@@ -7,12 +7,12 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
@@ -28,7 +28,7 @@ import kotlin.coroutines.resumeWithException
 @OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
 class NodeTcpListener(
     private val config: TransportConfig = TransportConfig.Default,
-) : TcpListener,
+) : PlatformTcpListener,
     TlsTerminatingServer {
     private var server: Server? = null
 

@@ -4,13 +4,13 @@ package com.ditchoom.tcp.retained
 
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
@@ -217,7 +217,7 @@ class RetainedMemoryTest {
             } finally {
                 peer.close()
                 serving.cancelAndJoin()
-                server.close()
+                server.stopAccepting()
             }
         }
     }

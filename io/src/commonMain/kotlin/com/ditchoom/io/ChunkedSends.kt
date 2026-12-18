@@ -122,6 +122,8 @@ open class ChunkedSends(
         then: suspend () -> Unit,
     ): Boolean = pending.load()?.closeAfterFlush(policy, owed, then) ?: false
 
+    final override fun owedBytes(): Long = pending.load()?.owedBytes() ?: 0L
+
     final override fun close() {
         if (stagingCell.isInitialized()) stagingCell.value.close()
     }

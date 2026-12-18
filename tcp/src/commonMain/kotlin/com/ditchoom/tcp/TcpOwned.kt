@@ -1,0 +1,279 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class, ExperimentalAtomicApi::class)
+
+package com.ditchoom.tcp
+
+import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.bytes
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.EndCode
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.CloseWaits
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Where
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Counted
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.KernelAcks
+import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Owned
+import com.ditchoom.transport.OwnedEnd
+import com.ditchoom.transport.Placed
+import com.ditchoom.transport.ScopeEnded
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.SocketReads
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpOwnership
+import com.ditchoom.transport.Unfinished
+import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.transport.askedClose
+import com.ditchoom.transport.inBackground
+import com.ditchoom.transport.shutdownReportOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.time.Duration
+
+/**
+ * What a TCP connection (and a TLS one: its counts are plaintext) left at its end, in [TcpDelivery]'s words. Only a connection
+ * that ended with something missing has one; a connection that ended gracefully, in time, leaves none.
+ *
+ * ```
+ * for (u in report.unfinished) if (u is TcpUnfinished) outbox.keep(u.notSent)
+ * ```
+ */
+@ConsistentCopyVisibility
+data class TcpUnfinished internal constructor(
+    override val at: Where.Link,
+    override val why: UnfinishedWhy,
+    /** Bytes written that never left our library: safe to send again. */
+    val notSent: ByteCount,
+    /**
+     * Bytes handed to the system that the peer has not acknowledged: counted where the system shows it (Linux native: the
+     * kernel's send queue; Apple: what Network.framework still holds), [Counted.NotVisible] on JVM, Android and Node. Never a guess.
+     */
+    val sentNoAck: Counted,
+) : Unfinished
+
+/** What a connection owes at one moment. */
+private class Owing(
+    val notSent: Long,
+    val sentNoAck: Counted,
+)
+
+/**
+ * A TCP connection as its owner holds it. Every end may come twice or at once (a refused open ends the connection while the owner's
+ * end may too, and a handler may close it): the first graceful end issues the close, the immediate end resets, and each answers from
+ * what the connection owed when it began.
+ */
+internal class OwnedTcp(
+    val connection: TcpConnection,
+    private val reads: SocketReads?,
+    override val at: Where.Link,
+    override val onThrow: OnThrow,
+    private val onDrain: (suspend TcpConnection.() -> Unit)?,
+) : Owned,
+    TcpOwnership {
+    private val held = AtomicReference<Held?>(null)
+    private val over = CompletableDeferred<End>()
+    private val closeIssued = AtomicBoolean(false)
+    private val threwTold = AtomicBoolean(false)
+
+    private class Held(
+        val owner: ConnectionScope,
+        val place: Placed,
+    )
+
+    fun placedOn(
+        owner: ConnectionScope,
+        place: Placed,
+    ) {
+        held.store(Held(owner, place))
+    }
+
+    /** The link is over (its final close ran): it leaves its owner, and an end that waits for it goes on. */
+    fun ended(end: End) {
+        over.complete(end)
+        held.load()?.let { it.owner.leave(it.place) }
+    }
+
+    private fun owing(): Owing {
+        val acks = connection as? KernelAcks
+        val unacked = acks?.unackedBytes() ?: -1L
+        return Owing(
+            connection.scopedSends.owedBytes(),
+            if (unacked >= 0L) Counted.Known(unacked.bytes) else Counted.NotVisible,
+        )
+    }
+
+    override suspend fun endGracefully(
+        by: ScopeEnd,
+        within: Duration,
+    ): OwnedEnd {
+        if (onDrain != null && by.isDrain()) runDrain()
+        return gracefully(CloseAsker.Owner(by))
+    }
+
+    override suspend fun endImmediately(
+        by: ScopeEnd,
+        why: UnfinishedWhy,
+    ): OwnedEnd = immediately(CloseAsker.Owner(by), why)
+
+    /** Our own "please move": runs once, right before a drain's graceful end; what it throws never stops the end. */
+    private suspend fun runDrain() {
+        try {
+            onDrain?.invoke(connection)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // The goodbye comes next either way.
+        }
+    }
+
+    /** Asks for the graceful close once and returns: it finishes in the background, as [TcpConnection.close] does, and the connection leaves its owner when it is over. */
+    suspend fun askClose(by: CloseAsker) {
+        if (!over.isCompleted && closeIssued.compareAndSet(expectedValue = false, newValue = true)) {
+            val owed = connection.scopedSends.owedBytes()
+            reads?.askedClose(if (owed > 0L) CloseWaits.OwedWrites else CloseWaits.Nothing, by)
+            connection.close()
+            if (reads == null) over.complete(End.WeClosed(EndCode.None))
+        }
+    }
+
+    /** Said goodbye and closed: what is written leaves first, in the background; answers when the link is over. Gives way to a cancel. */
+    private suspend fun gracefully(by: CloseAsker): OwnedEnd {
+        askClose(by)
+        val end = over.await()
+        return when (end) {
+            End.PeerFinished, End.WeFinished, is End.WeClosed -> OwnedEnd.Clean
+            else -> unfinishedBy(UnfinishedWhy.PeerGone(end), owing())
+        }
+    }
+
+    /** Resets the connection now: what is unsent is dropped, no close_notify, no FIN. */
+    private fun immediately(
+        by: CloseAsker,
+        why: UnfinishedWhy,
+    ): OwnedEnd {
+        val before = owing()
+        reads?.askedClose(CloseWaits.Immediate, by)
+        connection.abort()
+        if (reads == null) over.complete(End.WeReset(EndCode.None))
+        return unfinishedBy(why, before)
+    }
+
+    private fun unfinishedBy(
+        why: UnfinishedWhy,
+        owing: Owing,
+    ): OwnedEnd {
+        val acked = owing.sentNoAck
+        val missing = owing.notSent > 0L || (acked is Counted.Known && acked.bytes.inWholeBytes > 0L)
+        return when {
+            missing -> OwnedEnd.of(TcpUnfinished(at, why, owing.notSent.bytes, acked))
+            // Nobody can see whether the last bytes arrived, and the end was not the peer's answer to our goodbye.
+            acked is Counted.NotVisible -> OwnedEnd.unseen()
+            else -> OwnedEnd.Clean
+        }
+    }
+
+    /** The code of the app's that runs for this connection threw: end it as [onThrow] says. A second throw does nothing. */
+    override fun handlerThrew(cause: Throwable) {
+        if (!threwTold.compareAndSet(expectedValue = false, newValue = true)) return
+        reads?.threw(cause)
+        when (onThrow) {
+            OnThrow.Cut -> {
+                connection.abort()
+                if (reads == null) over.complete(End.WeReset(EndCode.None))
+            }
+            OnThrow.Finish ->
+                inBackground {
+                    withContext(NonCancellable) { gracefully(CloseAsker.App) }
+                }
+        }
+    }
+
+    /** One connection ending alone, [how]: its own report; it leaves its owner. */
+    suspend fun closeAlone(how: Shutdown): ShutdownReport {
+        val end =
+            when (how) {
+                Shutdown.Immediate -> immediately(CloseAsker.App, UnfinishedWhy.Immediate)
+                is Shutdown.Graceful ->
+                    withTimeoutOrNull(how.within) { gracefully(CloseAsker.App) }
+                        ?: withContext(NonCancellable) { immediately(CloseAsker.App, UnfinishedWhy.LimitReached) }
+            }
+        held.load()?.let { it.owner.leave(it.place) }
+        return shutdownReportOf(end.unfinished, end.unseen)
+    }
+
+    private fun ScopeEnd.isDrain(): Boolean =
+        when (this) {
+            ScopeEnd.Drained -> true
+            is ScopeEnd.ParentEnded -> parent.isDrain()
+            else -> false
+        }
+
+    override fun toString(): String = "OwnedTcp($at)"
+}
+
+/**
+ * Takes this connection onto [owner]: it ends with the owner, and leaves it when it ends by itself. Answers null when the owner
+ * began to end meanwhile: the connection was closed (nothing waits for it) and the open answers `ScopeEnded`.
+ */
+internal suspend fun TcpConnection.takenOnto(
+    owner: ConnectionScope,
+    at: Where.Link,
+    onThrow: OnThrow,
+    onDrain: (suspend TcpConnection.() -> Unit)? = null,
+): OwnedTcp? {
+    val reads = scopedReads as? SocketReads
+    val owned = OwnedTcp(this, reads, at, onThrow, onDrain)
+    val place = owner.admit(owned)
+    if (place == null) {
+        owner.refuse(owned)
+        return null
+    }
+    owned.placedOn(owner, place)
+    reads?.heldBy(owned)
+    reads?.onEnded { owned.ended(it) }
+    return owned
+}
+
+/** What a connection's facts are named by: the name it was dialled or accepted under, else one made now. */
+internal fun TcpConnection.linkName(): Where.Link = (scopedReads as? SocketReads)?.observedAt ?: LinkNames.next("tcp")
+
+/**
+ * Takes [connection], which just connected, onto this owner (see [takenOnto]): `ScopeEnded` when the owner began to end between
+ * the open's first check and now.
+ */
+internal suspend fun ConnectionScope.holding(
+    connection: TcpConnection,
+    onThrow: OnThrow,
+): Outcome<TcpConnection> {
+    val owned = connection.takenOnto(this, connection.linkName(), onThrow)
+    return if (owned != null) Outcome.ok(connection) else Outcome.failed(refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
+}
+
+/**
+ * Ends this connection on its own, [how], and answers its report: [ShutdownReport.Clean], or what it left undelivered as a
+ * [TcpUnfinished]. [Shutdown.Graceful] says what was written, says goodbye (under TLS: close_notify first) and closes, within its
+ * limit; what is left at the limit ends as with [Shutdown.Immediate], a reset. The connection leaves its owner. Safe to call twice.
+ * `close()` is the same as `close(Shutdown.Graceful())` without waiting for the end.
+ */
+suspend fun TcpConnection.close(how: Shutdown): ShutdownReport {
+    val owned = (scopedReads as? SocketReads)?.ownership as? OwnedTcp
+    if (owned != null) return owned.closeAlone(how)
+    // A connection no owner holds (a test's fake): the plain close or reset, and nothing to report.
+    when (how) {
+        Shutdown.Immediate -> abort()
+        is Shutdown.Graceful -> close()
+    }
+    return ShutdownReport.Clean
+}

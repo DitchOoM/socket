@@ -3,10 +3,9 @@ package com.ditchoom.tcp.harness
 import com.ditchoom.buffer.Charset
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
@@ -79,14 +78,13 @@ internal object Toxiproxy {
      */
     suspend fun isToxiproxyAvailable(): Boolean =
         try {
-            TcpConnection
-                .connect(
-                    harnessHost(),
-                    HarnessConfig.toxiproxyApiPort,
-                    TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds),
-                ) {
-                    // immediate close — we just needed to know the API is alive
-                }.orReturn { error("no connection: $it") }
+            connectTcp(
+                harnessHost(),
+                HarnessConfig.toxiproxyApiPort,
+                TransportConfig.Default.leaked().withConnectTimeout(500.milliseconds),
+            ) {
+                // immediate close — we just needed to know the API is alive
+            }.orReturn { error("no connection: $it") }
             true
         } catch (_: Throwable) {
             false
@@ -278,28 +276,27 @@ internal object Toxiproxy {
                 if (requestBody != null) append(requestBody)
             }
         return try {
-            TcpConnection
-                .connect(host, HarnessConfig.toxiproxyApiPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                    val socket = this
-                    socket.writeString(request, Charset.UTF8, 5.seconds)
-                    // Drain the response until the peer closes. `Connection: close`
-                    // on the request guarantees toxiproxy FINs the socket after the
-                    // body — so `read()` returns SocketClosedException.EndOfStream
-                    // (or platform equivalent) which we treat as "done draining".
-                    val full = StringBuilder()
-                    try {
-                        while (true) {
-                            val chunk = socket.readBuffer(5.seconds)
-                            val remaining = chunk.remaining()
-                            repeat(remaining) {
-                                full.append(chunk.readByte().toInt().toChar())
-                            }
+            connectTcp(host, HarnessConfig.toxiproxyApiPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                val socket = this
+                socket.writeString(request, Charset.UTF8, 5.seconds)
+                // Drain the response until the peer closes. `Connection: close`
+                // on the request guarantees toxiproxy FINs the socket after the
+                // body — so `read()` returns SocketClosedException.EndOfStream
+                // (or platform equivalent) which we treat as "done draining".
+                val full = StringBuilder()
+                try {
+                    while (true) {
+                        val chunk = socket.readBuffer(5.seconds)
+                        val remaining = chunk.remaining()
+                        repeat(remaining) {
+                            full.append(chunk.readByte().toInt().toChar())
                         }
-                    } catch (_: SocketClosedException) {
-                        // peer FIN — full response received
                     }
-                    parseHttpResponse(full.toString(), method, path)
-                }.orReturn { error("no connection: $it") }
+                } catch (_: SocketClosedException) {
+                    // peer FIN — full response received
+                }
+                parseHttpResponse(full.toString(), method, path)
+            }.orReturn { error("no connection: $it") }
         } catch (e: IllegalStateException) {
             throw e
         } catch (e: Throwable) {

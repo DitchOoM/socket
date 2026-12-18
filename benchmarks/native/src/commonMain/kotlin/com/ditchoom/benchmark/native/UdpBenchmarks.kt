@@ -12,14 +12,13 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.BoundServer
-import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
@@ -101,7 +100,7 @@ internal class TcpUdpMixed(
     private val host: String = "127.0.0.1",
 ) : Bench("tcpUdpMixed$size${hostSuffix(host)}", Bench.Kind.Latency) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var server: BoundServer
+    private lateinit var server: TcpListener
     private lateinit var client: TcpConnection
     private lateinit var request: PlatformBuffer
     private val udp = UdpPair(size, host)
@@ -118,7 +117,7 @@ internal class TcpUdpMixed(
 
     override suspend fun tearDown() {
         client.close()
-        server.close()
+        server.stopAccepting()
         serverScope.cancel()
         request.freeIfNeeded()
         udp.tearDown()

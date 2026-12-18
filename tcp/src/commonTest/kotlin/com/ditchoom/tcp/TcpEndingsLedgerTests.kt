@@ -12,8 +12,6 @@ import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Tcp
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
@@ -95,11 +93,10 @@ class TcpEndingsLedgerTests {
                     .leaked()
                     .withConnectTimeout(10.seconds)
                     .let { if (tls) it.withTls(TlsConfig.Insecure) else it }
-            TcpConnection
-                .connect("127.0.0.1", server.port, client) {
-                    withTimeout(10.seconds) { handling.await() }
-                    if (ending == Ending.ServerStopsWhileHandlerWaits) serving.cancelAndJoin()
-                }.orReturn { fail("$ending tls=$tls: no connection: $it") }
+            connectTcp("127.0.0.1", server.port, client) {
+                withTimeout(10.seconds) { handling.await() }
+                if (ending == Ending.ServerStopsWhileHandlerWaits) serving.cancelAndJoin()
+            }.orReturn { fail("$ending tls=$tls: no connection: $it") }
             val seen = ArrayList<Observed>()
             withTimeout(10.seconds) {
                 while (seen.count { it is Ended } < 1) seen += events.channel.receive()
@@ -112,7 +109,7 @@ class TcpEndingsLedgerTests {
             )
         } finally {
             serving.cancelAndJoin()
-            server.close()
+            server.stopAccepting()
         }
     }
 }

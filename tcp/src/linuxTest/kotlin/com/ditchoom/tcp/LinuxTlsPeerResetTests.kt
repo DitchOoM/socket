@@ -74,8 +74,7 @@ class LinuxTlsPeerResetTests {
                 val server = ResettingTlsServer()
                 try {
                     val reset = async(Dispatchers.IO) { server.acceptHandshakeAndReset() }
-                    TcpConnection
-                        .connect(
+                    connectTcp(
                             "127.0.0.1",
                             server.port,
                             (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),

@@ -9,8 +9,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.allocate
-import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.bindTcp
 import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.FaultScheduleCodec
@@ -22,7 +21,6 @@ import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.writeString
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
@@ -44,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
  * The `udp-toxi` relay sidecar (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §5, §11.1) — the UDP/QUIC analogue
  * of toxiproxy, which is TCP-only. It runs the harness's **two-plane** design:
  *
- *  - **Control plane (TCP):** a hand-rolled HTTP/1.1 REST API over the library's own [TcpListener]
+ *  - **Control plane (TCP):** a hand-rolled HTTP/1.1 REST API over the library's own [com.ditchoom.tcp.TcpListener]
  *    (same technique as the harness controller), driven by [com.ditchoom.testsuite.harness.UdpToxiClient].
  *    It provisions named relays and installs a per-direction [FaultSchedule], deserialized with the
  *    shared [FaultScheduleCodec] — so the relay drives the exact [ImpairmentEngine] the in-process
@@ -83,10 +81,11 @@ object UdpToxiServer {
     ) {
         supervisorScope {
             val relayScope = this
-            val server = TcpListener.bind(controlPort, host = controlBindHost).orReturn { error("[UdpToxiServer] not bound: $it") }
-            println("[UdpToxiServer] control plane listening on $controlBindHost:${server.port}")
-            // A connection's failure (hangup, malformed request, timeout) ends only that connection.
-            server.serve { handle(this, relayScope) }
+            bindTcp(controlPort, host = controlBindHost) {
+                println("[UdpToxiServer] control plane listening on $controlBindHost:$port")
+                // A connection's failure (hangup, malformed request, timeout) ends only that connection.
+                serve { handle(this, relayScope) }
+            }.orReturn { error("[UdpToxiServer] not bound: $it") }
         }
     }
 

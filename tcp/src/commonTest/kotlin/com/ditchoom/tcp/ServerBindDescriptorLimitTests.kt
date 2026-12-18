@@ -14,7 +14,6 @@ import com.ditchoom.sansio.Observer
 import com.ditchoom.transport.DescriptorLimitLow
 import com.ditchoom.transport.DescriptorLimitPolicy
 import com.ditchoom.transport.LOW_DESCRIPTOR_LIMIT
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -53,7 +52,7 @@ class ServerBindDescriptorLimitTests {
                     assertEquals(expected, lows.isNotEmpty(), "policy $policy, limit $soft, told $lows")
                     lows.forEach { assertIs<DescriptorLimit.Soft>(it.limits.soft) }
                 } finally {
-                    server.close()
+                    server.stopAccepting()
                 }
             }
         }

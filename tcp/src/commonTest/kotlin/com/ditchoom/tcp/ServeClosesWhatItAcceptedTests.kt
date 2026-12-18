@@ -4,8 +4,8 @@ package com.ditchoom.tcp
 
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -45,7 +45,7 @@ class ServeClosesWhatItAcceptedTests {
             assertFalse(socket.isOpen, "an accepted socket is closed even when its handler never ran")
         }
 
-    private object NoListener : TcpListener {
+    private object NoListener : PlatformTcpListener {
         override suspend fun bind(
             port: Int,
             host: String?,

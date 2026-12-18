@@ -3,8 +3,8 @@ package com.ditchoom.tcp
 import com.ditchoom.io.IoDsl
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.flow.Flow
 
@@ -19,23 +19,23 @@ import kotlinx.coroutines.flow.Flow
  */
 internal const val LOOPBACK_V4 = "127.0.0.1"
 
-/** [TcpListener.bind] on [LOOPBACK_V4]. */
-internal suspend fun TcpListener.bindLoopback(
+/** [PlatformTcpListener.bind] on [LOOPBACK_V4]. */
+internal suspend fun PlatformTcpListener.bindLoopback(
     port: Int = -1,
     backlog: Int = 0,
 ): Flow<TcpConnection> = bind(port, LOOPBACK_V4, backlog)
 
-/** [TcpListener.Companion.bind] on [LOOPBACK_V4]. */
+/** The library's own ownerless bind, on [LOOPBACK_V4]. */
 internal suspend fun TcpListener.Companion.bindLoopback(
     port: Int,
     config: TransportConfig = TransportConfig.Default.leaked(),
     backlog: Int = 0,
-): Outcome<BoundServer> = bind(port, config, LOOPBACK_V4, backlog)
+): Outcome<TcpListener> = bind(port, config, LOOPBACK_V4, backlog)
 
-/** [TcpListener.Companion.bind]'s block form, on [LOOPBACK_V4]. */
+/** [bindTcp]'s ownerless block form, on [LOOPBACK_V4]. */
 internal suspend fun <R> TcpListener.Companion.bindLoopback(
     port: Int,
     config: TransportConfig = TransportConfig.Default.leaked(),
     backlog: Int = 0,
-    block: @IoDsl suspend BoundServer.() -> R,
-): Outcome<R> = bind(port, config, LOOPBACK_V4, backlog, block)
+    block: @IoDsl suspend TcpListener.() -> R,
+): Outcome<R> = bindTcp(port, config, LOOPBACK_V4, backlog, block = block)

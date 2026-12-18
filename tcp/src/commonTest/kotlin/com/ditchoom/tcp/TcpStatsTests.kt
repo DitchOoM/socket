@@ -16,7 +16,6 @@ import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkStats
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.cancelAndJoin
@@ -49,17 +48,16 @@ class TcpStatsTests {
         try {
             coroutineScope {
                 val serving = launch { server.serve { echoOnce(this) } }
-                TcpConnection
-                    .connect(LOOPBACK, port, config) {
-                        connection = this
-                        write("hello", TextCodec).orReturn { fail("not sent: $it") }
-                        assertEquals("hello", read(TextCodec) { text: String -> text }.orReturn { fail("not read: $it") })
-                        during = stats()
-                    }.orReturn { fail("not connected: $it") }
+                connectTcp(LOOPBACK, port, config) {
+                    connection = this
+                    write("hello", TextCodec).orReturn { fail("not sent: $it") }
+                    assertEquals("hello", read(TextCodec) { text: String -> text }.orReturn { fail("not read: $it") })
+                    during = stats()
+                }.orReturn { fail("not connected: $it") }
                 serving.cancelAndJoin()
             }
         } finally {
-            server.close()
+            server.stopAccepting()
         }
         return during to connection!!
     }

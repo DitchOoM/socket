@@ -2,10 +2,9 @@ package com.ditchoom.testsuite.controller
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.bindTcp
 import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.seconds
@@ -13,7 +12,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * W6 harness control-plane controller (RFC_DETERMINISTIC_SIMULATION §7).
  *
- * A tiny hand-rolled HTTP/1.1 server over the library's own [TcpListener] (the
+ * A tiny hand-rolled HTTP/1.1 server over the library's own [com.ditchoom.tcp.TcpListener] (the
  * server-side mirror of the root module's `Toxiproxy.kt` client technique — no
  * third-party HTTP dependency, no JSON library; the manifest is pure ASCII so
  * `Content-Length` in characters equals bytes). Runs as the `controller` service in
@@ -101,10 +100,11 @@ object HarnessController {
         port: Int,
     ) {
         val manifest = manifestJson()
-        val server = TcpListener.bind(port, host = bindHost).orReturn { error("[HarnessController] not bound: $it") }
-        println("[HarnessController] listening on $bindHost:${server.port}")
-        // A connection's failure (client hangup, malformed request, read timeout) ends only that connection.
-        server.serve { handle(this, manifest) }
+        bindTcp(port, host = bindHost) {
+            println("[HarnessController] listening on $bindHost:${this.port}")
+            // A connection's failure (client hangup, malformed request, read timeout) ends only that connection.
+            serve { handle(this, manifest) }
+        }.orReturn { error("[HarnessController] not bound: $it") }
     }
 
     private suspend fun handle(

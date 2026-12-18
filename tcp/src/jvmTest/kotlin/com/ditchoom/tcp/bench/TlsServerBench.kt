@@ -9,15 +9,14 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TlsClientContexts
 import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.echoUntilEnd
 import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.tcp.testServerTlsContext
 import com.ditchoom.tcp.writeAll
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
@@ -157,7 +156,7 @@ private class TlsServerBench(
                 port = bound.port
                 stop = {
                     serving.cancel()
-                    bound.close()
+                    bound.stopAccepting()
                 }
             } else {
                 val server =
@@ -259,25 +258,24 @@ private class TlsServerBench(
         samples: LongArray? = null,
     ) {
         if (oursClient) {
-            TcpConnection
-                .connect("127.0.0.1", port, clientConfig) {
-                    val socket = this
-                    val message = BufferFactory.managed().allocate(size.bytes)
-                    repeat(trips) { i ->
-                        val t0 = System.nanoTime()
-                        message.resetForWrite()
-                        repeat(size) { message.writeByte(7) }
-                        message.resetForRead()
-                        socket.writeAll(message)
-                        var back = 0
-                        while (back < size) {
-                            val b = socket.readCopyOrNull(Deadline.Within(20.seconds)) ?: error("the echo ended")
-                            back += b.remaining()
-                            b.freeIfNeeded()
-                        }
-                        if (samples != null) samples[i] = System.nanoTime() - t0
+            connectTcp("127.0.0.1", port, clientConfig) {
+                val socket = this
+                val message = BufferFactory.managed().allocate(size.bytes)
+                repeat(trips) { i ->
+                    val t0 = System.nanoTime()
+                    message.resetForWrite()
+                    repeat(size) { message.writeByte(7) }
+                    message.resetForRead()
+                    socket.writeAll(message)
+                    var back = 0
+                    while (back < size) {
+                        val b = socket.readCopyOrNull(Deadline.Within(20.seconds)) ?: error("the echo ended")
+                        back += b.remaining()
+                        b.freeIfNeeded()
                     }
-                }.orReturn { error("no connection: $it") }
+                    if (samples != null) samples[i] = System.nanoTime() - t0
+                }
+            }.orReturn { error("no connection: $it") }
         } else {
             val socket = trustAll.socketFactory.createSocket("127.0.0.1", port) as SSLSocket
             socket.tcpNoDelay = true

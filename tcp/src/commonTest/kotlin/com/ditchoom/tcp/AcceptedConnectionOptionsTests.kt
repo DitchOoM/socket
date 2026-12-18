@@ -5,8 +5,8 @@ package com.ditchoom.tcp
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +36,7 @@ class AcceptedConnectionOptionsTests {
 
     private suspend fun heldByAccepted(config: TransportConfig): HeldTcpOptions {
         prepareToReadTcpOptions()
-        val server = TcpListener.allocate(config)
+        val server = PlatformTcpListener.allocate(config)
         val accepted = server.bind(host = LOOPBACK_V4)
         val held = CompletableDeferred<HeldTcpOptions>()
         val release = CompletableDeferred<Unit>()
@@ -53,8 +53,7 @@ class AcceptedConnectionOptionsTests {
                 }
             }
         try {
-            return TcpConnection
-                .connect(LOOPBACK_V4, server.port()) { held.await() }
+            return connectTcp(LOOPBACK_V4, server.port()) { held.await() }
                 .orReturn { error("no connection: $it") }
         } finally {
             release.complete(Unit)

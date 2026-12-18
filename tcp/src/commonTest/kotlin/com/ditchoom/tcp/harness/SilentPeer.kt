@@ -4,8 +4,8 @@ import com.ditchoom.buffer.Charset
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
@@ -26,12 +26,12 @@ import kotlin.time.TimeSource
 
 /**
  * The deterministic **"silent peer"** fixture required by
- * `RFC_READ_TIMEOUT_CONTRACT.md` §6: an in-process [TcpListener] that accepts
+ * `RFC_READ_TIMEOUT_CONTRACT.md` §6: an in-process [PlatformTcpListener] that accepts
  * a single client connection and then **never writes and never closes it**.
  *
  * This is the TCP analogue of QUIC's [`ManualDriverClock`]/`ImpairingProxy`
  * determinism seams — it needs no Docker, no public host, and no netem: it is
- * the library's own [TcpListener] on loopback, so the identical `commonTest`
+ * the library's own [PlatformTcpListener] on loopback, so the identical `commonTest`
  * assertions run on every platform that has `FULL_SOCKET_ACCESS`.
  *
  * The peer is *controllable* so the non-destructiveness assertions (RFC §6
@@ -46,7 +46,7 @@ import kotlin.time.TimeSource
  * than leaking past the test.
  */
 class SilentPeer private constructor(
-    private val server: TcpListener,
+    private val server: PlatformTcpListener,
     private val scope: CoroutineScope,
     private val accepted: CompletableDeferred<TcpConnection>,
 ) {
@@ -87,7 +87,7 @@ class SilentPeer private constructor(
          * [awaitAccepted] to synchronize on the client's connection.
          */
         suspend fun start(config: TransportConfig = TransportConfig.Default.leaked()): SilentPeer {
-            val server = TcpListener.allocate(config)
+            val server = PlatformTcpListener.allocate(config)
             val flow = server.bindLoopback()
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
             val accepted = CompletableDeferred<TcpConnection>()

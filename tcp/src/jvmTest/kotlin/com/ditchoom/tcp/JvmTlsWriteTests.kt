@@ -146,20 +146,19 @@ open class JvmTlsWriteTests {
          * server has not read yet.
          */
         suspend fun connectClient(writes: suspend (TcpConnection) -> Unit) =
-            TcpConnection
-                .connect(
-                    LOOPBACK,
-                    port,
-                    TransportConfig.Default
-                        .leaked()
-                        .withNoDelay()
-                        .withTls(TlsConfig.Insecure),
-                ) {
-                    val socket = this
-                    writes(socket)
-                    val ack = socket.readBuffer(10.seconds)
-                    assertEquals(ACK.toByte(), ack.readByte())
-                }.orReturn { error("no connection: $it") }
+            connectTcp(
+                LOOPBACK,
+                port,
+                TransportConfig.Default
+                    .leaked()
+                    .withNoDelay()
+                    .withTls(TlsConfig.Insecure),
+            ) {
+                val socket = this
+                writes(socket)
+                val ack = socket.readBuffer(10.seconds)
+                assertEquals(ACK.toByte(), ack.readByte())
+            }.orReturn { error("no connection: $it") }
 
         override fun close() {
             serverSocket.close()

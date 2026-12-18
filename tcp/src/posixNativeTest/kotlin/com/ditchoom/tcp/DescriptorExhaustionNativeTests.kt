@@ -6,9 +6,9 @@ import com.ditchoom.io.DescriptorTable
 import com.ditchoom.testkit.atDescriptorLimit
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
-import com.ditchoom.transport.TcpListener
 import platform.posix.close
 import platform.posix.dup
 import kotlin.test.Test
@@ -31,7 +31,7 @@ class DescriptorExhaustionNativeTests {
         runTestNoTimeSkipping {
             // A peer that needs no accept: a closed loopback port, so the test's own listener never competes for a
             // descriptor at the limit. Only the connect's socket needs one.
-            val closed = TcpListener.allocate()
+            val closed = PlatformTcpListener.allocate()
             closed.bindLoopback()
             val port = closed.port()
             closed.close()

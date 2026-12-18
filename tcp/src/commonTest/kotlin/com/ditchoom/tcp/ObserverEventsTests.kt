@@ -34,8 +34,6 @@ import com.ditchoom.transport.PhaseStarted
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SocketCloseAsked
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.UnsentLimitUnavailable
@@ -110,14 +108,13 @@ class ObserverEventsTests {
                             }
                         }
                     val end =
-                        TcpConnection
-                            .connect("observed.test", port, named.observe(AllLayers.Info, seen.observer)) { readEach { } }
+                        connectTcp("observed.test", port, named.observe(AllLayers.Info, seen.observer)) { readEach { } }
                             .orReturn { fail("not connected: $it") }
                     assertSame(End.PeerFinished, end)
                     serving.cancelAndJoin()
                 }
             } finally {
-                server.close()
+                server.stopAccepting()
             }
             val (steps, summary) = seen.connectEvents()
             val connected = assertIs<Connected>(summary)
@@ -141,12 +138,11 @@ class ObserverEventsTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val seen = Seen()
             val why =
-                TcpConnection
-                    .connect(
+                connectTcp(
                         "observed.test",
                         REFUSED_PORT,
                         named.observe(AllLayers.Info, seen.observer),
-                    ) { }
+                ) { }
                     .fold({ fail("connected") }, { it })
             val (steps, summary) = seen.connectEvents()
             val failed = assertIs<ConnectFailed>(summary)
@@ -173,12 +169,12 @@ class ObserverEventsTests {
                 coroutineScope {
                     val serving = launch { server.serve { throw bug } }
                     repeat(2) {
-                        TcpConnection.connect(LOOPBACK, server.port) { readEach { } }.orReturn { fail("not connected: $it") }
+                        connectTcp(LOOPBACK, server.port) { readEach { } }.orReturn { fail("not connected: $it") }
                     }
                     serving.cancelAndJoin()
                 }
             } finally {
-                server.close()
+                server.stopAccepting()
             }
             repeat(2) {
                 val accepted = seen.expect<Accepted>()
