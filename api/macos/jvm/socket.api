@@ -908,8 +908,8 @@ public final class com/ditchoom/transport/FailureExceptionsKt {
 }
 
 public final class com/ditchoom/transport/FrameFeed {
-	public synthetic fun <init> (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/transport/TcpFrameCallback;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;JLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/io/decode/DecodePolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/transport/TcpFrameCallback;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;JLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/io/decode/DecodePolicy;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/transport/TcpFrameCallback;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;JLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/io/decode/DecodePolicy;Lkotlinx/coroutines/CoroutineScope;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/codec/Decoder;Lcom/ditchoom/buffer/codec/FrameDetector;JLcom/ditchoom/transport/TcpFrameCallback;Lcom/ditchoom/io/ByteOut;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/sansio/Clock;JLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/io/decode/DecodePolicy;Lkotlinx/coroutines/CoroutineScope;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun attach (Lcom/ditchoom/transport/ReplyNow;Ljava/lang/Runnable;)V
 	public final fun onChunk (Lcom/ditchoom/buffer/ReadBuffer;)Z
 	public final fun onEnd (Lcom/ditchoom/outcome/End;)V

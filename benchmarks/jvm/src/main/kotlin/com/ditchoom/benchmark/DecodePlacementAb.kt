@@ -16,6 +16,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.InternalQuicApi
@@ -31,13 +32,12 @@ import com.ditchoom.quic.receiveFrames
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.outcome.End
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpFrameCallback
-import com.ditchoom.transport.TcpReply
-import com.ditchoom.transport.receiveFrames
 import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.TcpReply
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

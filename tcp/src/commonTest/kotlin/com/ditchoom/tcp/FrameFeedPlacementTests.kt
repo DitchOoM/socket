@@ -38,7 +38,16 @@ class FrameFeedPlacementTests {
     private fun chunk(vararg frames: Pair<Int, Int>): PlatformBuffer {
         val codec = TickCodec()
         val buffer = BufferFactory.Default.allocate(frames.sumOf { it.second + TickCodec.HEADER }.bytes)
-        for ((id, payload) in frames) codec.encode(buffer, Tick().also { it.id = id; it.payload = payload }, EncodeContext.Empty)
+        for ((id, payload) in frames) {
+            codec.encode(
+                buffer,
+                Tick().also {
+                    it.id = id
+                    it.payload = payload
+                },
+                EncodeContext.Empty,
+            )
+        }
         buffer.resetForRead()
         return buffer
     }
@@ -104,6 +113,7 @@ class FrameFeedPlacementTests {
                 val ran = ArrayList<String>()
                 var inPass = false
                 val feed = feed(wire, ran) { inPass }
+
                 fun pass(bytes: PlatformBuffer) {
                     inPass = true
                     try {

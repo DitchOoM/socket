@@ -10,8 +10,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.Codec
-import com.ditchoom.buffer.codec.DecodeContext
-import com.ditchoom.buffer.codec.EncodeContext
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.Clocks
@@ -25,7 +23,6 @@ import com.ditchoom.transport.StepHeld
 import com.ditchoom.transport.StepSite
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpReceiving
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
@@ -36,17 +33,17 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * Where a TCP frame callback runs on the JVM's owned loops: a small frame on the loop's thread, in the pass that read it; a large
- * or costly one on a worker; the order the sender's across both. Replies of one pass leave in one send, and a callback that held
- * the loop past its turn is told to the observer, on a clock the test moves.
- */
 /** [TickCodec]'s frames and decode, but not a view codec: its value is not borrowed from the bytes. */
 private class PlainTickCodec(
     private val of: TickCodec,
 ) : Codec<Tick> by of,
     FrameDetector by of
 
+/**
+ * Where a TCP frame callback runs on the JVM's owned loops: a small frame on the loop's thread, in the pass that read it; a large
+ * or costly one on a worker; the order the sender's across both. Replies of one pass leave in one send, and a callback that held
+ * the loop past its turn is told to the observer, on a clock the test moves.
+ */
 class TcpLoopCallbackTests {
     private fun tick(
         id: Int,
@@ -153,10 +150,14 @@ class TcpLoopCallbackTests {
             val told = kotlinx.coroutines.CompletableDeferred<StepHeld>()
             val clock = ControlledClock()
             val config =
-                leakedConfig().observe(Tcp.Warning, Observer { fact ->
-                        facts += fact
-                        if (fact is StepHeld) told.complete(fact)
-                    }).withClocks(Clocks(clock, kotlin.time.Clock.System))
+                leakedConfig()
+                    .observe(
+                        Tcp.Warning,
+                        Observer { fact ->
+                            facts += fact
+                            if (fact is StepHeld) told.complete(fact)
+                        },
+                    ).withClocks(Clocks(clock, kotlin.time.Clock.System))
             val wire = Wire(config)
             wire.open()
             try {
@@ -171,7 +172,9 @@ class TcpLoopCallbackTests {
                     wire.client.write(tick(id, 8), codec).orReturn { error("send $it") }
                     assertEquals(listOf(id), withTimeout(10.seconds) { readIds(wire, codec, 1) })
                 }
-                val held = kotlinx.coroutines.withTimeoutOrNull(10.seconds) { told.await() } ?: error("no StepHeld; told: $facts, calls=${calls.get()}")
+                val held =
+                    kotlinx.coroutines.withTimeoutOrNull(10.seconds) { told.await() }
+                        ?: error("no StepHeld; told: $facts, calls=${calls.get()}")
                 assertEquals(StepSite.LoopCallback, held.site)
                 assertEquals(5.milliseconds, held.held)
             } finally {

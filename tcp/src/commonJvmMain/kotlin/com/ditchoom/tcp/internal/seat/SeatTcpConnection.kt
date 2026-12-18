@@ -16,18 +16,18 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOfChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
+import com.ditchoom.io.ReadInProgress
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
-import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.NowWrite
+import com.ditchoom.io.chunk.WriteRoute
 import com.ditchoom.io.chunk.erased
-import com.ditchoom.io.ReadInProgress
-import com.ditchoom.outcome.End
 import com.ditchoom.io.decode.LoopFrameAsk
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.after
 import com.ditchoom.tcp.CiphertextRoom
@@ -43,13 +43,13 @@ import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.FrameFeed
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LoopReceivable
-import com.ditchoom.transport.ReplyNow
-import com.ditchoom.transport.TcpReceiving
 import com.ditchoom.transport.ReadBufferSource
+import com.ditchoom.transport.ReplyNow
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.transport.TcpReceiving
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.closeGracefully
@@ -299,7 +299,15 @@ internal abstract class SeatTcpConnection(
 
     private fun endOf(state: ReadState): End =
         when (state) {
-            is ReadState.Failed -> (try { scopedReads.failure(state.cause) } catch (_: Throwable) { null }) as? End ?: End.Threw(state.cause)
+            is ReadState.Failed ->
+                (
+                    try {
+                        scopedReads.failure(state.cause)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                ) as? End
+                    ?: End.Threw(state.cause)
             else -> End.PeerFinished
         }
 

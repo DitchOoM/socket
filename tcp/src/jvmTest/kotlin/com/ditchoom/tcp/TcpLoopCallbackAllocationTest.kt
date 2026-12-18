@@ -36,7 +36,12 @@ class TcpLoopCallbackAllocationTest {
                     loopThread.set(Thread.currentThread().threadId())
                     reply.trySend(t, codec)
                 }
-                val out = Tick().also { it.id = 1; it.payload = 24 }
+                val out =
+                    Tick().also {
+                        it.id = 1
+                        it.payload = 24
+                    }
+
                 suspend fun roundTrip() {
                     wire.client.write(out, codec).orReturn { error("send $it") }
                     wire.client.read(codec) { _: Tick -> }.orReturn { error("read $it") }

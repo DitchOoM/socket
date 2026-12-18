@@ -58,7 +58,16 @@ class TcpFrameCallbackTests {
                         reply.trySend(tick, codec)
                     },
                 )
-                for (id in 1..20) wire.client.write(Tick().also { it.id = id; it.payload = 24 }, codec).orReturn { error("send $it") }
+                for (id in 1..20) {
+                    wire.client
+                        .write(
+                            Tick().also {
+                                it.id = id
+                                it.payload = 24
+                            },
+                            codec,
+                        ).orReturn { error("send $it") }
+                }
                 assertEquals((1..20).toList(), withTimeout(10.seconds) { readTicks(wire, codec, 20) })
                 assertEquals((1..20).toList(), seen)
             } finally {
@@ -81,7 +90,14 @@ class TcpFrameCallbackTests {
                     reply.trySend(tick, codec)
                 }
                 val whole = BufferFactory.Default.allocate(32.bytes)
-                codec.encode(whole, Tick().also { it.id = 7; it.payload = 24 }, com.ditchoom.buffer.codec.EncodeContext.Empty)
+                codec.encode(
+                    whole,
+                    Tick().also {
+                        it.id = 7
+                        it.payload = 24
+                    },
+                    com.ditchoom.buffer.codec.EncodeContext.Empty,
+                )
                 whole.resetForRead()
                 val total = whole.limit()
                 whole.setLimit(5)
@@ -134,7 +150,14 @@ class TcpFrameCallbackTests {
             try {
                 val codec = TickCodec()
                 wire.served.receiveFrames(codec) { _: Tick, _ -> throw IllegalStateException("the app's bug") }
-                wire.client.write(Tick().also { it.id = 1; it.payload = 8 }, codec).orReturn { error("send $it") }
+                wire.client
+                    .write(
+                        Tick().also {
+                            it.id = 1
+                            it.payload = 8
+                        },
+                        codec,
+                    ).orReturn { error("send $it") }
                 val outcome = withTimeout(10.seconds) { wire.client.read { remaining } }
                 assertTrue(outcome.fold({ false }, { true }), "the reset reached the peer: $outcome")
             } finally {

@@ -501,7 +501,12 @@ class FrameFeed<T>(
                 inPass.store(0)
                 if (over.load()) releaseOnce()
             }
-            if (paused.load() && queuedBytes.load() < backlogLimit() && paused.compareAndSet(expectedValue = true, newValue = false)) resume.run()
+            if (paused.load() &&
+                queuedBytes.load() < backlogLimit() &&
+                paused.compareAndSet(expectedValue = true, newValue = false)
+            ) {
+                resume.run()
+            }
         }
     }
 
