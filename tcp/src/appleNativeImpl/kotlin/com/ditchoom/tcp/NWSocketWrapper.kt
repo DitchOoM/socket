@@ -357,8 +357,9 @@ open class NWSocketWrapper(
         // like any other, leaves the connection open. A link that is free takes the bytes with nothing armed: the write
         // is over once nw_connection_send has taken its copy (EarlySendSink).
         val written = packer.writeWithin(buffer, deadline)
-        if (written == WRITE_EXPIRED) {
-            closeInternal()
+        if (written < 0) {
+            // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
+            if (written == WRITE_EXPIRED) closeInternal()
             throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
         }
         // Moved here, by the caller that owns the buffer again, only once its bytes were sent.
@@ -378,8 +379,9 @@ open class NWSocketWrapper(
         if (closedLocally) throw SocketClosedException.General("Socket is closed")
         val conn = connection ?: throw SocketClosedException.General("Socket is closed")
         val written = packerFor(conn).writeGroupWithin(buffers, deadline)
-        if (written == WRITE_EXPIRED) {
-            closeInternal()
+        if (written < 0) {
+            // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
+            if (written == WRITE_EXPIRED) closeInternal()
             throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
         }
         buffers.movedPastWritten()

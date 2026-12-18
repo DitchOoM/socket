@@ -343,6 +343,12 @@ public final class com/ditchoom/outcome/LossKind$Companion {
 	public final fun getStatelessReset-0OPBoro ()I
 }
 
+public final class com/ditchoom/outcome/NotEncoded : com/ditchoom/outcome/Rejected {
+	public fun <init> (Ljava/lang/Throwable;)V
+	public final fun getCause ()Ljava/lang/Throwable;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/outcome/NotNegotiated : com/ditchoom/outcome/Rejected {
 	public synthetic fun <init> (ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getFeature-JXmetz8 ()I

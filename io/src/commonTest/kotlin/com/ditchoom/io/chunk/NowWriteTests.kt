@@ -82,7 +82,7 @@ class NowWriteTests {
             val waiting = launch(start = CoroutineStart.UNDISPATCHED) { now.await() }
             waiting.cancel()
             waiting.join()
-            assertEquals(1, sink.closed)
+            assertEquals(0, sink.closed, "a cancel ends no link")
             assertEquals(false, now.claim(), "its bytes are in flight still")
             writer.gatherFailed(Refused())
             assertEquals(true, now.claim())
@@ -116,7 +116,7 @@ class NowWriteTests {
             val waiting = launch(start = CoroutineStart.UNDISPATCHED) { now.await() }
             waiting.cancel()
             runCurrent()
-            assertEquals(1, sink.closed)
+            assertEquals(1, sink.closed, "the gather reads the caller's memory in place and cannot be copied: the link ends")
             assertEquals(false, waiting.isCompleted, "the caller returned while the kernel still read its buffer")
             sink.takeAll()
             runCurrent()

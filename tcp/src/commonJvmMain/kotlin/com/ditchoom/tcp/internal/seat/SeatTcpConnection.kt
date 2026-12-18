@@ -220,8 +220,10 @@ internal abstract class SeatTcpConnection(
                 return
             }
             if (!isOpen) throw SocketClosedException.General("Socket is closed.")
-            if (seat.writer.writeGroupWithin(direct, deadline) == WRITE_EXPIRED) {
-                close()
+            val written = seat.writer.writeGroupWithin(direct, deadline)
+            if (written < 0) {
+                // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
+                if (written == WRITE_EXPIRED) close()
                 throw SocketTimeoutException(TimeoutContext.Write(deadline), seat.loop.stallNow())
             }
         }
@@ -430,9 +432,10 @@ internal abstract class SeatTcpConnection(
         }
         if (!isOpen) throw SocketClosedException.General("Socket is closed.")
         val written = seat.writer.writeGroupWithin(direct, deadline)
-        if (written == WRITE_EXPIRED) {
-            // Destructive like every bounded write here (RFC_WRITE_TIMEOUT_CONTRACT §4): the write capacity is gone.
-            close()
+        if (written < 0) {
+            // Destructive when part of the write may be out (RFC_WRITE_TIMEOUT_CONTRACT §4): the write capacity is gone.
+            // Nothing of it left (WRITE_EXPIRED_UNSENT): the link goes on.
+            if (written == WRITE_EXPIRED) close()
             throw SocketTimeoutException(TimeoutContext.Write(deadline), seat.loop.stallNow())
         }
         return Outcome.ok(BytesWritten(written))
@@ -459,7 +462,8 @@ internal abstract class SeatTcpConnection(
         return try {
             seat.writeWithin(buffer, timeout)
         } catch (expired: WriteDeadlineExpired) {
-            close()
+            // Part of the write may be out: the link ends. Nothing of it left (it waited in the queue, or its gather withdrew it): it goes on.
+            if (expired.bytesMayBeOut) close()
             throw SocketTimeoutException(TimeoutContext.Write(timeout), expired.stall)
         }
     }

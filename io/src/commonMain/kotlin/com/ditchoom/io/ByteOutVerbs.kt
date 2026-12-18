@@ -10,7 +10,9 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.NotEncoded
 import com.ditchoom.outcome.Outcome
+import kotlinx.coroutines.CancellationException
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -18,7 +20,8 @@ import kotlin.coroutines.coroutineContext
  * still frees them, and their position moves past what was sent. Safe from any number of coroutines: each call's bytes go out whole.
  *
  * The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
- * bound passed, which closes the link: part of [bytes] may have gone.
+ * bound passed. A bound that passes before any byte of [bytes] left leaves the link as it was (nothing of the message is out);
+ * one that passes with part of them out ends the link.
  */
 suspend inline fun ByteOut.write(
     bytes: ReadBuffer,
@@ -36,7 +39,7 @@ suspend inline fun ByteOut.write(
  * memory once the link has taken them. Safe from any number of coroutines: each call's bytes go out whole.
  *
  * The failure is the [com.ditchoom.outcome.End] the link came to, or [com.ditchoom.outcome.DeadlinePassed] once [policy]'s
- * bound passed, which closes the link: part of [segments] may have gone.
+ * bound passed, which ends the link only when part of [segments] already left.
  */
 suspend inline fun ByteOut.write(
     segments: ByteSegments,
@@ -65,7 +68,9 @@ suspend inline fun ByteOut.write(
  * socket.write { writeInt(42); writeText("hi") }.orReturn { why -> return why }
  * ```
  *
- * What [build] throws is thrown unchanged, with nothing sent and the memory given back.
+ * When [build] throws, nothing is sent, the memory is given back, the link goes on, and the answer is
+ * [com.ditchoom.outcome.NotEncoded] with what it threw: the next write is as good as if this one was never made. A cancellation
+ * is not that: it is thrown as it is.
  */
 suspend inline fun ByteOut.write(
     policy: Deadline = writePolicy,
@@ -76,6 +81,7 @@ suspend inline fun ByteOut.write(
         chain.build()
     } catch (e: Throwable) {
         chain.release()
+        if (e is Exception && e !is CancellationException) return Outcome.failed(NotEncoded(e))
         throw e
     }
     return write(byteSegmentsOf(chain.sealHandle()), policy)
@@ -109,7 +115,8 @@ suspend inline fun ByteOut.write(
 ): Outcome<Unit> = write(lent.unguarded(), policy)
 
 /**
- * [value] as [encoder] writes it, sent as [write] sends bytes. What [encoder] throws is thrown unchanged, with nothing sent.
+ * [value] as [encoder] writes it, sent as [write] sends bytes. When [encoder] throws, nothing is sent and the link goes on: the
+ * answer is [com.ditchoom.outcome.NotEncoded] with what it threw (a cancellation is thrown as it is).
  * The memory it was encoded in goes back whatever the outcome: sent, failed, past [policy]'s bound, or cancelled.
  */
 suspend inline fun <T> ByteOut.write(
@@ -118,7 +125,13 @@ suspend inline fun <T> ByteOut.write(
     policy: Deadline = writePolicy,
 ): Outcome<Unit> {
     val sends = scopedSends
-    val bytes = sends.valueNow(value, encoder)
+    val bytes =
+        try {
+            sends.valueNow(value, encoder)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            return Outcome.failed(NotEncoded(e))
+        }
     if (bytes is PlatformBuffer) {
         try {
             var sent = sends.sendNow(bytes, policy)
@@ -128,7 +141,17 @@ suspend inline fun <T> ByteOut.write(
             sends.sendDone(bytes)
         }
     }
-    val sent = if (bytes === Unit || bytes is Failure) bytes else sends.valueWaiting(value, encoder, policy)
+    val sent =
+        if (bytes === Unit || bytes is Failure) {
+            bytes
+        } else {
+            try {
+                sends.valueWaiting(value, encoder, policy)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                return Outcome.failed(NotEncoded(e))
+            }
+        }
     return if (sent is Failure) Outcome.failed(sent) else Outcome.Ok
 }
 
@@ -140,7 +163,8 @@ suspend inline fun <T> ByteOut.write(
  *
  * Returns once [value] is owed, not once the peer has it: a failure of the send surfaces from the next write or from [flush].
  * A writer that finds the link owing its high mark waits until it owes less than its low mark ([policy] bounds the wait).
- * What [codec] throws is thrown unchanged, with nothing taken. On a link that does not batch this is [send].
+ * When [codec] throws, nothing is taken, the link goes on and the answer is [com.ditchoom.outcome.NotEncoded] with what it
+ * threw (a cancellation is thrown as it is). On a link that does not batch this is [send].
  */
 suspend inline fun <T> ByteOut.write(
     value: T,
@@ -149,8 +173,14 @@ suspend inline fun <T> ByteOut.write(
 ): Outcome<Unit> {
     val sends = scopedSends
     val context = coroutineContext
-    var done = sends.appendNow(codec, value, context)
-    if (done !== Unit && done !is Failure) done = sends.appendWaiting(codec, value, policy, context)
+    var done: Any
+    try {
+        done = sends.appendNow(codec, value, context)
+        if (done !== Unit && done !is Failure) done = sends.appendWaiting(codec, value, policy, context)
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        return Outcome.failed(NotEncoded(e))
+    }
     return if (done is Failure) Outcome.failed(done) else Outcome.Ok
 }
 

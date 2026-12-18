@@ -18,6 +18,7 @@ import com.ditchoom.buffer.pool.byteSegmentsOf
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.outcome.NotEncoded
 import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -214,24 +215,66 @@ class FailedWriteReleasesTests {
         assertEquals(0L, out())
     }
 
+    private fun Outcome<Unit>.notEncoded(): Throwable? = fold({ null }, { (it as? NotEncoded)?.cause })
+
     @Test
-    fun typedWriteGivesItsRunBackWhenTheEncoderThrows() =
+    fun typedWriteThatCannotBeEncodedIsNotEncodedGivesItsRunBackAndTheLinkGoesOn() =
         runTest {
-            val link = link(ParkedRoute())
-            assertFailsWith<EncoderBroke> { link.write(7, throwingEncoder) }
+            val route = ParkedRoute()
+            val link = link(route)
+            val answer = link.write(7, throwingEncoder)
+            assertTrue(answer.notEncoded() is EncoderBroke, "the encoder's own failure is the answer: $answer")
+            assertEquals(0L, out())
+            assertFalse(route.entered.isCompleted, "nothing was sent")
+            // The link is as it was: the next write goes.
+            val next = launch { link.write(7, encoder) }
+            runCurrent()
+            assertTrue(route.entered.isCompleted, "the next write did not reach the link")
+            route.end()
+            runCurrent()
+            assertTrue(next.isCompleted)
             assertEquals(0L, out())
         }
 
     @Test
-    fun builtWriteGivesItsRunBackWhenTheBuilderThrows() =
+    fun builtWriteThatCannotBeBuiltIsNotEncodedGivesItsRunBackAndTheLinkGoesOn() =
         runTest {
-            val link = link(ParkedRoute())
-            assertFailsWith<EncoderBroke> {
+            val route = ParkedRoute()
+            val link = link(route)
+            val answer =
                 link.write {
                     writeInt(1)
                     throw EncoderBroke()
                 }
-            }
+            assertTrue(answer.notEncoded() is EncoderBroke, "the builder's own failure is the answer: $answer")
+            assertEquals(0L, out())
+            assertFalse(route.entered.isCompleted, "nothing was sent")
+            val next = launch { link.built() }
+            runCurrent()
+            assertTrue(route.entered.isCompleted)
+            route.end()
+            runCurrent()
+            assertTrue(next.isCompleted)
+        }
+
+    @Test
+    fun aCancellationInsideTheEncoderIsStillACancellation() =
+        runTest {
+            val link = link(ParkedRoute())
+            val cancelling =
+                object : Encoder<Int> {
+                    override fun wireSize(
+                        value: Int,
+                        context: EncodeContext,
+                    ): WireSize = WireSize.exact(16.bytes)
+
+                    override fun encode(
+                        buffer: WriteBuffer,
+                        value: Int,
+                        context: EncodeContext,
+                    ): Unit = throw kotlinx.coroutines.CancellationException("cancelled")
+                }
+            assertFailsWith<kotlinx.coroutines.CancellationException> { link.write(7, cancelling) }
             assertEquals(0L, out())
         }
 
@@ -321,11 +364,12 @@ class FailedWriteReleasesTests {
         }
 
     @Test
-    fun appendedWriteGivesItsRunBackWhenTheCodecThrows() =
+    fun appendedWriteThatCannotBeEncodedIsNotEncodedGivesItsRunBackAndTheLinkGoesOn() =
         runTest {
             val route = ParkedRoute()
             val link = link(route, budget)
-            assertFailsWith<EncoderBroke> { link.write(1, Message(64, throws = true)) }
+            assertTrue(link.write(1, Message(64, throws = true)).notEncoded() is EncoderBroke)
+            assertTrue(link.write(2, Message(64)).isOk(), "the link went on")
             finish(link, route)
             assertEquals(0L, out())
         }

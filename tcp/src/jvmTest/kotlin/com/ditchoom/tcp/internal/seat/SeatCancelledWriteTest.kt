@@ -13,6 +13,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -26,6 +28,10 @@ import kotlin.test.assertTrue
  * thread's `writev` holds the caller's buffer, the test cancels the caller, and only then lets the `writev` go. Android's
  * `SocketChannelImpl.close()` does not wait for a write in progress (JDK 11+'s does), so closing the channel is not the
  * wait: the seat's own is.
+ *
+ * And the message rule: a cancel ends no link. A write with no byte out is taken back; one with part out goes on from a copy
+ * of what is unsent, so the caller leaves at once and the peer never sees half a message. A deadline that passes before any
+ * byte left ends no link either; with part out it does.
  */
 class SeatCancelledWriteTest {
     /** The `n`th `writev` holds at [gates]`[n]`, then ends; [events] says where each thread was. */
@@ -51,6 +57,62 @@ class SeatCancelledWriteTest {
             return total
         }
     }
+
+    /** A socket whose `writev` takes what [takes] says for each call (nothing after the list ends) and moves positions as a channel does. */
+    private class MeteredSocket(
+        private val takes: List<Int>,
+    ) : Writev {
+        var calls = 0
+        val wire = StringBuilder()
+
+        override fun write(
+            sources: Array<ReadBuffer?>,
+            count: Int,
+        ): Long {
+            var left = takes.getOrElse(calls++) { 0 }
+            var total = 0L
+            for (i in 0 until count) {
+                val b = sources[i]!!
+                val n = minOf(left, b.remaining())
+                for (k in 0 until n) wire.append(b.get(b.position() + k).toInt().toChar())
+                b.position(b.position() + n)
+                left -= n
+                total += n
+            }
+            return total
+        }
+    }
+
+    /** The loop of a parked seat: a caller that gave up wakes it, and it settles the gather at once, as the seat's loop does. */
+    private class ParkedLoop(
+        private val events: ConcurrentLinkedQueue<String>,
+    ) : WriteInterest {
+        lateinit var gathers: SeatGathers
+        override val onLoop = false
+
+        override fun armWrite() = Unit
+
+        override fun handOff() = Unit
+
+        private var closed = false
+
+        override fun sweepSoon() {
+            gathers.sweep()
+            // The loop's detach comes after the sweep that closed the link: what the gather holds fails with it.
+            if (closed) gathers.abandon(IllegalStateException("closed"))
+        }
+
+        override fun closeLink() {
+            events += "link closed"
+            closed = true
+        }
+    }
+
+    private fun text(s: String): ReadBuffer =
+        BufferFactory.managed().allocate(s.length.bytes).also { b ->
+            s.forEach { b.writeByte(it.code.toByte()) }
+            b.resetForRead()
+        }
 
     /** `closeLink` as Android's channel does it: returns at once, the `writev` in progress carries on. */
     private class Loop(
@@ -106,7 +168,7 @@ class SeatCancelledWriteTest {
         second.countDown()
         caller.join(10_000)
         owner.join(10_000)
-        assertEquals(listOf("writev 0 over", "link closed", "writev 1 over", "caller returned"), events.toList())
+        assertEquals(listOf("writev 0 over", "writev 1 over", "caller returned"), events.toList(), "a cancel must end no link")
     }
 
     @Test
@@ -138,8 +200,86 @@ class SeatCancelledWriteTest {
         gate.countDown()
         caller.join(10_000)
         loop.join(10_000)
-        assertEquals(listOf("writev 0 over", "link closed", "writev 1 over", "caller returned"), events.toList())
+        assertEquals(listOf("writev 0 over", "writev 1 over", "caller returned"), events.toList(), "a cancel must end no link")
         // And its write is free for the next caller, not mistaken for the one that ended.
         assertEquals(Unit, writer.writeNow(buffer()), "free, and the socket took it at once")
     }
+
+    private fun parkedSeat(
+        takes: List<Int>,
+        events: ConcurrentLinkedQueue<String>,
+    ): Triple<MeteredSocket, SeatGathers, PackingWriter> {
+        val socket = MeteredSocket(takes)
+        val loop = ParkedLoop(events)
+        val gathers = SeatGathers(socket, loop, SeatGathers.CALLER_GATHERS, WriteCoalescing.Turn)
+        loop.gathers = gathers
+        val writer = PackingWriter(gathers) { cont, result -> cont.resumeWith(result) }.also { gathers.writer = it }
+        return Triple(socket, gathers, writer)
+    }
+
+    @Test
+    fun aCancelWithPartOfTheMessageOutLetsTheCallerLeaveAtOnceAndTheRestGoesFromACopy() =
+        kotlinx.coroutines.test.runTest {
+            val events = ConcurrentLinkedQueue<String>()
+            // The socket takes two bytes, then nothing (full), then everything.
+            val (socket, gathers, writer) = parkedSeat(listOf(2, 0, 100), events)
+            val mine = text("abcd")
+            val write = launch(start = CoroutineStart.UNDISPATCHED) { writer.write(mine) }
+            write.cancel()
+            runCurrent()
+            assertTrue(write.isCancelled && write.isCompleted, "the caller waited for a socket that is full")
+            assertTrue("link closed" !in events, "a cancel ended the link: $events")
+            for (i in 0 until 4) (mine as com.ditchoom.buffer.WriteBuffer).set(i, 'z'.code.toByte()) // its memory is its own again
+            gathers.resume()
+            assertEquals("abcd", socket.wire.toString(), "half a message, or the caller's reused memory, reached the wire")
+        }
+
+    @Test
+    fun aCancelWithNoByteOutTakesTheWriteBackAndTheLinkGoesOn() =
+        kotlinx.coroutines.test.runTest {
+            val events = ConcurrentLinkedQueue<String>()
+            val (socket, gathers, writer) = parkedSeat(listOf(0, 100, 100), events)
+            val write = launch(start = CoroutineStart.UNDISPATCHED) { writer.write(text("abcd")) }
+            write.cancel()
+            runCurrent()
+            assertTrue(write.isCancelled && write.isCompleted)
+            assertTrue("link closed" !in events)
+            launch(start = CoroutineStart.UNDISPATCHED) { writer.write(text("xy")) }
+            gathers.resume()
+            assertEquals("xy", socket.wire.toString(), "a write the caller took back reached the wire")
+        }
+
+    @Test
+    fun aDeadlineThatPassesBeforeAnyByteLeftEndsNoLink() =
+        kotlinx.coroutines.test.runTest {
+            val events = ConcurrentLinkedQueue<String>()
+            val (_, _, writer) = parkedSeat(listOf(0), events)
+            val before = writer.giveUpsWithBytesOut
+            val write =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    kotlin.runCatching { kotlinx.coroutines.withTimeout(10) { writer.write(text("abcd")) } }
+                }
+            advanceTimeBy(11)
+            runCurrent()
+            assertTrue(write.isCompleted)
+            assertEquals(before, writer.giveUpsWithBytesOut, "the caller would end a link nothing of the write left")
+            assertTrue("link closed" !in events)
+        }
+
+    @Test
+    fun aDeadlineThatPassesWithPartOfTheMessageOutEndsTheLink() =
+        kotlinx.coroutines.test.runTest {
+            val events = ConcurrentLinkedQueue<String>()
+            val (_, _, writer) = parkedSeat(listOf(2), events)
+            val before = writer.giveUpsWithBytesOut
+            val write =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    kotlin.runCatching { kotlinx.coroutines.withTimeout(10) { writer.write(text("abcd")) } }
+                }
+            advanceTimeBy(11)
+            runCurrent()
+            assertTrue(write.isCompleted)
+            assertEquals(before + 1, writer.giveUpsWithBytesOut, "part of the message is out: the caller must end the link")
+            assertTrue("link closed" in events, "the link stayed open under half a message: $events")
+        }
 }

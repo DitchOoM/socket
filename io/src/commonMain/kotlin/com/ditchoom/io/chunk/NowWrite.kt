@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicBoolean
@@ -28,8 +29,9 @@ class NowWrite(
 ) : PendingWrite() {
     private val claimed = AtomicBoolean(false)
 
-    override var buffer: ReadBuffer = ReadBuffer.EMPTY_BUFFER
-        private set
+    private var source: ReadBuffer = ReadBuffer.EMPTY_BUFFER
+
+    override val buffer: ReadBuffer get() = detached ?: source
 
     /** Where the write is: in flight, in flight with its caller waiting, or over. */
     private sealed interface Progress {
@@ -39,12 +41,15 @@ class NowWrite(
             val caller: CancellableContinuation<Unit>,
         ) : Progress
 
-        /** In flight still; its caller was cancelled and left (the gather holds no memory of its own), so whoever sees it over frees it. */
+        /** In flight still; its caller was cancelled and left (the write no longer reads the caller's memory), so whoever sees it over frees it. */
         data object Abandoned : Progress
 
-        /** In flight still; its caller was cancelled and waits here, then frees it: the gather reads the caller's memory. */
+        /**
+         * In flight still; its caller was cancelled and waits here until the write no longer reads the caller's memory: it is over
+         * (the answer is true, the caller frees it) or it goes on from a copy (false, the completion frees it).
+         */
         class Cancelled(
-            val leaves: CompletableDeferred<Unit>,
+            val leaves: CompletableDeferred<Boolean>,
         ) : Progress
 
         sealed interface Over : Progress
@@ -63,13 +68,13 @@ class NowWrite(
 
     /** The claimer, done: the next caller's. */
     fun free() {
-        buffer = ReadBuffer.EMPTY_BUFFER
+        source = ReadBuffer.EMPTY_BUFFER
         claimed.store(false)
     }
 
     /** The claimer: ready to write [bytes]. */
     fun begin(bytes: ReadBuffer) {
-        buffer = bytes
+        source = bytes
         continuesGroup = false
         progress.store(Progress.InFlight)
         arm()
@@ -90,7 +95,7 @@ class NowWrite(
                 if (!progress.compareAndSet(Progress.InFlight, Progress.Awaited(cont))) cont.resumeWith(Result.success(Unit))
             }
         } catch (cancelled: CancellationException) {
-            leave()
+            leave(cancelled is TimeoutCancellationException)
             throw cancelled
         }
         val over = progress.load()
@@ -99,32 +104,59 @@ class NowWrite(
     }
 
     /**
-     * The claimer, cancelled while the write is in flight. Where the gather reads the caller's memory in place, it ends the
-     * gather and returns only once the write is over, then frees: the completion is the last thing to touch this write, so
-     * the next caller's write is never mistaken for it. Otherwise it leaves at once and the completion frees.
+     * The claimer, cancelled while the write is in flight. The write is not ended: it finishes, from a copy of what is unsent
+     * where the gather reads the caller's memory in place (the caller returns only once that is settled, uncancellably, and
+     * the completion frees), so the peer never sees half a message. Otherwise it leaves at once and the completion frees.
      */
-    private suspend fun leave() {
-        val leaves = leaving() ?: return
-        withContext(NonCancellable) { leaves.await() }
-        free()
+    private suspend fun leave(expired: Boolean) {
+        val leaves = leaving(expired) ?: return
+        val frees = withContext(NonCancellable) { leaves.await() }
+        writer.settledForCaller(this, expired)
+        if (frees) free()
     }
 
     /**
      * The cancelled claimer's first step: null when it may leave now (the write was over and is freed, or the completion
-     * frees it); else what to wait on, after which it frees.
+     * frees it); else what to wait on: true once the write is over (then it frees), false once the write no longer reads the
+     * caller's memory (the completion frees).
      */
-    internal fun leaving(): CompletableDeferred<Unit>? {
+    internal fun leaving(expired: Boolean = false): CompletableDeferred<Boolean>? {
         if (progress.load() is Progress.Over) return free().let { null }
-        // Before it can be freed (by us, or by a completion that finds it abandoned): only then is the write surely ours.
-        writer.stopGatherOf(this)
         val waits = writer.cancelledCaller == CancelledCaller.WaitsForTheGather
-        val leaves = CompletableDeferred<Unit>()
+        val leaves = CompletableDeferred<Boolean>()
+        val cancelled = Progress.Cancelled(leaves)
+        // Flagged before the progress moves: a gather's owner that finds it flagged settles it, one that does not finds Cancelled.
+        if (waits) {
+            writer.abandonTaken(this, expired)
+        } else if (expired) {
+            writer.countLeftWithBytes()
+        }
         while (true) {
             val now = progress.load()
-            if (now is Progress.Over) return free().let { null }
-            if (progress.compareAndSet(now, if (waits) Progress.Cancelled(leaves) else Progress.Abandoned)) break
+            if (now is Progress.Over) {
+                if (waits) writer.settledForCaller(this, expired = false)
+                return free().let { null }
+            }
+            if (progress.compareAndSet(now, if (waits) cancelled else Progress.Abandoned)) break
         }
+        // The owner may have settled the write between the flag and the move to Cancelled, when nobody was told.
+        if (waits && (isWithdrawn || detached != null)) settle(cancelled)
         return if (waits) leaves else null
+    }
+
+    /** The gather's owner: the write no longer reads the caller's memory (it was copied, or taken out). */
+    override fun released() {
+        val now = progress.load()
+        if (now is Progress.Cancelled) settle(now) else super.released()
+    }
+
+    /** The cancelled caller is told its memory is free: taken out, it frees the write itself; else the completion does. */
+    private fun settle(waiting: Progress.Cancelled) {
+        if (isWithdrawn) {
+            waiting.leaves.complete(true)
+        } else if (progress.compareAndSet(waiting, Progress.Abandoned)) {
+            waiting.leaves.complete(false)
+        }
     }
 
     override fun written() = over(Progress.Written)
@@ -135,7 +167,7 @@ class NowWrite(
         when (val was = progress.exchange(end)) {
             is Progress.Awaited -> resume.resume(was.caller, Result.success(Unit))
             Progress.Abandoned -> free()
-            is Progress.Cancelled -> was.leaves.complete(Unit)
+            is Progress.Cancelled -> was.leaves.complete(true)
             Progress.InFlight, is Progress.Over -> Unit
         }
     }

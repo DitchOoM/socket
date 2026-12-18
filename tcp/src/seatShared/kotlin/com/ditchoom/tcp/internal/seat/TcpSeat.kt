@@ -399,6 +399,19 @@ internal class TcpSeat(
 
         override fun handOff() = submit(Job.Gather)
 
+        /**
+         * A task of its own each time: callers that gave up are many and on any thread, and a reused task may sit in the loop's
+         * inbox once. Allocated only when a caller gave up on a write that was in a gather.
+         */
+        override fun sweepSoon() =
+            loop.submit(
+                object : LoopTask() {
+                    override fun run(loop: ChannelLoop) = gathers.sweep()
+
+                    override fun gone(end: LoopStopped) = Unit
+                },
+            )
+
         override fun readySince(now: Long): Long = loop.readySince(now)
 
         /** A writer gave up with its bytes in a gather: the seat closes (so a waiting reader learns it), then the channel. */

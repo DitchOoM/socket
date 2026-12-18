@@ -10,6 +10,10 @@ class FailureToStringTests {
         override val name: String = "CANCEL"
     }
 
+    private object Boom : Throwable() {
+        override fun toString(): String = "boom"
+    }
+
     private class Sample : End.Violated {
         override val code: WireCode = Cancel
         override val spec: SpecRef = SpecRef("RFC 9113 section 5.4.1")
@@ -34,6 +38,7 @@ class FailureToStringTests {
             LimitExceeded(Limit.HeldBytes, 9, 4).toString(),
         )
         assertEquals("Failure/Rejected/NotNegotiated(feature=QuicDatagrams)", NotNegotiated(Feature.QuicDatagrams).toString())
+        assertEquals("Failure/Rejected/NotEncoded", NotEncoded(Boom).toString())
     }
 
     @Test

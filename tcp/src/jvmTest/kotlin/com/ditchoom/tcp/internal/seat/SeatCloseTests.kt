@@ -32,6 +32,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -66,7 +67,7 @@ class SeatCloseTests {
     }
 
     @Test
-    fun aWriteCancelledWithItsBytesInFlightFailsTheWaitingReader(): Unit =
+    fun aWriteCancelledWithItsBytesInFlightEndsNoLinkAndItsCallerLeaves(): Unit =
         runBlocking(Dispatchers.Default) {
             val socket = Probe(client, CountingChunks())
             val reader = async(start = CoroutineStart.UNDISPATCHED) { runCatching { socket.tcp.read(Duration.INFINITE) { EndOfStream() } } }
@@ -77,13 +78,17 @@ class SeatCloseTests {
                     .also { it.position(BIG) }
                     .also { it.resetForRead() }
             val writer = launch(start = CoroutineStart.UNDISPATCHED) { socket.tcp.writer.write(big) }
-            // Both arm tasks ran: the key is registered with read and write interest when the cancel closes the link.
+            // Both arm tasks ran: the key is registered with read and write interest when the cancel settles the write.
             socket.tcp.loop.barrier()
-            // And the loop is busy, not in select, when the link closes: its next select drops the cancelled key, and
-            // nothing about this channel is ever reported again.
+            // The loop is busy, not in select, when the caller gives up: it settles the write when it runs again.
             val release = socket.tcp.loop.hold()
             writer.cancel()
             release.countDown()
+            // Its caller leaves (the unsent rest goes from a copy, or the write was taken back) and the link is as it was.
+            withTimeout(10.seconds) { writer.join() }
+            socket.tcp.loop.barrier()
+            assertTrue(reader.isActive, "a cancelled write ended the link under the waiting reader")
+            socket.close()
             val failure = withTimeout(10.seconds) { reader.await() }.exceptionOrNull()
             assertIs<SocketClosedException>(failure, "the reader still waits on a seat whose channel closed")
         }

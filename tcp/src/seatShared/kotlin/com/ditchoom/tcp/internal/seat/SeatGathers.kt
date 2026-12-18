@@ -89,8 +89,21 @@ internal class SeatGathers(
             limit.woken(now, loopSide.readySince(now))
         }
         parked = Parked.No
+        // A caller that gave up while the gather waited for the loop: its write is settled before the gather is built.
+        if (writer.abandonedPending && !writer.sweepOwned()) return
         writer.joinQueued()
         drive(LOOP_GATHERS)
+    }
+
+    /**
+     * Loop thread: a caller gave up on a write in a gather. While the gather waits for the loop (parked) the loop owns it
+     * and no call is in progress, so the write is settled now; while an owner is driving it settles the write itself,
+     * between its calls ([PackingWriter.advance]), and this does nothing.
+     */
+    fun sweep() {
+        if (parked == Parked.No) return
+        parked = Parked.No
+        if (writer.sweepOwned()) drive(LOOP_GATHERS)
     }
 
     /** Loop thread: the seat is going away; a gather waiting for the loop fails with [cause]. */
@@ -139,6 +152,8 @@ internal class SeatGathers(
                 if (limited) limit.parked(cost.clock.nanos())
                 parked = Parked.Writable
                 loopSide.armWrite()
+                // A caller may have given up after this owner last looked and before it parked: nobody else would see it.
+                if (writer.abandonedPending) loopSide.sweepSoon()
                 return
             }
         }
@@ -147,6 +162,7 @@ internal class SeatGathers(
     private fun handOff() {
         parked = Parked.Handed
         loopSide.handOff()
+        if (writer.abandonedPending) loopSide.sweepSoon()
     }
 
     private fun load(
@@ -170,14 +186,19 @@ internal class SeatGathers(
         for (i in 0 until count) sources[i] = null
     }
 
-    /** A caller whose bytes wait in a gather stopped waiting: only closing the link stops them being written. */
+    /** A deadline passed on a write that is partly out: the link ends, which ends the gather. */
     override fun takenCancelled() = loopSide.closeLink()
+
+    /** A caller gave up on a write in a gather: the loop settles it when the gather is parked, else its owner does between its calls. */
+    override fun abandoned(expired: Boolean) = loopSide.sweepSoon()
 
     /**
      * A write's memory is read by whichever thread owns the gather, in a `writev` of the channel. Closing the channel does
      * not end that read on every platform: JDK 11+ waits for a write in progress, but Android's `SocketChannelImpl` (every
      * release) closes without taking its write lock, so the caller would return, and free or reuse its buffer, under the
-     * kernel's copy. The close fails the gather (a parked or handed-off one on the loop's detach), which ends the wait.
+     * kernel's copy. So a caller that gave up waits until its write is settled between two calls of the gather (withdrawn when
+     * no byte of it is out, else finished from a copy of what is unsent): the wait ends with the call in progress, or at once
+     * when the gather is parked on the loop.
      */
     override val cancelledCaller: CancelledCaller get() = CancelledCaller.WaitsForTheGather
 
@@ -227,6 +248,9 @@ internal interface WriteInterest {
 
     /** Loop thread: when a seat that became ready at [now] could first have been seen by the loop (see `ChannelLoop.readySince`). */
     fun readySince(now: Long): Long = now
+
+    /** Any thread: run [SeatGathers.sweep] on the loop. */
+    fun sweepSoon() = Unit
 
     /** Any thread: close the channel now. */
     fun closeLink()

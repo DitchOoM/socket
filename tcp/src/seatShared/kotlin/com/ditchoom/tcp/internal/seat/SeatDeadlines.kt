@@ -17,6 +17,7 @@ import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
@@ -73,6 +74,8 @@ internal fun dueOfWait(
 /** How a write that waited for the loop ended when its deadline passed first; [stall] is what the loop showed. */
 internal class WriteDeadlineExpired(
     val stall: LocalStall,
+    /** Whether part of the write may be on the wire: the caller ends the link; otherwise nothing was written and it goes on. */
+    val bytesMayBeOut: Boolean = true,
 ) : StacklessFailure()
 
 /** Whether a timed write's deadline fired. */
@@ -146,11 +149,11 @@ internal suspend fun TcpSeat.writeWithin(
             }
         }
     } catch (gaveUp: CancellationException) {
-        writer.giveUp(write)
+        writer.giveUp(write, expired = gaveUp is TimeoutCancellationException)
         throw gaveUp
     } catch (expired: WriteDeadlineExpired) {
-        writer.giveUp(write)
-        throw expired
+        // Bytes of the write may be out: the caller ends the link. None out (it never left its queue or its gather): it goes on.
+        throw WriteDeadlineExpired(expired.stall, writer.giveUp(write, expired = true))
     } finally {
         write.disarm()
     }

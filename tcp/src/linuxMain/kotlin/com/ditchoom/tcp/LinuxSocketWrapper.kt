@@ -217,8 +217,9 @@ open class LinuxSocketWrapper(
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
         if (!descriptor.isOpen) throw SocketClosedException.General("Socket is closed")
         val written = packer.value.writeGroupWithin(buffers, deadline)
-        if (written == WRITE_EXPIRED) {
-            closeInternal()
+        if (written < 0) {
+            // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
+            if (written == WRITE_EXPIRED) closeInternal()
             throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
         }
         buffers.movedPastWritten()
@@ -246,8 +247,9 @@ open class LinuxSocketWrapper(
         // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4). A socket that
         // takes the bytes at once (the inline non-blocking send) answers with nothing armed.
         val written = packer.value.writeWithin(buffer, deadline)
-        if (written == WRITE_EXPIRED) {
-            closeInternal()
+        if (written < 0) {
+            // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
+            if (written == WRITE_EXPIRED) closeInternal()
             throw SocketTimeoutException(TimeoutContext.Write(deadline), LocalStall.Unsupported)
         }
         // Moved by the caller that owns the buffer again, only once its bytes were sent.

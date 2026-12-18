@@ -2,6 +2,7 @@ package com.ditchoom.tcp
 
 import com.ditchoom.buffer.JsBuffer
 import com.ditchoom.buffer.asUint8Array
+import com.ditchoom.io.chunk.CancelledCaller
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
@@ -13,8 +14,10 @@ import org.khronos.webgl.Uint8Array
  * flushes as ONE `writev`; a lone write is written as it is. Measured without this: Node itself does not pack, since
  * libuv writes each chunk at once when the socket can take it (one `write(2)` per message at 64 writers in flight).
  *
- * Node holds views of the callers' own memory until it flushes them, so a cancelled caller whose bytes are in flight
- * tears the socket down ([closeLink]), as a cancelled write always did here.
+ * Node holds views of the callers' own memory until it flushes them and cannot swap them for a copy, so a caller that was
+ * cancelled, or whose deadline passed, with its bytes in flight tears the socket down ([closeLink]) and leaves once the flush
+ * is over ([cancelledCaller]): part of the message may be out, but the link ends, so the peer never reads a later message after it.
+ * A write still queued behind the gather in flight is taken back whole.
  */
 internal class NodeGatherSink(
     private val socket: Socket,
@@ -63,4 +66,7 @@ internal class NodeGatherSink(
     private fun chunkOf(w: PendingWrite): Uint8Array = w.buffer.asUint8Array(w.unsentFrom, w.unsent)
 
     override fun takenCancelled() = closeLink()
+
+    /** Node reads the caller's memory until the flush: the caller leaves when it is over. */
+    override val cancelledCaller: CancelledCaller get() = CancelledCaller.WaitsForTheGather
 }

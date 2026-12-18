@@ -53,9 +53,11 @@ internal const val INLINE_GATHERS = 16
  * are not moved here: the caller moves its own on success.
  *
  * A gather first tries the socket directly ([gather]); one the socket will not take now runs as a coroutine started
- * on the calling thread and resumed on [Dispatchers.Default], never on the poller. A cancelled caller whose bytes
- * are in flight closes the socket ([closeLink]) and leaves only once the gather is over ([cancelledCaller]): the kernel may
- * still be reading that caller's memory, which the caller frees or reuses as soon as it returns.
+ * on the calling thread and resumed on [Dispatchers.Default], never on the poller. A caller cancelled with its
+ * bytes in flight leaves only once the gather is over ([cancelledCaller]): the kernel may still be reading that caller's memory,
+ * which the caller frees or reuses as soon as it returns, and a submitted operation cannot swap it for a copy. So a cancel or a
+ * deadline with the bytes in flight closes the socket ([closeLink]): part of them may be out, but the link ends. A write still
+ * queued behind the gather in flight is taken back whole.
  */
 @OptIn(ExperimentalForeignApi::class)
 internal class IoUringGatherSink(

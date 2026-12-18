@@ -34,6 +34,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
@@ -229,19 +230,23 @@ class CodecWriteTests {
         }
 
     @Test
-    fun aBuilderThatThrowsSendsNothingAndGivesItsMemoryBack() =
+    fun aBuilderThatThrowsSendsNothingGivesItsMemoryBackAndTheLinkGoesOn() =
         runTest {
             val route = FakeRoute(takesAtOnce = true)
             val out = link(route, scope = this)
             val open = openSegmentCount()
-            assertFailsWith<IllegalStateException> {
+            val boom = IllegalStateException("refused")
+            val refused =
                 out.write {
                     writeInt(1)
-                    error("refused")
+                    throw boom
                 }
-            }
+            assertSame(boom, notEncodedCause(refused))
             assertTrue(route.calls.isEmpty())
             assertEquals(open, openSegmentCount())
+            // The link is as it was: the next write is sent.
+            assertTrue(out.write { writeInt(2) }.isOk())
+            assertEquals(1, route.calls.size)
         }
 
     @Test
@@ -464,4 +469,7 @@ class CodecWriteTests {
         }
 
     private fun com.ditchoom.outcome.Outcome<Unit>.isOk(): Boolean = fold({ true }, { false })
+
+    private fun notEncodedCause(answer: com.ditchoom.outcome.Outcome<Unit>): Throwable? =
+        answer.fold({ null }, { (it as? com.ditchoom.outcome.NotEncoded)?.cause })
 }

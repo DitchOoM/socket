@@ -111,7 +111,8 @@ class WriteWithinTests {
             val first = async(start = CoroutineStart.UNDISPATCHED) { writer.writeWithin(bytes("ab"), Duration.INFINITE) }
             yield()
             val second = async { writer.writeWithin(bytes("cd"), 50.milliseconds) }
-            assertEquals(WRITE_EXPIRED, second.await())
+            // Never taken into a gather: none of it left, so the caller has no link to end.
+            assertEquals(WRITE_EXPIRED_UNSENT, second.await())
             sink.mode = Sink.Mode.Takes
             sink.finishHeld()
             assertEquals(2, first.await())
