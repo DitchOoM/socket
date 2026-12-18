@@ -12,6 +12,7 @@ import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
+import com.ditchoom.testkit.flight.guardLoops
 import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkStats
@@ -68,7 +69,8 @@ class TcpStatsTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val ended = Channel<Ended>(Channel.UNLIMITED)
             val observer = Observer { e: Observed -> if (e is Ended) ended.trySend(e) }
-            val (during, connection) = roundTrip(TransportConfig.Default.leaked().observe(AllLayers.Info, observer))
+            // Guarded: the TCP loop that serves this round trip must never be parked by blocking work (a failure names the loop and the stack).
+            val (during, connection) = guardLoops { roundTrip(TransportConfig.Default.leaked().observe(AllLayers.Info, observer)) }
             val counted = assertIs<LinkStats.Counted>(during)
             assertEquals(7.bytes, counted.bytesIn, "five characters and the codec's two-byte length")
             assertEquals(7.bytes, counted.bytesOut)

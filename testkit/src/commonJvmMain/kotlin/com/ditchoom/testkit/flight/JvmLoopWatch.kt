@@ -1,0 +1,138 @@
+@file:OptIn(InternalIoApi::class)
+
+package com.ditchoom.testkit.flight
+
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoops
+import java.lang.management.ManagementFactory
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.locks.LockSupport
+
+internal actual fun loopGuardDefault(): Boolean = jvmSetting("core.loop.guard", "CORE_LOOP_GUARD") == "on"
+
+internal actual fun beginLoopWatch(onFound: (BlockedOnLoop) -> Unit): LoopWatch = JvmLoopWatch(onFound).also { LoopSampler.add(it) }
+
+/** What one sample of a loop's thread means: the blocking call it is in, or null when it runs or waits in its poller. */
+internal fun blockingCallOf(
+    state: Thread.State,
+    frames: List<String>,
+): BlockingCall? {
+    if (frames.isEmpty()) return null
+    if (frames.any(::isPollerFrame)) return null
+    return when {
+        frames.any { it.startsWith("java.lang.Thread.sleep") } -> BlockingCall.Sleep
+        frames.any { it.startsWith("kotlinx.coroutines.BlockingCoroutine.joinBlocking") } -> BlockingCall.RunBlocking
+        frames.any { it.startsWith("java.lang.Object.wait") || it.startsWith("java.lang.Thread.join") } -> BlockingCall.Wait
+        state == Thread.State.BLOCKED -> BlockingCall.Monitor
+        frames.any { it.startsWith("sun.nio.ch.NioSocketImpl.") || it.startsWith("java.net.SocketInputStream.socketRead0") } ->
+            if (frames.any { it.endsWith(".read") || it.endsWith(".accept") || it.endsWith(".park") }) BlockingCall.BlockingRead else null
+        (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING) &&
+            frames.any { it.startsWith("java.util.concurrent.locks.LockSupport.park") || it.contains("Unsafe.park") } -> BlockingCall.Park
+        else -> null
+    }
+}
+
+/** A frame of a poller: the one place a loop's thread waits. */
+private fun isPollerFrame(frame: String): Boolean =
+    frame.contains("Poller") ||
+        frame.startsWith("sun.nio.ch.SelectorImpl.") ||
+        frame.startsWith("sun.nio.ch.EPoll") ||
+        frame.startsWith("sun.nio.ch.KQueue") ||
+        frame.startsWith("sun.nio.ch.WEPoll") ||
+        frame.startsWith("sun.nio.ch.WindowsSelectorImpl")
+
+internal class JvmLoopWatch(
+    private val onFound: (BlockedOnLoop) -> Unit,
+) : LoopWatch {
+    private val seen = CopyOnWriteArrayList<BlockedOnLoop>()
+    private val reported =
+        java.util.concurrent.ConcurrentHashMap
+            .newKeySet<String>()
+
+    fun sighted(block: BlockedOnLoop) {
+        if (LoopGuardLifts.active) return
+        // One report per loop and place: a loop stuck in one call is one finding, not one per look.
+        if (!reported.add(block.loop + "|" + block.stack.firstOrNull())) return
+        seen += block
+        onFound(block)
+    }
+
+    override fun found(): List<BlockedOnLoop> = seen.toList()
+
+    override fun end(): List<BlockedOnLoop> {
+        LoopSampler.remove(this)
+        return found()
+    }
+}
+
+/** The one thread that looks at the loops' threads, while any test is watching. */
+internal object LoopSampler {
+    private val watches = CopyOnWriteArrayList<JvmLoopWatch>()
+    private val ids = HashMap<String, Long>()
+    private val threads = ManagementFactory.getThreadMXBean()
+
+    @Volatile private var thread: Thread? = null
+
+    /** How often it looks: a look reads the stacks of the loops' threads only. */
+    private const val EVERY_NANOS = 2_000_000L
+    private const val DEPTH = 40
+
+    @Synchronized
+    fun add(watch: JvmLoopWatch) {
+        watches += watch
+        if (thread == null) {
+            thread = Thread(::run, "core-loop-guard").apply { isDaemon = true }.also { it.start() }
+        }
+        LockSupport.unpark(thread)
+    }
+
+    fun remove(watch: JvmLoopWatch) {
+        watches.remove(watch)
+    }
+
+    private fun run() {
+        while (true) {
+            if (watches.isEmpty()) {
+                LockSupport.park()
+                continue
+            }
+            LockSupport.parkNanos(EVERY_NANOS)
+            look()
+        }
+    }
+
+    private fun look() {
+        val names = LateLoops.running().map { it.name }
+        if (names.isEmpty()) return
+        val idsNow = LongArray(names.size)
+        var count = 0
+        val byId = HashMap<Long, String>()
+        for (name in names) {
+            val id = ids[name] ?: threadIdOf(name)?.also { ids[name] = it } ?: continue
+            idsNow[count++] = id
+            byId[id] = name
+        }
+        if (count == 0) return
+        val taken = idsNow.copyOf(count)
+        val infos = threads.getThreadInfo(taken, DEPTH)
+        for ((index, info) in infos.withIndex()) {
+            if (info == null) {
+                // The thread ended: a loop of the same name later is another thread.
+                ids.values.remove(taken[index])
+                continue
+            }
+            // className.method, without the module prefix StackTraceElement.toString adds (`java.base/`): the rules read names.
+            val named = info.stackTrace.map { it.className + "." + it.methodName }
+            val call = blockingCallOf(info.threadState, named) ?: continue
+            val block = BlockedOnLoop(byId[info.threadId] ?: info.threadName, call, info.stackTrace.map { it.toString() })
+            for (watch in watches) watch.sighted(block)
+        }
+    }
+
+    private fun threadIdOf(name: String): Long? =
+        Thread
+            .getAllStackTraces()
+            .keys
+            .firstOrNull { it.name == name }
+            ?.id
+}
