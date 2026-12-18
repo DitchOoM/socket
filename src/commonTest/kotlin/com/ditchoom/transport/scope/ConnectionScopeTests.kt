@@ -143,15 +143,20 @@ class ConnectionScopeTests {
     @Test
     fun theGracefulLimitCutsWhatIsLeftAndTheReportSaysLimitReached() =
         runTest {
-            val scope = ConnectionScope(CoroutineScope(Job()), config)
             val stuck = fake("stuck", leaves = listOf("m" to TcpDelivery.SentNoAck))
             val fine = fake("fine")
+            // The closer runs on its own thread: releasing the fake does not mean the owner has taken its end yet. The clock moves
+            // only after the owner told that item's end, or the limit could pass first and (rightly) cut it.
+            val fineTaken = CompletableDeferred<ScopeItemEnded>()
+            val watched = config.observe(Scopes.Info, Observer { if (it is ScopeItemEnded && it.item == fine.at) fineTaken.complete(it) })
+            val scope = ConnectionScope(CoroutineScope(Job()), watched)
             scope.hold(stuck)
             scope.hold(fine)
             val report = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(5.seconds)) }
             fine.gracefulStarted.await()
             stuck.gracefulStarted.await()
             fine.release.complete(Unit)
+            assertNull(fineTaken.await().why, "it ended in time")
             clock.advance(5.seconds)
             val (_, why) = stuck.immediateStarted.await()
             assertSame(UnfinishedWhy.LimitReached, why)
@@ -159,6 +164,21 @@ class ConnectionScopeTests {
             val incomplete = assertIs<ShutdownReport.Incomplete>(report.await())
             assertSame(UnfinishedWhy.LimitReached, incomplete.unfinished.single().why)
             assertFalse(log.all.any { it.startsWith("immediate:fine") }, "what ended in time is not cut")
+        }
+
+    @Test
+    fun anEndStillRunningWhenTheLimitPassesIsCutAndTheReportSaysLimitReached() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val late = fake("late", leaves = listOf("m" to TcpDelivery.SentNoAck))
+            scope.hold(late)
+            val report = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(5.seconds)) }
+            late.gracefulStarted.await()
+            clock.advance(5.seconds)
+            val (_, why) = late.immediateStarted.await()
+            assertSame(UnfinishedWhy.LimitReached, why)
+            val incomplete = assertIs<ShutdownReport.Incomplete>(report.await())
+            assertSame(UnfinishedWhy.LimitReached, incomplete.unfinished.single().why)
         }
 
     @Test
@@ -491,7 +511,11 @@ class ConnectionScopeTests {
             val asked = assertIs<ScopeShutdownAsked>(facts[0])
             assertEquals(1, asked.open)
             assertEquals(ScopeEnd.ShutdownCalled, asked.by)
-            val ended = assertIs<ScopeShutdownEnded>(facts[1])
+            val item = assertIs<ScopeItemEnded>(facts[1])
+            assertEquals(1, item.unfinished)
+            assertSame(UnfinishedWhy.Immediate, item.why)
+            assertTrue(item.item.toString().contains("a"))
+            val ended = assertIs<ScopeShutdownEnded>(facts[2])
             assertEquals(1, ended.unfinished)
             assertTrue(asked.at.toString().startsWith("scope#"))
         }

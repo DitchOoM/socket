@@ -55,3 +55,27 @@ data class ScopeShutdownEnded internal constructor(
         out.put("took", took)
     }
 }
+
+/**
+ * One held [item] of an owner's end was taken: its end finished and its slot is free. [why] is what cut it short (the graceful
+ * limit, an overtaking immediate shutdown, a throw...), or null when it ended in time with nothing left; [unfinished] and [unseen]
+ * count what it left. Told once per item: the progress of a drain or a shutdown.
+ */
+@ConsistentCopyVisibility
+data class ScopeItemEnded internal constructor(
+    override val at: Where,
+    val item: Where.Link,
+    val unfinished: Int,
+    val unseen: Int,
+    val why: UnfinishedWhy?,
+) : Fact(),
+    ScopeObserved {
+    override val level: Level get() = if (why == null && unseen == 0) Level.Info else Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("item", Shown(item.toString()))
+        out.put("unfinished", unfinished)
+        out.put("unseen", unseen)
+        out.put("why", Shown(why?.toString() ?: "InTime"))
+    }
+}

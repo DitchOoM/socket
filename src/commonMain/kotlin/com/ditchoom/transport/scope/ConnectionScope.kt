@@ -321,6 +321,9 @@ class ConnectionScope private constructor(
                 CloseFailedUnfinished.end(owned.at, t)
             }
         table.finish(held)
+        config.watch.tell(Scopes, if (end.unfinished.isEmpty() && end.unseen == 0) Level.Info else Level.Warning) {
+            ScopeItemEnded(at, owned.at, end.unfinished.size, end.unseen, end.unfinished.firstOrNull()?.why)
+        }
         return end
     }
 
