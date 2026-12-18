@@ -1,0 +1,15 @@
+# Projects with test sources that no leg of build-linux.yaml's checks-tests job runs (.github/scripts/linux-checks-shards.sh).
+# Each is covered by a lane the plan job never skips (the JDK 21 JVM lane, Lincheck, the Apple, Windows and interop lanes) or is
+# not a test target; adding a project with tests means putting it in a shard or listing it here, which the self-test enforces.
+:api-prototype
+:benchmark-android
+:benchmark-native
+:benchmark-soak
+:file
+:hprof-suspended
+:io-loop-testkit
+:io-testkit
+:quic
+:quic-quiche-sim
+:quic-trace-tools
+:tcp-natives

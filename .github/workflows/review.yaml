@@ -39,6 +39,51 @@ jobs:
   version:
     uses: ./.github/workflows/compute-ci-version.yaml
 
+  # What this change can affect. Ordinary pull requests run only the Linux checks legs and the QUIC lanes the Gradle project graph
+  # says the change reaches; every integrate/*, main and release branch, every dispatch and push run, and every change to build
+  # logic, Gradle files, workflows, scripts or the root module runs the full matrix. The set comes from Gradle's own project
+  # dependencies (.github/scripts/affected-modules.py, self-test in .github/scripts/tests/affected-modules.test.sh); a tool error
+  # falls back to the full matrix, never to a smaller one.
+  plan:
+    name: "Plan (affected modules)"
+    runs-on: ubuntu-latest
+    needs: version
+    timeout-minutes: 15
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+      reason: ${{ steps.plan.outputs.reason }}
+      checks_shards: ${{ steps.plan.outputs.checks_shards }}
+      quic_lanes: ${{ steps.plan.outputs.quic_lanes }}
+    env:
+      ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+      - name: Set up JDK 25
+        if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'integrate/') }}
+        uses: ./.github/actions/setup-jdk
+        with:
+          java-version: '25'
+      - name: Plan
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          full() { # <reason>
+            { echo "full=true"; echo "reason=$1"; echo 'checks_shards=["core","quic","http"]'; echo "quic_lanes=true"; } >> "$GITHUB_OUTPUT"
+            echo "full matrix: $1"
+          }
+          if [ "$EVENT" != pull_request ]; then full "a $EVENT run always runs the full matrix"; exit 0; fi
+          out="$(python3 .github/scripts/affected-modules.py --root . --diff "$BASE_SHA" "$HEAD_SHA" --ref "$HEAD_REF")" \
+            || { full "the planner failed, so nothing is skipped"; exit 0; }
+          echo "$out" | grep -E '^(full|reason|checks_shards|quic_lanes)=' >> "$GITHUB_OUTPUT"
+          echo "$out" | cut -c1-600
+          { echo "### Plan"; echo; echo '```'; echo "$out" | cut -c1-1200; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
   ci-scripts:
     name: "CI script tests"
     runs-on: ubuntu-latest
@@ -82,10 +127,12 @@ jobs:
           java scripts/Http3CodecIsolationCheck.java .
 
   build-linux:
-    needs: version
+    needs: [version, plan]
     uses: ./.github/workflows/build-linux.yaml
     with:
       version: ${{ needs.version.outputs.version }}
+      checks-shards: ${{ needs.plan.outputs.checks_shards }}
+      quic-lanes: ${{ needs.plan.outputs.quic_lanes }}
 
   build-apple:
     needs: version
@@ -1024,7 +1071,7 @@ jobs:
   # row per job and the jobs that failed without one. Never fails the run; the jobs' own results do that.
   run-summary:
     name: "Run summary"
-    needs: [ci-scripts, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
+    needs: [plan, ci-scripts, build-linux, build-apple, build-windows, validate, consumer-smoke, consumer-smoke-apple, android-minsdk-consumer, quic-interop, quic-interop-native, perf-trend, docs]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

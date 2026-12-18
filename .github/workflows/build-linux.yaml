@@ -64,6 +64,14 @@ on:
         required: false
         default: true
         type: boolean
+      checks-shards:
+        description: "JSON list of the checks-tests legs to run (core, quic, http); the plan job narrows it on a pull request."
+        type: string
+        default: '["core","quic","http"]'
+      quic-lanes:
+        description: "'true' runs the lanes that exercise quic-quiche (JVM legs, Lincheck, fuzz, malloc check); the plan job sets it."
+        type: string
+        default: "true"
       version:
         # REQUIRED, with no fallback to computing it here on purpose — see the matching note in
         # build-apple.yaml. An optional "compute it yourself" default would silently restore the
@@ -978,10 +986,18 @@ jobs:
   # oracle) and the netns route-resolution lanes that read this job's freshly-linked
   # network-monitor .kexe CANNOT be moved out — see the harness note at the top of this file.
   checks-tests:
-    name: "Linux / JVM / JS / Android"
+    name: "Linux / JVM / JS / Android (${{ matrix.shard }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.checks-shards != '[]' }}
     runs-on: ubuntu-24.04
+    # One leg per shard of .github/scripts/linux-checks-shards.sh (core, quic, http): the modules' tasks were one Gradle
+    # call on one 4-core runner, 42 minutes end to end; each leg compiles and runs its own modules only. A module is in
+    # exactly one shard (.github/scripts/tests/linux-checks-shards.test.sh); `checks-shards` narrows the legs on a
+    # pull request that touches only some modules (review.yaml's plan job).
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.checks-shards) }}
     # The compile step's lid (45) + the test step's lid (55) + 15 for the setup before them + 10 for the evidence and uploads
     # after: a job lid that arrives first keeps no log and runs no upload.
     timeout-minutes: 125
@@ -1007,7 +1023,7 @@ jobs:
         with:
           mode: restore
           os: linux
-          lane: linux-checks
+          lane: linux-checks-${{ matrix.shard }}
 
       # The seven defaults on the run-to-completion core's production sources. The self-test plants one
       # violation of each kind first, so a checker that stopped catching one fails here.
@@ -1079,6 +1095,7 @@ jobs:
         run: |
           set -euo pipefail
           printf 'y\n%.0s' $(seq 1 10) | sdkmanager "platforms;android-28"
+          [ "${{ matrix.shard }}" = quic ] || exit 0   # the check reads :quic-quiche's classes: one leg runs it
           jar="$ANDROID_HOME/platforms/android-28/android.jar"
           java scripts/AndroidApiCheck.java --selftest "$jar"
           ./gradlew :quic-quiche:compileKotlinJvm
@@ -1136,6 +1153,7 @@ jobs:
       # until the server logs it is serving, so the tests have a provably-up peer. A build/start failure
       # fails the job on purpose — the alternative (silently skipping) is exactly the gap this closes.
       - name: Start HTTP/3 + WebTransport interop server (aioquic)
+        if: ${{ matrix.shard == 'http' }}
         run: http3/docker-interop/run-server.sh start
 
       # Start the ls-qpack (pylsqpack) DIFFERENTIAL oracle on 127.0.0.1:4434 so
@@ -1148,6 +1166,7 @@ jobs:
       # purpose, same as the aioquic server above (a silent skip is the gap this
       # closes). Validated live previously vs pylsqpack 0.3.24 (1200 round-trips).
       - name: Start QPACK differential oracle (ls-qpack)
+        if: ${{ matrix.shard == 'http' }}
         run: http3/qpack-diff/run-qpack-diff.sh start
 
       # HANG DIAGNOSTIC (temporary): a progress-watchdog wraps the gradle run. If gradle
@@ -1189,10 +1208,9 @@ jobs:
       - name: Compile and link the Linux checks test binaries
         id: compile_checks
         timeout-minutes: 45
-        run: >-
-          .github/scripts/gradle-retry.sh testClasses linuxX64TestBinaries
-          :benchmark-android:compileReleaseAndroidTestKotlin :benchmark-android-app:compileReleaseKotlin
-          --no-configuration-cache ${{ inputs.gradle-args }}
+        run: |
+          read -r -a TASKS <<< "$(.github/scripts/linux-checks-shards.sh compile ${{ matrix.shard }})"
+          .github/scripts/gradle-retry.sh "${TASKS[@]}" --no-configuration-cache ${{ inputs.gradle-args }}
 
       # The single Linux writer of the PR-scoped build cache, and only when its exact key missed.
       - name: Save the PR's Gradle build cache
@@ -1201,7 +1219,7 @@ jobs:
         with:
           mode: save
           os: linux
-          lane: linux-checks
+          lane: linux-checks-${{ matrix.shard }}
           restored-exact: ${{ steps.pr_bc.outputs.exact-hit }}
 
       # The runner's cores, memory, load and VM type at both ends of the test step, beside the JVM logs
@@ -1317,33 +1335,8 @@ jobs:
           #
           # Through gradle-retry.sh: a transient repository answer (Central 429/5xx/403) re-runs the
           # build instead of failing it; anything else fails on the first attempt.
-          .github/scripts/gradle-retry.sh :jvmTest :tcp:jvmTest :jsTest :tcp:jsTest :wasmJsNodeTest :tcp:wasmJsNodeTest :linuxX64Test :tcp:linuxX64Test :testDebugUnitTest :tcp:testDebugUnitTest :ktlintCheck :tcp:ktlintCheck \
-            :network-monitor:jvmTest :network-monitor:jsNodeTest :network-monitor:wasmJsNodeTest :network-monitor:testDebugUnitTest :network-monitor:linuxX64Test :network-monitor:ktlintCheck \
-            :network-monitor:netnsJvmProbeClasspath \
-            :quic-quiche:testDebugUnitTest :quic-quiche:jsNodeTest :quic-quiche:wasmJsNodeTest \
-            :quic-quiche:jvmProcessResources :quic-quiche:ktlintCheck \
-            :trace:jvmTest :trace:testDebugUnitTest :trace:jsNodeTest :trace:wasmJsNodeTest :trace:linuxX64Test :trace:ktlintCheck :transport-network:jvmTest :transport-network:testDebugUnitTest :transport-network:jsNodeTest :transport-network:wasmJsNodeTest :transport-network:linuxX64Test :transport-network:ktlintCheck \
-            :testkit:jvmTest :testkit:testDebugUnitTest :testkit:jsNodeTest :testkit:wasmJsNodeTest :testkit:linuxX64Test :testkit:ktlintCheck \
-            :testsuite:jvmTest :testsuite:mainThreadSafetyTest :testsuite:testDebugUnitTest :testsuite:linuxX64Test :testsuite:ktlintCheck \
-            :http3:jvmTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test \
-            :http3:testDebugUnitTest :http3:ktlintCheck \
-            :webtransport:jvmTest :webtransport:testDebugUnitTest :webtransport:jsNodeTest :webtransport:wasmJsNodeTest :webtransport:linuxX64Test :webtransport:ktlintCheck \
-            :io:jvmTest :io:jvmAllocationC1Test :io:testDebugUnitTest :io:jsNodeTest :io:wasmJsNodeTest :io:linuxX64Test :io:ktlintCheck \
-            :io-loop:jvmTest :io-loop:testDebugUnitTest :io-loop:linuxX64Test :io-loop:ktlintCheck \
-            :udp:jvmTest :udp:testDebugUnitTest :udp:jsNodeTest :udp:wasmJsNodeTest :udp:linuxX64Test :udp:ktlintCheck \
-            :udp-natives:jvmTest :udp-natives:testDebugUnitTest :udp-natives:ktlintCheck :udp-natives:verifyRuntimeGraph \
-            :outcome:jvmTest :outcome:jvmAllocationC1Test :outcome:testDebugUnitTest :outcome:jsNodeTest :outcome:wasmJsNodeTest :outcome:linuxX64Test :outcome:ktlintCheck :outcome:verifyRuntimeGraph :outcome:pinReturnValueChecker \
-            :sans-io:jvmTest :sans-io:testDebugUnitTest :sans-io:jsNodeTest :sans-io:wasmJsNodeTest :sans-io:linuxX64Test :sans-io:ktlintCheck :sans-io:verifyNoCoroutines \
-            :sans-io-testkit:jvmTest :sans-io-testkit:testDebugUnitTest :sans-io-testkit:jsNodeTest :sans-io-testkit:wasmJsNodeTest :sans-io-testkit:linuxX64Test :sans-io-testkit:ktlintCheck \
-            :sans-io-call:jvmTest :sans-io-call:jvmAllocationC1Test :sans-io-call:testDebugUnitTest :sans-io-call:jsNodeTest :sans-io-call:wasmJsNodeTest :sans-io-call:linuxX64Test :sans-io-call:ktlintCheck \
-            :http-core:jvmTest :http-core:testDebugUnitTest :http-core:jsNodeTest :http-core:wasmJsNodeTest :http-core:linuxX64Test :http-core:ktlintCheck :http-core:verifyNoCoroutines \
-            :http1:jvmTest :http1:testDebugUnitTest :http1:jsNodeTest :http1:wasmJsNodeTest :http1:linuxX64Test :http1:ktlintCheck :http1:verifyNoCoroutines \
-            :http:jvmTest :http:testDebugUnitTest :http:jsNodeTest :http:wasmJsNodeTest :http:linuxX64Test :http:ktlintCheck \
-            :http-json:jvmTest :http-json:jvmAllocationC1Test :http-json:testDebugUnitTest :http-json:jsNodeTest :http-json:wasmJsNodeTest :http-json:linuxX64Test :http-json:ktlintCheck \
-            :http-ksp:test :http-ksp:ktlintCheck \
-            :http2:jvmTest :http2:jvmAllocationC1Test :http2:testDebugUnitTest :http2:jsNodeTest :http2:wasmJsNodeTest :http2:linuxX64Test :http2:ktlintCheck :http2:verifyNoCoroutines \
-            :http3:jvmTest :http3:testDebugUnitTest :http3:jsNodeTest :http3:wasmJsNodeTest :http3:linuxX64Test :http3:ktlintCheck \
-            :docs-samples:checkDocSamples :docs-samples:ktlintCheck \
+          read -r -a TASKS <<< "$(.github/scripts/linux-checks-shards.sh tasks ${{ matrix.shard }})"
+          .github/scripts/gradle-retry.sh "${TASKS[@]}" \
             -PquicEchoAllArches=true -PjfrEvidence \
             --continue --no-configuration-cache ${{ inputs.gradle-args }} 2>&1 | tee -a "$LOG"
           RC=${PIPESTATUS[0]}
@@ -1365,7 +1358,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: hang-threaddump-linux
+          name: hang-threaddump-linux-${{ matrix.shard }}
           path: /tmp/hang-threaddump.txt
           if-no-files-found: ignore
 
@@ -1375,7 +1368,7 @@ jobs:
         uses: ./.github/actions/jvm-flight-recorder
         with:
           mode: collect
-          artifact-name: jfr-ring-linux-checks-tests
+          artifact-name: jfr-ring-linux-checks-tests-${{ matrix.shard }}
 
       # Inventory whatever this lane skipped. Reports only — the gate is SOCKET_REQUIRE_ALL_TESTS=1,
       # which goes on once a lane's inventory reads clean.
@@ -1395,6 +1388,7 @@ jobs:
       # (Both netns steps therefore MUST stay in this job — they read a build output of the gradle
       # call above, and nothing uploads that .kexe.)
       - name: NetworkMonitor route resolution — netns integration (Linux)
+        if: ${{ matrix.shard == 'core' }}
         run: |
           chmod +x test-harness/netns/run-netns-tests.sh
           ./test-harness/netns/run-netns-tests.sh \
@@ -1405,17 +1399,18 @@ jobs:
       # wlan and assert it classifies as Wifi. Privileged (kernel module) + best-effort: skips (exit 0) if
       # the module isn't available on the runner — the Wi-Fi branch is also covered by unit tests.
       - name: Wi-Fi link-kind classification — mac80211_hwsim (Linux, best-effort)
+        if: ${{ matrix.shard == 'core' }}
         run: |
           chmod +x test-harness/netns/run-wifi-classify.sh
           ./test-harness/netns/run-wifi-classify.sh \
             network-monitor/build/bin/linuxX64/debugTest/test.kexe
 
       - name: Stop HTTP/3 QPACK interop server
-        if: always()
+        if: ${{ always() && matrix.shard == 'http' }}
         run: http3/docker-interop/run-server.sh stop
 
       - name: Stop QPACK differential oracle
-        if: always()
+        if: ${{ always() && matrix.shard == 'http' }}
         run: http3/qpack-diff/run-qpack-diff.sh stop
 
       # HTTP/3 error-path conformance: the external h3spec client (http3/h3spec) probes the PRODUCTION
@@ -1426,7 +1421,7 @@ jobs:
       # to: master has since changed only a tls bound), pinned by sha256, so the lane no longer builds Haskell from
       # source (about 10 minutes cold). The Dockerfile stays the local-development and fallback path.
       - name: HTTP/3 conformance (h3spec vs withHttp3Server)
-        if: ${{ inputs.run-h3spec }}
+        if: ${{ inputs.run-h3spec && matrix.shard == 'http' }}
         env:
           H3SPEC_VERSION: v0.1.15
           H3SPEC_SHA256: c3c5f497153f4ba81f82023791ba7f9a4bc46d4141211e614196f141c5996830
@@ -1441,7 +1436,7 @@ jobs:
       # A failed run keeps one trace file per connection the server accepted (server-NNNN.trace, in the order h3spec opened
       # them): every datagram in and out with its time, and the close error. That, not a second run, decides a failed case.
       - name: Upload the h3spec server's connection traces
-        if: ${{ failure() && inputs.run-h3spec }}
+        if: ${{ failure() && inputs.run-h3spec && matrix.shard == 'http' }}
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -1462,7 +1457,7 @@ jobs:
       # (The JVM half of this audit now lives in the `quiche-jvm` job, which is where
       # quic-quiche/build/test-results/jvmTest is produced.)
       - name: Audit QUIC harness coverage on Node (JS)
-        if: always()
+        if: ${{ always() && matrix.shard == 'quic' }}
         continue-on-error: true
         run: |
           REPORT_ROOT=quic-quiche/build/test-results/jsNodeTest
@@ -1522,7 +1517,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Node (JS) QUIC audit artifact
-        if: always()
+        if: ${{ always() && matrix.shard == 'quic' }}
         uses: actions/upload-artifact@v7
         with:
           name: quic-audit-js
@@ -1546,7 +1541,7 @@ jobs:
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports-linux
+          name: test-reports-linux-${{ matrix.shard }}
           # Report globs are module-agnostic on purpose: a hand-kept module list silently drops
           # the one module that failed (this artifact missed :http3's XML this way when
           # its jvmTest flaked on the 2026-07-02 release run).
@@ -1573,7 +1568,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: leakkit-linux-checks-tests
+          name: leakkit-linux-checks-tests-${{ matrix.shard }}
           path: |
             **/build/jvm-logs/leakkit/
           retention-days: 30
@@ -1586,15 +1581,15 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/perf-evidence
         with:
-          lane: linux
+          lane: linux-${{ matrix.shard }}
 
       # Last step, after the artifact uploads, so the summary can link what they stored.
       - name: Test summary
         if: ${{ !cancelled() }}
         uses: ./.github/actions/test-summary
         with:
-          title: "Linux / JVM / JS / Android"
-          artifact: test-reports-linux
+          title: "Linux / JVM / JS / Android (${{ matrix.shard }})"
+          artifact: test-reports-linux-${{ matrix.shard }}
           status: ${{ job.status }}
           skip-inventory: "false"
 
@@ -1677,7 +1672,7 @@ jobs:
   quiche-jvm:
     name: "QUIC quiche JVM (${{ matrix.leg.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.quic-lanes == 'true' }}
     runs-on: ubuntu-24.04
     # The steps before the tests have lids of 5 and 12 minutes, 10 more for the rest of the setup, the test step's lid is 28
     # and 10 are left after it for the evidence and the uploads: a job timeout that arrives first keeps no log and runs no
@@ -2184,7 +2179,7 @@ jobs:
   lincheck-quiche:
     name: "Lincheck quiche (${{ matrix.shard.name }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.quic-lanes == 'true' }}
     runs-on: ubuntu-24.04
     # 20 for the setup and compile before the test step (no lids of their own), its lid 45, 10 for the evidence and uploads.
     timeout-minutes: 75
@@ -3299,7 +3294,7 @@ jobs:
   malloc-check:
     name: "QUIC malloc-check (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.quic-lanes == 'true' }}
     runs-on: ubuntu-24.04
     # 40, not 20: the step lid below is now 24 (QUIC_TEST_TIME_SCALE=3 — see its note). A job
     # timeout at or below the step lid fires first and takes the core-dump post-mortem steps with
@@ -3456,7 +3451,7 @@ jobs:
   fuzz-jvm:
     name: "Fuzz JVM (${{ matrix.lane }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.quic-lanes == 'true' }}
     runs-on: ubuntu-24.04
     # 5 for the setup, the fuzz step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -3621,7 +3616,7 @@ jobs:
   fuzz-native:
     name: "Fuzz native ASAN (${{ matrix.lane }})"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.quic-lanes == 'true' }}
     runs-on: ubuntu-24.04
     # The build before the fuzz step is cached; its lid is 12, 10 for the uploads, 8 for the setup: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
@@ -3699,7 +3694,7 @@ jobs:
   fuzz-boringssl-asan:
     name: "Fuzz BoringSSL-C ASAN proof (Linux x64)"
     needs: natives
-    if: ${{ !inputs.natives-only }}
+    if: ${{ !inputs.natives-only && inputs.quic-lanes == 'true' }}
     runs-on: ubuntu-24.04
     # 5 for the setup, the step's lid is 15, 10 for the uploads: a job timeout that arrives first keeps no log and runs no upload.
     timeout-minutes: 30
