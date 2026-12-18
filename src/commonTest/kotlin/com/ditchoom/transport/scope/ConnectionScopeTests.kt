@@ -151,7 +151,12 @@ class ConnectionScopeTests {
             val report = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(5.seconds)) }
             fine.gracefulStarted.await()
             stuck.gracefulStarted.await()
+            // The closer runs on its own thread: releasing the fake does not mean the owner has taken its end yet. The clock moves
+            // only after it has, or the limit could pass first and (rightly) cut it.
+            val fineTaken = CompletableDeferred<Unit>()
+            scope.onEachEndTaken { if (it === fine) fineTaken.complete(Unit) }
             fine.release.complete(Unit)
+            fineTaken.await()
             clock.advance(5.seconds)
             val (_, why) = stuck.immediateStarted.await()
             assertSame(UnfinishedWhy.LimitReached, why)
@@ -159,6 +164,21 @@ class ConnectionScopeTests {
             val incomplete = assertIs<ShutdownReport.Incomplete>(report.await())
             assertSame(UnfinishedWhy.LimitReached, incomplete.unfinished.single().why)
             assertFalse(log.all.any { it.startsWith("immediate:fine") }, "what ended in time is not cut")
+        }
+
+    @Test
+    fun anEndStillRunningWhenTheLimitPassesIsCutAndTheReportSaysLimitReached() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val late = fake("late", leaves = listOf("m" to TcpDelivery.SentNoAck))
+            scope.hold(late)
+            val report = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(5.seconds)) }
+            late.gracefulStarted.await()
+            clock.advance(5.seconds)
+            val (_, why) = late.immediateStarted.await()
+            assertSame(UnfinishedWhy.LimitReached, why)
+            val incomplete = assertIs<ShutdownReport.Incomplete>(report.await())
+            assertSame(UnfinishedWhy.LimitReached, incomplete.unfinished.single().why)
         }
 
     @Test
