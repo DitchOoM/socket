@@ -30,7 +30,7 @@ class DatagramOpTrailTests {
     private fun sentCounts(encoder: Filler) =
         VirtualPair.with(options) { pair ->
             pair.accept()
-            assertIs<DatagramSend.Sent>(
+            assertIs<DatagramSend.Queued>(
                 pair.client.connection.coreDatagrams
                     .send(Unit, encoder),
             )

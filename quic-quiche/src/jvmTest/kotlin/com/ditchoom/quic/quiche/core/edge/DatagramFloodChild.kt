@@ -72,7 +72,7 @@ internal object DatagramFloodChild {
         while (System.nanoTime() < until) {
             payload.position(0)
             when (channel.send(payload)) {
-                is DatagramSend.Sent -> Unit
+                is DatagramSend.Queued -> Unit
                 is NotNow.QueueFull -> channel.awaitRoom()
                 is DatagramSend.NotSent -> error("the flood's send was refused")
             }

@@ -164,8 +164,8 @@ public final class com/ditchoom/sansio/CloseWaits$OwedWrites : com/ditchoom/sans
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/sansio/CloseWaits$PeerAcknowledgement : com/ditchoom/sansio/CloseWaits {
-	public static final field INSTANCE Lcom/ditchoom/sansio/CloseWaits$PeerAcknowledgement;
+public final class com/ditchoom/sansio/CloseWaits$PeerAcks : com/ditchoom/sansio/CloseWaits {
+	public static final field INSTANCE Lcom/ditchoom/sansio/CloseWaits$PeerAcks;
 	public fun getName ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 }

@@ -55,7 +55,7 @@ internal class ValueSend(
         val encoded = encoded(value, encoder) ?: return NeverThis.TooLarge((tooLarge(value, encoder)).bytes, valueMaxBytes.bytes)
         peer.written(encoded, fin = end == SendEnd.Finish)
         afterTaken()
-        return StreamSend.Sent
+        return StreamSend.Queued
     }
 
     override suspend fun <T> writeValue(
@@ -73,7 +73,7 @@ internal class ValueSend(
     override fun tryWriteEnd(): StreamSend {
         trySendRefusal?.let { return it }
         peer.finished()
-        return StreamSend.Sent
+        return StreamSend.Queued
     }
 
     // [value] encoded and flipped, or null past [valueMaxBytes]; an encoder that states its size must write that many.

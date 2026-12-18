@@ -160,7 +160,7 @@ class CoreDatagramBatchTests {
         buffer.writeBytes(bytes)
         buffer.resetForRead()
         try {
-            assertEquals<DatagramSend>(DatagramSend.Sent, client.connection.coreDatagrams.send(buffer))
+            assertEquals<DatagramSend>(DatagramSend.Queued, client.connection.coreDatagrams.send(buffer))
         } finally {
             buffer.freeIfNeeded()
         }

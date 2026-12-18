@@ -23,8 +23,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 @OptIn(ExperimentalAtomicApi::class)
 internal class FakeDatagrams(
-    /** What every send answers; [DatagramSend.Sent] queues the datagram into [sent]. */
-    var nextSend: DatagramSend = DatagramSend.Sent,
+    /** What every send answers; [DatagramSend.Queued] queues the datagram into [sent]. */
+    var nextSend: DatagramSend = DatagramSend.Queued,
 ) : QuicDatagrams {
     private val inbox = Channel<ReadBuffer>(Channel.UNLIMITED)
     private val receiving = AtomicInt(0)
@@ -47,7 +47,7 @@ internal class FakeDatagrams(
 
     override fun send(payload: ReadBuffer): DatagramSend {
         val answer = nextSend
-        if (answer == DatagramSend.Sent) queued.add(bytesOf(payload))
+        if (answer == DatagramSend.Queued) queued.add(bytesOf(payload))
         return answer
     }
 

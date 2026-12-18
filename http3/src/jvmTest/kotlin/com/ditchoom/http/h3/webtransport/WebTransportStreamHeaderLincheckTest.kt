@@ -90,7 +90,7 @@ class FlagAfterSendHeaderLincheckTest {
     private fun send(value: Int): StreamSend {
         if (sent.load() == 1) return queue.tryWriteValue(value, OneByte, SendEnd.More)
         val answer = queue.tryWriteValue(value, HeaderFirst(owed, OneByte), SendEnd.More)
-        if (answer === StreamSend.Sent) sent.store(1)
+        if (answer === StreamSend.Queued) sent.store(1)
         return answer
     }
 
@@ -173,7 +173,7 @@ private class GatedQueue : SeamSendStream() {
         } finally {
             gate.store(0)
         }
-        return StreamSend.Sent
+        return StreamSend.Queued
     }
 
     fun checkHeaderOnce() {

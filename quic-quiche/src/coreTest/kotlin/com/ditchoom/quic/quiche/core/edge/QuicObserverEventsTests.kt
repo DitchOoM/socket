@@ -179,7 +179,7 @@ class QuicObserverEventsTests {
                     val asked = seen.firstOf<CloseAsked>()
                     assertEquals(CloseAsker.App, asked.by)
                     assertEquals(CloseHow.Graceful, asked.how)
-                    assertEquals(CloseWaits.PeerAcknowledgement, asked.waits)
+                    assertEquals(CloseWaits.PeerAcks, asked.waits)
                     serving.cancel()
                 }.orReturn { fail("not bound: $it") }
         }

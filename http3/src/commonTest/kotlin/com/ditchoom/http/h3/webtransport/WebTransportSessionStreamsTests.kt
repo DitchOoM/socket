@@ -106,8 +106,8 @@ class WebTransportSessionStreamsTests {
             val session = open((sessions.admit(QuicStreamId(0)) as SessionAdmit.Admitted).session)
             val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
 
-            assertEquals(WebTransportSend.Sent, send.trySend(0x0304, TwoBytes))
-            assertEquals(WebTransportSend.Sent, send.trySend(buffer(5)))
+            assertEquals(WebTransportSend.Queued, send.trySend(0x0304, TwoBytes))
+            assertEquals(WebTransportSend.Queued, send.trySend(buffer(5)))
             assertEquals(
                 listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + listOf(3, 4), fin = false), EndpointDid.Wrote(listOf(5), fin = false)),
                 peer.did,
@@ -129,7 +129,7 @@ class WebTransportSessionStreamsTests {
             val tried = (control.openSendStream() as WebTransportStreamOpen.Opened).stream
 
             assertEquals(WebTransportWrite.Written, finished.finish())
-            assertEquals(WebTransportSend.Sent, tried.tryFinish())
+            assertEquals(WebTransportSend.Queued, tried.tryFinish())
             for (peer in peers) assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0), fin = true)), peer.did)
             assertEquals(0, session.core.streams.liveCount)
             session.connect.fin()
@@ -175,9 +175,9 @@ class WebTransportSessionStreamsTests {
                 raced += send.trySend(buffer(9))
             }
 
-            assertEquals(WebTransportSend.Sent, send.trySend(buffer(1)))
+            assertEquals(WebTransportSend.Queued, send.trySend(buffer(1)))
             assertEquals(listOf<WebTransportSend>(WebTransportNotNow.SenderBusy), raced)
-            assertEquals(WebTransportSend.Sent, send.trySend(buffer(2)))
+            assertEquals(WebTransportSend.Queued, send.trySend(buffer(2)))
             assertEquals(
                 listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + 1, fin = false), EndpointDid.Wrote(listOf(2), fin = false)),
                 peer.did,
@@ -199,7 +199,7 @@ class WebTransportSessionStreamsTests {
             assertEquals(WebTransportNeverThis.TooLarge((max + 1).bytes, max.bytes), send.trySend(0x0102, TwoBytes))
             assertEquals(WebTransportNeverThis.TooLarge((max + 1).bytes, max.bytes), send.write(0x0102, TwoBytes))
             assertEquals(emptyList(), peer.did)
-            assertEquals(WebTransportSend.Sent, send.trySend(buffer(7)))
+            assertEquals(WebTransportSend.Queued, send.trySend(buffer(7)))
             assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + 7, fin = false)), peer.did)
             assertEquals(1, session.core.streams.liveCount, "too large ended nothing")
             session.connect.fin()
@@ -214,7 +214,7 @@ class WebTransportSessionStreamsTests {
             val send = (session.control.await().openSendStream() as WebTransportStreamOpen.Opened).stream
 
             assertFailsWith<IllegalStateException> { send.trySend(0, Throwing) }
-            assertEquals(WebTransportSend.Sent, send.trySend(buffer(7)))
+            assertEquals(WebTransportSend.Queued, send.trySend(buffer(7)))
             assertEquals(listOf<EndpointDid>(EndpointDid.Wrote(uniHeader(0) + 7, fin = false)), peer.did)
             session.connect.fin()
         }

@@ -66,8 +66,8 @@ public sealed interface CloseWaits {
     }
 
     /** The peer to acknowledge every byte and FIN written. */
-    public object PeerAcknowledgement : CloseWaits {
-        override val name: String get() = "PeerAcknowledgement"
+    public object PeerAcks : CloseWaits {
+        override val name: String get() = "PeerAcks"
 
         override fun toString(): String = name
     }

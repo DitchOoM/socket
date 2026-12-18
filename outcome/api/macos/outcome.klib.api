@@ -10,6 +10,31 @@ abstract fun interface com.ditchoom.outcome/CodeDecoder { // com.ditchoom.outcom
     abstract fun decode(kotlin/Long): com.ditchoom.outcome/WireCode // com.ditchoom.outcome/CodeDecoder.decode|decode(kotlin.Long){}[0]
 }
 
+abstract interface com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Delivery|null[0]
+    abstract interface Delivered : com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Delivery.Delivered|null[0]
+        abstract interface Acked : com.ditchoom.outcome/Delivery.Delivered // com.ditchoom.outcome/Delivery.Delivered.Acked|null[0]
+
+        abstract interface Completed : com.ditchoom.outcome/Delivery.Delivered // com.ditchoom.outcome/Delivery.Delivered.Completed|null[0]
+    }
+
+    abstract interface Pending : com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Delivery.Pending|null[0]
+        abstract interface Queued : com.ditchoom.outcome/Delivery.Pending // com.ditchoom.outcome/Delivery.Pending.Queued|null[0]
+
+        abstract interface Sent : com.ditchoom.outcome/Delivery.Pending // com.ditchoom.outcome/Delivery.Pending.Sent|null[0]
+    }
+
+    abstract interface Undelivered : com.ditchoom.outcome/Delivery { // com.ditchoom.outcome/Delivery.Undelivered|null[0]
+        abstract interface NotSent : com.ditchoom.outcome/Delivery.Undelivered // com.ditchoom.outcome/Delivery.Undelivered.NotSent|null[0]
+
+        abstract interface Refused : com.ditchoom.outcome/Delivery.Undelivered { // com.ditchoom.outcome/Delivery.Undelivered.Refused|null[0]
+            abstract val reason // com.ditchoom.outcome/Delivery.Undelivered.Refused.reason|{}reason[0]
+                abstract fun <get-reason>(): com.ditchoom.outcome/Failure // com.ditchoom.outcome/Delivery.Undelivered.Refused.reason.<get-reason>|<get-reason>(){}[0]
+        }
+
+        abstract interface SentNoAck : com.ditchoom.outcome/Delivery.Undelivered // com.ditchoom.outcome/Delivery.Undelivered.SentNoAck|null[0]
+    }
+}
+
 abstract interface com.ditchoom.outcome/Evidenced { // com.ditchoom.outcome/Evidenced|null[0]
     abstract val evidence // com.ditchoom.outcome/Evidenced.evidence|{}evidence[0]
         abstract fun <get-evidence>(): com.ditchoom.outcome/Evidence // com.ditchoom.outcome/Evidenced.evidence.<get-evidence>|<get-evidence>(){}[0]

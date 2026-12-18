@@ -81,7 +81,7 @@ class StreamValueAllocationTests {
             val sent = send.seam.tryWriteValue(value, encoder)
             val after = counter.now()
             when (sent) {
-                StreamSend.Sent -> return after - before
+                StreamSend.Queued -> return after - before
                 is NotNow.WindowFull -> sent.awaitRoom()
                 else -> fail("not sent: $sent")
             }

@@ -50,7 +50,7 @@ class CoreDatagramFullQueueTests {
             val channel = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL)
             // The loop does not run while the test sends, so nothing drains the queue it fills.
-            repeat(DEPTH) { assertSame(DatagramSend.Sent, channel.send(payload), "send $it") }
+            repeat(DEPTH) { assertSame(DatagramSend.Queued, channel.send(payload), "send $it") }
 
             val suspended =
                 async(start = CoroutineStart.UNDISPATCHED) { runCatching { (channel as ConnectedDatagramChannel).send(payload) } }
@@ -62,7 +62,7 @@ class CoreDatagramFullQueueTests {
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { full.awaitRoom() }
             pair.runFor(100.milliseconds)
             assertTrue(waiting.isCompleted, "the drained queue woke the waiter")
-            assertSame(DatagramSend.Sent, channel.send(payload), "the room the waiter was woken for is there")
+            assertSame(DatagramSend.Queued, channel.send(payload), "the room the waiter was woken for is there")
             payload.freeIfNeeded()
         }
 

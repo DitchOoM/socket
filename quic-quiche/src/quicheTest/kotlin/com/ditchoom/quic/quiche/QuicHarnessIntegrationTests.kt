@@ -272,7 +272,7 @@ class QuicHarnessIntegrationTests {
             withContext(Dispatchers.Default) {
                 withHarnessDatagrams { connection ->
                     val payload = "hello dgram"
-                    assertEquals<DatagramSend>(DatagramSend.Sent, connection.datagrams.send(text(connection, payload)))
+                    assertEquals<DatagramSend>(DatagramSend.Queued, connection.datagrams.send(text(connection, payload)))
                     val received =
                         withTimeoutOrNull(opTimeout) {
                             connection.datagrams.receive { at(0) { readString(remaining) } }

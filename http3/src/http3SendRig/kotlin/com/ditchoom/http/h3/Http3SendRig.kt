@@ -77,7 +77,7 @@ internal class InPlaceSend(
         chunk.resetForWrite()
         encoder.encode(writer, value, EncodeContext.Empty)
         taken += chunk.position()
-        return StreamSend.Sent
+        return StreamSend.Queued
     }
 
     override suspend fun <T> writeValue(

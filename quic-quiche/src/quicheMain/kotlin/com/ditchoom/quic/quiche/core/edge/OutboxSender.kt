@@ -433,7 +433,7 @@ internal fun Queued.Ended.why(): Gone.Over =
 /** What a send answers for [this], with [full] the answer for want of room. */
 internal inline fun Queued.answer(full: () -> NotNow.WindowFull): StreamSend =
     when (this) {
-        is Queued.All -> StreamSend.Sent
+        is Queued.All -> StreamSend.Queued
         is Queued.Part -> full()
         is Queued.Ended -> why()
     }

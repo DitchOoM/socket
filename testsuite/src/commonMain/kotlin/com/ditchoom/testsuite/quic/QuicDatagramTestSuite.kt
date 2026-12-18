@@ -144,7 +144,7 @@ abstract class QuicDatagramTestSuite {
                                     heap.nativeMemoryAccess == null,
                                     "precondition: BufferFactory.managed() must allocate without native memory here",
                                 )
-                                assertEquals<DatagramSend>(DatagramSend.Sent, connection.datagrams.send(heap))
+                                assertEquals<DatagramSend>(DatagramSend.Queued, connection.datagrams.send(heap))
                             } finally {
                                 heap.freeIfNeeded()
                             }
@@ -212,7 +212,7 @@ abstract class QuicDatagramTestSuite {
                                 "one byte over the largest",
                             )
                             assertEquals<DatagramSend>(
-                                DatagramSend.Sent,
+                                DatagramSend.Queued,
                                 sendZeros(connection, max.toIntOrThrow()),
                                 "exactly the largest is sent",
                             )

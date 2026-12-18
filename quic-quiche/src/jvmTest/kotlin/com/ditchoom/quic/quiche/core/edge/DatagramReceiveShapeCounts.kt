@@ -130,7 +130,7 @@ class DatagramReceiveShapeCounts {
 
                                     suspend fun once() {
                                         payload.position(0)
-                                        assertIs<DatagramSend.Sent>(channel.send(payload))
+                                        assertIs<DatagramSend.Queued>(channel.send(payload))
                                         if (shape.receive() != 1) fail("the echo ended early")
                                         echoed.incrementAndGet()
                                     }
@@ -245,7 +245,7 @@ class DatagramReceiveShapeCounts {
         while (System.nanoTime() < until) {
             payload.position(0)
             when (channel.send(payload)) {
-                is DatagramSend.Sent -> Unit
+                is DatagramSend.Queued -> Unit
                 is NotNow.QueueFull -> channel.awaitRoom()
                 is DatagramSend.NotSent -> fail("the flood's send was refused")
             }
@@ -370,7 +370,7 @@ class DatagramReceiveShapeCounts {
                     val now = echoed.get()
                     if (now == seen) {
                         spare.position(0)
-                        if (channel.send(spare) is DatagramSend.Sent) resent.incrementAndGet()
+                        if (channel.send(spare) is DatagramSend.Queued) resent.incrementAndGet()
                     }
                     seen = now
                 }

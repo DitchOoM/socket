@@ -67,7 +67,7 @@ internal fun ConnParts.close(
                     CloseHow.Graceful,
                     by,
                     when (choice.waits) {
-                        DrainUntil.Acknowledged -> CloseWaits.PeerAcknowledgement
+                        DrainUntil.Acknowledged -> CloseWaits.PeerAcks
                         DrainUntil.PeerDone -> CloseWaits.PeerClose
                     },
                 )

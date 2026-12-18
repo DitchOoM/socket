@@ -46,7 +46,7 @@ class ValueSendTests {
     @Test
     fun valuesArriveWholeAndInOrderAndTheLastCarriesTheFin() =
         withFramesServer { send, frames ->
-            assertSame<StreamSend>(StreamSend.Sent, send.seam.tryWriteValue("first", Framed))
+            assertSame<StreamSend>(StreamSend.Queued, send.seam.tryWriteValue("first", Framed))
             val long = "x".repeat(LONG) + "é"
             assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue(long, Framed))
             assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeValue("last", Framed, SendEnd.Finish))
@@ -81,7 +81,7 @@ class ValueSendTests {
     fun bytesSentWholeAreNotMovedAndAWriteWithFinishEndsTheStream() =
         withFramesServer { send, frames ->
             val one = bytes(Framed.bytesOf("one"))
-            assertSame<StreamSend>(StreamSend.Sent, send.seam.tryWriteValue(one, SendEnd.More))
+            assertSame<StreamSend>(StreamSend.Queued, send.seam.tryWriteValue(one, SendEnd.More))
             assertEquals(0, one.position(), "the caller's buffer did not move")
             one.freeNativeMemory()
             assertSame<StreamWrite>(StreamWrite.Written, send.seam.writeAndFree(bytes(Framed.bytesOf("two")), SendEnd.Finish))

@@ -325,11 +325,11 @@ sealed interface com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWa
         final fun toString(): kotlin/String // com.ditchoom.sansio/CloseWaits.OwedWrites.toString|toString(){}[0]
     }
 
-    final object PeerAcknowledgement : com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWaits.PeerAcknowledgement|null[0]
-        final val name // com.ditchoom.sansio/CloseWaits.PeerAcknowledgement.name|{}name[0]
-            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseWaits.PeerAcknowledgement.name.<get-name>|<get-name>(){}[0]
+    final object PeerAcks : com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWaits.PeerAcks|null[0]
+        final val name // com.ditchoom.sansio/CloseWaits.PeerAcks.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseWaits.PeerAcks.name.<get-name>|<get-name>(){}[0]
 
-        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseWaits.PeerAcknowledgement.toString|toString(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseWaits.PeerAcks.toString|toString(){}[0]
     }
 
     final object PeerClose : com.ditchoom.sansio/CloseWaits { // com.ditchoom.sansio/CloseWaits.PeerClose|null[0]

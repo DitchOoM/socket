@@ -261,7 +261,7 @@ class DatagramsAfterEndVirtualTests {
         val channel = pair.client.connection.coreDatagrams
         for (n in numbers) {
             val payload = payloadOf(n)
-            assertIs<DatagramSend.Sent>(channel.send(payload), "send $n")
+            assertIs<DatagramSend.Queued>(channel.send(payload), "send $n")
             payload.freeIfNeeded()
         }
         pair.runFor(pair.oneWay * 3)

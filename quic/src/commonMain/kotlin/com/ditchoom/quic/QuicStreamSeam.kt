@@ -9,6 +9,7 @@ import com.ditchoom.buffer.codec.Encoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.DeadlinePassed
+import com.ditchoom.outcome.Delivery
 import kotlin.jvm.JvmInline
 
 // The stream calls HTTP/3 and WebTransport are written on, with the answers they branch on, until they move to the verbs
@@ -315,17 +316,19 @@ sealed interface StreamWrite {
 }
 
 /**
- * What a [QuicSendSeam.tryWriteValue] or [QuicSendSeam.tryWriteEnd] came to: [Sent], or a reason grouped by what to do next
+ * What a [QuicSendSeam.tryWriteValue] or [QuicSendSeam.tryWriteEnd] came to: [Queued], or a reason grouped by what to do next
  * ([Gone], [NotNow], [NeverThis]). Each answer is made once per stream, so a sender that is told again and again
  * allocates nothing; only [NotNow.WindowFull.awaitRoom] suspends.
  */
 @InternalQuicApi
-sealed interface StreamSend {
-    /** Every byte was queued, in order after the bytes queued before them, or the FIN was. */
-    data object Sent : StreamSend
+sealed interface StreamSend : Delivery {
+    /** Every byte was queued, in order after the bytes queued before them, or the FIN was. They are not on the wire yet. */
+    data object Queued : StreamSend, Delivery.Pending.Queued
 
     /** Nothing was queued: [Gone.Finished], [Gone.PeerStopped], [Gone.ConnectionEnded], [NotNow.WindowFull], [NotNow.SenderBusy] or [NeverThis.TooLarge]. */
-    sealed interface NotSent : StreamSend
+    sealed interface NotSent :
+        StreamSend,
+        Delivery.Undelivered.NotSent
 }
 
 /** What [NotNow.WindowFull.awaitRoom] came to: [Room], [DeadlinePassed], or the [Gone.Over] that ended the direction. */

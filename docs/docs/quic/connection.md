@@ -151,6 +151,19 @@ QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto"), opts) {
 }
 ```
 
+A send answers `DatagramSend.Queued` when the datagram entered the send queue (it can still be dropped by `DatagramOverflow.EvictOldest`
+or `DatagramMaxAge` before it leaves) or a `DatagramSend.NotSent` reason. The shared delivery words are in `com.ditchoom.outcome.Delivery`
+(`Pending`, `Delivered`, `Undelivered`); a datagram can only be `Queued`, `Sent` or `NotSent` (`QuicDatagramDelivery`), because QUIC never
+tells the sender a datagram arrived, while a stream (`QuicStreamDelivery`) can also be `Acked` or `SentNoAck`.
+
+```kotlin given="d: QuicDatagramDelivery"
+val where =
+    when (d) {
+        is QuicDatagramDelivery.Pending -> "on its way"
+        is QuicDatagramDelivery.Undelivered -> "dropped before any packet"
+    }
+```
+
 To send a buffer you own, free it yourself, and allocate it from the connection's `bufferFactory`:
 
 ```kotlin given="connection: QuicConnection"

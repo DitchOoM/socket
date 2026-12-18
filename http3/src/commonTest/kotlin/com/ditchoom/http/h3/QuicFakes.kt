@@ -408,7 +408,7 @@ internal class FakeSend(
         encoder.encode(encoded, value, EncodeContext.Empty)
         encoded.resetForRead()
         return when (val taken = take(encoded, fin = end == SendEnd.Finish)) {
-            StreamWrite.Written -> StreamSend.Sent
+            StreamWrite.Written -> StreamSend.Queued
             is Gone.PeerStopped -> Gone.PeerStopped(taken.code)
             is Gone.ConnectionEnded -> Gone.ConnectionEnded(taken.end)
             is Gone.DeadlinePassed -> Gone.Finished

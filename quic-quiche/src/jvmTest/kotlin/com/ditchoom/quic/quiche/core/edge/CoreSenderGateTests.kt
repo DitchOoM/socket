@@ -131,7 +131,7 @@ class CoreSenderGateTests {
                 writer.cancelAndJoin()
                 // The send is now answered for the queue's room, whatever it is, and not refused.
                 when (val sent = send.seam.tryWriteValue(bytes(OTHER))) {
-                    StreamSend.Sent, is NotNow.WindowFull -> Unit
+                    StreamSend.Queued, is NotNow.WindowFull -> Unit
                     NotNow.SenderBusy, is Gone.Over, is NeverThis.TooLarge ->
                         fail("the cancelled write kept the sender: $sent")
                 }
@@ -170,7 +170,7 @@ class CoreSenderGateTests {
         while (at < payload.size) {
             val until = minOf(at + SEND_PIECE, payload.size)
             when (val sent = send.seam.tryWriteValue(bytes(payload.copyOfRange(at, until)))) {
-                StreamSend.Sent -> at = until
+                StreamSend.Queued -> at = until
                 is NotNow.WindowFull -> {
                     val room = async(start = CoroutineStart.UNDISPATCHED) { sent.awaitRoom() }
                     if (!room.isCompleted) return Triple(sent, room, at)

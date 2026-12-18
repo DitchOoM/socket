@@ -70,11 +70,11 @@ sealed interface QuicCloseLinger {
      * It returns as soon as delivery is done: the limit is a cap for a peer that stops acknowledging,
      * not a delay.
      */
-    data object UntilAcknowledged : QuicCloseLinger
+    data object UntilAcked : QuicCloseLinger
 
     companion object {
-        /** The default: [UntilAcknowledged]. */
-        val Default: QuicCloseLinger = UntilAcknowledged
+        /** The default: [UntilAcked]. */
+        val Default: QuicCloseLinger = UntilAcked
     }
 }
 
