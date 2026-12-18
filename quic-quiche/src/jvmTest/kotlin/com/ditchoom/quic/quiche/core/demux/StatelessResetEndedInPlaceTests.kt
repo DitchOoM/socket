@@ -4,8 +4,6 @@ package com.ditchoom.quic.quiche.core.demux
 
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.buffer.testkit.Origin
-import com.ditchoom.buffer.testkit.TrackingBufferFactory
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
@@ -53,9 +51,9 @@ import kotlin.time.Duration.Companion.seconds
  * loop, takes the reset in and ends the connection; the loop is not woken by it, and the endpoint, which only a pass of the
  * loop lets leave, kept its socket addresses and ids for good.
  *
- * The wake the caller owes the loop is asserted directly ([com.ditchoom.quic.quiche.core.observe.ConnCounts.endsLeftToLoop]): the
- * memory check below follows from it, but any other wake of the loop (a deadline, a late datagram) lets the endpoint leave anyway,
- * so on the unfixed code alone it is not always red.
+ * The wake the caller owes the loop is asserted directly ([com.ditchoom.quic.quiche.core.observe.ConnCounts.endsLeftToLoop]); the
+ * leak kit's own check of returned memory follows from it but is not always red alone, since any other wake of the loop lets the
+ * endpoint leave. The test needs nothing the lanes without the leak kit lack.
  *
  * Every step of the order is forced, on any host (the loops are built to send in place whatever the host's own rule):
  * the loop's pass is held before it reads, so the caller's write enters the connection and sends in place; the loop is let go
@@ -75,8 +73,7 @@ class StatelessResetEndedInPlaceTests {
             val muted = AtomicReference(Muting.Speaking)
             val first = serve(ServerConfig(statelessReset = key), loopbackV4()) { MutedIo(it, muted) }
             val gate = ResetHeldBack()
-            val memory = leakedMemory() as TrackingBufferFactory
-            val client = connectCore(first.port, factory = memory, loops = loops, wrapIo = { HeldBackIo(it, gate) })
+            val client = connectCore(first.port, factory = leakedMemory(), loops = loops, wrapIo = { HeldBackIo(it, gate) })
             muted.store(Muting.Muted)
             first.close()
             val second = serve(ServerConfig(statelessReset = key), loopbackV4(first.port)) { it }
@@ -113,29 +110,13 @@ class StatelessResetEndedInPlaceTests {
                     loopGoes.countDown()
                 }
                 assertTrue(gate.held(), "the caller was still inside its send when the loop copied the reset for it")
-                // The property itself, which another wake of the loop (a deadline, a late datagram) can hide from the memory check below:
-                // the caller that ended the connection and left it asked the loop to serve it, once.
+                // The property itself (memory returned would follow from it, but another wake of the loop hides a missing one): the caller that ended the connection and left it asked the loop to serve it, once.
                 assertEquals(
                     1L,
                     client.conn.counts.endsLeftToLoop,
                     "the caller that ended the connection asked the loop to let its endpoint leave " +
                         "(copied for it: ${client.conn.counts.datagramsCopied}, in place ${client.conn.counts.enteredInPlace}, " +
                         "handed to the loop ${client.conn.counts.handedToLoop})",
-                )
-                // What the loop took for its own life (LoopSet.start: receive slots, batches) is the loop's until it stops; it is not
-                // the connection's, and the loop must stay up: it is what lets the endpoint leave.
-                val left =
-                    memory.awaitReturned(WAIT).runs.filter { run ->
-                        ((run.handles.firstOrNull()?.origin as? Origin.Stack)?.frames.orEmpty()).none { it.contains(".LoopSet.start(") }
-                    }
-                assertTrue(
-                    left.isEmpty(),
-                    "the ended client gave its memory back (reset taken in by the caller); still out: ${left.size}, taken at " +
-                        left
-                            .groupingBy { run ->
-                                ((run.handles.firstOrNull()?.origin as? Origin.Stack)?.frames.orEmpty())
-                                    .firstOrNull { it.startsWith("com.ditchoom.quic") } ?: "(not recorded)"
-                            }.eachCount(),
                 )
             } finally {
                 second.close()
