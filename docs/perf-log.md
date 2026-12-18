@@ -2600,3 +2600,19 @@ Biggest self-time increases in the new version (us per op, JFR): buffer wrapper 
 
 Off: a config with no interceptor has the chain `Interceptors.None`; every entry point checks it once and runs the open itself, with no wrapper object and no extra suspension (the check is a reference compare in a function that tail-calls the open). The existing allocation gates (`:tcp:jvmAllocationTest`, `:quic-quiche:coreAllocationTest`, `:http3:http3AllocationTest`, `:http:jvmAllocationTest`) pass unchanged.
 On, a pass-through interceptor on one dial (`DialInterceptorAllocationTest`, Mac JVM, JDK 25, calling thread, smallest of 8 windows, around a dial that answers at once): 496 B (the call, its attempt, one chain layer, the answer box, the boxed `Outcome`). Per read, write, packet or chunk: nothing, by construction: the interceptor is not on those paths. Not measured: a speed A/B (one comparison per release on the assembled branch), Android, Native, Node.
+## 2026-12-17: TCP frame callback (`receiveFrames`), the echo on the connection's own thread
+
+One 64-byte echo over loopback, one connection, JDK 25, `DecodePlacementAb` (arm `tcp-recv`: suspend `receive(codec)` and
+`write`; arm `tcp-cb`: `receiveFrames(ViewCodec) { value, reply -> reply.trySend(value, codec) }`). Seven interleaved rounds, the
+three cells rotated each round, 20,000 warm-up and 40,000 timed echoes per cell. Median (min to max). Evidence only: the full
+speed comparison is the release's.
+
+| cell | p50 us | p99 us | client CPU us/op | server CPU us/op |
+|---|---|---|---|---|
+| a8/assemble, tcp-recv | 43.5 (37.0 to 54.5) | 126.8 (88.7 to 290.1) | 18.6 (14.8 to 23.2) | 42.5 (33.1 to 55.0) |
+| this branch, tcp-recv | 46.2 (38.3 to 60.5) | 134.3 (101.0 to 401.5) | 20.1 (17.6 to 25.5) | 46.8 (40.0 to 61.6) |
+| this branch, tcp-cb | 31.0 (23.0 to 35.3) | 83.5 (39.3 to 117.0) | 19.3 (12.7 to 21.1) | 9.2 (6.4 to 9.9) |
+
+The callback takes the server's CPU per echo from about 43 to 9 us (4.6x less) and p50 from 44 to 31 us. The suspend path is
+unchanged by this work (its two rows overlap within the spread). Allocation: the loop thread allocates 0 B per echo over 2000
+echoes, under C2 and under C1 (`TcpLoopCallbackAllocationTest`).

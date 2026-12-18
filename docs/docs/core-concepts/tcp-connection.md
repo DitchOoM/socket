@@ -43,6 +43,30 @@ try {
 val end = socket.readEach { readInto(file) }
 ```
 
+## Quick callbacks on the connection's thread
+
+Where your code runs is decided by what you write. A `suspend` handler (everything above) runs on worker threads: it may wait,
+and one that blocks holds up its own connection only. A **frame callback** is quick and never suspends, so it can run on the
+thread that read the bytes and answer in the same pass, with no hand-off to a worker.
+
+```kotlin given="socket: TcpConnection, codec: PingCodec"
+// PingCodec is a ViewCodec and a FrameDetector: the value is a view of the received bytes, borrowed for the callback.
+socket.receiveFrames(codec) { ping, reply ->
+    // Use `ping` here; copy what must outlive the callback. A reply is queued, and leaves with the pass's other replies in one send.
+    reply.trySend(Pong(ping.n), PongCodec)
+}
+```
+
+- A small frame is decoded and the callback run on the connection's own thread (the JVM's owned selector loops). A frame the
+  codec says is large or costly (`WireSize`, `DeclaresDecodeCost`, measured rates in `DecodePolicy`) goes to a worker, where the
+  same callback runs, in order. A codec that is not a `ViewCodec` always runs on a worker.
+- The value is borrowed: valid until the callback returns. Replies use `TcpReply.trySend`, which never suspends: `Busy` when
+  the pass's replies fill the queue (`replyBytes`, 16 KiB by default), `TooLarge` for a value no queue takes.
+- A callback that holds the thread longer than a turn (50 microseconds) is told to the observer as `StepHeld` at
+  `StepSite.LoopCallback`. One that throws ends the connection.
+- A connection has one reader: after `receiveFrames`, `read` and a second `receiveFrames` are refused. On Apple, Linux native,
+  Node.js and under TLS the same callback runs on a worker.
+
 ## Streaming Patterns
 
 ### Persistent Streaming

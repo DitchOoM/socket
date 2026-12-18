@@ -16,6 +16,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.write
+import com.ditchoom.outcome.End
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.InternalQuicApi
@@ -32,8 +33,12 @@ import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpFrameCallback
 import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.TcpReply
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.receiveFrames
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +51,7 @@ import kotlin.concurrent.thread
 
 // The decode-placement A/B (docs/perf-log.md, 2026-12-14): a fixed-size 64-byte codec echoed over TCP and QUIC, with
 //   tcp-recv   the server handler is a suspend receive(codec) loop (the old path decodes on the reader; the new one on the loop)
+//   tcp-cb     the server's frames arrive in TcpConnection.receiveFrames(ViewCodec) { value, reply -> reply.trySend }, in the loop's own pass
 //   quic-recv  the same over one QUIC stream
 //   quic-cb    the server's frames arrive in receiveFrames(ViewCodec) { value, reply -> reply.trySend }, in the loop's own pass
 // The client is the same suspend round trip for every arm. Server ports: P (control), P+1 (echo). The client prints
@@ -166,7 +172,8 @@ fun main(args: Array<String>) {
     if (role == "server") {
         controlServer(host, port)
         when (arm) {
-            "tcp-recv" -> tcpServer(host, port + 1)
+            "tcp-recv" -> tcpServer(host, port + 1, callback = false)
+            "tcp-cb" -> tcpServer(host, port + 1, callback = true)
             "quic-recv" -> quicServer(host, port + 1, callback = false)
             "quic-cb" -> quicServer(host, port + 1, callback = true)
             else -> error("arm $arm")
@@ -176,7 +183,7 @@ fun main(args: Array<String>) {
         val trips = args[5].toInt()
         println("# arm=$arm host=$host jdk=${System.getProperty("java.version")} cpus=${Runtime.getRuntime().availableProcessors()}")
         when (arm) {
-            "tcp-recv" -> tcpClient(host, port, warm, trips)
+            "tcp-recv", "tcp-cb" -> tcpClient(arm, host, port, warm, trips)
             "quic-recv", "quic-cb" -> quicClient(arm, host, port, warm, trips)
             else -> error("arm $arm")
         }
@@ -201,13 +208,37 @@ private fun report(
 private fun tcpServer(
     host: String,
     port: Int,
+    callback: Boolean,
 ) = runBlocking<Unit> {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val echo = TcpListener.bind(port, host = host).orReturn { error("echo bind: $it") }
     val codec = PingCodec()
+    val viewCodec = PingViewCodec()
     scope.launch {
         echo.serve {
             val peer = this
+            if (callback) {
+                val ended = CompletableDeferred<Unit>()
+                peer.receiveFrames(
+                    viewCodec,
+                    callback =
+                        object : TcpFrameCallback<Ping> {
+                            override fun onFrame(
+                                value: Ping,
+                                reply: TcpReply,
+                            ) {
+                                reply.trySend(value, viewCodec)
+                            }
+
+                            override fun onEnd(end: End) {
+                                ended.complete(Unit)
+                            }
+                        },
+                )
+                ended.await()
+                peer.close()
+                return@serve
+            }
             try {
                 while (true) {
                     val seq = peer.read(codec) { ping: Ping -> ping.seq }.fold({ it }, { return@serve })
@@ -225,6 +256,7 @@ private fun tcpServer(
 }
 
 private fun tcpClient(
+    arm: String,
     host: String,
     port: Int,
     warm: Int,
@@ -247,7 +279,7 @@ private fun tcpClient(
         trip()
         lat[i] = System.nanoTime() - t
     }
-    report("tcp-recv", lat, cpuNs() - c0, ctl(host, port) - s0)
+    report(arm, lat, cpuNs() - c0, ctl(host, port) - s0)
     c.close()
 }
 
