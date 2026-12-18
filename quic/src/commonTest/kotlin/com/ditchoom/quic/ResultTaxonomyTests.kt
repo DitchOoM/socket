@@ -22,7 +22,7 @@ class ResultTaxonomyTests {
 
     private fun next(sent: StreamSend): String =
         when (sent) {
-            StreamSend.Sent -> GO
+            StreamSend.Queued -> GO
             is Gone -> STOP
             is NotNow -> WAIT
             is NeverThis -> SPLIT
@@ -30,7 +30,7 @@ class ResultTaxonomyTests {
 
     private fun next(sent: DatagramSend): String =
         when (sent) {
-            DatagramSend.Sent -> GO
+            DatagramSend.Queued -> GO
             is Gone -> STOP
             is NotNow -> WAIT
             is NeverThis -> SPLIT

@@ -136,7 +136,7 @@ internal class CoreDatagramChannel(
         max: Int,
     ): DatagramSend =
         when (offered) {
-            is Offered.Queued -> DatagramSend.Sent
+            is Offered.Queued -> DatagramSend.Queued
             is Offered.TooLarge -> NeverThis.TooLarge(offered.needed.bytes, max.bytes)
             is Offered.Full -> {
                 conn.counts.datagramRefusedQueueFull()
@@ -180,7 +180,7 @@ internal class CoreDatagramChannel(
         options: DatagramSendOptions,
     ) {
         when (val sent = send(payload)) {
-            is DatagramSend.Sent -> Unit
+            is DatagramSend.Queued -> Unit
             is NotNow.QueueFull -> refused(QuicDatagramRefused(DatagramRefusal.QueueFull))
             is NeverThis.TooLarge -> refused(QuicDatagramTooLarge(payload.remaining(), sent.maxBytes.toIntClamped()))
             is Gone.NotNegotiated -> refused(QuicDatagramRefused(DatagramRefusal.NotNegotiated))

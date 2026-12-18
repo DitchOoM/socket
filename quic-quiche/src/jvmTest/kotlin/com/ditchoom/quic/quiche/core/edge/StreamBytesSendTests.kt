@@ -36,7 +36,7 @@ class StreamBytesSendTests {
         withHeldStream { send ->
             val payload = ValueSendTests.bytes(ByteArray(LARGE) { it.toByte() })
             val sent = send.seam.tryWriteValue(payload)
-            assertTrue(sent === StreamSend.Sent || sent is NotNow.WindowFull, "answered $sent")
+            assertTrue(sent === StreamSend.Queued || sent is NotNow.WindowFull, "answered $sent")
             assertEquals(0, payload.position(), "the caller's buffer moved by ${payload.position()} B")
             payload.freeNativeMemory()
         }

@@ -121,7 +121,7 @@ class QuicSeamWebTransportTests {
     fun aDatagramGoesOutAsItsPrefixThenItsPayloadInOneSend() {
         val datagrams = FakeDatagrams()
         val link = QuicLink(FakeQuicConnection(datagrams = datagrams), config)
-        assertEquals(DatagramSend.Sent, link.sendDatagram(chunk(7, 8), SessionPrefixed(1, Bytes)))
+        assertEquals(DatagramSend.Queued, link.sendDatagram(chunk(7, 8), SessionPrefixed(1, Bytes)))
         assertEquals(listOf(listOf<Byte>(1, 7, 8)), datagrams.sent)
     }
 

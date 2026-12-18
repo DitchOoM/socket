@@ -118,7 +118,7 @@ internal fun QuicLink.peerDatagramRoom(): PeerDatagramRoom =
         is Gone.ConnectionEnded -> PeerDatagramRoom.ConnectionEnded(sent.end)
         // Only a size check precedes the queue: a full queue means the channel is up.
         is NotNow.QueueFull -> PeerDatagramRoom.Negotiated(Int.MAX_VALUE.bytes)
-        DatagramSend.Sent -> PeerDatagramRoom.Negotiated(Int.MAX_VALUE.bytes)
+        DatagramSend.Queued -> PeerDatagramRoom.Negotiated(Int.MAX_VALUE.bytes)
     }
 
 // A value no datagram carries: its stated size is refused before it is encoded.

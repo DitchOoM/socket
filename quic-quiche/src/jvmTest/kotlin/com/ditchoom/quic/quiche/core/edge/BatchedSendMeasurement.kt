@@ -270,7 +270,7 @@ class BatchedSendMeasurement {
         var i = 0
         while (i < count) {
             when (val sent = send.seam.tryWriteValue(PAYLOAD, Bytes)) {
-                StreamSend.Sent -> i++
+                StreamSend.Queued -> i++
                 is NotNow.WindowFull -> sent.awaitRoom()
                 else -> fail("not sent: $sent")
             }

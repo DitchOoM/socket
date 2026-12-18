@@ -15,6 +15,7 @@ import com.ditchoom.http.h3.VarIntCodec
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.Lent
 import com.ditchoom.io.chunk.Leases
+import com.ditchoom.outcome.Delivery
 import com.ditchoom.quic.Bytes
 import com.ditchoom.quic.DatagramSend
 import com.ditchoom.quic.Gone
@@ -48,15 +49,17 @@ sealed interface MaxPayload {
 }
 
 /**
- * What one send of a session's datagram came to: [Sent], or a [WebTransportGone], [WebTransportNotNow] or
+ * What one send of a session's datagram came to: [Queued], or a [WebTransportGone], [WebTransportNotNow] or
  * [WebTransportNeverThis] reason. None is an exception.
  */
-sealed interface WebTransportDatagramSend {
-    /** Queued to be sent; a datagram is never retransmitted. */
-    data object Sent : WebTransportDatagramSend
+sealed interface WebTransportDatagramSend : Delivery {
+    /** In our queue, not on the wire yet; a datagram is never retransmitted. */
+    data object Queued : WebTransportDatagramSend, Delivery.Pending.Queued
 
     /** Nothing was queued. */
-    sealed interface NotSent : WebTransportDatagramSend
+    sealed interface NotSent :
+        WebTransportDatagramSend,
+        Delivery.Undelivered.NotSent
 }
 
 /**
@@ -158,7 +161,7 @@ private sealed interface FullAnswer {
 }
 
 /** What became of a datagram routed to a session. */
-internal enum class Delivery {
+internal enum class DatagramHandoff {
     /** Queued for the session's reader (the ring counts what it drops for want of room), or handed to its receiver. */
     Delivered,
 
@@ -221,7 +224,7 @@ sealed class SessionDatagrams(
             SessionState.Pending, SessionState.Open, is SessionState.Draining -> Unit
         }
         return when (val sent = link.sendDatagram(value, prefixed)) {
-            DatagramSend.Sent -> WebTransportDatagramSend.Sent
+            DatagramSend.Queued -> WebTransportDatagramSend.Queued
             is NotNow.QueueFull -> queueFull(sent)
             is NeverThis.TooLarge -> {
                 val most = (sent.maxBytes - prefixed.prefixBytes.bytes).coerceAtLeast(ByteCount.ZERO)
@@ -248,7 +251,7 @@ sealed class SessionDatagrams(
     }
 
     /** Takes a datagram [lent] (its payload from its position on) for this session. */
-    internal abstract fun deliver(lent: ReadBuffer): Delivery
+    internal abstract fun deliver(lent: ReadBuffer): DatagramHandoff
 
     /** The session ended: nothing will be delivered, and what was held is released. */
     internal abstract fun ended()
@@ -339,14 +342,14 @@ sealed class SessionDatagrams(
         internal suspend fun sessionEnded(): WebTransportDatagramReceive<Nothing> =
             WebTransportDatagramReceive.notReceived(WebTransportDatagramReceive.SessionEnded(core.awaitEnd()))
 
-        override fun deliver(lent: ReadBuffer): Delivery {
+        override fun deliver(lent: ReadBuffer): DatagramHandoff {
             when (core.state()) {
                 SessionState.Pending, SessionState.Open, is SessionState.Draining -> Unit
-                SessionState.NotEstablished, is SessionState.Ended -> return Delivery.Dropped
+                SessionState.NotEstablished, is SessionState.Ended -> return DatagramHandoff.Dropped
             }
             return when (ring.offer(lent)) {
-                RingOffer.Queued, RingOffer.DroppedNewest -> Delivery.Delivered
-                RingOffer.Closed -> Delivery.Dropped
+                RingOffer.Queued, RingOffer.DroppedNewest -> DatagramHandoff.Delivered
+                RingOffer.Closed -> DatagramHandoff.Dropped
             }
         }
 
@@ -364,10 +367,10 @@ sealed class SessionDatagrams(
         private val quicLink: QuicLink,
         private val receiver: WebTransportDatagramReceiver,
     ) : SessionDatagrams(sessionCore, quicLink) {
-        override fun deliver(lent: ReadBuffer): Delivery {
+        override fun deliver(lent: ReadBuffer): DatagramHandoff {
             when (core.state()) {
                 // Nothing buffers for a receiver: the draft lets a datagram before the 2xx be dropped.
-                SessionState.Pending, SessionState.NotEstablished, is SessionState.Ended -> return Delivery.Dropped
+                SessionState.Pending, SessionState.NotEstablished, is SessionState.Ended -> return DatagramHandoff.Dropped
                 SessionState.Open, is SessionState.Draining -> Unit
             }
             try {
@@ -378,7 +381,7 @@ sealed class SessionDatagrams(
                 // A receiver that throws ends its own session only; the connection's other sessions keep their datagrams.
                 core.settle(WebTransportSessionEnd.AbortedByLocal(WebTransportAbort.HandlerFailed(thrown)))
             }
-            return Delivery.Delivered
+            return DatagramHandoff.Delivered
         }
 
         override fun ended() = Unit

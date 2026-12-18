@@ -112,7 +112,7 @@ internal class WebTransportDatagramDemux(
         val live = sessions.load()
         for (session in live) {
             if (session.sessionId == id) {
-                if (session.deliver(lent) == Delivery.Dropped) unroutedCount.addAndFetch(1L)
+                if (session.deliver(lent) == DatagramHandoff.Dropped) unroutedCount.addAndFetch(1L)
                 return
             }
         }

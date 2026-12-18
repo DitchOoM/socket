@@ -149,7 +149,7 @@ class CoreNativeCrossingTests {
                         var sent = 0
                         while (sent < datagrams) {
                             when (channel.send(payload)) {
-                                is DatagramSend.Sent -> sent++
+                                is DatagramSend.Queued -> sent++
                                 else -> delay(1)
                             }
                         }

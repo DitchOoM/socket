@@ -69,13 +69,13 @@ class CoreDatagramSendTests {
             val channel = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL)
             // The loop does not run while the test sends, so the queue fills to its depth exactly.
-            repeat(QUEUED) { assertSame(DatagramSend.Sent, channel.send(payload), "send $it") }
+            repeat(QUEUED) { assertSame(DatagramSend.Queued, channel.send(payload), "send $it") }
             val full = assertIs<NotNow.QueueFull>(channel.send(payload))
             assertSame(full, channel.send(payload), "a channel's QueueFull is made once")
             val max = channel.maxWritableSize.toIntOrThrow()
             assertEquals(NeverThis.TooLarge((max + 1).bytes, max.bytes), channel.send(payloadOf(max + 1)))
             pair.runFor(100.milliseconds)
-            assertSame(DatagramSend.Sent, channel.send(payload), "the queue drained into quiche")
+            assertSame(DatagramSend.Queued, channel.send(payload), "the queue drained into quiche")
             pair.client.connection.closeNow(QuicError.NoError)
             pair.runFor(1.milliseconds)
             assertIs<Gone.ConnectionEnded>(
@@ -97,7 +97,7 @@ class CoreDatagramSendTests {
             val serverSide = pair.accept()
             val channel = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL)
-            repeat(QUEUED) { assertSame(DatagramSend.Sent, channel.send(payload)) }
+            repeat(QUEUED) { assertSame(DatagramSend.Queued, channel.send(payload)) }
             // The close joins the connection's work behind the sends, before any of them was fed to quiche.
             pair.client.connection.closeNow(QuicError.NoError)
             pair.runUntil { pair.client.connection.end() is EdgeEnd.Ended }
@@ -158,7 +158,7 @@ class CoreDatagramSendTests {
         val channel = pair.client.connection.coreDatagrams
         // Every cell is given its memory, and every path through a send is run once.
         repeat(WARM_ROUNDS) {
-            while (channel.send(payload) === DatagramSend.Sent) Unit
+            while (channel.send(payload) === DatagramSend.Queued) Unit
             repeat(REFUSED) { channel.send(payload) }
             pair.runFor(100.milliseconds)
         }
@@ -170,7 +170,7 @@ class CoreDatagramSendTests {
         repeat(MEASURED_ROUNDS) { round ->
             var sent = 0
             val before = threads.getThreadAllocatedBytes(self)
-            while (channel.send(payload) === DatagramSend.Sent) sent++
+            while (channel.send(payload) === DatagramSend.Queued) sent++
             val full = threads.getThreadAllocatedBytes(self)
             repeat(REFUSED) { if (channel.send(payload) !is NotNow.QueueFull) answeredOtherwise++ }
             val after = threads.getThreadAllocatedBytes(self)
@@ -200,7 +200,7 @@ class CoreDatagramSendTests {
             val refusal = assertFailsWith<QuicDatagramRefused> { serverSide.datagramChannel().receive() }
             assertIs<DatagramRefusal.ReceiverBusy>(refusal.refusal)
             assertSame(
-                DatagramSend.Sent,
+                DatagramSend.Queued,
                 pair.client.connection.coreDatagrams
                     .send(payloadOf(SMALL)),
             )
@@ -243,7 +243,7 @@ class CoreDatagramSendTests {
             val serverSide = pair.accept()
             val client = pair.client.connection.coreDatagrams
             val payload = payloadOf(SMALL, seed = 1)
-            assertSame(DatagramSend.Sent, client.send(payload, PrefixedBytes))
+            assertSame(DatagramSend.Queued, client.send(payload, PrefixedBytes))
             pair.runFor(pair.oneWay * 2)
             val got = async(start = CoroutineStart.UNDISPATCHED) { serverSide.coreDatagrams.receiveDatagram() }
             pair.runUntil { got.isCompleted }
@@ -297,7 +297,7 @@ class CoreDatagramSendTests {
             repeat(BURSTS) {
                 repeat(BURST) {
                     when (client.send(payload)) {
-                        is DatagramSend.Sent -> accepted++
+                        is DatagramSend.Queued -> accepted++
                         is NotNow.QueueFull -> refused++
                         is NeverThis.TooLarge, is Gone -> error("unexpected")
                     }

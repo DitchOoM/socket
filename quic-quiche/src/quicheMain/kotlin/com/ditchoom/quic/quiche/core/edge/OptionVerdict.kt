@@ -123,7 +123,7 @@ private fun transportVerdict(options: QuicOptions): OptionVerdict {
         is Pacing.Disabled, is Pacing.Unlimited, is Pacing.Limited -> Unit
     }
     when (options.closeLinger) {
-        is QuicCloseLinger.Immediate, is QuicCloseLinger.UntilPeerDone, is QuicCloseLinger.UntilAcknowledged -> Unit
+        is QuicCloseLinger.Immediate, is QuicCloseLinger.UntilPeerDone, is QuicCloseLinger.UntilAcked -> Unit
     }
     when (val trace = options.trace) {
         is Tracing.Off -> Unit

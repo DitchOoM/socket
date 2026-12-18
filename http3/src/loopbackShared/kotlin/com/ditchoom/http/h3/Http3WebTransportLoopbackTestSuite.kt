@@ -463,7 +463,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                         }.fold({ it }, { fail("no datagram: $it") })
                                 val pong = textBuffer("pong:$text")
                                 try {
-                                    assertEquals(WebTransportDatagramSend.Sent, datagrams.send(pong))
+                                    assertEquals(WebTransportDatagramSend.Queued, datagrams.send(pong))
                                 } finally {
                                     pong.freeIfNeeded()
                                 }
@@ -474,7 +474,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                         connectWebTransport(request) {
                             val ping = textBuffer("ping")
                             try {
-                                assertEquals(WebTransportDatagramSend.Sent, datagrams.send(ping))
+                                assertEquals(WebTransportDatagramSend.Queued, datagrams.send(ping))
                             } finally {
                                 ping.freeIfNeeded()
                             }
@@ -504,7 +504,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                             while (!lent.isCompleted) {
                                 val ping = textBuffer("lent")
                                 try {
-                                    assertEquals(WebTransportDatagramSend.Sent, datagrams.send(ping))
+                                    assertEquals(WebTransportDatagramSend.Queued, datagrams.send(ping))
                                 } finally {
                                     ping.freeIfNeeded()
                                 }

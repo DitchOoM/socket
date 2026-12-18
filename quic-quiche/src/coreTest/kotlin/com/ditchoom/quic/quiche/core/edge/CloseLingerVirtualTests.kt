@@ -116,7 +116,7 @@ class CloseLingerVirtualTests {
 
     @Test
     fun aGracefulCloseDeliversEverythingWrittenBeforeItsConnectionCloseEvenWhenSomeWasLost() =
-        VirtualPair.with(options.copy(closeLinger = QuicCloseLinger.UntilAcknowledged)) { pair ->
+        VirtualPair.with(options.copy(closeLinger = QuicCloseLinger.UntilAcked)) { pair ->
             val serverSide = pair.accept()
             val got = IntArray(1)
             launch { readAll(serverSide, got) }

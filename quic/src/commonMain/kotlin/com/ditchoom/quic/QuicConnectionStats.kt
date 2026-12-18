@@ -28,7 +28,7 @@ class QuicConnectionStats(
     val packetsRetransmitted: Long,
     val bytesSent: Long,
     val bytesReceived: Long,
-    val bytesAcknowledged: Long,
+    val bytesAcked: Long,
     val bytesLost: Long,
     val streamBytesRetransmitted: Long,
     val datagramsSent: Long,

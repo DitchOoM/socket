@@ -2414,6 +2414,53 @@ public final class com/ditchoom/transport/TcpConnection$DefaultImpls {
 	public static fun writeGathered-ogkYw7w (Lcom/ditchoom/transport/TcpConnection;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class com/ditchoom/transport/TcpDelivery : com/ditchoom/outcome/Delivery {
+}
+
+public final class com/ditchoom/transport/TcpDelivery$Acked : com/ditchoom/outcome/Delivery$Delivered$Acked, com/ditchoom/transport/TcpDelivery$Delivered {
+	public static final field INSTANCE Lcom/ditchoom/transport/TcpDelivery$Acked;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/TcpDelivery$Delivered : com/ditchoom/outcome/Delivery$Delivered, com/ditchoom/transport/TcpDelivery {
+}
+
+public final class com/ditchoom/transport/TcpDelivery$NotSent : com/ditchoom/outcome/Delivery$Undelivered$NotSent, com/ditchoom/transport/TcpDelivery$Undelivered {
+	public static final field INSTANCE Lcom/ditchoom/transport/TcpDelivery$NotSent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/TcpDelivery$Pending : com/ditchoom/outcome/Delivery$Pending, com/ditchoom/transport/TcpDelivery {
+}
+
+public final class com/ditchoom/transport/TcpDelivery$Queued : com/ditchoom/outcome/Delivery$Pending$Queued, com/ditchoom/transport/TcpDelivery$Pending {
+	public static final field INSTANCE Lcom/ditchoom/transport/TcpDelivery$Queued;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TcpDelivery$Sent : com/ditchoom/outcome/Delivery$Pending$Sent, com/ditchoom/transport/TcpDelivery$Pending {
+	public static final field INSTANCE Lcom/ditchoom/transport/TcpDelivery$Sent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/TcpDelivery$SentNoAck : com/ditchoom/outcome/Delivery$Undelivered$SentNoAck, com/ditchoom/transport/TcpDelivery$Undelivered {
+	public static final field INSTANCE Lcom/ditchoom/transport/TcpDelivery$SentNoAck;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/TcpDelivery$Undelivered : com/ditchoom/outcome/Delivery$Undelivered, com/ditchoom/transport/TcpDelivery {
+}
+
 public abstract interface class com/ditchoom/transport/TcpFrameCallback {
 	public fun onEnd (Lcom/ditchoom/outcome/End;)V
 	public abstract fun onFrame (Ljava/lang/Object;Lcom/ditchoom/transport/TcpReply;)V

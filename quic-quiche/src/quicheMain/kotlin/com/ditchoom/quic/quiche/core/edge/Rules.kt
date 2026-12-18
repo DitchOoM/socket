@@ -53,7 +53,7 @@ internal fun serverHandshakeRule(options: QuicOptions): HandshakeRule =
 internal fun closeChoiceOf(options: QuicOptions): CloseChoice =
     when (val linger = options.closeLinger) {
         is QuicCloseLinger.Immediate -> CloseChoice.Immediate(QuicError.NoError)
-        is QuicCloseLinger.UntilAcknowledged -> CloseChoice.Graceful(CloseChoice.DEFAULT_LIMIT_NANOS, DrainUntil.Acknowledged)
+        is QuicCloseLinger.UntilAcked -> CloseChoice.Graceful(CloseChoice.DEFAULT_LIMIT_NANOS, DrainUntil.Acknowledged)
         is QuicCloseLinger.UntilPeerDone -> CloseChoice.Graceful(linger.bound.inWholeNanoseconds, DrainUntil.PeerDone)
     }
 

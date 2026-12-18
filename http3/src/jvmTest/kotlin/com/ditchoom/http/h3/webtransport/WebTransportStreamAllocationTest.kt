@@ -68,7 +68,7 @@ class WebTransportStreamAllocationTest {
             val rounds =
                 (1..WARM_UP + ROUNDS).map {
                     val before = allocated()
-                    repeat(SENDS) { if (send.trySend(Tick, TickCodec) === WebTransportSend.Sent) sent++ }
+                    repeat(SENDS) { if (send.trySend(Tick, TickCodec) === WebTransportSend.Queued) sent++ }
                     val after = allocated()
                     delay(DRAIN)
                     after - before

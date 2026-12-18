@@ -194,7 +194,7 @@ class WebTransportDatagramAllocationTest {
                                     (1..WARM_UP + SEND_ROUNDS).map {
                                         val before = threads.getThreadAllocatedBytes(id)
                                         repeat(SENDS) {
-                                            if (session.send(payload) === WebTransportDatagramSend.Sent) sent++
+                                            if (session.send(payload) === WebTransportDatagramSend.Queued) sent++
                                         }
                                         val after = threads.getThreadAllocatedBytes(id)
                                         delay(20.milliseconds)
@@ -246,12 +246,12 @@ class WebTransportDatagramAllocationTest {
                 }
             }
 
-        override fun send(payload: ReadBuffer): DatagramSend = DatagramSend.Sent
+        override fun send(payload: ReadBuffer): DatagramSend = DatagramSend.Queued
 
         override fun <T> send(
             value: T,
             encoder: Encoder<T>,
-        ): DatagramSend = DatagramSend.Sent
+        ): DatagramSend = DatagramSend.Queued
 
         override suspend fun <R> receiveBatch(block: (QuicDatagramBatch) -> R): DatagramReceive<R> {
             if (received) {

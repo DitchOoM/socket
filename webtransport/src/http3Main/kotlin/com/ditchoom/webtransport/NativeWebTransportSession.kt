@@ -125,7 +125,7 @@ internal class NativeWebTransportSession(
     override suspend fun sendDatagram(payload: ReadBuffer) {
         while (true) {
             when (val sent = session.datagrams.send(payload)) {
-                WebTransportDatagramSend.Sent -> return
+                WebTransportDatagramSend.Queued -> return
                 is WebTransportNotNow.QueueFull -> sent.awaitRoom()
                 is WebTransportNeverThis.TooLarge -> throw WebTransportException(
                     "datagram of ${sent.neededBytes} bytes exceeds ${sent.maxBytes}",

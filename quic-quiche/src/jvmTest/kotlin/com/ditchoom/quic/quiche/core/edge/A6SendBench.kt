@@ -226,7 +226,7 @@ class A6SendBench {
             var i = 0
             while (i < count) {
                 when (val sent = send.seam.tryWriteValue(all[i % all.size], encoder)) {
-                    StreamSend.Sent -> i++
+                    StreamSend.Queued -> i++
                     is NotNow.WindowFull -> {
                         waits++
                         sent.awaitRoom()

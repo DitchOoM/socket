@@ -114,7 +114,7 @@ internal fun publicStatsOf(
         packetsRetransmitted = conn.retrans,
         bytesSent = conn.sentBytes,
         bytesReceived = conn.recvBytes,
-        bytesAcknowledged = conn.ackedBytes,
+        bytesAcked = conn.ackedBytes,
         bytesLost = conn.lostBytes,
         streamBytesRetransmitted = conn.streamRetransBytes,
         datagramsSent = conn.dgramSent,

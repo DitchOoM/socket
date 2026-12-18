@@ -1951,3 +1951,9 @@ type	com.ditchoom.testkit.FakeClientSocket	com.ditchoom.testkit.FakeTcpConnectio
 type	com.ditchoom.transport.ClientSocket	com.ditchoom.transport.TcpConnection
 type	com.ditchoom.transport.ClientToServerSocket	com.ditchoom.transport.TcpClientConnection
 type	com.ditchoom.transport.ServerSocket	com.ditchoom.transport.TcpListener
+member	com.ditchoom.quic.DatagramSend.Sent	com.ditchoom.quic.DatagramSend.Queued (the value entered our queue)
+member	com.ditchoom.http.h3.webtransport.WebTransportDatagramSend.Sent	com.ditchoom.http.h3.webtransport.WebTransportDatagramSend.Queued
+member	com.ditchoom.http.h3.webtransport.WebTransportSend.Sent	com.ditchoom.http.h3.webtransport.WebTransportSend.Queued
+member	QuicConnectionStats.bytesAcknowledged	bytesAcked
+member	QuicCloseLinger.UntilAcknowledged	QuicCloseLinger.UntilAcked
+member	CloseWaits.PeerAcknowledgement	CloseWaits.PeerAcks

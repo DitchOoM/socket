@@ -273,7 +273,7 @@ abstract class QuicLargePayloadTestSuite {
             buf.setLimit(at + piece)
             buf.position(at)
             when (val sent = seam.tryWriteValue(buf)) {
-                StreamSend.Sent -> {
+                StreamSend.Queued -> {
                     at += piece
                     progress.clientWrote(piece)
                 }

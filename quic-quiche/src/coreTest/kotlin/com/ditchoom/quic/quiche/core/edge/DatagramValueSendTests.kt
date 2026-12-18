@@ -46,7 +46,7 @@ class DatagramValueSendTests {
                     withTimeout(ValueSendTests.WAIT) {
                         var arrived = got.tryReceive().getOrNull()
                         while (arrived == null) {
-                            assertSame<DatagramSend>(DatagramSend.Sent, datagrams.send("ping", Framed))
+                            assertSame<DatagramSend>(DatagramSend.Queued, datagrams.send("ping", Framed))
                             delay(RETRY)
                             arrived = got.tryReceive().getOrNull()
                         }
@@ -73,7 +73,7 @@ class DatagramValueSendTests {
                 assertEquals<DatagramSend>(NeverThis.TooLarge((max + 1).bytes, max.bytes), datagrams.send(Unit, stated))
                 val counted = Filler(max + EXTRA, WireSize.atLeast(ByteCount.ZERO))
                 assertEquals<DatagramSend>(NeverThis.TooLarge((max + EXTRA).bytes, max.bytes), datagrams.send(Unit, counted))
-                assertSame<DatagramSend>(DatagramSend.Sent, datagrams.send(Unit, Filler(max, WireSize.atLeast(ByteCount.ZERO))))
+                assertSame<DatagramSend>(DatagramSend.Queued, datagrams.send(Unit, Filler(max, WireSize.atLeast(ByteCount.ZERO))))
                 val own = IllegalArgumentException("the encoder's own")
                 assertSame(own, assertFailsWith<IllegalArgumentException> { datagrams.send(Unit, Refusing(own)) })
                 client.connection.close(QuicError.NoError)

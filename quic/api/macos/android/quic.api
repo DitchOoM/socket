@@ -366,14 +366,14 @@ public abstract interface class com/ditchoom/quic/DatagramRoomWait {
 	public abstract fun awaitRoom (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/quic/DatagramSend {
+public abstract interface class com/ditchoom/quic/DatagramSend : com/ditchoom/outcome/Delivery {
 }
 
-public abstract interface class com/ditchoom/quic/DatagramSend$NotSent : com/ditchoom/quic/DatagramSend {
+public abstract interface class com/ditchoom/quic/DatagramSend$NotSent : com/ditchoom/outcome/Delivery$Undelivered$NotSent, com/ditchoom/quic/DatagramSend {
 }
 
-public final class com/ditchoom/quic/DatagramSend$Sent : com/ditchoom/quic/DatagramSend {
-	public static final field INSTANCE Lcom/ditchoom/quic/DatagramSend$Sent;
+public final class com/ditchoom/quic/DatagramSend$Queued : com/ditchoom/outcome/Delivery$Pending$Queued, com/ditchoom/quic/DatagramSend {
+	public static final field INSTANCE Lcom/ditchoom/quic/DatagramSend$Queued;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1665,8 +1665,8 @@ public final class com/ditchoom/quic/QuicCloseLinger$Immediate : com/ditchoom/qu
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/QuicCloseLinger$UntilAcknowledged : com/ditchoom/quic/QuicCloseLinger {
-	public static final field INSTANCE Lcom/ditchoom/quic/QuicCloseLinger$UntilAcknowledged;
+public final class com/ditchoom/quic/QuicCloseLinger$UntilAcked : com/ditchoom/quic/QuicCloseLinger {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicCloseLinger$UntilAcked;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -2144,7 +2144,7 @@ public final class com/ditchoom/quic/QuicConnectionStats {
 	public fun <init> (JJJJJJJJJJJJILcom/ditchoom/quic/QuicActivePathStats;Lcom/ditchoom/quic/QuicDatagramDrops;Lcom/ditchoom/quic/QuicSocketDrops;)V
 	public synthetic fun <init> (JJJJJJJJJJJJILcom/ditchoom/quic/QuicActivePathStats;Lcom/ditchoom/quic/QuicDatagramDrops;Lcom/ditchoom/quic/QuicSocketDrops;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getActivePath ()Lcom/ditchoom/quic/QuicActivePathStats;
-	public final fun getBytesAcknowledged ()J
+	public final fun getBytesAcked ()J
 	public final fun getBytesLost ()J
 	public final fun getBytesReceived ()J
 	public final fun getBytesSent ()J
@@ -2164,6 +2164,36 @@ public final class com/ditchoom/quic/QuicConnectionStats {
 public abstract interface class com/ditchoom/quic/QuicDatagramBatch {
 	public abstract fun get (I)Lcom/ditchoom/buffer/ReadBuffer;
 	public abstract fun getSize ()I
+}
+
+public abstract interface class com/ditchoom/quic/QuicDatagramDelivery : com/ditchoom/outcome/Delivery {
+}
+
+public final class com/ditchoom/quic/QuicDatagramDelivery$NotSent : com/ditchoom/outcome/Delivery$Undelivered$NotSent, com/ditchoom/quic/QuicDatagramDelivery$Undelivered {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicDatagramDelivery$NotSent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/quic/QuicDatagramDelivery$Pending : com/ditchoom/outcome/Delivery$Pending, com/ditchoom/quic/QuicDatagramDelivery {
+}
+
+public final class com/ditchoom/quic/QuicDatagramDelivery$Queued : com/ditchoom/outcome/Delivery$Pending$Queued, com/ditchoom/quic/QuicDatagramDelivery$Pending {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicDatagramDelivery$Queued;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicDatagramDelivery$Sent : com/ditchoom/outcome/Delivery$Pending$Sent, com/ditchoom/quic/QuicDatagramDelivery$Pending {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicDatagramDelivery$Sent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/quic/QuicDatagramDelivery$Undelivered : com/ditchoom/outcome/Delivery$Undelivered, com/ditchoom/quic/QuicDatagramDelivery {
 }
 
 public final class com/ditchoom/quic/QuicDatagramDrops {
@@ -3659,6 +3689,53 @@ public final class com/ditchoom/quic/QuicStreamClosedException : java/lang/Illeg
 	public final fun getStreamId ()J
 }
 
+public abstract interface class com/ditchoom/quic/QuicStreamDelivery : com/ditchoom/outcome/Delivery {
+}
+
+public final class com/ditchoom/quic/QuicStreamDelivery$Acked : com/ditchoom/outcome/Delivery$Delivered$Acked, com/ditchoom/quic/QuicStreamDelivery$Delivered {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicStreamDelivery$Acked;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/quic/QuicStreamDelivery$Delivered : com/ditchoom/outcome/Delivery$Delivered, com/ditchoom/quic/QuicStreamDelivery {
+}
+
+public final class com/ditchoom/quic/QuicStreamDelivery$NotSent : com/ditchoom/outcome/Delivery$Undelivered$NotSent, com/ditchoom/quic/QuicStreamDelivery$Undelivered {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicStreamDelivery$NotSent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/quic/QuicStreamDelivery$Pending : com/ditchoom/outcome/Delivery$Pending, com/ditchoom/quic/QuicStreamDelivery {
+}
+
+public final class com/ditchoom/quic/QuicStreamDelivery$Queued : com/ditchoom/outcome/Delivery$Pending$Queued, com/ditchoom/quic/QuicStreamDelivery$Pending {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicStreamDelivery$Queued;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicStreamDelivery$Sent : com/ditchoom/outcome/Delivery$Pending$Sent, com/ditchoom/quic/QuicStreamDelivery$Pending {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicStreamDelivery$Sent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicStreamDelivery$SentNoAck : com/ditchoom/outcome/Delivery$Undelivered$SentNoAck, com/ditchoom/quic/QuicStreamDelivery$Undelivered {
+	public static final field INSTANCE Lcom/ditchoom/quic/QuicStreamDelivery$SentNoAck;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/quic/QuicStreamDelivery$Undelivered : com/ditchoom/outcome/Delivery$Undelivered, com/ditchoom/quic/QuicStreamDelivery {
+}
+
 public final class com/ditchoom/quic/QuicStreamDirection : java/lang/Enum {
 	public static final field Bidirectional Lcom/ditchoom/quic/QuicStreamDirection;
 	public static final field Unidirectional Lcom/ditchoom/quic/QuicStreamDirection;
@@ -4551,14 +4628,14 @@ public abstract interface class com/ditchoom/quic/StreamRoomWait {
 	public abstract fun awaitRoom (Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public abstract interface class com/ditchoom/quic/StreamSend {
+public abstract interface class com/ditchoom/quic/StreamSend : com/ditchoom/outcome/Delivery {
 }
 
-public abstract interface class com/ditchoom/quic/StreamSend$NotSent : com/ditchoom/quic/StreamSend {
+public abstract interface class com/ditchoom/quic/StreamSend$NotSent : com/ditchoom/outcome/Delivery$Undelivered$NotSent, com/ditchoom/quic/StreamSend {
 }
 
-public final class com/ditchoom/quic/StreamSend$Sent : com/ditchoom/quic/StreamSend {
-	public static final field INSTANCE Lcom/ditchoom/quic/StreamSend$Sent;
+public final class com/ditchoom/quic/StreamSend$Queued : com/ditchoom/outcome/Delivery$Pending$Queued, com/ditchoom/quic/StreamSend {
+	public static final field INSTANCE Lcom/ditchoom/quic/StreamSend$Queued;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

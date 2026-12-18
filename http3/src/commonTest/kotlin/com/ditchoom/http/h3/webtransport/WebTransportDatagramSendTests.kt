@@ -57,7 +57,7 @@ class WebTransportDatagramSendTests {
     fun aSendIsTheSessionsQuarterIdThenThePayloadAndLeavesThePayloadUnmoved() {
         val send = demux.registerQueued(session(8))
         val body = payload(7, 8)
-        assertSame(WebTransportDatagramSend.Sent, send.send(body))
+        assertSame(WebTransportDatagramSend.Queued, send.send(body))
         assertEquals(2, body.remaining())
         assertEquals(listOf(listOf<Byte>(2, 7, 8)), datagrams.sent, "session 8 is quarter 2")
     }
@@ -65,10 +65,10 @@ class WebTransportDatagramSendTests {
     @Test
     fun aValueIsSentBehindTheQuarterIdByItsOwnEncoderWhicheverEncoderCameBefore() {
         val send = demux.registerQueued(session(8))
-        assertSame(WebTransportDatagramSend.Sent, send.send(5, OneByte))
-        assertSame(WebTransportDatagramSend.Sent, send.send(6, TwoBytes))
-        assertSame(WebTransportDatagramSend.Sent, send.send(payload(9)))
-        assertSame(WebTransportDatagramSend.Sent, send.send(7, OneByte))
+        assertSame(WebTransportDatagramSend.Queued, send.send(5, OneByte))
+        assertSame(WebTransportDatagramSend.Queued, send.send(6, TwoBytes))
+        assertSame(WebTransportDatagramSend.Queued, send.send(payload(9)))
+        assertSame(WebTransportDatagramSend.Queued, send.send(7, OneByte))
         assertEquals(listOf(listOf<Byte>(2, 5), listOf<Byte>(2, 6, 6), listOf<Byte>(2, 9), listOf<Byte>(2, 7)), datagrams.sent)
     }
 

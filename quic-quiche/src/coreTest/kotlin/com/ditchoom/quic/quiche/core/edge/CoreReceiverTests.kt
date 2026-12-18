@@ -87,7 +87,7 @@ class CoreReceiverTests {
                         object : QuicStreamReceiver {
                             override fun onBytes(bytes: ReadBuffer) {
                                 when (val sent = stream.send.seam.tryWriteValue(bytes)) {
-                                    is StreamSend.Sent -> bytes.position(bytes.limit())
+                                    is StreamSend.Queued -> bytes.position(bytes.limit())
                                     else -> refused.complete(sent)
                                 }
                             }
@@ -130,7 +130,7 @@ class CoreReceiverTests {
                         object : QuicStreamReceiver {
                             override fun onBytes(bytes: ReadBuffer) {
                                 when (stream.send.seam.tryWriteValue(bytes)) {
-                                    StreamSend.Sent -> bytes.position(bytes.limit())
+                                    StreamSend.Queued -> bytes.position(bytes.limit())
                                     else -> left.complete(Unit)
                                 }
                             }
@@ -205,7 +205,7 @@ class CoreReceiverTests {
                         object : QuicStreamReceiver {
                             override fun onBytes(bytes: ReadBuffer) {
                                 val offered = bytes.remaining()
-                                val taken = if (stream.send.seam.tryWriteValue(bytes) === StreamSend.Sent) offered else 0
+                                val taken = if (stream.send.seam.tryWriteValue(bytes) === StreamSend.Queued) offered else 0
                                 bytes.position(bytes.position() + taken)
                                 queued.addAndFetch(taken.toLong())
                                 if (taken > 0 || offered < WHOLE_CALL || refused.isCompleted) return
@@ -321,7 +321,7 @@ class CoreReceiverTests {
                     withTimeout(WAIT) {
                         while (true) {
                             when (val sent = send.seam.tryWriteValue(bytes(chunk))) {
-                                is StreamSend.Sent -> kotlinx.coroutines.delay(10)
+                                is StreamSend.Queued -> kotlinx.coroutines.delay(10)
                                 is NotNow.WindowFull ->
                                     when (val room = sent.awaitRoom()) {
                                         is Gone.Over -> return@withTimeout room

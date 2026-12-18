@@ -1,27 +1,33 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Delivery
 import kotlin.time.Duration
 
 /**
- * What one RFC 9221 datagram send came to: [Sent], or a reason grouped by what to do next ([Gone], [NotNow],
- * [NeverThis]). No outcome is an exception: a send returns at once with one of these. [Sent] and a channel's
+ * What one RFC 9221 datagram send came to: [Queued], or a reason grouped by what to do next ([Gone], [NotNow],
+ * [NeverThis]). No outcome is an exception: a send returns at once with one of these. [Queued] and a channel's
  * [NotNow.QueueFull] are made once, so a sender told again and again that the queue is full allocates nothing.
  *
  * ```
  * when (val r = datagrams.send(frame)) {
- *     DatagramSend.Sent -> Unit
+ *     DatagramSend.Queued -> Unit
  *     is NotNow.QueueFull -> r.awaitRoom()             // or drop the frame and move on
  *     is NeverThis.TooLarge -> split(frame, r.maxBytes)
  *     is Gone -> stop(r)                               // NotNegotiated, or ConnectionEnded(end)
  * }
  * ```
  */
-sealed interface DatagramSend {
-    /** The datagram is queued to be sent. A datagram is never retransmitted: it may still be lost on the way. */
-    data object Sent : DatagramSend
+sealed interface DatagramSend : Delivery {
+    /**
+     * The datagram is in our queue, not yet on the wire: [DatagramOverflow.EvictOldest] and [DatagramMaxAge] can still
+     * drop it. A datagram is never retransmitted: it may still be lost on the way.
+     */
+    data object Queued : DatagramSend, Delivery.Pending.Queued
 
     /** Nothing was queued: [Gone.NotNegotiated], [Gone.ConnectionEnded], [NotNow.QueueFull] or [NeverThis.TooLarge]. */
-    sealed interface NotSent : DatagramSend
+    sealed interface NotSent :
+        DatagramSend,
+        Delivery.Undelivered.NotSent
 }
 
 /** How a channel waits for room in its send queue; what [NotNow.QueueFull.awaitRoom] calls. */

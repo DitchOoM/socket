@@ -128,7 +128,7 @@ class CoreDatagramFlowTests {
         var queued = 0L
         while (queued < count) {
             when (val sent = channel.send(payload)) {
-                is DatagramSend.Sent -> queued++
+                is DatagramSend.Queued -> queued++
                 is NotNow.QueueFull -> sent.awaitRoom()
                 is NeverThis.TooLarge, is Gone -> error("unexpected: $sent")
             }

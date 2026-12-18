@@ -3459,17 +3459,47 @@ public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDa
 	public abstract fun onDatagram-oSW50M0 (J)V
 }
 
-public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend {
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend : com/ditchoom/outcome/Delivery {
 }
 
-public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend {
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$NotSent : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend, com/ditchoom/outcome/Delivery$Undelivered$NotSent {
 }
 
-public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$Sent : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSend$Sent;
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramSend$Queued : com/ditchoom/http/h3/webtransport/WebTransportDatagramSend, com/ditchoom/outcome/Delivery$Pending$Queued {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSend$Queued;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery : com/ditchoom/outcome/Delivery {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery$NotSent : com/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery$Undelivered, com/ditchoom/outcome/Delivery$Undelivered$NotSent {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery$NotSent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery$Pending : com/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery, com/ditchoom/outcome/Delivery$Pending {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery$Queued : com/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery$Pending, com/ditchoom/outcome/Delivery$Pending$Queued {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery$Queued;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery$Sent : com/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery$Pending, com/ditchoom/outcome/Delivery$Pending$Sent {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery$Sent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery$Undelivered : com/ditchoom/http/h3/webtransport/WebTransportDatagramSendDelivery, com/ditchoom/outcome/Delivery$Undelivered {
 }
 
 public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportDrain {
@@ -4014,14 +4044,14 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportRoom$Room : com
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSend {
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSend : com/ditchoom/outcome/Delivery {
 }
 
-public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent : com/ditchoom/http/h3/webtransport/WebTransportSend {
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportSend$NotSent : com/ditchoom/http/h3/webtransport/WebTransportSend, com/ditchoom/outcome/Delivery$Undelivered$NotSent {
 }
 
-public final class com/ditchoom/http/h3/webtransport/WebTransportSend$Sent : com/ditchoom/http/h3/webtransport/WebTransportSend {
-	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportSend$Sent;
+public final class com/ditchoom/http/h3/webtransport/WebTransportSend$Queued : com/ditchoom/http/h3/webtransport/WebTransportSend, com/ditchoom/outcome/Delivery$Pending$Queued {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportSend$Queued;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -4261,6 +4291,53 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportStreamCode$Sess
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery : com/ditchoom/outcome/Delivery {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Acked : com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Delivered, com/ditchoom/outcome/Delivery$Delivered$Acked {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Acked;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Delivered : com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery, com/ditchoom/outcome/Delivery$Delivered {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$NotSent : com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Undelivered, com/ditchoom/outcome/Delivery$Undelivered$NotSent {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$NotSent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Pending : com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery, com/ditchoom/outcome/Delivery$Pending {
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Queued : com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Pending, com/ditchoom/outcome/Delivery$Pending$Queued {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Queued;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Sent : com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Pending, com/ditchoom/outcome/Delivery$Pending$Sent {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Sent;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$SentNoAck : com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Undelivered, com/ditchoom/outcome/Delivery$Undelivered$SentNoAck {
+	public static final field INSTANCE Lcom/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$SentNoAck;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery$Undelivered : com/ditchoom/http/h3/webtransport/WebTransportStreamDelivery, com/ditchoom/outcome/Delivery$Undelivered {
 }
 
 public final class com/ditchoom/http/h3/webtransport/WebTransportStreamHeaderKt {

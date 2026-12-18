@@ -204,7 +204,7 @@ class WebTransportSendStream internal constructor(
         end: SendEnd = SendEnd.More,
     ): WebTransportSend =
         trying(end) {
-            headed(NotNow.SenderBusy, { it === StreamSend.Sent }, { quic.tryWriteValue(value, encoder, end) }) {
+            headed(NotNow.SenderBusy, { it === StreamSend.Queued }, { quic.tryWriteValue(value, encoder, end) }) {
                 quic.tryWriteValue(value, headerFirst(it, encoder), end)
             }
         }
@@ -241,7 +241,7 @@ class WebTransportSendStream internal constructor(
     /** Queues our FIN after the bytes queued before it, and returns at once, as [trySend] does. */
     fun tryFinish(): WebTransportSend =
         trying(SendEnd.Finish) {
-            headed(NotNow.SenderBusy, { it === StreamSend.Sent }, { quic.tryWriteEnd() }) {
+            headed(NotNow.SenderBusy, { it === StreamSend.Queued }, { quic.tryWriteEnd() }) {
                 quic.tryWriteValue(it, HeaderOnly, SendEnd.Finish)
             }
         }
@@ -327,9 +327,9 @@ class WebTransportSendStream internal constructor(
             SessionState.Pending, SessionState.NotEstablished, SessionState.Open, is SessionState.Draining -> Unit
         }
         return when (val answer = sent()) {
-            StreamSend.Sent -> {
+            StreamSend.Queued -> {
                 if (end == SendEnd.Finish) live.left(LiveStream.SEND)
-                WebTransportSend.Sent
+                WebTransportSend.Queued
             }
             is NotNow.WindowFull -> fullAnswer(answer)
             NotNow.SenderBusy -> WebTransportNotNow.SenderBusy
