@@ -144,7 +144,12 @@ class TcpObserveTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
             roundTrip(TransportConfig.Default.observe(Tcp.Info, recorder))
-            val said = recorder.recording().of(Tcp).map { it.fact }.filterIsInstance<UnsentLimitUnavailable>()
+            val said =
+                recorder
+                    .recording()
+                    .of(Tcp)
+                    .map { it.fact }
+                    .filterIsInstance<UnsentLimitUnavailable>()
             // A platform that holds the limit (a JVM with its natives) says nothing; one that cannot says why, once per connection
             // (the loopback echo makes two: the client's and the server's).
             assertTrue(said.size <= 2, "$said")

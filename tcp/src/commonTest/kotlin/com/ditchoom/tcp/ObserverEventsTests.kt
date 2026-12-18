@@ -35,10 +35,10 @@ import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SocketCloseAsked
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.UnsentLimitUnavailable
 import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.UnsentLimitUnavailable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope

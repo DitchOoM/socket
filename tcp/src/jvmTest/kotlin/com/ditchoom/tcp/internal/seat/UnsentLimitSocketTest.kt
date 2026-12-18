@@ -201,6 +201,43 @@ class UnsentLimitSocketTest {
             }
         }
 
+    /** The fast reader's throughput with the limit and without it, interleaved rounds, printed as evidence; the limit must have grown past its floor. */
+    @Test
+    fun aFastReaderMovesAsManyBytesWithTheLimitAsWithout_evidenceNotAThreshold() =
+        runBlocking<Unit> {
+            val total = 256L * 1024 * 1024
+            val limitedRates = ArrayList<Double>()
+            val unlimitedRates = ArrayList<Double>()
+            var grown = 0L
+            repeat(5) {
+                for (limited in listOf(true, false)) {
+                    Rig(limited = limited).use { rig ->
+                        val arrived = AtomicLong()
+                        val reader = drain(rig.peer, arrived)
+                        val accepted = AtomicLong()
+                        val began = System.nanoTime()
+                        withTimeout(120_000) { writer(rig, total = total, accepted = accepted).await() }
+                        val seconds = (System.nanoTime() - began) / 1e9
+                        rig.seat.close()
+                        rig.client.close()
+                        reader.join(60_000)
+                        assertEquals(accepted.get(), arrived.get())
+                        if (limited) {
+                            limitedRates += accepted.get() / 1048576.0 / seconds
+                            grown = maxOf(grown, rig.limit.limit)
+                        } else {
+                            unlimitedRates += accepted.get() / 1048576.0 / seconds
+                        }
+                    }
+                }
+            }
+
+            fun summary(r: List<Double>) = "median %.0f MB/s, range %.0f-%.0f".format(r.sorted()[r.size / 2], r.min(), r.max())
+            println("EVIDENCE fast reader, limited:   ${summary(limitedRates)}; the limit reached $grown B")
+            println("EVIDENCE fast reader, unlimited: ${summary(unlimitedRates)}")
+            assertTrue(grown > UnsentRule.FLOOR, "a fast reader raised the limit above its floor: $grown")
+        }
+
     @Test
     fun closingTheSeatWhileAWriteIsParkedOnTheLimitFailsTheWriteAtOnce() =
         runBlocking<Unit> {
