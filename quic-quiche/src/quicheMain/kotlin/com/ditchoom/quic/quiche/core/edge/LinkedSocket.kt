@@ -101,11 +101,33 @@ internal fun openLinkedSocket(
                 StackSocket.Linked(
                     LinkedSocket(opened, links, peer.peer, buffers, links.unconnectedClients),
                     io,
-                    SocketBound(opened.local.toPathKey(), GrantedBuffers(buffers, receive, send)),
+                    SocketBound(sourceOf(links, opened, bind, peer.peer, buffers), GrantedBuffers(buffers, receive, send)),
                 ),
             )
         }
     }
+}
+
+/**
+ * The address the connection's packets leave from, as the core and quiche name this path. A connected socket's kernel has picked it. An
+ * unconnected socket bound to the wildcard has not, so the route's choice is asked of a connected socket opened and closed for it, and the
+ * answer is the port the socket holds with that address.
+ */
+@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
+private fun sourceOf(
+    links: NativeLinks.Engine,
+    opened: Opened.Link,
+    bind: PathKey,
+    peer: PathKey,
+    buffers: SocketBuffers,
+): PathKey {
+    val local = opened.local.toPathKey()
+    if (!links.unconnectedClients || local.hi != 0L || local.lo != 0L) return local
+    val routed = links.engine.open(specOf(PathKey(bind.family, 0, bind.hi, bind.lo), peer, buffers, unconnected = false))
+    if (routed !is Opened.Link) return local
+    val source = routed.local.toPathKey()
+    routed.link.close()
+    return PathKey(source.family, local.port, source.hi, source.lo)
 }
 
 private fun ByteCount.toInt(): Int = inWholeBytes.toInt()
@@ -148,7 +170,7 @@ internal fun LinkedSocket.io(): LinkBatchIo =
                 is SocketPin.Network -> BesideLink.Unpinnable
                 is SocketPin.Default ->
                     when (val made = links.engine.open(specOf(bind, peer, buffers, unconnected))) {
-                        is Opened.Link -> BesideLink.Made(made, made.local.toPathKey())
+                        is Opened.Link -> BesideLink.Made(made, sourceOf(links, made, bind, peer, buffers))
                         is Opened.Refused -> BesideLink.Refused(Thrown(LinkSocketRefused(made.refusal)))
                     }
             }

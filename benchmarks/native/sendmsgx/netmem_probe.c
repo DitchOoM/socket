@@ -13,6 +13,18 @@
 // The filler grows by one connection at a time and stops at the first of: <ceiling_mb> of network memory in use (netstat -m's
 // mbufs, 2 KB, 4 KB and 16 KB clusters in use), HALF of the pool (kern.ipc.nmbclusters x 2 KB) whatever the ceiling says, or the time
 // running out. Closing the filler's sockets gives the memory back, which also lets a sleeping call return. Result: one line of JSON.
+//
+// What the source says (apple-oss-distributions/xnu, tag xnu-12377.121.6):
+//   bsd/kern/uipc_syscalls.c   sendmsg_x: the batch path sendit_x is taken only for SOCK_DGRAM, sosendallatonce and SS_ISCONNECTED; an
+//                              unconnected socket loops sendit() per message, which is the ordinary sosend.
+//   bsd/kern/uipc_syscalls.c   sendit_x -> mbuf_packet_from_uio -> mbuf_allocpacket(MBUF_WAITOK) (bsd/kern/kpi_mbuf.c): the allocation
+//                              of a connected batch waits for memory (m_allocpacket_internal with wantall=1).
+//   bsd/kern/uipc_socket.c     sosend allocates with m_getpackets_internal(wantall=0): "if (!wantall || MCR_NOSLEEP) mcflags |= MCR_TRYHARD"
+//                              (bsd/kern/uipc_mbuf_mcache.c), a try-hard allocation that does not block.
+// What it measured here (kern.ipc.nmbclusters 262144, filler stopped at 200 MB of the 512 MB pool): the connected control slept 5.05-5.10 s
+// in every run; the unconnected named batch and the unconnected plain send stayed under 45 ms. Under that pressure the kernel also
+// defuncts a datagram socket now and then (EPIPE, SO_ERROR EBADF; xnu sodefunct): the probe opens a new socket and goes on, and
+// ENOBUFS itself was not seen in any run.
 #include <arpa/inet.h>
 #include <dlfcn.h>
 #include <errno.h>

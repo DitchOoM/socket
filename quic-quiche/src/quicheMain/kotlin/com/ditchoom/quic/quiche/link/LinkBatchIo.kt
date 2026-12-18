@@ -121,6 +121,13 @@ internal class LinkBatchIo(
     private val peers = HashMap<PathKey, PeerKey>()
     private val paths = HashMap<PeerKey, PathKey>()
 
+    /** Where the carrying socket is bound now. */
+    fun carryingLocal(): PathKey =
+        links
+            .load()
+            .carrying.opened.local
+            .toPathKey()
+
     /** What the poller watches for the carrying socket now. */
     fun carryingWaits(): LinkWaits =
         links
