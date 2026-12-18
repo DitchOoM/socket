@@ -159,6 +159,13 @@ interface QuicConnection {
     @InternalQuicApi
     fun onEnded(action: () -> Unit) = Unit
 
+    /**
+     * A protocol on top of this connection (HTTP/3) asks to be told before a graceful close, and to add what it left to the
+     * connection's report. A connection takes one layer; a second replaces the first.
+     */
+    @InternalQuicApi
+    fun layerAbove(layer: QuicLayerAbove) = Unit
+
     /** The connection is on an owner whose throw rule is [onThrow]: what a stream block's throw cuts when the block says [StreamOnThrow.Inherit]. */
     @InternalQuicApi
     fun ownedWith(onThrow: OnThrow) = Unit
@@ -389,3 +396,23 @@ sealed interface QuicConnectionLife {
 
 /** A second [QuicConnection.handleStreams] while a first is still handling the connection's streams. */
 class QuicStreamsAlreadyHandledException : IllegalStateException("this connection's streams are already handled")
+
+/**
+ * What a protocol over a [QuicConnection] owes the connection's close: its own goodbye before a graceful one (HTTP/3's GOAWAY,
+ * then waiting for the requests in flight), and its own account of what it left undelivered. The connection's owner ends the
+ * connection only; the layer rides on that end, so the upper layer always ends first.
+ */
+@InternalQuicApi
+interface QuicLayerAbove {
+    /**
+     * Says the layer's goodbye and returns once nothing it carries is in flight. A graceful close calls it before the
+     * connection's own close, within the close's limit; it gives way to cancellation.
+     */
+    suspend fun finish()
+
+    /** What the layer still owed when the connection ended, as its own [com.ditchoom.transport.Unfinished] entries; empty when nothing. */
+    fun owed(
+        at: com.ditchoom.sansio.Where.Link,
+        why: UnfinishedWhy,
+    ): List<com.ditchoom.transport.Unfinished>
+}

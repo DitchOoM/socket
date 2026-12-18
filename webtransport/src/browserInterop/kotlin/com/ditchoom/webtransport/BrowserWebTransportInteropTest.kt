@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
  * **Browser** WebTransport conformance, driven through the *production* `browserMain` wrapper
  * ([webTransportSupport] → `BrowserWebTransportSupport`, which wraps the platform `WebTransport` object)
  * in **real headless Chrome via Karma**. Unlike the JVM/Linux/Apple [WebTransportTestSuite], the browser
- * has no in-process QUIC server, so this dials an **externally-launched** `withHttp3Server`
+ * has no in-process QUIC server, so this dials an **externally-launched** `bindHttp3`
  * ([BrowserInteropServer]) presenting the `pinned` EC P-256 leaf, accepted via the W3C
  * `serverCertificateHashes` trust check (the only self-signed path a browser allows).
  *

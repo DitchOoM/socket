@@ -1,7 +1,7 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.http.h3.client.Http3Connection
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportConnect
 import com.ditchoom.http.h3.webtransport.WebTransportConnectFailure
 import com.ditchoom.http.h3.webtransport.WebTransportDatagramDelivery
@@ -64,12 +64,12 @@ internal class Http3WebTransportSupport : WebTransportSupport.Multiplexed {
         val dialed = CompletableDeferred<Dialed>()
         scope.launch {
             try {
-                withHttp3Connection(
+                connectHttp3(
                     Quiche,
-                    hostname = target.host,
+                    host = target.host,
                     port = target.port,
                     quicOptions = config.quicOptions ?: QuicOptions.Default,
-                    connectionOptions = config.connectionOptions,
+                    config = config.connectionOptions,
                     webTransport = WebTransportUse.On(),
                 ) {
                     dialed.complete(Dialed.Connected(this))

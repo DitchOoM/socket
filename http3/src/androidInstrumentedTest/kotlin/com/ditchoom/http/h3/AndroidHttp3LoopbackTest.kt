@@ -2,7 +2,7 @@ package com.ditchoom.http.h3
 
 import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.quic.QuicTlsConfig
 import java.io.File
 
@@ -12,7 +12,7 @@ import java.io.File
  * middleware). It closes the gap where Android ran only the 4-test `WebTransportTestSuite` while
  * JVM/Linux/Apple ran this comprehensive 27-test suite.
  *
- * Android runs the same quiche backing as the JVM (the in-process [QuicListener.bind]/[withHttp3Connection]
+ * Android runs the same quiche backing as the JVM (the in-process [QuicListener.bind]/[connectHttp3]
  * resolve to :quic), and the quiche JNI `.so` (`libquiche_jni.so`) merges into this test
  * APK transitively from :quic's `androidMain/jniLibs` — so the loopback links and runs
  * on-device, and the default pass-through [wrapTestBody] is kept (no `UnsatisfiedLinkError` to skip).

@@ -8,7 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.forHttp3Server
-import com.ditchoom.http.h3.client.withHttp3
+import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -102,7 +102,7 @@ class WebTransportSweepVirtualTest {
                 }
             val clientRun =
                 launch {
-                    client.withHttp3(webTransport = WebTransportUse.On()) {
+                    client.overHttp3(webTransport = WebTransportUse.On()) {
                         begin.await()
                         repeat(rounds) { round ->
                             val connected =

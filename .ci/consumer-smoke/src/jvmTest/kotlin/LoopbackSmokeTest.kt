@@ -5,8 +5,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.withHttp3Connection
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.client.connectHttp3
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -27,7 +27,7 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Behavioural smoke against the PUBLISHED artifacts: a real withHttp3Server and withHttp3Connection
+ * Behavioural smoke against the PUBLISHED artifacts: a real bindHttp3 and connectHttp3
  * over genuine QUIC on localhost (no external endpoint, no egress, deterministic). RUNNING this proves
  * the published JVM artifacts load their native lib (FFM on JDK21+ / JNI below), complete a QUIC
  * handshake, and round-trip an HTTP/3 request+response — none of which dependency resolution exercises.
@@ -46,12 +46,12 @@ class LoopbackSmokeTest {
         runTest(timeout = 60.seconds) {
             NativeAbortReport.install(nativeStderr)
             withContext(Dispatchers.Default) {
-                withHttp3Server(
+                bindHttp3(
                     Quiche,
                     port = 0,
-                    tlsConfig = tls,
+                    tls = tls,
                     quicOptions = serverOpts,
-                    connectionOptions = connOpts,
+                    config = connOpts,
                     onRequest = {
                         phase("server answering a request")
                         response.send(200)
@@ -60,7 +60,7 @@ class LoopbackSmokeTest {
                     phase("server bound on port $port")
                     delay(100)
                     val status =
-                        withHttp3Connection(Quiche, "localhost", port, clientOpts, connOpts.withConnectTimeout(15.seconds)) {
+                        connectHttp3(Quiche, "localhost", port, clientOpts, connOpts.withConnectTimeout(15.seconds)) {
                             phase("client connected")
                             val r = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                             phase("response headers read")

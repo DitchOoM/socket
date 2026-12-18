@@ -26,15 +26,15 @@ Linux native, and Apple; JS/wasmJs throw `UnsupportedOperationException`.
 
 ## Client: Request / Response
 
-`withHttp3Connection` performs the QUIC handshake with the `h3` ALPN, bootstraps the HTTP/3 control
+`connectHttp3` (on an owner, `ConnectionScope.connectHttp3`, or with an owner of its own for the block, as here) performs the QUIC handshake with the `h3` ALPN, bootstraps the HTTP/3 control
 and QPACK streams, and hands you an `Http3Connection`:
 
 ```kotlin
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.request
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.client.connectHttp3
 
-val (status, text) = withHttp3Connection(Quiche, "example.com", port = 443) {
+val (status, text) = connectHttp3(Quiche, "example.com", port = 443) {
     request(Http3Request(method = "GET", authority = "example.com", path = "/")) {
         // `this` is the response, released when the block ends: nothing to close
         val text = StringBuilder()
@@ -72,17 +72,17 @@ response.close() // the response's reader holds buffers until you close it
 
 ## Server
 
-`withHttp3Server` binds a QUIC server and routes each request to your `onRequest` handler, which
+`bindHttp3` binds a QUIC server and routes each request to your `onRequest` handler, which
 receives an `Http3ServerExchange` (its `request` and `response`):
 
 ```kotlin
 import com.ditchoom.http.h3.QpackHeaderField
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.server.bindHttp3
 
-withHttp3Server(
+bindHttp3(
     Quiche,
     port = 0, // ephemeral; read it back from `port`
-    tlsConfig = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem"),
+    tls = QuicTlsConfig(certChainPath = "cert.pem", privKeyPath = "key.pem"),
     onRequest = {
         when (request.path) {
             "/hello" -> {
@@ -110,6 +110,29 @@ withHttp3Server(
 }
 ```
 
+### Going away: GOAWAY twice, requests finish
+
+A server that is ending says so the way RFC 9114 §5.2 asks. `Http3Server.stopAccepting()` (or the end of its owner, graceful) sends
+each connection a GOAWAY that names the largest possible stream id, which refuses nothing; one round trip later, read on the config's
+clock, a second GOAWAY that names the first request the server did not see. A request at or past that id is refused with
+`H3_REQUEST_REJECTED`, unprocessed, so the client can send it again elsewhere; the requests below it run to
+their end. A graceful `shutdown(Shutdown.Graceful(limit))` of the owner then waits for them and closes the connection, and what did not
+finish by the limit comes back in the report as `Http3Unfinished` (each request `NotSent` or `SentNoAck`), beside the connection's own
+`QuicUnfinished`:
+
+```kotlin given="owner: ConnectionScope"
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+
+val report = owner.shutdown(Shutdown.Graceful(30.seconds))
+if (report is ShutdownReport.Incomplete) report.unfinished.forEach { println(it) }
+```
+
+On the client, `Http3Connection.close(how)` does the same for one connection: a graceful close takes no new request and waits for the
+ones in flight (close every `Http3Response`: an open one keeps its request in flight). A request body that is cancelled half way
+resets the request with `H3_REQUEST_CANCELLED`, and one that throws with `H3_INTERNAL_ERROR`, so the server never reads a cut upload
+as a whole one.
+
 `response.send(...)` is the buffered convenience (headers + optional body + finish). For streamed
 responses, call `sendHeaders(status, headers)`, then `writeBody(chunk)` per DATA frame, and finally
 `sendTrailers(...)` if needed. Read a request body with `request.readFullBody()` or
@@ -118,7 +141,7 @@ responses, call `sendHeaders(status, headers)`, then `writeBody(chunk)` per DATA
 ### Server push (RFC 9114 §4.6)
 
 From inside a handler, `push(...)` promises and sends an extra response the client didn't ask for
-(enable it client-side with `maxPushId >= 0` on `withHttp3Connection`, and collect `connection.pushes`):
+(enable it client-side with `maxPushId >= 0` on `connectHttp3`, and collect `connection.pushes`):
 
 ```kotlin given="indexHtml: ReadBuffer, css: ReadBuffer"
 import com.ditchoom.http.h3.server.Http3ServerExchange

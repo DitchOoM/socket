@@ -7,7 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.withHttp3
+import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -85,7 +85,7 @@ class Http3OverVirtualPairTest {
         var text = ""
         var done = false
         launch {
-            client.withHttp3 {
+            client.overHttp3 {
                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/hello"))
                 try {
                     val full = response.readFullBody()

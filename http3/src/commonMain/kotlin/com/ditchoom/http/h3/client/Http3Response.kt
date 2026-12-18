@@ -187,6 +187,7 @@ class Http3Response internal constructor(
     fun close() {
         closedSignal.complete(Unit)
         reader.release()
+        stream.leaveFlight()
     }
 
     /**
@@ -207,5 +208,6 @@ class Http3Response internal constructor(
         closedSignal.complete(Unit)
         reader.release()
         stream.reset(Http3ErrorCode.REQUEST_CANCELLED)
+        stream.leaveFlight()
     }
 }

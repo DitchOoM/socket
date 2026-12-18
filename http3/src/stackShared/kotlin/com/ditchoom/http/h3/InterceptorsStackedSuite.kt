@@ -132,7 +132,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
         requests: AtomicInt = AtomicInt(0),
         block: suspend com.ditchoom.http.h3.client.Http3Connection.() -> T,
     ): T =
-        withHttp3Server(
+        bindHttp3(
             port = 0,
             tlsConfig = testTlsConfig(),
             quicOptions = serverQuicOptions,
@@ -144,7 +144,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 response.send(404)
             },
         ) {
-            withHttp3Connection("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on, block = block)
+            connectHttp3("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on, block = block)
         }
 
     @Test

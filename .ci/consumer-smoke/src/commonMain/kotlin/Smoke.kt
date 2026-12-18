@@ -4,7 +4,7 @@ import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.network.InterfaceIndex
 import com.ditchoom.network.MonitorCapability
 import com.ditchoom.network.NetworkId
@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Touches the published API surface a real consumer uses, on EVERY declared target. Compiling this
  * in commonMain is already stronger than dependency resolution — it catches an API that resolves but
- * does not compile. [connectAndGet] additionally references [withHttp3Connection], which on Kotlin/Native
+ * does not compile. [connectAndGet] additionally references [connectHttp3], which on Kotlin/Native
  * pulls the whole QUIC backend (http3 → quic → its cinterop → libquiche.a):
  * linking a K/N test binary that reaches it is what turns a missing/undistributed static lib into the
  * link-time undefined-symbol failure it really is, rather than letting it slip past resolution.
@@ -36,7 +36,7 @@ object Smoke {
 
     /** Never asserted on here — its purpose is to make the full QUIC/H3 stack reachable for the K/N linker. */
     suspend fun connectAndGet(host: String, port: Int): Int =
-        withHttp3Connection(
+        connectHttp3(
             Quiche,
             host,
             port,

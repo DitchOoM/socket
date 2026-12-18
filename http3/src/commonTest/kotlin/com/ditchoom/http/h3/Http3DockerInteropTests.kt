@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.HandshakePolicy
@@ -73,7 +73,7 @@ class Http3DockerInteropTests {
                     // `timeout` caps the WHOLE operation (handshake + all 64 round-trips + teardown), so
                     // it must absorb CI/full-suite CPU + single-process-aioquic contention, not just the
                     // handshake — 30s is generous headroom over the ~0.5s isolated run.
-                    withHttp3Connection(Quiche, host, port, quicOptions, connectionOptions.withConnectTimeout(30.seconds)) {
+                    connectHttp3(Quiche, host, port, quicOptions, connectionOptions.withConnectTimeout(30.seconds)) {
                         // Let the server SETTINGS (its QPACK_MAX_TABLE_CAPACITY) arrive so our encoder
                         // activates its dynamic table before we start issuing requests.
                         withTimeout(15.seconds) { peerSettings() }

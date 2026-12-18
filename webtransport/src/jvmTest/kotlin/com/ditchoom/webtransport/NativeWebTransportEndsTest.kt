@@ -5,7 +5,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportClose
 import com.ditchoom.http.h3.webtransport.WebTransportCloseOf
 import com.ditchoom.http.h3.webtransport.WebTransportSessionEnd
@@ -47,9 +47,9 @@ class NativeWebTransportEndsTest {
     @Test
     fun aPeersCloseEndsTheSessionAsPeerClosedWithItsCode() =
         recordedBlocking {
-            withHttp3Server(
+            bindHttp3(
                 Quiche,
-                tlsConfig = tls,
+                tls = tls,
                 quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
                 webTransport = WebTransportUse.On(),
                 onWebTransport = { offer ->

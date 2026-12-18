@@ -6,7 +6,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.writeText
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportAppErrorCode
 import com.ditchoom.http.h3.webtransport.WebTransportStream
 import com.ditchoom.http.h3.webtransport.WebTransportUse
@@ -50,9 +50,9 @@ class NativeWebTransportResetCodeTest {
         resetCode: UInt,
         block: suspend (port: Int) -> R,
     ): R =
-        withHttp3Server(
+        bindHttp3(
             Quiche,
-            tlsConfig = tls,
+            tls = tls,
             quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
             webTransport = WebTransportUse.On(),
             onWebTransport = { offer ->

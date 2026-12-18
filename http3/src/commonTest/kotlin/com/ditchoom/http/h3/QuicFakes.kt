@@ -67,6 +67,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -74,6 +75,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.seconds
 
 // The 5.0 stream and connection fakes HTTP/3's unit tests drive the production seam (QuicLink, H3Stream) with. A
@@ -601,10 +603,32 @@ internal object NoDatagrams : QuicDatagrams {
         DatagramReceive.NotReceived.Unavailable.NotNegotiated
 }
 
-/** The client role bootstrapped over [connection] in [scope], as [withHttp3] does, without the block's close. */
+/** The client role bootstrapped over [connection] in [scope], as a connect does, without the block's close. */
 internal suspend fun bootstrapClient(
     scope: CoroutineScope,
     connection: QuicConnection,
     config: TransportConfig = TransportConfig.Default.leaked(),
     maxPushId: Long = -1,
 ): Http3Connection = Http3Connection.bootstrap(scope, QuicLink(connection, config), config, maxPushId)
+
+/** The client role over [link] for [block], then its connection closed: gracefully after a return, at once after a throw. */
+internal suspend fun <R> runHttp3Client(
+    link: QuicLink,
+    config: TransportConfig,
+    maxPushId: Long,
+    block: suspend Http3Connection.() -> R,
+): R =
+    try {
+        coroutineScope {
+            var returned = false
+            try {
+                Http3Connection.bootstrap(this, link, config, maxPushId).block().also { returned = true }
+            } finally {
+                withContext(NonCancellable) {
+                    link.connection.close(if (returned) Shutdown.Graceful() else Shutdown.Immediate)
+                }
+            }
+        }
+    } finally {
+        link.releasePool()
+    }

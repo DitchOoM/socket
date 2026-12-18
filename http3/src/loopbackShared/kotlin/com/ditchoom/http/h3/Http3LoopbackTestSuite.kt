@@ -9,10 +9,10 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.Http3Request
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.client.forHttp3Server
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.server.serveHttp3
-import com.ditchoom.http.h3.server.withHttp3Server
 import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.Alpn
@@ -53,7 +53,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * In-process HTTP/3 **loopback** suite: a real [withHttp3Connection] client talking to a minimal
+ * In-process HTTP/3 **loopback** suite: a real [connectHttp3] client talking to a minimal
  * HTTP/3 server ([Http3LoopbackServer]) we hand-roll from the same codecs, both ends over a real
  * [QuicListener.bind] / [QuicConnection.connect] QUIC connection on `localhost`. This is the deterministic
  * end-to-end exercise the scripted `Http3ConnectionTests` and the gated
@@ -74,7 +74,7 @@ import kotlin.time.Duration.Companion.seconds
  * before the block exits, so the response is fully delivered before teardown.
  *
  * **No settle delay before dialing** (issue #305). Every test here used to open with a `delay(100)`
- * "let the accept loop start" beat. It waited for nothing: `QuicListener.bind` (and `withHttp3Server`,
+ * "let the accept loop start" beat. It waited for nothing: `QuicListener.bind` (and `bindHttp3`,
  * which wraps it and launches its accept job before running the block) has already **bound** by the
  * time the block runs, and every accepted connection queues in `ServerConnectionRegistry.acceptedDrivers`
  * — a `Channel.UNLIMITED` fed by the receive loop from the moment of bind. A client therefore cannot
@@ -129,7 +129,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val result =
-                            withHttp3Connection(
+                            connectHttp3(
                                 "localhost",
                                 port,
                                 quicOptions = clientQuicOptions,
@@ -158,7 +158,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
 
     /**
      * Closing our own connection is not the server closing its control stream. Leaving the
-     * [withHttp3Connection] block closes the QUIC connection with the router still parked on the server's
+     * [connectHttp3] block closes the QUIC connection with the router still parked on the server's
      * control and QPACK streams; those reads end with the connection's close, and the connection must
      * record no HTTP/3 violation for it.
      */
@@ -166,7 +166,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
     fun aLocalCloseRecordsNoCriticalStreamViolation() =
         runHttp3LoopbackTest {
             wrapTestBody {
-                withHttp3Server(
+                bindHttp3(
                     port = 0,
                     tlsConfig = testTlsConfig(),
                     quicOptions = serverQuicOptions,
@@ -175,7 +175,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     onRequest = { response.send(200) },
                 ) {
                     val connection =
-                        withHttp3Connection(
+                        connectHttp3(
                             "localhost",
                             port,
                             quicOptions = clientQuicOptions,
@@ -210,7 +210,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val (status, text) =
-                            withHttp3Connection(
+                            connectHttp3(
                                 "localhost",
                                 port,
                                 quicOptions = clientQuicOptions,
@@ -265,7 +265,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     try {
                         diagnostics.mark("server up; dialing")
                         val code =
-                            withHttp3Connection(
+                            connectHttp3(
                                 "localhost",
                                 port,
                                 quicOptions = clientQuicOptions,
@@ -310,7 +310,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         diagnostics.mark("server up; dialing")
-                        withHttp3Connection(
+                        connectHttp3(
                             "localhost",
                             port,
                             quicOptions = clientQuicOptions,
@@ -377,7 +377,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val code =
-                            withHttp3Connection(
+                            connectHttp3(
                                 "localhost",
                                 port,
                                 // Only the receive window is narrowed, and only for this test: it is what
@@ -434,7 +434,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val (badCode, secondStatus, secondBody) =
-                            withHttp3Connection(
+                            connectHttp3(
                                 "localhost",
                                 port,
                                 quicOptions = clientQuicOptions,
@@ -489,7 +489,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                 withLoopbackQuicServer(port = 0, tlsConfig = testTlsConfig(), quicOptions = serverQuicOptions) {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
-                        withHttp3Connection(
+                        connectHttp3(
                             "localhost",
                             port,
                             quicOptions = clientQuicOptions,
@@ -569,7 +569,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val result =
-                            withHttp3Connection(
+                            connectHttp3(
                                 "localhost",
                                 port,
                                 quicOptions = clientQuicOptions,
@@ -615,10 +615,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
     fun productionServerInitiatedPush() =
         runHttp3LoopbackTest {
             wrapTestBody {
-                // The PRODUCTION server (withHttp3Server) initiates a push: for GET /index.html its
+                // The PRODUCTION server (bindHttp3) initiates a push: for GET /index.html its
                 // handler calls exchange.push("/style.css") { … }, sending a PUSH_PROMISE on the request
                 // stream + a push stream. The real client (push enabled) receives it on `pushes`.
-                withHttp3Server(
+                bindHttp3(
                     port = 0,
                     tlsConfig = testTlsConfig(),
                     quicOptions = serverQuicOptions,
@@ -643,7 +643,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     },
                 ) {
                     val result =
-                        withHttp3Connection(
+                        connectHttp3(
                             "localhost",
                             port,
                             quicOptions = clientQuicOptions,
@@ -687,7 +687,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                 // The handler pushes THREE resources for one request; since push bodies stream
                 // concurrently (the handler isn't blocked on each), all three promises + responses must
                 // still arrive. Proves the concurrent push-write path.
-                withHttp3Server(
+                bindHttp3(
                     port = 0,
                     tlsConfig = testTlsConfig(),
                     quicOptions = serverQuicOptions,
@@ -714,7 +714,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     },
                 ) {
                     val paths =
-                        withHttp3Connection(
+                        connectHttp3(
                             "localhost",
                             port,
                             quicOptions = clientQuicOptions,
@@ -768,7 +768,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val pushCount =
-                            withHttp3Connection(
+                            connectHttp3(
                                 "localhost",
                                 port,
                                 quicOptions = clientQuicOptions,
@@ -819,10 +819,10 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
     fun productionServerRole_getAndPostRoundTrip() =
         runHttp3LoopbackTest {
             wrapTestBody {
-                // The PRODUCTION server role (`withHttp3Server` + Http3ServerConnection) answering a real
-                // `withHttp3Connection` client: GET returns headers+body, POST echoes the request body via
+                // The PRODUCTION server role (`bindHttp3` + Http3ServerConnection) answering a real
+                // `connectHttp3` client: GET returns headers+body, POST echoes the request body via
                 // the streaming Http3ServerRequest.readFullBody / Http3ServerResponse.send path.
-                withHttp3Server(
+                bindHttp3(
                     port = 0,
                     tlsConfig = testTlsConfig(),
                     quicOptions = serverQuicOptions,
@@ -853,7 +853,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     },
                 ) {
                     val result =
-                        withHttp3Connection("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
+                        connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                             val g = request(Http3Request(method = "GET", authority = "localhost", path = "/hi"))
                             val gBody = g.readFullBody()
                             val gText = gBody.readText(gBody.remaining())
@@ -891,7 +891,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                 // The production server with dynamic QPACK (capacity 4096): it decodes the client's
                 // dynamically-compressed request header and compresses its own response header back,
                 // across repeated requests that drive entries into both dynamic tables.
-                withHttp3Server(
+                bindHttp3(
                     port = 0,
                     tlsConfig = testTlsConfig(),
                     quicOptions = serverQuicOptions,
@@ -908,7 +908,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     },
                 ) {
                     diagnostics.mark("server up; dialing")
-                    withHttp3Connection("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
+                    connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                         // #291: when this connection aborts itself on a protocol violation, the test only
                         // ever sees the opaque `ApplicationError(514)` its next openStream throws. The
                         // typed violation is sitting right here in connectionError — register so the
@@ -968,7 +968,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val serverJob = launch { connections { server.serve(this) } }
                     try {
                         val settings =
-                            withHttp3Connection(
+                            connectHttp3(
                                 "localhost",
                                 port,
                                 quicOptions = clientQuicOptions,
@@ -1024,7 +1024,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     }
                 }
 
-                withHttp3Server(
+                bindHttp3(
                     port = 0,
                     tlsConfig = testTlsConfig(),
                     quicOptions = serverQuicOptions,
@@ -1032,7 +1032,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     onRequest = observe.then(requireToken).then(handler),
                 ) {
                     val result =
-                        withHttp3Connection("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
+                        connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                             // 1) with the token → passes both filters → handler → 200 + body.
                             val ok =
                                 request(
@@ -1125,7 +1125,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     try {
                         // HTTP/3 client → the h3 route (production client + production serveHttp3).
                         val h3Result =
-                            withHttp3Connection("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
+                            connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/shared"))
                                 try {
                                     val body = response.readFullBody()
@@ -1188,7 +1188,7 @@ private data class ServerRoleResult(
     val postBody: String,
 )
 
-/** Result holder for the server-push test (its withHttp3Connection block returns several values). */
+/** Result holder for the server-push test (its connectHttp3 block returns several values). */
 private data class PushResult(
     val mainBody: String,
     val promisedPath: String,
