@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
@@ -63,6 +64,7 @@ actual object UdpSocket {
         SocketAddress.installResolver(LinuxSocketAddressResolver)
     }
 
+    @InternalSocketApi
     actual suspend fun bind(
         localHost: String?,
         localPort: Int,
@@ -91,6 +93,7 @@ actual object UdpSocket {
         ).also { IoUringManager.onSocketOpened() }
     }
 
+    @InternalSocketApi
     actual suspend fun connect(
         remoteHost: String,
         remotePort: Int,
@@ -142,6 +145,7 @@ actual object UdpSocket {
         ).also { IoUringManager.onSocketOpened() }
     }
 
+    @InternalSocketApi
     actual suspend fun bindMulticast(
         port: Int,
         family: AddressFamily,
@@ -250,3 +254,7 @@ actual object UdpSocket {
     private const val WILDCARD_V4 = "0.0.0.0"
     private const val WILDCARD_V6 = "::"
 }
+
+/** Linux native: the epoll engine, over the config's factory (which must give native memory: the engine refuses one that does not). */
+@OptIn(InternalDatagramLoopApi::class)
+internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = EpollDatagramEngine(factory)

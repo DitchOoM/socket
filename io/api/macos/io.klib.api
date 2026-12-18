@@ -1607,6 +1607,23 @@ final class com.ditchoom.io.datagram/DatagramsTruncated : com.ditchoom.io.datagr
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/DatagramsTruncated.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final class com.ditchoom.io.datagram/EngineFellBack : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/EngineFellBack|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/EngineFellBack.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;com.ditchoom.sansio.Where.Link){}[0]
+
+    final val at // com.ditchoom.io.datagram/EngineFellBack.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.io.datagram/EngineFellBack.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.io.datagram/EngineFellBack.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.io.datagram/EngineFellBack.level.<get-level>|<get-level>(){}[0]
+    final val using // com.ditchoom.io.datagram/EngineFellBack.using|{}using[0]
+        final fun <get-using>(): kotlin/String // com.ditchoom.io.datagram/EngineFellBack.using.<get-using>|<get-using>(){}[0]
+    final val wanted // com.ditchoom.io.datagram/EngineFellBack.wanted|{}wanted[0]
+        final fun <get-wanted>(): kotlin/String // com.ditchoom.io.datagram/EngineFellBack.wanted.<get-wanted>|<get-wanted>(){}[0]
+    final val why // com.ditchoom.io.datagram/EngineFellBack.why|{}why[0]
+        final fun <get-why>(): kotlin/String // com.ditchoom.io.datagram/EngineFellBack.why.<get-why>|<get-why>(){}[0]
+
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/EngineFellBack.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.io.datagram/LinkBindRefused : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/LinkBindRefused|null[0]
     constructor <init>(com.ditchoom.io.datagram/PeerKey, com.ditchoom.io.datagram/DatagramRefusal, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/LinkBindRefused.<init>|<init>(com.ditchoom.io.datagram.PeerKey;com.ditchoom.io.datagram.DatagramRefusal;com.ditchoom.sansio.Where.Link){}[0]
 
