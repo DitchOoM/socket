@@ -48,7 +48,6 @@ import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketLinkTurn
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -131,7 +130,7 @@ class SessionLinkFactsTests {
                     serving.cancel()
                 }
             } finally {
-                server.close()
+                server.stopAccepting()
             }
         }
 

@@ -4,9 +4,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +37,7 @@ class NodeBufferPoolTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
 
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val messageCount = 50
             val messageSize = 1024 // 1KB — pooled by Node.js
@@ -118,7 +118,7 @@ class NodeBufferPoolTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
 
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val messageCount = 200
             val messageSize = 64 // Very small — high pool reuse probability

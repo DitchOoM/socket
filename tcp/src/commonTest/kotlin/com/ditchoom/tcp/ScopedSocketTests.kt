@@ -9,8 +9,8 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
@@ -36,7 +36,7 @@ import kotlin.time.Duration.Companion.seconds
 class ScopedSocketTests {
     private suspend fun withPair(test: suspend CoroutineScope.(client: TcpConnection, served: TcpConnection) -> Unit) =
         coroutineScope {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = CompletableDeferred<TcpConnection>()
             val flow = server.bindLoopback()
             val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
@@ -133,15 +133,14 @@ class ScopedSocketTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 // It echoes, so the client reads its own messages back.
-                TcpConnection
-                    .connect(
-                        LOOPBACK,
-                        server.port,
-                        (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
-                    ) {
-                        val it = this
-                        sendFromMany(it, it)
-                    }.orReturn { error("no connection: $it") }
+                connectTcp(
+                    LOOPBACK,
+                    server.port,
+                    (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                ) {
+                    val it = this
+                    sendFromMany(it, it)
+                }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
             }

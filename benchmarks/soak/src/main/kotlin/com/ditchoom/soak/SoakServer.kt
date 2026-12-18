@@ -21,10 +21,9 @@ import com.ditchoom.quic.bind
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.tuning.FlowControl
-import com.ditchoom.tcp.BoundServer
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineScope
@@ -125,7 +124,7 @@ object SoakServer {
                 port: Int,
                 mem: Memory,
                 tls: Boolean,
-            ): BoundServer {
+            ): TcpListener {
                 var tries = 0
                 while (true) {
                     // TCP_NODELAY on the server side is off by default: with it a client that resets a connection as it is made takes the whole
@@ -140,7 +139,7 @@ object SoakServer {
                         }
                     val cfg = mem.config(base).let { if (tls) it.withServerTls(identity) else it }
                     val bound = TcpListener.bind(port, cfg, "127.0.0.1", 4096)
-                    var server: BoundServer? = null
+                    var server: TcpListener? = null
                     bound.fold({ server = it }, { Stats.add("bounce.rebind.retries") })
                     server?.let { s ->
                         scope.launch { s.serve { serveLink(this, mem.kind, TcpEnder(this)) } }

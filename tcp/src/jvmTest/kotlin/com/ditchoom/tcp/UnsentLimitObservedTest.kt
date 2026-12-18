@@ -9,9 +9,9 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.transport.Ended
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.UnsentLimitMoved
 import com.ditchoom.transport.UnsentLimitUnavailable
@@ -30,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
 /** What an observer is told of the unsent limit on a real loopback connection whose peer stopped reading. */
 class UnsentLimitObservedTest {
     private suspend fun stalledConnection(config: TransportConfig) {
-        val server = TcpListener.allocate()
+        val server = PlatformTcpListener.allocate()
         val accepted = CompletableDeferred<TcpConnection>()
         val flow = server.bindLoopback()
         val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default)

@@ -11,8 +11,6 @@ import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
@@ -98,10 +96,9 @@ class IpLiteralTlsTests {
                         .leaked()
                         .withConnectTimeout(10.seconds)
                         .withTls(TlsConfig.Insecure)
-                TcpConnection
-                    .connect("127.0.0.1", server.port, config) {
-                        writeString("hi")
-                    }.orReturn { error("no connection: $it") }
+                connectTcp("127.0.0.1", server.port, config) {
+                    writeString("hi")
+                }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()
             }
@@ -180,14 +177,14 @@ class IpLiteralTlsTests {
                             .withTls(TlsConfig.Insecure)
                             .withNameResolution(anyNameIsLoopback(TlsConfig.Insecure).nameResolution)
                     // The server never answers, so the handshake fails; what it received is the point.
-                    TcpConnection.connect(host, server.port, config) { }
+                    connectTcp(host, server.port, config) { }
                     parseServerName(withTimeout(10.seconds) { hello.await() }.toByteArray())
                 } finally {
                     serving.cancelAndJoin()
                 }
             }
         } finally {
-            server.close()
+            server.stopAccepting()
         }
     }
 

@@ -34,9 +34,9 @@ import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +64,7 @@ class ReofferPumpTests {
             // A browser has no sockets: nothing to pump over.
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val serverDone = CompletableDeferred<Unit>()
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             launch(Dispatchers.Default) {
                 accepted.collect { client ->
@@ -111,7 +111,7 @@ class ReofferPumpTests {
             // A browser has no sockets: nothing to pump over.
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val serverDone = CompletableDeferred<Unit>()
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             // The violation ends the lane within two flushes, so the client can be closed before the server's write runs:
             // that write meets a reset, which is an outcome of this scenario, not a failure of it.

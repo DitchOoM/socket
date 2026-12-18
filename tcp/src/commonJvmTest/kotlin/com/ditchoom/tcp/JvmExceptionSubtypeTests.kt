@@ -1,11 +1,11 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -47,7 +47,7 @@ class JvmExceptionSubtypeTests {
     @Test
     fun readAfterPeerClose_isEndOfStream() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val serverReady = Mutex(locked = true)
 

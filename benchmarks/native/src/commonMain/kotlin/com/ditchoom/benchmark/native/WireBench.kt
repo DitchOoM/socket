@@ -2,6 +2,7 @@
 
 package com.ditchoom.benchmark.native
 
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -25,13 +26,12 @@ import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write
-import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.ConnectedDatagramChannel

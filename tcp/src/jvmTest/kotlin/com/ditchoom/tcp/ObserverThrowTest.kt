@@ -8,8 +8,6 @@ import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.transport.Connected
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CompletableFuture
@@ -39,10 +37,10 @@ class ObserverThrowTest {
                 val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
                 try {
                     val config = TransportConfig.Default.leaked().observe(AllLayers.Info, throwing)
-                    val answer = TcpConnection.connect("127.0.0.1", server.port, config) { 42 }.orReturn { fail("not connected: $it") }
+                    val answer = connectTcp("127.0.0.1", server.port, config) { 42 }.orReturn { fail("not connected: $it") }
                     assertEquals(42, answer, "the connect is not touched by its observer's throw")
                 } finally {
-                    server.close()
+                    server.stopAccepting()
                 }
             }
             val (thread, thrown) = caught.get(10, TimeUnit.SECONDS)

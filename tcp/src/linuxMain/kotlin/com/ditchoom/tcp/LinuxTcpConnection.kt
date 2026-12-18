@@ -39,6 +39,7 @@ import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.KernelAcks
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates
@@ -93,6 +94,7 @@ import platform.posix.POLLIN
 import platform.posix.POLLOUT
 import platform.posix.SOCK_STREAM
 import platform.posix.close
+import platform.posix.ioctl
 import platform.posix.errno
 import platform.posix.memcpy
 import platform.posix.memset
@@ -113,7 +115,8 @@ class LinuxTcpConnection internal constructor(
     /** The injected transport configuration, supplied at `allocate(config)` time. */
     private val config: TransportConfig,
     private val tlsContexts: LinuxTlsContexts,
-) : TcpClientConnection {
+) : TcpClientConnection,
+    KernelAcks {
     constructor(config: TransportConfig = TransportConfig.Default) : this(config, LinuxTlsContexts.Process)
 
     /** What the TLS handshake settled; set by [open] when the config asks for TLS. */
@@ -153,6 +156,22 @@ class LinuxTcpConnection internal constructor(
 
     /** Runs [block] with this socket's descriptor while it cannot be closed under it: for tests that read the descriptor's own state. */
     internal fun <T> withDescriptorNow(block: (fd: Int) -> T): T = descriptor.withOpenNow(block)
+
+    /**
+     * What the kernel's send queue holds that the peer has not acknowledged (`SIOCOUTQ`: unsent and sent-unacked), now; negative
+     * when the descriptor is closed or unreadable. Under TLS these are the encrypted bytes.
+     */
+    override fun unackedBytes(): Long =
+        try {
+            withDescriptorNow { fd ->
+                memScoped {
+                    val queued = alloc<IntVar>()
+                    if (ioctl(fd, SIOCOUTQ_REQUEST.convert(), queued.ptr) == 0) queued.value.toLong() else -1L
+                }
+            }
+        } catch (_: Throwable) {
+            -1L
+        }
 
     override val isOpen: Boolean get() = descriptor.isOpen
 
@@ -974,11 +993,16 @@ class LinuxTcpConnection internal constructor(
         closeRequested.complete(Unit)
     }
 
+    /** Set when [abort] asks for a reset: the TLS teardown then sends no close_notify. */
+    @kotlin.concurrent.Volatile
+    private var resetAsked = false
+
     /** Run by [descriptor] exactly once, while the descriptor is open and no read or write is using it. */
     private fun freeTls() {
         salvage.discard()
         ssl?.let {
-            SSL_shutdown(it)
+            // A reset says no close_notify: the alert would reach the peer ahead of the RST and read as a clean end.
+            if (!resetAsked) SSL_shutdown(it)
             SSL_free(it)
             ssl = null
         }
@@ -1020,6 +1044,7 @@ class LinuxTcpConnection internal constructor(
 
     /** Resets the connection (see [TcpConnection.abort]): the descriptor lingers zero, then closes as [close] does. */
     override fun abort() {
+        resetAsked = true
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedSends.close()
         descriptor.abort()
@@ -1045,3 +1070,6 @@ private const val NAME_LENGTH = 512
 
 /** The most a client certificate's DER may take. */
 private const val MAX_CERTIFICATE_DER = 65536
+
+/** `SIOCOUTQ` of linux/sockios.h: bytes in the send queue not yet acknowledged. */
+internal const val SIOCOUTQ_REQUEST = 0x5411

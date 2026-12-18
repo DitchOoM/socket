@@ -1,7 +1,7 @@
 package com.ditchoom.testsuite.harness
 
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.milliseconds
@@ -27,10 +27,9 @@ class ToxiproxyClient(
      */
     suspend fun isAvailable(): Boolean =
         try {
-            TcpConnection
-                .connect(host, apiPort, TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
-                    // immediate close — we just needed to know the API is alive
-                }.orReturn { error("no connection: $it") }
+            connectTcp(host, apiPort, TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
+                // immediate close — we just needed to know the API is alive
+            }.orReturn { error("no connection: $it") }
             true
         } catch (_: Throwable) {
             false

@@ -9,8 +9,6 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsServerConfig
 import com.ditchoom.transport.TransportConfig
@@ -95,7 +93,7 @@ class ServerTlsPerfTest {
                 val serving = scope.launch(Dispatchers.Default) { bound.serve { echoUntilEnd() } }
                 Running(bound.port) {
                     serving.cancel()
-                    bound.close()
+                    bound.stopAccepting()
                 }
             }
             Server.Jsse -> {
@@ -144,23 +142,22 @@ class ServerTlsPerfTest {
     ) {
         when (client) {
             Client.Ours ->
-                TcpConnection
-                    .connect("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
-                        val socket = this
-                        val message = BufferFactory.managed().allocate(size.bytes)
-                        repeat(trips) {
-                            message.resetForWrite()
-                            repeat(size) { message.writeByte(7) }
-                            message.resetForRead()
-                            socket.writeAll(message)
-                            var back = 0
-                            while (back < size) {
-                                val b = socket.readCopyOrNull(Deadline.Within(20.seconds)) ?: error("the echo ended")
-                                back += b.remaining()
-                                b.freeIfNeeded()
-                            }
+                connectTcp("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                    val socket = this
+                    val message = BufferFactory.managed().allocate(size.bytes)
+                    repeat(trips) {
+                        message.resetForWrite()
+                        repeat(size) { message.writeByte(7) }
+                        message.resetForRead()
+                        socket.writeAll(message)
+                        var back = 0
+                        while (back < size) {
+                            val b = socket.readCopyOrNull(Deadline.Within(20.seconds)) ?: error("the echo ended")
+                            back += b.remaining()
+                            b.freeIfNeeded()
                         }
-                    }.orReturn { error("no connection: $it") }
+                    }
+                }.orReturn { error("no connection: $it") }
             Client.Jsse -> {
                 val socket = trustAll.socketFactory.createSocket("127.0.0.1", port) as SSLSocket
                 socket.tcpNoDelay = true
@@ -252,25 +249,24 @@ class ServerTlsPerfTest {
         val size = 64
         when (client) {
             Client.Ours ->
-                TcpConnection
-                    .connect("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
-                        val socket = this
-                        val message = BufferFactory.managed().allocate(size.bytes)
-                        for (i in 0 until trips) {
-                            val t0 = System.nanoTime()
-                            message.resetForWrite()
-                            repeat(size) { message.writeByte(7) }
-                            message.resetForRead()
-                            socket.writeAll(message)
-                            var back = 0
-                            while (back < size) {
-                                val b = socket.readCopyOrNull(Deadline.Within(20.seconds)) ?: error("the echo ended")
-                                back += b.remaining()
-                                b.freeIfNeeded()
-                            }
-                            samples[i] = System.nanoTime() - t0
+                connectTcp("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                    val socket = this
+                    val message = BufferFactory.managed().allocate(size.bytes)
+                    for (i in 0 until trips) {
+                        val t0 = System.nanoTime()
+                        message.resetForWrite()
+                        repeat(size) { message.writeByte(7) }
+                        message.resetForRead()
+                        socket.writeAll(message)
+                        var back = 0
+                        while (back < size) {
+                            val b = socket.readCopyOrNull(Deadline.Within(20.seconds)) ?: error("the echo ended")
+                            back += b.remaining()
+                            b.freeIfNeeded()
                         }
-                    }.orReturn { error("no connection: $it") }
+                        samples[i] = System.nanoTime() - t0
+                    }
+                }.orReturn { error("no connection: $it") }
             Client.Jsse -> {
                 val socket = trustAll.socketFactory.createSocket("127.0.0.1", port) as SSLSocket
                 socket.tcpNoDelay = true

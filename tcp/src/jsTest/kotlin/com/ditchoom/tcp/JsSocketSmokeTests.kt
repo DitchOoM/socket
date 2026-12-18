@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.isNodeJs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,9 +45,9 @@ class JsSocketSmokeTests {
     @Test
     fun serverSocketAllocate_constructsOnNode_throwsInBrowser() {
         if (isNodeJs) {
-            assertNotNull(TcpListener.allocate(), "Node must construct a NodeTcpListener")
+            assertNotNull(PlatformTcpListener.allocate(), "Node must construct a NodeTcpListener")
         } else {
-            val ex = assertFailsWith<UnsupportedOperationException> { TcpListener.allocate() }
+            val ex = assertFailsWith<UnsupportedOperationException> { PlatformTcpListener.allocate() }
             assertTrue(
                 ex.message?.contains("not supported in the browser") == true,
                 "expected the documented browser message, got: ${ex.message}",

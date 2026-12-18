@@ -16,8 +16,8 @@ import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
@@ -102,7 +102,7 @@ class CodecWriteGatherTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             WriteCounting.enable()
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val flow = server.bind(-1, "127.0.0.1", 0)
             val accepted = CompletableDeferred<TcpConnection>()
             val scope = CoroutineScope(Dispatchers.Default)
@@ -164,7 +164,7 @@ class CodecWriteGatherTests {
     fun aCloseInTheTurnOfTheWritesLosesNoByte() =
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val flow = server.bind(-1, "127.0.0.1", 0)
             val accepted = CompletableDeferred<TcpConnection>()
             val scope = CoroutineScope(Dispatchers.Default)

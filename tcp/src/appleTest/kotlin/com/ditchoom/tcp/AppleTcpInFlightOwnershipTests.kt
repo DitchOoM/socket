@@ -6,10 +6,10 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
@@ -58,7 +58,7 @@ class AppleTcpInFlightOwnershipTests {
     @Test
     fun cancelledReadDoesNotLoseTheBytesItsReceiveCollects() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             val accepted = CompletableDeferred<TcpConnection>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
@@ -85,7 +85,7 @@ class AppleTcpInFlightOwnershipTests {
     @Test
     fun cancelledWriteDoesNotMoveTheCallersBufferPosition() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             val accepted = CompletableDeferred<TcpConnection>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
@@ -124,7 +124,7 @@ class AppleTcpInFlightOwnershipTests {
     fun writeThenCloseDeliversEveryByte() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             repeat(5) { round ->
-                val server = TcpListener.allocate()
+                val server = PlatformTcpListener.allocate()
                 val flow = server.bindLoopback()
                 val total = CompletableDeferred<Long>()
                 val serverJob =

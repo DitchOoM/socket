@@ -74,6 +74,16 @@ sealed interface ShutdownReport {
 }
 
 /**
+ * The report of one connection, server or link that ended on its own (`QuicConnection.close(how)`): [ShutdownReport.Clean]
+ * when it left nothing, else [ShutdownReport.Incomplete] with [unfinished] and [unseen]. The owner builds its own.
+ */
+@InternalSocketApi
+fun shutdownReportOf(
+    unfinished: List<Unfinished>,
+    unseen: Int = 0,
+): ShutdownReport = if (unfinished.isEmpty() && unseen == 0) ShutdownReport.Clean else ShutdownReport.Incomplete(unfinished, unseen)
+
+/**
  * One connection, server or link that ended with something missing. Each protocol has its own type, in its own module and
  * worded in its own delivery type (`TcpDelivery`, `QuicStreamDelivery`), so a TCP ack never makes an MQTT message acked.
  */

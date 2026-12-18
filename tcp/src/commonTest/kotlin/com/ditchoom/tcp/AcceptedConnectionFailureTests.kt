@@ -15,12 +15,12 @@ import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
@@ -115,7 +115,7 @@ class AcceptedConnectionFailureTests {
     @Test
     fun aClientThatResetsBeforeItIsAcceptedDoesNotTakeTheServerDown() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate(TransportConfig.Default.leaked().withIo(IoTuning.Default.withNoDelay()))
+            val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withIo(IoTuning.Default.withNoDelay()))
             val accepted = server.bindLoopback()
             val client = TransportConfig.Default.leaked().withConnectTimeout(5.seconds)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -140,7 +140,7 @@ class AcceptedConnectionFailureTests {
      * one is accepted at all, fails its echo, which ends that connection alone.
      */
     private suspend fun serveEchoing(
-        listener: TcpListener,
+        listener: PlatformTcpListener,
         accepted: Flow<TcpConnection>,
     ) = SocketServer(listener, accepted).serve {
         try {
@@ -173,7 +173,7 @@ class AcceptedConnectionFailureTests {
             assertFalse(connection.isOpen, "an accepted connection is closed even when its echo never began")
         }
 
-    private object NoListener : TcpListener {
+    private object NoListener : PlatformTcpListener {
         override suspend fun bind(
             port: Int,
             host: String?,

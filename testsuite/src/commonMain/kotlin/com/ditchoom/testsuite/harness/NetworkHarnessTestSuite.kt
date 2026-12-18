@@ -22,6 +22,7 @@ import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.read
 import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testsuite.quic.TEST_ALPN
 import com.ditchoom.testsuite.quic.runQuicTest
 import com.ditchoom.testsuite.quic.scaled
@@ -30,7 +31,6 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
@@ -74,12 +74,11 @@ abstract class NetworkHarnessTestSuite {
         endpoint: HarnessEndpoint,
         payload: String,
     ): String =
-        TcpConnection
-            .connect(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
-                val socket = this
-                socket.writeString(payload, Charset.UTF8, 5.seconds.scaled)
-                socket.readText(5.seconds.scaled)
-            }.orReturn { error("no connection: $it") }
+        connectTcp(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
+            val socket = this
+            socket.writeString(payload, Charset.UTF8, 5.seconds.scaled)
+            socket.readText(5.seconds.scaled)
+        }.orReturn { error("no connection: $it") }
 
     /** Manifest resolves and a payload echoes through the `echo()` accessor. */
     @Test
@@ -175,7 +174,7 @@ abstract class NetworkHarnessTestSuite {
                     val ep = tls(TlsScenario.EXPIRED)
                     val config = TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds.scaled)
                     val refused =
-                        TcpConnection.connect(
+                        connectTcp(
                             ep.host,
                             ep.port,
                             config.withTls(TlsConfig.Default),
@@ -183,11 +182,10 @@ abstract class NetworkHarnessTestSuite {
                     refused.fold({ fail("connected to an expired certificate") }, { why -> assertIs<Untrusted>(why) })
                     // The valid vhost speaks TLS; TlsConfig.Insecure completes the handshake without CA setup.
                     val validEp = tls(TlsScenario.VALID)
-                    TcpConnection
-                        .connect(validEp.host, validEp.port, config.withTls(TlsConfig.Insecure)) {
-                            assertTrue(isOpen, "tls(VALID) + TlsConfig.Insecure should complete the handshake")
-                            assertIs<Tls.Negotiated>(tls)
-                        }.orReturn { error("no connection: $it") }
+                    connectTcp(validEp.host, validEp.port, config.withTls(TlsConfig.Insecure)) {
+                        assertTrue(isOpen, "tls(VALID) + TlsConfig.Insecure should complete the handshake")
+                        assertIs<Tls.Negotiated>(tls)
+                    }.orReturn { error("no connection: $it") }
                 }
             if (!ran) println("[NetworkHarnessTestSuite] harness down — tlsAccessor test skipped")
         }
@@ -274,37 +272,36 @@ abstract class NetworkHarnessTestSuite {
                             return@withNetworkHarness
                         }
                     assertTrue(rst() == ep, "rst() must resolve the manifest's rst endpoint")
-                    TcpConnection
-                        .connect(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
-                            coroutineScope {
-                                // Park the read; UNDISPATCHED runs it up to the kernel-side read before returning.
-                                val readResult =
-                                    async<Throwable?>(start = CoroutineStart.UNDISPATCHED) {
-                                        try {
-                                            readText(5.seconds.scaled)
-                                            null
-                                        } catch (t: Throwable) {
-                                            t
-                                        }
-                                    }
-                                // Keep writing 1-byte triggers until the read observes the close (the sidecar
-                                // RSTs after the first byte), or our own write hits the closed peer first.
-                                while (!readResult.isCompleted) {
+                    connectTcp(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
+                        coroutineScope {
+                            // Park the read; UNDISPATCHED runs it up to the kernel-side read before returning.
+                            val readResult =
+                                async<Throwable?>(start = CoroutineStart.UNDISPATCHED) {
                                     try {
-                                        writeString("x", Charset.UTF8, 1.seconds.scaled)
-                                    } catch (_: SocketClosedException) {
-                                        break
+                                        readText(5.seconds.scaled)
+                                        null
+                                    } catch (t: Throwable) {
+                                        t
                                     }
-                                    yield()
                                 }
-                                val thrown = readResult.await()
-                                assertNotNull(thrown, "expected the parked read to throw after peer reset")
-                                assertTrue(
-                                    thrown is SocketClosedException,
-                                    "expected SocketClosedException, got ${thrown::class.simpleName}(${thrown.message})",
-                                )
+                            // Keep writing 1-byte triggers until the read observes the close (the sidecar
+                            // RSTs after the first byte), or our own write hits the closed peer first.
+                            while (!readResult.isCompleted) {
+                                try {
+                                    writeString("x", Charset.UTF8, 1.seconds.scaled)
+                                } catch (_: SocketClosedException) {
+                                    break
+                                }
+                                yield()
                             }
-                        }.orReturn { error("no connection: $it") }
+                            val thrown = readResult.await()
+                            assertNotNull(thrown, "expected the parked read to throw after peer reset")
+                            assertTrue(
+                                thrown is SocketClosedException,
+                                "expected SocketClosedException, got ${thrown::class.simpleName}(${thrown.message})",
+                            )
+                        }
+                    }.orReturn { error("no connection: $it") }
                 }
             if (!ran) println("[NetworkHarnessTestSuite] harness down — rstAccessor test skipped")
         }
@@ -332,23 +329,22 @@ abstract class NetworkHarnessTestSuite {
                         val deadline = 2.seconds.scaled
                         // A connect that hits its own deadline answers Unreachable(Timeout); a completed connect, or any
                         // other failure (NoRouteToHost from a blackhole that stopped answering ARP, PR #501), fails.
-                        TcpConnection
-                            .connect(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(deadline)) {
-                                // unreachable: the SYN-ACK is dropped, connect times out
-                            }.fold(
-                                ok = {
-                                    fail(
-                                        "connect to the blackhole ${ep.host}:${ep.port} completed inside $deadline: its SYN-ACK was not dropped",
-                                    )
-                                },
-                                no = { why ->
-                                    assertEquals(
-                                        ConnectionFailureReason.Timeout,
-                                        assertIs<Unreachable>(why).why,
-                                        "the blackhole connect failed as $why",
-                                    )
-                                },
-                            )
+                        connectTcp(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(deadline)) {
+                            // unreachable: the SYN-ACK is dropped, connect times out
+                        }.fold(
+                            ok = {
+                                fail(
+                                    "connect to the blackhole ${ep.host}:${ep.port} completed inside $deadline: its SYN-ACK was not dropped",
+                                )
+                            },
+                            no = { why ->
+                                assertEquals(
+                                    ConnectionFailureReason.Timeout,
+                                    assertIs<Unreachable>(why).why,
+                                    "the blackhole connect failed as $why",
+                                )
+                            },
+                        )
                     }
                 }
             if (!ran) println("[NetworkHarnessTestSuite] harness down — blackholeAccessor test skipped")

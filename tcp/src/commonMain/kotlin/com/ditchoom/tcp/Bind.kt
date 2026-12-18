@@ -3,38 +3,37 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 
+/** The owner of what the library's own plain forms open ([TcpListener.Companion.bind]): nothing ends it, so nothing is left open on it. */
+internal val standalone: ConnectionScope by lazy { ConnectionScope(CoroutineScope(SupervisorJob())) }
+
 /**
- * Binds a TCP server on [host]:[port] (every address when [host] is null; port 0 takes an ephemeral port, read
- * [BoundServer.port]) and answers it, the caller's to [close][BoundServer.close]; or why nothing is bound, [NotBound].
- * [config] applies to every accepted connection; with [TransportConfig.withServerTls] each completes a TLS handshake first, and
- * a platform that cannot answers [NotBound] with [ConnectionFailureReason.TlsIdentityUnusable].
- *
- * ```
- * val server = TcpListener.bind(0).orReturn { return it }
- * ```
+ * Binds a TCP server on [host]:[port] with no owner of the caller's, for the library's own tests and pools: the server belongs to
+ * a standalone owner nothing ends, so stop it with [TcpListener.stopAccepting]. An app binds with [bindTcp].
  */
+@InternalSocketApi
 suspend fun TcpListener.Companion.bind(
     port: Int,
     config: TransportConfig = TransportConfig.Default,
     host: String? = null,
     backlog: Int = 0,
-): Outcome<BoundServer> = bindOn(DescriptorBudget.Process, port, config, host, backlog)
+): Outcome<TcpListener> = bindOn(DescriptorBudget.Process, port, config, host, backlog)
 
 /**
  * [bind] reporting to [budget]. Only a server of the operating system holds a descriptor, so only it reports: a server of
@@ -47,7 +46,18 @@ internal suspend fun bindOn(
     config: TransportConfig,
     host: String? = null,
     backlog: Int = 0,
-): Outcome<BoundServer> {
+): Outcome<TcpListener> = standalone.bindOn(budget, port, config, host, backlog, standalone.onThrow)
+
+/** [bindOn] with this owner holding the server: it stops accepting when the owner ends. */
+internal suspend fun ConnectionScope.bindOn(
+    budget: DescriptorBudget,
+    port: Int,
+    config: TransportConfig,
+    host: String?,
+    backlog: Int,
+    onThrow: OnThrow,
+): Outcome<TcpListener> {
+    refusal()?.let { return Outcome.failed(it) }
     val server = config.allocateServer()
     if (config.serverTls != null && server !is TlsTerminatingServer) {
         withContext(NonCancellable) { server.close() }
@@ -64,30 +74,13 @@ internal suspend fun bindOn(
             return Outcome.failed(NotBound(port, (e as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(e.toString())))
         }
     if (config.reach === TransportConfig.Reach.Os) budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port()))
-    return Outcome.ok(SocketServer(server, accepted, config.watch, config.slowStep))
-}
-
-/**
- * [bind], then [block] with the server as its receiver; the server unbinds when [block] returns, throws or is cancelled.
- * Answers [block]'s value, or why nothing was bound.
- *
- * ```
- * TcpListener.bind(7000) {
- *     serve { receiveEach(LineCodec) { line -> send(line.uppercase(), LineCodec) } }
- * }.orReturn { why -> return log(why) }
- * ```
- */
-suspend fun <R> TcpListener.Companion.bind(
-    port: Int,
-    config: TransportConfig = TransportConfig.Default,
-    host: String? = null,
-    backlog: Int = 0,
-    block: @IoDsl suspend BoundServer.() -> R,
-): Outcome<R> {
-    val server = bind(port, config, host, backlog).orReturn { return Outcome.failed(it) }
-    return try {
-        Outcome.ok(server.block())
-    } finally {
-        withContext(NonCancellable) { server.close() }
+    val listener = SocketServer(server, accepted, this, onThrow, config.watch, config.slowStep)
+    val place = admit(listener)
+    if (place == null) {
+        // The owner began to end while the socket was being bound: nothing is served on it.
+        refuse(listener)
+        return Outcome.failed(refusal() ?: com.ditchoom.transport.ScopeEnded(com.ditchoom.sansio.ScopeEnd.ShutdownCalled))
     }
+    listener.placed(place)
+    return Outcome.ok(listener)
 }

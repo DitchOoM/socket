@@ -41,7 +41,7 @@ The simplest use: connect, write, read, close. The block scope handles cleanup:
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val response: Outcome<String> =
-    TcpConnection.connect("api.example.com", 443, config) {
+    connectTcp("api.example.com", 443, config) {
         write { writeText("GET /health HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }
@@ -62,7 +62,7 @@ For connections that stay open (event streams, pub/sub, log tailing), use `readE
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    TcpConnection.connect("broker.example.com", 8883, config) {
+    connectTcp("broker.example.com", 8883, config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -78,7 +78,7 @@ Wrap the connection in a cold Flow. The socket opens when collection starts and 
 fun streamEvents(host: String): Flow<String> =
     flow {
         val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        TcpConnection.connect(host, 8883, config) {
+        connectTcp(host, 8883, config) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -122,7 +122,7 @@ Read and write simultaneously using coroutines. A write may be called from many 
 
 ```kotlin given="host: String, port: Int, commands: ReceiveChannel<String>"
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
-TcpConnection.connect(host, port, config) {
+connectTcp(host, port, config) {
     coroutineScope {
         // Writer: send commands
         launch {
@@ -212,7 +212,7 @@ suspend fun TcpConnection.receiveCompressed(): Outcome<String> {
 Process millions of records with backpressure. While a read block runs, nothing more is read, so a slow consumer slows the sender instead of filling memory:
 
 ```kotlin given="host: String, port: Int"
-TcpConnection.connect(host, port) {
+connectTcp(host, port) {
     readEach { process(readString()) }
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -222,7 +222,7 @@ TcpConnection.connect(host, port) {
 The same APIs work for servers:
 
 ```kotlin
-TcpListener.bind(9000) {
+bindTcp(9000) {
     serve {
         readEach { write(this) }               // the bytes are lent: sent in place, never copied
     }
@@ -235,7 +235,7 @@ The key value of this stack is what you **don't** have to write:
 
 | Concern | Without this library | With socket + buffer |
 |---------|---------------------|---------------------|
-| **Platform I/O** | Separate implementations for NIO, NWConnection, io_uring, net.Socket | One `TcpConnection.connect()` call |
+| **Platform I/O** | Separate implementations for NIO, NWConnection, io_uring, net.Socket | One `connectTcp()` call |
 | **QUIC backend** | Bind quiche (or another stack) per platform yourself | One `QuicConnection.connect()` call — quiche everywhere |
 | **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, and Node tls module separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `PlatformBuffer` everywhere |

@@ -4,7 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.PlatformTcpListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -23,7 +23,7 @@ class LinuxCancelledWriteTests {
     @Test
     fun aCancelledWriteReturnsOnlyOnceTheKernelIsDoneWithItsBuffer() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             val serverJob =
                 launch(Dispatchers.Default) {

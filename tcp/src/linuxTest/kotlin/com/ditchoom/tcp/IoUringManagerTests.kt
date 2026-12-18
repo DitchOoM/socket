@@ -4,7 +4,7 @@ import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -65,7 +65,7 @@ class IoUringManagerTests {
             val before = IoUringManager.pollerDispatchersCreated.value
 
             repeat(TEARDOWN_CYCLES) {
-                val server = TcpListener.allocate()
+                val server = PlatformTcpListener.allocate()
                 val serverFlow = server.bind(0, "127.0.0.1")
                 val serverJob = launch { runCatching { serverFlow.collect { it.close() } } }
                 // The poller only starts on a submission, so a cycle that opened nothing testifies to
@@ -97,7 +97,7 @@ class IoUringManagerTests {
     fun shutdownCompletesQuickly() =
         runTestNoTimeSkipping {
             // Start the poller by creating a socket and doing an operation
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bind(0, "127.0.0.1")
 
             // Collect one connection or timeout - this ensures poller is started
@@ -131,7 +131,7 @@ class IoUringManagerTests {
     @Test
     fun concurrentOperationsDispatchCorrectly() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val connections = mutableListOf<TcpConnection>()
 
             val serverJob =
@@ -205,7 +205,7 @@ class IoUringManagerTests {
     @Test
     fun rapidOpenCloseCycles() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverJob =
                 launch {
                     try {
@@ -259,7 +259,7 @@ class IoUringManagerTests {
         runTestNoTimeSkipping {
             // First cycle: use sockets, then cleanup
             repeat(3) { cycle ->
-                val server = TcpListener.allocate()
+                val server = PlatformTcpListener.allocate()
                 val serverJob =
                     launch {
                         try {
@@ -305,7 +305,7 @@ class IoUringManagerTests {
     @Test
     fun cleanupCancelsPendingOperations() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
 
             val serverJob =
                 launch {
@@ -375,7 +375,7 @@ class IoUringManagerTests {
     @Test
     fun timedOutReadCancelsKernelOpAndStillReportsTimeout() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverJob =
                 launch {
                     try {
@@ -461,7 +461,7 @@ class IoUringManagerTests {
         val cleanupCtx = newSingleThreadContext("issue307-cleanup")
 
         runBlocking {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverJob =
                 bg.launch(acceptCtx) {
                     try {
@@ -539,7 +539,7 @@ class IoUringManagerTests {
         runTestNoTimeSkipping {
             repeat(10) {
                 // Quick operation to initialize poller
-                val server = TcpListener.allocate()
+                val server = PlatformTcpListener.allocate()
                 val serverJob =
                     launch {
                         try {

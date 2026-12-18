@@ -18,13 +18,12 @@ import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.BoundServer
-import com.ditchoom.tcp.allocate
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.PlatformTcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -83,7 +82,7 @@ internal class TcpCodecEcho(
     private val payload: Int,
 ) : Bench("tcpCodecEcho$payload", Bench.Kind.Latency) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var server: BoundServer
+    private lateinit var server: TcpListener
     private lateinit var client: TcpConnection
     private val message = Blob(1, payload)
 
@@ -95,7 +94,7 @@ internal class TcpCodecEcho(
 
     override suspend fun tearDown() {
         client.close()
-        server.close()
+        server.stopAccepting()
         serverScope.cancel()
     }
 

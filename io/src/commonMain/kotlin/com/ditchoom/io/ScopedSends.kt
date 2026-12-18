@@ -121,6 +121,9 @@ abstract class ScopedSends protected constructor() {
         then: suspend () -> Unit,
     ): Boolean = false
 
+    /** Bytes accepted from codec writes that have not been handed to the link yet (queued or being written now): 0 for a link that does not batch. */
+    open fun owedBytes(): Long = 0L
+
     /** The link is over: the memory this link's sends keep for reuse goes back to the factory it came from. Safe to call again. */
     open fun close() = Unit
 

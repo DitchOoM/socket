@@ -9,6 +9,7 @@ import com.ditchoom.transport.SocketIOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicLongArray
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.decrementAndFetch
@@ -68,6 +69,15 @@ internal open class EarlySendSink(
     /** The bytes of the late gather in flight; set before [lateSeq] is, read after it. */
     private var lateBytes = 0L
 
+    /** The bytes of each send in the platform, by its number: at most [maxEarlySends] early and one late are, so eight slots never collide. */
+    private val sizes = AtomicLongArray(SIZE_SLOTS)
+
+    /** Bytes the platform took (or is taking) and has not answered: what a link that closes now would still owe the peer from its queue. */
+    private val held = AtomicLong(0L)
+
+    /** Bytes in the platform's queue now: sent from our side and not yet completed by it. Any thread. */
+    val bytesInPlatform: Long get() = held.load()
+
     private val failed = AtomicReference<Throwable?>(null)
 
     /** Records that the link was ended on purpose, before the platform's own failure for it: the writers it fails see [cause], not the platform's. */
@@ -116,6 +126,8 @@ internal open class EarlySendSink(
             val early = isEarly(total)
             outstanding.incrementAndFetch()
             val seq = started.incrementAndFetch()
+            sizes.storeAt((seq and SLOT_MASK).toInt(), total)
+            held.addAndFetch(total)
             if (!early) {
                 lateBytes = total
                 lateSeq.store(seq)
@@ -123,6 +135,7 @@ internal open class EarlySendSink(
             if (!platform.send(from, n, total)) {
                 // No completion will come for it: its number goes back, and it is not the late gather.
                 outstanding.decrementAndFetch()
+                held.addAndFetch(-total)
                 started.decrementAndFetch()
                 lateSeq.store(0L)
                 writer.gatherFailed(SocketIOException("Could not allocate a $total-byte send"))
@@ -140,6 +153,7 @@ internal open class EarlySendSink(
     /** The platform answered the oldest send: [cause] when it failed. From any thread. */
     fun completed(cause: Throwable?) {
         val number = completions.incrementAndFetch()
+        held.addAndFetch(-sizes.loadAt((number and SLOT_MASK).toInt()))
         outstanding.decrementAndFetch()
         // Read again, not taken from the decrement: a send may have started since, and then its completion is the one that ends the wait.
         if (outstanding.load() == 0) idle.load()?.complete(Unit)
@@ -157,6 +171,8 @@ internal open class EarlySendSink(
 
     internal companion object {
         const val MAX_EARLY_SENDS = 4
+        private const val SIZE_SLOTS = 8
+        private const val SLOT_MASK = 7L
         const val MAX_EARLY_BYTES = 64L * 1024
     }
 }

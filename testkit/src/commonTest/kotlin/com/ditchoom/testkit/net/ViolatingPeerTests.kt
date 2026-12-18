@@ -17,9 +17,8 @@ import com.ditchoom.sansio.Conformance
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Provocation
 import com.ditchoom.sansio.Violation
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -71,15 +70,14 @@ class ViolatingPeerTests {
             net.violatingServer("peer.test", 9100, config, Toy, Bad, replies = listOf(listOf(text("ok1"))))
             runCurrent()
             val said =
-                TcpConnection
-                    .connect("peer.test", 9100, config) {
-                        val heard = ArrayList<String>()
-                        repeat(2) {
-                            write(text("hi"))
-                            read(atLeast = 3) { heard += readString(3) }
-                        }
-                        heard
-                    }.fold({ it }, { error("not connected: $it") })
+                connectTcp("peer.test", 9100, config) {
+                    val heard = ArrayList<String>()
+                    repeat(2) {
+                        write(text("hi"))
+                        read(atLeast = 3) { heard += readString(3) }
+                    }
+                    heard
+                }.fold({ it }, { error("not connected: $it") })
             assertEquals(listOf("ok1", "bad"), said)
         }
 
