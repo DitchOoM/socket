@@ -2,7 +2,7 @@
 """Which CI lanes a change can affect, derived from the Gradle project graph.
 
     affected-modules.py --root . --files a/b.kt c/d.kts [--full-ref integrate/x]   (a list of changed paths)
-    affected-modules.py --root . --diff BASE HEAD [--ref BRANCH]                    (git diff BASE...HEAD)
+    affected-modules.py --root . --diff BASE HEAD [--ref BRANCH]                    (git diff BASE HEAD: what HEAD changed against BASE)
 
 Prints key=value lines (the workflow appends them to $GITHUB_OUTPUT):
     full=true|false            run the whole matrix
@@ -177,7 +177,7 @@ def main():
     a = ap.parse_args()
     files = a.files or []
     if a.diff:
-        files = subprocess.check_output(["git", "-C", a.root, "diff", "--name-only", a.diff[0] + "..." + a.diff[1]], text=True).split("\n")
+        files = subprocess.check_output(["git", "-C", a.root, "diff", "--name-only", a.diff[0], a.diff[1]], text=True).split("\n")
         files = [f for f in files if f]
     edges = parse_edges(open(a.edges_file).read()) if a.edges_file else None
     r = plan(a.root, files, a.ref, edges)
