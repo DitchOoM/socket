@@ -136,7 +136,7 @@ class CoreEarlyFlightTests {
             } finally {
                 hold.release()
                 serving.cancel()
-                listener.close()
+                listener.closeAll()
             }
         }
 

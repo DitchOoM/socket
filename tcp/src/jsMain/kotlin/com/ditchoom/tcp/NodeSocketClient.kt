@@ -567,6 +567,13 @@ class NodeTcpConnection internal constructor(
         }
         isClosed = false
         this@NodeTcpConnection.netSocket = netSocket
+        if (netSocket.resetAtConnect) {
+            // Connected, then reset before the `connect` event: the connection's reads end with the reset, as after any reset.
+            hadTransmissionError = true
+            endIncoming(SocketClosedException.ConnectionReset("Connection reset by the peer right after the connect"))
+            cleanSocket(netSocket)
+            return
+        }
         netSocket.applyTcpOptions(config.io)
         netSocket.on("data") { data ->
             val buffer = PlatformBuffer.wrapNodeBuffer(data)

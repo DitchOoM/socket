@@ -51,6 +51,7 @@ import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withTimeout
@@ -735,6 +736,9 @@ internal class VirtualPair private constructor(
         const val FLOOD_CAP = 100_000
 
         private const val ORIGIN = 1_000_000_000L
+
+        /** How much virtual time a failed test's handlers get to finish their goodbyes. */
+        private val FAILURE_DRAIN = 60.seconds
         private const val ANY_PORT = -1
         private const val MOST_PATHS = 16L
         private const val MIN_STEP = 1_000L
@@ -805,7 +809,7 @@ internal class VirtualPair private constructor(
                     )
                 pair.clientKey = pair.client.local
                 pair.client.parts.start()
-                if (start == PairStart.Started) return@recordedBlocking body(pair)
+                if (start == PairStart.Started) return@recordedBlocking pair.running(this, body)
                 pair.runUntil {
                     pair.client.connection.end() is EdgeEnd.Open &&
                         pair.client.connection.state.value
@@ -813,12 +817,40 @@ internal class VirtualPair private constructor(
                 }
                 // The server establishes once the client's last handshake flight arrives, and both acknowledge it.
                 pair.runFor(oneWay * 4)
-                body(pair)
+                pair.running(this, body)
             } finally {
                 // A pair whose client never started has nothing to stop, and the reason it did not start goes out.
                 if (pair.started()) pair.stop()
                 api.clearThreadVirtualTime()
             }
+        }
+    }
+
+    /**
+     * Runs [body]. When it throws (a failed assertion), what the test launched is cancelled and the pair's clock is driven until
+     * it has finished, so a handler's goodbye that waits on the virtual clock ends, and the run fails with the test's own
+     * exception at once: it used to wait for a clock nothing advanced. A handler still running after [FAILURE_DRAIN] of virtual
+     * time is left to the scope's end, and the exception still surfaces.
+     */
+    private suspend fun running(
+        scope: CoroutineScope,
+        body: suspend CoroutineScope.(VirtualPair) -> Unit,
+    ) {
+        try {
+            scope.body(this)
+        } catch (failure: Throwable) {
+            val children =
+                scope.coroutineContext[Job]
+                    ?.children
+                    ?.toList()
+                    .orEmpty()
+            children.forEach { it.cancel() }
+            try {
+                runUntil(FAILURE_DRAIN) { children.all { it.isCompleted } }
+            } catch (drain: Throwable) {
+                if (drain !== failure) failure.addSuppressed(drain)
+            }
+            throw failure
         }
     }
 

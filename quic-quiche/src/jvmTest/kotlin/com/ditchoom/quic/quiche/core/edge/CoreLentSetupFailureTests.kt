@@ -76,7 +76,7 @@ class CoreLentSetupFailureTests {
             } finally {
                 loops.close()
                 handlers.cancel()
-                listener.close()
+                listener.closeAll()
                 shared.close()
             }
         }

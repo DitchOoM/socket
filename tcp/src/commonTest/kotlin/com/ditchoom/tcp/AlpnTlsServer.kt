@@ -43,6 +43,3 @@ internal expect val tlsWriteShutdown: WriteShutdown
 
 /** Whether this platform's server and client identities must be PKCS#12 (Apple takes no PEM identity). */
 internal expect val identitiesArePkcs12Only: Boolean
-
-/** Whether closing a server ends the connections it accepted: Node destroys them with the server, every other platform keeps them. */
-internal expect val serverCloseEndsAccepted: Boolean

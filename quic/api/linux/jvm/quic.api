@@ -2696,7 +2696,6 @@ public final class com/ditchoom/quic/QuicLinkFacts : com/ditchoom/transport/Link
 public abstract interface class com/ditchoom/quic/QuicListener {
 	public static final field Companion Lcom/ditchoom/quic/QuicListener$Companion;
 	public abstract fun accept (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun closeAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getPort ()I
 	public abstract fun serve (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -2704,10 +2703,6 @@ public abstract interface class com/ditchoom/quic/QuicListener {
 }
 
 public final class com/ditchoom/quic/QuicListener$Companion {
-}
-
-public final class com/ditchoom/quic/QuicListener$DefaultImpls {
-	public static fun close (Lcom/ditchoom/quic/QuicListener;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/quic/QuicLoss {

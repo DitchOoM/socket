@@ -199,13 +199,6 @@ class TcpOwnerTests {
                     awaitCancellation()
                 })
             pair.server.stopAccepting()
-            if (serverCloseEndsAccepted) {
-                // Node's server takes its connections down with it: the platform's limit, pinned by NodeServerCloseEndsReadsTests.
-                pair.serving.cancelAndJoin()
-                pair.peer.close()
-                owner.shutdown(Shutdown.Immediate)
-                return@runTestNoTimeSkipping
-            }
             // The connection the server had goes on, after the server stopped.
             pair.peer.writeString("still here")
             assertEquals("still here", pair.peer.readString(deadline = 10.seconds))

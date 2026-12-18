@@ -133,15 +133,6 @@ interface QuicListener {
      */
     suspend fun stopAccepting()
 
-    /**
-     * Ends this listener at once, as its owner's shutdown would: stops accepting, closes every connection it accepted and the
-     * socket, and returns once the socket is closed. The per-connection reports of the connections it closed are told by their
-     * own [QuicConnection.close].
-     */
-    suspend fun close() {
-        closeAll()
-    }
-
     /** The one full close an implementation gives: stops accepting, closes every connection and the socket. */
     @InternalQuicApi
     suspend fun closeAll()

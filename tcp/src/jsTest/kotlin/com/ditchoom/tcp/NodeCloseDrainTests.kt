@@ -448,7 +448,7 @@ class NodeCloseDrainTests {
         }
 
     @Test
-    fun aServerThatStopsEndsItsConnectionsWithTheirDataAndDoesNotWaitForThePeer() =
+    fun aServerThatStopsKeepsItsConnections_andTheirCloseStillDrainsWithTheirData() =
         nodeOnlyTest {
             for (wire in Wire.values()) {
                 val timers = timersRunning()
@@ -456,8 +456,11 @@ class NodeCloseDrainTests {
                     val link = link(Side.Accepted, wire, peerHalfOpen = true)
                     try {
                         sendAndClose(link, times = 0)
-                        // The peer's end never comes: the stop returns all the same, with the connection draining.
+                        // The stop returns at once and leaves the connection as it was: its owner ends it, as on every platform.
                         link.listener!!.close()
+                        assertFalse(link.raw.destroyed == true, "the stop destroyed the connection")
+                        link.ours.close()
+                        // The peer's end never comes: the connection drains with its data all the same.
                         link.peer.readAll()
                         assertEquals(Seen(14, End.Fin), link.peer.seen())
                         assertFalse(link.raw.destroyed == true, "the connection was destroyed while the peer's end was still open")

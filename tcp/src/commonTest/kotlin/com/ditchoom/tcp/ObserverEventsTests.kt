@@ -139,9 +139,9 @@ class ObserverEventsTests {
             val seen = Seen()
             val why =
                 connectTcp(
-                        "observed.test",
-                        REFUSED_PORT,
-                        named.observe(AllLayers.Info, seen.observer),
+                    "observed.test",
+                    REFUSED_PORT,
+                    named.observe(AllLayers.Info, seen.observer),
                 ) { }
                     .fold({ fail("connected") }, { it })
             val (steps, summary) = seen.connectEvents()
