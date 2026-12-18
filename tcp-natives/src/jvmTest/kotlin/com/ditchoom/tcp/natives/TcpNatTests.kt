@@ -86,9 +86,12 @@ class TcpNatTests {
                     total += n
                 }
                 val unsent = nat.unsent(fd)
-                assertTrue(total > 0 && unsent > 0, "${nat.backend}: wrote $total, unsent $unsent")
+                val linux = System.getProperty("os.name").startsWith("Linux")
+                // Linux counts what its send queue holds beyond what was sent; Darwin's is what is queued beyond the path's window
+                // (cwnd or the peer's), which a loopback peer's large window may cover whole: there the call must answer, not be positive.
+                assertTrue(total > 0 && (unsent > 0 || !linux) && unsent >= 0, "${nat.backend}: wrote $total, unsent $unsent")
                 assertTrue(unsent <= total, "${nat.backend}: wrote $total, unsent $unsent")
-                if (System.getProperty("os.name").startsWith("Linux")) {
+                if (linux) {
                     assertTrue(unsent <= 128 * 1024 + 64 * 1024, "the kernel stopped the write at the limit: unsent $unsent")
                 }
             }

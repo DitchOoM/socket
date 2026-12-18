@@ -46,7 +46,11 @@ object TcpNatLibrary {
     }
 
     /** The path of the library extracted from the classpath, for the binding that opens it itself (FFM). */
-    fun extractedPath(): String = extract(requireOnClasspath(TcpNatHost.ofThisJvm())).absolutePath
+    fun extractedPath(): String = extracted.absolutePath
+
+    // Once: the file is mapped into the process by the first loader, and writing it again under that mapping crashes the JVM on Linux
+    // (the second binding, FFM, asks for the same path). A failure is not kept: the next call tries again.
+    private val extracted: File by lazy { extract(requireOnClasspath(TcpNatHost.ofThisJvm())) }
 
     /** Refuses a library whose exported surface is not the version the bindings were written for. */
     fun checkAbi(actual: Int) {
