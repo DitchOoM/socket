@@ -27,15 +27,14 @@ import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.ScopeState
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.UnfinishedWhy
 import com.ditchoom.transport.connectionScope
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -270,6 +269,20 @@ class LinkOwnerTests {
             assertEquals(1, got.count)
             assertEquals(end(1), b.inbox.peer(0))
             assertSame(ShutdownReport.Clean, owner.shutdown())
+        }
+
+    @Test
+    fun queueingReadsThePayloadWithoutConsumingIt() =
+        runTest {
+            val engine = VirtualEngine(net)
+            val owner = ConnectionScope(CoroutineScope(Job()), config)
+            val a = owner.open(engine, 1)
+            val one = payload("same")
+            assertEquals(Queued.Taken, a.queue(end(2), one))
+            assertEquals(0, one.position(), "the cursor is where the caller left it")
+            assertEquals(Queued.Taken, a.queue(end(3), one), "so the same buffer goes to the next peer")
+            assertEquals(2, a.queuedCount)
+            assertNotNull(owner.shutdown(Shutdown.Immediate))
         }
 
     @Test

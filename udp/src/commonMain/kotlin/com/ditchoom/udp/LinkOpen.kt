@@ -257,7 +257,12 @@ suspend fun <R> ConnectionScope.openDatagramLink(
     block: @IoDsl suspend DatagramLinkHandle.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return openDatagramLink(local, peer, config, onThrow).fold({ link -> Outcome.ok(link.owned.runBlock(link, block)) }, { Outcome.failed(it) })
+    return openDatagramLink(
+        local,
+        peer,
+        config,
+        onThrow,
+    ).fold({ link -> Outcome.ok(link.owned.runBlock(link, block)) }, { Outcome.failed(it) })
 }
 
 /** [openDatagramLink] with an owner of its own for [block]: the link ends when [block] does. */

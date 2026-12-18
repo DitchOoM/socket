@@ -1,5 +1,11 @@
 @file:MustUseReturnValues
-@file:OptIn(InternalSocketApi::class, InternalIoApi::class, ExperimentalDatagramApi::class, ExperimentalSansIoApi::class, ExperimentalContracts::class)
+@file:OptIn(
+    InternalSocketApi::class,
+    InternalIoApi::class,
+    ExperimentalDatagramApi::class,
+    ExperimentalSansIoApi::class,
+    ExperimentalContracts::class,
+)
 
 package com.ditchoom.udp
 

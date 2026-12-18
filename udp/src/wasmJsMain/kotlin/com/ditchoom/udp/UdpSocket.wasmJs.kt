@@ -1,11 +1,11 @@
 package com.ditchoom.udp
 
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketAddress
 
 internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.Default

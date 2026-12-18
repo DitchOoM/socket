@@ -11,11 +11,11 @@ package com.ditchoom.udp
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
-import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.testkit.datagram.VirtualDatagramLink
 import com.ditchoom.io.testkit.datagram.VirtualDatagramNet
 import com.ditchoom.sansio.Clock
@@ -153,4 +153,3 @@ class VirtualEngine(
         override fun closeSecond() = Unit
     }
 }
-

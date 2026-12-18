@@ -1,11 +1,11 @@
 package com.ditchoom.udp
 
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketAddress
 
 /** The classic UDP payload ceiling (65535 − 8 UDP − 20 IPv4). The default per-datagram staging size. */
@@ -38,6 +38,11 @@ internal expect val defaultDatagramBufferFactory: BufferFactory
  *   `localAddress` is the typed maybe-known [com.ditchoom.transport.LocalAddress].
  * - [resolve] is the DNS entry point; it also installs a platform hostname resolver as [SocketAddress.resolve]'s so
  *   [SocketAddress.resolve] works process-wide (resolved-only model, RFC §10.1).
+ *
+ * **Owned.** [bind], [connect] and [bindMulticast] are the platform openers, an internal seam (`@InternalSocketApi`) that opens a
+ * channel nobody owns. The public openers are `ConnectionScope.bindUdp`, `connectUdp` and `bindUdpMulticast` (and
+ * `openDatagramLink` for a datagram link), each in three forms: the channel ends with its owner, gracefully or immediately, and
+ * the owner's report says what it left. [resolve] stays here.
  *
  * Touching [UdpSocket] at all installs the platform resolver, so [SocketAddress.resolve] is live for
  * downstream code (ICE, quiche) the moment this module is on the classpath and first used.

@@ -21,7 +21,6 @@ import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.Unfinished
 import com.ditchoom.transport.UnfinishedWhy
 import com.ditchoom.transport.shutdownReportOf
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.selects.select
