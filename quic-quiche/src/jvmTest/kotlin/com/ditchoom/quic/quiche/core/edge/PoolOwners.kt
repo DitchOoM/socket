@@ -118,10 +118,10 @@ internal class OwnedFactory private constructor(
         byteOrder: ByteOrder,
     ): PlatformBuffer = inner.wrap(array, byteOrder)
 
-    /** The buffers this factory made and nobody gave back. */
     /**
-     * A snapshot taken while buffers are given back: `toList()` reads the size and then the first element, so a set that
-     * empties between the two throws; the copy constructor takes the elements in one pass.
+     * The buffers this factory made and nobody gave back. A snapshot taken while buffers are given back: `toList()` reads the
+     * size and then the first element, so a set that empties between the two throws; the copy constructor takes the elements
+     * in one pass.
      */
     fun held(): List<Live> = ArrayList(live)
 
