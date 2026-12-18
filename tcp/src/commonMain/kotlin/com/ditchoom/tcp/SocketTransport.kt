@@ -29,8 +29,8 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.sansio.onOnePumpThread
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.DialOpen
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkCounts
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind

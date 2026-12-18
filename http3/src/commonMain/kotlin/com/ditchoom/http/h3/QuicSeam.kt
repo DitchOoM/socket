@@ -25,7 +25,6 @@ import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
-import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
@@ -44,6 +43,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamOpen
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.TransportConfig
 import kotlin.concurrent.atomics.AtomicInt

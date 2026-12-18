@@ -33,16 +33,16 @@ import com.ditchoom.sansio.call.retry
 import com.ditchoom.transport.ConnectFailed
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentityFault
-import com.ditchoom.transport.readString
-import com.ditchoom.transport.writeString
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.readString
 import com.ditchoom.transport.sansio.Frames
+import com.ditchoom.transport.writeString
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -99,7 +99,11 @@ class DialInterceptorTests {
         val observer = Observer { facts.trySend(it) }
     }
 
-    private val quick = RetryPolicy.Default.withAttempts(3).withBackoff(1.milliseconds, 2.milliseconds).withJitter(0.0)
+    private val quick =
+        RetryPolicy.Default
+            .withAttempts(3)
+            .withBackoff(1.milliseconds, 2.milliseconds)
+            .withJitter(0.0)
 
     @Test
     fun aSuccessfulDialPassesThroughTheInterceptorOnceAndTheConnectionWorks() =
@@ -141,14 +145,25 @@ class DialInterceptorTests {
             val server =
                 TcpListener.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(testServerTls())).fold({ it }, { why ->
                     val reason = (why as? NotBound)?.why
-                    if (reason == ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) return@runTestNoTimeSkipping
+                    if (reason ==
+                        ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)
+                    ) {
+                        return@runTestNoTimeSkipping
+                    }
                     fail("not bound: $why")
                 })
             try {
                 coroutineScope {
                     val serving = launch { server.serve { readString(deadline = 5.seconds) } }
                     TcpConnection
-                        .connect(LOOPBACK_V4, server.port, TransportConfig.Default.leaked().withTls(TlsConfig.Insecure).withInterceptor(probe)) {
+                        .connect(
+                            LOOPBACK_V4,
+                            server.port,
+                            TransportConfig.Default
+                                .leaked()
+                                .withTls(TlsConfig.Insecure)
+                                .withInterceptor(probe),
+                        ) {
                             writeString("hello")
                         }.orReturn { fail("not connected: $it") }
                     serving.cancelAndJoin()
@@ -192,7 +207,10 @@ class DialInterceptorTests {
                 TcpConnection.connect(
                     LOOPBACK_V4,
                     REFUSED_PORT,
-                    TransportConfig.Default.leaked().withConnectTimeout(2.seconds).withInterceptor(retry(quick, MonotonicClock)),
+                    TransportConfig.Default
+                        .leaked()
+                        .withConnectTimeout(2.seconds)
+                        .withInterceptor(retry(quick, MonotonicClock)),
                 )
             assertEquals(plain.fold({ fail("connected") }, { it }), retried.fold({ fail("connected") }, { it }))
         }
@@ -202,7 +220,11 @@ class DialInterceptorTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val told = Told()
-            val config = TransportConfig.Default.leaked().observe(AllLayers.Info, told.observer).withInterceptor(Breaker)
+            val config =
+                TransportConfig.Default
+                    .leaked()
+                    .observe(AllLayers.Info, told.observer)
+                    .withInterceptor(Breaker)
             val why = TcpConnection.connect(LOOPBACK_V4, REFUSED_PORT, config).fold({ fail("connected") }, { it })
             assertEquals(BusyKind.Queue, assertIs<Busy>(why).what)
             assertEquals(null, withTimeoutOrNull(200.milliseconds) { told.facts.receive() }, "nothing was dialled, so nothing is told")

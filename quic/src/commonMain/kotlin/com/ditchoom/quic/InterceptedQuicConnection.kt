@@ -47,7 +47,8 @@ private class InterceptedQuicConnection(
     private suspend fun <S> through(
         what: String,
         open: suspend () -> StreamOpen<S>,
-    ): StreamOpen<S> = StreamOpening(inner, open).through(chain, OpenCall(OpenKind.StreamOpen, "$what ${inner.identity}", ReplaySafety.Safe))
+    ): StreamOpen<S> =
+        StreamOpening(inner, open).through(chain, OpenCall(OpenKind.StreamOpen, "$what ${inner.identity}", ReplaySafety.Safe))
 
     override fun toString(): String = "Intercepted($inner)"
 }

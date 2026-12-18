@@ -86,12 +86,12 @@ import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.io.IoDsl
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.quic.handleStreams
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
-import com.ditchoom.quic.handleStreams
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -345,7 +345,12 @@ class Http3Connection private constructor(
         // No interceptor: the request itself, with no wrapper and no extra suspension.
         if (chain === Interceptors.None) return send(request)
         val open = RequestOpen(request.body) { send(request) }
-        val call = OpenCall(OpenKind.Request, "${request.method} ${request.authority}${request.path}", replaySafety(request.method, request.headers))
+        val call =
+            OpenCall(
+                OpenKind.Request,
+                "${request.method} ${request.authority}${request.path}",
+                replaySafety(request.method, request.headers),
+            )
         return open.unwrap(open.through(chain, call))
     }
 
@@ -448,7 +453,8 @@ class Http3Connection private constructor(
     }
 
     /** A CONNECT that made no session changed nothing at the server, so it is safe to send again. */
-    private fun sessionCall(request: WebTransportRequest) = OpenCall(OpenKind.SessionOpen, "webtransport ${request.authority}${request.path}", ReplaySafety.Safe)
+    private fun sessionCall(request: WebTransportRequest) =
+        OpenCall(OpenKind.SessionOpen, "webtransport ${request.authority}${request.path}", ReplaySafety.Safe)
 
     private fun webTransportClient(): WebTransportClient =
         when (val wt = webTransport) {

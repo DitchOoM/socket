@@ -24,9 +24,9 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Selection
 import com.ditchoom.sansio.ShowsSecrets
+import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.call.Interceptor
 import com.ditchoom.sansio.call.Interceptors
-import com.ditchoom.sansio.Watch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -271,6 +271,10 @@ class TransportConfig private constructor(
         return observing(observing + Observation.Kept(layers, recorder))
     }
 
+    /** The monotonic clock this config's deadlines run on, the one `retry` should wait on, as `Http.clock` is for a client. */
+    @ExperimentalSansIoApi
+    val clock: Clock get() = clocks.monotonic
+
     /**
      * This configuration wrapping every dial, QUIC stream open, WebTransport session open and HTTP/3 request made with it in
      * [interceptor], outside every interceptor it already has: `config.withInterceptor(a).withInterceptor(b)` runs `b` first.
@@ -280,7 +284,8 @@ class TransportConfig private constructor(
      * repeated dial tells its own connect facts.
      *
      * ```
-     * val config = TransportConfig.Default.withInterceptor(retry(RetryPolicy.Default, MonotonicClock))
+     * val base = TransportConfig.Default
+     * val config = base.withInterceptor(retry(RetryPolicy.Default, base.clock))
      * ```
      */
     @ExperimentalSansIoApi

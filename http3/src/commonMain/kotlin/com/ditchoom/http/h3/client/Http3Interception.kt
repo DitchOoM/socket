@@ -68,8 +68,7 @@ internal class RequestOpen(
 
     override fun join(value: Http3Response): RequestAnswer = RequestAnswer.Sent(value)
 
-    override fun foreign(failure: Failure): RequestAnswer =
-        RequestAnswer.Threw(Http3RequestIntercepted(failure))
+    override fun foreign(failure: Failure): RequestAnswer = RequestAnswer.Threw(Http3RequestIntercepted(failure))
 
     /**
      * A request that never left (the stream limit held its open past the deadline) may be sent again; one whose response did not
@@ -124,8 +123,7 @@ internal class SessionOpen<R>(
 
     override fun join(value: WebTransportConnect.Established<R>): WebTransportConnect<R> = value
 
-    override fun foreign(failure: Failure): WebTransportConnect<R> =
-        WebTransportConnect.Intercepted(failure)
+    override fun foreign(failure: Failure): WebTransportConnect<R> = WebTransportConnect.Intercepted(failure)
 
     /** Nothing was sent for a limit or a settings wait that ran out: again. A CONNECT the server did not take is no session, so again if safe. */
     override fun repeat(why: Failure): Repeat {
