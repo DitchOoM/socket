@@ -211,6 +211,7 @@ public class CoreDefaultsCheck {
             findings.addAll(ruleFacts(facts));
             findings.addAll(ruleFailures(facts));
             findings.addAll(speedFindings(Path.of(root)));
+            findings.addAll(portFindings(Path.of(root)));
             findings.addAll(surrogateFindings(Path.of(root)));
         } else {
             for (Path file : files) {
@@ -2702,6 +2703,7 @@ public class CoreDefaultsCheck {
         failures += selfTestFacts();
         failures += selfTestFailures();
         failures += selfTestSpeed();
+        failures += selfTestPort();
         failures += selfTestSurrogate();
         if (failures > 0) System.exit(1);
         int legacyCaught = perRule.values().stream().mapToInt(c -> c[1]).sum();
@@ -3316,6 +3318,95 @@ public class CoreDefaultsCheck {
             failures++;
         }
         if (failures == 0) System.out.println("  rule X: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
+        return failures;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // port: a test does not close a bound socket and then use its port number.
+    // ------------------------------------------------------------------------------------------------------------------
+
+    /** A port read off a socket in the same statement that closes it: `x.port.also { x.close() }`, `localAddress.port.also { close() }`. */
+    static final Pattern PORT_THEN_CLOSE = Pattern.compile("\\bport\\s*\\.\\s*also\\s*\\{[^}]*\\bclose\\s*\\(");
+
+    /** A name that says the port was given up: the number is then free for any other process's outgoing connection to take. */
+    static final Pattern GIVEN_UP_PORT = Pattern.compile("\\b(?:val|var)\\s+(?:closedPort|freePort|unusedPort|deadPort|probePort|vacatedPort)\\b");
+
+    /**
+     * port: no test source gives up a bound socket's port and then dials or binds its number. Any other process's outgoing connection
+     * can take a port the moment it is free, so the test races the machine. Hold the first socket open for the whole test (a second
+     * bind of a held port), or name a port nothing can hold (the helpers in each module's test sources). What it cannot see: a close
+     * and a use of the number far apart through a helper, which neither of these spellings names.
+     */
+    static List<Finding> rulePort(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        if (!inSpeedScope(path)) return out;
+        String[] raw = source.split("\n", -1);
+        String[] code = strip(source).split("\n", -1);
+        for (int i = 0; i < code.length; i++) {
+            if (code[i].stripLeading().startsWith("import ")) continue;
+            String window = code[i] + (i + 1 < code.length ? " " + code[i + 1] : "");
+            if (PORT_THEN_CLOSE.matcher(window).find() || GIVEN_UP_PORT.matcher(code[i]).find()) {
+                out.add(new Finding(path, i + 1, "port", raw[i].strip() + "  (a closed socket's port is free for anyone: hold the socket, or use a port nothing can hold)"));
+            }
+        }
+        return out;
+    }
+
+    static List<Finding> portFindings(Path root) throws IOException {
+        List<Finding> out = new ArrayList<>();
+        List<Path> tops = new ArrayList<>();
+        tops.add(root.resolve("src"));
+        try (Stream<Path> modules = Files.list(root)) {
+            for (Path module : modules.filter(Files::isDirectory).sorted().toList()) tops.add(module.resolve("src"));
+        }
+        int scanned = 0;
+        for (Path top : tops) {
+            if (!Files.isDirectory(top)) continue;
+            try (Stream<Path> walk = Files.walk(top)) {
+                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                    String path = root.relativize(file).toString().replace('\\', '/');
+                    if (path.contains("/build/") || !inSpeedScope(path)) continue;
+                    scanned++;
+                    out.addAll(rulePort(path, Files.readString(file)));
+                }
+            }
+        }
+        if (scanned == 0) {
+            System.err.println("CoreDefaultsCheck: rule port found no test source under " + root + "; refusing to pass an empty scan");
+            System.exit(1);
+        }
+        System.out.println("  rule port: " + scanned + " test sources, " + out.size() + " findings (no baseline: it is zero)");
+        return out;
+    }
+
+    static int selfTestPort() {
+        int failures = 0;
+        String test = "tcp/src/commonTest/kotlin/com/ditchoom/tcp/A.kt";
+        List<String> planted = List.of(
+            "val p = server.let { it.port.also { _ -> it.close() } }",
+            "val closedPort = UdpSocket.bind(\"127.0.0.1\", 0).let { probe -> probe.localAddress.port.also { probe.close() } }",
+            "val freePort = 5");
+        for (String line : planted) {
+            if (rulePort(test, line + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a planted port case was not caught: " + line);
+                failures++;
+            }
+        }
+        List<String> clean = List.of(
+            "val p = server.port",
+            "assertEquals(first.port, bound.port)",
+            "server.close() // port is not read");
+        for (String line : clean) {
+            if (!rulePort(test, line + "\n").isEmpty()) {
+                System.err.println("SELFTEST: a clean port case was flagged: " + line);
+                failures++;
+            }
+        }
+        if (!rulePort("tcp/src/commonMain/kotlin/A.kt", planted.get(0) + "\n").isEmpty()) {
+            System.err.println("SELFTEST: rule port flagged a production source");
+            failures++;
+        }
+        if (failures == 0) System.out.println("  rule port: planted " + planted.size() + "/" + planted.size() + ", clean " + clean.size() + "/" + clean.size());
         return failures;
     }
 

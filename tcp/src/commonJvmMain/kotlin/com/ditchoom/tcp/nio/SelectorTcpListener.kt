@@ -16,6 +16,7 @@ import com.ditchoom.tcp.handOff
 import com.ditchoom.tcp.handshakenFlow
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
+import com.ditchoom.tcp.internal.nio.util.requirePortNotHeldElsewhere
 import com.ditchoom.tcp.internal.seat.SeatAcceptedTcpConnection
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.preparingAccepted
@@ -102,17 +103,15 @@ class SelectorTcpListener(
         backlog: Int,
     ): Flow<TcpConnection> {
         val tls = config.serverTls?.let { withContext(Dispatchers.IO) { TlsServerContexts.of(it) } }
-        // A named port binds host (default localhost), an unnamed one an ephemeral port on every interface that IPv4
-        // loopback clients reach (see bindEphemeralServerChannel).
+        // A host names the address; none is every address, as on every platform. An unnamed port on every address is an
+        // ephemeral port that IPv4 loopback clients actually reach (see bindEphemeralServerChannel).
         val server =
             heldUntilReturned<ServerSocketChannel, ServerSocketChannel>({ it.closeQuietly() }) { hold ->
                 withContext(Dispatchers.IO) {
                     val channel =
                         try {
-                            if (port >
-                                0
-                            ) {
-                                bindNamed(InetSocketAddress(host ?: "localhost", port), backlog)
+                            if (port > 0 || host != null) {
+                                bindNamed(host, maxOf(port, 0), backlog)
                             } else {
                                 bindEphemeralServerChannel(backlog)
                             }
@@ -260,12 +259,16 @@ class SelectorTcpListener(
     }
 
     private fun bindNamed(
-        address: InetSocketAddress,
+        host: String?,
+        port: Int,
         backlog: Int,
     ): ServerSocketChannel {
+        // The JDK sets SO_REUSEADDR on a listener, so that a restarted server is not kept off its port by TIME_WAIT. On
+        // Darwin that also lets a wildcard and a specific address share a port; see requirePortNotHeldElsewhere.
+        if (port > 0) requirePortNotHeldElsewhere(port)
         val channel = ServerSocketChannel.open()
         try {
-            channel.socket().bind(address, backlog)
+            channel.socket().bind(if (host == null) InetSocketAddress(port) else InetSocketAddress(host, port), backlog)
             return channel
         } catch (e: Throwable) {
             channel.closeQuietly()

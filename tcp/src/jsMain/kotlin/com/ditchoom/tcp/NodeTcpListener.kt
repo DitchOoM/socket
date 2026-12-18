@@ -96,7 +96,15 @@ class NodeTcpListener(
                 }
             }
 
-        server.listenSuspend(port, host, backlog)
+        try {
+            if (port > 0) requirePortNotHeldElsewhere(port)
+            server.listenSuspend(port, host, backlog)
+        } catch (e: Throwable) {
+            server.removeAllListeners()
+            server.unref()
+            server.close { }
+            throw e
+        }
         this@NodeTcpListener.server = server
         return flow
     }
@@ -303,6 +311,31 @@ suspend fun Server.listenSuspend(
             removeAllListeners()
             unref()
             close { }
+        }
+    }
+}
+
+/**
+ * Refuses a named [port] that another listener holds on any address this one could overlap.
+ *
+ * Node's `listen` sets SO_REUSEADDR, and on Darwin that lets a wildcard and a specific address share a port: the newcomer
+ * takes every connection to the overlapped address and the first listener is silently deaf. An exact duplicate is still
+ * refused, so a listen on each of the two addresses a client of this host dials, every address and IPv4 loopback, finds a
+ * holder of either. Each is closed unaccepted, which leaves no TIME_WAIT. A host that refuses the overlap itself refuses here too.
+ *
+ * @throws SocketIOException when a probe is refused.
+ */
+private suspend fun requirePortNotHeldElsewhere(port: Int) {
+    for (address in listOf(null, "127.0.0.1")) {
+        val probe = halfOpenServer()
+        try {
+            probe.listenSuspend(port, address, 0)
+        } finally {
+            suspendCancellableCoroutine { cont ->
+                probe.removeAllListeners()
+                probe.unref()
+                probe.close { if (cont.isActive) cont.resume(Unit) }
+            }
         }
     }
 }
