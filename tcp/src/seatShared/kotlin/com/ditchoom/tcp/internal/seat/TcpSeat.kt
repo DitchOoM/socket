@@ -324,13 +324,15 @@ internal class TcpSeat(
         try {
             when (job) {
                 Job.ArmRead -> want(Ops.READ)
-                Job.ArmWrite -> if (key is Key.Detached) gathers.abandon(closedCause()) else want(Ops.WRITE)
+                // A draining seat asks for no write interest: a gather that parked after the drain's own abandon (its caller was inside
+                // its system call then) fails here, or it would wait for a readiness nothing asks for, and its caller could not leave.
+                Job.ArmWrite -> if (key is Key.Detached || draining) gathers.abandon(closedCause()) else want(Ops.WRITE)
                 Job.ArmConnect -> want(Ops.CONNECT)
                 Job.StartPush -> {
                     reader.startPush()
                     want(Ops.READ)
                 }
-                Job.Gather -> gathers.resume()
+                Job.Gather -> if (draining) gathers.abandon(closedCause()) else gathers.resume()
                 Job.Detach -> {
                     gathers.abandon(closedCause())
                     detach()

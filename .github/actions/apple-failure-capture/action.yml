@@ -39,10 +39,10 @@ description: >-
 
 inputs:
   mode:
-    description: "`start` (marker + hang watchdog) or `collect` (gather and upload)"
+    description: "`start` (marker + hang watchdog), `rearm` (a later test step's own watchdog) or `collect` (gather and upload)"
     required: true
   hang-budget-minutes:
-    description: "start: minutes after the marker at which live test processes are sampled; 0 disables"
+    description: "start: minutes after the marker (rearm: after this step) at which live test processes are sampled; 0 disables"
     required: false
     default: "0"
   kill-after-dump:
@@ -72,6 +72,16 @@ runs:
         "${{ github.action_path }}/../../scripts/apple-failure-capture.sh" start \
           "${{ runner.temp }}/apple-failure-capture" "${{ inputs.hang-budget-minutes }}" \
           "$([ "${{ inputs.kill-after-dump }}" = "true" ] && echo 1 || echo 0)" "${{ inputs.trace-ring }}"
+
+    # A job with more than one test step: the watchdog `start` armed counts from the job's marker, so it fires (or is spent)
+    # in the first step and the later one's own timeout would end it with no stacks taken before the kill.
+    - name: Re-arm the hang watchdog for a later test step
+      if: ${{ inputs.mode == 'rearm' }}
+      shell: bash
+      run: |
+        "${{ github.action_path }}/../../scripts/apple-failure-capture.sh" rearm \
+          "${{ runner.temp }}/apple-failure-capture" "${{ inputs.hang-budget-minutes }}" \
+          "$([ "${{ inputs.kill-after-dump }}" = "true" ] && echo 1 || echo 0)"
 
     # `|| true`: this step must never fail the job even if the script itself is broken.
     - name: Collect crash reports, logs, stacks and network state

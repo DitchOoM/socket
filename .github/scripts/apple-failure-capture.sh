@@ -7,6 +7,8 @@
 #   start   <dir> <budget-minutes> <kill:0|1> [ring: none|sample|xctrace]
 #                                               drop the marker, arm the hang watchdog and, for a ring
 #                                               mode, the timeline recorder
+#   rearm   <dir> <budget-minutes> <kill:0|1>   a later test step of the same job: its own watchdog, counted from now. The
+#                                               marker, the ring and the earlier watchdog's stacks (kept as hang-earlier) stay.
 #   collect <dir> <out-dir> [simulator-udid]     gather everything since the marker
 #   watch   <dir> <budget-minutes> <kill:0|1>   (internal) the detached watchdog
 #   ring    <dir> <mode>                         (internal) the detached timeline recorder
@@ -468,6 +470,37 @@ start() { # <dir> <budget-minutes> <kill> [ring-mode]
   echo "capture marker set at $(date -u) (hang watchdog: ${budget} min, kill=${kill}, timeline ring: ${ringmode})"
 }
 
+# A watchdog counts from the marker, which a job sets before its FIRST test step: a later step of the same job would meet a
+# watchdog that already fired (or spent most of its budget) in the step before it, and its own timeout would then kill it with
+# no stacks taken before the kill. `rearm` gives the later step a watchdog of its own: the earlier one is stopped by the pid
+# `start` kept, its stacks (if it fired) move to hang-earlier, and a new one counts from now. The marker and the ring are untouched.
+rearm() { # <dir> <budget-minutes> <kill>
+  local dir="$1" budget="$2" kill="$3" old
+  if [ ! -d "$dir" ]; then
+    echo "no capture was started at $dir: nothing to re-arm"
+    return 0
+  fi
+  if [ -f "$dir/watchdog.pid" ]; then
+    old=$(cat "$dir/watchdog.pid" 2>/dev/null)
+    [ -n "$old" ] && kill "$old" 2>/dev/null
+    rm -f "$dir/watchdog.pid"
+  fi
+  if [ -d "$dir/hang" ]; then
+    rm -rf "$dir/hang-earlier"
+    mv "$dir/hang" "$dir/hang-earlier"
+  fi
+  [ -f "$dir/watchdog.log" ] && mv "$dir/watchdog.log" "$dir/watchdog-earlier.log"
+  # The verdict collect words is the new watchdog's: the old one's firing must not stand for it.
+  rm -f "$dir/watchdog-fired"
+  date +%s >"$dir/start.epoch"
+  if [ "$budget" -gt 0 ] 2>/dev/null; then
+    nohup "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")" watch "$dir" "$budget" "$kill" </dev/null >/dev/null 2>&1 &
+    echo $! >"$dir/watchdog.pid"
+    disown 2>/dev/null || true
+  fi
+  echo "hang watchdog re-armed at $(date -u): ${budget} min from now, kill=${kill}"
+}
+
 # ── collect ──────────────────────────────────────────────────────────────────────────────────────
 find_reports() { # <dir>/marker -> report paths newer than the marker
   local marker="$1" d IFS=:
@@ -540,6 +573,11 @@ collect() { # <dir> <out> [udid]
   touch "$dir/stop"
   [ -f "$dir/watchdog.pid" ] && kill "$(cat "$dir/watchdog.pid")" 2>/dev/null
   if [ -d "$dir/hang" ]; then cp -R "$dir/hang/." "$out/hang/" 2>/dev/null; fi
+  if [ -d "$dir/hang-earlier" ]; then
+    mkdir -p "$out/hang-earlier"
+    cp -R "$dir/hang-earlier/." "$out/hang-earlier/" 2>/dev/null
+    [ -f "$dir/watchdog-earlier.log" ] && cp "$dir/watchdog-earlier.log" "$out/hang-earlier/watchdog.log"
+  fi
   [ -f "$dir/watchdog.log" ] && cp "$dir/watchdog.log" "$out/hang/watchdog.log"
   if [ -e "$dir/watchdog-fired" ]; then
     budget_message "$out/hang" "$dir"
@@ -687,9 +725,10 @@ collect() { # <dir> <out> [udid]
 
 case "${1:-}" in
   start) start "${2:?dir}" "${3:-0}" "${4:-0}" "${5:-none}" ;;
+  rearm) rearm "${2:?dir}" "${3:?budget}" "${4:-0}" ;;
   ring) ring "${2:?dir}" "${3:?mode}" ;;
   watch) watch "${2:?dir}" "${3:?budget}" "${4:-0}" ;;
   collect) collect "${2:?dir}" "${3:?out}" "${4:-}" ;;
   summarize-ips) summarize_ips "${2:?file}" ;;
-  *) echo "usage: $0 start|collect|watch|summarize-ips ..." >&2; exit 2 ;;
+  *) echo "usage: $0 start|rearm|collect|watch|summarize-ips ..." >&2; exit 2 ;;
 esac
