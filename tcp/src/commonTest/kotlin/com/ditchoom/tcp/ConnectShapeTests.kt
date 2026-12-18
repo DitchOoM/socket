@@ -12,7 +12,6 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
-import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
@@ -160,9 +159,8 @@ class ConnectShapeTests {
     fun aRefusedDialIsUnreachableRefused() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
-            val closedPort = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }.let { it.port.also { _ -> it.close() } }
             var ran = false
-            val why = TcpConnection.connect(LOOPBACK, closedPort) { ran = true }.fold({ fail("connected") }, { it })
+            val why = TcpConnection.connect(LOOPBACK, REFUSED_PORT) { ran = true }.fold({ fail("connected") }, { it })
             assertFalse(ran, "the block runs only on a connection")
             assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why).why)
         }
@@ -242,26 +240,6 @@ class ConnectShapeTests {
                 }, { it })
             assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why).why)
         }
-
-    /**
-     * A port a live listener holds is never bound again, whichever way each side names its address. The port is held
-     * for the whole test: one closed and then rebound can be taken in between by any other process's outgoing
-     * connection, which is a race this test is not about.
-     */
-    private suspend fun assertSecondBindRefused(
-        firstHost: String?,
-        secondHost: String?,
-    ) {
-        val first = TcpListener.bind(0, host = firstHost).orReturn { fail("not bound: $it") }
-        try {
-            var ran = false
-            val why = TcpListener.bind(first.port, host = secondHost) { ran = true }.fold({ fail("bound twice") }, { it })
-            assertFalse(ran)
-            assertEquals(first.port, assertIs<NotBound>(why).port)
-        } finally {
-            first.close()
-        }
-    }
 
     @Test
     fun aPortInUseOnEveryAddressIsNotBoundOnEveryAddress() =

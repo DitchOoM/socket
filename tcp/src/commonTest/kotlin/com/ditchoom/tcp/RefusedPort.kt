@@ -14,6 +14,9 @@ package com.ditchoom.tcp
  *
  * Port 1 (`tcpmux`) is below 1024, so no OS hands it out as an ephemeral port, and every test listener
  * binds an ephemeral port. Nothing on a test host listens there.
+ *
+ * Not a port this process bound and closed, which any other process's outgoing connection can take before the dial; and not a
+ * port bound but never listened, which Linux refuses but Darwin silently drops (measured on macOS 26: the connect times out).
  */
 internal const val REFUSED_PORT = 1
 
