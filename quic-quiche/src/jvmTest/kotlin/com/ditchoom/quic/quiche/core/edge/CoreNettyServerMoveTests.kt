@@ -43,6 +43,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -71,10 +72,10 @@ class CoreNettyServerMoveTests {
             val payload = Random(1).nextBytes(AFTER_MOVE_BYTES)
             assertContentEquals(payload, echoOver(stream, payload), "every byte written after the move came back, in order")
 
-            eventually({ "Netty never reported the move: ${server.pathEvents()}" }) {
+            eventually({ "Netty never reported the move: ${server.pathEvents()}\n${nettyNow()}" }) {
                 server.pathEvents().any { it is QuicPathEvent.PeerMigrated }
             }
-            eventually({ "Netty never moved the connection off $before: peers ${server.peers()}" }) {
+            eventually({ "Netty never moved the connection off $before: peers ${server.peers()}\n${nettyNow()}" }) {
                 server.peers().size == 1 && server.peers() != before
             }
             client.connection.close(QuicError.NoError)
@@ -355,10 +356,10 @@ class CoreNettyServerMoveTests {
                 Drain.MayGoUnused -> Unit
             }
 
-            eventually({ "Netty never reported the move: ${server.pathEvents()}" }) {
+            eventually({ "Netty never reported the move: ${server.pathEvents()}\n${nettyNow()}" }) {
                 server.pathEvents().any { it is QuicPathEvent.PeerMigrated }
             }
-            eventually({ "Netty never moved the connection off $before: peers ${server.peers()}" }) {
+            eventually({ "Netty never moved the connection off $before: peers ${server.peers()}\n${nettyNow()}" }) {
                 server.peers().size == 1 && server.peers() != before
             }
             assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM), "a stream on the new path")
@@ -401,12 +402,16 @@ class CoreNettyServerMoveTests {
         connectMoving(mover, port, CLIENT_OPTIONS, api = loadQuicheApi(), factory = BufferFactory.Default, wrapIo = wrapIo)
             .also { moves?.client = it }
 
+    /** What Netty says of its paths and its socket now, for the message of a wait that ran out; asked once, when the wait is over. */
+    private suspend fun nettyNow(): String = moves?.netty() ?: "no evidence was kept"
+
     private suspend fun eventually(
-        what: () -> String,
+        what: suspend () -> String,
         condition: () -> Boolean,
     ) {
         withTimeoutOrNull(MOVE_WAIT) { while (!condition()) delay(POLL) }
-        assertTrue(condition(), what())
+        // The message is built only when the wait ran out: it asks Netty and the kernel.
+        if (!condition()) fail(what())
     }
 
     private fun certificate(name: String): File =

@@ -57,6 +57,13 @@ internal class MoveEvidence(
 
     private var sampler: Job? = null
 
+    /**
+     * Netty's account now, for a failure that names it: each path (address, validation state in words, bytes), every path event with
+     * its time, and what the kernel says of Netty's own UDP socket (a datagram that was dropped for a full receive queue is lost for
+     * good when it carried a frame QUIC never resends, as a path response is).
+     */
+    suspend fun netty(): String = withContext(Dispatchers.IO) { server.report(origin) + server.socketReport() }
+
     /** Starts sampling in [scope]. */
     fun watch(scope: CoroutineScope) {
         sampler = scope.launch { sample() }
@@ -107,7 +114,10 @@ internal class MoveEvidence(
             }
         }
         text.append("\n== the relay ==\n").append(relay?.record(origin) ?: "no relay\n")
-        text.append("\n== Netty, now ==\n").append(withContext(Dispatchers.IO) { server.report(origin) })
+        text.append("\n== the client's own account of its paths ==\n")
+        val stats = client?.let { moved -> withTimeoutOrNull(DUMP_WAIT) { moved.connection.stats() } }
+        text.append(stats?.toString()?.take(STATS_KEPT) ?: "no answer within $DUMP_WAIT").append('\n')
+        text.append("\n== Netty, now ==\n").append(netty())
         text.append("\n== both ends' progress while the test ran ==\n")
         timeline.forEach { text.append(it) }
         frozen = text.toString()
@@ -116,6 +126,7 @@ internal class MoveEvidence(
     private companion object {
         const val NANOS_PER_MILLI = 1_000_000L
         const val LINE_KEPT = 400
+        const val STATS_KEPT = 3000
         val SAMPLE_EVERY = 200.milliseconds
         val POLL = 5.milliseconds
         val DUMP_WAIT = 3.seconds
