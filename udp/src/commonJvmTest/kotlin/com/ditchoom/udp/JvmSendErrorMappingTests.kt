@@ -236,9 +236,9 @@ class JvmSendErrorRealSocketTests {
     @Test
     fun icmpPortUnreachable_onConnectedLoopback_reportsPortUnreachable() =
         runBlocking(Dispatchers.IO) {
-            // A port nothing listens on: bind, read the port, close. The 4-tuple is what draws the ICMP.
-            val closedPort = UdpSocket.bind("127.0.0.1", 0).let { probe -> probe.localAddress.port.also { probe.close() } }
-            val sender = UdpSocket.connect("127.0.0.1", closedPort)
+            // A port nothing listens on: the discard port, which no test binds (a port bound and closed here could be taken
+            // before the send). The 4-tuple is what draws the ICMP.
+            val sender = UdpSocket.connect("127.0.0.1", UNLISTENED_UDP_PORT)
             try {
                 withTimeout(10_000) {
                     repeat(10) {
@@ -416,3 +416,6 @@ class JvmSendErrorRealSocketTests {
         }
     }
 }
+
+/** A UDP port with nothing bound, for good: the discard port, which no test binds and a test host runs no service on. */
+private const val UNLISTENED_UDP_PORT = 9

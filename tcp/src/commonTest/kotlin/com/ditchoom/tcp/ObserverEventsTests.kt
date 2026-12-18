@@ -140,12 +140,11 @@ class ObserverEventsTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val seen = Seen()
-            val closedPort = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }.let { it.port.also { _ -> it.close() } }
             val why =
                 TcpConnection
                     .connect(
                         "observed.test",
-                        closedPort,
+                        REFUSED_PORT,
                         named.observe(AllLayers.Info, seen.observer),
                     ) { }
                     .fold({ fail("connected") }, { it })
