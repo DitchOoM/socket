@@ -2178,6 +2178,11 @@ sealed interface com.ditchoom.transport/NoLimitReason { // com.ditchoom.transpor
         final val detail // com.ditchoom.transport/NoLimitReason.NativeCallUnavailable.detail|{}detail[0]
             final fun <get-detail>(): kotlin/String // com.ditchoom.transport/NoLimitReason.NativeCallUnavailable.detail.<get-detail>|<get-detail>(){}[0]
 
+        final fun component1(): kotlin/String // com.ditchoom.transport/NoLimitReason.NativeCallUnavailable.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.transport/NoLimitReason.NativeCallUnavailable.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ...): com.ditchoom.transport/NoLimitReason.NativeCallUnavailable // com.ditchoom.transport/NoLimitReason.NativeCallUnavailable.copy|copy(kotlin.String;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NoLimitReason.NativeCallUnavailable.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/NoLimitReason.NativeCallUnavailable.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/NoLimitReason.NativeCallUnavailable.toString|toString(){}[0]
     }
 

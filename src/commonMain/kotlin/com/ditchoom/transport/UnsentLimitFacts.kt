@@ -35,7 +35,7 @@ sealed interface NoLimitReason {
      * application needs on its runtime classpath, and [detail] says what the loader found. The connection works as it did
      * before the limit existed.
      */
-    class NativeCallUnavailable(
+    data class NativeCallUnavailable(
         val artifact: String,
         val detail: String,
     ) : NoLimitReason {
