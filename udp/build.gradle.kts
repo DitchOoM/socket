@@ -183,6 +183,11 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
+        // The platform openers `UdpSocket.bind/connect/bindMulticast` are @InternalSocketApi (the owner forms `bindUdp`, `connectUdp`,
+        // `bindUdpMulticast` are the public ones); this module's own tests drive the platform openers directly.
+        all {
+            languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
+        }
         commonMain.dependencies {
             // api: the SocketAddress family (SocketAddress, SocketAddressResolver, AddressFamily, LocalAddress,
             // ExperimentalDatagramApi) is :transport's, and this module's datagram API is written in it.

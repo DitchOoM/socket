@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
@@ -61,6 +62,7 @@ expect object UdpSocket {
      * buffer with no downstream copy. Ownership of the allocated payload transfers out on `receive()`; the
      * consumer frees it (a pooled factory's `freeNativeMemory()` returns it to the pool).
      */
+    @InternalSocketApi
     suspend fun bind(
         localHost: String? = null,
         localPort: Int = 0,
@@ -75,6 +77,7 @@ expect object UdpSocket {
      * channel's `localAddress` is the typed maybe-known [com.ditchoom.transport.LocalAddress].
      * [receiveBufferSize] and [bufferFactory] behave as in [bind].
      */
+    @InternalSocketApi
     suspend fun connect(
         remoteHost: String,
         remotePort: Int,
@@ -98,6 +101,7 @@ expect object UdpSocket {
      *
      * [receiveBufferSize] and [bufferFactory] behave exactly as in [bind].
      */
+    @InternalSocketApi
     suspend fun bindMulticast(
         port: Int,
         family: AddressFamily = AddressFamily.IPv4,

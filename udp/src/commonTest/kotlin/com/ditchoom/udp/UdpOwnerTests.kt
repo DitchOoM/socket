@@ -1,0 +1,129 @@
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class, ExperimentalDatagramApi::class, ExperimentalSansIoApi::class)
+
+package com.ditchoom.udp
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.deterministic
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ScopeEnded
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
+import com.ditchoom.transport.TransportConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+/**
+ * `bindUdp`, `connectUdp` and the datagram link on real sockets, on every platform: what an owner ends, and what the three forms
+ * answer. No timing: each assertion follows a result.
+ */
+class UdpOwnerTests {
+    private val config = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
+
+    private fun <T> okOf(outcome: Outcome<T>): T? = outcome.fold({ it }, { null })
+
+    private fun failureOf(outcome: Outcome<*>): Failure = outcome.fold({ error("expected a failure, got $it") }, { it })
+
+    @Test
+    fun aBoundChannelEndsWithItsOwner() =
+        runTest {
+            val owner = ConnectionScope(CoroutineScope(Job()), config)
+            val channel = assertNotNull(okOf(owner.bindUdp(localHost = "127.0.0.1")))
+            assertTrue(channel.isOpen)
+            assertSame(ShutdownReport.Clean, owner.shutdown())
+            assertFalse(channel.isOpen, "the owner's end closed the channel")
+        }
+
+    @Test
+    fun aChannelClosedOnItsOwnLeavesTheOwnerAndAnotherOneEndsWithIt() =
+        runTest {
+            val owner = ConnectionScope(CoroutineScope(Job()), config)
+            val server = assertNotNull(okOf(owner.bindUdp(localHost = "127.0.0.1")))
+            val client = assertNotNull(okOf(owner.connectUdp("127.0.0.1", server.localAddress.port, localHost = "127.0.0.1")))
+            assertSame(ShutdownReport.Clean, client.close(Shutdown.Graceful()))
+            assertFalse(client.isOpen)
+            assertSame(ShutdownReport.Clean, client.close(Shutdown.Immediate), "a second end says nothing more")
+            assertTrue(server.isOpen, "closing one channel leaves the owner's others")
+            assertSame(ShutdownReport.Clean, owner.shutdown(Shutdown.Immediate))
+            assertFalse(server.isOpen)
+        }
+
+    @Test
+    fun channelCloseOnTheChannelItselfLeavesTheOwnerToo() =
+        runTest {
+            val owner = ConnectionScope(CoroutineScope(Job()), config)
+            val channel = assertNotNull(okOf(owner.bindUdp(localHost = "127.0.0.1")))
+            channel.close()
+            assertFalse(channel.isOpen)
+            assertSame(ShutdownReport.Clean, owner.shutdown())
+        }
+
+    @Test
+    fun anOpenOnAnOwnerThatEndedAnswersScopeEndedAndOpensNothing() =
+        runTest {
+            val owner = ConnectionScope(CoroutineScope(Job()), config)
+            assertSame(ShutdownReport.Clean, owner.shutdown())
+            assertIs<ScopeEnded>(failureOf(owner.bindUdp(localHost = "127.0.0.1")))
+            assertIs<ScopeEnded>(failureOf(owner.connectUdp("127.0.0.1", 9, localHost = "127.0.0.1")))
+        }
+
+    @Test
+    fun theOwnerlessBlockFormEndsTheChannelWithTheBlock() =
+        runTest {
+            var seen: AddressedDatagramChannel? = null
+            val result =
+                bindUdp(localHost = "127.0.0.1", config = config) {
+                    seen = this
+                    localAddress.port
+                }
+            assertTrue(assertNotNull(okOf(result)) > 0)
+            assertFalse(assertNotNull(seen).isOpen, "the block's return closed the channel")
+        }
+
+    @Test
+    fun aThrowOutOfTheBlockClosesOnlyThatChannelAndGoesOnToTheCaller() =
+        runTest {
+            val owner = ConnectionScope(CoroutineScope(Job()), config)
+            val other = assertNotNull(okOf(owner.bindUdp(localHost = "127.0.0.1")))
+            var seen: AddressedDatagramChannel? = null
+            assertFailsWith<IllegalStateException> {
+                owner.bindUdp(localHost = "127.0.0.1") {
+                    seen = this
+                    error("boom")
+                }
+            }
+            assertFalse(assertNotNull(seen).isOpen)
+            assertTrue(other.isOpen, "a throw ends only the channel whose block threw")
+            assertSame(ShutdownReport.Clean, owner.shutdown())
+        }
+
+    @Test
+    fun aLinkOpensWhereThePlatformHasAnEngineAndEndsWithItsOwner() =
+        runTest {
+            val owner = ConnectionScope(CoroutineScope(Job()), config)
+            val opened = owner.openDatagramLink(PeerKey.v4(0, 0x7F000001L))
+            val link = okOf(opened)
+            if (link == null) {
+                // Apple and the browser have no datagram engine: the open says so, and nothing is held.
+                assertIs<NoDatagramEngine>(failureOf(opened))
+            } else {
+                assertTrue(link.local.port > 0, "the system chose a port")
+                assertSame(ShutdownReport.Clean, owner.shutdown())
+                assertTrue(link.owned.isEnded)
+            }
+        }
+}

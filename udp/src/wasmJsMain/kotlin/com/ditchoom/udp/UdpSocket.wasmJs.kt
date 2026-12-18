@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -12,6 +13,7 @@ internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.
 /** There is no raw UDP on wasmJs: every entry point throws [UnsupportedOperationException], as in a JS browser. */
 @ExperimentalDatagramApi
 actual object UdpSocket {
+    @InternalSocketApi
     actual suspend fun bind(
         localHost: String?,
         localPort: Int,
@@ -19,6 +21,7 @@ actual object UdpSocket {
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel = unsupported()
 
+    @InternalSocketApi
     actual suspend fun connect(
         remoteHost: String,
         remotePort: Int,
@@ -28,6 +31,7 @@ actual object UdpSocket {
         bufferFactory: BufferFactory,
     ): ConnectedDatagramChannel = unsupported()
 
+    @InternalSocketApi
     actual suspend fun bindMulticast(
         port: Int,
         family: AddressFamily,
@@ -42,3 +46,7 @@ actual object UdpSocket {
 
     private fun unsupported(): Nothing = throw UnsupportedOperationException("UDP is not supported on wasmJs")
 }
+
+/** Apple, the browser and Node open `UdpSocket` over the platform's own API: there is no datagram engine, so `openDatagramLink` answers `NoDatagramEngine`. */
+@OptIn(InternalDatagramLoopApi::class)
+internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = null
