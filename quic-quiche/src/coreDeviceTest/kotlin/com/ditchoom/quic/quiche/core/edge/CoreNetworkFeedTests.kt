@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -91,6 +93,17 @@ class CoreNetworkFeedTests {
         @Volatile var dead = false
 
         @Volatile var opened = 0
+
+        /** When set, the loop's promotion of the second socket waits for it (bounded), as a loop that came to it late does. */
+        @Volatile var promoteGate: CountDownLatch? = null
+
+        @Volatile var promoteArrived = false
+
+        override fun promote() {
+            promoteArrived = true
+            promoteGate?.await(10, TimeUnit.SECONDS)
+            real.promote()
+        }
 
         override fun openBeside(
             bind: PathKey,
@@ -245,12 +258,58 @@ class CoreNetworkFeedTests {
                     // The old socket carried until the new one did: the new one is a socket of its own, on the same address.
                     assertEquals(1, io.opened, "one socket was opened beside the old one")
                     socket.assertReplaced(before)
+                    // The loop promotes the new socket after the echo may already have crossed it: wait for the promotion.
+                    withTimeout(10.seconds) { while (socket.local() == bound) delay(5) }
                     val now = socket.local() as PathKey
                     val was = bound as PathKey
                     assertTrue(now.port != was.port, "the new socket shares no port with the old one: $now, $was")
                     assertEquals(was.copy(port = now.port), now, "on the same address")
                     val marks = marksOf(client)
                     assertTrue("Rehomed" in marks && "Moved" in marks && "Migrated" in marks, "the flight recording shows it: $marks")
+                    client.connection.close(QuicError.NoError)
+                }
+            }
+        }
+
+    /**
+     * Between the move and the loop's promotion of the new socket the carrying socket is the old one, and its address is
+     * the old port: the new socket is open beside it, on a port of its own, and carries from the promotion. A caller that
+     * reads the address in that window sees the old port, as one that reads it as soon as the echo returns can. Forced here
+     * by a promotion that waits for the test.
+     */
+    @Test
+    fun theCarryingSocketIsTheOldOneUntilTheLoopPromotesTheNewOne() =
+        recordedBlocking {
+            skipOnMissingNativeLib(CoreNetworkFeedTests::class) {
+                withEchoServer { port ->
+                    val monitor = FakeMonitor()
+                    monitor.state.value = WIFI_BEFORE
+                    var io = DeadAfterOutage(FakeIo())
+                    val client = connectWatched(port, monitor, wrapIo = { DeadAfterOutage(it).also { wrapped -> io = wrapped } })
+                    val socket = SocketView.of(io.real)
+                    val bound = socket.local()
+                    val warm = Random(1).nextBytes(500)
+                    assertContentEquals(warm, echoOver(client.connection.openStream(), warm))
+
+                    val gate = CountDownLatch(1)
+                    io.promoteGate = gate
+                    monitor.state.value = NetworkState.Offline
+                    io.dead = true
+                    val payload = Random(7).nextBytes(2_000)
+                    val stream = client.connection.openStream()
+                    val echo = async { echoOver(stream, payload) }
+                    val outage = flightOf(client).count { it is TraceEvent.TimerFired }
+                    withTimeout(60.seconds) {
+                        while (flightOf(client).count { it is TraceEvent.TimerFired } - outage < BACKOFFS) delay(10.milliseconds)
+                    }
+                    monitor.state.value = WIFI_AFTER
+                    withTimeout(30.seconds) { while (!io.promoteArrived) delay(5) }
+                    assertEquals(1, io.opened, "the new socket is open beside the old one")
+                    assertEquals(bound, socket.local(), "the old socket still carries, so its address is the old port")
+                    gate.countDown()
+                    assertContentEquals(payload, withTimeout(30.seconds) { echo.await() })
+                    withTimeout(10.seconds) { while (socket.local() == bound) delay(5) }
+                    assertTrue((socket.local() as PathKey).port != (bound as PathKey).port, "the promoted socket has a port of its own")
                     client.connection.close(QuicError.NoError)
                 }
             }
