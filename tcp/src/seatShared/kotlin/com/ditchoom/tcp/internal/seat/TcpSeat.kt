@@ -59,7 +59,7 @@ private sealed interface Life {
 }
 
 /** What a seat task does on the loop. */
-private enum class Job { ArmRead, ArmWrite, ArmConnect, Gather, Detach, Drain, EndDrain, Abort, StartPush }
+private enum class Job { ArmRead, ArmWrite, ArmConnect, Gather, Detach, Drain, EndDrain, Abort, StartPush, ReturnKept }
 
 /**
  * One non-blocking TCP socket seated on a [ChannelLoop]: reads ([reader]) and writes ([writer]) run on the caller's
@@ -156,8 +156,14 @@ internal class TcpSeat(
         return reader.push(feed, ends).also { if (it === PushInstall.Installed) submit(Job.StartPush) }
     }
 
-    /** Any thread: the loop reads again for a receiver that stopped reading (it had a backlog). */
+    /** Any thread: the loop reads again for a receiver that stopped reading (it had a backlog, or a handler suspended). */
     fun resumePush() = submit(Job.ArmRead)
+
+    /** Any thread: a chunk the receiver kept for a suspended handler goes back to the loop's pool, on the loop's thread. */
+    fun giveBackKept(chunk: PlatformBuffer) {
+        reader.keptReturned(chunk)
+        submit(Job.ReturnKept)
+    }
 
     /** Any thread, once: reads and writes still waiting fail, and the loop lets go of the channel. */
     fun close(cause: Throwable = SocketClosedException.General("Socket is closed.")) {
@@ -326,10 +332,8 @@ internal class TcpSeat(
                 Job.ArmRead -> want(Ops.READ)
                 Job.ArmWrite -> if (key is Key.Detached) gathers.abandon(closedCause()) else want(Ops.WRITE)
                 Job.ArmConnect -> want(Ops.CONNECT)
-                Job.StartPush -> {
-                    reader.startPush()
-                    want(Ops.READ)
-                }
+                Job.StartPush -> if (reader.startPush()) want(Ops.READ)
+                Job.ReturnKept -> reader.returnKept()
                 Job.Gather -> gathers.resume()
                 Job.Detach -> {
                     gathers.abandon(closedCause())

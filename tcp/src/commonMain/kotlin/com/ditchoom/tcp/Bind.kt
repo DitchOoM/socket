@@ -64,7 +64,7 @@ internal suspend fun bindOn(
             return Outcome.failed(NotBound(port, (e as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(e.toString())))
         }
     if (config.reach === TransportConfig.Reach.Os) budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port()))
-    return Outcome.ok(SocketServer(server, accepted, config.watch))
+    return Outcome.ok(SocketServer(server, accepted, config.watch, config.slowStep))
 }
 
 /**

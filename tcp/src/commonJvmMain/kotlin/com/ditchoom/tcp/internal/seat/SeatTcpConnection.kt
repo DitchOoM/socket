@@ -281,7 +281,7 @@ internal abstract class SeatTcpConnection(
         // TLS decrypts in the reader's own turn: no loop to hand it to. A worker runs the same callback.
         if (tlsHandler != null || !::seat.isInitialized || onAndroidMainThread()) return receiver.runOnWorkers(this)
         if (!readMutex.tryLock()) return TcpReceiving.NotReceiving.AlreadyReading
-        receiver.attach(replies) { seat.resumePush() }
+        receiver.attach(replies, { seat.resumePush() }, { chunk -> seat.giveBackKept(chunk) })
         return when (val installed = seat.push(receiver, PushEnds { state -> receiver.onEnd(endOf(state)) })) {
             PushInstall.Installed -> {
                 receiving = true
