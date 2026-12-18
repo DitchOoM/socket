@@ -7,7 +7,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportStream
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.read
@@ -57,9 +57,9 @@ class Http3WebTransportFacadeTest {
         onSession: suspend (com.ditchoom.http.h3.webtransport.WebTransportSession) -> Unit = {},
         block: suspend (port: Int) -> R,
     ): R =
-        withHttp3Server(
+        bindHttp3(
             Quiche,
-            tlsConfig = tls,
+            tls = tls,
             quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
             webTransport = WebTransportUse.On(),
             onWebTransport = { offer ->

@@ -9,7 +9,7 @@ import kotlinx.coroutines.*
 
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        withHttp3Connection(Quiche, s, n) {
+        connectHttp3(Quiche, s, n) {
             val r = request(Http3Request(method = "GET", authority = s, path = "/"))
             r.close()
         }

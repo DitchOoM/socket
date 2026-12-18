@@ -15,8 +15,8 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.withHttp3Connection
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.client.connectHttp3
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.CellularStandby
@@ -226,16 +226,16 @@ class AndroidMainThreadSafetyTests {
     @Test
     fun http3ServerAndRequest() =
         onMainThread {
-            withHttp3Server(
+            bindHttp3(
                 Quiche,
                 port = 0,
-                tlsConfig = tls,
+                tls = tls,
                 quicOptions = h3Options,
-                connectionOptions = transport,
+                config = transport,
                 onRequest = { response.send(204) },
             ) {
                 val status =
-                    withHttp3Connection(Quiche, "localhost", port, h3Options, transport.withConnectTimeout(10.seconds)) {
+                    connectHttp3(Quiche, "localhost", port, h3Options, transport.withConnectTimeout(10.seconds)) {
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         try {
                             response.readFullBody().freeIfNeeded()

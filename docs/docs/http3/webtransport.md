@@ -24,11 +24,11 @@ receiver, and it is closed when the block ends (cleanly after a return). The cal
 session was established, in which case the block did not run:
 
 ```kotlin
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 
-withHttp3Connection(Quiche, "example.com", port = 443, webTransport = WebTransportUse.On()) {
+connectHttp3(Quiche, "example.com", port = 443, webTransport = WebTransportUse.On()) {
     val connected =
         connectWebTransport(WebTransportRequest(authority = "example.com", path = "/wt")) {
             // this: WebTransportSession
@@ -45,13 +45,13 @@ The **server** supplies an `onWebTransport` handler that receives each CONNECT a
 and runs a block with the session as its receiver; `reject(status)` refuses:
 
 ```kotlin
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 
-withHttp3Server(
+bindHttp3(
     Quiche,
     port = 0,
-    tlsConfig = QuicTlsConfig("cert.pem", "key.pem"),
+    tls = QuicTlsConfig("cert.pem", "key.pem"),
     webTransport = WebTransportUse.On(),
     onWebTransport = { offer ->
         if (offer.path == "/wt") {
@@ -76,7 +76,7 @@ A browser can reach a server with no DNS name and no CA-issued certificate throu
 `peerCertificates` mints one; hand its `hash` to the browser over your own signalling channel:
 
 ```kotlin given="signalling: Signalling"
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -84,7 +84,7 @@ import com.ditchoom.quic.trust.PeerCertificateSupport
 when (val certificates = Quiche.peerCertificates) {
     is PeerCertificateSupport.Available -> certificates.mint().use { certificate ->
         signalling.publish(certificate.hash) // browser: { algorithm: "sha-256", value: <hash bytes> }
-        withHttp3Server(
+        bindHttp3(
             Quiche,
             certificate = certificate,
             webTransport = WebTransportUse.On(WebTransportLimits(sessions = 4u)),

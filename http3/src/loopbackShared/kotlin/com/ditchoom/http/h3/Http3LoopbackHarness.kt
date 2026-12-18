@@ -68,7 +68,7 @@ abstract class Http3LoopbackHarness {
     internal open fun emitDiagnostics(report: String) = println(report)
 
     // `.forHttp3Server()` / `.forHttp3Client()` are applied to match exactly what the production
-    // withHttp3Server / withHttp3Connection entry points apply at their boundary: the loopback SERVER
+    // bindHttp3 / connectHttp3 entry points apply at their boundary: the loopback SERVER
     // here is built on a raw QuicListener.bind, so without it it would run a transport config production never
     // uses (no incoming unidirectional streams on a client, QUIC's abort codes instead of HTTP/3's).
     //
@@ -99,7 +99,7 @@ abstract class Http3LoopbackHarness {
     // QUIC stream I/O is zero-copy: it reads each buffer's native address. On Kotlin/Native,
     // BufferFactory.Default allocates heap (no native memory), so frame/body buffers MUST come from
     // a native-memory-backed factory (deterministic()) — the same choice QuicServerTestSuite and the
-    // live interop test make. Both the client (withHttp3Connection's bootstrap + request frames) and
+    // live interop test make. Both the client (connectHttp3's bootstrap + request frames) and
     // the server (Http3LoopbackServer) allocate through this.
     internal val connectionOptions = TransportConfig.Default.withBufferFactory(BufferFactory.deterministic())
 
@@ -115,7 +115,7 @@ abstract class Http3LoopbackHarness {
      * actually arrived, or until a bounded deadline expires (issue #305).
      *
      * Replaces a fixed `delay(300) // let the WT_CLOSE_SESSION capsule + FIN flush before teardown`.
-     * The call sites sit at the end of a `withHttp3Connection` block, and leaving that block tears the
+     * The call sites sit at the end of a `connectHttp3` block, and leaving that block tears the
      * QUIC connection down — so a capsule the session has queued but whose datagram the driver has not
      * flushed yet dies with the connection, and the server never sees the close. The `CompletableDeferred`
      * the assertion already reads is exactly the "it arrived" evidence, so wait for THAT instead of
@@ -131,8 +131,8 @@ abstract class Http3LoopbackHarness {
 
     // --- the 5.0 entry points as this suite calls them: a connect or serve that answers why not fails the test ---
 
-    /** [com.ditchoom.http.h3.client.withHttp3Connection], its block's value, or the test fails with why there is none. */
-    internal suspend fun <R> withHttp3Connection(
+    /** [com.ditchoom.http.h3.client.connectHttp3], its block's value, or the test fails with why there is none. */
+    internal suspend fun <R> connectHttp3(
         hostname: String,
         port: Int,
         quicOptions: QuicOptions,
@@ -143,19 +143,19 @@ abstract class Http3LoopbackHarness {
         block: suspend Http3Connection.() -> R,
     ): R =
         com.ditchoom.http.h3.client
-            .withHttp3Connection(
+            .connectHttp3(
                 Quiche,
                 hostname,
                 port,
                 quicOptions,
                 connectionOptions.withConnectTimeout(timeout),
-                maxPushId,
-                webTransport,
-                block,
+                maxPushId = maxPushId,
+                webTransport = webTransport,
+                block = block,
             ).getOrElse { fail("HTTP/3 client to $hostname:$port not connected: $it") }
 
-    /** [com.ditchoom.http.h3.server.withHttp3Server], its block's value, or the test fails with why nothing is served. */
-    internal suspend fun <R> withHttp3Server(
+    /** [com.ditchoom.http.h3.server.bindHttp3], its block's value, or the test fails with why nothing is served. */
+    internal suspend fun <R> bindHttp3(
         port: Int,
         tlsConfig: QuicTlsConfig,
         quicOptions: QuicOptions,
@@ -167,12 +167,12 @@ abstract class Http3LoopbackHarness {
         block: suspend Http3Server.() -> R,
     ): R =
         com.ditchoom.http.h3.server
-            .withHttp3Server(
+            .bindHttp3(
                 Quiche,
+                tls = tlsConfig,
                 port = port,
-                tlsConfig = tlsConfig,
                 quicOptions = quicOptions,
-                connectionOptions = connectionOptions,
+                config = connectionOptions,
                 qpackCapacity = qpackCapacity.bytes,
                 webTransport = webTransport,
                 onWebTransport = onWebTransport,

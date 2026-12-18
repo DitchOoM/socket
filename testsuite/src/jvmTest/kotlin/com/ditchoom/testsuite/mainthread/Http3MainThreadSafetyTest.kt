@@ -4,8 +4,8 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.withHttp3Connection
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.client.connectHttp3
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -27,18 +27,18 @@ class Http3MainThreadSafetyTest {
     @Test
     fun serverAndRequest() =
         runOnMainLike {
-            withHttp3Server(
+            bindHttp3(
                 Quiche,
                 port = 0,
-                tlsConfig = QuicFixtures.tlsConfig(),
+                tls = QuicFixtures.tlsConfig(),
                 quicOptions = options,
-                connectionOptions = transport,
+                config = transport,
                 onRequest = { response.send(204) },
             ) {
-                assertOnMainLike("withHttp3Server bind")
+                assertOnMainLike("bindHttp3 bind")
                 val status =
-                    withHttp3Connection(Quiche, "localhost", port, options, transport.withConnectTimeout(10.seconds)) {
-                        assertOnMainLike("withHttp3Connection")
+                    connectHttp3(Quiche, "localhost", port, options, transport.withConnectTimeout(10.seconds)) {
+                        assertOnMainLike("connectHttp3")
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         assertOnMainLike("request")
                         try {

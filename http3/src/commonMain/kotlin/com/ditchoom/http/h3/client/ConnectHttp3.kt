@@ -1,0 +1,217 @@
+@file:OptIn(
+    com.ditchoom.quic.InternalQuicApi::class,
+    com.ditchoom.sansio.ExperimentalSansIoApi::class,
+    com.ditchoom.transport.InternalSocketApi::class,
+)
+
+package com.ditchoom.http.h3.client
+
+import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.Http3TransportException
+import com.ditchoom.http.h3.QuicLink
+import com.ditchoom.http.h3.webtransport.WebTransportTransport
+import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.http.h3.webtransport.routing
+import com.ditchoom.http.h3.webtransport.transport
+import com.ditchoom.http.h3.webtransport.withWebTransportDatagrams
+import com.ditchoom.io.IoDsl
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.IncomingStreams
+import com.ditchoom.quic.QuicAbortCodes
+import com.ditchoom.quic.QuicAppErrorCode
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.QuicEngine
+import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.connectQuic
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.connectionScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
+
+/**
+ * A client's options for HTTP/3: the server may open its control, QPACK and push streams, which are
+ * unidirectional, and no bidirectional stream, which an HTTP/3 server never opens (RFC 9114 §6); and a
+ * stream the library resets itself carries an HTTP/3 code. A caller's own [IncomingStreams.Accept] and
+ * [QuicAbortCodes] are kept. For [WebTransportTransport.On] datagrams are on and the client accepts bidirectional
+ * streams too, which a server opens for a WebTransport session.
+ */
+internal fun QuicOptions.forHttp3Client(transport: WebTransportTransport = WebTransportTransport.Off): QuicOptions =
+    withHttp3AbortCodes().withWebTransportDatagrams(transport).let {
+        when (it.incomingStreams) {
+            is IncomingStreams.Accept -> it
+            IncomingStreams.ByRole, IncomingStreams.Refuse ->
+                it.withIncomingStreams(IncomingStreams.Accept(bidirectional = transport.clientBidirectionalLimit()))
+        }
+    }
+
+/**
+ * A server's options for HTTP/3: clients may open request streams and their control and QPACK streams, and
+ * a stream the library resets itself carries an HTTP/3 code. A caller's own [IncomingStreams.Accept] and
+ * [QuicAbortCodes] are kept. For [WebTransportTransport.On] datagrams are on.
+ */
+internal fun QuicOptions.forHttp3Server(transport: WebTransportTransport = WebTransportTransport.Off): QuicOptions =
+    withHttp3AbortCodes().withWebTransportDatagrams(transport).let {
+        when (it.incomingStreams) {
+            is IncomingStreams.Accept -> it
+            IncomingStreams.ByRole, IncomingStreams.Refuse -> it.withIncomingStreams(IncomingStreams.Accept())
+        }
+    }
+
+/**
+ * The library's own stream resets in HTTP/3's code space (RFC 9114 §8.1): a handler that threw is
+ * `H3_INTERNAL_ERROR`, a write cut short `H3_REQUEST_CANCELLED`, a refused frame `H3_FRAME_ERROR`, and a
+ * direction left unread `H3_NO_ERROR`. QUIC's defaults are not HTTP/3 codes.
+ */
+private fun QuicOptions.withHttp3AbortCodes(): QuicOptions = if (abortCodes == QuicAbortCodes()) withAbortCodes(HTTP3_ABORT_CODES) else this
+
+private val HTTP3_ABORT_CODES =
+    QuicAbortCodes(
+        handlerFailed = QuicAppErrorCode(Http3ErrorCode.INTERNAL_ERROR),
+        writeCut = QuicAppErrorCode(Http3ErrorCode.REQUEST_CANCELLED),
+        brokenFrame = QuicAppErrorCode(Http3ErrorCode.FRAME_ERROR),
+        leftUnread = QuicAppErrorCode(Http3ErrorCode.NO_ERROR),
+    )
+
+// HTTP/3 opens on an owner (`ConnectionScope`), as QUIC does: `connectHttp3`, in three forms. The plain form answers the connection,
+// which ends with the owner (or at once through its own `close(how)`); the block form on the owner runs a block on it and ends it
+// with the block; the block form with no owner makes one for the block.
+
+/**
+ * Connects to [host]:[port] over QUIC, run by [engine], with the `h3` ALPN, bootstraps HTTP/3 (RFC 9114) and answers the connection,
+ * or why there is none, as [connectQuic] does. The connection belongs to this owner: its shutdown, graceful or not, ends it
+ * (a graceful end takes no new request and waits for the ones in flight, within its limit), and a connection that ended by itself
+ * leaves the owner. [onThrow] is what a throw out of one of its stream blocks cuts. [TransportConfig.connectTimeout] of [config]
+ * bounds the connect. Close every [Http3Response]: a response left open keeps its request in flight, and a graceful end waits for it.
+ *
+ * Bootstrapping opens the client control + QPACK encoder/decoder unidirectional streams and sends the client SETTINGS. The
+ * server may open unidirectional streams whatever [QuicOptions.incomingStreams] says, unless it says [IncomingStreams.Accept]: HTTP/3
+ * needs them.
+ *
+ * Server push (RFC 9114 §4.6) is opt-in via [maxPushId] (default -1 = disabled): set it >= 0 to send MAX_PUSH_ID and consume
+ * server pushes through [Http3Connection.pushes].
+ *
+ * With [WebTransportUse.On] the client advertises WebTransport, turns QUIC datagrams on and lets the server open bidirectional
+ * streams, so [Http3Connection.connectWebTransport] can open sessions.
+ */
+suspend fun ConnectionScope.connectHttp3(
+    engine: QuicEngine,
+    host: String,
+    port: Int = 443,
+    quicOptions: QuicOptions = QuicOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    maxPushId: Long = -1,
+    webTransport: WebTransportUse = WebTransportUse.Off,
+): Outcome<Http3Connection> =
+    connectQuic(engine, host, port, H3, quicOptions.forHttp3Client(webTransport.transport()), config, onThrow)
+        .fold({ connection -> bootstrapped(connection, config, maxPushId, webTransport) }, { Outcome.failed(it) })
+
+/**
+ * [connectHttp3] on this owner, then [block] with the connection as its receiver. When [block] ends the requests still in flight
+ * are cut with `H3_REQUEST_CANCELLED` (a response is valid while its block runs) and the connection closes: gracefully after a
+ * return or a cancellation, as [onThrow] says after a throw (which goes on to the caller). The failure is only the connect's;
+ * [block] did not run then.
+ */
+suspend fun <R> ConnectionScope.connectHttp3(
+    engine: QuicEngine,
+    host: String,
+    port: Int = 443,
+    quicOptions: QuicOptions = QuicOptions.Default,
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    maxPushId: Long = -1,
+    webTransport: WebTransportUse = WebTransportUse.Off,
+    block: @IoDsl suspend Http3Connection.() -> R,
+): Outcome<R> =
+    connectHttp3(engine, host, port, quicOptions, config, onThrow, maxPushId, webTransport)
+        .fold({ connection -> Outcome.ok(connection.ran(onThrow, block)) }, { Outcome.failed(it) })
+
+/** [connectHttp3] with an owner of its own for [block]: the connection ends when [block] does. The owner's [config] and [onThrow] are the connect's. */
+suspend fun <R> connectHttp3(
+    engine: QuicEngine,
+    host: String,
+    port: Int = 443,
+    quicOptions: QuicOptions = QuicOptions.Default,
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    maxPushId: Long = -1,
+    webTransport: WebTransportUse = WebTransportUse.Off,
+    block: @IoDsl suspend Http3Connection.() -> R,
+): Outcome<R> =
+    connectionScope(config, onThrow) {
+        connectHttp3(engine, host, port, quicOptions, config, onThrow, maxPushId, webTransport, block)
+    }
+
+/** How a connection's block ended. */
+private enum class BlockEnding { Returned, Cancelled, Threw }
+
+/** Runs [block] as this connection's block: when it ends, the requests still in flight are cut and the connection closes as the block's end says. */
+private suspend fun <R> Http3Connection.ran(
+    onThrow: OnThrow,
+    block: @IoDsl suspend Http3Connection.() -> R,
+): R {
+    var ending = BlockEnding.Cancelled
+    try {
+        return block().also { ending = BlockEnding.Returned }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        ending = BlockEnding.Threw
+        throw t
+    } finally {
+        withContext(NonCancellable) {
+            cutRequestsInFlight()
+            when (ending) {
+                BlockEnding.Returned, BlockEnding.Cancelled -> close(Shutdown.Graceful())
+                BlockEnding.Threw ->
+                    when (onThrow) {
+                        OnThrow.Cut -> link.connection.closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
+                        OnThrow.Finish -> close(Shutdown.Graceful())
+                    }
+            }
+        }
+    }
+}
+
+/**
+ * Bootstraps the HTTP/3 client role over [connection], which the owner already holds, in a scope of its own that ends with the
+ * connection. A connection that ended during the bootstrap is closed and answered as a connect that failed.
+ */
+internal suspend fun bootstrapped(
+    connection: QuicConnection,
+    config: TransportConfig,
+    maxPushId: Long,
+    webTransport: WebTransportUse,
+): Outcome<Http3Connection> {
+    val link = QuicLink(connection, config)
+    val job = SupervisorJob()
+    val scope = CoroutineScope(job + connection.dispatcher + CoroutineName("h3-client"))
+    // After the connection's end, every reader of it has returned its buffers once the scope's children are done.
+    job.invokeOnCompletion { link.releasePool() }
+    connection.onEnded { job.complete() }
+    try {
+        return Outcome.ok(Http3Connection.bootstrap(scope, link, config, maxPushId, webTransport.routing(link, config)))
+    } catch (e: CancellationException) {
+        withContext(NonCancellable) { connection.close(Shutdown.Immediate) }
+        throw e
+    } catch (e: Http3TransportException) {
+        withContext(NonCancellable) { connection.close(Shutdown.Immediate) }
+        return Outcome.failed(Unreachable(ConnectionFailureReason.Unknown("HTTP/3 setup: $e")))
+    }
+}
+
+/** The one protocol an HTTP/3 endpoint offers. */
+internal val H3: Alpn = Alpn(ApplicationProtocol.Http3)

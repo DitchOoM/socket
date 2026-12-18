@@ -145,20 +145,20 @@ See the [Trace Capture & Retrace][trace-docs] guide for per-connection server si
 ```kotlin given="out: WriteBuffer"
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.request
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportLimits
 import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 
 // HTTP/3 client request/response
-withHttp3Connection(Quiche, "example.com", 443) {
+connectHttp3(Quiche, "example.com", 443) {
     request(Http3Request(method = "GET", authority = "example.com", path = "/")) {
         body.readEach { readInto(out) } // `this` is the response; it is released when the block ends
     }
 }
 
 // WebTransport session with its own multiplexed streams + datagrams
-withHttp3Connection(Quiche, "example.com", 443, webTransport = WebTransportUse.On(WebTransportLimits(sessions = 4u))) {
+connectHttp3(Quiche, "example.com", 443, webTransport = WebTransportUse.On(WebTransportLimits(sessions = 4u))) {
     connectWebTransport(WebTransportRequest(authority = "example.com", path = "/wt")) { // this: WebTransportSession
         openStream {
             write(Ping(1), PingEncoder, SendEnd.Finish)

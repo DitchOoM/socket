@@ -2,7 +2,7 @@
 
 External, deterministic proof of our HTTP/3 server's error-path conformance, using
 [**h3spec**](https://github.com/kazu-yamamoto/h3spec) (kazu-yamamoto) as the probing client against our
-**production** [`withHttp3Server`](../src/commonMain/kotlin/com/ditchoom/http/h3/server/WithHttp3Server.kt).
+**production** [`bindHttp3`](../src/commonMain/kotlin/com/ditchoom/http/h3/server/BindHttp3.kt).
 
 h3spec opens a QUIC/HTTP3 connection and sends a fixed battery of malformed / edge-case HTTP/3 — a first
 control frame that isn't SETTINGS, duplicate / reserved-HTTP2 setting ids, a second SETTINGS, frames on

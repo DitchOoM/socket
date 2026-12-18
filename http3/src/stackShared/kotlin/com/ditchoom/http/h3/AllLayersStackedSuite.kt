@@ -216,7 +216,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
     /** One HTTP/3 request and one WebTransport session on one QUIC connection, both ends observed. */
     private suspend fun quicHttp3WebTransport(config: TransportConfig) {
         val on = WebTransportUse.On(WebTransportLimits(sessions = 4u))
-        withHttp3Server(
+        bindHttp3(
             port = 0,
             tlsConfig = testTlsConfig(),
             quicOptions = serverQuicOptions,
@@ -225,7 +225,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
             onRequest = { response.send(404) },
         ) {
-            withHttp3Connection("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on) {
+            connectHttp3("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on) {
                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/stack"))
                 try {
                     assertEquals(404, response.status)

@@ -5,7 +5,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
  * Real-world **HTTP/3 interop** smoke test: can our client issue a `GET /` to production `h3`
  * servers (Cloudflare, Google — different server stacks, real CT-logged certs) and read back a
  * decoded response? This is the end-to-end exercise of the whole stack — QUIC handshake +
- * [withHttp3Connection] bootstrap (control/QPACK streams + SETTINGS) + [Http3Connection.request]
+ * [connectHttp3] bootstrap (control/QPACK streams + SETTINGS) + [Http3Connection.request]
  * (QPACK static-table HEADERS + half-close) + response decode (QPACK incl. Huffman, since these
  * servers Huffman-code response headers) — that the scripted unit tests can't cover.
  *
@@ -62,12 +62,12 @@ class Http3PublicEndpointInteropTests {
                         PublicEndpointAttempt.run("$host:$port", ENDPOINT_BUDGET) {
                             resolve(host)
                             enter("handshake")
-                            withHttp3Connection(
+                            connectHttp3(
                                 Quiche,
                                 host,
                                 port,
                                 observing(QuicOptions.Default),
-                                connectionOptions = connectionOptions.withConnectTimeout(8.seconds),
+                                config = connectionOptions.withConnectTimeout(8.seconds),
                             ) {
                                 enter("request")
                                 val response = request(Http3Request(method = "GET", authority = host, path = "/"))

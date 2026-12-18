@@ -7,7 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
-import com.ditchoom.http.h3.client.withHttp3
+import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -93,7 +93,7 @@ class Http3BodyAtCloseVirtualTest {
             val requesting =
                 launch {
                     runCatching {
-                        client.withHttp3 {
+                        client.overHttp3 {
                             request(
                                 "POST",
                                 "localhost",
@@ -169,7 +169,7 @@ class Http3BodyAtCloseVirtualTest {
             val requesting =
                 launch {
                     runCatching {
-                        client.withHttp3 {
+                        client.overHttp3 {
                             val response =
                                 request(
                                     com.ditchoom.http.h3.client

@@ -29,7 +29,7 @@ import com.ditchoom.http.h2.H2Client
 import com.ditchoom.http.h2.H2Settings
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.withHttp3Connection
+import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
@@ -147,7 +147,7 @@ internal fun CompareTarget.resolution(): NameResolution =
     )
 
 /**
- * This library's HTTP/3: one [Http3Connection] from `withHttp3Connection` with the default options but the pinned
+ * This library's HTTP/3: one [Http3Connection] from `connectHttp3` with the default options but the pinned
  * anchor, held open by a thread of its own. [store] is where its session ticket goes: [QuicSessionStore.NotKept] for a
  * full handshake, the default for a resumed one.
  */
@@ -165,7 +165,7 @@ internal class OursH3Client(
             try {
                 runBlocking(Dispatchers.IO) {
                     val outcome =
-                        withHttp3Connection(
+                        connectHttp3(
                             Quiche,
                             CompareTarget.NAME,
                             target.port,

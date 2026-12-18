@@ -74,8 +74,8 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * WebTransport over HTTP/3 on a real QUIC connection: a [com.ditchoom.http.h3.client.withHttp3Connection] client opening
- * sessions on a [com.ditchoom.http.h3.server.withHttp3Server] that answers each Extended CONNECT through its
+ * WebTransport over HTTP/3 on a real QUIC connection: a [com.ditchoom.http.h3.client.connectHttp3] client opening
+ * sessions on a [com.ditchoom.http.h3.server.bindHttp3] that answers each Extended CONNECT through its
  * `onWebTransport` handler. Both ends are the production entry points, so the wiring (SETTINGS, QUIC options, the
  * CONNECT's answer, streams and datagrams) is proved end to end, on each platform that subclasses this.
  */
@@ -91,7 +91,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
         afterClient: suspend (R) -> Unit = {},
         client: suspend Http3Connection.() -> R,
     ): R =
-        withHttp3Server(
+        bindHttp3(
             port = 0,
             tlsConfig = testTlsConfig(),
             quicOptions = serverQuicOptions,
@@ -101,7 +101,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             onRequest = { response.send(404) },
         ) {
             val result =
-                withHttp3Connection(
+                connectHttp3(
                     "localhost",
                     port,
                     clientQuicOptions,
@@ -726,7 +726,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                     try {
                         // One HTTP/3 connection does a plain request and a WebTransport session.
                         val h3 =
-                            withHttp3Connection(
+                            connectHttp3(
                                 "localhost",
                                 port,
                                 clientQuicOptions,

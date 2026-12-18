@@ -3,7 +3,7 @@
 package com.ditchoom.http.h3.h3spec
 
 import com.ditchoom.buffer.bytes
-import com.ditchoom.http.h3.server.withHttp3Server
+import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.Tracing
@@ -18,7 +18,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * A standalone HTTP/3 server that boots the PRODUCTION [withHttp3Server] for the external **h3spec**
+ * A standalone HTTP/3 server that boots the PRODUCTION [bindHttp3] for the external **h3spec**
  * conformance client (github.com/kazu-yamamoto/h3spec) to probe. h3spec sends fixed malformed / edge
  * HTTP/3 and asserts the server closes the connection with the RFC 9114 §8.1 error code the spec
  * mandates — the external proof of the Phase-0 / STEP-1 typed [com.ditchoom.http.h3.Http3Violation]
@@ -48,10 +48,10 @@ fun main() {
 
     val traceDir = System.getenv("H3SPEC_TRACE_DIR").orEmpty()
     recordedBlocking {
-        withHttp3Server(
+        bindHttp3(
             Quiche,
             port = requestedPort,
-            tlsConfig = QuicTlsConfig(certChainPath = certPath, privKeyPath = keyPath),
+            tls = QuicTlsConfig(certChainPath = certPath, privKeyPath = keyPath),
             quicOptions = if (traceDir.isEmpty()) QuicOptions.Default else tracedTo(File(traceDir).apply { mkdirs() }),
             qpackCapacity = qpackCapacity.bytes,
             // h3spec exercises framing / control-stream / error-path behaviour, not body content, so a

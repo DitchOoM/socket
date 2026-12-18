@@ -541,6 +541,7 @@ abstract interface com.ditchoom.quic/QuicConnection { // com.ditchoom.quic/QuicC
     abstract suspend fun stats(): com.ditchoom.quic/QuicStatsRead // com.ditchoom.quic/QuicConnection.stats|stats(){}[0]
     open fun blockEnded() // com.ditchoom.quic/QuicConnection.blockEnded|blockEnded(){}[0]
     open fun changeStandbyLink(com.ditchoom.quic/StandbyLink): com.ditchoom.quic/StandbyLinkChange // com.ditchoom.quic/QuicConnection.changeStandbyLink|changeStandbyLink(com.ditchoom.quic.StandbyLink){}[0]
+    open fun layerAbove(com.ditchoom.quic/QuicLayerAbove) // com.ditchoom.quic/QuicConnection.layerAbove|layerAbove(com.ditchoom.quic.QuicLayerAbove){}[0]
     open fun onEnded(kotlin/Function0<kotlin/Unit>) // com.ditchoom.quic/QuicConnection.onEnded|onEnded(kotlin.Function0<kotlin.Unit>){}[0]
     open fun ownedWith(com.ditchoom.transport/OnThrow) // com.ditchoom.quic/QuicConnection.ownedWith|ownedWith(com.ditchoom.transport.OnThrow){}[0]
     open suspend fun closeAs(com.ditchoom.transport/Shutdown, com.ditchoom.sansio/CloseAsker, com.ditchoom.transport/UnfinishedWhy): com.ditchoom.transport/ShutdownReport // com.ditchoom.quic/QuicConnection.closeAs|closeAs(com.ditchoom.transport.Shutdown;com.ditchoom.sansio.CloseAsker;com.ditchoom.transport.UnfinishedWhy){}[0]
@@ -571,6 +572,11 @@ abstract interface com.ditchoom.quic/QuicEngine { // com.ditchoom.quic/QuicEngin
 
     abstract suspend fun connect(com.ditchoom.quic/QuicPeer, com.ditchoom.quic/QuicOptions, com.ditchoom.transport/TransportConfig, kotlin.time/Duration): com.ditchoom.quic/QuicConnect<com.ditchoom.quic/QuicConnection> // com.ditchoom.quic/QuicEngine.connect|connect(com.ditchoom.quic.QuicPeer;com.ditchoom.quic.QuicOptions;com.ditchoom.transport.TransportConfig;kotlin.time.Duration){}[0]
     abstract suspend fun serve(kotlin/Int, kotlin/String, com.ditchoom.quic/QuicTlsConfig, com.ditchoom.quic/QuicOptions): com.ditchoom.quic/QuicServe<com.ditchoom.quic/QuicListener> // com.ditchoom.quic/QuicEngine.serve|serve(kotlin.Int;kotlin.String;com.ditchoom.quic.QuicTlsConfig;com.ditchoom.quic.QuicOptions){}[0]
+}
+
+abstract interface com.ditchoom.quic/QuicLayerAbove { // com.ditchoom.quic/QuicLayerAbove|null[0]
+    abstract fun owed(com.ditchoom.sansio/Where.Link, com.ditchoom.transport/UnfinishedWhy): kotlin.collections/List<com.ditchoom.transport/Unfinished> // com.ditchoom.quic/QuicLayerAbove.owed|owed(com.ditchoom.sansio.Where.Link;com.ditchoom.transport.UnfinishedWhy){}[0]
+    abstract suspend fun finish() // com.ditchoom.quic/QuicLayerAbove.finish|finish(){}[0]
 }
 
 abstract interface com.ditchoom.quic/QuicListener { // com.ditchoom.quic/QuicListener|null[0]

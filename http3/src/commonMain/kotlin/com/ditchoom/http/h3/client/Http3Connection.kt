@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class, InternalSocketApi::class)
+@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class, InternalSocketApi::class, com.ditchoom.quic.InternalQuicApi::class)
 
 package com.ditchoom.http.h3.client
 
@@ -24,6 +24,7 @@ import com.ditchoom.http.h3.Http3Fault
 import com.ditchoom.http.h3.Http3Frame
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3FrameType
+import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.Http3MessageRules
 import com.ditchoom.http.h3.Http3Setting
 import com.ditchoom.http.h3.Http3SettingId
@@ -47,6 +48,7 @@ import com.ditchoom.http.h3.QpackInstructionReader
 import com.ditchoom.http.h3.QpackStream
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.RequestNotSent
+import com.ditchoom.http.h3.RequestsInFlight
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.SettingsReceived
 import com.ditchoom.http.h3.StreamFrames
@@ -85,6 +87,8 @@ import com.ditchoom.http.h3.webtransport.WebTransportWire
 import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.io.IoDsl
+import com.ditchoom.quic.QuicConnectionEnd
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.sansio.call.Interceptors
@@ -92,6 +96,8 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -161,7 +167,7 @@ internal fun validatePeerSettings(entries: List<Http3Setting>): Http3Settings {
  * opens, reading each one's type prefix and dispatching it. The peer's control stream resolves
  * [peerSettings].
  *
- * The connection's lifetime is the block it is handed to ([withHttp3Connection] or [withHttp3]):
+ * The connection's lifetime is the block it is handed to ([connectHttp3]):
  * the control/QPACK streams stay open (sending FIN on the control stream is a protocol error),
  * and the QUIC connection closes when the block returns.
  *
@@ -191,6 +197,12 @@ class Http3Connection private constructor(
     private val webTransport: WebTransportRouting,
 ) {
     private val pool: BufferPool = link.pool
+
+    // The requests in flight: a graceful end waits for them, and a close that did not wait lists them as unfinished.
+    private val flights = RequestsInFlight()
+
+    // What the QUIC connection's close asks of this connection: stop taking requests, then wait for the ones in flight.
+    private val layer = Http3Layer(flights) { flights.refuseNew() }
 
     /**
      * The [BufferFactory] this connection allocates from: the QUIC connection's own, whose memory a stream
@@ -365,8 +377,10 @@ class Http3Connection private constructor(
                 request.headers,
                 if (body == null) SendEnd.Finish else SendEnd.More,
             )
-        if (body != null) cancelOnThrow(stream) { Http3StreamWriter.writeBody(stream, body, Http3DataPiece(), SendEnd.Finish) }
-        return readResponse(stream, request.method)
+        return inFlight(stream) {
+            if (body != null) cancelOnThrow(stream) { Http3StreamWriter.writeBody(stream, body, Http3DataPiece(), SendEnd.Finish) }
+            readResponse(stream, request.method)
+        }
     }
 
     /**
@@ -400,10 +414,27 @@ class Http3Connection private constructor(
         body: suspend Http3RequestBody.() -> Unit,
     ): Http3Response {
         val stream = openRequestStream(method, scheme, authority, path, headers, SendEnd.More)
-        cancelOnThrow(stream) { Http3RequestBody(stream).body() }
-        stream.finish()
-        return readResponse(stream, method)
+        return inFlight(stream) {
+            cancelOnThrow(stream) { Http3RequestBody(stream).body() }
+            stream.finish()
+            readResponse(stream, method)
+        }
     }
+
+    /**
+     * Runs [exchange], a request on [stream]; the request stays in flight until its response is closed, and leaves flight when
+     * [exchange] ends without one.
+     */
+    private suspend inline fun inFlight(
+        stream: H3Stream,
+        exchange: () -> Http3Response,
+    ): Http3Response =
+        try {
+            exchange()
+        } catch (t: Throwable) {
+            stream.leaveFlight()
+            throw t
+        }
 
     /**
      * Runs [write], a request body going out on [stream]; when it throws, or its coroutine is cancelled, the request is
@@ -599,11 +630,39 @@ class Http3Connection private constructor(
             }
         // No stream is opened for a request the peer would refuse.
         checkSendable(fields)
+        if (!flights.accepting) throw closing()
         val stream = link.openStream()
-        writeHeadersFrame(stream, fields, end)
-        link.watch.requestStarted(H3Role.Client, stream, fields)
+        if (!stream.joinFlight(flights)) {
+            // This connection began to end between the check and the open: nothing of the request went out.
+            stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+            throw closing()
+        }
+        try {
+            writeHeadersFrame(stream, fields, end)
+            stream.flightSent()
+            link.watch.requestStarted(H3Role.Client, stream, fields)
+        } catch (t: Throwable) {
+            stream.leaveFlight()
+            throw t
+        }
         return stream
     }
+
+    /** A block over this connection ended: the requests still in flight are cut, as QUIC cuts the streams a block left open. */
+    internal suspend fun cutRequestsInFlight() = flights.cutAll(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled)
+
+    /** What a request answers when this connection is closing: the connection's end, by this side, with no error. */
+    private fun closing() =
+        Http3TransportException(Http3TransportFailure.Gone.ConnectionEnded(QuicConnectionEnd.ByASide.ByLocal(QuicError.NoError)))
+
+    /**
+     * Ends this connection [how] and answers what it left undelivered: [Shutdown.Graceful] takes no new request, waits for the
+     * ones in flight (until its limit), and closes the QUIC connection; [Shutdown.Immediate] closes it at once. The report lists
+     * the requests that had not ended as [Http3Unfinished], beside the connection's own [com.ditchoom.quic.QuicUnfinished]. A
+     * close of a connection that ended, or is ending, is one close: a later call answers the same report. The connection's owner
+     * ends it the same way.
+     */
+    suspend fun close(how: Shutdown = Shutdown.Graceful()): ShutdownReport = link.connection.close(how)
 
     /** Read a response off a request [stream]: the first HEADERS frame gives status + headers; body streams. */
     private suspend fun readResponse(
@@ -1515,7 +1574,10 @@ class Http3Connection private constructor(
             val qpackEncoder = link.openUniStream()
             val qpackDecoder = link.openUniStream()
             return Http3Connection(scope, link, options, control, qpackEncoder, qpackDecoder, maxPushId, webTransport)
-                .also { it.start() }
+                .also {
+                    it.start()
+                    link.connection.layerAbove(it.layer)
+                }
         }
     }
 }

@@ -8,7 +8,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.Http3Request
-import com.ditchoom.http.h3.client.withHttp3
+import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
@@ -105,7 +105,7 @@ class Http3CutBodyVirtualTest {
             var second: String? = null
             val requesting =
                 launch {
-                    client.withHttp3 {
+                    client.overHttp3 {
                         val response = request(Http3Request("GET", "localhost", "/cut"))
                         headRead = true
                         end =
@@ -185,7 +185,7 @@ class Http3CutBodyVirtualTest {
             var second: String? = null
             val requesting =
                 launch {
-                    client.withHttp3 {
+                    client.overHttp3 {
                         callerGot =
                             runCatching {
                                 request("POST", "localhost", "/up", headers = emptyList()) {
