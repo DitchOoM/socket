@@ -9,6 +9,7 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
+import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpListener
@@ -50,6 +51,7 @@ internal class SocketServer(
     private val server: TcpListener,
     private val accepted: Flow<TcpConnection>,
     private val watch: Watch = Watch.Off,
+    private val slowStep: SlowStep = SlowStep.Allowed,
 ) : BoundServer {
     override val port: Int get() = server.port()
 
@@ -84,7 +86,7 @@ internal class SocketServer(
         val at = LinkNames.next("tcp")
         val remotePort = socket.remotePort()
         watch.tell { Accepted(remotePort, at) }
-        socket.scopedReads.let { if (it is SocketReads) it.observe(watch, at) }
+        socket.scopedReads.let { if (it is SocketReads) it.observe(watch, at, slowStep) }
     }
 
     override fun toString(): String = "BoundServer($server)"

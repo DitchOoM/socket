@@ -4,6 +4,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.decode.LoopFrameAsk
+import com.ditchoom.transport.ChunkUse
 import com.ditchoom.transport.FrameFeed
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
@@ -356,23 +357,46 @@ internal class SeatReader(
         }
     }
 
-    /** Loop thread, once after [push]: what was read ahead goes to the receiver. */
-    fun startPush() {
-        val bytes = pending ?: return
+    /** Loop thread, once after [push]: what was read ahead goes to the receiver. Answers whether to read on. */
+    fun startPush(): Boolean {
+        val bytes = pending ?: return true
         pending = null
-        val feed = pushed ?: return buffers.giveBack(bytes)
+        val feed = pushed ?: return true.also { buffers.giveBack(bytes) }
+        return handOver(feed, bytes)
+    }
+
+    /** Loop thread: [buffer] to the receiver; it goes back to the pool unless the receiver keeps it. Answers whether to read on. */
+    private fun handOver(
+        feed: FrameFeed<*>,
+        buffer: PlatformBuffer,
+    ): Boolean {
+        var use = ChunkUse.Pause
         try {
-            feed.onChunk(bytes)
+            use = feed.onChunk(buffer)
         } finally {
-            buffers.giveBack(bytes)
+            if (use != ChunkUse.Kept) buffers.giveBack(buffer)
         }
+        return use == ChunkUse.Read
+    }
+
+    /** A chunk the receiver kept and has given back ([KeptChunks]): at most one, as one handler at a time keeps one. */
+    private val keptBack = AtomicReference<PlatformBuffer?>(null)
+
+    /** Any thread: the receiver is done with [chunk]; [returnKept] gives it back on the loop's thread. */
+    fun keptReturned(chunk: PlatformBuffer) {
+        check(keptBack.compareAndSet(null, chunk)) { "a receiver kept two chunks at once" }
+    }
+
+    /** Loop thread: the chunk the receiver gave back goes to the pool. */
+    fun returnKept() {
+        buffers.giveBack(keptBack.exchange(null) ?: return)
     }
 
     /** Loop thread: the channel is readable and a receiver has it. Returns whether read interest stays on. */
     private fun pushFor(): Boolean {
         val feed = pushed ?: return false
         // What was read ahead when the receiver took the connection is the stream's first bytes, whichever wake comes first.
-        startPush()
+        if (!startPush()) return false
         repeat(PUSH_READS_A_TURN) {
             val buffer = chunks.read()
             if (buffer is ReadState) {
@@ -380,13 +404,7 @@ internal class SeatReader(
                 return false
             }
             if (buffer !is PlatformBuffer) return true
-            val keep =
-                try {
-                    feed.onChunk(buffer)
-                } finally {
-                    buffers.giveBack(buffer)
-                }
-            if (!keep) return false
+            if (!handOver(feed, buffer)) return false
         }
         // A full turn of reads: the channel may hold more, and the selector says so again.
         return true

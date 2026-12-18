@@ -699,6 +699,7 @@ afterEvaluate {
             includeTestsMatching("com.ditchoom.tcp.internal.seat.*AllocationTest")
             includeTestsMatching("com.ditchoom.tcp.TlsRecordsAllocationTest")
             includeTestsMatching("com.ditchoom.tcp.TcpLoopCallbackAllocationTest")
+            includeTestsMatching("com.ditchoom.tcp.TcpSuspendHandlerAllocationTest")
             includeTestsMatching("com.ditchoom.tcp.internal.seat.LoopBuffersTest.aTakeAndGiveBackAllocateNothingOnceWarm")
             includeTestsMatching(
                 "com.ditchoom.tcp.internal.seat.SeatReaderUnreadTest.rawReadsWithUnreadRestsCostNothingBeyondTheReadersOwnFrames",

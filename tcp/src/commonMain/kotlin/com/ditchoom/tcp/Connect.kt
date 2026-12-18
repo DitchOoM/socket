@@ -88,7 +88,7 @@ private suspend fun observedDial(
             return answer.also { recorder.failed(failure) }
         }
     recorder.connected(socket.tls)
-    socket.scopedReads.let { if (it is SocketReads) it.observe(watch, recorder.at) }
+    socket.scopedReads.let { if (it is SocketReads) it.observe(watch, recorder.at, config.slowStep) }
     return answer
 }
 

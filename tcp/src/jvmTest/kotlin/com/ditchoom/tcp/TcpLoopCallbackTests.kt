@@ -20,10 +20,12 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Observer
+import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.StepHeld
 import com.ditchoom.transport.StepSite
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpReceiving
+import com.ditchoom.transport.handleFrames
 import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
@@ -159,6 +161,8 @@ class TcpLoopCallbackTests {
                             if (fact is StepHeld) told.complete(fact)
                         },
                     ).withClocks(Clocks(clock, kotlin.time.Clock.System))
+                    // The bound is the config's slow step: 1 ms, so the 5 ms callback is told and the instant ones are not.
+                    .withSlowStep(SlowStep.Over(1.milliseconds))
             val wire = Wire(config)
             wire.open()
             try {
@@ -178,10 +182,57 @@ class TcpLoopCallbackTests {
                         ?: error("no StepHeld; told: $facts, calls=${calls.get()}")
                 assertEquals(StepSite.LoopCallback, held.site)
                 assertEquals(5.milliseconds, held.held)
+                assertEquals(1.milliseconds, held.bound)
             } finally {
                 wire.close()
             }
             assertEquals(1, facts.filterIsInstance<StepHeld>().size, "only the slow callback is told: $facts")
+        }
+
+    @Test
+    fun aSuspendHandlerThatHeldTheLoopBeforeItSuspendedIsToldAgainstTheConfigsSlowStep() =
+        runTestNoTimeSkipping {
+            val facts = CopyOnWriteArrayList<Any>()
+            val told = kotlinx.coroutines.CompletableDeferred<StepHeld>()
+            val clock = ControlledClock()
+            val config =
+                leakedConfig()
+                    .observe(
+                        Tcp.Warning,
+                        Observer { fact ->
+                            facts += fact
+                            if (fact is StepHeld) told.complete(fact)
+                        },
+                    ).withClocks(Clocks(clock, kotlin.time.Clock.System))
+                    .withSlowStep(SlowStep.Over(1.milliseconds))
+            val wire = Wire(config)
+            wire.open()
+            try {
+                val codec = TickCodec(WireSize.exact(16.bytes), DecodeCost.Parse)
+                val calls = AtomicInteger()
+                wire.served.handleFrames(codec) { t: Tick, reply ->
+                    // The second handler holds the loop 5 ms on the link's clock before it suspends; the time it is suspended
+                    // is not the loop's, so only those 5 ms count. The first and third return at once.
+                    if (calls.incrementAndGet() == 2) {
+                        clock.advance(5.milliseconds)
+                        kotlinx.coroutines.yield()
+                    }
+                    reply.send(t, codec)
+                }
+                for (id in 1..3) {
+                    wire.client.write(tick(id, 8), codec).orReturn { error("send $it") }
+                    assertEquals(listOf(id), withTimeout(10.seconds) { readIds(wire, codec, 1) })
+                }
+                val held =
+                    kotlinx.coroutines.withTimeoutOrNull(10.seconds) { told.await() }
+                        ?: error("no StepHeld; told: $facts, calls=${calls.get()}")
+                assertEquals(StepSite.LoopCallback, held.site)
+                assertEquals(5.milliseconds, held.held)
+                assertEquals(1.milliseconds, held.bound)
+            } finally {
+                wire.close()
+            }
+            assertEquals(1, facts.filterIsInstance<StepHeld>().size, "only the slow handler is told: $facts")
         }
 
     @Test

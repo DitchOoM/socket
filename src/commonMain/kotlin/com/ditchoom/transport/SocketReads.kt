@@ -61,14 +61,27 @@ class SocketReads(
         private set
 
     /**
+     * How long a frame handler may hold the connection's thread before it is reported as [StepHeld]: the config's [SlowStep],
+     * in nanoseconds; never ([Long.MAX_VALUE]) unless an observer watches. Set with the tally, before the link is handed out.
+     */
+    var heldBoundNanos: Long = Long.MAX_VALUE
+        private set
+
+    /**
      * Counts this link's bytes from now on, and tells its end to [watch] as about [at] when it closes. When the link's memory is a
      * [BufferSeat], it is named [at] too, and what it still holds out is told right after the end.
      */
     fun observe(
         watch: Watch,
         at: Where.Link,
+        slowStep: SlowStep = SlowStep.Allowed,
     ) {
         if (watch !is Watch.On) return
+        heldBoundNanos =
+            when (slowStep) {
+                is SlowStep.Over -> slowStep.bound.inWholeNanoseconds
+                SlowStep.Allowed -> Long.MAX_VALUE
+            }
         BufferSeat.name(memory, at)
         tally = LinkTally.On(LinkEnd(marks).also { it.arm(watch, at) }, memory, watch, at)
         tellUnavailable()

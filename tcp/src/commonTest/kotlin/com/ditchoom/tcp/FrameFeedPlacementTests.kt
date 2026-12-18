@@ -16,7 +16,9 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Nanos
+import com.ditchoom.transport.FrameDelivery
 import com.ditchoom.transport.FrameFeed
+import com.ditchoom.transport.KeptChunks
 import com.ditchoom.transport.ReplyNow
 import com.ditchoom.transport.TcpFrameCallback
 import com.ditchoom.transport.TcpReply
@@ -66,20 +68,23 @@ class FrameFeedPlacementTests {
                 decoder = codec,
                 framing = codec,
                 maxFrameBytes = (1 shl 20).bytes,
-                callback =
-                    object : TcpFrameCallback<Tick> {
-                        override fun onFrame(
-                            value: Tick,
-                            reply: TcpReply,
-                        ) {
-                            ran += "${value.id}:${if (onCaller()) "loop" else "worker"}"
-                            if (replying) reply.trySend(value, codec)
-                        }
-                    },
+                delivery =
+                    FrameDelivery.Quick(
+                        object : TcpFrameCallback<Tick> {
+                            override fun onFrame(
+                                value: Tick,
+                                reply: TcpReply,
+                            ) {
+                                ran += "${value.id}:${if (onCaller()) "loop" else "worker"}"
+                                if (replying) reply.trySend(value, codec)
+                            }
+                        },
+                    ),
                 link = wire.client,
                 memory = BufferFactory.Default,
                 clock = FixedClock,
                 replyBytes = 1024.bytes,
+                heldBoundNanos = Long.MAX_VALUE,
                 watch = { _, _ -> },
                 sent = { },
                 received = { },
@@ -97,6 +102,7 @@ class FrameFeedPlacementTests {
                 }
             },
             Runnable { },
+            KeptChunks { },
         )
         return feed
     }

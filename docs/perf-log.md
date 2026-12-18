@@ -2616,3 +2616,34 @@ speed comparison is the release's.
 The callback takes the server's CPU per echo from about 43 to 9 us (4.6x less) and p50 from 44 to 31 us. The suspend path is
 unchanged by this work (its two rows overlap within the spread). Allocation: the loop thread allocates 0 B per echo over 2000
 echoes, under C2 and under C1 (`TcpLoopCallbackAllocationTest`).
+
+## 2026-12-18 b2/suspend-on-loop: a suspend frame handler that runs on the connection's own thread until it suspends (prototype)
+
+`handleFrames(ViewCodec) { value, reply -> ... }` with `TcpFrameHandler.onFrame` a `suspend fun`, started on the loop thread
+with one reusable completion per connection; design and reasoning in `socket-design-drafts/suspend-handler-on-loop-2026-12-18.md`.
+
+Allocation on the loop thread per echo (`TcpSuspendHandlerAllocationTest`, smallest of 8 windows of 2,000 echoes, C2 / C1):
+quick callback 0 / 0; suspend handler calling no suspend function 0 / 0; suspend handler whose last call is `reply.send` (returns
+`Unit`, a tail call) 0 / 0; `send` then more code 48 / 48 (the handler's state-machine continuation, allocated at entry);
+a `suspend (T, TcpReply) -> Unit` lambda 0 / 48 without a suspend call (its per-call copy, removed by C2 escape analysis only) and
+48 / 48 with one; a handler that yields every frame 112 / 112. Rejected on the way: the standard library's
+`startCoroutineUninterceptedOrReturn` on a function reference costs 24 B a start (`wrapWithContinuationImpl`); the JVM start
+calls the reference's `Function2.invoke` directly (`HandlerStart.jvm.kt`).
+
+CPU and latency (`DecodePlacementAb`, JDK 25, Mac Studio loopback, one connection, 64 B frame, 7 interleaved rounds of five
+cells rotated, 20,000 warm + 40,000 timed echoes per cell, load average 10 to 17 from other agents; median (min to max)):
+
+| arm | p50 us | p99 us | server CPU us/op | client CPU us/op |
+|---|---|---|---|---|
+| tcp-recv (worker) | 50.3 (42.0 to 91.9) | 147.1 (102.5 to 709.1) | 46.0 (42.4 to 95.6) | 20.7 (18.8 to 36.7) |
+| tcp-cb (quick callback) | 32.3 (23.1 to 41.1) | 71.9 (35.5 to 183.7) | 8.9 (6.6 to 14.1) | 16.9 (11.5 to 32.4) |
+| tcp-susp (tail send) | 30.0 (24.9 to 73.1) | 102.8 (66.5 to 1114.3) | 8.4 (8.2 to 16.8) | 17.7 (14.0 to 42.4) |
+| tcp-susp-more (send, then more) | 34.0 (23.6 to 81.9) | 99.5 (67.1 to 495.5) | 9.8 (6.9 to 20.5) | 19.7 (13.0 to 52.7) |
+| tcp-susp-yield (suspends every frame) | 44.1 (36.0 to 46.3) | 104.2 (92.6 to 231.3) | 32.5 (29.1 to 45.2) | 20.2 (17.3 to 27.1) |
+
+The suspend handler that does not suspend matches the callback in server CPU and p50. Its p99 medians are higher in this
+loaded run (overlapping ranges); to repeat on a quiet machine before it ships.
+
+The 0 B tail `send` row needs our build's `-XXLanguage:-WrapContinuationForTailCallFunctions`. A handler compiled with Kotlin
+2.5's default (as in a user's build; local experiment, not committed) gets `TailCallAsyncStackTraceEntryKt.wrapContinuation`
+with an `Object[6]` before the tail call: still 0 B under C2, 40 B under C1 (lambda forms 88 B under C1).
