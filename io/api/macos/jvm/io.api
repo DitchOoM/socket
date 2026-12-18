@@ -1533,6 +1533,17 @@ public final class com/ditchoom/io/datagram/EcnMark : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/datagram/EcnMark;
 }
 
+public final class com/ditchoom/io/datagram/EngineFellBack : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/ditchoom/sansio/Where$Link;)V
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getUsing ()Ljava/lang/String;
+	public final fun getWanted ()Ljava/lang/String;
+	public final fun getWhy ()Ljava/lang/String;
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
 public abstract interface class com/ditchoom/io/datagram/GrantedSocketBuffers {
 }
 

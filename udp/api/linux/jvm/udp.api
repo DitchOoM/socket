@@ -663,6 +663,15 @@ public final class com/ditchoom/udp/MultiplexedUdpSocketKt {
 	public static synthetic fun demultiplex-YfUcZOA$default (Lcom/ditchoom/udp/AddressedDatagramChannel;Lkotlinx/coroutines/CoroutineScope;Ljava/util/Set;IILjava/lang/Object;)Lcom/ditchoom/udp/MultiplexedUdpSocket;
 }
 
+public final class com/ditchoom/udp/NativeFirstDatagramEngine : com/ditchoom/udp/DatagramEngine {
+	public fun <init> ()V
+	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;I)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcom/ditchoom/udp/QnetEngineLoad;Lcom/ditchoom/udp/DatagramEngine;)V
+	public synthetic fun <init> (Lcom/ditchoom/udp/QnetEngineLoad;Lcom/ditchoom/udp/DatagramEngine;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
+}
+
 public abstract interface class com/ditchoom/udp/NonSuspendingAddressedSend {
 	public abstract fun trySendNow (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/transport/SocketAddress;Lcom/ditchoom/udp/DatagramSendOptions;)Lcom/ditchoom/udp/DatagramSendAttempt;
 }
@@ -737,6 +746,32 @@ public final class com/ditchoom/udp/PortShare : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/udp/PortShare;
 	public static fun values ()[Lcom/ditchoom/udp/PortShare;
+}
+
+public final class com/ditchoom/udp/QnetDatagramEngine : com/ditchoom/udp/DatagramEngine {
+	public static final field Companion Lcom/ditchoom/udp/QnetDatagramEngine$Companion;
+	public fun <init> (Lcom/ditchoom/udp/natives/QnetCalls;Lcom/ditchoom/buffer/BufferFactory;I)V
+	public synthetic fun <init> (Lcom/ditchoom/udp/natives/QnetCalls;Lcom/ditchoom/buffer/BufferFactory;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBinding ()Lcom/ditchoom/udp/natives/QnetBinding;
+	public fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
+}
+
+public final class com/ditchoom/udp/QnetDatagramEngine$Companion {
+	public final fun ofThisHost (Lcom/ditchoom/buffer/BufferFactory;I)Lcom/ditchoom/udp/QnetEngineLoad;
+	public static synthetic fun ofThisHost$default (Lcom/ditchoom/udp/QnetDatagramEngine$Companion;Lcom/ditchoom/buffer/BufferFactory;IILjava/lang/Object;)Lcom/ditchoom/udp/QnetEngineLoad;
+}
+
+public abstract interface class com/ditchoom/udp/QnetEngineLoad {
+}
+
+public final class com/ditchoom/udp/QnetEngineLoad$Absent : com/ditchoom/udp/QnetEngineLoad {
+	public fun <init> (Lcom/ditchoom/udp/natives/QnetLoadRefusal;)V
+	public final fun getWhy ()Lcom/ditchoom/udp/natives/QnetLoadRefusal;
+}
+
+public final class com/ditchoom/udp/QnetEngineLoad$Ready : com/ditchoom/udp/QnetEngineLoad {
+	public fun <init> (Lcom/ditchoom/udp/QnetDatagramEngine;)V
+	public final fun getEngine ()Lcom/ditchoom/udp/QnetDatagramEngine;
 }
 
 public abstract interface class com/ditchoom/udp/Reopened {
