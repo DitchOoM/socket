@@ -246,7 +246,16 @@ class CorePublicSurfaceTests {
         recordedBlocking {
             withCoreServer(onConnection = { core ->
                 val connection = core.public()
-                connection.handleStreams { connection.abort(QuicError.ApplicationError(CLOSE_CODE)) }
+                // The close comes only once the whole payload is in: quiche sends no ACK inside a close, so a close that
+                // overtook the last datagrams would leave the client's tail unacknowledged, and its report Incomplete.
+                connection.handleStreams {
+                    var seen = 0
+                    val receive = if (this is QuicStream) this.receive else this as QuicReceiveStream
+                    receive.seam.readEach {
+                        seen += it.remaining()
+                        if (seen == PAYLOAD) connection.abort(QuicError.ApplicationError(CLOSE_CODE))
+                    }
+                }
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
