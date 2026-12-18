@@ -1844,7 +1844,11 @@ if (oomEvidence) {
             val task = name
             doFirst {
                 logs.get().asFile.mkdirs()
-                logs.get().dir("jfr-$task").asFile.mkdirs()
+                logs
+                    .get()
+                    .dir("jfr-$task")
+                    .asFile
+                    .mkdirs()
             }
             jvmArgumentProviders.add(
                 CommandLineArgumentProvider {
