@@ -64,12 +64,7 @@ private class QuicStreamTransport(
     override suspend fun run(session: Driven): Failure =
         connection.openStream().fold(
             { stream -> drive(QuicStreamLink(stream), session, clock, Limits.Default, CHUNK_BYTES.bytes) },
-            { why ->
-                when (why) {
-                    is StreamOpen.NotOpened.ConnectionEnded -> connectionEnd(connection.handshake.applicationProtocol, why.end)
-                    StreamOpen.NotOpened.DeadlinePassed -> QuicStreamRefused(why)
-                }
-            },
+            { why -> why.asFailure(connection.handshake.applicationProtocol) },
         )
 
     override fun toString(): String = "QuicStreamTransport(${connection.identity})"
@@ -159,6 +154,14 @@ internal class QuicStreamLink(
         val LEFT_OPEN = QuicAppErrorCode(0)
     }
 }
+
+/** Why no stream was opened, as a failure of a run on a connection that agreed on [agreed]. */
+internal fun StreamOpen.NotOpened.asFailure(agreed: ApplicationProtocol): Failure =
+    when (this) {
+        is StreamOpen.NotOpened.ConnectionEnded -> connectionEnd(agreed, end)
+        StreamOpen.NotOpened.DeadlinePassed -> QuicStreamRefused(this)
+        is StreamOpen.NotOpened.Intercepted -> failure
+    }
 
 /** No stream was opened, for [why]: a later run may open one. */
 internal class QuicStreamRefused(

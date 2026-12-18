@@ -250,6 +250,19 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.http.h3.webtransport/WebTran
         final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportConnect.Failed.toString|toString(){}[0]
     }
 
+    final class Intercepted : com.ditchoom.http.h3.webtransport/WebTransportConnect.NotEstablished { // com.ditchoom.http.h3.webtransport/WebTransportConnect.Intercepted|null[0]
+        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.http.h3.webtransport/WebTransportConnect.Intercepted.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+        final val failure // com.ditchoom.http.h3.webtransport/WebTransportConnect.Intercepted.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.http.h3.webtransport/WebTransportConnect.Intercepted.failure.<get-failure>|<get-failure>(){}[0]
+
+        final fun component1(): com.ditchoom.outcome/Failure // com.ditchoom.http.h3.webtransport/WebTransportConnect.Intercepted.component1|component1(){}[0]
+        final fun copy(com.ditchoom.outcome/Failure = ...): com.ditchoom.http.h3.webtransport/WebTransportConnect.Intercepted // com.ditchoom.http.h3.webtransport/WebTransportConnect.Intercepted.copy|copy(com.ditchoom.outcome.Failure){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.webtransport/WebTransportConnect.Intercepted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportConnect.Intercepted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportConnect.Intercepted.toString|toString(){}[0]
+    }
+
     final class Refused : com.ditchoom.http.h3.webtransport/WebTransportConnect.NotEstablished { // com.ditchoom.http.h3.webtransport/WebTransportConnect.Refused|null[0]
         constructor <init>(com.ditchoom.http.h3.webtransport/WebTransportRefusal) // com.ditchoom.http.h3.webtransport/WebTransportConnect.Refused.<init>|<init>(com.ditchoom.http.h3.webtransport.WebTransportRefusal){}[0]
 
@@ -2871,6 +2884,13 @@ final class com.ditchoom.http.h3.client/Http3Request { // com.ditchoom.http.h3.c
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.h3.client/Http3Request.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.http.h3.client/Http3Request.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3.client/Http3Request.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http.h3.client/Http3RequestIntercepted : kotlin/Exception { // com.ditchoom.http.h3.client/Http3RequestIntercepted|null[0]
+    constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.http.h3.client/Http3RequestIntercepted.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+    final val failure // com.ditchoom.http.h3.client/Http3RequestIntercepted.failure|{}failure[0]
+        final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.http.h3.client/Http3RequestIntercepted.failure.<get-failure>|<get-failure>(){}[0]
 }
 
 final class com.ditchoom.http.h3.client/Http3Response { // com.ditchoom.http.h3.client/Http3Response|null[0]

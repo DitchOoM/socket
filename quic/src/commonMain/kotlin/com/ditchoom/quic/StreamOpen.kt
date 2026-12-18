@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.outcome.Failure
 import kotlin.jvm.JvmInline
 
 /**
@@ -46,6 +47,15 @@ value class StreamOpen<out S>
 
             /** A [StreamOpenPolicy.Bounded] wait at the peer's stream limit ran out. A later open may succeed. */
             data object DeadlinePassed : NotOpened
+
+            /**
+             * An interceptor of the connection's config ([com.ditchoom.transport.TransportConfig.withInterceptor]) answered the
+             * open with [failure] of its own and no stream was opened. A failure the open itself made is still one of the
+             * variants above, as it was.
+             */
+            data class Intercepted(
+                val failure: Failure,
+            ) : NotOpened
         }
 
         /** A block's value that is itself a [NotOpened], kept apart from the reason an open made no stream. */

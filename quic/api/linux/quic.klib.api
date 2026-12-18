@@ -6121,6 +6121,19 @@ final value class <#A: out kotlin/Any?> com.ditchoom.quic/StreamOpen { // com.di
             final fun toString(): kotlin/String // com.ditchoom.quic/StreamOpen.NotOpened.ConnectionEnded.toString|toString(){}[0]
         }
 
+        final class Intercepted : com.ditchoom.quic/StreamOpen.NotOpened { // com.ditchoom.quic/StreamOpen.NotOpened.Intercepted|null[0]
+            constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.quic/StreamOpen.NotOpened.Intercepted.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+            final val failure // com.ditchoom.quic/StreamOpen.NotOpened.Intercepted.failure|{}failure[0]
+                final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.quic/StreamOpen.NotOpened.Intercepted.failure.<get-failure>|<get-failure>(){}[0]
+
+            final fun component1(): com.ditchoom.outcome/Failure // com.ditchoom.quic/StreamOpen.NotOpened.Intercepted.component1|component1(){}[0]
+            final fun copy(com.ditchoom.outcome/Failure = ...): com.ditchoom.quic/StreamOpen.NotOpened.Intercepted // com.ditchoom.quic/StreamOpen.NotOpened.Intercepted.copy|copy(com.ditchoom.outcome.Failure){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/StreamOpen.NotOpened.Intercepted.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.quic/StreamOpen.NotOpened.Intercepted.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.quic/StreamOpen.NotOpened.Intercepted.toString|toString(){}[0]
+        }
+
         final object DeadlinePassed : com.ditchoom.quic/StreamOpen.NotOpened { // com.ditchoom.quic/StreamOpen.NotOpened.DeadlinePassed|null[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/StreamOpen.NotOpened.DeadlinePassed.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.quic/StreamOpen.NotOpened.DeadlinePassed.hashCode|hashCode(){}[0]
@@ -6353,7 +6366,9 @@ final val com.ditchoom.quic/serverCertificateConstraintSupport // com.ditchoom.q
 final val com.ditchoom.quic/tlsAlert // com.ditchoom.quic/tlsAlert|@com.ditchoom.transport.TrustFailure{}tlsAlert[0]
     final fun (com.ditchoom.transport/TrustFailure).<get-tlsAlert>(): kotlin/Int // com.ditchoom.quic/tlsAlert.<get-tlsAlert>|<get-tlsAlert>@com.ditchoom.transport.TrustFailure(){}[0]
 
+final fun (com.ditchoom.quic/QuicConnection).com.ditchoom.quic/interceptedBy(com.ditchoom.transport/TransportConfig): com.ditchoom.quic/QuicConnection // com.ditchoom.quic/interceptedBy|interceptedBy@com.ditchoom.quic.QuicConnection(com.ditchoom.transport.TransportConfig){}[0]
 final fun (com.ditchoom.quic/QuicConnection).com.ditchoom.quic/streamTransport(com.ditchoom.sansio/Clock = ...): com.ditchoom.sansio/Transport // com.ditchoom.quic/streamTransport|streamTransport@com.ditchoom.quic.QuicConnection(com.ditchoom.sansio.Clock){}[0]
+final fun (com.ditchoom.quic/QuicConnection).com.ditchoom.quic/withoutInterceptors(): com.ditchoom.quic/QuicConnection // com.ditchoom.quic/withoutInterceptors|withoutInterceptors@com.ditchoom.quic.QuicConnection(){}[0]
 final fun (com.ditchoom.quic/QuicConnectionEnd).com.ditchoom.quic/asEnd(): com.ditchoom.outcome/End // com.ditchoom.quic/asEnd|asEnd@com.ditchoom.quic.QuicConnectionEnd(){}[0]
 final fun (com.ditchoom.quic/QuicConnectionEnd).com.ditchoom.quic/describe(): kotlin/String // com.ditchoom.quic/describe|describe@com.ditchoom.quic.QuicConnectionEnd(){}[0]
 final fun (com.ditchoom.quic/QuicDatagramSender).com.ditchoom.quic/send(com.ditchoom.io/Lent): com.ditchoom.quic/DatagramSend // com.ditchoom.quic/send|send@com.ditchoom.quic.QuicDatagramSender(com.ditchoom.io.Lent){}[0]

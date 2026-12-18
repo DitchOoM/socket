@@ -147,7 +147,7 @@ class QuicPublicEndpointInteropTests {
                     PeerClose.NotSo
                 }
             }
-            StreamOpen.NotOpened.DeadlinePassed -> PeerClose.NotSo
+            StreamOpen.NotOpened.DeadlinePassed, is StreamOpen.NotOpened.Intercepted -> PeerClose.NotSo
         }
 
     private companion object {

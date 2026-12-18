@@ -1,0 +1,394 @@
+@file:OptIn(
+    ExperimentalSansIoApi::class,
+    InternalSocketApi::class,
+    InternalQuicApi::class,
+    ExperimentalAtomicApi::class,
+    com.ditchoom.io.InternalIoApi::class,
+)
+
+package com.ditchoom.http.h3
+
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.MiB
+import com.ditchoom.http.Method
+import com.ditchoom.http.client.Authority
+import com.ditchoom.http.client.Bodies
+import com.ditchoom.http.client.Http
+import com.ditchoom.http.client.HttpBindingApi
+import com.ditchoom.http.client.HttpSettings
+import com.ditchoom.http.client.Route
+import com.ditchoom.http.h3.client.Http3Request
+import com.ditchoom.http.h3.client.Http3RequestIntercepted
+import com.ditchoom.http.h3.webtransport.WebTransportConnect
+import com.ditchoom.http.h3.webtransport.WebTransportLimits
+import com.ditchoom.http.h3.webtransport.WebTransportRequest
+import com.ditchoom.http.h3.webtransport.WebTransportUse
+import com.ditchoom.io.read
+import com.ditchoom.io.write
+import com.ditchoom.outcome.Busy
+import com.ditchoom.outcome.BusyKind
+import com.ditchoom.outcome.orReturn
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.StreamOpen
+import com.ditchoom.quic.connect
+import com.ditchoom.quic.openStream
+import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.sansio.AllLayers
+import com.ditchoom.sansio.DialAnswered
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FromStart
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.RecordsRealBytes
+import com.ditchoom.sansio.WhenFull
+import com.ditchoom.sansio.call.Attempt
+import com.ditchoom.sansio.call.CallInfo
+import com.ditchoom.sansio.call.CallResult
+import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.sansio.call.RetryPolicy
+import com.ditchoom.sansio.call.retry
+import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.transport
+import com.ditchoom.testkit.scaled
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TcpListener
+import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.readString
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.fetchAndIncrement
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * `TransportConfig.withInterceptor` on every QUIC-borne entry point, over real loopback QUIC: the QUIC dial, a stream open, an
+ * HTTP/3 request and a WebTransport session open each run through the config's interceptors once, never per packet or frame;
+ * HTTP/3's own streams (control, QPACK) run through none; an interceptor's answer is the call's answer; what it repeats shows
+ * in the observer's facts.
+ */
+abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
+    /** Notes the call it wraps and lets it run. */
+    private class Probe : Interceptor {
+        val calls = ArrayList<String>()
+
+        override suspend fun <R> intercept(
+            call: CallInfo,
+            attempt: Attempt<R>,
+        ): CallResult<R> {
+            calls += call.toString()
+            return attempt.run()
+        }
+
+        fun count(kind: String): Int = calls.count { it.startsWith("$kind(") }
+    }
+
+    /** Answers a failure of its own for the calls of [kind] and lets every other call run. */
+    private class Breaks(
+        private val kind: String,
+    ) : Interceptor {
+        override suspend fun <R> intercept(
+            call: CallInfo,
+            attempt: Attempt<R>,
+        ): CallResult<R> = if (call.toString().startsWith("$kind(")) CallResult.failed(Busy(BusyKind.Queue)) else attempt.run()
+    }
+
+    /** Runs the calls of [kind] twice and answers the second; the first answer's response is released through [release]. */
+    private class Twice(
+        private val kind: String,
+        private val release: (Any?) -> Unit,
+    ) : Interceptor {
+        override suspend fun <R> intercept(
+            call: CallInfo,
+            attempt: Attempt<R>,
+        ): CallResult<R> {
+            if (!call.toString().startsWith("$kind(")) return attempt.run()
+            attempt.run().fold({ release(it) }, { })
+            return attempt.run()
+        }
+    }
+
+    private val on = WebTransportUse.On(WebTransportLimits(sessions = 4u))
+
+    private suspend fun <T> http3(
+        config: TransportConfig,
+        requests: AtomicInt = AtomicInt(0),
+        block: suspend com.ditchoom.http.h3.client.Http3Connection.() -> T,
+    ): T =
+        withHttp3Server(
+            port = 0,
+            tlsConfig = testTlsConfig(),
+            quicOptions = serverQuicOptions,
+            connectionOptions = connectionOptions,
+            webTransport = on,
+            onWebTransport = { offer -> offer.accept { awaitEnd() } },
+            onRequest = {
+                requests.fetchAndIncrement()
+                response.send(404)
+            },
+        ) {
+            withHttp3Connection("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on, block = block)
+        }
+
+    @Test
+    fun aQuicDialAndAStreamOpenRunThroughTheInterceptorOnceEach() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val probe = Probe()
+                val config = connectionOptions.withInterceptor(probe)
+                withLoopbackQuicServer(0, testTlsConfig(), serverQuicOptions) {
+                    val serving = launch { connections { awaitEnd() } }
+                    QuicConnection
+                        .connect(
+                            Quiche,
+                            "localhost",
+                            port,
+                            com.ditchoom.http.h3.client.H3,
+                            clientQuicOptions,
+                            config.withConnectTimeout(15.seconds.scaled),
+                        ) {
+                            openStream { }.fold({ }, { fail("no stream: $it") })
+                        }.orReturn { fail("not connected: $it") }
+                    serving.cancel()
+                }
+                assertEquals(1, probe.count("Dial"), "${probe.calls}")
+                assertEquals(1, probe.count("StreamOpen"), "${probe.calls}")
+            }
+        }
+
+    @Test
+    fun aStreamOpenAnInterceptorAnswersFailsWithItsFailureAndOpensNothing() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val config = connectionOptions.withInterceptor(Breaks("StreamOpen"))
+                withLoopbackQuicServer(0, testTlsConfig(), serverQuicOptions) {
+                    val serving = launch { connections { awaitEnd() } }
+                    val opened =
+                        QuicConnection
+                            .connect(
+                                Quiche,
+                                "localhost",
+                                port,
+                                com.ditchoom.http.h3.client.H3,
+                                clientQuicOptions,
+                                config.withConnectTimeout(15.seconds.scaled),
+                            ) {
+                                openStream()
+                            }.orReturn { fail("not connected: $it") }
+                    val why = opened.fold({ fail("a stream opened") }, { it })
+                    assertEquals(BusyKind.Queue, assertIs<Busy>(assertIs<StreamOpen.NotOpened.Intercepted>(why).failure).what)
+                    serving.cancel()
+                }
+            }
+        }
+
+    @Test
+    fun retryRepeatsADialThatFindsNoServer() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val inner = Probe()
+                val config =
+                    connectionOptions
+                        .withConnectTimeout(300.milliseconds.scaled)
+                        .withInterceptor(inner)
+                        .withInterceptor(
+                            retry(
+                                RetryPolicy.Default
+                                    .withAttempts(2)
+                                    .withBackoff(1.milliseconds, 2.milliseconds)
+                                    .withJitter(0.0),
+                                connectionOptions.clocks.monotonic,
+                            ),
+                        )
+                val gone = withLoopbackQuicServer(0, testTlsConfig(), serverQuicOptions) { port }
+                val why =
+                    QuicConnection
+                        .connect(Quiche, "localhost", gone, com.ditchoom.http.h3.client.H3, clientQuicOptions, config)
+                        .fold({ fail("connected to nothing") }, { it })
+                assertIs<Unreachable>(why, "was $why")
+                assertEquals(2, inner.count("Dial"), "${inner.calls}")
+            }
+        }
+
+    @Test
+    fun anHttp3RequestRunsThroughTheInterceptorOnceAndItsOwnStreamsRunThroughNone() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val probe = Probe()
+                http3(connectionOptions.withInterceptor(probe)) {
+                    val response = request(Http3Request(method = "GET", authority = "localhost", path = "/stack"))
+                    try {
+                        assertEquals(404, response.status)
+                    } finally {
+                        response.close()
+                    }
+                }
+                assertEquals(1, probe.count("Dial"), "${probe.calls}")
+                assertEquals(1, probe.count("Request"), "${probe.calls}")
+                assertEquals(0, probe.count("StreamOpen"), "the control and QPACK streams are HTTP/3's own: ${probe.calls}")
+            }
+        }
+
+    @Test
+    fun anHttp3RequestAnInterceptorAnswersThrowsItsFailureAndSendsNothing() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val seen = AtomicInt(0)
+                http3(connectionOptions.withInterceptor(Breaks("Request")), seen) {
+                    val thrown =
+                        assertFailsWith<Http3RequestIntercepted> {
+                            request(
+                                Http3Request(method = "GET", authority = "localhost", path = "/"),
+                            )
+                        }
+                    assertEquals(BusyKind.Queue, assertIs<Busy>(thrown.failure).what)
+                }
+                assertEquals(0, seen.load(), "the server never saw it")
+            }
+        }
+
+    @Test
+    fun anInterceptorThatRunsARequestTwiceSendsTwoAndTheObserverTellsBoth() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val seen = AtomicInt(0)
+                val facts = Channel<Observed>(Channel.UNLIMITED)
+                val twice = Twice("Request") { (it as? com.ditchoom.http.h3.client.Http3Response)?.close() }
+                val config = connectionOptions.observe(AllLayers.Info, Observer { facts.trySend(it) }).withInterceptor(twice)
+                http3(config, seen) {
+                    val response = request(Http3Request(method = "GET", authority = "localhost", path = "/stack"))
+                    response.close()
+                }
+                assertEquals(2, seen.load(), "the server answered two requests")
+                var started = 0
+                withTimeout(20.seconds.scaled) { while (started < 2) if (facts.receive() is RequestStarted) started++ }
+            }
+        }
+
+    @Test
+    fun aWebTransportSessionOpenRunsThroughTheInterceptorOnce() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val probe = Probe()
+                http3(connectionOptions.withInterceptor(probe)) {
+                    assertIs<WebTransportConnect.Established<*>>(connectWebTransport(WebTransportRequest("localhost", "/wt")) { })
+                }
+                assertEquals(1, probe.count("SessionOpen"), "${probe.calls}")
+                assertEquals(0, probe.count("StreamOpen"), "${probe.calls}")
+            }
+        }
+
+    @Test
+    fun aWebTransportSessionAnInterceptorAnswersIsRefusedWithItsFailure() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                http3(connectionOptions.withInterceptor(Breaks("SessionOpen"))) {
+                    val refused =
+                        assertIs<WebTransportConnect.Intercepted>(connectWebTransport(WebTransportRequest("localhost", "/wt")) { })
+                    assertEquals(BusyKind.Queue, assertIs<Busy>(refused.failure).what)
+                }
+            }
+        }
+
+    private fun String.asBuffer() = BufferFactory.Default.wrap(encodeToByteArray())
+
+    /** A TCP server that reads one HTTP/1.1 request head and answers `ok`. */
+    private suspend fun <T> withHttp1Server(block: suspend (port: Int) -> T): T {
+        val server = TcpListener.bind(0, TransportConfig.Default, host = "127.0.0.1").orReturn { fail("not bound: $it") }
+        try {
+            return coroutineScope {
+                val serving =
+                    launch(Dispatchers.Default) {
+                        server.serve {
+                            val head = StringBuilder()
+                            while (!head.endsWith("\r\n\r\n")) head.append(read { readString() }.orReturn { return@serve })
+                            write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".asBuffer()).orReturn { return@serve }
+                        }
+                    }
+                block(server.port).also { serving.cancelAndJoin() }
+            }
+        } finally {
+            server.close()
+        }
+    }
+
+    @OptIn(HttpBindingApi::class)
+    @Test
+    fun anHttp1CallRunsThroughTheClientsInterceptorAndItsDialThroughTheConfigs() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val dial = Probe()
+                val call = Probe()
+                withHttp1Server { port ->
+                    val http =
+                        Http(
+                            TcpConnection.transport("127.0.0.1", port, TransportConfig.Default.withInterceptor(dial)),
+                            Authority("127.0.0.1:$port"),
+                        ).intercept(call)
+                    try {
+                        val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
+                        exchange.path("/")
+                        assertEquals("ok", exchange.read(Bodies.Text).orReturn { fail("no response: $it") })
+                    } finally {
+                        http.close()
+                    }
+                }
+                assertEquals(1, dial.count("Dial"), "${dial.calls}")
+                assertEquals(1, call.calls.size, "${call.calls}")
+            }
+        }
+
+    @OptIn(HttpBindingApi::class, RecordsRealBytes::class)
+    @Test
+    fun aDialAnInterceptorFailedIsInTheReplayRecordingAsTheDialsAnswerAndTheInterceptorIsNotPartOfIt() =
+        runHttp3LoopbackTest {
+            wrapTestBody {
+                val recorder: Recorder<FromStart> = Recorder(1.MiB, WhenFull.Stop)
+                val http =
+                    Http(
+                        TcpConnection.transport("127.0.0.1", 1, TransportConfig.Default.withInterceptor(Breaks("Dial"))),
+                        Authority("127.0.0.1"),
+                        settings = HttpSettings.Default.withReplay(recorder),
+                    )
+                try {
+                    val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
+                    exchange.path("/")
+                    val answer = exchange.read(Bodies.Text)
+                    assertTrue(answer.fold({ false }, { true }), "the call answered a failure")
+                } finally {
+                    http.close()
+                }
+                val answers =
+                    recorder
+                        .recording()
+                        .all
+                        .map { it.fact }
+                        .filterIsInstance<DialAnswered>()
+                assertTrue(answers.isNotEmpty(), "the dial's answer is in the recording")
+                for (dialled in answers) assertEquals(BusyKind.Queue, assertIs<Busy>(dialled.end).what)
+                recorder.release()
+            }
+        }
+
+    @Test
+    fun noInterceptorIsTheDefaultAndChangesNothing() {
+        assertEquals(emptyList(), connectionOptions.interceptors)
+    }
+}

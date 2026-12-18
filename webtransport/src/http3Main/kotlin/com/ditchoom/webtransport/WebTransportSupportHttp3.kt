@@ -145,6 +145,9 @@ private class MultiplexedHttp3WebTransport(
             is WebTransportConnect.Established -> NativeWebTransportSession(connected.value, scope)
             is WebTransportConnect.Refused -> throw WebTransportException(connected.refusal.toNeutralFailure())
             is WebTransportConnect.Failed -> throw WebTransportException(connected.failure.toNeutralFailure())
+            is WebTransportConnect.Intercepted -> throw WebTransportException(
+                WebTransportFailure.SessionError("an interceptor answered: ${connected.failure}"),
+            )
         }
     }
 

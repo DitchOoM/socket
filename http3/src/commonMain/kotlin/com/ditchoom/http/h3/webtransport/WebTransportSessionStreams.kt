@@ -3,6 +3,7 @@
 package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.http.h3.Http3ErrorCode
+import com.ditchoom.http.h3.neverIntercepted
 import com.ditchoom.quic.StreamOpen
 import kotlinx.coroutines.CancellationException
 import kotlin.concurrent.atomics.AtomicInt
@@ -230,5 +231,6 @@ internal class WebTransportSessionStreams(
             is StreamOpen.NotOpened.ConnectionEnded ->
                 WebTransportStreamOpen.SessionEnded(session.endOr { WebTransportSessionEnd.ConnectionEnded(why.end) })
             StreamOpen.NotOpened.DeadlinePassed -> WebTransportStreamOpen.DeadlinePassed
+            is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
         }
 }

@@ -677,6 +677,11 @@ public final class com/ditchoom/quic/IncomingStreams$Refuse : com/ditchoom/quic/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/quic/InterceptedQuicConnectionKt {
+	public static final fun interceptedBy (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/quic/QuicConnection;
+	public static final fun withoutInterceptors (Lcom/ditchoom/quic/QuicConnection;)Lcom/ditchoom/quic/QuicConnection;
+}
+
 public abstract interface annotation class com/ditchoom/quic/InternalQuicApi : java/lang/annotation/Annotation {
 }
 
@@ -4356,6 +4361,17 @@ public final class com/ditchoom/quic/StreamOpen$NotOpened$ConnectionEnded : com/
 public final class com/ditchoom/quic/StreamOpen$NotOpened$DeadlinePassed : com/ditchoom/quic/StreamOpen$NotOpened {
 	public static final field INSTANCE Lcom/ditchoom/quic/StreamOpen$NotOpened$DeadlinePassed;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/StreamOpen$NotOpened$Intercepted : com/ditchoom/quic/StreamOpen$NotOpened {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public final fun component1 ()Lcom/ditchoom/outcome/Failure;
+	public final fun copy (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/quic/StreamOpen$NotOpened$Intercepted;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/StreamOpen$NotOpened$Intercepted;Lcom/ditchoom/outcome/Failure;ILjava/lang/Object;)Lcom/ditchoom/quic/StreamOpen$NotOpened$Intercepted;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

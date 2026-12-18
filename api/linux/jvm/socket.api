@@ -873,6 +873,12 @@ public final class com/ditchoom/transport/DialEndsKt {
 	public static final fun linkEnd (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/End;
 }
 
+public final class com/ditchoom/transport/DialOpen : com/ditchoom/transport/OutcomeOpen {
+	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun open (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun repeat-Qnvnw9c (Lcom/ditchoom/outcome/Failure;)I
+}
+
 public abstract interface class com/ditchoom/transport/DialTarget {
 	public abstract fun getDialAddress ()Lcom/ditchoom/transport/ResolvedAddress;
 	public abstract fun getDialPort ()I
@@ -1016,6 +1022,10 @@ public final class com/ditchoom/transport/HostnameCheck : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/HostnameCheck;
 	public static fun values ()[Lcom/ditchoom/transport/HostnameCheck;
+}
+
+public final class com/ditchoom/transport/InterceptionKt {
+	public static final fun dialRepeat (Lcom/ditchoom/outcome/Failure;)I
 }
 
 public final class com/ditchoom/transport/InterfaceKind : java/lang/Enum {
@@ -1420,6 +1430,46 @@ public final class com/ditchoom/transport/ObserverDrains : com/ditchoom/sansio/D
 
 public final class com/ditchoom/transport/ObserverRuntimeKt {
 	public static final fun attemptLog (Lkotlin/coroutines/CoroutineContext;)Lcom/ditchoom/transport/AttemptLog;
+}
+
+public abstract class com/ditchoom/transport/OpenAttempt : com/ditchoom/sansio/call/Attempt {
+	public fun <init> ()V
+	protected abstract fun foreign (Lcom/ditchoom/outcome/Failure;)Ljava/lang/Object;
+	protected abstract fun join (Ljava/lang/Object;)Ljava/lang/Object;
+	protected abstract fun open (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected abstract fun split (Ljava/lang/Object;)Lcom/ditchoom/sansio/call/CallResult;
+	public final fun through (Lcom/ditchoom/sansio/call/Interceptors;Lcom/ditchoom/sansio/call/CallInfo;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/OpenCall : com/ditchoom/sansio/call/CallInfo {
+	public synthetic fun <init> (Lcom/ditchoom/transport/OpenKind;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getId-0aSlFZM ()J
+	public final fun getKind ()Lcom/ditchoom/transport/OpenKind;
+	public fun getReplay-WpOZcYg ()I
+	public fun getResume ()Lcom/ditchoom/sansio/call/Resume;
+	public final fun getTarget ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/OpenKind : java/lang/Enum {
+	public static final field Dial Lcom/ditchoom/transport/OpenKind;
+	public static final field Request Lcom/ditchoom/transport/OpenKind;
+	public static final field SessionOpen Lcom/ditchoom/transport/OpenKind;
+	public static final field StreamOpen Lcom/ditchoom/transport/OpenKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/OpenKind;
+	public static fun values ()[Lcom/ditchoom/transport/OpenKind;
+}
+
+public abstract class com/ditchoom/transport/OutcomeOpen : com/ditchoom/transport/OpenAttempt {
+	public fun <init> ()V
+	public synthetic fun foreign (Lcom/ditchoom/outcome/Failure;)Ljava/lang/Object;
+	protected fun foreign-ijl6eEc (Lcom/ditchoom/outcome/Failure;)Ljava/lang/Object;
+	public synthetic fun join (Ljava/lang/Object;)Ljava/lang/Object;
+	protected fun join-ijl6eEc (Ljava/lang/Object;)Ljava/lang/Object;
+	public synthetic fun split (Ljava/lang/Object;)Lcom/ditchoom/sansio/call/CallResult;
+	protected fun split-jybwUwo (Ljava/lang/Object;)Lcom/ditchoom/sansio/call/CallResult;
 }
 
 public abstract interface class com/ditchoom/transport/PeerCertificateRejection {
@@ -2608,12 +2658,15 @@ public final class com/ditchoom/transport/TransportConfig {
 	public static final field Companion Lcom/ditchoom/transport/TransportConfig$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
+	public final fun getClock ()Lcom/ditchoom/sansio/Clock;
 	public final fun getClocks ()Lcom/ditchoom/io/Clocks;
 	public final fun getConnectPacing ()Lcom/ditchoom/transport/ConnectPacing;
 	public final fun getConnectTimeout-UwyO8pc ()J
 	public final fun getDescriptorLimit ()Lcom/ditchoom/transport/DescriptorLimitPolicy;
 	public final fun getDisclosure ()Lcom/ditchoom/sansio/Disclosure;
 	public final fun getHeldBytes-6dmygjs ()J
+	public final fun getInterceptorChain ()Lcom/ditchoom/sansio/call/Interceptors;
+	public final fun getInterceptors ()Ljava/util/List;
 	public final fun getIo ()Lcom/ditchoom/transport/IoTuning;
 	public final fun getMaxFrameBytes-6dmygjs ()J
 	public final fun getNameResolution ()Lcom/ditchoom/transport/NameResolution;
@@ -2637,6 +2690,7 @@ public final class com/ditchoom/transport/TransportConfig {
 	public final fun withConnectTimeout-LRDsOJo (J)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withDescriptorLimit (Lcom/ditchoom/transport/DescriptorLimitPolicy;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withHeldBytes-LRkh7Os (J)Lcom/ditchoom/transport/TransportConfig;
+	public final fun withInterceptor (Lcom/ditchoom/sansio/call/Interceptor;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withIo (Lcom/ditchoom/transport/IoTuning;)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withMaxFrameBytes-LRkh7Os (J)Lcom/ditchoom/transport/TransportConfig;
 	public final fun withNameResolution (Lcom/ditchoom/transport/NameResolution;)Lcom/ditchoom/transport/TransportConfig;

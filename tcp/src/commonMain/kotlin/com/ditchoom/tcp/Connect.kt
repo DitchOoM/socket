@@ -9,13 +9,18 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.call.Interceptors
+import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.DialOpen
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.NoCommonProtocol
+import com.ditchoom.transport.OpenCall
+import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.SocketReads
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
@@ -43,6 +48,18 @@ suspend fun TcpConnection.Companion.connect(
     host: String,
     port: Int,
     config: TransportConfig = TransportConfig.Default,
+): Outcome<TcpConnection> {
+    val chain = config.interceptorChain
+    // No interceptor: the dial itself, with no wrapper and no extra suspension.
+    if (chain === Interceptors.None) return connectOnce(host, port, config)
+    return DialOpen { connectOnce(host, port, config) }.through(chain, OpenCall(OpenKind.Dial, "tcp $host:$port", ReplaySafety.Safe))
+}
+
+/** One dial of [host]:[port], as [config]'s observer, if it has one, is told of it. */
+private suspend fun connectOnce(
+    host: String,
+    port: Int,
+    config: TransportConfig,
 ): Outcome<TcpConnection> =
     when (val watch = config.watch) {
         Watch.Off -> dial(host, port, config)

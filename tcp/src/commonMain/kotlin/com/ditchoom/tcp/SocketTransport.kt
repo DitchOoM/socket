@@ -14,6 +14,8 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Failure
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.Driven
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -24,9 +26,14 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Transport
 import com.ditchoom.sansio.Watch
+import com.ditchoom.sansio.call.Interceptors
+import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.sansio.onOnePumpThread
+import com.ditchoom.transport.DialOpen
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkCounts
+import com.ditchoom.transport.OpenCall
+import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.SocketLinkTurn
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
@@ -75,16 +82,15 @@ private class SocketTransport(
         val turn = session.turn
         // This dial's own place at the config's memory when somebody observes Buffers: told right after the link's end.
         val memory = if (turn is SocketLinkTurn) turn.seated(config.bufferFactory) else config.bufferFactory
-        val socket = (if (memory === config.bufferFactory) config else config.withBufferFactory(memory)).allocateClient()
-        try {
-            socket.open(port, hostname)
-        } catch (e: CancellationException) {
-            socket.close()
-            throw e
-        } catch (e: Throwable) {
-            socket.close()
-            return dialEnd(e)
-        }
+        val dialConfig = if (memory === config.bufferFactory) config else config.withBufferFactory(memory)
+        val chain = config.interceptorChain
+        val dialed =
+            if (chain === Interceptors.None) {
+                dialSocket(dialConfig)
+            } else {
+                DialOpen { dialSocket(dialConfig) }.through(chain, OpenCall(OpenKind.Dial, "tcp $hostname:$port", ReplaySafety.Safe))
+            }
+        val socket = dialed.getOrElse { return it }
         val counts =
             if (turn is SocketLinkTurn) {
                 turn.negotiated(socket.tls)
@@ -93,6 +99,21 @@ private class SocketTransport(
                 LinkCounts.Off
             }
         return onOnePumpThread { drive(ByteStreamLink(socket, counts), session, clock, config.sessionLimits(), config.io.readBufferSize) }
+    }
+
+    /** One dial of this transport's peer: a socket opened, or why not. A cancellation is thrown. */
+    private suspend fun dialSocket(dialConfig: TransportConfig): Outcome<TcpConnection> {
+        val socket = dialConfig.allocateClient()
+        try {
+            socket.open(port, hostname)
+        } catch (e: CancellationException) {
+            socket.close()
+            throw e
+        } catch (e: Throwable) {
+            socket.close()
+            return Outcome.failed(dialEnd(e))
+        }
+        return Outcome.ok(socket)
     }
 
     override fun link(session: Driven): LinkTurn = SocketLinkTurn.of(this, config.watch, config.clocks, "tcp", session)
