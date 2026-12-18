@@ -435,6 +435,7 @@ object TestFlights {
         if (FlightEvidence.keep() == KeepStart.Started) spillFor(test)
         begunWith.store(platformTraces())
         KernelBaseline.ask()
+        LateLoopCapture.begin(test)
     }
 
     /** Recordings of [test]'s connections go to files as they end, where the platform has them. */
@@ -444,6 +445,7 @@ object TestFlights {
 
     /** A test runner's hook: the test passed or was skipped, and what was kept is dropped, the files written with it. */
     fun passed() {
+        LateLoopCapture.end()
         FlightEvidence.discard()
     }
 
@@ -455,7 +457,12 @@ object TestFlights {
      * its coroutines were followed, each one's resumes and suspensions (`.resumes.txt`). On a device the process's
      * first failed tests dump the heap (`.hprof`).
      */
-    fun failed(test: TestName): EvidenceWritten =
+    fun failed(test: TestName): EvidenceWritten {
+        LateLoopCapture.end()
+        return failedFiles(test)
+    }
+
+    private fun failedFiles(test: TestName): EvidenceWritten =
         failed(test, dumpCoroutines(), JobsDump.NoRoot, ResumesDump.Unavailable("no recorded body ran"), emptyList())
 
     /**

@@ -19,3 +19,9 @@ internal actual fun stallBound(): StallBound = StallBound.Off("one thread: no wa
 internal actual fun startStallTimer(): TimerStart = TimerStart.Unstarted("one thread")
 
 internal actual fun pauseWatchThread(pause: kotlin.time.Duration) = Unit
+
+@OptIn(com.ditchoom.io.InternalIoApi::class)
+internal actual fun takeLateStacks(late: com.ditchoom.io.LateLoop): LateStacks = LateStacks.Unavailable("one thread")
+
+@OptIn(com.ditchoom.io.InternalIoApi::class)
+internal actual fun startLateLoopWatch(report: com.ditchoom.io.LateLoopSink) = Unit

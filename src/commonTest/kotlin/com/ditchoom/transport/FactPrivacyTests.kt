@@ -47,6 +47,7 @@ class FactPrivacyTests {
             Defect(IllegalStateException("token=$marker"), at),
             StillWaiting(WaitKind.Close, 2.seconds, at),
             StepHeld(StepSite.Unnamed, 3.seconds, 1.seconds, at),
+            LoopLate(3.seconds, 1.seconds, at),
             Accepted(5000, at),
         )
     }

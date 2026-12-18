@@ -1,9 +1,12 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class)
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic
 
 import com.ditchoom.io.DescriptorLimits
 import com.ditchoom.io.DescriptorRaise
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoopFact
+import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Unavailable
@@ -168,12 +171,14 @@ data class QuicStepHeld
 data class QuicTimerLate
     @InternalQuicApi
     constructor(
-        val late: Duration,
-        val bound: Duration,
+        override val late: Duration,
+        override val bound: Duration,
         override val at: Where,
     ) : Fact(),
-        QuicObserved {
+        QuicObserved,
+        LateLoopFact {
         override val level: Level get() = Level.Warning
+        override val waitedOn: LoopWaitedOn get() = LoopWaitedOn.Deadline
 
         override fun write(out: FactWriter) {
             out.put("late", late)

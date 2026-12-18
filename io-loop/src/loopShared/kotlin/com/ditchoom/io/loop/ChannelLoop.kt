@@ -1,6 +1,9 @@
 package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoop
+import com.ditchoom.io.LateLoopSink
+import com.ditchoom.io.LateLoops
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
@@ -26,6 +29,9 @@ interface ChannelSeat {
 
     /** The loop stopped under the channel with [end]; nothing will be ready again. */
     fun loopStopped(end: LoopStopped)
+
+    /** The loop ran a deadline over its bound late ([report]): told to every seat at once, once a pass, on the loop. Must not throw. */
+    fun loopLate(report: LateLoop) = Unit
 }
 
 /** Why a [ChannelLoop] stopped: its selector or a pass failed with [cause]. */
@@ -68,8 +74,12 @@ class ChannelLoop internal constructor(
     private val poller: SeatPoller,
     /** The loop's clock; a seat times its own work with it. */
     val clock: LoopClock,
+    /** A deadline or a pass this long late is reported ([LateLoops]) and told to the seats; a test says a shorter one. */
+    private val lateBoundNanos: Long = LateLoops.BOUND_NANOS,
 ) : Runnable {
     constructor(name: String) : this(name, newSeatPoller(), LoopClock.System)
+
+    internal constructor(name: String, clock: LoopClock, lateBoundNanos: Long) : this(name, newSeatPoller(), clock, lateBoundNanos)
 
     internal constructor(name: String, poller: SeatPoller) : this(name, poller, LoopClock.System)
 
@@ -78,7 +88,8 @@ class ChannelLoop internal constructor(
     private val wakeCount = AtomicLong(0L)
 
     /** Any thread: work, deadlines, pokes. */
-    val port: LoopPort<LoopTask, LoopStopped> = LoopPort(poller, { wakeCount.incrementAndFetch() }, Tasks(this))
+    val port: LoopPort<LoopTask, LoopStopped> =
+        LoopPort(poller, { wakeCount.incrementAndFetch() }, Tasks(this), name, LateLoopSink { tellSeatsLate(it) }, lateBoundNanos)
 
     private val ready = ReadyTokens(READY_TOKENS)
     private var seats = Array<Slot>(INITIAL_SEATS) { Slot.Vacant }
@@ -150,6 +161,7 @@ class ChannelLoop internal constructor(
     }
 
     override fun run() {
+        val listed = LateLoops.register(PortGauge(name, port) { now() })
         try {
             while (true) pass()
         } catch (failure: Throwable) {
@@ -158,16 +170,46 @@ class ChannelLoop internal constructor(
             } finally {
                 if (failure is Error) reportOnThisThread(failure)
             }
+        } finally {
+            listed.stopped()
+        }
+    }
+
+    /** When the seats' callbacks of the last wait began (the loop's clock), or [NO_CALLBACKS]: the next pass says how long they ran. */
+    private var callbacksBegan = NO_CALLBACKS
+
+    /** Loop thread, from a deadline that ran [report]'s time late: every seat is told once, each shielded from the others. */
+    private fun tellSeatsLate(report: LateLoop) {
+        for (slot in seats) {
+            if (slot is Slot.Held) {
+                try {
+                    slot.seat.loopLate(report)
+                } catch (failure: Throwable) {
+                    reportOnThisThread(failure)
+                }
+            }
+        }
+    }
+
+    /** The seats' callbacks of the last wait, and the pass's own work, are each one stretch of the loop's thread: one over the bound is reported. */
+    private fun judgeStretch(ranNanos: Long) {
+        if (ranNanos > lateBoundNanos) {
+            LateLoops.passRanLong(name, ranNanos, port.passesBegun(), lateBoundNanos)?.let { LateLoops.report(it) }
         }
     }
 
     private fun pass() {
         val began = Nanos(clock.nanos())
+        if (callbacksBegan != NO_CALLBACKS) {
+            judgeStretch(began.value - callbacksBegan)
+            callbacksBegan = NO_CALLBACKS
+        }
         port.fireDue(began)
         port.runWork()
         // Read again after the work: a sleep measured from the pass's start would oversleep every deadline by it.
         val now = Nanos(clock.nanos())
         port.endPass()
+        judgeStretch(now.value - began.value)
         // One reading for the sleep the port publishes and the wait: a deadline disarmed between two readings would
         // leave the loop waiting past the time the port tells arming threads it wakes at, and a later arming not wake it.
         val next = port.nextDue(now)
@@ -179,6 +221,11 @@ class ChannelLoop internal constructor(
             SleepPlan.Skip -> poller.await(NextDue.at(now.value), ready, now)
         }
         port.endSleep()
+        if (ready.count > 0) {
+            // The seats' callbacks run on this thread too, outside the pass the work ran in: a gauge sees them as a stretch of their own.
+            callbacksBegan = clock.nanos()
+            port.passBegan(Nanos(callbacksBegan))
+        }
         for (i in 0 until ready.count) {
             when (val slot = seats[ready.tokenAt(i)]) {
                 is Slot.Held -> slot.seat.ready(ready.opsAt(i))
@@ -186,6 +233,7 @@ class ChannelLoop internal constructor(
                 Slot.Vacant -> Unit
             }
         }
+        port.endPass()
     }
 
     /** Every seat is told, every task still queued is handed back, and the selector closes, whatever throws on the way. */
@@ -242,6 +290,7 @@ class ChannelLoop internal constructor(
         /** A wait that returned within this of beginning did not sleep: what it reported was ready already. */
         const val IMMEDIATE_WAIT_NANOS = 50_000L
         const val INITIAL_SEATS = 64
+        const val NO_CALLBACKS = Long.MIN_VALUE
     }
 }
 

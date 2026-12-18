@@ -4,6 +4,8 @@ package com.ditchoom.io.datagram
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoopFact
+import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
@@ -205,6 +207,31 @@ class PathEpochChanged
         override val level: Level get() = Level.Info
 
         override fun write(out: FactWriter) = out.put("epoch", Shown(epoch.toString()))
+    }
+
+/**
+ * The host of a datagram link was turned [late] after the time its machine asked to be turned at, over [bound]: the loop that
+ * drives it was held, or not run, for that long. Every live link of the host is told the same at the same moment, so one stall
+ * reads as one. Told by the host on its own turn, only when it is late.
+ */
+@InternalIoApi
+@ConsistentCopyVisibility
+data class UdpLoopLate
+    @InternalIoApi
+    constructor(
+        override val late: Duration,
+        override val bound: Duration,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved,
+        LateLoopFact {
+        override val level: Level get() = Level.Warning
+        override val waitedOn: LoopWaitedOn get() = LoopWaitedOn.Deadline
+
+        override fun write(out: FactWriter) {
+            out.put("late", late)
+            out.put("bound", bound)
+        }
     }
 
 /** The kernel refused a batched call (or did not have it) and the link steps down: it sends as [send] and receives as [receive] say from now on. */

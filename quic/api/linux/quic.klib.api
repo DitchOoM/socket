@@ -5678,7 +5678,7 @@ final class com.ditchoom.quic/QuicStreamsAlreadyHandledException : kotlin/Illega
     constructor <init>() // com.ditchoom.quic/QuicStreamsAlreadyHandledException.<init>|<init>(){}[0]
 }
 
-final class com.ditchoom.quic/QuicTimerLate : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/QuicTimerLate|null[0]
+final class com.ditchoom.quic/QuicTimerLate : com.ditchoom.io/LateLoopFact, com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/QuicTimerLate|null[0]
     constructor <init>(kotlin.time/Duration, kotlin.time/Duration, com.ditchoom.sansio/Where) // com.ditchoom.quic/QuicTimerLate.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.sansio.Where){}[0]
 
     final val at // com.ditchoom.quic/QuicTimerLate.at|{}at[0]
@@ -5689,6 +5689,8 @@ final class com.ditchoom.quic/QuicTimerLate : com.ditchoom.quic/QuicObserved, co
         final fun <get-late>(): kotlin.time/Duration // com.ditchoom.quic/QuicTimerLate.late.<get-late>|<get-late>(){}[0]
     final val level // com.ditchoom.quic/QuicTimerLate.level|{}level[0]
         final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/QuicTimerLate.level.<get-level>|<get-level>(){}[0]
+    final val waitedOn // com.ditchoom.quic/QuicTimerLate.waitedOn|{}waitedOn[0]
+        final fun <get-waitedOn>(): com.ditchoom.io/LoopWaitedOn // com.ditchoom.quic/QuicTimerLate.waitedOn.<get-waitedOn>|<get-waitedOn>(){}[0]
 
     final fun component1(): kotlin.time/Duration // com.ditchoom.quic/QuicTimerLate.component1|component1(){}[0]
     final fun component2(): kotlin.time/Duration // com.ditchoom.quic/QuicTimerLate.component2|component2(){}[0]

@@ -14,6 +14,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.ChunkedReads
+import com.ditchoom.io.LateLoop
+import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.MonotonicClock
 import com.ditchoom.io.asTimeSource
 import com.ditchoom.io.chunk.ChunkReads
@@ -44,7 +46,8 @@ class SocketReads(
     unreadBound: ByteCount = DEFAULT_MAX_FRAME_BYTES,
     clock: Clock = MonotonicClock,
     private val memory: BufferFactory = BufferPool.io,
-) : ChunkedReads(source, leases, unreadBound, clock, memory) {
+) : ChunkedReads(source, leases, unreadBound, clock, memory),
+    LateLoopSink {
     private val marks = clock.asTimeSource()
 
     /** The clock this link's waits and its loop callbacks are measured on. */
@@ -149,6 +152,12 @@ class SocketReads(
     ) {
         val counted = tally
         if (counted is LinkTally.On) counted.end.tell { at -> StepHeld(StepSite.LoopCallback, held, bound, at) }
+    }
+
+    /** The loop that serves this link ran a deadline late ([report]): told to the observer as [LoopLate], nothing when none watches. */
+    override fun late(report: LateLoop) {
+        val counted = tally
+        if (counted is LinkTally.On) counted.end.tell { at -> LoopLate(report.late, report.bound, at) }
     }
 
     /** [count] bytes of replies left through [receiveFrames]: counted as sent for the observer, as the send verbs count theirs. */
