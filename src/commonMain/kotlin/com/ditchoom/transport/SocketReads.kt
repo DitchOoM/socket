@@ -45,6 +45,12 @@ class SocketReads(
 ) : ChunkedReads(source, leases, unreadBound, clock, memory) {
     private val marks = clock.asTimeSource()
 
+    /** The clock this link's waits and its loop callbacks are measured on. */
+    val receiveClock: Clock = clock
+
+    /** The memory this link's receive buffers and replies come from: the injected factory, never a global. */
+    val receiveMemory: BufferFactory get() = memory
+
     /** What this link counts for its observer: [LinkTally.Off] unless one watches. Set once, before the link is handed out. */
     internal var tally: LinkTally = LinkTally.Off
         private set
@@ -77,6 +83,27 @@ class SocketReads(
     fun goodbye(outcome: GoodbyeOutcome) {
         val counted = tally
         if (counted is LinkTally.On) counted.end.tell { at -> Goodbye(outcome, counted.bytesOut.load().bytes, at) }
+    }
+
+    /**
+     * A loop callback (see [receiveFrames]) held its thread for [held], over the [bound] it is allowed: told to the observer as
+     * [StepHeld] at [StepSite.LoopCallback], nothing when none watches.
+     */
+    fun loopCallbackHeld(
+        held: kotlin.time.Duration,
+        bound: kotlin.time.Duration,
+    ) {
+        val counted = tally
+        if (counted is LinkTally.On) counted.end.tell { at -> StepHeld(StepSite.LoopCallback, held, bound, at) }
+    }
+
+    /** [count] bytes of replies left through [receiveFrames]: counted as sent for the observer, as the send verbs count theirs. */
+    fun repliesSent(count: Long) {
+        val counted = tally
+        if (counted is LinkTally.On) {
+            counted.bytesOut.addAndFetch(count)
+            counted.writes.addAndFetch(1L)
+        }
     }
 
     /** The link's handler threw [cause]: its end is [End.Threw], told now, before the close that follows. */

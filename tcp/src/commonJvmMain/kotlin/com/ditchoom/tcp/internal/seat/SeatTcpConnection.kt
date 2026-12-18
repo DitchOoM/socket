@@ -23,7 +23,10 @@ import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.WriteRoute
+import com.ditchoom.io.chunk.NowWrite
 import com.ditchoom.io.chunk.erased
+import com.ditchoom.io.ReadInProgress
+import com.ditchoom.outcome.End
 import com.ditchoom.io.decode.LoopFrameAsk
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.after
@@ -37,7 +40,11 @@ import com.ditchoom.tcp.onAndroidMainThread
 import com.ditchoom.tcp.translateRead
 import com.ditchoom.tcp.writeGroupWithin
 import com.ditchoom.transport.AdaptiveReadSize
+import com.ditchoom.transport.FrameFeed
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.LoopReceivable
+import com.ditchoom.transport.ReplyNow
+import com.ditchoom.transport.TcpReceiving
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
@@ -71,11 +78,16 @@ internal abstract class SeatTcpConnection(
     config: TransportConfig,
     /** False reads in the configured room always (for a test that counts what one read of a known size allocates). */
     private val adaptiveReads: Boolean = true,
-) : ByteBufferTcpConnection<SocketChannel>(config) {
+) : ByteBufferTcpConnection<SocketChannel>(config),
+    LoopReceivable {
     /** The seat, made once the channel exists: by the connect that won, or at accept. */
     protected lateinit var seat: TcpSeat
 
     private val readMutex = Mutex()
+
+    /** True once a receiver took the connection's reads for good: the read mutex stays held, and any read fails. */
+    @Volatile
+    private var receiving = false
 
     /**
      * Where a TLS seat's reads take a buffer. A seat takes one only when the channel has bytes (an inline read, or the
@@ -147,11 +159,14 @@ internal abstract class SeatTcpConnection(
 
         override fun late(): ReadBuffer = late.also { late = ReadBuffer.EMPTY_BUFFER }
 
-        private suspend fun lendable(deadline: Duration): ReadBuffer =
-            readMutex.withLock {
+        private suspend fun lendable(deadline: Duration): ReadBuffer {
+            // A receiver has the connection for good (see [installOnLoop]): the mutex is its, and no read waits behind it.
+            if (receiving) throw ReadInProgress()
+            return readMutex.withLock {
                 seat.chunks.readFor(Whose.Librarys)
                 awaitBytes(deadline)
             }
+        }
 
         override fun giveBack(bytes: ReadBuffer) {
             val tls = tlsHandler
@@ -222,6 +237,71 @@ internal abstract class SeatTcpConnection(
             if (bytes.hasRemaining()) throw notTaken(deadline)
         }
     }
+
+    // ---- receiveFrames, run on the loop ----
+
+    /** The loop thread's reply path: a pass's replies leave in one write at the end of the pass, with no hop. */
+    final override val replies: ReplyNow =
+        object : ReplyNow {
+            override fun sendNow(
+                bytes: PlatformBuffer,
+                done: Runnable,
+            ): Boolean {
+                val jvm = bytes.unwrapFully() as? BaseJvmBuffer
+                if (jvm == null || !isOpen) {
+                    done.run()
+                    return true
+                }
+                when (val now = seat.writer.writeNow(jvm)) {
+                    Unit -> return true
+                    is Throwable -> {
+                        abort()
+                        return true
+                    }
+                    else -> {
+                        // The socket took part of it, or the link is busy: the rest goes out from a worker, and the queue waits for it.
+                        CoroutineScope(Dispatchers.IO).launch {
+                            try {
+                                if (now is NowWrite) now.await() else seat.writer.write(jvm)
+                            } catch (e: Throwable) {
+                                abort()
+                            } finally {
+                                done.run()
+                            }
+                        }
+                        return false
+                    }
+                }
+            }
+        }
+
+    override fun installOnLoop(receiver: FrameFeed<*>): TcpReceiving {
+        if (!isOpen) return TcpReceiving.NotReceiving.Ended(End.WeClosed(com.ditchoom.outcome.EndCode.None))
+        // TLS decrypts in the reader's own turn: no loop to hand it to. A worker runs the same callback.
+        if (tlsHandler != null || !::seat.isInitialized || onAndroidMainThread()) return receiver.runOnWorkers(this)
+        if (!readMutex.tryLock()) return TcpReceiving.NotReceiving.AlreadyReading
+        receiver.attach(replies) { seat.resumePush() }
+        return when (val installed = seat.push(receiver, PushEnds { state -> receiver.onEnd(endOf(state)) })) {
+            PushInstall.Installed -> {
+                receiving = true
+                TcpReceiving.Receiving
+            }
+            PushInstall.Busy -> {
+                readMutex.unlock()
+                TcpReceiving.NotReceiving.AlreadyReading
+            }
+            is PushInstall.Over -> {
+                readMutex.unlock()
+                TcpReceiving.NotReceiving.Ended(endOf(installed.state))
+            }
+        }
+    }
+
+    private fun endOf(state: ReadState): End =
+        when (state) {
+            is ReadState.Failed -> (try { scopedReads.failure(state.cause) } catch (_: Throwable) { null }) as? End ?: End.Threw(state.cause)
+            else -> End.PeerFinished
+        }
 
     /** A deadline abandons only the wait: what the loop reads meanwhile is the next read's. */
     private suspend fun awaitBytes(deadline: Duration): PlatformBuffer {

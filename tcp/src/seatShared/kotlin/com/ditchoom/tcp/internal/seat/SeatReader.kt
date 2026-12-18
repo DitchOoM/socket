@@ -4,6 +4,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.decode.LoopFrameAsk
+import com.ditchoom.transport.FrameFeed
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -105,7 +106,7 @@ internal class SeatReader(
                 ReadState.Finished -> throw eof()
                 is ReadState.Failed -> throw now.cause
                 // Only one reader at a time: a second one is a caller bug, refused before any byte moves.
-                is ReadState.Waiting -> throw ConcurrentRead()
+                is ReadState.Waiting, ReadState.Pushing -> throw ConcurrentRead()
             }
         }
     }
@@ -127,7 +128,7 @@ internal class SeatReader(
                 ReadState.Abandoned -> return NotNow
                 ReadState.Finished -> return eof()
                 is ReadState.Failed -> return now.cause
-                is ReadState.Waiting -> return ConcurrentRead()
+                is ReadState.Waiting, ReadState.Pushing -> return ConcurrentRead()
             }
         }
     }
@@ -180,7 +181,7 @@ internal class SeatReader(
                         return
                     }
                 // Moved since the caller looked (bytes read ahead, the end, a failure, a second reader): look again.
-                is ReadState.Ahead, ReadState.Finished, is ReadState.Failed, is ReadState.Waiting -> {
+                is ReadState.Ahead, ReadState.Finished, is ReadState.Failed, is ReadState.Waiting, ReadState.Pushing -> {
                     cont.resumeWith(Result.success(Unit))
                     return
                 }
@@ -216,6 +217,7 @@ internal class SeatReader(
                 // Nobody asked: the loop leaves the channel to the reader, and the reader's next wait arms again.
                 ReadState.Idle.Armed -> if (state.compareAndSet(now, ReadState.Idle.Unarmed)) return false
                 aheadArmed -> if (dropInterestAhead()) return false
+                ReadState.Pushing -> return pushFor()
                 ReadState.Idle.Unarmed, is ReadState.Ahead, ReadState.Finished, is ReadState.Failed -> return false
             }
         }
@@ -266,7 +268,7 @@ internal class SeatReader(
                     return false
                 }
                 // Only a reader leaves Ahead for Idle, and the loop reads only while one is owed bytes: never these.
-                is ReadState.Idle, is ReadState.Ahead -> throw ReadOutOfTurn()
+                is ReadState.Idle, is ReadState.Ahead, ReadState.Pushing -> throw ReadOutOfTurn()
             }
         }
     }
@@ -282,6 +284,7 @@ internal class SeatReader(
             when (now) {
                 is ReadState.Waiting -> wake.wake(now.reader)
                 is ReadState.Ahead -> buffers.giveBack(slot.buffer)
+                ReadState.Pushing -> pushEnds?.ended(end)
                 else -> Unit
             }
             return
@@ -308,8 +311,105 @@ internal class SeatReader(
                     buffers.giveBack(buffer)
                     return
                 }
-                is ReadState.Waiting, ReadState.Abandoned, is ReadState.Ahead -> throw UnreadOutOfTurn()
+                is ReadState.Waiting, ReadState.Abandoned, is ReadState.Ahead, ReadState.Pushing -> throw UnreadOutOfTurn()
             }
         }
     }
+
+    // ---- a receiver that has the connection ----
+
+    @Volatile
+    private var pushed: FrameFeed<*>? = null
+
+    @Volatile
+    private var pushEnds: PushEnds? = null
+
+    /** Bytes read ahead when the receiver took the connection: the loop hands them over first. */
+    @Volatile
+    private var pending: PlatformBuffer? = null
+
+    /**
+     * Any thread, once: [feed] has the connection from now on (what the loop reads goes to it, on the loop's thread) and
+     * [ends] is told how the stream ended. Refused while a reader waits.
+     */
+    fun push(
+        feed: FrameFeed<*>,
+        ends: PushEnds,
+    ): PushInstall {
+        while (true) {
+            when (val now = state.load()) {
+                is ReadState.Idle, ReadState.Abandoned -> {
+                    pushed = feed
+                    pushEnds = ends
+                    if (state.compareAndSet(now, ReadState.Pushing)) return PushInstall.Installed
+                }
+                is ReadState.Ahead -> {
+                    pushed = feed
+                    pushEnds = ends
+                    pending = slot.buffer
+                    if (state.compareAndSet(now, ReadState.Pushing)) return PushInstall.Installed
+                    pending = null
+                }
+                ReadState.Finished, is ReadState.Failed -> return PushInstall.Over(now)
+                is ReadState.Waiting, ReadState.Pushing -> return PushInstall.Busy
+            }
+        }
+    }
+
+    /** Loop thread, once after [push]: what was read ahead goes to the receiver. */
+    fun startPush() {
+        val bytes = pending ?: return
+        pending = null
+        val feed = pushed ?: return buffers.giveBack(bytes)
+        try {
+            feed.onChunk(bytes)
+        } finally {
+            buffers.giveBack(bytes)
+        }
+    }
+
+    /** Loop thread: the channel is readable and a receiver has it. Returns whether read interest stays on. */
+    private fun pushFor(): Boolean {
+        val feed = pushed ?: return false
+        // What was read ahead when the receiver took the connection is the stream's first bytes, whichever wake comes first.
+        startPush()
+        repeat(PUSH_READS_A_TURN) {
+            val buffer = chunks.read()
+            if (buffer is ReadState) {
+                end(buffer)
+                return false
+            }
+            if (buffer !is PlatformBuffer) return true
+            val keep =
+                try {
+                    feed.onChunk(buffer)
+                } finally {
+                    buffers.giveBack(buffer)
+                }
+            if (!keep) return false
+        }
+        // A full turn of reads: the channel may hold more, and the selector says so again.
+        return true
+    }
+
+    private companion object {
+        /** The most chunks a receiver is given in one turn of the loop, so a peer that sends without end cannot hold it. */
+        const val PUSH_READS_A_TURN = 16
+    }
+}
+
+/** Told when a stream a receiver has ended. */
+internal fun interface PushEnds {
+    fun ended(state: ReadState)
+}
+
+/** What [SeatReader.push] came to. */
+internal sealed interface PushInstall {
+    data object Installed : PushInstall
+
+    data object Busy : PushInstall
+
+    class Over(
+        val state: ReadState,
+    ) : PushInstall
 }

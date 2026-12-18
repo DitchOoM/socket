@@ -57,6 +57,12 @@ internal sealed interface ReadState {
         lateinit var buffer: PlatformBuffer
     }
 
+    /**
+     * A receiver ([com.ditchoom.transport.receiveFrames]) has the connection for good: the loop reads whenever the channel
+     * is readable and hands the bytes to it on its own thread. No reader waits or reads inline again.
+     */
+    data object Pushing : ReadState
+
     /** The peer finished sending. */
     data object Finished : ReadState
 

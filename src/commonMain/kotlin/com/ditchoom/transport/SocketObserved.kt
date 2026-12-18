@@ -486,6 +486,12 @@ sealed interface StepSite {
     /** A server's offer of an established connection. */
     data object Offering : StepSite
 
+    /**
+     * A quick callback that runs on the connection's own thread ([receiveFrames]): it held that thread, and with it every
+     * connection that thread serves.
+     */
+    data object LoopCallback : StepSite
+
     /** A block on the connection's dispatcher with no site of its own. */
     data object Unnamed : StepSite
 }

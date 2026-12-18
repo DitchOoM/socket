@@ -56,7 +56,7 @@ private sealed interface Life {
 }
 
 /** What a seat task does on the loop. */
-private enum class Job { ArmRead, ArmWrite, ArmConnect, Gather, Detach, Drain, EndDrain, Abort }
+private enum class Job { ArmRead, ArmWrite, ArmConnect, Gather, Detach, Drain, EndDrain, Abort, StartPush }
 
 /**
  * One non-blocking TCP socket seated on a [ChannelLoop]: reads ([reader]) and writes ([writer]) run on the caller's
@@ -130,6 +130,22 @@ internal class TcpSeat(
         timeout: Duration,
         eof: () -> Throwable,
     ): PlatformBuffer = reader.read(timeout, eof)
+
+    /**
+     * Any thread, once: [feed] has this seat's reads from now on, run on the loop's thread (see [SeatReader.push]); [ends] is told
+     * how the stream ended. [PushInstall.Busy] while a reader waits.
+     */
+    fun push(
+        feed: com.ditchoom.transport.FrameFeed<*>,
+        ends: PushEnds,
+    ): PushInstall {
+        // The loop reads for the receiver alone, and lends what it reads: no pool handle, nothing allocated for a read.
+        chunks.readFor(Whose.Librarys)
+        return reader.push(feed, ends).also { if (it === PushInstall.Installed) submit(Job.StartPush) }
+    }
+
+    /** Any thread: the loop reads again for a receiver that stopped reading (it had a backlog). */
+    fun resumePush() = submit(Job.ArmRead)
 
     /** Any thread, once: reads and writes still waiting fail, and the loop lets go of the channel. */
     fun close(cause: Throwable = SocketClosedException.General("Socket is closed.")) {
@@ -297,6 +313,10 @@ internal class TcpSeat(
                 Job.ArmRead -> want(Ops.READ)
                 Job.ArmWrite -> if (key is Key.Detached) gathers.abandon(closedCause()) else want(Ops.WRITE)
                 Job.ArmConnect -> want(Ops.CONNECT)
+                Job.StartPush -> {
+                    reader.startPush()
+                    want(Ops.READ)
+                }
                 Job.Gather -> gathers.resume()
                 Job.Detach -> {
                     gathers.abandon(closedCause())
