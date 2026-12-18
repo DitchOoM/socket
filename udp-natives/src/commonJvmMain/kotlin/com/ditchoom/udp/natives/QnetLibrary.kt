@@ -76,7 +76,11 @@ object QnetLibrary {
      * @throws QnetLoadRefusal.NoQnetForHost where the platform has no library, [QnetLoadRefusal.LibraryAbsent] when its
      * artifact is not on the classpath.
      */
-    fun extractedPath(): String = extract(requireOnClasspath(QnetHost.ofThisJvm())).absolutePath
+    fun extractedPath(): String = extracted.absolutePath
+
+    // Once per process. Both bindings ask for the path, and a file written again under the mapping the first one holds
+    // crashes the process in dlsym. A refusal is not kept: `lazy` runs the extraction again after a throw.
+    private val extracted: File by lazy { extract(requireOnClasspath(QnetHost.ofThisJvm())) }
 
     private fun loadJni() {
         try {

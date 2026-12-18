@@ -36,11 +36,13 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import platform.posix.EAGAIN
 import platform.posix.EINTR
 import platform.posix.MSG_DONTWAIT
 import platform.posix.MSG_NOSIGNAL
 import platform.posix.errno
+import platform.posix.pthread_self
 
 /** Gathers one caller sends before the ring takes the rest: it never writes for others without bound. */
 internal const val INLINE_GATHERS = 16
@@ -58,6 +60,8 @@ internal const val INLINE_GATHERS = 16
 @OptIn(ExperimentalForeignApi::class)
 internal class IoUringGatherSink(
     private val descriptor: SocketDescriptor,
+    /** How a gather the socket would not take now is sent: through the ring (the only production choice). */
+    private val ringSend: RingSend = RingSend.Ring,
     private val closeLink: () -> Unit,
 ) : GatherSink {
     lateinit var writer: PackingWriter
@@ -180,10 +184,11 @@ internal class IoUringGatherSink(
         count: Int,
     ) {
         gathers.launch(start = CoroutineStart.UNDISPATCHED) {
+            val caller = pthread_self()
             writer.tally.osCall(count, unsentOf(first, count))
             val sent =
                 try {
-                    descriptor.withOpen { fd -> sendGathered(fd, first, count) }
+                    descriptor.withOpen { fd -> ringSend.send(descriptor, fd, first, count) }
                 } catch (e: Throwable) {
                     writer.gatherFailed(e)
                     return@launch
@@ -194,69 +199,12 @@ internal class IoUringGatherSink(
                 writer.gatherFailed(failure)
                 return@launch
             }
+            // The ring may have completed before this coroutine awaited it, so it never suspended and is still on the calling
+            // thread: gatherDone would then write the rest of the queue there, past the caller's budget. Leave the thread first.
+            if (pthread_self() == caller) yield()
             writer.gatherDone(sent.toLong())
         }
     }
-
-    private suspend fun sendGathered(
-        fd: Int,
-        first: PendingWrite,
-        count: Int,
-    ): Int =
-        withVectors(first, count) { message ->
-            descriptor.submit(fd, SocketDescriptor.Lane.Write, null) { sqe, open ->
-                io_uring_prep_sendmsg(sqe, open, message.ptr, MSG_NOSIGNAL.convert())
-            }
-        }
-
-    /** Names the bytes of the [count] writes from [first] in place (pinned or staged for the call) as one `msghdr`. */
-    private inline fun <R> withVectors(
-        first: PendingWrite,
-        count: Int,
-        block: (msghdr) -> R,
-    ): R =
-        memScoped {
-            val vectors = allocArray<iovec>(count)
-            val pinned = arrayOfNulls<Pinned<ByteArray>>(count)
-            val staged = arrayOfNulls<PlatformBuffer>(count)
-            try {
-                var w = first
-                for (i in 0 until count) {
-                    val b = w.buffer
-                    val length = w.unsent
-                    val native = b.nativeMemoryAccess
-                    val managed = b.managedMemoryAccess
-                    val base: COpaquePointer =
-                        when {
-                            native != null -> (native.nativeAddress + w.unsentFrom).toCPointer<ByteVar>()!!
-                            managed != null -> {
-                                val pin = managed.backingArray.pin()
-                                pinned[i] = pin
-                                pin.addressOf(managed.arrayOffset + w.unsentFrom)
-                            }
-                            else -> {
-                                // Neither (a slice or composite buffer): stage it, read by index, source unmoved.
-                                val scratch = BufferFactory.deterministic().allocate(length.bytes)
-                                staged[i] = scratch
-                                val address = scratch.nativeMemoryAccess!!.nativeAddress
-                                val start = w.unsentFrom
-                                scratch.set(0, b, start, length)
-                                address.toCPointer<ByteVar>()!!
-                            }
-                        }
-                    vectors[i].iov_base = base
-                    vectors[i].iov_len = length.convert()
-                    if (i + 1 < count) w = w.nextInBatch!!
-                }
-                val message = alloc<msghdr>()
-                message.msg_iov = vectors
-                message.msg_iovlen = count.convert()
-                block(message)
-            } finally {
-                pinned.forEach { it?.unpin() }
-                staged.forEach { it?.freeNativeMemory() }
-            }
-        }
 
     override fun takenCancelled() = closeLink()
 
@@ -270,3 +218,80 @@ internal class IoUringGatherSink(
         val gathers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     }
 }
+
+/** Sends the first [count] writes from [first] as one `sendmsg` and returns the bytes sent or `-errno`: through the ring, or what a test names. */
+internal fun interface RingSend {
+    suspend fun send(
+        descriptor: SocketDescriptor,
+        fd: Int,
+        first: PendingWrite,
+        count: Int,
+    ): Int
+
+    companion object {
+        val Ring = RingSend { descriptor, fd, first, count -> sendGathered(descriptor, fd, first, count) }
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private suspend fun sendGathered(
+    descriptor: SocketDescriptor,
+    fd: Int,
+    first: PendingWrite,
+    count: Int,
+): Int =
+    withVectors(first, count) { message ->
+        descriptor.submit(fd, SocketDescriptor.Lane.Write, null) { sqe, open ->
+            io_uring_prep_sendmsg(sqe, open, message.ptr, MSG_NOSIGNAL.convert())
+        }
+    }
+
+/** Names the bytes of the [count] writes from [first] in place (pinned or staged for the call) as one `msghdr`. */
+@OptIn(ExperimentalForeignApi::class)
+internal inline fun <R> withVectors(
+    first: PendingWrite,
+    count: Int,
+    block: (msghdr) -> R,
+): R =
+    memScoped {
+        val vectors = allocArray<iovec>(count)
+        val pinned = arrayOfNulls<Pinned<ByteArray>>(count)
+        val staged = arrayOfNulls<PlatformBuffer>(count)
+        try {
+            var w = first
+            for (i in 0 until count) {
+                val b = w.buffer
+                val length = w.unsent
+                val native = b.nativeMemoryAccess
+                val managed = b.managedMemoryAccess
+                val base: COpaquePointer =
+                    when {
+                        native != null -> (native.nativeAddress + w.unsentFrom).toCPointer<ByteVar>()!!
+                        managed != null -> {
+                            val pin = managed.backingArray.pin()
+                            pinned[i] = pin
+                            pin.addressOf(managed.arrayOffset + w.unsentFrom)
+                        }
+                        else -> {
+                            // Neither (a slice or composite buffer): stage it, read by index, source unmoved.
+                            val scratch = BufferFactory.deterministic().allocate(length.bytes)
+                            staged[i] = scratch
+                            val address = scratch.nativeMemoryAccess!!.nativeAddress
+                            val start = w.unsentFrom
+                            scratch.set(0, b, start, length)
+                            address.toCPointer<ByteVar>()!!
+                        }
+                    }
+                vectors[i].iov_base = base
+                vectors[i].iov_len = length.convert()
+                if (i + 1 < count) w = w.nextInBatch!!
+            }
+            val message = alloc<msghdr>()
+            message.msg_iov = vectors
+            message.msg_iovlen = count.convert()
+            block(message)
+        } finally {
+            pinned.forEach { it?.unpin() }
+            staged.forEach { it?.freeNativeMemory() }
+        }
+    }
