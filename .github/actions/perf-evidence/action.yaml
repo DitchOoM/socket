@@ -1,7 +1,7 @@
 name: "Perf evidence"
 description: >-
   Keep a JVM test lane's performance evidence for later analysis: the Flight Recorder files its test JVMs wrote
-  (build/jvm-logs/jfr-*.jfr, started by the Gradle property jfrEvidence) and one JSON of the per-operation counts and
+  (build/jvm-logs/jfr-<task>/*.jfr, one directory per task, started by the Gradle property jfrEvidence) and one JSON of the per-operation counts and
   bytes its tests measured (build/perf-evidence and quic's build/perf-gates), as two artifacts with a short retention.
   Never fails the job. Run it with an if that is true whatever the outcome.
 
@@ -57,7 +57,7 @@ runs:
       uses: actions/upload-artifact@v7
       with:
         name: jfr-evidence-${{ inputs.lane }}
-        path: "**/build/jvm-logs/jfr-*.jfr"
+        path: "**/build/jvm-logs/jfr-*/*.jfr"
         retention-days: 14
         compression-level: 9
         if-no-files-found: ignore

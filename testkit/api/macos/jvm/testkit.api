@@ -440,6 +440,14 @@ public final class com/ditchoom/testkit/flight/FailOnLoopAllocationKt {
 	public static synthetic fun failOnLoopAllocation$default (JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class com/ditchoom/testkit/flight/LeakFlights {
+	public fun <init> (Ljava/io/File;)V
+	public final fun begin ()V
+	public final fun end ()V
+	public final fun named (Lcom/ditchoom/testkit/flight/TestName;Ljava/lang/String;)V
+	public final fun passed (Lcom/ditchoom/testkit/flight/TestName;Lcom/ditchoom/trace/ParkedFlights;)V
+}
+
 public final class com/ditchoom/testkit/flight/LoopAllocationError : java/lang/AssertionError {
 	public fun <init> (Ljava/util/List;)V
 	public final fun getAllocated ()Ljava/util/List;
@@ -552,6 +560,7 @@ public final class com/ditchoom/testkit/flight/TestFlights {
 	public static synthetic fun begin$default (Lcom/ditchoom/testkit/flight/TestFlights;Lcom/ditchoom/testkit/flight/TestName;ILjava/lang/Object;)V
 	public final fun failed (Lcom/ditchoom/testkit/flight/TestName;)Lcom/ditchoom/testkit/flight/EvidenceWritten;
 	public final fun passed ()V
+	public final fun passedKeeping ()Lcom/ditchoom/trace/ParkedFlights;
 	public final fun writeTraces (Lcom/ditchoom/testkit/flight/TestName;Ljava/util/List;)Lcom/ditchoom/testkit/flight/EvidenceWritten;
 }
 

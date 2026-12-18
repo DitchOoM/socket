@@ -1565,6 +1565,20 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # The leak kit's merged report and the flight recordings of the tests it named, whatever the verdict (the lane's failure
+      # upload above holds all of build/jvm-logs, but only when the lane failed): what each test's connections still held when
+      # it ended, and the LATE and LOOP lines that never fail a lane, so a finding can be read beside the passing runs.
+      - name: Upload leak kit report
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: leakkit-linux-checks-tests
+          path: |
+            **/build/jvm-logs/leakkit/
+          retention-days: 30
+          if-no-files-found: ignore
+
       # Performance evidence for later analysis (TESTING_STRATEGY.md, "CI performance evidence"): the JFR files
       # the test JVMs wrote and the per-operation numbers the tests measured. Whatever the outcome.
       - name: Perf evidence
