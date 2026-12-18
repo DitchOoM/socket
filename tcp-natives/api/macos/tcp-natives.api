@@ -1,0 +1,100 @@
+public abstract interface annotation class com/ditchoom/tcp/natives/InternalTcpNatApi : java/lang/annotation/Annotation {
+}
+
+public final class com/ditchoom/tcp/natives/JniTcpNat : com/ditchoom/tcp/natives/TcpNat {
+	public static final field INSTANCE Lcom/ditchoom/tcp/natives/JniTcpNat;
+	public static final fun abiVersion ()I
+	public fun fdOf (Ljava/lang/Object;)I
+	public static final fun fdOf0 (Ljava/lang/Object;)I
+	public fun getBackend ()Lcom/ditchoom/tcp/natives/TcpNat$Backend;
+	public static final fun loadReport ()Ljava/lang/String;
+	public fun roundTripNanos (I)J
+	public static final fun roundTripNanos0 (I)J
+	public fun setUnsentLowat (II)I
+	public static final fun setUnsentLowat0 (II)I
+	public fun unsent (I)J
+	public static final fun unsent0 (I)J
+	public fun unsentLowat (I)J
+	public static final fun unsentLowat0 (I)J
+}
+
+public abstract interface class com/ditchoom/tcp/natives/TcpNat {
+	public abstract fun fdOf (Ljava/lang/Object;)I
+	public abstract fun getBackend ()Lcom/ditchoom/tcp/natives/TcpNat$Backend;
+	public abstract fun roundTripNanos (I)J
+	public abstract fun setUnsentLowat (II)I
+	public abstract fun unsent (I)J
+	public abstract fun unsentLowat (I)J
+}
+
+public final class com/ditchoom/tcp/natives/TcpNat$Backend : java/lang/Enum {
+	public static final field Ffm Lcom/ditchoom/tcp/natives/TcpNat$Backend;
+	public static final field Jni Lcom/ditchoom/tcp/natives/TcpNat$Backend;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/tcp/natives/TcpNat$Backend;
+	public static fun values ()[Lcom/ditchoom/tcp/natives/TcpNat$Backend;
+}
+
+public final class com/ditchoom/tcp/natives/TcpNatHost : java/lang/Enum {
+	public static final field Companion Lcom/ditchoom/tcp/natives/TcpNatHost$Companion;
+	public static final field LinuxArm64 Lcom/ditchoom/tcp/natives/TcpNatHost;
+	public static final field LinuxX64 Lcom/ditchoom/tcp/natives/TcpNatHost;
+	public static final field MacosArm64 Lcom/ditchoom/tcp/natives/TcpNatHost;
+	public static final field MacosX64 Lcom/ditchoom/tcp/natives/TcpNatHost;
+	public final fun getArtifact ()Ljava/lang/String;
+	public final fun getDirectory ()Ljava/lang/String;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getResource ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/tcp/natives/TcpNatHost;
+	public static fun values ()[Lcom/ditchoom/tcp/natives/TcpNatHost;
+}
+
+public final class com/ditchoom/tcp/natives/TcpNatHost$Companion {
+	public final fun of (Ljava/lang/String;Ljava/lang/String;)Lcom/ditchoom/tcp/natives/TcpNatHost;
+	public final fun ofThisJvm ()Lcom/ditchoom/tcp/natives/TcpNatHost;
+}
+
+public final class com/ditchoom/tcp/natives/TcpNatLibrary {
+	public static final field ABI_VERSION I
+	public static final field INSTANCE Lcom/ditchoom/tcp/natives/TcpNatLibrary;
+	public static final field NAME Ljava/lang/String;
+	public final fun checkAbi (I)V
+	public final fun extractedPath ()Ljava/lang/String;
+	public final fun getEXPORTS ()Ljava/util/List;
+	public final fun jni ()Lcom/ditchoom/tcp/natives/JniTcpNat;
+	public final fun open ()Lcom/ditchoom/tcp/natives/TcpNat;
+}
+
+public abstract class com/ditchoom/tcp/natives/TcpNatLoadRefusal : java/lang/IllegalStateException {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getArtifact ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/natives/TcpNatLoadRefusal$AbiMismatch : com/ditchoom/tcp/natives/TcpNatLoadRefusal {
+	public fun <init> (II)V
+	public final fun getActual ()I
+	public final fun getExpected ()I
+}
+
+public final class com/ditchoom/tcp/natives/TcpNatLoadRefusal$LibraryAbsent : com/ditchoom/tcp/natives/TcpNatLoadRefusal {
+	public fun <init> (Lcom/ditchoom/tcp/natives/TcpNatHost;Ljava/lang/String;)V
+	public final fun getHost ()Lcom/ditchoom/tcp/natives/TcpNatHost;
+	public final fun getResource ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/natives/TcpNatLoadRefusal$LibraryUnloadable : com/ditchoom/tcp/natives/TcpNatLoadRefusal {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public final fun getLibrary ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/tcp/natives/TcpNatLoadRefusal$MissingSymbol : com/ditchoom/tcp/natives/TcpNatLoadRefusal {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getMissing ()Ljava/util/List;
+}
+
+public final class com/ditchoom/tcp/natives/TcpNatLoadRefusal$NoLibraryForHost : com/ditchoom/tcp/natives/TcpNatLoadRefusal {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getOsArch ()Ljava/lang/String;
+	public final fun getOsName ()Ljava/lang/String;
+}
+
