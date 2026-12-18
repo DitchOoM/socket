@@ -1,0 +1,57 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.transport
+
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Fact
+import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.Layer
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Observed
+import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Shown
+import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.put
+import kotlin.time.Duration
+
+/** What a connection owner tells the observer of its config ([TransportConfig.observe] with [Scopes]). */
+sealed interface ScopeObserved : Observed
+
+/** The layer of an owner's facts, on the owner's own name (`scope#3`): when it began to end and what its end left. */
+object Scopes : Layer<ScopeObserved>("Scopes", { it is ScopeObserved })
+
+/** The owner began to end, [by] the reason it says, [how]; [open] things were on it. Told once. */
+@ConsistentCopyVisibility
+data class ScopeShutdownAsked internal constructor(
+    override val at: Where,
+    val how: Shutdown,
+    val by: ScopeEnd,
+    val open: Int,
+) : Fact(),
+    ScopeObserved {
+    override val level: Level get() = Level.Info
+
+    override fun write(out: FactWriter) {
+        out.put("how", Shown(how.toString()))
+        out.put("by", Shown(by.name))
+        out.put("open", open)
+    }
+}
+
+/** The owner ended after [took]; [unfinished] connections ended with something missing, and [unseen] could not say. Told once. */
+@ConsistentCopyVisibility
+data class ScopeShutdownEnded internal constructor(
+    override val at: Where,
+    val unfinished: Int,
+    val unseen: Int,
+    val took: Duration,
+) : Fact(),
+    ScopeObserved {
+    override val level: Level get() = if (unfinished == 0) Level.Info else Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("unfinished", unfinished)
+        out.put("unseen", unseen)
+        out.put("took", took)
+    }
+}

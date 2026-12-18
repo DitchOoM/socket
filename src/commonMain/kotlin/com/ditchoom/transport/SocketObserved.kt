@@ -488,7 +488,8 @@ value class WaitKind private constructor(
             0 -> "SendRoom"
             1 -> "Close"
             2 -> "CertificateCheck"
-            else -> "LosingAttemptClose"
+            3 -> "LosingAttemptClose"
+            else -> "OwnerShutdown"
         }
 
     companion object {
@@ -503,6 +504,9 @@ value class WaitKind private constructor(
 
         /** The close of a connect attempt that connected after another won. */
         val LosingAttemptClose: WaitKind = WaitKind(3)
+
+        /** An owner's shutdown to finish: something on it does not end. */
+        val OwnerShutdown: WaitKind = WaitKind(4)
     }
 }
 

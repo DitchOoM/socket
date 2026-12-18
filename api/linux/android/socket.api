@@ -794,6 +794,54 @@ public final class com/ditchoom/transport/ConnectionFailureReason$UnknownHost : 
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/ConnectionScope {
+	public fun <init> (Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lcom/ditchoom/transport/Shutdown;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lcom/ditchoom/transport/Shutdown;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun admit (Lcom/ditchoom/transport/Owned;)Lcom/ditchoom/transport/Placed;
+	public final fun awaitEnd (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun drain-KLykuaI (JLcom/ditchoom/transport/Shutdown$Graceful;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun drain-KLykuaI$default (Lcom/ditchoom/transport/ConnectionScope;JLcom/ditchoom/transport/Shutdown$Graceful;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getConfig ()Lcom/ditchoom/transport/TransportConfig;
+	public final fun getOnThrow ()Lcom/ditchoom/transport/OnThrow;
+	public final fun getState ()Lcom/ditchoom/transport/ScopeState;
+	public final fun getWhenScopeEnds ()Lcom/ditchoom/transport/Shutdown;
+	public final fun group (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;)Lcom/ditchoom/transport/ConnectionScope;
+	public static synthetic fun group$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;ILjava/lang/Object;)Lcom/ditchoom/transport/ConnectionScope;
+	public final fun leave (Lcom/ditchoom/transport/Placed;)V
+	public final fun refusal ()Lcom/ditchoom/transport/ScopeEnded;
+	public final fun refuse (Lcom/ditchoom/transport/Owned;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun shutdown (Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun shutdown$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/ConnectionScopeKt {
+	public static final fun connectionScope (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lcom/ditchoom/transport/Shutdown;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun connectionScope (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lcom/ditchoom/transport/Shutdown;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun connectionScope$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lcom/ditchoom/transport/Shutdown;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun connectionScope$default (Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lcom/ditchoom/transport/Shutdown;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class com/ditchoom/transport/Counted {
+}
+
+public final class com/ditchoom/transport/Counted$Known : com/ditchoom/transport/Counted {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-6dmygjs ()J
+	public final fun copy-LRkh7Os (J)Lcom/ditchoom/transport/Counted$Known;
+	public static synthetic fun copy-LRkh7Os$default (Lcom/ditchoom/transport/Counted$Known;JILjava/lang/Object;)Lcom/ditchoom/transport/Counted$Known;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes-6dmygjs ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/Counted$NotVisible : com/ditchoom/transport/Counted {
+	public static final field INSTANCE Lcom/ditchoom/transport/Counted$NotVisible;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/transport/DatagramCloseReason {
 }
 
@@ -1460,6 +1508,23 @@ public final class com/ditchoom/transport/ObserverRuntimeKt {
 	public static final fun attemptLog (Lkotlin/coroutines/CoroutineContext;)Lcom/ditchoom/transport/AttemptLog;
 }
 
+public abstract interface class com/ditchoom/transport/OnThrow : com/ditchoom/transport/StreamOnThrow {
+}
+
+public final class com/ditchoom/transport/OnThrow$Cut : com/ditchoom/transport/OnThrow {
+	public static final field INSTANCE Lcom/ditchoom/transport/OnThrow$Cut;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/OnThrow$Finish : com/ditchoom/transport/OnThrow {
+	public static final field INSTANCE Lcom/ditchoom/transport/OnThrow$Finish;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract class com/ditchoom/transport/OpenAttempt : com/ditchoom/sansio/call/Attempt {
 	public fun <init> ()V
 	protected abstract fun foreign (Lcom/ditchoom/outcome/Failure;)Ljava/lang/Object;
@@ -1498,6 +1563,33 @@ public abstract class com/ditchoom/transport/OutcomeOpen : com/ditchoom/transpor
 	protected fun join-ijl6eEc (Ljava/lang/Object;)Ljava/lang/Object;
 	public synthetic fun split (Ljava/lang/Object;)Lcom/ditchoom/sansio/call/CallResult;
 	protected fun split-jybwUwo (Ljava/lang/Object;)Lcom/ditchoom/sansio/call/CallResult;
+}
+
+public abstract interface class com/ditchoom/transport/Owned {
+	public fun endAfterThrow (Lcom/ditchoom/sansio/ScopeEnd;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun endGracefully-8Mi8wO0 (Lcom/ditchoom/sansio/ScopeEnd;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun endImmediately (Lcom/ditchoom/sansio/ScopeEnd;Lcom/ditchoom/transport/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public abstract fun getOnThrow ()Lcom/ditchoom/transport/OnThrow;
+}
+
+public final class com/ditchoom/transport/Owned$DefaultImpls {
+	public static fun endAfterThrow (Lcom/ditchoom/transport/Owned;Lcom/ditchoom/sansio/ScopeEnd;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class com/ditchoom/transport/OwnedEnd {
+	public static final field Companion Lcom/ditchoom/transport/OwnedEnd$Companion;
+	public final fun getUnfinished ()Ljava/util/List;
+	public final fun getUnseen ()I
+}
+
+public final class com/ditchoom/transport/OwnedEnd$Companion {
+	public final fun getClean ()Lcom/ditchoom/transport/OwnedEnd;
+	public final fun of (Lcom/ditchoom/transport/Unfinished;I)Lcom/ditchoom/transport/OwnedEnd;
+	public final fun of (Ljava/util/List;I)Lcom/ditchoom/transport/OwnedEnd;
+	public static synthetic fun of$default (Lcom/ditchoom/transport/OwnedEnd$Companion;Lcom/ditchoom/transport/Unfinished;IILjava/lang/Object;)Lcom/ditchoom/transport/OwnedEnd;
+	public static synthetic fun of$default (Lcom/ditchoom/transport/OwnedEnd$Companion;Ljava/util/List;IILjava/lang/Object;)Lcom/ditchoom/transport/OwnedEnd;
+	public final fun unseen ()Lcom/ditchoom/transport/OwnedEnd;
 }
 
 public abstract interface class com/ditchoom/transport/PeerCertificateRejection {
@@ -1666,6 +1758,9 @@ public final class com/ditchoom/transport/PhaseStarted : com/ditchoom/sansio/Fac
 	public final fun getStartedAt ()Lkotlin/time/Instant;
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/transport/Placed {
 }
 
 public abstract class com/ditchoom/transport/PlatformIOException : java/io/IOException {
@@ -1937,6 +2032,79 @@ public abstract class com/ditchoom/transport/SSLSocketException : com/ditchoom/t
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 
+public final class com/ditchoom/transport/ScopeEnded : com/ditchoom/outcome/Rejected {
+	public fun <init> (Lcom/ditchoom/sansio/ScopeEnd;)V
+	public final fun getBy ()Lcom/ditchoom/sansio/ScopeEnd;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/ScopeObserved : com/ditchoom/sansio/Observed {
+}
+
+public final class com/ditchoom/transport/ScopeShutdownAsked : com/ditchoom/sansio/Fact, com/ditchoom/transport/ScopeObserved {
+	public final fun component1 ()Lcom/ditchoom/sansio/Where;
+	public final fun component2 ()Lcom/ditchoom/transport/Shutdown;
+	public final fun component3 ()Lcom/ditchoom/sansio/ScopeEnd;
+	public final fun component4 ()I
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getBy ()Lcom/ditchoom/sansio/ScopeEnd;
+	public final fun getHow ()Lcom/ditchoom/transport/Shutdown;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getOpen ()I
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public final class com/ditchoom/transport/ScopeShutdownEnded : com/ditchoom/sansio/Fact, com/ditchoom/transport/ScopeObserved {
+	public final fun component1 ()Lcom/ditchoom/sansio/Where;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4-UwyO8pc ()J
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getTook-UwyO8pc ()J
+	public final fun getUnfinished ()I
+	public final fun getUnseen ()I
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public abstract interface class com/ditchoom/transport/ScopeState {
+}
+
+public final class com/ditchoom/transport/ScopeState$Ended : com/ditchoom/transport/ScopeState {
+	public final fun component1 ()Lcom/ditchoom/transport/ShutdownReport;
+	public final fun component2 ()Lcom/ditchoom/sansio/ScopeEnd;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBy ()Lcom/ditchoom/sansio/ScopeEnd;
+	public final fun getReport ()Lcom/ditchoom/transport/ShutdownReport;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ScopeState$Ending : com/ditchoom/transport/ScopeState {
+	public final fun component1 ()Lcom/ditchoom/transport/Shutdown;
+	public final fun component2 ()Lcom/ditchoom/sansio/ScopeEnd;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBy ()Lcom/ditchoom/sansio/ScopeEnd;
+	public final fun getHow ()Lcom/ditchoom/transport/Shutdown;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ScopeState$Open : com/ditchoom/transport/ScopeState {
+	public static final field INSTANCE Lcom/ditchoom/transport/ScopeState$Open;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/Scopes : com/ditchoom/sansio/Layer {
+	public static final field INSTANCE Lcom/ditchoom/transport/Scopes;
+}
+
 public final class com/ditchoom/transport/Sent : com/ditchoom/sansio/Fact, com/ditchoom/transport/SocketObserved {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun component2-6dmygjs ()J
@@ -1953,6 +2121,54 @@ public final class com/ditchoom/transport/ServerCertificateRejectedException : c
 	public fun <init> (Lcom/ditchoom/transport/PeerCertificateRejection;)V
 	public fun getReason ()Lcom/ditchoom/transport/ConnectionFailureReason;
 	public final fun getRejection ()Lcom/ditchoom/transport/PeerCertificateRejection;
+}
+
+public abstract interface class com/ditchoom/transport/Shutdown {
+	public static final field Companion Lcom/ditchoom/transport/Shutdown$Companion;
+}
+
+public final class com/ditchoom/transport/Shutdown$Companion {
+	public final fun getDEFAULT_WITHIN-UwyO8pc ()J
+}
+
+public final class com/ditchoom/transport/Shutdown$Graceful : com/ditchoom/transport/Shutdown {
+	public fun <init> ()V
+	public synthetic fun <init> (JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lcom/ditchoom/transport/Shutdown$Graceful;
+	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/transport/Shutdown$Graceful;JILjava/lang/Object;)Lcom/ditchoom/transport/Shutdown$Graceful;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWithin-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/Shutdown$Immediate : com/ditchoom/transport/Shutdown {
+	public static final field INSTANCE Lcom/ditchoom/transport/Shutdown$Immediate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/transport/ShutdownReport {
+}
+
+public final class com/ditchoom/transport/ShutdownReport$Clean : com/ditchoom/transport/ShutdownReport {
+	public static final field INSTANCE Lcom/ditchoom/transport/ShutdownReport$Clean;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/ShutdownReport$Incomplete : com/ditchoom/transport/ShutdownReport {
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getUnfinished ()Ljava/util/List;
+	public final fun getUnseen ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/transport/SizeClass {
@@ -2310,6 +2526,16 @@ public final class com/ditchoom/transport/StillWaiting : com/ditchoom/sansio/Fac
 	public final fun getWhat-MDM-v6k ()I
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
+}
+
+public abstract interface class com/ditchoom/transport/StreamOnThrow {
+}
+
+public final class com/ditchoom/transport/StreamOnThrow$CutConnection : com/ditchoom/transport/StreamOnThrow {
+	public static final field INSTANCE Lcom/ditchoom/transport/StreamOnThrow$CutConnection;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/transport/SystemTrustFailure {
@@ -2980,6 +3206,64 @@ public final class com/ditchoom/transport/TrustStoreUsed$UnreadableKeyStoreFile 
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/transport/Unfinished {
+	public abstract fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public abstract fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
+}
+
+public abstract interface class com/ditchoom/transport/UnfinishedWhy {
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$CloseFailed : com/ditchoom/transport/UnfinishedWhy {
+	public fun <init> (Lcom/ditchoom/outcome/Failure;)V
+	public final fun component1 ()Lcom/ditchoom/outcome/Failure;
+	public final fun copy (Lcom/ditchoom/outcome/Failure;)Lcom/ditchoom/transport/UnfinishedWhy$CloseFailed;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/UnfinishedWhy$CloseFailed;Lcom/ditchoom/outcome/Failure;ILjava/lang/Object;)Lcom/ditchoom/transport/UnfinishedWhy$CloseFailed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFailure ()Lcom/ditchoom/outcome/Failure;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$Cut : com/ditchoom/transport/UnfinishedWhy {
+	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$Cut;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$Immediate : com/ditchoom/transport/UnfinishedWhy {
+	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$Immediate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$LimitReached : com/ditchoom/transport/UnfinishedWhy {
+	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$LimitReached;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$Overtaken : com/ditchoom/transport/UnfinishedWhy {
+	public static final field INSTANCE Lcom/ditchoom/transport/UnfinishedWhy$Overtaken;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/UnfinishedWhy$PeerGone : com/ditchoom/transport/UnfinishedWhy {
+	public fun <init> (Lcom/ditchoom/outcome/End;)V
+	public final fun component1 ()Lcom/ditchoom/outcome/End;
+	public final fun copy (Lcom/ditchoom/outcome/End;)Lcom/ditchoom/transport/UnfinishedWhy$PeerGone;
+	public static synthetic fun copy$default (Lcom/ditchoom/transport/UnfinishedWhy$PeerGone;Lcom/ditchoom/outcome/End;ILjava/lang/Object;)Lcom/ditchoom/transport/UnfinishedWhy$PeerGone;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()Lcom/ditchoom/outcome/End;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/transport/Unreachable : com/ditchoom/outcome/Unavailable, com/ditchoom/sansio/Described {
 	public fun <init> (Lcom/ditchoom/transport/ConnectionFailureReason;)V
 	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
@@ -3056,6 +3340,7 @@ public final class com/ditchoom/transport/WaitKind$Companion {
 	public final fun getCertificateCheck-MDM-v6k ()I
 	public final fun getClose-MDM-v6k ()I
 	public final fun getLosingAttemptClose-MDM-v6k ()I
+	public final fun getOwnerShutdown-MDM-v6k ()I
 	public final fun getSendRoom-MDM-v6k ()I
 }
 

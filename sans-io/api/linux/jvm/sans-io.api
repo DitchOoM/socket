@@ -136,6 +136,13 @@ public final class com/ditchoom/sansio/CloseAsker$Library : com/ditchoom/sansio/
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/sansio/CloseAsker$Owner : com/ditchoom/sansio/CloseAsker {
+	public fun <init> (Lcom/ditchoom/sansio/ScopeEnd;)V
+	public final fun getEnd ()Lcom/ditchoom/sansio/ScopeEnd;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/sansio/CloseWaits {
 	public abstract fun getName ()Ljava/lang/String;
 }
@@ -1476,6 +1483,47 @@ public final class com/ditchoom/sansio/RungName {
 
 public final class com/ditchoom/sansio/RungName$Companion {
 	public final fun getSingle-cap_Ctk ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/sansio/ScopeEnd {
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/ScopeEnd$BlockReturned : com/ditchoom/sansio/ScopeEnd {
+	public static final field INSTANCE Lcom/ditchoom/sansio/ScopeEnd$BlockReturned;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/ScopeEnd$BlockThrew : com/ditchoom/sansio/ScopeEnd {
+	public static final field INSTANCE Lcom/ditchoom/sansio/ScopeEnd$BlockThrew;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/ScopeEnd$Cancelled : com/ditchoom/sansio/ScopeEnd {
+	public static final field INSTANCE Lcom/ditchoom/sansio/ScopeEnd$Cancelled;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/ScopeEnd$Drained : com/ditchoom/sansio/ScopeEnd {
+	public static final field INSTANCE Lcom/ditchoom/sansio/ScopeEnd$Drained;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/ScopeEnd$ParentEnded : com/ditchoom/sansio/ScopeEnd {
+	public fun <init> (Lcom/ditchoom/sansio/ScopeEnd;)V
+	public fun getName ()Ljava/lang/String;
+	public final fun getParent ()Lcom/ditchoom/sansio/ScopeEnd;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/sansio/ScopeEnd$ShutdownCalled : com/ditchoom/sansio/ScopeEnd {
+	public static final field INSTANCE Lcom/ditchoom/sansio/ScopeEnd$ShutdownCalled;
+	public fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class com/ditchoom/sansio/ScrubContents {
