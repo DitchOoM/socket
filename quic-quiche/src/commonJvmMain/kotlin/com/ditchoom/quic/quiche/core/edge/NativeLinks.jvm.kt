@@ -38,9 +38,10 @@ internal actual fun nativeLinks(): NativeLinks {
                 },
             )
         },
-        unconnectedClients = isMacOs,
+        // Off: unconnected clients with `sendmsg_x` do not wait for kernel memory on macOS (benchmarks/native/sendmsgx/netmem_probe.c), but
+        // the link lane's full suite failed intermittently with them on (a different test in each of three runs, none in two runs with
+        // them off), and no run saw the ENOBUFS they are meant to return. Until that is understood, a connected socket and one datagram
+        // per call is what macOS gets.
+        unconnectedClients = false,
     )
 }
-
-/** macOS: where a connected datagram socket's batch send can wait for kernel memory and an unconnected one cannot. */
-private val isMacOs: Boolean = System.getProperty("os.name").lowercase().let { "mac" in it || "darwin" in it }
