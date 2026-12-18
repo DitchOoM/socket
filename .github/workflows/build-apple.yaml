@@ -1021,6 +1021,15 @@ jobs:
             python3 -I .github/scripts/gradle-test-progress.py stamp "$RUNNER_TEMP/gradle-test-step.log"
 
       # The root module's JVM suite on macOS, once (FFM leg): TCP runs on the owned loops, the JVM's only transport.
+      # Its own watchdog: the one armed before the quic step counts from the job's start and fired (or was spent) there, so a hang in
+      # this step (run 50298779654) was sampled only after the step's 20-minute timeout had already ended it. 15 minutes leaves the
+      # step 5 for the stacks, as the quic step's budget does.
+      - uses: ./.github/actions/apple-failure-capture
+        if: ${{ matrix.backend.slug == 'FFM' }}
+        with:
+          mode: rearm
+          hang-budget-minutes: "15"
+          kill-after-dump: "false"
       - name: Run root JVM TCP tests (owned loops)
         if: ${{ matrix.backend.slug == 'FFM' }}
         timeout-minutes: 20

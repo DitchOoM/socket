@@ -143,6 +143,17 @@ if [ -x "$work/bin/$uniq" ]; then
   "$script" start "$work/cap5" 2 0 >/dev/null
   for _ in $(seq 1 40); do [ -e "$work/cap5/watchdog-fired" ] && break; sleep 1; done
   if [ -e "$work/cap5/watchdog-fired" ] && kill -0 "$HANG_PID" 2>/dev/null; then ok "watchdog: kill=0 dumps and leaves the process alone"; else bad "watchdog: kill=0 misbehaved"; fi
+  # A later test step of the same job: the watchdog above already fired, so its step's hang would meet a spent watchdog. A re-armed
+  # one counts from the re-arm, keeps the earlier stacks apart, and its own firing is the verdict collect words.
+  [ -d "$work/cap5/hang" ] && ok "rearm: the first watchdog's stacks exist before the re-arm" || bad "rearm: no stacks from the first watchdog"
+  "$script" rearm "$work/cap5" 2 0 >/dev/null
+  [ -d "$work/cap5/hang-earlier" ] && [ ! -d "$work/cap5/hang" ] && ok "rearm: the earlier stacks are kept apart, the next watchdog starts clean" || bad "rearm: the earlier stacks were not moved"
+  [ ! -e "$work/cap5/watchdog-fired" ] && ok "rearm: the spent watchdog no longer stands for the new one" || bad "rearm: watchdog-fired survived the re-arm"
+  for _ in $(seq 1 40); do [ -e "$work/cap5/watchdog-fired" ] && break; sleep 1; done
+  if [ -e "$work/cap5/watchdog-fired" ] && [ -d "$work/cap5/hang" ]; then ok "rearm: the new watchdog fired at its own budget with stacks of its own"; else bad "rearm: the new watchdog never fired" "$(cat "$work/cap5/watchdog.log" 2>/dev/null)"; fi
+  "$script" collect "$work/cap5" "$work/out5" >/dev/null 2>&1
+  [ -d "$work/out5/hang-earlier" ] && [ -d "$work/out5/hang" ] && ok "rearm: collect keeps both rounds of stacks" || bad "rearm: collect lost a round of stacks" "$(ls "$work/out5" 2>/dev/null)"
+  "$script" rearm "$work/no-such-capture" 1 0 >/dev/null 2>&1 && ok "rearm: with no capture started it does nothing and does not fail" || bad "rearm: failed with no capture"
   kill "$HANG_PID" 2>/dev/null
   wait "$HANG_PID" 2>/dev/null
   HANG_PID=""
