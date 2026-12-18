@@ -122,6 +122,8 @@ class QuicSide(
             return
         }
         if (!r.byeEchoed) {
+            // how each end of a stream that did not come back whole looked: the shape of the write's end and the read's, with codes
+            Stats.add("cli.$kind.notWhole.wrote=${r.wrote}.read=${r.readEnd}")
             // a listener that is stopped closes its connections with NO_ERROR: whether this is that is judged against the restart list
             RestartEnds.add(
                 kind,
@@ -129,7 +131,7 @@ class QuicSide(
                 r.readEnd,
                 "$kind stream conn=$id: did not come back whole: wrote=${why(
                     r.wrote,
-                )} read=${why(r.readEnd)} echoed=${r.echoed}/${r.framesSent}",
+                )} (${r.wrote}) read=${why(r.readEnd)} (${r.readEnd}) echoed=${r.echoed}/${r.framesSent}",
             )
             return
         }

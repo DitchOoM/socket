@@ -443,8 +443,11 @@ class TcpSide(
         c.read(Deadline.Within(8.seconds)) { skip() }.fold({ }, { failed = it })
         val took = (System.nanoTime() - t0) / 1_000_000
         if (failed !is End.PeerFinished) {
-            Failures.record(
+            // a reset inside a restart of this listener is that restart's own effect: judged against the restart list, as QUIC ends are
+            RestartEnds.add(
+                kind,
                 "SILENT_CLIENT",
+                failed,
                 "$kind: after the server's timeout the client read $failed after $took ms, not the server's close",
             )
         }
@@ -463,7 +466,8 @@ class TcpSide(
         c.read(Deadline.Within(1500.milliseconds)) { skip() }.fold({ }, { failed = it })
         val took = (System.nanoTime() - t0) / 1_000_000
         if (failed !is DeadlinePassed || took < 1400 || took > 4500) {
-            Failures.record("SILENT_SERVER", "$kind: a read with a 1500 ms deadline answered $failed after $took ms")
+            // only a reset can be a restart's effect: a late or early deadline never is
+            RestartEnds.add(kind, "SILENT_SERVER", failed, "$kind: a read with a 1500 ms deadline answered $failed after $took ms")
         }
         c.end()
         Stats.add("cli.$kind.silentServers")

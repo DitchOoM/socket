@@ -62,6 +62,21 @@ object Judging {
         windows: List<BounceWindow>,
     ): Boolean = isPeerClosedNoError(end) && inRestart(kind, atMs, windows)
 
+    /** The TCP kinds: a stopped listener of these resets the connections it had not yet accepted, which no QUIC close does. */
+    fun isTcpKind(kind: String): Boolean = kind == "tcp" || kind == "tls"
+
+    /**
+     * An end noticed at [atMs] on a TCP or TLS link that is a reset, inside a restart of that listener: the kernel resets a connection that
+     * waits in the listener's backlog when the listener closes (the server never accepted it, so no server fact names it). Only a reset
+     * counts: a deadline, a FIN or any other end, and any time outside the restart, is not explained.
+     */
+    fun isExpectedTcpRestartReset(
+        kind: String,
+        end: Failure?,
+        atMs: Long,
+        windows: List<BounceWindow>,
+    ): Boolean = isTcpKind(kind) && end is End.PeerReset && inRestart(kind, atMs, windows)
+
     /**
      * A reset is sent once. macOS drops the second reset of a flow that comes within net.inet.tcp.rst_rlc_bucket_ms of the first: a reset
      * sent soon after data the peer's kernel has not acknowledged is not exact, the peer's kernel asks for confirmation, and the confirming
@@ -119,7 +134,7 @@ object Expected {
 }
 
 /**
- * QUIC ends that look like a failure unless a listener restart explains them. They wait here and are judged against the server's list of
+ * QUIC and TCP ends that look like a failure unless a listener restart explains them. They wait here and are judged against the server's list of
  * restarts a phase at a time ([judge]): inside a restart window of that listener it is the counted outcome `QuicRestartClosed.<kind>`,
  * outside it is the failure it would have been.
  */
@@ -156,6 +171,8 @@ object RestartEnds {
             it.remove()
             if (Judging.isExpectedRestartClose(e.kind, e.end, e.atMs, windows)) {
                 Expected.add("QuicRestartClosed.${e.kind}.${e.failureKind}")
+            } else if (Judging.isExpectedTcpRestartReset(e.kind, e.end, e.atMs, windows)) {
+                Expected.add("TcpRestartReset.${e.kind}.${e.failureKind}")
             } else {
                 Failures.record(e.failureKind, e.detail)
             }
