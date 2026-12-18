@@ -20,6 +20,7 @@ import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.io.decode.DeclaresDecodeCost
 import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpListener
@@ -28,6 +29,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.seconds
@@ -90,11 +92,14 @@ internal class TickCodec(
     }
 }
 
-/** A listener on loopback whose first accepted connection is [served]; the client is connected to it. */
+/**
+ * A bound server on loopback, observed as [config] says, whose first accepted connection is [served]; [client] is connected to it.
+ * [served] stays open until [close].
+ */
 internal class Wire(
-    val config: TransportConfig,
+    private val config: TransportConfig,
 ) {
-    private val server = TcpListener.allocate(config)
+    private var server: BoundServer? = null
     private val accepted = CompletableDeferred<TcpConnection>()
     private var serving: Job? = null
     lateinit var client: TcpClientConnection
@@ -103,18 +108,24 @@ internal class Wire(
         private set
 
     suspend fun open(clientConfig: TransportConfig = config) {
-        val flow = server.bindLoopback()
-        serving = CoroutineScope(Dispatchers.Default).launch { flow.collect { accepted.complete(it) } }
+        val bound = TcpListener.bindLoopback(0, config).orReturn { error("not bound: $it") }
+        server = bound
+        serving =
+            CoroutineScope(Dispatchers.Default).launch {
+                bound.serve {
+                    accepted.complete(this)
+                    awaitCancellation()
+                }
+            }
         client = TcpConnection.allocate(clientConfig)
-        client.open(server.port(), LOOPBACK_V4)
+        client.open(bound.port, LOOPBACK_V4)
         served = withTimeout(10.seconds) { accepted.await() }
     }
 
     suspend fun close() {
         client.close()
-        if (accepted.isCompleted) served.close()
-        server.close()
         serving?.cancel()
+        server?.close()
     }
 }
 
