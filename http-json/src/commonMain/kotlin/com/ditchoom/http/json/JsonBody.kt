@@ -1,5 +1,7 @@
 package com.ditchoom.http.json
 
+// (CI affected-modules probe: a comment-only change in one leaf module.)
+
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.kotlinxio.asRawSource
