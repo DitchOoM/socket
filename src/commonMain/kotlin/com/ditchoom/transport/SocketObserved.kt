@@ -3,6 +3,9 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoopFact
+import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Unavailable
@@ -306,6 +309,29 @@ data class StepHeld internal constructor(
     override fun write(out: FactWriter) {
         out.put("site", Shown(site.toString()))
         out.put("held", held)
+        out.put("bound", bound)
+    }
+}
+
+/**
+ * The loop that serves this connection ran a deadline [late] after its time, over [bound] (measured on the loop's own clock):
+ * its thread was held by a pass, a callback or a step, or was not run, for that long. Every connection seated on the loop is
+ * told the same, once for each stall, so one stall reads as one. Told only when it happens, never per pass.
+ */
+@OptIn(InternalIoApi::class)
+@ConsistentCopyVisibility
+data class LoopLate internal constructor(
+    override val late: Duration,
+    override val bound: Duration,
+    override val at: Where,
+) : Fact(),
+    SocketObserved,
+    LateLoopFact {
+    override val level: Level get() = Level.Warning
+    override val waitedOn: LoopWaitedOn get() = LoopWaitedOn.Deadline
+
+    override fun write(out: FactWriter) {
+        out.put("late", late)
         out.put("bound", bound)
     }
 }

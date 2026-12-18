@@ -7,6 +7,7 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoops
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Nanos
@@ -76,6 +77,8 @@ class DatagramHost(
      * are made on the host's turn and handed to the watch's routes, which deliver them off the loop.
      */
     private val watch: Watch = Watch.Off,
+    /** A turn that comes this long after the time the machine asked for is told as [UdpLoopLate], and reported to [LateLoops]. */
+    private val lateBound: Duration = LateLoops.BOUND,
 ) {
     private class Hosted(
         val local: PeerKey,
@@ -95,6 +98,11 @@ class DatagramHost(
     private var closed = false
     private val observing = watch is Watch.On
     private val passes = PassCounter()
+    private val lateBoundNanos = lateBound.inWholeNanoseconds
+
+    // When the last turn asked to be called again, on the clock the driver turns the host by, or NO_WAKE; turns made and loop name for a late one.
+    private var wakeDue = NO_WAKE
+    private var turns = 0L
 
     // The name facts about datagrams no link carried are told under: the first link added.
     private var firstAt: Where.Link? = null
@@ -189,6 +197,8 @@ class DatagramHost(
     fun turn(now: Nanos): DatagramWake {
         if (closed) return DatagramWake.Idle
         passes.began()
+        turns++
+        if (wakeDue != NO_WAKE) judgeLate(now)
         var wake = DatagramWake.Idle
         var round = 0
         while (true) {
@@ -202,7 +212,19 @@ class DatagramHost(
         }
         if (anyPendingToPoll()) wake = wake.earlier(DatagramWake.at(now.after(blockedRetry)))
         if (observing) look(now)
+        wakeDue = wake.fold({ NO_WAKE }, { it.raw })
         return wake
+    }
+
+    /** The turn at [now] came after the time the last one asked for: reported when over the bound, to every live link when observed. */
+    private fun judgeLate(now: Nanos) {
+        val report = LateLoops.deadlineRanLate(firstAt?.name ?: "udp-host", now.raw - wakeDue, turns, lateBoundNanos) ?: return
+        LateLoops.report(report)
+        if (!observing) return
+        for (i in hosted.indices) {
+            val entry = hosted[i]
+            if (!entry.lost) watch.tell(Udp, Level.Warning, passes) { UdpLoopLate(report.late, report.bound, entry.told.at) }
+        }
     }
 
     /** Each live link says what changed about it since the last turn (route, batching, send wait), and the facts for it are told. */
@@ -487,5 +509,6 @@ class DatagramHost(
     private companion object {
         const val MAX_RECEIVE_PASSES = 16
         const val UNROUTED_CAPACITY = 16
+        const val NO_WAKE = -1L
     }
 }

@@ -3,6 +3,11 @@
 package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoop
+import com.ditchoom.io.LateLoopSink
+import com.ditchoom.io.LateLoops
+import com.ditchoom.io.LoopGauge
+import com.ditchoom.io.LoopWaitedOn
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -34,12 +39,21 @@ class LoopLateness(
  * moved) are told apart.
  */
 @InternalIoApi
-class LatenessCell {
+class LatenessCell(
+    /** The loop's name, which a late report carries. */
+    private val loop: String = "",
+    /** Told, on the loop, the first deadline of a pass that runs over [boundNanos] late; [LateLoops] is told too. */
+    private val sink: LateLoopSink = LateLoopSink.None,
+    private val boundNanos: Long = LateLoops.BOUND_NANOS,
+) {
     private val worst = AtomicLong(0L)
     private val latest = AtomicLong(0L)
     private val fires = AtomicLong(0L)
     private val passStarted = AtomicLong(0L)
     private val passes = AtomicLong(0L)
+
+    /** The pass a late report was last made in: a stall that ran a million deadlines late is one report. */
+    private var reportedIn = -1L
 
     /** Loop thread: a deadline due at [dueNanos] runs at [nowNanos], the reading the fire path already has. */
     fun fired(
@@ -51,7 +65,25 @@ class LatenessCell {
         if (late > worst.load()) worst.store(late)
         latest.store(late)
         fires.store(fires.load() + 1)
+        if (late > boundNanos) tellLate(late)
     }
+
+    private fun tellLate(late: Long) {
+        val pass = passes.load()
+        if (reportedIn == pass) return
+        reportedIn = pass
+        val report = LateLoop(loop, late.nanoseconds, boundNanos.nanoseconds, LoopWaitedOn.Deadline, (pass + 1) / 2)
+        try {
+            LateLoops.report(report)
+            sink.late(report)
+        } catch (failure: Throwable) {
+            // A listener or a seat that throws is reported on this thread; it never stops the loop's deadlines.
+            reportOnThisThread(failure)
+        }
+    }
+
+    /** Any thread: how many passes the loop has begun. */
+    fun passesBegun(): Long = (passes.load() + 1) / 2
 
     /** Loop thread: a pass begins at [nowNanos]. */
     fun passBegan(nowNanos: Long) {
@@ -98,3 +130,15 @@ class LatenessCell {
 
 /** The order a reader takes the cell's words in: against the order the loop writes them (right), or with it (a control that must fail). */
 internal enum class ReadOrder { AgainstTheWrites, WithTheWrites }
+
+/** A loop's running pass, as [LateLoops] lists it: read from any thread through the loop's [port], on the loop's own [time]. */
+@InternalIoApi
+class PortGauge(
+    override val name: String,
+    private val port: LoopPort<*, *>,
+    private val time: LoopTime,
+) : LoopGauge {
+    override fun passRunningFor(): Duration = port.lateness(time.now()).passRunningFor
+
+    override fun passes(): Long = port.passesBegun()
+}

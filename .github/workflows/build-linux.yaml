@@ -1542,7 +1542,7 @@ jobs:
       # (The :quic-quiche:jvmTest half of that story now uploads from the `quiche-jvm` job,
       # under test-reports-linux-quiche-jvm-<leg>; this artifact keeps its exact name.)
       - name: Upload test reports (on failure)
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
@@ -2090,7 +2090,7 @@ jobs:
       # are the whole point here: a native abort in :quic-quiche:jvmTest is otherwise an
       # invisible "exit 134" with no failing JUnit case.
       - name: Upload test reports (on failure)
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
@@ -2238,7 +2238,7 @@ jobs:
         if: ${{ !cancelled() }}
 
       - name: Upload test reports (on failure)
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
@@ -2327,7 +2327,7 @@ jobs:
         if: ${{ !cancelled() }}
 
       - name: Upload test reports (on failure)
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
@@ -2464,7 +2464,7 @@ jobs:
         if: ${{ !cancelled() }}
 
       - name: Upload test reports (on failure)
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
@@ -2972,7 +2972,7 @@ jobs:
       # one .trace file per connection, named for the test. The test binary's working directory is the repo
       # root, so they land in build/core-flight.
       - name: Upload core flight recordings (on failure)
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
@@ -3186,7 +3186,7 @@ jobs:
       # one .trace file per connection, named for the test. The test binary's working directory is the repo
       # root, so they land in build/core-flight.
       - name: Upload core flight recordings (on failure)
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:
@@ -3413,7 +3413,7 @@ jobs:
       # malloc-check native abort. Distinct artifact name so it never collides with
       # checks-tests' `test-reports-linux` or the fuzz jobs' crash uploads.
       - name: Upload malloc-check reports (on failure)
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:

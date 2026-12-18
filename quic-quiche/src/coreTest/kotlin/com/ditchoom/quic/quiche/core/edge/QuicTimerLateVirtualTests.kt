@@ -1,7 +1,10 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, InternalIoApi::class)
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoopFact
+import com.ditchoom.io.LoopWaitedOn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
@@ -67,6 +70,8 @@ class QuicTimerLateVirtualTests {
             assertEquals(1.seconds, late.bound)
             assertTrue(late.late > late.bound && late.late <= stall, "late by ${late.late} in a stall of $stall")
             assertIs<Where.Link>(late.at)
+            // The one definition every loop's late fact shares: a reader of any layer's loop-late fact reads this one.
+            assertEquals(LoopWaitedOn.Deadline, assertIs<LateLoopFact>(late).waitedOn)
         }
     }
 }

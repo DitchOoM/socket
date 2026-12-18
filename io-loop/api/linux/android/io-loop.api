@@ -59,8 +59,13 @@ public final class com/ditchoom/io/loop/ChannelLoopSeam_jvmKt {
 }
 
 public abstract interface class com/ditchoom/io/loop/ChannelSeat {
+	public fun loopLate (Lcom/ditchoom/io/LateLoop;)V
 	public abstract fun loopStopped (Lcom/ditchoom/io/loop/LoopStopped;)V
 	public abstract fun ready (I)V
+}
+
+public final class com/ditchoom/io/loop/ChannelSeat$DefaultImpls {
+	public static fun loopLate (Lcom/ditchoom/io/loop/ChannelSeat;Lcom/ditchoom/io/LateLoop;)V
 }
 
 public abstract interface annotation class com/ditchoom/io/loop/Confined : java/lang/annotation/Annotation {
@@ -179,9 +184,12 @@ public final class com/ditchoom/io/loop/InboxLink$End : com/ditchoom/io/loop/Inb
 
 public final class com/ditchoom/io/loop/LatenessCell {
 	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/io/LateLoopSink;J)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/ditchoom/io/LateLoopSink;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun fired (JJ)V
 	public final fun passBegan (J)V
 	public final fun passEnded ()V
+	public final fun passesBegun ()J
 	public final fun read-67Y0Q18 (J)Lcom/ditchoom/io/loop/LoopLateness;
 }
 
@@ -225,7 +233,8 @@ public final class com/ditchoom/io/loop/LoopPass$DefaultImpls {
 }
 
 public final class com/ditchoom/io/loop/LoopPort {
-	public fun <init> (Lcom/ditchoom/io/loop/Poller;Lcom/ditchoom/io/loop/WakeCounter;Lcom/ditchoom/io/loop/PortWork;)V
+	public fun <init> (Lcom/ditchoom/io/loop/Poller;Lcom/ditchoom/io/loop/WakeCounter;Lcom/ditchoom/io/loop/PortWork;Ljava/lang/String;Lcom/ditchoom/io/LateLoopSink;J)V
+	public synthetic fun <init> (Lcom/ditchoom/io/loop/Poller;Lcom/ditchoom/io/loop/WakeCounter;Lcom/ditchoom/io/loop/PortWork;Ljava/lang/String;Lcom/ditchoom/io/LateLoopSink;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun arm (Lcom/ditchoom/io/loop/DeadlineNode;)V
 	public final fun arm-d1XPCBY (Lcom/ditchoom/io/loop/Rearmable;J)V
 	public final fun arm-eDOpccU (JLjava/lang/Runnable;)Lcom/ditchoom/io/loop/DeadlineNode;
@@ -237,6 +246,8 @@ public final class com/ditchoom/io/loop/LoopPort {
 	public final fun lateness-67Y0Q18 (J)Lcom/ditchoom/io/loop/LoopLateness;
 	public final fun nextDue-4KVjs_o (J)J
 	public final fun node-eDOpccU (JLjava/lang/Runnable;)Lcom/ditchoom/io/loop/DeadlineNode;
+	public final fun passBegan-67Y0Q18 (J)V
+	public final fun passesBegun ()J
 	public final fun poke ()V
 	public final fun rearmable (Lcom/ditchoom/io/loop/DeadlineFired;)Lcom/ditchoom/io/loop/Rearmable;
 	public final fun rearmsTaken ()J
@@ -371,6 +382,13 @@ public final class com/ditchoom/io/loop/PollingDriver$Companion : com/ditchoom/i
 }
 
 public abstract interface annotation class com/ditchoom/io/loop/Pool : java/lang/annotation/Annotation {
+}
+
+public final class com/ditchoom/io/loop/PortGauge : com/ditchoom/io/LoopGauge {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/io/loop/LoopPort;Lcom/ditchoom/io/loop/LoopTime;)V
+	public fun getName ()Ljava/lang/String;
+	public fun passRunningFor-UwyO8pc ()J
+	public fun passes ()J
 }
 
 public abstract interface class com/ditchoom/io/loop/PortWork {
@@ -692,6 +710,7 @@ public final class com/ditchoom/io/loop/edge/ReadinessSeat : com/ditchoom/io/loo
 	public final fun awaitIncoming (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun awaitWritable (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun close ()V
+	public fun loopLate (Lcom/ditchoom/io/LateLoop;)V
 	public fun loopStopped (Lcom/ditchoom/io/loop/LoopStopped;)V
 	public fun ready (I)V
 }

@@ -3,6 +3,8 @@
 package com.ditchoom.io.loop
 
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoopSink
+import com.ditchoom.io.LateLoops
 import kotlinx.coroutines.Runnable
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
@@ -48,8 +50,13 @@ class LoopPort<W : InboxItem<W>, E>(
     private val poller: Poller,
     private val wakes: WakeCounter,
     private val kind: PortWork<W, E>,
+    /** The loop's name, which a late report carries. */
+    name: String = "",
+    /** Told, on the loop, when a pass runs a deadline long after its time. */
+    late: LateLoopSink = LateLoopSink.None,
+    lateBoundNanos: Long = LateLoops.BOUND_NANOS,
 ) {
-    private val lateness = LatenessCell()
+    private val lateness = LatenessCell(name, late, lateBoundNanos)
     private val deadlines = DeadlineQueue(lateness = lateness)
     private val rearmables = Rearmables(lateness)
     private val inbox = WorkInbox<W, E>()
@@ -120,8 +127,14 @@ class LoopPort<W : InboxItem<W>, E>(
     /** Loop thread. The pass ended, or the loop is about to sleep. */
     fun endPass() = lateness.passEnded()
 
+    /** Any thread. How many passes this loop has begun. */
+    fun passesBegun(): Long = lateness.passesBegun()
+
     /** Any thread. How late this loop runs its deadlines, and how long its pass in progress has run, at [now]. */
     fun lateness(now: Nanos): LoopLateness = lateness.read(now)
+
+    /** Loop thread. A stretch of the loop's thread that is no pass of the port (the seats' callbacks) begins at [now]: a gauge sees it run, and [endPass] ends it. */
+    fun passBegan(now: Nanos) = lateness.passBegan(now.value)
 
     /** Loop thread. The first call of a pass: the pass begins at [now], the reading the loop already made, and the due deadlines run. */
     fun fireDue(now: Nanos) {

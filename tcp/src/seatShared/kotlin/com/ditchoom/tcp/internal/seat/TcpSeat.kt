@@ -4,6 +4,8 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.LateLoop
+import com.ditchoom.io.LateLoopSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.chunk.WriterResume
@@ -84,6 +86,12 @@ internal class TcpSeat(
             ->
             if (loop.onLoop) cont.resumeOffThisThread(result) else cont.resumeWith(result)
         }
+
+    /** Who is told, on the loop, that the loop ran late: the connection's reads once it owns the seat, which tell its observer. */
+    @Volatile
+    var lateTell: LateLoopSink = LateLoopSink.None
+
+    override fun loopLate(report: LateLoop) = lateTell.late(report)
 
     private var key: Key = Key.Unregistered
     private var interest = 0

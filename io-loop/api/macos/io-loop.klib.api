@@ -310,7 +310,7 @@ final class <#A: com.ditchoom.io.loop.pool/Pooled> com.ditchoom.io.loop.pool/Fix
 }
 
 final class <#A: com.ditchoom.io.loop/InboxItem<#A>, #B: kotlin/Any?> com.ditchoom.io.loop/LoopPort { // com.ditchoom.io.loop/LoopPort|null[0]
-    constructor <init>(com.ditchoom.io.loop/Poller, com.ditchoom.io.loop/WakeCounter, com.ditchoom.io.loop/PortWork<#A, #B>) // com.ditchoom.io.loop/LoopPort.<init>|<init>(com.ditchoom.io.loop.Poller;com.ditchoom.io.loop.WakeCounter;com.ditchoom.io.loop.PortWork<1:0,1:1>){}[0]
+    constructor <init>(com.ditchoom.io.loop/Poller, com.ditchoom.io.loop/WakeCounter, com.ditchoom.io.loop/PortWork<#A, #B>, kotlin/String = ..., com.ditchoom.io/LateLoopSink = ..., kotlin/Long = ...) // com.ditchoom.io.loop/LoopPort.<init>|<init>(com.ditchoom.io.loop.Poller;com.ditchoom.io.loop.WakeCounter;com.ditchoom.io.loop.PortWork<1:0,1:1>;kotlin.String;com.ditchoom.io.LateLoopSink;kotlin.Long){}[0]
 
     final fun arm(com.ditchoom.io.loop/DeadlineNode) // com.ditchoom.io.loop/LoopPort.arm|arm(com.ditchoom.io.loop.DeadlineNode){}[0]
     final fun arm(com.ditchoom.io.loop/Nanos, kotlinx.coroutines/Runnable): com.ditchoom.io.loop/DeadlineNode // com.ditchoom.io.loop/LoopPort.arm|arm(com.ditchoom.io.loop.Nanos;kotlinx.coroutines.Runnable){}[0]
@@ -323,6 +323,8 @@ final class <#A: com.ditchoom.io.loop/InboxItem<#A>, #B: kotlin/Any?> com.ditcho
     final fun lateness(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/LoopLateness // com.ditchoom.io.loop/LoopPort.lateness|lateness(com.ditchoom.io.loop.Nanos){}[0]
     final fun nextDue(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/NextDue // com.ditchoom.io.loop/LoopPort.nextDue|nextDue(com.ditchoom.io.loop.Nanos){}[0]
     final fun node(com.ditchoom.io.loop/Nanos, kotlinx.coroutines/Runnable): com.ditchoom.io.loop/DeadlineNode // com.ditchoom.io.loop/LoopPort.node|node(com.ditchoom.io.loop.Nanos;kotlinx.coroutines.Runnable){}[0]
+    final fun passBegan(com.ditchoom.io.loop/Nanos) // com.ditchoom.io.loop/LoopPort.passBegan|passBegan(com.ditchoom.io.loop.Nanos){}[0]
+    final fun passesBegun(): kotlin/Long // com.ditchoom.io.loop/LoopPort.passesBegun|passesBegun(){}[0]
     final fun poke() // com.ditchoom.io.loop/LoopPort.poke|poke(){}[0]
     final fun rearmable(com.ditchoom.io.loop/DeadlineFired): com.ditchoom.io.loop/Rearmable // com.ditchoom.io.loop/LoopPort.rearmable|rearmable(com.ditchoom.io.loop.DeadlineFired){}[0]
     final fun rearmsTaken(): kotlin/Long // com.ditchoom.io.loop/LoopPort.rearmsTaken|rearmsTaken(){}[0]
@@ -448,11 +450,12 @@ final class com.ditchoom.io.loop/DeadlineQueue { // com.ditchoom.io.loop/Deadlin
 }
 
 final class com.ditchoom.io.loop/LatenessCell { // com.ditchoom.io.loop/LatenessCell|null[0]
-    constructor <init>() // com.ditchoom.io.loop/LatenessCell.<init>|<init>(){}[0]
+    constructor <init>(kotlin/String = ..., com.ditchoom.io/LateLoopSink = ..., kotlin/Long = ...) // com.ditchoom.io.loop/LatenessCell.<init>|<init>(kotlin.String;com.ditchoom.io.LateLoopSink;kotlin.Long){}[0]
 
     final fun fired(kotlin/Long, kotlin/Long) // com.ditchoom.io.loop/LatenessCell.fired|fired(kotlin.Long;kotlin.Long){}[0]
     final fun passBegan(kotlin/Long) // com.ditchoom.io.loop/LatenessCell.passBegan|passBegan(kotlin.Long){}[0]
     final fun passEnded() // com.ditchoom.io.loop/LatenessCell.passEnded|passEnded(){}[0]
+    final fun passesBegun(): kotlin/Long // com.ditchoom.io.loop/LatenessCell.passesBegun|passesBegun(){}[0]
     final fun read(com.ditchoom.io.loop/Nanos): com.ditchoom.io.loop/LoopLateness // com.ditchoom.io.loop/LatenessCell.read|read(com.ditchoom.io.loop.Nanos){}[0]
 }
 
@@ -477,6 +480,16 @@ final class com.ditchoom.io.loop/PollingDriver : com.ditchoom.io.loop/PassDriver
     final object Companion : com.ditchoom.io.loop/PassDrivers { // com.ditchoom.io.loop/PollingDriver.Companion|null[0]
         final fun driver(com.ditchoom.io.loop/Poller, com.ditchoom.io.loop/LoopPort<*, *>, com.ditchoom.io.loop/LoopTime, com.ditchoom.io.loop/ReadyTokens): com.ditchoom.io.loop/PassDriver // com.ditchoom.io.loop/PollingDriver.Companion.driver|driver(com.ditchoom.io.loop.Poller;com.ditchoom.io.loop.LoopPort<*,*>;com.ditchoom.io.loop.LoopTime;com.ditchoom.io.loop.ReadyTokens){}[0]
     }
+}
+
+final class com.ditchoom.io.loop/PortGauge : com.ditchoom.io/LoopGauge { // com.ditchoom.io.loop/PortGauge|null[0]
+    constructor <init>(kotlin/String, com.ditchoom.io.loop/LoopPort<*, *>, com.ditchoom.io.loop/LoopTime) // com.ditchoom.io.loop/PortGauge.<init>|<init>(kotlin.String;com.ditchoom.io.loop.LoopPort<*,*>;com.ditchoom.io.loop.LoopTime){}[0]
+
+    final val name // com.ditchoom.io.loop/PortGauge.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.io.loop/PortGauge.name.<get-name>|<get-name>(){}[0]
+
+    final fun passRunningFor(): kotlin.time/Duration // com.ditchoom.io.loop/PortGauge.passRunningFor|passRunningFor(){}[0]
+    final fun passes(): kotlin/Long // com.ditchoom.io.loop/PortGauge.passes|passes(){}[0]
 }
 
 final class com.ditchoom.io.loop/ReadyTokens { // com.ditchoom.io.loop/ReadyTokens|null[0]

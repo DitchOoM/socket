@@ -752,7 +752,7 @@ jobs:
           artifact-name: apple-capture-kn-${{ strategy.job-index }}
 
       - name: Upload test reports (on failure)
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -1063,7 +1063,7 @@ jobs:
           artifact-name: jfr-ring-macos-jvm-${{ matrix.backend.slug }}
 
       - name: Upload test reports (on failure)
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -1420,7 +1420,7 @@ jobs:
       # one .trace file per connection, named for the test. The test binary's working directory is the repo
       # root, so they land in build/core-flight.
       - name: Upload core flight recordings (on failure)
-        if: ${{ failure() || cancelled() }}
+        if: ${{ failure() || cancelled() || hashFiles('build/core-flight/**/*.late.txt', '*/build/core-flight/**/*.late.txt') != '' }}
         continue-on-error: true # an upload hiccup must not mask the failure it was capturing
         uses: actions/upload-artifact@v7
         with:

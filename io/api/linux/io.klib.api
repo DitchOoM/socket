@@ -176,6 +176,17 @@ final enum class com.ditchoom.io/DescriptorTable : kotlin/Enum<com.ditchoom.io/D
     final fun values(): kotlin/Array<com.ditchoom.io/DescriptorTable> // com.ditchoom.io/DescriptorTable.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.io/LoopWaitedOn : kotlin/Enum<com.ditchoom.io/LoopWaitedOn> { // com.ditchoom.io/LoopWaitedOn|null[0]
+    enum entry Deadline // com.ditchoom.io/LoopWaitedOn.Deadline|null[0]
+    enum entry Pass // com.ditchoom.io/LoopWaitedOn.Pass|null[0]
+
+    final val entries // com.ditchoom.io/LoopWaitedOn.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.io/LoopWaitedOn> // com.ditchoom.io/LoopWaitedOn.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.io/LoopWaitedOn // com.ditchoom.io/LoopWaitedOn.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.io/LoopWaitedOn> // com.ditchoom.io/LoopWaitedOn.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.io/OurSide : kotlin/Enum<com.ditchoom.io/OurSide> { // com.ditchoom.io/OurSide|null[0]
     enum entry Closed // com.ditchoom.io/OurSide.Closed|null[0]
     enum entry Open // com.ditchoom.io/OurSide.Open|null[0]
@@ -193,6 +204,19 @@ abstract fun interface com.ditchoom.io.chunk/LentKeeper { // com.ditchoom.io.chu
 
 abstract fun interface com.ditchoom.io.chunk/WriterResume { // com.ditchoom.io.chunk/WriterResume|null[0]
     abstract fun resume(kotlinx.coroutines/CancellableContinuation<kotlin/Unit>, kotlin/Result<kotlin/Unit>) // com.ditchoom.io.chunk/WriterResume.resume|resume(kotlinx.coroutines.CancellableContinuation<kotlin.Unit>;kotlin.Result<kotlin.Unit>){}[0]
+}
+
+abstract fun interface com.ditchoom.io/GaugeTicket { // com.ditchoom.io/GaugeTicket|null[0]
+    abstract fun stopped() // com.ditchoom.io/GaugeTicket.stopped|stopped(){}[0]
+}
+
+abstract fun interface com.ditchoom.io/LateLoopSink { // com.ditchoom.io/LateLoopSink|null[0]
+    abstract fun late(com.ditchoom.io/LateLoop) // com.ditchoom.io/LateLoopSink.late|late(com.ditchoom.io.LateLoop){}[0]
+
+    final object Companion { // com.ditchoom.io/LateLoopSink.Companion|null[0]
+        final val None // com.ditchoom.io/LateLoopSink.Companion.None|{}None[0]
+            final fun <get-None>(): com.ditchoom.io/LateLoopSink // com.ditchoom.io/LateLoopSink.Companion.None.<get-None>|<get-None>(){}[0]
+    }
 }
 
 abstract fun interface com.ditchoom.io/ThrownFailures { // com.ditchoom.io/ThrownFailures|null[0]
@@ -386,6 +410,15 @@ abstract interface com.ditchoom.io/HalfCloseable : com.ditchoom.io/ByteStream { 
     abstract suspend fun finishWriting() // com.ditchoom.io/HalfCloseable.finishWriting|finishWriting(){}[0]
 }
 
+abstract interface com.ditchoom.io/LateLoopFact : com.ditchoom.sansio/Observed { // com.ditchoom.io/LateLoopFact|null[0]
+    abstract val bound // com.ditchoom.io/LateLoopFact.bound|{}bound[0]
+        abstract fun <get-bound>(): kotlin.time/Duration // com.ditchoom.io/LateLoopFact.bound.<get-bound>|<get-bound>(){}[0]
+    abstract val late // com.ditchoom.io/LateLoopFact.late|{}late[0]
+        abstract fun <get-late>(): kotlin.time/Duration // com.ditchoom.io/LateLoopFact.late.<get-late>|<get-late>(){}[0]
+    abstract val waitedOn // com.ditchoom.io/LateLoopFact.waitedOn|{}waitedOn[0]
+        abstract fun <get-waitedOn>(): com.ditchoom.io/LoopWaitedOn // com.ditchoom.io/LateLoopFact.waitedOn.<get-waitedOn>|<get-waitedOn>(){}[0]
+}
+
 abstract interface com.ditchoom.io/LinkReads { // com.ditchoom.io/LinkReads|null[0]
     abstract fun bytes(kotlin/Int) // com.ditchoom.io/LinkReads.bytes|bytes(kotlin.Int){}[0]
     abstract fun ended(com.ditchoom.outcome/End) // com.ditchoom.io/LinkReads.ended|ended(com.ditchoom.outcome.End){}[0]
@@ -395,6 +428,14 @@ abstract interface com.ditchoom.io/LinkReads { // com.ditchoom.io/LinkReads|null
 abstract interface com.ditchoom.io/LinkWrites { // com.ditchoom.io/LinkWrites|null[0]
     abstract fun ended(com.ditchoom.outcome/End) // com.ditchoom.io/LinkWrites.ended|ended(com.ditchoom.outcome.End){}[0]
     abstract fun written() // com.ditchoom.io/LinkWrites.written|written(){}[0]
+}
+
+abstract interface com.ditchoom.io/LoopGauge { // com.ditchoom.io/LoopGauge|null[0]
+    abstract val name // com.ditchoom.io/LoopGauge.name|{}name[0]
+        abstract fun <get-name>(): kotlin/String // com.ditchoom.io/LoopGauge.name.<get-name>|<get-name>(){}[0]
+
+    abstract fun passRunningFor(): kotlin.time/Duration // com.ditchoom.io/LoopGauge.passRunningFor|passRunningFor(){}[0]
+    abstract fun passes(): kotlin/Long // com.ditchoom.io/LoopGauge.passes|passes(){}[0]
 }
 
 abstract interface com.ditchoom.io/Resettable { // com.ditchoom.io/Resettable|null[0]
@@ -1403,7 +1444,7 @@ final class com.ditchoom.io.datagram/BatchingSteppedDown : com.ditchoom.io.datag
 final class com.ditchoom.io.datagram/ChannelWait // com.ditchoom.io.datagram/ChannelWait|null[0]
 
 final class com.ditchoom.io.datagram/DatagramHost { // com.ditchoom.io.datagram/DatagramHost|null[0]
-    constructor <init>(com.ditchoom.io.datagram/DatagramMachine, com.ditchoom.buffer/BufferFactory, com.ditchoom.io.datagram/DatagramSlots = ..., kotlin.time/Duration = ..., kotlin/Int = ..., com.ditchoom.sansio/Watch = ...) // com.ditchoom.io.datagram/DatagramHost.<init>|<init>(com.ditchoom.io.datagram.DatagramMachine;com.ditchoom.buffer.BufferFactory;com.ditchoom.io.datagram.DatagramSlots;kotlin.time.Duration;kotlin.Int;com.ditchoom.sansio.Watch){}[0]
+    constructor <init>(com.ditchoom.io.datagram/DatagramMachine, com.ditchoom.buffer/BufferFactory, com.ditchoom.io.datagram/DatagramSlots = ..., kotlin.time/Duration = ..., kotlin/Int = ..., com.ditchoom.sansio/Watch = ..., kotlin.time/Duration = ...) // com.ditchoom.io.datagram/DatagramHost.<init>|<init>(com.ditchoom.io.datagram.DatagramMachine;com.ditchoom.buffer.BufferFactory;com.ditchoom.io.datagram.DatagramSlots;kotlin.time.Duration;kotlin.Int;com.ditchoom.sansio.Watch;kotlin.time.Duration){}[0]
 
     final val awaitingRoom // com.ditchoom.io.datagram/DatagramHost.awaitingRoom|{}awaitingRoom[0]
         final fun <get-awaitingRoom>(): kotlin/Boolean // com.ditchoom.io.datagram/DatagramHost.awaitingRoom.<get-awaitingRoom>|<get-awaitingRoom>(){}[0]
@@ -1712,6 +1753,29 @@ final class com.ditchoom.io.datagram/SendUnblocked : com.ditchoom.io.datagram/Ud
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/SendUnblocked.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
+final class com.ditchoom.io.datagram/UdpLoopLate : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.io/LateLoopFact, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/UdpLoopLate|null[0]
+    constructor <init>(kotlin.time/Duration, kotlin.time/Duration, com.ditchoom.sansio/Where.Link) // com.ditchoom.io.datagram/UdpLoopLate.<init>|<init>(kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.sansio.Where.Link){}[0]
+
+    final val at // com.ditchoom.io.datagram/UdpLoopLate.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.io.datagram/UdpLoopLate.at.<get-at>|<get-at>(){}[0]
+    final val bound // com.ditchoom.io.datagram/UdpLoopLate.bound|{}bound[0]
+        final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.io.datagram/UdpLoopLate.bound.<get-bound>|<get-bound>(){}[0]
+    final val late // com.ditchoom.io.datagram/UdpLoopLate.late|{}late[0]
+        final fun <get-late>(): kotlin.time/Duration // com.ditchoom.io.datagram/UdpLoopLate.late.<get-late>|<get-late>(){}[0]
+    final val level // com.ditchoom.io.datagram/UdpLoopLate.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.io.datagram/UdpLoopLate.level.<get-level>|<get-level>(){}[0]
+    final val waitedOn // com.ditchoom.io.datagram/UdpLoopLate.waitedOn|{}waitedOn[0]
+        final fun <get-waitedOn>(): com.ditchoom.io/LoopWaitedOn // com.ditchoom.io.datagram/UdpLoopLate.waitedOn.<get-waitedOn>|<get-waitedOn>(){}[0]
+
+    final fun component1(): kotlin.time/Duration // com.ditchoom.io.datagram/UdpLoopLate.component1|component1(){}[0]
+    final fun component2(): kotlin.time/Duration // com.ditchoom.io.datagram/UdpLoopLate.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Where.Link // com.ditchoom.io.datagram/UdpLoopLate.component3|component3(){}[0]
+    final fun copy(kotlin.time/Duration = ..., kotlin.time/Duration = ..., com.ditchoom.sansio/Where.Link = ...): com.ditchoom.io.datagram/UdpLoopLate // com.ditchoom.io.datagram/UdpLoopLate.copy|copy(kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.sansio.Where.Link){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/UdpLoopLate.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/UdpLoopLate.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/UdpLoopLate.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.io.decode/DecodeDemotions { // com.ditchoom.io.decode/DecodeDemotions|null[0]
     constructor <init>() // com.ditchoom.io.decode/DecodeDemotions.<init>|<init>(){}[0]
 
@@ -1869,6 +1933,23 @@ final class com.ditchoom.io/DescriptorLimits { // com.ditchoom.io/DescriptorLimi
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io/DescriptorLimits.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.io/DescriptorLimits.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.io/DescriptorLimits.toString|toString(){}[0]
+}
+
+final class com.ditchoom.io/LateLoop { // com.ditchoom.io/LateLoop|null[0]
+    constructor <init>(kotlin/String, kotlin.time/Duration, kotlin.time/Duration, com.ditchoom.io/LoopWaitedOn, kotlin/Long) // com.ditchoom.io/LateLoop.<init>|<init>(kotlin.String;kotlin.time.Duration;kotlin.time.Duration;com.ditchoom.io.LoopWaitedOn;kotlin.Long){}[0]
+
+    final val bound // com.ditchoom.io/LateLoop.bound|{}bound[0]
+        final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.io/LateLoop.bound.<get-bound>|<get-bound>(){}[0]
+    final val late // com.ditchoom.io/LateLoop.late|{}late[0]
+        final fun <get-late>(): kotlin.time/Duration // com.ditchoom.io/LateLoop.late.<get-late>|<get-late>(){}[0]
+    final val loop // com.ditchoom.io/LateLoop.loop|{}loop[0]
+        final fun <get-loop>(): kotlin/String // com.ditchoom.io/LateLoop.loop.<get-loop>|<get-loop>(){}[0]
+    final val passes // com.ditchoom.io/LateLoop.passes|{}passes[0]
+        final fun <get-passes>(): kotlin/Long // com.ditchoom.io/LateLoop.passes.<get-passes>|<get-passes>(){}[0]
+    final val waitedOn // com.ditchoom.io/LateLoop.waitedOn|{}waitedOn[0]
+        final fun <get-waitedOn>(): com.ditchoom.io/LoopWaitedOn // com.ditchoom.io/LateLoop.waitedOn.<get-waitedOn>|<get-waitedOn>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.io/LateLoop.toString|toString(){}[0]
 }
 
 final class com.ditchoom.io/LentAfterScope : kotlin/IllegalStateException { // com.ditchoom.io/LentAfterScope|null[0]
@@ -2135,6 +2216,21 @@ final object com.ditchoom.io.chunk/WriteCounting { // com.ditchoom.io.chunk/Writ
 }
 
 final object com.ditchoom.io.datagram/Udp : com.ditchoom.sansio/Layer<com.ditchoom.io.datagram/UdpObserved> // com.ditchoom.io.datagram/Udp|null[0]
+
+final object com.ditchoom.io/LateLoops { // com.ditchoom.io/LateLoops|null[0]
+    final const val BOUND_NANOS // com.ditchoom.io/LateLoops.BOUND_NANOS|{}BOUND_NANOS[0]
+        final fun <get-BOUND_NANOS>(): kotlin/Long // com.ditchoom.io/LateLoops.BOUND_NANOS.<get-BOUND_NANOS>|<get-BOUND_NANOS>(){}[0]
+
+    final val BOUND // com.ditchoom.io/LateLoops.BOUND|{}BOUND[0]
+        final fun <get-BOUND>(): kotlin.time/Duration // com.ditchoom.io/LateLoops.BOUND.<get-BOUND>|<get-BOUND>(){}[0]
+
+    final fun deadlineRanLate(kotlin/String, kotlin/Long, kotlin/Long, kotlin/Long = ...): com.ditchoom.io/LateLoop? // com.ditchoom.io/LateLoops.deadlineRanLate|deadlineRanLate(kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+    final fun listen(com.ditchoom.io/LateLoopSink): com.ditchoom.io/LateLoopSink // com.ditchoom.io/LateLoops.listen|listen(com.ditchoom.io.LateLoopSink){}[0]
+    final fun passRanLong(kotlin/String, kotlin/Long, kotlin/Long, kotlin/Long = ...): com.ditchoom.io/LateLoop? // com.ditchoom.io/LateLoops.passRanLong|passRanLong(kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+    final fun register(com.ditchoom.io/LoopGauge): com.ditchoom.io/GaugeTicket // com.ditchoom.io/LateLoops.register|register(com.ditchoom.io.LoopGauge){}[0]
+    final fun report(com.ditchoom.io/LateLoop) // com.ditchoom.io/LateLoops.report|report(com.ditchoom.io.LateLoop){}[0]
+    final fun running(): kotlin.collections/List<com.ditchoom.io/LoopGauge> // com.ditchoom.io/LateLoops.running|running(){}[0]
+}
 
 final object com.ditchoom.io/LinkFailures { // com.ditchoom.io/LinkFailures|null[0]
     final val deadline // com.ditchoom.io/LinkFailures.deadline|{}deadline[0]

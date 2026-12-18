@@ -3832,6 +3832,26 @@ final class com.ditchoom.transport/LinkTotals { // com.ditchoom.transport/LinkTo
     final fun toString(): kotlin/String // com.ditchoom.transport/LinkTotals.toString|toString(){}[0]
 }
 
+final class com.ditchoom.transport/LoopLate : com.ditchoom.io/LateLoopFact, com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/LoopLate|null[0]
+    final val at // com.ditchoom.transport/LoopLate.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport/LoopLate.at.<get-at>|<get-at>(){}[0]
+    final val bound // com.ditchoom.transport/LoopLate.bound|{}bound[0]
+        final fun <get-bound>(): kotlin.time/Duration // com.ditchoom.transport/LoopLate.bound.<get-bound>|<get-bound>(){}[0]
+    final val late // com.ditchoom.transport/LoopLate.late|{}late[0]
+        final fun <get-late>(): kotlin.time/Duration // com.ditchoom.transport/LoopLate.late.<get-late>|<get-late>(){}[0]
+    final val level // com.ditchoom.transport/LoopLate.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport/LoopLate.level.<get-level>|<get-level>(){}[0]
+    final val waitedOn // com.ditchoom.transport/LoopLate.waitedOn|{}waitedOn[0]
+        final fun <get-waitedOn>(): com.ditchoom.io/LoopWaitedOn // com.ditchoom.transport/LoopLate.waitedOn.<get-waitedOn>|<get-waitedOn>(){}[0]
+
+    final fun component1(): kotlin.time/Duration // com.ditchoom.transport/LoopLate.component1|component1(){}[0]
+    final fun component2(): kotlin.time/Duration // com.ditchoom.transport/LoopLate.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.sansio/Where // com.ditchoom.transport/LoopLate.component3|component3(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/LoopLate.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/LoopLate.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/LoopLate.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.transport/MemoryLink { // com.ditchoom.transport/MemoryLink|null[0]
     constructor <init>(com.ditchoom.buffer/ByteCount = ..., kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit> = ..., com.ditchoom.sansio/Clock = ...) // com.ditchoom.transport/MemoryLink.<init>|<init>(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>;com.ditchoom.sansio.Clock){}[0]
 
@@ -4084,7 +4104,7 @@ final class com.ditchoom.transport/SocketLinkTurn : com.ditchoom.sansio/LinkTurn
     }
 }
 
-final class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads { // com.ditchoom.transport/SocketReads|null[0]
+final class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads, com.ditchoom.io/LateLoopSink { // com.ditchoom.transport/SocketReads|null[0]
     constructor <init>(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.sansio/Clock = ..., com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.transport/SocketReads.<init>|<init>(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock;com.ditchoom.buffer.BufferFactory){}[0]
 
     final val receiveClock // com.ditchoom.transport/SocketReads.receiveClock|{}receiveClock[0]
@@ -4097,6 +4117,7 @@ final class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads { 
     final fun closeAsked(com.ditchoom.sansio/CloseAsker, com.ditchoom.sansio/CloseWaits) // com.ditchoom.transport/SocketReads.closeAsked|closeAsked(com.ditchoom.sansio.CloseAsker;com.ditchoom.sansio.CloseWaits){}[0]
     final fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/SocketReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun goodbye(com.ditchoom.transport/GoodbyeOutcome) // com.ditchoom.transport/SocketReads.goodbye|goodbye(com.ditchoom.transport.GoodbyeOutcome){}[0]
+    final fun late(com.ditchoom.io/LateLoop) // com.ditchoom.transport/SocketReads.late|late(com.ditchoom.io.LateLoop){}[0]
     final fun limitUnavailable(com.ditchoom.transport/NoLimitReason) // com.ditchoom.transport/SocketReads.limitUnavailable|limitUnavailable(com.ditchoom.transport.NoLimitReason){}[0]
     final fun loopCallbackHeld(kotlin.time/Duration, kotlin.time/Duration) // com.ditchoom.transport/SocketReads.loopCallbackHeld|loopCallbackHeld(kotlin.time.Duration;kotlin.time.Duration){}[0]
     final fun observe(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/SocketReads.observe|observe(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]

@@ -12,6 +12,13 @@ internal fun loopPort(
     callers: CallerCounts = CallerCounts(),
 ): LoopPort<LoopWork, ConnEnd> = LoopPort(poller, callers, LoopWorkKind)
 
+/** [loopPort] for the loop named [name], whose late deadlines are reported under that name. */
+internal fun loopPort(
+    poller: Poller,
+    callers: CallerCounts,
+    name: String,
+): LoopPort<LoopWork, ConnEnd> = LoopPort(poller, callers, LoopWorkKind, name)
+
 /** How the shared port runs the core's [LoopWork]: [LoopWork.run], or [LoopWork.gone] once the loop has stopped. */
 private object LoopWorkKind : PortWork<LoopWork, ConnEnd> {
     override fun run(

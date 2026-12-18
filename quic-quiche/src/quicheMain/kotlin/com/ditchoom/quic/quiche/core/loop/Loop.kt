@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.LateLoops
 import com.ditchoom.io.loop.AfterPass
 import com.ditchoom.io.loop.Counter
 import com.ditchoom.io.loop.LoopOnly
@@ -9,6 +10,7 @@ import com.ditchoom.io.loop.NextDue
 import com.ditchoom.io.loop.PassDrivers
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.PollingDriver
+import com.ditchoom.io.loop.PortGauge
 import com.ditchoom.io.loop.ReadyTokens
 import com.ditchoom.io.loop.SkippedSleep
 import com.ditchoom.io.loop.Slept
@@ -80,7 +82,7 @@ internal class Loop(
     private val made = clock.now()
     val flight = LoopFlight(made)
     val callerCounts = CallerCounts()
-    val port = loopPort(poller, callerCounts)
+    val port = loopPort(poller, callerCounts, name)
     val life = LoopLifeCell(listForFailures(this))
 
     /** The lanes of handler pools whose steps a pass resumed, made ready together at its end, and the lanes run here. */
@@ -112,7 +114,12 @@ internal class Loop(
     /** Loop thread only: the body of the loop's thread. A loop that stopped returns at once. */
     fun run() {
         if (run is Run.Stopped) return
-        driver.drive(this)
+        val listed = LateLoops.register(PortGauge(name, port, clock))
+        try {
+            driver.drive(this)
+        } finally {
+            listed.stopped()
+        }
     }
 
     override fun started(now: Nanos) = counts.started(now.value - made.value)
@@ -122,6 +129,9 @@ internal class Loop(
         ended: Nanos,
     ): AfterPass {
         counts.timedPass(ended.value - began.value)
+        if (ended.value - began.value > LateLoops.BOUND_NANOS) {
+            LateLoops.passRanLong(name, ended.value - began.value, port.passesBegun())?.let { LateLoops.report(it) }
+        }
         return when (val now = run) {
             is Run.Running -> AfterPass.Wait
             is Run.Closing -> {
