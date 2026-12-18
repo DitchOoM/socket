@@ -13,7 +13,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.TcpFrameCallback
+import com.ditchoom.transport.TcpFrameHandler
 import com.ditchoom.transport.TcpReceiving
 import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.CompletableDeferred
@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  * A TCP connection's frames handed to a quick callback that replies without suspending: on every platform the same frames, the
  * same replies, in the sender's order, whether the callback runs on the connection's own thread or on a worker.
  */
-class TcpFrameCallbackTests {
+class TcpFrameHandlerTests {
     private suspend fun readTicks(
         wire: Wire,
         codec: TickCodec,
@@ -123,9 +123,9 @@ class TcpFrameCallbackTests {
                 val ended = CompletableDeferred<End>()
                 wire.served.receiveFrames(
                     codec,
-                    callback =
-                        object : TcpFrameCallback<Tick> {
-                            override fun onFrame(
+                    handler =
+                        object : TcpFrameHandler<Tick> {
+                            override suspend fun onFrame(
                                 value: Tick,
                                 reply: com.ditchoom.transport.TcpReply,
                             ) = Unit
@@ -160,6 +160,29 @@ class TcpFrameCallbackTests {
                     ).orReturn { error("send $it") }
                 val outcome = withTimeout(10.seconds) { wire.client.read { remaining } }
                 assertTrue(outcome.fold({ false }, { true }), "the reset reached the peer: $outcome")
+            } finally {
+                wire.close()
+            }
+        }
+
+    @Test
+    fun aReplyCodecWhoseMaximumIsPastTheReplyBufferCapIsRefusedAtSetup() =
+        runTestNoTimeSkipping {
+            val wire = Wire(leakedConfig())
+            wire.open()
+            try {
+                val codec = TickCodec()
+                val big =
+                    TickCodec(
+                        com.ditchoom.buffer.codec.WireSize
+                            .exact(2_048.bytes),
+                        com.ditchoom.io.decode.DecodeCost.Parse,
+                    )
+                val refused =
+                    wire.served.receiveFrames(codec, maxReplyBytes = 1_024.bytes, replies = listOf(big)) { _: Tick, _ -> }
+                assertEquals(TcpReceiving.NotReceiving.ReplyTooLarge(2_048.bytes, 1_024.bytes), refused)
+                // Nothing was installed: the connection still takes a receiver.
+                assertEquals(TcpReceiving.Receiving, wire.served.receiveFrames(codec) { _: Tick, _ -> })
             } finally {
                 wire.close()
             }

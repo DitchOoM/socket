@@ -2616,3 +2616,86 @@ speed comparison is the release's.
 The callback takes the server's CPU per echo from about 43 to 9 us (4.6x less) and p50 from 44 to 31 us. The suspend path is
 unchanged by this work (its two rows overlap within the spread). Allocation: the loop thread allocates 0 B per echo over 2000
 echoes, under C2 and under C1 (`TcpLoopCallbackAllocationTest`).
+
+## 2026-12-18 b2/suspend-on-loop: a suspend frame handler that runs on the connection's own thread until it suspends (prototype)
+
+`handleFrames(ViewCodec) { value, reply -> ... }` with `TcpFrameHandler.onFrame` a `suspend fun`, started on the loop thread
+with one reusable completion per connection; design and reasoning in `socket-design-drafts/suspend-handler-on-loop-2026-12-18.md`.
+
+Allocation on the loop thread per echo (`TcpSuspendHandlerAllocationTest`, smallest of 8 windows of 2,000 echoes, C2 / C1):
+quick callback 0 / 0; suspend handler calling no suspend function 0 / 0; suspend handler whose last call is `reply.send` (returns
+`Unit`, a tail call) 0 / 0; `send` then more code 48 / 48 (the handler's state-machine continuation, allocated at entry);
+a `suspend (T, TcpReply) -> Unit` lambda 0 / 48 without a suspend call (its per-call copy, removed by C2 escape analysis only) and
+48 / 48 with one; a handler that yields every frame 112 / 112. Rejected on the way: the standard library's
+`startCoroutineUninterceptedOrReturn` on a function reference costs 24 B a start (`wrapWithContinuationImpl`); the JVM start
+calls the reference's `Function2.invoke` directly (`HandlerStart.jvm.kt`).
+
+CPU and latency (`DecodePlacementAb`, JDK 25, Mac Studio loopback, one connection, 64 B frame, 7 interleaved rounds of five
+cells rotated, 20,000 warm + 40,000 timed echoes per cell, load average 10 to 17 from other agents; median (min to max)):
+
+| arm | p50 us | p99 us | server CPU us/op | client CPU us/op |
+|---|---|---|---|---|
+| tcp-recv (worker) | 50.3 (42.0 to 91.9) | 147.1 (102.5 to 709.1) | 46.0 (42.4 to 95.6) | 20.7 (18.8 to 36.7) |
+| tcp-cb (quick callback) | 32.3 (23.1 to 41.1) | 71.9 (35.5 to 183.7) | 8.9 (6.6 to 14.1) | 16.9 (11.5 to 32.4) |
+| tcp-susp (tail send) | 30.0 (24.9 to 73.1) | 102.8 (66.5 to 1114.3) | 8.4 (8.2 to 16.8) | 17.7 (14.0 to 42.4) |
+| tcp-susp-more (send, then more) | 34.0 (23.6 to 81.9) | 99.5 (67.1 to 495.5) | 9.8 (6.9 to 20.5) | 19.7 (13.0 to 52.7) |
+| tcp-susp-yield (suspends every frame) | 44.1 (36.0 to 46.3) | 104.2 (92.6 to 231.3) | 32.5 (29.1 to 45.2) | 20.2 (17.3 to 27.1) |
+
+The suspend handler that does not suspend matches the callback in server CPU and p50. Its p99 medians are higher in this
+loaded run (overlapping ranges); to repeat on a quiet machine before it ships.
+
+The 0 B tail `send` row needs our build's `-XXLanguage:-WrapContinuationForTailCallFunctions`. A handler compiled with Kotlin
+2.5's default (as in a user's build; local experiment, not committed) gets `TailCallAsyncStackTraceEntryKt.wrapContinuation`
+with an `Object[6]` before the tail call: still 0 B under C2, 40 B under C1 (lambda forms 88 B under C1).
+
+## 2026-12-18 (b3): the one suspend frame handler (`receiveFrames`), `send` never fails, adaptive reply buffer
+
+`TcpFrameCallback` is deleted; `receiveFrames(codec) { value, reply -> }` takes the suspend `TcpFrameHandler`. `send` returns `Unit`
+and never fails (no `ReplyTooLarge`); `send(value, encoder)` and the new `send(maxBytes) { buffer -> }` write straight into the
+reply buffer; `send(bytes)` copies up to 4,096 bytes into it and writes larger ones from where they are, in one gather behind what
+is queued, returning once the socket took them. The reply buffer is adaptive (1 KiB, doubling when a pass found it full, fitted to a
+single reply that needs more, halving after 256 quiet passes; cap `maxReplyBytes`, 64 KiB by default). A suspended handler continues
+where the awaited operation completed: a resumption from the connection's loop thread is posted to the loop, any other goes to a
+worker (`ResumeWhereItCompletes`, one `onLoopThread()` check in the dispatcher).
+
+**Copy threshold (4,096 bytes).** `DecodePlacementAb` arm `tcp-reply` (64 B request, N-byte reply of the caller's own buffer), JDK 25,
+Mac Studio loopback, 5 interleaved rounds per size, 20,000 warm + 30,000 timed, load average 8 to 14. Two builds: copy everything up to
+the cap, or write everything from where it is. Median server CPU us/op (copy | gather): 1 KiB 6.9 | 7.5, 2 KiB 7.4 | 6.9, 4 KiB 6.9 | 7.2,
+8 KiB 8.0 | 7.1, 16 KiB 8.2 | 7.8, 32 KiB 9.8 | 9.3; p50 23.3 to 28.5 us for both, equal within the spread. The two cross between 4 and
+8 KiB, so up to 4,096 bytes is copied and above it is written from where it is (which also keeps a big reply from growing the buffer).
+
+**Allocation on the loop thread (`TcpSuspendHandlerAllocationTest`, smallest of 8 windows of 2,000 echoes; C2 lane `:tcp:jvmAllocationTest`
+/ C1 lane `:tcp:jvmAllocationC1Test`; the tail-`send` row in the C1 lane is 0 B only because our build sets
+`-XXLanguage:-WrapContinuationForTailCallFunctions`; a user's Kotlin 2.5 default build adds 40 B there, see tailcall-wrap-cost-2026-12-18):**
+
+| shape | C2 B/echo | C1 B/echo |
+|---|---|---|
+| handler calls no suspend function (`trySend`) | 0 | 0 |
+| `reply.trySend(32.bytes) { buffer -> }` (direct write, no suspend) | 0 | 0 |
+| last call `reply.send(value, encoder)` (tail) | 0 | 0 |
+| last call `reply.send(32.bytes) { buffer -> }` (direct write, tail, lambda captures nothing) | 0 | 0 |
+| `send` then more code (continuation) | 48 | 48 |
+| `suspend` lambda through a handler, no suspend call | 0 | 48 |
+| handler that yields every frame (resumes on the loop now) | 488 | 928 |
+
+**CPU and latency vs today's callback (`DecodePlacementAb`, one connection, 64 B echo, 20,000 warm + 40,000 timed, 7 rounds, the
+cells rotated each round; Base = a8/assemble `tcp-cb` (quick callback), New = this branch; median (min to max); load average 10 to 14,
+other agents building and measuring, so the ranges are wide and bimodal: a run is either about 23 us p50 / 12 us client CPU or about
+55 us / 45 us, whatever the arm):**
+
+| arm | p50 us | p99 us | server CPU us/op | client CPU us/op |
+|---|---|---|---|---|
+| Base tcp-recv (worker loop) | 39.4 (36.7-99.0) | 104.8 (82.6-509.3) | 38.2 (32.3-133.9) | 16.7 (14.4-49.3) |
+| Base tcp-cb (today's callback) | 24.1 (23.0-52.9) | 66.0 (33.4-240.2) | 6.9 (6.5-15.1) | 13.4 (11.5-42.4) |
+| New tcp-recv | 49.9 (36.8-101.5) | 350.5 (70.9-497.4) | 73.8 (31.4-127.0) | 28.9 (14.0-48.2) |
+| New tcp-try (`trySend`) | 35.3 (23.3-58.5) | 118.6 (43.3-269.5) | 11.3 (6.7-15.9) | 26.4 (11.9-44.1) |
+| New tcp-susp (tail `send`) | 23.9 (22.8-56.6) | 42.7 (32.0-244.4) | 6.7 (6.4-15.6) | 12.4 (11.2-43.5) |
+| New tcp-direct (direct-write tail `send`) | 24.5 (23.2-59.3) | 122.9 (33.0-243.3) | 8.0 (6.5-16.3) | 16.1 (11.4-43.1) |
+| New tcp-susp-more (`send`, then more) | 24.3 (24.1-57.3) | 74.7 (60.6-278.8) | 7.7 (7.0-15.6) | 15.9 (13.5-44.5) |
+| New tcp-susp-yield (yields every frame) | 39.1 (35.9-88.0) | 96.2 (66.1-318.3) | 13.3 (11.7-36.0) | 14.9 (13.3-48.4) |
+
+A second run of only Base tcp-cb, New tcp-try and New tcp-susp, 7 rounds interleaved, load 9 to 17: p50 23.5 (23.2-36.5) / 28.1
+(22.6-78.9) / 23.5 (22.5-26.6); server CPU 6.6 (6.4-12.5) / 10.1 (6.4-19.7) / 6.7 (6.4-10.1). Every fast-mode run of `tcp-try` equals
+the callback's (p50 22.6 to 24.3 against 23.2 to 23.5); its medians are higher only because 4 of its 7 runs fell in the slow mode.
+The code on the hot path of `tcp-try` and today's callback is the same call. To be confirmed on a quiet machine.
+

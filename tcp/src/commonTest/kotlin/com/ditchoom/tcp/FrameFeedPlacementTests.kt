@@ -17,8 +17,7 @@ import com.ditchoom.io.decode.DecodeCost
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.transport.FrameFeed
-import com.ditchoom.transport.ReplyNow
-import com.ditchoom.transport.TcpFrameCallback
+import com.ditchoom.transport.TcpFrameHandler
 import com.ditchoom.transport.TcpReply
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,9 +65,9 @@ class FrameFeedPlacementTests {
                 decoder = codec,
                 framing = codec,
                 maxFrameBytes = (1 shl 20).bytes,
-                callback =
-                    object : TcpFrameCallback<Tick> {
-                        override fun onFrame(
+                handler =
+                    object : TcpFrameHandler<Tick> {
+                        override suspend fun onFrame(
                             value: Tick,
                             reply: TcpReply,
                         ) {
@@ -79,7 +78,8 @@ class FrameFeedPlacementTests {
                 link = wire.client,
                 memory = BufferFactory.Default,
                 clock = FixedClock,
-                replyBytes = 1024.bytes,
+                replyCap = 1024.bytes,
+                heldBoundNanos = Long.MAX_VALUE,
                 watch = { _, _ -> },
                 sent = { },
                 received = { },
@@ -87,16 +87,13 @@ class FrameFeedPlacementTests {
                 scope = CoroutineScope(StandardTestDispatcher(scheduler)),
             )
         feed.attach(
-            object : ReplyNow {
-                override fun sendNow(
-                    bytes: PlatformBuffer,
-                    done: Runnable,
-                ): Boolean {
+            TestFeedPort(
+                onLoop = onCaller,
+                send = { bytes, _ ->
                     sends += bytes.remaining()
-                    return true
-                }
-            },
-            Runnable { },
+                    true
+                },
+            ),
         )
         return feed
     }
@@ -206,9 +203,9 @@ class FrameFeedPlacementTests {
                         decoder = codec,
                         framing = codec,
                         maxFrameBytes = (1 shl 20).bytes,
-                        callback =
-                            object : TcpFrameCallback<Tick> {
-                                override fun onFrame(
+                        handler =
+                            object : TcpFrameHandler<Tick> {
+                                override suspend fun onFrame(
                                     value: Tick,
                                     reply: TcpReply,
                                 ) {
@@ -218,7 +215,8 @@ class FrameFeedPlacementTests {
                         link = wire.client,
                         memory = BufferFactory.Default,
                         clock = FixedClock,
-                        replyBytes = 1024.bytes,
+                        replyCap = 1024.bytes,
+                        heldBoundNanos = Long.MAX_VALUE,
                         watch = { _, _ -> },
                         sent = { },
                         received = { },
@@ -226,23 +224,20 @@ class FrameFeedPlacementTests {
                         scope = CoroutineScope(StandardTestDispatcher(scheduler)),
                     )
                 feed.attach(
-                    object : ReplyNow {
-                        override fun sendNow(
-                            bytes: PlatformBuffer,
-                            done: Runnable,
-                        ): Boolean {
+                    TestFeedPort(
+                        send = { bytes, done ->
                             if (held != null) {
                                 handedWhileHeld++
-                                return true
+                                true
+                            } else {
+                                // The socket takes half and keeps the rest until it calls done.
+                                repeat(bytes.remaining() / 2) { out += bytes.readByte() }
+                                held = bytes
+                                this@FrameFeedPlacementTests.pendingDone = done
+                                false
                             }
-                            // The socket takes half and keeps the rest until it calls done.
-                            repeat(bytes.remaining() / 2) { out += bytes.readByte() }
-                            held = bytes
-                            this@FrameFeedPlacementTests.pendingDone = done
-                            return false
-                        }
-                    },
-                    Runnable { },
+                        },
+                    ),
                 )
                 feed.onChunk(chunk(1 to 24))
                 // Another pass while the socket still has the first one's buffer.

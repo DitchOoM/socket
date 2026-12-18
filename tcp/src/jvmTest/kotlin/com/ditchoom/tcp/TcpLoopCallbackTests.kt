@@ -20,6 +20,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.Observer
+import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.StepHeld
 import com.ditchoom.transport.StepSite
 import com.ditchoom.transport.Tcp
@@ -75,7 +76,7 @@ class TcpLoopCallbackTests {
                 val threads = CopyOnWriteArrayList<String>()
                 assertEquals(
                     TcpReceiving.Receiving,
-                    wire.served.receiveFrames(codec, replyBytes = (128 * 1024).bytes) { t: Tick, reply ->
+                    wire.served.receiveFrames(codec, maxReplyBytes = (128 * 1024).bytes) { t: Tick, reply ->
                         threads += "${t.id}:${Thread.currentThread().name}"
                         reply.trySend(t, codec)
                     },
@@ -159,6 +160,8 @@ class TcpLoopCallbackTests {
                             if (fact is StepHeld) told.complete(fact)
                         },
                     ).withClocks(Clocks(clock, kotlin.time.Clock.System))
+                    // The bound is the config's slow step: 1 ms, so the 5 ms callback is told and the instant ones are not.
+                    .withSlowStep(SlowStep.Over(1.milliseconds))
             val wire = Wire(config)
             wire.open()
             try {
@@ -178,10 +181,57 @@ class TcpLoopCallbackTests {
                         ?: error("no StepHeld; told: $facts, calls=${calls.get()}")
                 assertEquals(StepSite.LoopCallback, held.site)
                 assertEquals(5.milliseconds, held.held)
+                assertEquals(1.milliseconds, held.bound)
             } finally {
                 wire.close()
             }
             assertEquals(1, facts.filterIsInstance<StepHeld>().size, "only the slow callback is told: $facts")
+        }
+
+    @Test
+    fun aSuspendHandlerThatHeldTheLoopBeforeItSuspendedIsToldAgainstTheConfigsSlowStep() =
+        runTestNoTimeSkipping {
+            val facts = CopyOnWriteArrayList<Any>()
+            val told = kotlinx.coroutines.CompletableDeferred<StepHeld>()
+            val clock = ControlledClock()
+            val config =
+                leakedConfig()
+                    .observe(
+                        Tcp.Warning,
+                        Observer { fact ->
+                            facts += fact
+                            if (fact is StepHeld) told.complete(fact)
+                        },
+                    ).withClocks(Clocks(clock, kotlin.time.Clock.System))
+                    .withSlowStep(SlowStep.Over(1.milliseconds))
+            val wire = Wire(config)
+            wire.open()
+            try {
+                val codec = TickCodec(WireSize.exact(16.bytes), DecodeCost.Parse)
+                val calls = AtomicInteger()
+                wire.served.receiveFrames(codec) { t: Tick, reply ->
+                    // The second handler holds the loop 5 ms on the link's clock before it suspends; the time it is suspended
+                    // is not the loop's, so only those 5 ms count. The first and third return at once.
+                    if (calls.incrementAndGet() == 2) {
+                        clock.advance(5.milliseconds)
+                        kotlinx.coroutines.yield()
+                    }
+                    reply.send(t, codec)
+                }
+                for (id in 1..3) {
+                    wire.client.write(tick(id, 8), codec).orReturn { error("send $it") }
+                    assertEquals(listOf(id), withTimeout(10.seconds) { readIds(wire, codec, 1) })
+                }
+                val held =
+                    kotlinx.coroutines.withTimeoutOrNull(10.seconds) { told.await() }
+                        ?: error("no StepHeld; told: $facts, calls=${calls.get()}")
+                assertEquals(StepSite.LoopCallback, held.site)
+                assertEquals(5.milliseconds, held.held)
+                assertEquals(1.milliseconds, held.bound)
+            } finally {
+                wire.close()
+            }
+            assertEquals(1, facts.filterIsInstance<StepHeld>().size, "only the slow handler is told: $facts")
         }
 
     @Test
@@ -200,6 +250,66 @@ class TcpLoopCallbackTests {
                     refused = true
                 }
                 assertTrue(refused)
+            } finally {
+                wire.close()
+            }
+        }
+
+    @Test
+    fun aHandlerContinuesWhereItsAwaitedOperationCompletesOnTheLoopOrOnAWorker() =
+        runTestNoTimeSkipping {
+            val wire = Wire(leakedConfig())
+            wire.open()
+            try {
+                val codec = TickCodec(WireSize.exact(16.bytes), DecodeCost.Parse)
+                val log = CopyOnWriteArrayList<String>()
+                val firstStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+                fun name() = Thread.currentThread().name.let { if (it.startsWith("io-loop")) "loop" else "worker" }
+                val big = BufferFactory.Default.allocate((16 * 1024 * 1024).bytes)
+                big.position(big.limit())
+                big.resetForRead()
+                wire.served.receiveFrames(codec) { t: Tick, reply ->
+                    log += "${t.id}:start:${name()}"
+                    if (t.id == 1) firstStarted.complete(Unit)
+                    when (t.id) {
+                        // The peer does not read: the socket takes part of it and the handler waits for the loop to say the rest went.
+                        1 -> {
+                            reply.send(big)
+                            log += "1:sent:${name()}"
+                        }
+                        // Resumed by a thread that is not the loop's: a worker.
+                        2 -> {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {}
+                            log += "2:foreign:${name()}"
+                        }
+                        // The loop's own dispatcher resumes it: the loop.
+                        3 -> {
+                            kotlinx.coroutines.yield()
+                            log += "3:yield:${name()}"
+                        }
+                    }
+                    reply.trySend(t, codec)
+                }
+                wire.client.write(tick(1, 8), codec).orReturn { error("send $it") }
+                withTimeout(20.seconds) { firstStarted.await() }
+                // 16 MiB is more than the two socket buffers hold: the send cannot finish before the peer reads.
+                assertEquals(listOf("1:start:loop"), log.toList(), "the handler waits while the peer does not read")
+                var got = 0L
+                while (got < 16L * 1024 * 1024) {
+                    got += withTimeout(20.seconds) { wire.client.read { remaining.also { skip(it) } }.orReturn { error("read $it") } }
+                }
+                withTimeout(20.seconds) { while ("1:sent:loop" !in log) kotlinx.coroutines.delay(5) }
+                for (id in 2..3) {
+                    wire.client.write(tick(id, 8), codec).orReturn { error("send $it") }
+                    withTimeout(
+                        20.seconds,
+                    ) { while (log.none { it.startsWith("$id:") && it.split(':')[1] != "start" }) kotlinx.coroutines.delay(5) }
+                }
+                assertEquals(
+                    listOf("1:start:loop", "1:sent:loop", "2:start:loop", "2:foreign:worker", "3:start:loop", "3:yield:loop"),
+                    log.toList(),
+                )
             } finally {
                 wire.close()
             }

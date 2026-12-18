@@ -180,6 +180,18 @@ final enum class com.ditchoom.transport/ChainFault : kotlin/Enum<com.ditchoom.tr
     final fun values(): kotlin/Array<com.ditchoom.transport/ChainFault> // com.ditchoom.transport/ChainFault.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.transport/ChunkUse : kotlin/Enum<com.ditchoom.transport/ChunkUse> { // com.ditchoom.transport/ChunkUse|null[0]
+    enum entry Kept // com.ditchoom.transport/ChunkUse.Kept|null[0]
+    enum entry Pause // com.ditchoom.transport/ChunkUse.Pause|null[0]
+    enum entry Read // com.ditchoom.transport/ChunkUse.Read|null[0]
+
+    final val entries // com.ditchoom.transport/ChunkUse.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.transport/ChunkUse> // com.ditchoom.transport/ChunkUse.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.transport/ChunkUse // com.ditchoom.transport/ChunkUse.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.transport/ChunkUse> // com.ditchoom.transport/ChunkUse.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.transport/HostnameCheck : kotlin/Enum<com.ditchoom.transport/HostnameCheck> { // com.ditchoom.transport/HostnameCheck|null[0]
     enum entry Required // com.ditchoom.transport/HostnameCheck.Required|null[0]
     enum entry Skipped // com.ditchoom.transport/HostnameCheck.Skipped|null[0]
@@ -303,9 +315,9 @@ final enum class com.ditchoom.transport/TlsVersion : kotlin/Enum<com.ditchoom.tr
     }
 }
 
-abstract fun interface <#A: kotlin/Any?> com.ditchoom.transport/TcpFrameCallback { // com.ditchoom.transport/TcpFrameCallback|null[0]
-    abstract fun onFrame(#A, com.ditchoom.transport/TcpReply) // com.ditchoom.transport/TcpFrameCallback.onFrame|onFrame(1:0;com.ditchoom.transport.TcpReply){}[0]
-    open fun onEnd(com.ditchoom.outcome/End) // com.ditchoom.transport/TcpFrameCallback.onEnd|onEnd(com.ditchoom.outcome.End){}[0]
+abstract fun interface <#A: kotlin/Any?> com.ditchoom.transport/TcpFrameHandler { // com.ditchoom.transport/TcpFrameHandler|null[0]
+    abstract suspend fun onFrame(#A, com.ditchoom.transport/TcpReply) // com.ditchoom.transport/TcpFrameHandler.onFrame|onFrame(1:0;com.ditchoom.transport.TcpReply){}[0]
+    open fun onEnd(com.ditchoom.outcome/End) // com.ditchoom.transport/TcpFrameHandler.onEnd|onEnd(com.ditchoom.outcome.End){}[0]
 }
 
 abstract fun interface com.ditchoom.transport.trace/TraceSink { // com.ditchoom.transport.trace/TraceSink|null[0]
@@ -318,6 +330,10 @@ abstract fun interface com.ditchoom.transport/HostResolver { // com.ditchoom.tra
     final object Companion { // com.ditchoom.transport/HostResolver.Companion|null[0]
         final fun platform(): com.ditchoom.transport/HostResolver // com.ditchoom.transport/HostResolver.Companion.platform|platform(){}[0]
     }
+}
+
+abstract fun interface com.ditchoom.transport/KeptChunks { // com.ditchoom.transport/KeptChunks|null[0]
+    abstract fun giveBack(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.transport/KeptChunks.giveBack|giveBack(com.ditchoom.buffer.PlatformBuffer){}[0]
 }
 
 abstract fun interface com.ditchoom.transport/Liveness { // com.ditchoom.transport/Liveness|null[0]
@@ -421,6 +437,14 @@ abstract interface com.ditchoom.transport/EndSummary : com.ditchoom.sansio/Obser
         abstract fun <get-totals>(): com.ditchoom.transport/LinkTotals // com.ditchoom.transport/EndSummary.totals.<get-totals>|<get-totals>(){}[0]
 }
 
+abstract interface com.ditchoom.transport/FeedPort : com.ditchoom.transport/ReplyNow { // com.ditchoom.transport/FeedPort|null[0]
+    abstract fun giveBack(com.ditchoom.buffer/PlatformBuffer) // com.ditchoom.transport/FeedPort.giveBack|giveBack(com.ditchoom.buffer.PlatformBuffer){}[0]
+    abstract fun onLoopThread(): kotlin/Boolean // com.ditchoom.transport/FeedPort.onLoopThread|onLoopThread(){}[0]
+    abstract fun resumeReading() // com.ditchoom.transport/FeedPort.resumeReading|resumeReading(){}[0]
+    abstract fun runOnLoop(kotlinx.coroutines/Runnable) // com.ditchoom.transport/FeedPort.runOnLoop|runOnLoop(kotlinx.coroutines.Runnable){}[0]
+    abstract suspend fun write(com.ditchoom.buffer/PlatformBuffer?, com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/FeedPort.write|write(com.ditchoom.buffer.PlatformBuffer?;com.ditchoom.buffer.ReadBuffer){}[0]
+}
+
 abstract interface com.ditchoom.transport/LinkCounts { // com.ditchoom.transport/LinkCounts|null[0]
     abstract fun received(kotlin/Long) // com.ditchoom.transport/LinkCounts.received|received(kotlin.Long){}[0]
     abstract fun sent(kotlin/Long) // com.ditchoom.transport/LinkCounts.sent|sent(kotlin.Long){}[0]
@@ -453,8 +477,8 @@ abstract interface com.ditchoom.transport/LinkFacts { // com.ditchoom.transport/
 }
 
 abstract interface com.ditchoom.transport/LoopReceivable { // com.ditchoom.transport/LoopReceivable|null[0]
-    abstract val replies // com.ditchoom.transport/LoopReceivable.replies|{}replies[0]
-        abstract fun <get-replies>(): com.ditchoom.transport/ReplyNow // com.ditchoom.transport/LoopReceivable.replies.<get-replies>|<get-replies>(){}[0]
+    abstract val port // com.ditchoom.transport/LoopReceivable.port|{}port[0]
+        abstract fun <get-port>(): com.ditchoom.transport/FeedPort // com.ditchoom.transport/LoopReceivable.port.<get-port>|<get-port>(){}[0]
 
     abstract fun installOnLoop(com.ditchoom.transport/FrameFeed<*>): com.ditchoom.transport/TcpReceiving // com.ditchoom.transport/LoopReceivable.installOnLoop|installOnLoop(com.ditchoom.transport.FrameFeed<*>){}[0]
 }
@@ -514,7 +538,11 @@ abstract interface com.ditchoom.transport/TcpListener { // com.ditchoom.transpor
 
 abstract interface com.ditchoom.transport/TcpReply { // com.ditchoom.transport/TcpReply|null[0]
     abstract fun <#A1: kotlin/Any?> trySend(#A1, com.ditchoom.buffer.codec/Encoder<#A1>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.transport/TcpReply.trySend|trySend(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
+    abstract fun trySend(com.ditchoom.buffer/ByteCount, kotlin/Function1<com.ditchoom.buffer/WriteBuffer, kotlin/Unit>): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.transport/TcpReply.trySend|trySend(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.WriteBuffer,kotlin.Unit>){}[0]
     abstract fun trySend(com.ditchoom.buffer/ReadBuffer): com.ditchoom.outcome/Outcome<kotlin/Unit> // com.ditchoom.transport/TcpReply.trySend|trySend(com.ditchoom.buffer.ReadBuffer){}[0]
+    abstract suspend fun <#A1: kotlin/Any?> send(#A1, com.ditchoom.buffer.codec/Encoder<#A1>) // com.ditchoom.transport/TcpReply.send|send(0:0;com.ditchoom.buffer.codec.Encoder<0:0>){0§<kotlin.Any?>}[0]
+    abstract suspend fun send(com.ditchoom.buffer/ByteCount, kotlin/Function1<com.ditchoom.buffer/WriteBuffer, kotlin/Unit>) // com.ditchoom.transport/TcpReply.send|send(com.ditchoom.buffer.ByteCount;kotlin.Function1<com.ditchoom.buffer.WriteBuffer,kotlin.Unit>){}[0]
+    abstract suspend fun send(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/TcpReply.send|send(com.ditchoom.buffer.ReadBuffer){}[0]
 }
 
 sealed interface com.ditchoom.transport.trace.net/TracedBlockReason { // com.ditchoom.transport.trace.net/TracedBlockReason|null[0]
@@ -2814,6 +2842,22 @@ sealed interface com.ditchoom.transport/TcpReceiving { // com.ditchoom.transport
             final fun toString(): kotlin/String // com.ditchoom.transport/TcpReceiving.NotReceiving.Ended.toString|toString(){}[0]
         }
 
+        final class ReplyTooLarge : com.ditchoom.transport/TcpReceiving.NotReceiving { // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge|null[0]
+            constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount) // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
+
+            final val cap // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge.cap|{}cap[0]
+                final fun <get-cap>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge.cap.<get-cap>|<get-cap>(){}[0]
+            final val codecMax // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge.codecMax|{}codecMax[0]
+                final fun <get-codecMax>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge.codecMax.<get-codecMax>|<get-codecMax>(){}[0]
+
+            final fun component1(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge.component1|component1(){}[0]
+            final fun component2(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge.component2|component2(){}[0]
+            final fun copy(com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge.copy|copy(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.transport/TcpReceiving.NotReceiving.ReplyTooLarge.toString|toString(){}[0]
+        }
+
         final object AlreadyReading : com.ditchoom.transport/TcpReceiving.NotReceiving { // com.ditchoom.transport/TcpReceiving.NotReceiving.AlreadyReading|null[0]
             final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TcpReceiving.NotReceiving.AlreadyReading.equals|equals(kotlin.Any?){}[0]
             final fun hashCode(): kotlin/Int // com.ditchoom.transport/TcpReceiving.NotReceiving.AlreadyReading.hashCode|hashCode(){}[0]
@@ -3204,10 +3248,13 @@ final class <#A: kotlin/Any?> com.ditchoom.transport/DialOpen : com.ditchoom.tra
 }
 
 final class <#A: kotlin/Any?> com.ditchoom.transport/FrameFeed { // com.ditchoom.transport/FrameFeed|null[0]
-    constructor <init>(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount, com.ditchoom.transport/TcpFrameCallback<#A>, com.ditchoom.io/ByteOut, com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Clock, com.ditchoom.buffer/ByteCount, kotlin/Function2<kotlin.time/Duration, kotlin.time/Duration, kotlin/Unit>, kotlin/Function1<kotlin/Long, kotlin/Unit>, kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>, kotlin/Function1<kotlin/Throwable, kotlin/Unit>, com.ditchoom.io.decode/DecodePolicy = ..., kotlinx.coroutines/CoroutineScope = ...) // com.ditchoom.transport/FrameFeed.<init>|<init>(com.ditchoom.buffer.codec.Decoder<1:0>;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.TcpFrameCallback<1:0>;com.ditchoom.io.ByteOut;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Clock;com.ditchoom.buffer.ByteCount;kotlin.Function2<kotlin.time.Duration,kotlin.time.Duration,kotlin.Unit>;kotlin.Function1<kotlin.Long,kotlin.Unit>;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>;kotlin.Function1<kotlin.Throwable,kotlin.Unit>;com.ditchoom.io.decode.DecodePolicy;kotlinx.coroutines.CoroutineScope){}[0]
+    constructor <init>(com.ditchoom.buffer.codec/Decoder<#A>, com.ditchoom.buffer.codec/FrameDetector, com.ditchoom.buffer/ByteCount, com.ditchoom.transport/TcpFrameHandler<#A>, com.ditchoom.io/ByteOut, com.ditchoom.buffer/BufferFactory, com.ditchoom.sansio/Clock, com.ditchoom.buffer/ByteCount, kotlin/Long, kotlin/Function2<kotlin.time/Duration, kotlin.time/Duration, kotlin/Unit>, kotlin/Function1<kotlin/Long, kotlin/Unit>, kotlin/Function1<com.ditchoom.buffer/ReadBuffer, kotlin/Unit>, kotlin/Function1<kotlin/Throwable, kotlin/Unit>, com.ditchoom.io.decode/DecodePolicy = ..., kotlinx.coroutines/CoroutineScope = ...) // com.ditchoom.transport/FrameFeed.<init>|<init>(com.ditchoom.buffer.codec.Decoder<1:0>;com.ditchoom.buffer.codec.FrameDetector;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.TcpFrameHandler<1:0>;com.ditchoom.io.ByteOut;com.ditchoom.buffer.BufferFactory;com.ditchoom.sansio.Clock;com.ditchoom.buffer.ByteCount;kotlin.Long;kotlin.Function2<kotlin.time.Duration,kotlin.time.Duration,kotlin.Unit>;kotlin.Function1<kotlin.Long,kotlin.Unit>;kotlin.Function1<com.ditchoom.buffer.ReadBuffer,kotlin.Unit>;kotlin.Function1<kotlin.Throwable,kotlin.Unit>;com.ditchoom.io.decode.DecodePolicy;kotlinx.coroutines.CoroutineScope){}[0]
 
-    final fun attach(com.ditchoom.transport/ReplyNow, kotlinx.coroutines/Runnable) // com.ditchoom.transport/FrameFeed.attach|attach(com.ditchoom.transport.ReplyNow;kotlinx.coroutines.Runnable){}[0]
-    final fun onChunk(com.ditchoom.buffer/ReadBuffer): kotlin/Boolean // com.ditchoom.transport/FrameFeed.onChunk|onChunk(com.ditchoom.buffer.ReadBuffer){}[0]
+    final val replyBufferBytes // com.ditchoom.transport/FrameFeed.replyBufferBytes|{}replyBufferBytes[0]
+        final fun <get-replyBufferBytes>(): kotlin/Int // com.ditchoom.transport/FrameFeed.replyBufferBytes.<get-replyBufferBytes>|<get-replyBufferBytes>(){}[0]
+
+    final fun attach(com.ditchoom.transport/FeedPort) // com.ditchoom.transport/FrameFeed.attach|attach(com.ditchoom.transport.FeedPort){}[0]
+    final fun onChunk(com.ditchoom.buffer/PlatformBuffer): com.ditchoom.transport/ChunkUse // com.ditchoom.transport/FrameFeed.onChunk|onChunk(com.ditchoom.buffer.PlatformBuffer){}[0]
     final fun onEnd(com.ditchoom.outcome/End) // com.ditchoom.transport/FrameFeed.onEnd|onEnd(com.ditchoom.outcome.End){}[0]
     final fun runOnWorkers(com.ditchoom.io/ByteIn): com.ditchoom.transport/TcpReceiving // com.ditchoom.transport/FrameFeed.runOnWorkers|runOnWorkers(com.ditchoom.io.ByteIn){}[0]
 }
@@ -4153,13 +4200,16 @@ final class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads, c
     final val watched // com.ditchoom.transport/SocketReads.watched|{}watched[0]
         final fun <get-watched>(): kotlin/Boolean // com.ditchoom.transport/SocketReads.watched.<get-watched>|<get-watched>(){}[0]
 
+    final var heldBoundNanos // com.ditchoom.transport/SocketReads.heldBoundNanos|{}heldBoundNanos[0]
+        final fun <get-heldBoundNanos>(): kotlin/Long // com.ditchoom.transport/SocketReads.heldBoundNanos.<get-heldBoundNanos>|<get-heldBoundNanos>(){}[0]
+
     final fun closeAsked(com.ditchoom.sansio/CloseAsker, com.ditchoom.sansio/CloseWaits) // com.ditchoom.transport/SocketReads.closeAsked|closeAsked(com.ditchoom.sansio.CloseAsker;com.ditchoom.sansio.CloseWaits){}[0]
     final fun counted(com.ditchoom.buffer/ReadBuffer) // com.ditchoom.transport/SocketReads.counted|counted(com.ditchoom.buffer.ReadBuffer){}[0]
     final fun goodbye(com.ditchoom.transport/GoodbyeOutcome) // com.ditchoom.transport/SocketReads.goodbye|goodbye(com.ditchoom.transport.GoodbyeOutcome){}[0]
     final fun late(com.ditchoom.io/LateLoop) // com.ditchoom.transport/SocketReads.late|late(com.ditchoom.io.LateLoop){}[0]
     final fun limitUnavailable(com.ditchoom.transport/NoLimitReason) // com.ditchoom.transport/SocketReads.limitUnavailable|limitUnavailable(com.ditchoom.transport.NoLimitReason){}[0]
     final fun loopCallbackHeld(kotlin.time/Duration, kotlin.time/Duration) // com.ditchoom.transport/SocketReads.loopCallbackHeld|loopCallbackHeld(kotlin.time.Duration;kotlin.time.Duration){}[0]
-    final fun observe(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/SocketReads.observe|observe(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]
+    final fun observe(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link, com.ditchoom.transport/SlowStep = ...) // com.ditchoom.transport/SocketReads.observe|observe(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link;com.ditchoom.transport.SlowStep){}[0]
     final fun repliesSent(kotlin/Long) // com.ditchoom.transport/SocketReads.repliesSent|repliesSent(kotlin.Long){}[0]
     final fun stats(): com.ditchoom.transport/LinkStats // com.ditchoom.transport/SocketReads.stats|stats(){}[0]
     final fun threw(kotlin/Throwable) // com.ditchoom.transport/SocketReads.threw|threw(kotlin.Throwable){}[0]
@@ -4638,8 +4688,8 @@ final object com.ditchoom.transport/Tcp : com.ditchoom.sansio/Layer<com.ditchoom
 final const val com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT // com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT|{}LOW_DESCRIPTOR_LIMIT[0]
     final fun <get-LOW_DESCRIPTOR_LIMIT>(): kotlin/Long // com.ditchoom.transport/LOW_DESCRIPTOR_LIMIT.<get-LOW_DESCRIPTOR_LIMIT>|<get-LOW_DESCRIPTOR_LIMIT>(){}[0]
 
-final val com.ditchoom.transport/DEFAULT_REPLY_BYTES // com.ditchoom.transport/DEFAULT_REPLY_BYTES|{}DEFAULT_REPLY_BYTES[0]
-    final fun <get-DEFAULT_REPLY_BYTES>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/DEFAULT_REPLY_BYTES.<get-DEFAULT_REPLY_BYTES>|<get-DEFAULT_REPLY_BYTES>(){}[0]
+final val com.ditchoom.transport/DEFAULT_REPLY_CAP // com.ditchoom.transport/DEFAULT_REPLY_CAP|{}DEFAULT_REPLY_CAP[0]
+    final fun <get-DEFAULT_REPLY_CAP>(): com.ditchoom.buffer/ByteCount // com.ditchoom.transport/DEFAULT_REPLY_CAP.<get-DEFAULT_REPLY_CAP>|<get-DEFAULT_REPLY_CAP>(){}[0]
 final val com.ditchoom.transport/bindingPlatform // com.ditchoom.transport/bindingPlatform|{}bindingPlatform[0]
     final fun <get-bindingPlatform>(): com.ditchoom.transport/BindingPlatform // com.ditchoom.transport/bindingPlatform.<get-bindingPlatform>|<get-bindingPlatform>(){}[0]
 
@@ -4664,7 +4714,7 @@ final fun (com.ditchoom.transport/TlsConfig).com.ditchoom.transport/agreedOn(kot
 final fun (com.ditchoom.transport/TlsConfig).com.ditchoom.transport/noneAgreed(): com.ditchoom.transport/ProtocolNegotiation // com.ditchoom.transport/noneAgreed|noneAgreed@com.ditchoom.transport.TlsConfig(){}[0]
 final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/forAccepted(): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/forAccepted|forAccepted@com.ditchoom.transport.TransportConfig(){}[0]
 final fun (kotlin.coroutines/CoroutineContext).com.ditchoom.transport/attemptLog(): com.ditchoom.transport/AttemptLog // com.ditchoom.transport/attemptLog|attemptLog@kotlin.coroutines.CoroutineContext(){}[0]
-final fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.transport/TcpConnection).com.ditchoom.transport/receiveFrames(#B, com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.transport/TcpFrameCallback<#A>): com.ditchoom.transport/TcpReceiving // com.ditchoom.transport/receiveFrames|receiveFrames@com.ditchoom.transport.TcpConnection(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.TcpFrameCallback<0:0>){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
+final fun <#A: kotlin/Any?, #B: com.ditchoom.buffer.codec/Decoder<#A> & com.ditchoom.buffer.codec/FrameDetector> (com.ditchoom.transport/TcpConnection).com.ditchoom.transport/receiveFrames(#B, com.ditchoom.buffer/ByteCount = ..., com.ditchoom.buffer/ByteCount = ..., kotlin.collections/List<com.ditchoom.buffer.codec/Codec<*>> = ..., com.ditchoom.transport/TcpFrameHandler<#A>): com.ditchoom.transport/TcpReceiving // com.ditchoom.transport/receiveFrames|receiveFrames@com.ditchoom.transport.TcpConnection(0:1;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;kotlin.collections.List<com.ditchoom.buffer.codec.Codec<*>>;com.ditchoom.transport.TcpFrameHandler<0:0>){0§<kotlin.Any?>;1§<com.ditchoom.buffer.codec.Decoder<0:0>&com.ditchoom.buffer.codec.FrameDetector>}[0]
 final fun com.ditchoom.transport.io/notTaken(kotlin.time/Duration): com.ditchoom.transport/SocketTimeoutException // com.ditchoom.transport.io/notTaken|notTaken(kotlin.time.Duration){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable, com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/Clock, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock;com.ditchoom.buffer.BufferFactory){}[0]
