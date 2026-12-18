@@ -35,7 +35,6 @@ import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
@@ -123,14 +122,13 @@ class DialInterceptorTests {
                             }
                         }
                     val end =
-                        TcpConnection
-                            .connect(LOOPBACK_V4, server.port, TransportConfig.Default.leaked().withInterceptor(probe)) { readEach { } }
+                        connectTcp(LOOPBACK_V4, server.port, TransportConfig.Default.leaked().withInterceptor(probe)) { readEach { } }
                             .orReturn { fail("not connected: $it") }
                     assertSame(End.PeerFinished, end)
                     serving.cancelAndJoin()
                 }
             } finally {
-                server.close()
+                server.stopAccepting()
             }
             assertEquals(1, probe.calls, "one dial, one run: not one per read")
             assertTrue(probe.seen.single().startsWith("Dial(tcp $LOOPBACK_V4:"), "was ${probe.seen}")
@@ -155,21 +153,20 @@ class DialInterceptorTests {
             try {
                 coroutineScope {
                     val serving = launch { server.serve { readString(deadline = 5.seconds) } }
-                    TcpConnection
-                        .connect(
-                            LOOPBACK_V4,
-                            server.port,
-                            TransportConfig.Default
-                                .leaked()
-                                .withTls(TlsConfig.Insecure)
-                                .withInterceptor(probe),
-                        ) {
-                            writeString("hello")
-                        }.orReturn { fail("not connected: $it") }
+                    connectTcp(
+                        LOOPBACK_V4,
+                        server.port,
+                        TransportConfig.Default
+                            .leaked()
+                            .withTls(TlsConfig.Insecure)
+                            .withInterceptor(probe),
+                    ) {
+                        writeString("hello")
+                    }.orReturn { fail("not connected: $it") }
                     serving.cancelAndJoin()
                 }
             } finally {
-                server.close()
+                server.stopAccepting()
             }
             assertEquals(1, probe.calls, "one dial, handshake included")
             assertEquals(listOf("ok"), probe.answers)

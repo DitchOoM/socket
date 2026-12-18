@@ -10,11 +10,11 @@ import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.Resolution
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString
@@ -111,7 +111,7 @@ class AppleDescriptorReleaseTests {
         host: String? = LOOPBACK_V4,
         block: suspend CoroutineScope.(port: Int) -> Unit,
     ) {
-        val server = TcpListener.allocate()
+        val server = PlatformTcpListener.allocate()
         val accepted = server.bind(host = host)
         coroutineScope {
             val collector =
@@ -403,7 +403,7 @@ class AppleDescriptorReleaseTests {
     fun serverClosesWithAcceptedSocketsNobodyTook() =
         scenario {
             assertReleased("server closes with untaken connections", cycles = 50) {
-                val server = TcpListener.allocate()
+                val server = PlatformTcpListener.allocate()
                 server.bindLoopback()
                 val peers = List(3) { connectRawTcpPeer(server.port()) }
                 delay(20.milliseconds)

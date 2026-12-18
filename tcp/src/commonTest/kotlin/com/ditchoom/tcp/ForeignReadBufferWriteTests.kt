@@ -6,8 +6,8 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
@@ -43,7 +43,7 @@ class ForeignReadBufferWriteTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val wanted = 40
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             val received = CompletableDeferred<List<Byte>>()
             val serverJob =

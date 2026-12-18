@@ -100,7 +100,7 @@ class CoreListenerHandlerIsolationTests {
                     if (serving.isCompleted) fail("serve ended with ${serving.getCompletionExceptionOrNull()}")
                 } finally {
                     outside.cancel()
-                    listener.close()
+                    listener.closeAll()
                 }
             }
         }

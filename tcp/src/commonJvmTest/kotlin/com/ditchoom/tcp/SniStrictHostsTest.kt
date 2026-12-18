@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -34,35 +33,34 @@ class SniStrictHostsTest {
     fun handshakeSucceedsAgainstSniStrictHosts() =
         runTestNoTimeSkipping {
             for (host in sniStrictHosts) {
-                TcpConnection
-                    .connect(
-                        host,
-                        443,
-                        (
-                            TransportConfig.Default
-                                .leaked()
-                                .withNoDelay()
-                                .withConnectTimeout(15.seconds)
-                        ).withTls(TlsConfig.Default),
-                    ) {
-                        val socket = this
-                        assertTrue(socket.isOpen, "TLS handshake should succeed against $host")
-                        socket.writeString("GET / HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n")
-                        // Check the status line from raw bytes. The HTTP status line is
-                        // ASCII, but decoding the full (UTF-8) body as a string is fragile
-                        // when a multi-byte char straddles a TCP read boundary.
-                        val firstChunk = socket.readBuffer(10.seconds)
-                        val statusPrefix =
-                            buildString {
-                                repeat(minOf(5, firstChunk.remaining())) {
-                                    append(firstChunk.readByte().toInt().toChar())
-                                }
+                connectTcp(
+                    host,
+                    443,
+                    (
+                        TransportConfig.Default
+                            .leaked()
+                            .withNoDelay()
+                            .withConnectTimeout(15.seconds)
+                    ).withTls(TlsConfig.Default),
+                ) {
+                    val socket = this
+                    assertTrue(socket.isOpen, "TLS handshake should succeed against $host")
+                    socket.writeString("GET / HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n")
+                    // Check the status line from raw bytes. The HTTP status line is
+                    // ASCII, but decoding the full (UTF-8) body as a string is fragile
+                    // when a multi-byte char straddles a TCP read boundary.
+                    val firstChunk = socket.readBuffer(10.seconds)
+                    val statusPrefix =
+                        buildString {
+                            repeat(minOf(5, firstChunk.remaining())) {
+                                append(firstChunk.readByte().toInt().toChar())
                             }
-                        assertTrue(
-                            statusPrefix == "HTTP/",
-                            "Expected HTTP response from $host; got status prefix: '$statusPrefix'",
-                        )
-                    }.orReturn { error("no connection: $it") }
+                        }
+                    assertTrue(
+                        statusPrefix == "HTTP/",
+                        "Expected HTTP response from $host; got status prefix: '$statusPrefix'",
+                    )
+                }.orReturn { error("no connection: $it") }
             }
         }
 }

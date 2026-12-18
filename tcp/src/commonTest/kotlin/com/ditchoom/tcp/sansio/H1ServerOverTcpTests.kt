@@ -40,8 +40,8 @@ import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readCopyOrNull
 import kotlinx.coroutines.CompletableDeferred
@@ -114,7 +114,7 @@ class H1ServerOverTcpTests {
     fun pipelinedRequestsOnOneConnectionAreAnsweredInOrderAndTheConnectionEndsInOrder() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val sessions = CompletableDeferred<SessionClosed>()
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
@@ -152,7 +152,7 @@ class H1ServerOverTcpTests {
     fun anAcceptedConnectionRunsOnceAndASecondRunEndsTyped() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val second = CompletableDeferred<Failure>()
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
@@ -180,7 +180,7 @@ class H1ServerOverTcpTests {
     fun aServerThatEndsTheConnectionIsSeenToEndItWithoutTheClientClosingFirst() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             // The server finishes after the response `connection: close` asked for; the client reads to that end.
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {
@@ -209,7 +209,7 @@ class H1ServerOverTcpTests {
             // An HTTP/1.0 request answered with no length: the content ends only where the connection does, so the
             // client knows it is whole only when it reads the server's end, before it closes anything itself.
             val sessions = CompletableDeferred<SessionClosed>()
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val accepted = server.bindLoopback()
             val serving =
                 launch(Dispatchers.Default) {

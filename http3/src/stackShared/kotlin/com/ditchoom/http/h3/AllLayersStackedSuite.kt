@@ -50,8 +50,9 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.tcp.AlpnTestCertificate
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.transport
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.Connected
@@ -62,7 +63,6 @@ import com.ditchoom.transport.LinkStats
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsIdentity
@@ -158,16 +158,15 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         try {
             coroutineScope {
                 val serving = launch(Dispatchers.Default) { server.serve { echoOnce(this) } }
-                TcpConnection
-                    .connect("127.0.0.1", server.port, clientConfig) {
-                        client = this
-                        write("hello".asBuffer()).orReturn { fail("not sent: $it") }
-                        assertEquals("hello", read { readString() }.orReturn { fail("not read: $it") })
-                    }.orReturn { fail("not connected: $it") }
+                connectTcp("127.0.0.1", server.port, clientConfig) {
+                    client = this
+                    write("hello".asBuffer()).orReturn { fail("not sent: $it") }
+                    assertEquals("hello", read { readString() }.orReturn { fail("not read: $it") })
+                }.orReturn { fail("not connected: $it") }
                 serving.cancelAndJoin()
             }
         } finally {
-            server.close()
+            server.stopAccepting()
         }
         return client
     }
@@ -199,7 +198,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 serving.cancelAndJoin()
             }
         } finally {
-            server.close()
+            server.stopAccepting()
         }
     }
 

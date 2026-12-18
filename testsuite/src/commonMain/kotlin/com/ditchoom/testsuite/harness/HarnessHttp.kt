@@ -2,9 +2,8 @@ package com.ditchoom.testsuite.harness
 
 import com.ditchoom.buffer.Charset
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString
 import kotlin.time.Duration
@@ -61,20 +60,19 @@ internal suspend fun harnessHttpExchange(
             if (requestBody != null) append(requestBody)
         }
     return try {
-        TcpConnection
-            .connect(host, port, TransportConfig.Default.withConnectTimeout(connectTimeout)) {
-                val socket = this
-                socket.writeString(request, Charset.UTF8, ioTimeout)
-                val full = StringBuilder()
-                try {
-                    while (true) {
-                        full.append(socket.readText(ioTimeout))
-                    }
-                } catch (_: SocketClosedException) {
-                    // peer FIN — full response received
+        connectTcp(host, port, TransportConfig.Default.withConnectTimeout(connectTimeout)) {
+            val socket = this
+            socket.writeString(request, Charset.UTF8, ioTimeout)
+            val full = StringBuilder()
+            try {
+                while (true) {
+                    full.append(socket.readText(ioTimeout))
                 }
-                parseHttpResponse(full.toString(), method, path)
-            }.orReturn { error("no connection: $it") }
+            } catch (_: SocketClosedException) {
+                // peer FIN — full response received
+            }
+            parseHttpResponse(full.toString(), method, path)
+        }.orReturn { error("no connection: $it") }
     } catch (e: IllegalStateException) {
         throw e
     } catch (e: Throwable) {

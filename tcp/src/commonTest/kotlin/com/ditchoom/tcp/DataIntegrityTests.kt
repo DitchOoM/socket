@@ -7,11 +7,11 @@ import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.testkit.scaled
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -38,7 +38,7 @@ class DataIntegrityTests {
     @Test
     fun binaryDataTransfer() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
 
@@ -94,7 +94,7 @@ class DataIntegrityTests {
         }
 
     private suspend fun testLargeDataTransfer(size: Int) {
-        val server = TcpListener.allocate()
+        val server = PlatformTcpListener.allocate()
         val serverFlow = server.bindLoopback()
         val transferComplete = Mutex(locked = true)
 
@@ -169,7 +169,7 @@ class DataIntegrityTests {
     @Test
     fun bidirectionalDataTransfer() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val testComplete = Mutex(locked = true)
 
@@ -216,7 +216,7 @@ class DataIntegrityTests {
     @Test
     fun multipleSmallWrites() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
 
@@ -294,7 +294,7 @@ class DataIntegrityTests {
         pause: Duration,
         readDeadline: Duration,
     ) {
-        val server = TcpListener.allocate()
+        val server = PlatformTcpListener.allocate()
         val serverFlow = server.bindLoopback()
         val clientConnected = Mutex(locked = true)
 
@@ -369,7 +369,7 @@ class DataIntegrityTests {
     @Test
     fun nullBytesInData() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val dataReceived = Mutex(locked = true)
 

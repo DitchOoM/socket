@@ -5,8 +5,8 @@ import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +48,7 @@ class GatheredWriteTests {
     ) {
         if (!networkCapabilities().transports.contains(TransportKind.TCP)) return
         val total = sizes.sum()
-        val server = TcpListener.allocate()
+        val server = PlatformTcpListener.allocate()
         val flow = server.bindLoopback()
         val received = kotlinx.coroutines.CompletableDeferred<ByteArray>()
         val serverJob =
@@ -107,7 +107,7 @@ class GatheredWriteTests {
             val writers = 6
             val body = 200 * 1024
             val total = writers * (4 + body)
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val flow = server.bindLoopback()
             val received = kotlinx.coroutines.CompletableDeferred<ByteArray>()
             val serverJob =

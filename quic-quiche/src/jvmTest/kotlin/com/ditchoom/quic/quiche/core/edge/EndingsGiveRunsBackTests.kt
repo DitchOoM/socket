@@ -393,7 +393,7 @@ class EndingsGiveRunsBackTests {
                     try {
                         block(listener)
                     } finally {
-                        listener.close()
+                        listener.closeAll()
                         serving.join()
                     }
                 }
@@ -702,7 +702,7 @@ class EndingsGiveRunsBackTests {
                                 c.echoOnce()
                             }
                         }
-                    listener.close()
+                    listener.closeAll()
                     cs.forEach { it.endsAndCloses() }
                 }
             },
@@ -718,7 +718,7 @@ class EndingsGiveRunsBackTests {
                         env.unread(c)
                         proxy.silence()
                         released.complete(Unit)
-                        listener.close()
+                        listener.closeAll()
                         c.endsAndCloses()
                     }
                 }

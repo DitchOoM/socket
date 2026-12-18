@@ -11,11 +11,11 @@ import com.ditchoom.buffer.ReadBuffer
  *
  * ```
  * // Sensible defaults in one line:
- * TcpListener.bind(8443, TransportConfig.Default.withServerTls(TlsIdentity.pem(chainPem, keyPem))) { serve { echo() } }
+ * bindTcp(8443, TransportConfig.Default.withServerTls(TlsIdentity.pem(chainPem, keyPem))) { serve { echo() } }
  *
  * // Overrides, each `with...` returning a copy:
  * val tls = TlsServerConfig.of(TlsIdentity.pem(chainPem, keyPem)).withApplicationProtocols(Http2, Http1)
- * TcpListener.bind(8443, TransportConfig.Default.withServerTls(tls)) { serve { echo() } }
+ * bindTcp(8443, TransportConfig.Default.withServerTls(tls)) { serve { echo() } }
  * ```
  *
  * Defaults: TLS 1.2 and 1.3 with the platform's own safe suites, no client authentication, no ALPN.

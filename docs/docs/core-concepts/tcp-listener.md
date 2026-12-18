@@ -5,12 +5,12 @@ title: TCP Listener
 
 # TCP Listener
 
-`TcpListener.bind(port)` listens for inbound TCP connections and answers an `Outcome`: the `BoundServer`, or
+`bindTcp(port)` listens for inbound TCP connections and answers an `Outcome`: the `TcpListener`, or
 `NotBound(port, why)`. Its block form unbinds when the block returns; `serve { }` runs a handler per accepted
 connection, with the connection as its receiver, and a handler that throws ends only its own connection.
 
 ```kotlin
-TcpListener.bind(7000) {
+bindTcp(7000) {
     serve {                                    // this: TcpConnection, one per accepted connection
         val line = read { readString() }.orReturn { return@serve }
         write { writeText("Echo: $line") }
@@ -20,16 +20,19 @@ TcpListener.bind(7000) {
 
 ## Long-lived servers
 
-Without a block, `bind` answers the `BoundServer` for you to close:
+Bound on an owner, the server and the connections it accepts end with the owner. `stopAccepting()` stops new
+connections and leaves the existing ones running; the owner's `shutdown(how)` ends them all, gracefully (a FIN, and
+`close_notify` under TLS) or immediately (a reset). A handler that throws is `OnThrow.Cut` by default: its connection is reset.
+`serve(group, onThrow, onDrain)` picks another owner per connection, another `OnThrow`, and what a drain runs before the end.
 
 ```kotlin
-suspend fun run(scope: CoroutineScope): Outcome<Unit> {
-    val server = TcpListener.bind(8080, backlog = 128).orReturn { return Outcome.failed(it) }
+suspend fun ConnectionScope.run(scope: CoroutineScope): Outcome<Unit> {
+    val server = bindTcp(8080, backlog = 128).orReturn { return Outcome.failed(it) }
     val serving = scope.launch { server.serve { readEach { write(this) } } }
     println("listening on ${server.port}")
     // ...
     serving.cancel()
-    server.close() // stops accepting new connections
+    server.stopAccepting() // stops accepting new connections; the ones it has go on
     return Outcome.Ok
 }
 ```
@@ -41,7 +44,7 @@ suspend fun run(scope: CoroutineScope): Outcome<Unit> {
 An echo server that sends back every read as it arrives:
 
 ```kotlin
-TcpListener.bind(9000) {
+bindTcp(9000) {
     serve {
         readEach { write(this) }               // the bytes are lent: sent in place, never copied
     }

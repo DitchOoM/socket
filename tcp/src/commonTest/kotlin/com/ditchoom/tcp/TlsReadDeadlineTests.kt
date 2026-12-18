@@ -5,7 +5,6 @@ import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.delay
@@ -36,14 +35,13 @@ class TlsReadDeadlineTests {
     fun aReadOnASilentTlsPeerAnswersWithinItsOwnDeadlineNotTheConnectTimeout() =
         runTestNoTimeSkipping {
             withTlsServer(TlsReadDeadlineTests::class, handler = { delay(1.hours) }) { port ->
-                TcpConnection
-                    .connect(LOOPBACK, port, client) {
-                        // The first read after the handshake, and a later one, each within less than the connect timeout.
-                        repeat(2) {
-                            val read = withTimeout(30.seconds) { read(Deadline.Within(300.milliseconds)) { skip() } }
-                            read.fold({ error("a silent peer sent $it") }, { assertIs<DeadlinePassed>(it) })
-                        }
-                    }.orReturn { error("no connection: $it") }
+                connectTcp(LOOPBACK, port, client) {
+                    // The first read after the handshake, and a later one, each within less than the connect timeout.
+                    repeat(2) {
+                        val read = withTimeout(30.seconds) { read(Deadline.Within(300.milliseconds)) { skip() } }
+                        read.fold({ error("a silent peer sent $it") }, { assertIs<DeadlinePassed>(it) })
+                    }
+                }.orReturn { error("no connection: $it") }
             }
         }
 }

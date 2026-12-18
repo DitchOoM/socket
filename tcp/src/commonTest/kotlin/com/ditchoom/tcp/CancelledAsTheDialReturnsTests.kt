@@ -6,11 +6,11 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketNetwork
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -43,7 +43,7 @@ class CancelledAsTheDialReturnsTests {
                 object : SocketNetwork {
                     override fun allocateClient(config: TransportConfig): TcpClientConnection = OpensThenCancels(socket) { caller }
 
-                    override fun allocateServer(config: TransportConfig): TcpListener = error("no server here")
+                    override fun allocateServer(config: TransportConfig): PlatformTcpListener = error("no server here")
                 }
             val config = observe(TransportConfig.Default.withNetwork(network))
             launch {

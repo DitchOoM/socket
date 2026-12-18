@@ -2,9 +2,9 @@ package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -53,7 +53,7 @@ class ResourceCleanupTests {
             // issue. Tracked as issue #309 (Windows JVM mapping gaps); tighten the
             // Windows mapping when that lands.
             if (isWindowsJvm()) return@runTestNoTimeSkipping
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
 
             val serverJob =
@@ -65,13 +65,12 @@ class ResourceCleanupTests {
 
             var socketRef: TcpConnection? = null
 
-            TcpConnection
-                .connect("127.0.0.1", server.port(), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                    val socket = this
-                    socketRef = socket
-                    assertTrue(socket.isOpen, "Socket should be open inside use block")
-                    socket.readString(deadline = 1.seconds)
-                }.orReturn { error("no connection: $it") }
+            connectTcp("127.0.0.1", server.port(), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                val socket = this
+                socketRef = socket
+                assertTrue(socket.isOpen, "Socket should be open inside use block")
+                socket.readString(deadline = 1.seconds)
+            }.orReturn { error("no connection: $it") }
 
             // After the block, socket should be closed
             assertFalse(socketRef?.isOpen ?: true, "Socket should be closed after use block")
@@ -91,7 +90,7 @@ class ResourceCleanupTests {
             // distinguishes "closed by us" from "kernel just closed it
             // under us". Tracked as issue #309.
             if (isWindowsJvm()) return@runTestNoTimeSkipping
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
 
             val serverJob =
@@ -110,12 +109,11 @@ class ResourceCleanupTests {
             var socketWasOpen = false
 
             try {
-                TcpConnection
-                    .connect("127.0.0.1", server.port(), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                        val socket = this
-                        socketWasOpen = socket.isOpen
-                        throw RuntimeException("Test exception")
-                    }.orReturn { error("no connection: $it") }
+                connectTcp("127.0.0.1", server.port(), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                    val socket = this
+                    socketWasOpen = socket.isOpen
+                    throw RuntimeException("Test exception")
+                }.orReturn { error("no connection: $it") }
                 fail("Should have thrown")
             } catch (e: RuntimeException) {
                 // Expected
@@ -134,7 +132,7 @@ class ResourceCleanupTests {
     @Test
     fun serverCleanupOnException() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
 
             try {
                 val flow = server.bindLoopback()
@@ -161,7 +159,7 @@ class ResourceCleanupTests {
             // mapping or test invariant; skip pending investigation. Same
             // contract is exercised on Linux/macOS JVM + K/Native + JS.
             if (isWindowsJvm()) return@runTestNoTimeSkipping
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
 
             val serverJob =
@@ -192,7 +190,7 @@ class ResourceCleanupTests {
     @Test
     fun coroutineCancellationCleansUpSocket() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val serverAccepted = CompletableDeferred<TcpConnection>()
 
@@ -243,7 +241,7 @@ class ResourceCleanupTests {
     @Test
     fun serverFlowCancellation() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             val firstClientHandled = CompletableDeferred<Unit>()
 
@@ -266,11 +264,10 @@ class ResourceCleanupTests {
 
             // Connect once
             // Not a timing test: a 1 s read deadline failed once locally on a loaded host.
-            TcpConnection
-                .connect("127.0.0.1", server.port(), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
-                    val socket = this
-                    socket.readString(deadline = 10.seconds)
-                }.orReturn { error("no connection: $it") }
+            connectTcp("127.0.0.1", server.port(), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                val socket = this
+                socket.readString(deadline = 10.seconds)
+            }.orReturn { error("no connection: $it") }
 
             firstClientHandled.awaitOrFail("the server to finish with its one client, after which it cancels its own collect")
 
@@ -281,7 +278,7 @@ class ResourceCleanupTests {
     @Test
     fun timeoutDoesNotLeakResources() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
 
             val serverJob =
@@ -319,7 +316,7 @@ class ResourceCleanupTests {
     @Test
     fun writeAfterCloseThrows() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
 
             val serverJob =
@@ -355,7 +352,7 @@ class ResourceCleanupTests {
     @Test
     fun serverAcceptsContinuesAfterClientError() =
         runTestNoTimeSkipping {
-            val server = TcpListener.allocate()
+            val server = PlatformTcpListener.allocate()
             val serverFlow = server.bindLoopback()
             // One signal per accepted client, in accept order. Client N+1 is opened only after client
             // N's signal, so index N is client N — and "the second client was handled *after* the

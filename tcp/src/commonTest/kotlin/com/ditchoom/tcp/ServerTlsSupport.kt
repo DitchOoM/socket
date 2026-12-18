@@ -16,7 +16,6 @@ import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.TlsIdentity
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TlsServerConfig
@@ -96,7 +95,7 @@ internal suspend fun withTlsServer(
     try {
         coroutineScope {
             // Off the test's own thread: a test may block it (JSSE's blocking calls) while its server must go on.
-            val serving = launch(Dispatchers.Default) { server.serve(handler) }
+            val serving = launch(Dispatchers.Default) { server.serve(handler = handler) }
             try {
                 block(server.port)
             } finally {
@@ -104,7 +103,7 @@ internal suspend fun withTlsServer(
             }
         }
     } finally {
-        server.close()
+        server.stopAccepting()
     }
 }
 

@@ -6,7 +6,6 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.TcpListener
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.launch
@@ -41,11 +40,10 @@ class ConnectShapeAllocationTest {
                 val port = server.port
 
                 suspend fun block() {
-                    TcpConnection
-                        .connect(LOOPBACK, port) {
-                            writeString("ping")
-                            readString(deadline = 5.seconds)
-                        }.orReturn { fail("no connection: $it") }
+                    connectTcp(LOOPBACK, port) {
+                        writeString("ping")
+                        readString(deadline = 5.seconds)
+                    }.orReturn { fail("no connection: $it") }
                 }
 
                 suspend fun longLived() {
@@ -95,7 +93,7 @@ class ConnectShapeAllocationTest {
                 )
             } finally {
                 serving.cancel()
-                server.close()
+                server.stopAccepting()
             }
         }
 

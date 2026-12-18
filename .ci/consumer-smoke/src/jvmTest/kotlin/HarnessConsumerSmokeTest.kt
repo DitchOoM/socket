@@ -1,5 +1,6 @@
 package consumer.smoke
 
+import com.ditchoom.tcp.connectTcp
 import com.ditchoom.buffer.Charset
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
@@ -46,7 +47,7 @@ class HarnessConsumerSmokeTest {
                     withNetworkHarness {
                         val endpoint = echo()
                         val echoed =
-                            TcpConnection.connect(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds)) { val socket = this
+                            connectTcp(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds)) { val socket = this
                                 socket.writeString(payload, Charset.UTF8, 5.seconds)
                                 socket.read(Deadline.Within(5.seconds)) { readString() }.orReturn { error("no echo: $it") }
                             }.orReturn { error("no connection: $it") }

@@ -7,10 +7,9 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
-import com.ditchoom.tcp.BoundServer
+import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.bind
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.TcpListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,7 +44,7 @@ object ManyConnectionEcho {
                 else -> Dispatchers.IO
             }
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val server: BoundServer =
+        val server: TcpListener =
             runBlocking { TcpListener.bind(0, host = "127.0.0.1", backlog = 4096).orReturn { error("not bound: $it") } }
         scope.launch {
             server.serve {
