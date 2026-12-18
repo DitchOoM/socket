@@ -221,6 +221,7 @@ jobs:
           :quic-quiche:buildQuicheAppleStaticLibs
           :quic-quiche:buildPublishedMacosQuicheNatives
           :udp-natives:buildPublishedMacosQnetNatives
+          :tcp-natives:buildPublishedMacosTcpnatNatives
           --no-configuration-cache ${{ inputs.gradle-args }}
 
       # HARD check — the K/N link gates -force_load on each libquiche.a existing at configuration time, so
@@ -247,6 +248,8 @@ jobs:
               --carries jni-quiche
             python3 -I .github/scripts/check-native-exports.py --library "udp-natives/libs/qnet/$d/lib/libditchoom_qnet.dylib" \
               --carries jni-qnet,ffm-qnet
+            python3 -I .github/scripts/check-native-exports.py --library "tcp-natives/libs/tcpnat/$d/lib/libditchoom_tcpnat.dylib" \
+              --carries jni-tcpnat,ffm-tcpnat
             [ -f "$dir/libquiche.dylib" ] || continue
             python3 -I .github/scripts/check-native-exports.py --library "$dir/libquiche.dylib" --carries ffm-quiche
           done
@@ -382,6 +385,31 @@ jobs:
         with:
           name: qnet-apple-natives
           path: udp-natives/libs/qnet/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+      # The TCP connection's native library of :tcp-natives, in an artifact of its own (it has its own sources and no cargo build).
+      # Uploaded BEFORE the quiche natives: a job that waits for that artifact finds this one too.
+      - name: Upload Apple tcpnat natives
+        id: upload_tcpnat
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: tcpnat-apple-natives
+          # Least common ancestor is tcp-natives/libs/tcpnat: the artifact holds <platform>/lib/...
+          path: tcp-natives/libs/tcpnat/*/lib/
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload Apple tcpnat natives (retry after transient finalize failure)
+        if: steps.upload_tcpnat.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tcpnat-apple-natives
+          path: tcp-natives/libs/tcpnat/*/lib/
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
@@ -1206,6 +1234,8 @@ jobs:
           :quic-quiche-natives:macos-x64:publishToMavenLocal
           :udp-natives:macos-arm64:publishToMavenLocal
           :udp-natives:macos-x64:publishToMavenLocal
+          :tcp-natives:macos-arm64:publishToMavenLocal
+          :tcp-natives:macos-x64:publishToMavenLocal
 
       - name: Upload Maven local artifacts
         id: upload_maven_local

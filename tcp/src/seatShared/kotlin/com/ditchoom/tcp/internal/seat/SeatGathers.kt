@@ -114,7 +114,8 @@ internal class SeatGathers(
             val allowed = limit.allow(asked)
             val timed = cost.due()
             val began = if (timed) cost.clock.nanos() else 0L
-            writer.tally.osCall(count, asked)
+            // A gather held back by the limit makes no call on the operating system, so it is no call to count.
+            if (allowed > 0L) writer.tally.osCall(count, asked)
             val written =
                 try {
                     when {

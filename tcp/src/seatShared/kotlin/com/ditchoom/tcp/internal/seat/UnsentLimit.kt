@@ -195,17 +195,28 @@ internal sealed interface UnsentLimit {
         }
 
         override fun allow(asked: Long): Long {
-            if (room <= 0L) {
+            // The allowance is what was free when it was last asked; the kernel has drained since. Asked again only when it would
+            // not cover this write, so a write is never split at a stale allowance (one question for about each limit's worth of
+            // bytes, and for each write larger than the limit).
+            if (room < asked) {
                 val unsent = socket.unsent()
                 if (unsent < 0L) {
                     // The kernel will not say: this connection runs unlimited until it does, never stuck.
-                    room = rule.limit
+                    room = maxOf(room, rule.limit)
                 } else {
                     rule.sawUnsent(unsent)
                     told.seen(unsent)
-                    room = rule.limit - unsent
-                    // The very line the kernel wakes at, so a wait is never answered at once.
-                    if (room <= rule.limit / 2) return 0L
+                    val fresh = rule.limit - unsent
+                    if (room <= 0L) {
+                        room = fresh
+                        // The very line the kernel wakes at, so a wait is never answered at once.
+                        if (room <= rule.limit / 2) {
+                            room = 0L
+                            return 0L
+                        }
+                    } else if (fresh > room) {
+                        room = fresh
+                    }
                 }
             }
             return if (room < asked) room else asked
