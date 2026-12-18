@@ -652,7 +652,7 @@ only: a wall-clock number from a shared runner is noise, so none is kept.
 
 | What | Where it is produced | Artifact (14 days) |
 |---|---|---|
-| Java Flight Recorder, default profile (`settings=default`, `dumponexit`), one file per test JVM fork | `<module>/build/jvm-logs/jfr-<task>-<pid>.jfr`, from the root `build.gradle.kts` when `-PjfrEvidence` is passed | `jfr-evidence-<lane>` |
+| Java Flight Recorder, default profile (`settings=default`, `dumponexit`), one file per test JVM fork | `<module>/build/jvm-logs/jfr-<task>/hotspot-pid-<pid>-id-<n>-<time>.jfr`, from the root `build.gradle.kts` when `-PjfrEvidence` is passed | `jfr-evidence-<lane>` |
 | Per-operation counts and bytes the tests already measure (bytes per connect, per DATA chunk, per inline write) | `<module>/build/perf-evidence/<TestClass>.jsonl`, written by testkit's `PerfEvidence`; quic's `PerfGates` writes the same record to `quic-quiche/build/perf-gates/` | `perf-evidence-<lane>`: one JSON, merged by `.github/actions/perf-evidence` with `perf-trend.py merge` |
 | qlog (unchanged) | the QUIC interop and echo endpoints write `<side>/qlog/*.sqlog`; the interop lanes upload them with their evidence | as before |
 

@@ -2096,6 +2096,19 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
+      # The leak kit's merged report, whatever the verdict: what each test's connections still held when it ended, and the
+      # LATE and LOOP lines that never fail a lane, so a finding can be read beside the passing runs.
+      - name: Upload leak kit report
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: leakkit-linux-quiche-jvm-${{ strategy.job-index }}
+          path: |
+            quic-quiche/build/jvm-logs/leakkit/
+          retention-days: 30
+          if-no-files-found: ignore
+
       # Every gated count and allocation, whatever the outcome: perf-trend.py (review.yaml's perf-trend job) compares
       # them with earlier runs. Written by the tests' PerfGates; absent when coreAllocationTest did not run.
       - name: Upload perf gates
