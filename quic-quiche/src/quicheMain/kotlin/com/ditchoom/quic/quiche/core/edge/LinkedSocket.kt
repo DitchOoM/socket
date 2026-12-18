@@ -42,8 +42,8 @@ internal sealed interface NativeLinks {
     class Engine(
         val engine: DatagramEngine,
         val probe: (DatagramLink) -> SocketProbe,
-        /** What the loop's poller watches for a link's socket. */
-        val watch: (LinkWaits) -> SocketRef,
+        /** What the loop's poller watches: read each time the socket is added or removed, so a socket that changed under it is the one watched. */
+        val watch: (() -> LinkWaits) -> SocketRef,
     ) : NativeLinks
 }
 

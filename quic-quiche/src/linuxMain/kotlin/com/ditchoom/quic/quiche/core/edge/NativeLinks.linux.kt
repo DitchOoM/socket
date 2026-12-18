@@ -5,7 +5,6 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.PollHandle
-import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.io.loop.socketRefOf
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.udp.EpollDatagramEngine
@@ -25,11 +24,13 @@ internal actual fun nativeLinks(): NativeLinks =
                 is LinkWaits.Channel, is LinkWaits.Completions, is LinkWaits.Callbacks -> SocketProbe.Closed
             }
         },
-        { waits ->
-            when (waits) {
-                is LinkWaits.Readiness -> socketRefOf { PollHandle.Descriptor(waits.fd) }
-                // The epoll engine's links wait on their descriptor; a link that waits otherwise has none to poll.
-                is LinkWaits.Channel, is LinkWaits.Completions, is LinkWaits.Callbacks -> notPolledRef()
+        { current ->
+            socketRefOf {
+                when (val waits = current()) {
+                    is LinkWaits.Readiness -> PollHandle.Descriptor(waits.fd)
+                    // The epoll engine's links wait on their descriptor; a link that waits otherwise has none to poll.
+                    is LinkWaits.Channel, is LinkWaits.Completions, is LinkWaits.Callbacks -> PollHandle.NotPolled
+                }
             }
         },
     )
