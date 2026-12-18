@@ -53,6 +53,7 @@ import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
  * from it, and the blocks lent to a pass must be from a factory of the same kind. A factory that gives managed memory is refused at
  * [open] ([DatagramRefusal.Unsupported]).
  */
+@InternalDatagramLoopApi
 class QnetDatagramEngine(
     private val calls: QnetCalls,
     private val factory: BufferFactory = BufferFactory.deterministic(),
@@ -113,6 +114,7 @@ class QnetDatagramEngine(
 }
 
 /** Whether this host has the native engine. */
+@InternalDatagramLoopApi
 sealed interface QnetEngineLoad {
     class Ready(
         val engine: QnetDatagramEngine,
