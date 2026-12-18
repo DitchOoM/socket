@@ -20,7 +20,7 @@ plugins {
 //     These drive only the public entry points (connectQuic/serveQuic).
 //   - WebTransport conformance (`WebTransportTestSuite`): extended by :webtransport's native
 //     test source sets. Drives the PUBLIC h3 server (bindHttp3) + the PUBLIC neutral client
-//     (webTransportSupport()) — never any http3 codec internals, so http3's white-box
+//     (connectWebTransport) — never any http3 codec internals, so http3's white-box
 //     tests (the internal-codec Http3LoopbackServer) deliberately stay in :http3's own
 //     commonTest rather than moving here.
 
@@ -87,7 +87,7 @@ kotlin {
             // module (only its *test* source sets do).
             api(project(":quic-quiche"))
             // WebTransport conformance suite: the PUBLIC h3 server (bindHttp3) lives in
-            // :http3, and the PUBLIC neutral client (webTransportSupport()) in
+            // :http3, and the PUBLIC neutral client (connectWebTransport) in
             // :webtransport. webtransport's http3Main pulls http3 as
             // `implementation` (not exposed transitively), so http3 is named explicitly here.
             // Both build a superset of this module's targets (jvm/android/linux/apple), so they resolve

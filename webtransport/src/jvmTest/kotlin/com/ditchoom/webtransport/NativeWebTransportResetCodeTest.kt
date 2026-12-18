@@ -23,6 +23,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.withTimeout
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -38,6 +39,10 @@ class NativeWebTransportResetCodeTest {
 
     private val tls = QuicTlsConfig(certChainPath = certPath("cert.crt"), privKeyPath = certPath("cert.key"))
     private val client = Http3WebTransportConfig(quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped))
+    private val sessions = SessionOwner()
+
+    @AfterTest
+    fun endSessions() = recordedBlocking { sessions.end() }
 
     private fun text(value: String): ReadBuffer =
         BufferFactory.managed().allocate(value.length.bytes).also {
@@ -85,7 +90,7 @@ class NativeWebTransportResetCodeTest {
     fun aPeersResetCodeIsCarriedOnTheRead() =
         recordedBlocking {
             resettingServer(487u) { port ->
-                val session = webTransportSupport().connect("https://localhost:$port/wt", client)
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 try {
                     assertEquals(487L, readEnd(session, 487u).resetCode())
                 } finally {
@@ -98,7 +103,7 @@ class NativeWebTransportResetCodeTest {
     fun aPeersResetWithCodeZeroIsCodeZeroNotNone() =
         recordedBlocking {
             resettingServer(0u) { port ->
-                val session = webTransportSupport().connect("https://localhost:$port/wt", client)
+                val session = sessions.connect("https://localhost:$port/wt", client)
                 try {
                     assertEquals(0L, readEnd(session, 0u).resetCode())
                 } finally {

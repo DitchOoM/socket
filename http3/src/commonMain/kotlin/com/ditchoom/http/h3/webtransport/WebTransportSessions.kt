@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalAtomicApi::class)
+@file:OptIn(ExperimentalAtomicApi::class, InternalQuicApi::class)
 
 package com.ditchoom.http.h3.webtransport
 
@@ -8,6 +8,8 @@ import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QuicLink
 import com.ditchoom.http.h3.ResetWhy
 import com.ditchoom.http.h3.tell
+import com.ditchoom.quic.InternalQuicApi
+import com.ditchoom.quic.QuicLeft
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.sansio.Where
 import kotlinx.coroutines.CompletableDeferred
@@ -36,6 +38,9 @@ internal sealed interface SessionAdmit {
 
     /** The connection already carries as many sessions as its limit; nothing was added. */
     data object OverLimit : SessionAdmit
+
+    /** The connection is ending: it winds its sessions down and takes no new one; nothing was added. */
+    data object GoingAway : SessionAdmit
 }
 
 /** What looking a session up by its id answered. */
@@ -80,6 +85,14 @@ internal class WebTransportSessions(
     private val slots = AtomicReference<Map<Long, Slot>>(emptyMap())
     private val changed = AtomicReference(CompletableDeferred<Unit>())
     private val finishing = AtomicInt(0)
+    private val closing = AtomicInt(0)
+    private val cut = AtomicReference<List<CutSession>>(emptyList())
+
+    /** A running session the connection's end cut short, with the ids of the streams it had open then. */
+    private class CutSession(
+        val id: QuicStreamId,
+        val streams: List<QuicStreamId>,
+    )
 
     /**
      * The first violation a session's peer committed that is the whole connection's error, not the session's
@@ -113,6 +126,7 @@ internal class WebTransportSessions(
     /** Adds a [SessionState.Pending] session for the CONNECT stream [id], unless the table is at its limit. */
     fun admit(id: QuicStreamId): SessionAdmit {
         while (true) {
+            if (closing.load() != 0) return SessionAdmit.GoingAway
             val now = slots.load()
             if (live(now).toUInt() >= limit.sessions) return SessionAdmit.OverLimit
             val session = WebTransportSessionCore(id, this)
@@ -138,6 +152,11 @@ internal class WebTransportSessions(
                     )
                 }
                 connect.reset(Http3ErrorCode.REQUEST_REJECTED, ResetWhy.OverSessionLimit)
+                admitted
+            }
+            // The connection said goodbye: this request came after it, so no application saw it and the peer may send it elsewhere.
+            SessionAdmit.GoingAway -> {
+                connect.reset(Http3ErrorCode.REQUEST_REJECTED, ResetWhy.RejectedAfterGoAway)
                 admitted
             }
         }
@@ -166,6 +185,60 @@ internal class WebTransportSessions(
     internal fun finishingEnded() {
         finishing.addAndFetch(-1)
         signal()
+    }
+
+    /** Every session in the table is asked to wind down (WT_DRAIN_SESSION, once each); sessions may still be admitted. */
+    fun askAll() {
+        for (session in live()) session.askDrain()
+    }
+
+    /**
+     * The connection has said goodbye: from now on no session is admitted, and every session in the table is asked to wind down
+     * (WT_DRAIN_SESSION, once each). A session goes on until its app ends it, or the connection's close reaches its limit.
+     */
+    fun drainAll() {
+        closing.store(1)
+        askAll()
+    }
+
+    /** Suspends until no session is in the table: every one ended or was refused. Returns at once when none is. Gives way to cancellation. */
+    suspend fun awaitNoneLive() {
+        while (true) {
+            val next = watch()
+            if (live(slots.load()) == 0) return
+            next.await()
+        }
+    }
+
+    /** A running session, [id], ended because the connection did, with [streams] open: the connection's close left it unfinished. */
+    internal fun cutByConnection(
+        id: QuicStreamId,
+        streams: List<QuicStreamId>,
+    ) {
+        val one = CutSession(id, streams)
+        while (true) {
+            val seen = cut.load()
+            if (cut.compareAndSet(seen, seen + one)) return
+        }
+    }
+
+    /**
+     * What the sessions of this connection left when it ended: those still running and those its end cut, each with the part
+     * of [left] on the streams it had open, in session-id order. The datagrams are the connection's, which on a connection
+     * carrying sessions are the sessions'.
+     */
+    internal fun owed(left: QuicLeft): List<WebTransportSessionUnfinished> {
+        val byStream = left.streams.associateBy { it.id.id }
+        val all =
+            cut.load().map { it.id to it.streams } +
+                live()
+                    .filter { it.state().let { s -> s is SessionState.Open || s is SessionState.Draining } }
+                    .map { it.id to it.streams.liveIds() }
+        return all
+            .sortedBy { it.first.id }
+            .map { (id, streams) ->
+                WebTransportSessionUnfinished(WebTransportSessionId(id), streams.mapNotNull { byStream[it.id] })
+            }
     }
 
     /** The sessions in the table now. */

@@ -202,7 +202,7 @@ class Http3Connection private constructor(
     private val flights = RequestsInFlight()
 
     // What the QUIC connection's close asks of this connection: stop taking requests, then wait for the ones in flight.
-    private val layer = Http3Layer(flights) { flights.refuseNew() }
+    private val layer = Http3Layer(flights, (webTransport as? WebTransportRouting.On)?.endpoint?.sessions) { flights.refuseNew() }
 
     /**
      * The [BufferFactory] this connection allocates from: the QUIC connection's own, whose memory a stream
@@ -497,7 +497,7 @@ class Http3Connection private constructor(
         }
 
     /** Whether the server has sent GOAWAY. */
-    internal val goingAway: Boolean get() = _goAway.value != null
+    internal val goingAway: Boolean get() = _goAway.value != null || !flights.accepting
 
     /** The server's SETTINGS within the read deadline, or why there are none. */
     internal suspend fun awaitPeerSettings(): PeerSettingsSeen {

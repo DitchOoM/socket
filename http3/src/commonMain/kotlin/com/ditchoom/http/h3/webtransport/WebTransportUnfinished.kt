@@ -1,0 +1,36 @@
+@file:OptIn(ExperimentalSansIoApi::class)
+
+package com.ditchoom.http.h3.webtransport
+
+import com.ditchoom.quic.QuicStreamUnfinished
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Where
+import com.ditchoom.transport.Unfinished
+import com.ditchoom.transport.UnfinishedWhy
+
+/**
+ * One WebTransport session that had not ended when its connection did: its [id], and the [streams] it still had a direction open on
+ * that owed the peer bytes, in the stream's own delivery words (as `QuicUnfinished.streams` lists them). A stream the session had
+ * already left on both sides is not listed here, though the connection's own `QuicUnfinished` still lists it if bytes were owed.
+ */
+class WebTransportSessionUnfinished internal constructor(
+    val id: WebTransportSessionId,
+    val streams: List<QuicStreamUnfinished>,
+) {
+    override fun toString(): String = "WebTransportSessionUnfinished(${id.connectStream}, streams=${streams.size})"
+}
+
+/**
+ * One HTTP/3 connection that ended with WebTransport sessions unfinished (the [Unfinished] of `Http3Connection.close(how)` and of an
+ * owner's `shutdown`, beside the connection's own `QuicUnfinished`): the [sessions] that were open, oldest first, and the
+ * [datagramsNotSent] that never left the connection (a datagram that left has no ack and is never listed). [why] says what cut them
+ * short. A connection whose sessions all ended is not listed.
+ */
+class WebTransportUnfinished internal constructor(
+    override val at: Where.Link,
+    override val why: UnfinishedWhy,
+    val sessions: List<WebTransportSessionUnfinished>,
+    val datagramsNotSent: Int,
+) : Unfinished {
+    override fun toString(): String = "WebTransportUnfinished($at, $why, sessions=${sessions.size}, datagramsNotSent=$datagramsNotSent)"
+}

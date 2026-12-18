@@ -83,8 +83,8 @@ class WebTransportStreamException(
  *  - the browser            → the platform's `WebTransport` object (HTTP/3 done inside the browser).
  *
  * Both backings expose the same capabilities — streams + datagrams + graceful close — so neither is a
- * throwing stub. Native-only *power* (many sessions over one held HTTP/3 connection) is not on this
- * interface; it lives on the separate sealed [WebTransportSupport.Multiplexed], reachable by smart-cast.
+ * throwing stub. Native-only *power* (many sessions over one HTTP/3 connection) is not on this
+ * interface; it lives in the HTTP/3 module (`connectHttp3` with `Http3Connection.connectWebTransport`).
  *
  * ### Streams are the Phase-3a byte trichotomy (no WebTransport-specific stream types)
  * A WebTransport stream is just a stream:

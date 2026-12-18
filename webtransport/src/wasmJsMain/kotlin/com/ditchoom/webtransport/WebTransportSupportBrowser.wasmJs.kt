@@ -22,43 +22,31 @@ import kotlinx.coroutines.launch
 import kotlin.js.ExperimentalWasmJsInterop
 
 /**
- * The browser WebTransport provider (wasmJs). Same shape and contract as the js actual — a plain
- * [WebTransportSupport] wrapping the platform `WebTransport` object, pulling neither http3 nor
- * quic (the browser does HTTP/3 internally; "honesty by construction", §5). The only platform
- * difference from js is the WHATWG-stream interop model (`@JsFun`/`JsAny` + linear-memory copies; see
- * [WebTransportWasmExternals][createWebTransport]).
- *
- * Within-session multiplexing (many streams + datagrams over one session) is fully present. A plain
- * [WebTransportSupport], **not** [WebTransportSupport.Multiplexed]: the browser pools connections
- * transparently via [WebTransportOptions.allowPooling] but exposes no connection handle to hold — so the
- * explicit held-connection power is a type a browser build cannot reach (the type-gate, not a stub).
+ * The browser WebTransport session (wasmJs): the platform's own `WebTransport` object, which does HTTP/3 itself, so this source set pulls
+ * neither http3 nor quic. Within-session multiplexing (many streams and datagrams over one session) is fully present, through the
+ * neutral [WebTransportSession]; the browser pools connections transparently ([WebTransportOptions.allowPooling]) and exposes none to hold.
  */
-internal class BrowserWebTransportSupport : WebTransportSupport {
-    override suspend fun connect(
-        url: String,
-        options: WebTransportOptions,
-    ): WebTransportSession {
-        // W3C WebTransport serverCertificateHashes: [{ algorithm, value: BufferSource }]. The browser
-        // treats these as the sole trust check (no chain validation). Each value is copied to a fresh
-        // Uint8Array at the wasm/JS boundary; toJsUint8Array does not advance the source buffer.
-        val certHashes = jsNewArray()
-        for (hash in options.serverCertificateHashes) {
-            jsPushCertHash(certHashes, hash.algorithm, hash.value.toJsUint8Array(hash.value.remaining()))
-        }
-        val wt = createWebTransport(url, makeWtInit(options.allowPooling, certHashes))
-        try {
-            wt.ready.await()
-        } catch (c: CancellationException) {
-            throw c
-        } catch (t: Throwable) {
-            throw WebTransportException("WebTransport connect to $url failed: ${t.message}", t)
-        }
-        return BrowserWebTransportSession(wt)
+internal actual suspend fun openBrowserSession(
+    url: String,
+    options: WebTransportOptions,
+): WebTransportSession {
+    // W3C WebTransport serverCertificateHashes: [{ algorithm, value: BufferSource }]. The browser
+    // treats these as the sole trust check (no chain validation). Each value is copied to a fresh
+    // Uint8Array at the wasm/JS boundary; toJsUint8Array does not advance the source buffer.
+    val certHashes = jsNewArray()
+    for (hash in options.serverCertificateHashes) {
+        jsPushCertHash(certHashes, hash.algorithm, hash.value.toJsUint8Array(hash.value.remaining()))
     }
+    val wt = createWebTransport(url, makeWtInit(options.allowPooling, certHashes))
+    try {
+        wt.ready.await()
+    } catch (c: CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        throw WebTransportException("WebTransport connect to $url failed: ${t.message}", t)
+    }
+    return BrowserWebTransportSession(wt)
 }
-
-/** wasmJs: WebTransport is present but single-session (no Multiplexed type to reach). */
-actual fun webTransportSupport(): WebTransportSupport = BrowserWebTransportSupport()
 
 /**
  * A [WebTransportSession] backed by the browser `WebTransport` object. Streams/datagrams bridge the

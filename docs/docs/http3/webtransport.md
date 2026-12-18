@@ -41,6 +41,23 @@ connectHttp3(Quiche, "example.com", port = 443, webTransport = WebTransportUse.O
 }
 ```
 
+To dial a session from a URL, `connectWebTransport(url)` (module `webtransport`) opens one on an owner, in the same three forms as
+`connectTcp` and `connectQuic`. Browsers use the platform's own `WebTransport`; everywhere else it brings up an HTTP/3 connection on the
+owner and a session on it:
+
+```kotlin
+import com.ditchoom.transport.connectionScope
+import com.ditchoom.webtransport.connectWebTransport
+
+suspend fun hello() =
+    connectionScope {
+        // The session, and the HTTP/3 connection under it, belong to this owner and end with it.
+        val session = connectWebTransport("https://example.com/wt")
+        // The block form ends the session, and its connection, when the block ends.
+        connectWebTransport("https://example.com/wt") { close(7u, "done") }
+    }
+```
+
 The **server** supplies an `onWebTransport` handler that receives each CONNECT as a `WebTransportOffer`. `accept` answers 2xx
 and runs a block with the session as its receiver; `reject(status)` refuses:
 
@@ -195,6 +212,14 @@ connection.connectWebTransport(request) {
     close(WebTransportClose.Clean)
 }
 ```
+
+### Sessions belong to their connection
+
+A session is owned by the HTTP/3 connection it runs on. When that connection ends gracefully (its owner's shutdown, `close(Shutdown.Graceful())`,
+or a server's `stopAccepting()`), every session on it is asked to wind down with `WT_DRAIN_SESSION` and the connection takes no new
+session. The sessions go on until the app ends them, within the limit; the end waits for them. A session still open at the limit, or
+cut by an immediate end, is listed in the `ShutdownReport` as a `WebTransportUnfinished`: the sessions (by their CONNECT stream) with
+the streams that still owed the peer bytes, and the datagrams that never left. A connection whose sessions all ended is not listed.
 
 ## Next Steps
 
