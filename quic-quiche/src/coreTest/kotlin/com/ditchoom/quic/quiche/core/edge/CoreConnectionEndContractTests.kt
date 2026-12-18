@@ -10,8 +10,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCandidate
-import com.ditchoom.quic.QuicCloseChoice
-import com.ditchoom.quic.QuicCloseOutcome
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -34,6 +32,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -71,7 +70,7 @@ class CoreConnectionEndContractTests {
                 // A close that reached the server with the client's last handshake flight would end the connection in the
                 // serve that completes its handshake, which is never offered: the client closes once its handler runs.
                 withTimeout(CLOSE_BOUND) { offered.await() }
-                client.close(QuicCloseChoice.Immediate(QuicError.ApplicationError(CLIENT_CODE)))
+                client.abort(QuicError.ApplicationError(CLIENT_CODE))
                 assertEquals<QuicConnectionEnd>(
                     QuicConnectionEnd.ByASide.ByPeerApplication(QuicAppErrorCode(CLIENT_CODE)),
                     withTimeout(CLOSE_BOUND) { handled.await() },
@@ -100,13 +99,12 @@ class CoreConnectionEndContractTests {
                 val serving = launch { listener.serve { awaitEnd() } }
                 val connect =
                     connectBlock(listener.port, options) { connection ->
-                        val outcome = connection.close(QuicCloseChoice.Immediate(QuicError.ApplicationError(CLIENT_CODE)))
+                        connection.abort(QuicError.ApplicationError(CLIENT_CODE))
                         // Time for anything that saw the end to stop this block, were anything to.
                         delay(GRACE)
-                        outcome to connection.life()
+                        connection.life()
                     }
-                val (outcome, life) = assertIs<QuicConnect.Connected<Pair<QuicCloseOutcome, QuicConnectionLife>>>(connect, "$connect").value
-                assertEquals<QuicCloseOutcome>(QuicCloseOutcome.Immediate, outcome)
+                val life = assertIs<QuicConnect.Connected<QuicConnectionLife>>(connect, "$connect").value
                 assertEquals<QuicConnectionEnd>(
                     QuicConnectionEnd.ByASide.ByLocal(QuicError.ApplicationError(CLIENT_CODE)),
                     assertIs<QuicConnectionLife.Ended>(life).end,
@@ -155,7 +153,7 @@ class CoreConnectionEndContractTests {
                                 }
                             }
                             replied.await()
-                            connection.close(QuicCloseChoice.Graceful())
+                            connection.close(Shutdown.Graceful())
                         }
                     }
                 val connect =

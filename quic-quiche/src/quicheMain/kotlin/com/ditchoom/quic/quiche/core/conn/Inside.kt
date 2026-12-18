@@ -39,6 +39,7 @@ internal class Inside(
     private val turn: Turn,
 ) {
     val streams: StreamTable = c.streams
+    val slots: ConnSlots = c.slots
     private val life: ConnLife = c.life
     val datagrams: Datagrams = c.slots.datagrams
 
@@ -62,7 +63,10 @@ internal class Inside(
         )
 
     /** The close point of a close that asks for [choice]. */
-    fun close(choice: CloseChoice) = c.close(choice, ConnEnd.ByLocal(errorOf(choice)), clock.now(), CloseAsker.App)
+    fun close(
+        choice: CloseChoice,
+        by: CloseAsker = CloseAsker.App,
+    ) = c.close(choice, ConnEnd.ByLocal(errorOf(choice)), clock.now(), by)
 
     /** The close point of the close its server asks for, as the connection's [ConnLife.noError] choice says. */
     fun closeForServer() = c.close(life.noError, ConnEnd.ServerClosed, clock.now(), CloseAsker.App)

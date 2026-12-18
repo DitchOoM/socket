@@ -11,7 +11,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
@@ -21,6 +20,7 @@ import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.sim.SimNetworkMonitor
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -58,7 +58,7 @@ class CoreNetworkAtCloseTests {
         VirtualPair.with(options) { pair ->
             val served = pair.accept()
             val client = pair.client.connection.public()
-            launch { client.close(QuicCloseChoice.Immediate(QuicError.NoError)) }
+            launch { client.abort(QuicError.NoError) }
             pair.runUntil { served.end() is EdgeEnd.Ended && client.life() is QuicConnectionLife.Ended }
             assertEquals(NetworkAtClose.NotObserved, endedOf(client.life()).network)
             assertEquals(NetworkAtClose.NotObserved, assertIs<EdgeEnd.Ended>(served.end()).network)
@@ -84,7 +84,7 @@ class CoreNetworkAtCloseTests {
             monitor.set(NetworkState.Offline)
             settle()
             pair.runFor(3.seconds)
-            launch { client.close(QuicCloseChoice.Graceful(1.seconds)) }
+            launch { client.close(Shutdown.Graceful(1.seconds)) }
             pair.runUntil { client.life() is QuicConnectionLife.Ended }
             val atEnd = assertIs<NetworkAtClose.Observed>(endedOf(client.life()).network)
             assertEquals(NetworkState.Offline, atEnd.observation.state)

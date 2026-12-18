@@ -7,7 +7,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicStream
@@ -20,6 +19,7 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
@@ -172,12 +172,10 @@ class OutboxGiveBackTests {
         }
 
     @Test
-    fun aFeedParkedOnTheWindowThatSettlesAfterTheWriterWentThenImmediateClose() =
-        parkedFeedThatSettlesLater { close(QuicCloseChoice.Immediate()) }
+    fun aFeedParkedOnTheWindowThatSettlesAfterTheWriterWentThenImmediateClose() = parkedFeedThatSettlesLater { close(Shutdown.Immediate) }
 
     @Test
-    fun aFeedParkedOnTheWindowThatSettlesAfterTheWriterWentThenGracefulClose() =
-        parkedFeedThatSettlesLater { close(QuicCloseChoice.Graceful()) }
+    fun aFeedParkedOnTheWindowThatSettlesAfterTheWriterWentThenGracefulClose() = parkedFeedThatSettlesLater { close(Shutdown.Graceful()) }
 
     private fun bytes(size: Int): PlatformBuffer =
         BufferPool.io.allocate(size.bytes).apply {
@@ -201,10 +199,10 @@ class OutboxGiveBackTests {
     }
 
     @Test
-    fun aLittleThenImmediateClose() = rig(aLittle) { connection.close(QuicCloseChoice.Immediate()) }
+    fun aLittleThenImmediateClose() = rig(aLittle) { connection.close(Shutdown.Immediate) }
 
     @Test
-    fun aLittleThenGracefulClose() = rig(aLittle) { connection.close(QuicCloseChoice.Graceful()) }
+    fun aLittleThenGracefulClose() = rig(aLittle) { connection.close(Shutdown.Graceful()) }
 
     @Test
     fun aLittleThenPeerClose() = rig(aLittle) { serverSide.await().close(QuicError.NoError) }
@@ -216,10 +214,10 @@ class OutboxGiveBackTests {
     fun aLittleThenLoopStopped() = rig(aLittle) { loops.close() }
 
     @Test
-    fun pastTheRoomCancelledThenImmediateClose() = rig(pastTheRoom) { connection.close(QuicCloseChoice.Immediate()) }
+    fun pastTheRoomCancelledThenImmediateClose() = rig(pastTheRoom) { connection.close(Shutdown.Immediate) }
 
     @Test
-    fun pastTheRoomCancelledThenGracefulClose() = rig(pastTheRoom) { connection.close(QuicCloseChoice.Graceful()) }
+    fun pastTheRoomCancelledThenGracefulClose() = rig(pastTheRoom) { connection.close(Shutdown.Graceful()) }
 
     @Test
     fun pastTheRoomCancelledThenPeerClose() = rig(pastTheRoom) { serverSide.await().close(QuicError.NoError) }

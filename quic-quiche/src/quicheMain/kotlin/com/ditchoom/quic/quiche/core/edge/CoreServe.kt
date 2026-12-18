@@ -57,6 +57,7 @@ internal enum class LoopDriver {
  * accepted. An established connection is offered through [accept] and [connections] as the same [CoreConnection] a
  * client uses, so streams, callers in place, typed exceptions and failure tiers behave alike on both sides.
  */
+@Published
 internal class CoreServer(
     /** The port the socket is bound to. */
     val port: Int,
@@ -73,6 +74,7 @@ internal class CoreServer(
     private val hold: ChannelHold = ChannelHold.Owned,
 ) {
     private val closing = CloseCell(ShutServer(parts, stopped))
+    private val refusing = AtomicReference(false)
 
     init {
         listForFailures(socket, QuicRole.Server)
@@ -93,6 +95,15 @@ internal class CoreServer(
     }
 
     fun connections(): Flow<CoreConnection> = accepted.consumeAsFlow()
+
+    /**
+     * Takes no new connection: an Initial that would start one is dropped, and [accept] and [next] answer what was offered
+     * already, then the end. The connections the server has go on, and the port stays bound until [close].
+     */
+    fun stopAccepting() {
+        if (refusing.compareAndSet(false, true)) loop.port.submit(StopAdmitting(parts))
+        accepted.close()
+    }
 
     /**
      * Stops accepting, closes every connection with its CONNECTION_CLOSE sent, and returns once the loop has stopped and
@@ -117,6 +128,15 @@ private class CloseCell(
     fun begin(port: LoopPort<LoopWork, ConnEnd>) {
         if (state.compareAndSet(Closing.Not, Closing.Asked)) port.submit(shut)
     }
+}
+
+/** Loop work: the server starts no new connection. */
+private class StopAdmitting(
+    private val demux: Demux,
+) : LoopWork() {
+    override fun run(port: LoopPort<LoopWork, ConnEnd>) = demux.refuseNew()
+
+    override fun gone(end: ConnEnd) = Unit
 }
 
 /** Loop work: the server's owner closes it. */

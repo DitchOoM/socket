@@ -40,6 +40,7 @@ import com.ditchoom.quic.quiche.core.observe.withDatagramCounts
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
 import com.ditchoom.quic.session.QuicSessionTicketState
+import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.SocketAddress
 import com.ditchoom.transport.trace.TraceSink
@@ -176,7 +177,10 @@ internal class CoreConnection(
     }
 
     /** Closes as [choice] says, returning once the connection ended, with how the close went. */
-    internal suspend fun close(choice: CloseChoice): CloseOutcome = closed { ChosenCloseWork(choice) }.outcome
+    internal suspend fun close(
+        choice: CloseChoice,
+        by: CloseAsker = CloseAsker.App,
+    ): CloseOutcome = closed { ChosenCloseWork(choice, by) }.outcome
 
     /** Closes without waiting; for a caller that has already given up on the connection. */
     fun closeNow(error: QuicError) = conn.submit(CloseWork(error), CallerPlace.HandToLoop)
@@ -229,6 +233,17 @@ internal class CoreConnection(
         edge.letGo(stream)
         conn.submit(AbandonWork(stream), CallerPlace.HandToLoop)
     }
+
+    /**
+     * Resets our sending direction of [stream] with [code] once the [queued] bytes its callers queued are acknowledged, or
+     * after the connection's write bound; [release] runs then, to free what the stream's queue holds.
+     */
+    internal fun resetSendingAfterAcked(
+        stream: QuicStreamId,
+        code: QuicAppErrorCode,
+        queued: Long,
+        release: Runnable,
+    ) = conn.submit(ResetAfterAckWork(stream, code, queued, deadlineOf(writePolicy), release), CallerPlace.HandToLoop)
 
     /** Resets our sending direction of [stream] with [code]. */
     internal fun resetSending(

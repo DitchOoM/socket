@@ -307,6 +307,21 @@ internal class QuichePairByHand private constructor(
     /** Packets [conn] received after a gap in the packet numbers, as `quiche_conn_recv_gaps` counts them. */
     fun recvGaps(conn: QuicheConn): Long = at(lead(conn)) { api.connRecvGaps(conn) }
 
+    /** What [conn] counts of [stream]'s send side: `STREAM_COUNT_WRITTEN`, `_SENT` or `_ACKED`, kept across a reset. */
+    fun streamSendCount(
+        conn: QuicheConn,
+        stream: QuicStreamId,
+        which: Int,
+    ): Long = at(lead(conn)) { api.connStreamSendCount(conn, stream.id, which) }
+
+    /** Shuts down one [direction] of [stream] on [conn] with [error]: 0 read (STOP_SENDING), 1 write (RESET_STREAM). */
+    fun streamShutdown(
+        conn: QuicheConn,
+        stream: QuicStreamId,
+        direction: Int,
+        error: Long,
+    ): Int = at(lead(conn)) { api.connStreamShutdown(conn, stream, direction, error) }
+
     /** Whether [conn]'s handshake has completed. */
     fun established(conn: QuicheConn): Boolean = at(lead(conn)) { api.connIsEstablished(conn) }
 

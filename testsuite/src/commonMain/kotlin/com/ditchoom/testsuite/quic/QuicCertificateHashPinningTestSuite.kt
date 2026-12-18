@@ -8,11 +8,10 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.quic.CertificateHashVerification
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ServerCertificateConstraintSupport
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.serverCertificateConstraintSupport
 import com.ditchoom.quic.trust.CertificateHash
@@ -117,15 +116,14 @@ abstract class QuicCertificateHashPinningTestSuite {
                         // Connected == the leaf-hash pin verified AND the W3C constraints passed.
                         // The client holds its connection until the server's handler ran with it.
                         assertNull(
-                            QuicConnection
-                                .connect(
-                                    Quiche,
-                                    "127.0.0.1",
-                                    listener.port,
-                                    TEST_ALPN,
-                                    pinned,
-                                    within(10.seconds.scaled),
-                                ) { handlerRan.await() }
+                            connectQuic(
+                                Quiche,
+                                "127.0.0.1",
+                                listener.port,
+                                TEST_ALPN,
+                                pinned,
+                                within(10.seconds.scaled),
+                            ) { handlerRan.await() }
                                 .failure(),
                         )
                     } finally {
@@ -182,7 +180,7 @@ abstract class QuicCertificateHashPinningTestSuite {
                                 val pinned = opts.withServerCertificateHashes(listOf(cert.hash))
                                 // The client holds its connection until the server's handler ran with it.
                                 val connect =
-                                    QuicConnection.connect(
+                                    connectQuic(
                                         Quiche,
                                         "127.0.0.1",
                                         listener.port,
@@ -247,7 +245,7 @@ abstract class QuicCertificateHashPinningTestSuite {
         expected: (CertificateHashPinningFailure) -> Unit,
     ) {
         var blockRan = false
-        val connect = QuicConnection.connect(Quiche, "127.0.0.1", port, TEST_ALPN, pinned, within(10.seconds.scaled)) { blockRan = true }
+        val connect = connectQuic(Quiche, "127.0.0.1", port, TEST_ALPN, pinned, within(10.seconds.scaled)) { blockRan = true }
         val refused = assertIs<Untrusted>(connect.failure(), "$case must refuse the server")
         expected(assertIs<TrustFailure.Pin>(refused.why, "$case: refused by its pin").failure)
         assertEquals(false, blockRan, "$case: a refused server is never handed to the caller")

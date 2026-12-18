@@ -19,28 +19,26 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCandidate
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.quiche.bind
-import com.ditchoom.quic.quiche.connect
+import com.ditchoom.quic.quiche.bindQuic
+import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.read
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
@@ -53,7 +51,9 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramReadResult
@@ -303,11 +303,23 @@ abstract class QuicServerTestSuite {
 
                 val serverOptions =
                     QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))
-                val listener =
-                    QuicListener.bind(Quiche, mux.quic, Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
-                        throw AssertionError("not served: $it")
+                val ownerEnd = CompletableDeferred<Unit>()
+                val listenerHeld = CompletableDeferred<Unit>()
+                // The listener's owner lives in its own task: it ends (listener, connections) before the shared port closes.
+                val owner =
+                    launch {
+                        connectionScope {
+                            val listener =
+                                bindQuic(Quiche, mux.quic, Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
+                                    throw AssertionError("not served: $it")
+                                }
+                            val serving = launch { listener.serve { handleStreams { replyTagged(this, "quic") } } }
+                            listenerHeld.complete(Unit)
+                            ownerEnd.await()
+                            serving.cancel()
+                        }
                     }
-                val serving = launch { listener.serve { handleStreams { replyTagged(this, "quic") } } }
+                listenerHeld.await()
                 try {
                     // A STUN-shaped probe from an unrelated socket to the shared port.
                     val prober = UdpSocket.connect("127.0.0.1", port, localHost = "127.0.0.1")
@@ -335,8 +347,8 @@ abstract class QuicServerTestSuite {
                         roundTrip(port, alpn = ApplicationProtocol("shared-port"), host = "127.0.0.1"),
                     )
                 } finally {
-                    serving.cancel()
-                    listener.close()
+                    ownerEnd.complete(Unit)
+                    owner.join()
                     media.cancel()
                     mux.close()
                 }
@@ -376,15 +388,16 @@ abstract class QuicServerTestSuite {
                         // the peer, and a name that resolved to ::1 while the server bound 127.0.0.1 would look like a
                         // hang rather than a mismatch.
                         val peer = QuicCandidate(ResolvedAddress("127.0.0.1", IpFamily.V4), listener.port)
-                        val connection =
-                            QuicConnection
-                                .connect(Quiche, mux.quic, peer, "localhost", Alpn("client-shared"), options, 10.seconds)
-                                .getOrElse { throw AssertionError("not connected over the shared branch: $it") }
                         val reply =
-                            try {
-                                pingOn(connection)
-                            } finally {
-                                connection.close(QuicCloseChoice.Immediate())
+                            connectionScope {
+                                val connection =
+                                    connectQuic(Quiche, mux.quic, peer, "localhost", Alpn("client-shared"), options, 10.seconds)
+                                        .getOrElse { throw AssertionError("not connected over the shared branch: $it") }
+                                try {
+                                    pingOn(connection)
+                                } finally {
+                                    connection.close(Shutdown.Immediate)
+                                }
                             }
                         assertEquals("quic:ping", reply, "the handshake and round trip completed over the shared branch")
 
@@ -467,27 +480,28 @@ abstract class QuicServerTestSuite {
                             try {
                                 val family = if (':' in dialled) IpFamily.V6 else IpFamily.V4
                                 val peer = QuicCandidate(ResolvedAddress(dialled, family), listener.port)
-                                val connection =
-                                    QuicConnection
-                                        .connect(
-                                            Quiche,
-                                            socket,
-                                            peer,
-                                            "localhost",
-                                            TEST_ALPN,
-                                            testQuicOptions,
-                                            5.seconds.scaled,
-                                        ).getOrElse {
-                                            throw AssertionError(
-                                                "$client dialled $dialled and got no connection; the server's datagrams arrived " +
-                                                    "from ${socket.sources()} ($it)",
-                                            )
-                                        }
                                 val reply =
-                                    try {
-                                        pingOn(connection)
-                                    } finally {
-                                        connection.close(QuicCloseChoice.Immediate())
+                                    connectionScope {
+                                        val connection =
+                                            connectQuic(
+                                                Quiche,
+                                                socket,
+                                                peer,
+                                                "localhost",
+                                                TEST_ALPN,
+                                                testQuicOptions,
+                                                5.seconds.scaled,
+                                            ).getOrElse {
+                                                throw AssertionError(
+                                                    "$client dialled $dialled and got no connection; the server's datagrams arrived " +
+                                                        "from ${socket.sources()} ($it)",
+                                                )
+                                            }
+                                        try {
+                                            pingOn(connection)
+                                        } finally {
+                                            connection.close(Shutdown.Immediate)
+                                        }
                                     }
                                 assertEquals("reply:ping", reply, "$client -> $dialled")
                             } finally {
@@ -749,7 +763,7 @@ abstract class QuicServerTestSuite {
                                         }
                                     }
                                     primed.await()
-                                    connection.close(QuicCloseChoice.Immediate(QuicError.ApplicationError(CONNECTION_CLOSE_APP_CODE)))
+                                    connection.abort(QuicError.ApplicationError(CONNECTION_CLOSE_APP_CODE))
                                 }
                             }
                         }
@@ -815,7 +829,7 @@ abstract class QuicServerTestSuite {
                     try {
                         var blockRan = false
                         val connect =
-                            QuicConnection.connect(Quiche, "localhost", listener.port, TEST_ALPN, clientOptions, within(8.seconds)) {
+                            connectQuic(Quiche, "localhost", listener.port, TEST_ALPN, clientOptions, within(8.seconds)) {
                                 blockRan =
                                     true
                             }
@@ -893,7 +907,7 @@ abstract class QuicServerTestSuite {
                                     }
                                     replied.await()
                                     // The CONNECTION_CLOSE reaches the client while its reply is still sitting unread.
-                                    connection.close(QuicCloseChoice.Graceful())
+                                    connection.close(Shutdown.Graceful())
                                 }
                             }
                         }

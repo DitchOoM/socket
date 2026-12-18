@@ -1085,6 +1085,15 @@ internal class StubQuicheApi(
 
     override fun connRecvGaps(conn: QuicheConn): Long = recvGaps
 
+    /** What [connStreamSendCount] reports per stream: written, sent, acked; absent for a stream the stub holds nothing of. */
+    val streamSendCounts = HashMap<Long, LongArray>()
+
+    override fun connStreamSendCount(
+        conn: QuicheConn,
+        stream: Long,
+        which: Int,
+    ): Long = streamSendCounts[stream]?.getOrNull(which) ?: NO_STREAM_COUNT
+
     /** The scripted path stats' counters, summed (0 when none are scripted, like an unbound stats FFI). */
     override fun connLossEvidence(conn: QuicheConn): Long = pathStats.sumOf { it.lost + it.retrans }
 

@@ -557,6 +557,11 @@ fun downloadQuicheSource(
     // FIN written behind a retransmission is still sent and a send side is not complete before its FIN
     // is delivered. Idempotent, fails loudly on drift. See the KDoc.
     patchQuicheFinIsSentUntilAcknowledged(sourceDir)
+    // Export a stream's send-side counts (bytes written, sent, acknowledged) and keep them after the stream's send side is
+    // reset, so a cancelled stream block can be reset once what it wrote is acknowledged, and a shutdown can report what
+    // each stream left undelivered. Applied after patchQuicheFinIsSentUntilAcknowledged, whose `reset()` edits it anchors
+    // beside. Idempotent, fails loudly on drift OR on an upstream export. See the KDoc.
+    patchQuicheStreamSendCountsFfi(sourceDir)
     // Keep the FIN of a STREAM frame whose bytes the reader has already consumed, so a FIN that only
     // ever arrives on such a retransmission still ends the stream. Idempotent, fails loudly on drift OR
     // on an upstream fix. See the KDoc.
@@ -1621,6 +1626,121 @@ fun patchQuicheStreamDataUnacknowledgedFfi(sourceDir: File) {
             """.trimMargin() + "\n",
     )
     logger.lifecycle("Patched quiche source: quiche_conn_stream_data_unacknowledged FFI export")
+}
+
+/**
+ * Export `quiche_conn_stream_send_count(conn, stream_id, which)`: how many bytes a stream's send side holds at a mark,
+ * `which` 0 = written (the highest offset the application wrote), 1 = sent (the highest offset put in a packet,
+ * retransmissions not counted again), 2 = acknowledged (the contiguous prefix the peer acknowledged). `UINT64_MAX` for
+ * a stream quiche no longer holds (collected: everything it carried is acknowledged) or an unknown `which`.
+ *
+ * Upstream's `SendBuf::reset()` (a RESET_STREAM of ours, a peer's STOP_SENDING, a `shutdown`) marks everything up to the
+ * reset offset acknowledged, so after a reset no count says what the peer really had. The patch keeps the three counts
+ * as they stood at the first reset (`socket_reset_counts`), and the export answers those once the send side is reset.
+ * This is what lets a library report, per stream, what a reset left unacknowledged, and reset a stream only after what
+ * it wrote was acknowledged.
+ *
+ * Three edits: the field and `SendBuf::socket_count`, `StreamMap::socket_send_count`, and the export. Marker-guarded and
+ * loud in both directions: a re-run returns, a moved anchor throws, and an upstream that exports an equivalent throws.
+ */
+fun patchQuicheStreamSendCountsFfi(sourceDir: File) {
+    val marker = "socket-stream-send-counts"
+    val sendBufRs = sourceDir.resolve("quiche/src/stream/send_buf.rs")
+    val streamRs = sourceDir.resolve("quiche/src/stream/mod.rs")
+    val ffiRs = sourceDir.resolve("quiche/src/ffi.rs")
+    if (!sendBufRs.exists() || !streamRs.exists() || !ffiRs.exists()) return
+    if (ffiRs.readText().contains(marker)) return
+    if (ffiRs.readText().contains("fn quiche_conn_stream_send_count")) {
+        throw GradleException(
+            "$marker: quiche's ffi.rs already exports quiche_conn_stream_send_count — DELETE patchQuicheStreamSendCountsFfi " +
+                "and check the upstream signature against libs/quiche/include/quiche.h.",
+        )
+    }
+
+    fun replaceOnceIn(
+        file: File,
+        anchor: String,
+        replacement: String,
+    ) {
+        val text = file.readText()
+        if (text.split(anchor).size != 2) {
+            throw GradleException(
+                "$marker: `${anchor.trim()}` not found exactly once in ${file.name} — a quiche bump moved it. Re-fit " +
+                    "patchQuicheStreamSendCountsFfi, or delete it if quiche now keeps send counts across a reset.",
+            )
+        }
+        file.writeText(text.replace(anchor, replacement))
+    }
+
+    val fieldAnchor = "    socket_fin_acked: bool,\n}\n"
+    replaceOnceIn(
+        sendBufRs,
+        fieldAnchor,
+        "    socket_fin_acked: bool,\n\n" +
+            "    // $marker: (written, sent, acknowledged) as they stood at the first reset of the send side.\n" +
+            "    socket_reset_counts: Option<(u64, u64, u64)>,\n}\n",
+    )
+    val implAnchor = "impl<F: BufFactory> SendBuf<F> {\n"
+    replaceOnceIn(
+        sendBufRs,
+        implAnchor,
+        implAnchor +
+            """
+            |    // $marker: written, sent or acknowledged bytes, as they stood at the first reset when the send side was reset.
+            |    pub fn socket_count(&self, which: u32) -> u64 {
+            |        let (written, sent, acked) = match self.socket_reset_counts {
+            |            Some(kept) => kept,
+            |            None => (self.off, self.emit_off, self.ack_off()),
+            |        };
+            |        match which {
+            |            0 => written,
+            |            1 => sent,
+            |            2 => acked,
+            |            _ => u64::MAX,
+            |        }
+            |    }
+            |
+            |
+            """.trimMargin(),
+    )
+    replaceOnceIn(
+        sendBufRs,
+        "        let unsent_len = self.off_back().saturating_sub(unsent_off);\n",
+        "        let unsent_len = self.off_back().saturating_sub(unsent_off);\n\n" +
+            "        // $marker: what the peer had acknowledged before everything below is marked acknowledged.\n" +
+            "        if self.socket_reset_counts.is_none() {\n" +
+            "            self.socket_reset_counts = Some((self.off, self.emit_off, self.ack_off()));\n" +
+            "        }\n",
+    )
+    val mapAnchor = "impl<F: BufFactory> StreamMap<F> {\n"
+    replaceOnceIn(
+        streamRs,
+        mapAnchor,
+        mapAnchor +
+            """
+            |    // $marker: a stream's send-side count (see SendBuf::socket_count); u64::MAX for a stream no longer held.
+            |    pub fn socket_send_count(&self, id: u64, which: u32) -> u64 {
+            |        match self.streams.get(&id) {
+            |            Some(s) => s.send.socket_count(which),
+            |            None => u64::MAX,
+            |        }
+            |    }
+            |
+            |
+            """.trimMargin(),
+    )
+    ffiRs.appendText(
+        "\n" +
+            """
+            |// $marker: a stream's send-side count: which 0 = written, 1 = sent, 2 = acknowledged, kept across a reset;
+            |// UINT64_MAX for a stream no longer held or another `which`.
+            |#[no_mangle]
+            |pub extern "C" fn quiche_conn_stream_send_count(conn: &Connection, stream_id: u64, which: u32) -> u64 {
+            |    conn.streams.socket_send_count(stream_id, which)
+            |}
+            """.trimMargin() + "\n",
+    )
+    logger.lifecycle("Patched quiche source: quiche_conn_stream_send_count FFI export")
 }
 
 /**

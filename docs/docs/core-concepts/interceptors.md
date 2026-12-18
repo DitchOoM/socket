@@ -11,7 +11,7 @@ One `TransportConfig.withInterceptor` call puts it on every entry point that con
 
 | What it wraps | Where |
 |---|---|
-| a dial | `TcpConnection.connect`, `TcpConnection.transport` (TCP and TLS), `QuicConnection.connect` |
+| a dial | `TcpConnection.connect`, `TcpConnection.transport` (TCP and TLS), `connectQuic` |
 | a stream open | `QuicConnection.openStream`, `openSendStream` and their block forms |
 | a session open | `Http3Connection.connectWebTransport` |
 | a request | `Http3Connection.request` (both forms) |

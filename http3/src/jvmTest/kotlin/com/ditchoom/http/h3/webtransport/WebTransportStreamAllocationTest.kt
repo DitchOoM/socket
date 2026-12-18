@@ -19,7 +19,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
@@ -28,8 +27,8 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.SizedEncoder
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
@@ -38,6 +37,7 @@ import com.ditchoom.quic.readEach
 import com.ditchoom.quic.receive
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -179,9 +179,9 @@ class WebTransportStreamAllocationTest {
             withTimeout(60.seconds) {
                 val options =
                     QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(30.seconds))
-                val listener =
-                    QuicListener
-                        .bind(
+                connectionScope {
+                    val listener =
+                        bindQuic(
                             Quiche,
                             0,
                             Alpn("w2"),
@@ -189,28 +189,27 @@ class WebTransportStreamAllocationTest {
                             options,
                             "127.0.0.1",
                         ).getOrElse { fail("not serving: $it") }
-                val done = CompletableDeferred<Unit>()
-                val serving =
-                    launch {
-                        listener.serve {
-                            val connection = this
-                            connection.handleStreams { peer(this) }
-                            done.await()
+                    val done = CompletableDeferred<Unit>()
+                    val serving =
+                        launch {
+                            listener.serve {
+                                val connection = this
+                                connection.handleStreams { peer(this) }
+                                done.await()
+                            }
                         }
-                    }
-                try {
-                    QuicConnection
-                        .connect(Quiche, "127.0.0.1", listener.port, Alpn("w2"), options) {
+                    try {
+                        connectQuic(Quiche, "127.0.0.1", listener.port, Alpn("w2"), options) {
                             val connection = this
                             val link = QuicLink(connection, TransportConfig.Default)
                             val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)
                             val core = (table.admit(QuicStreamId(4)) as SessionAdmit.Admitted).session.also { it.opened() }
                             block(core, connection)
                         }.getOrElse { fail("not connected: $it") }
-                } finally {
-                    done.complete(Unit)
-                    serving.cancel()
-                    listener.close()
+                    } finally {
+                        done.complete(Unit)
+                        serving.cancel()
+                    }
                 }
             }
         }

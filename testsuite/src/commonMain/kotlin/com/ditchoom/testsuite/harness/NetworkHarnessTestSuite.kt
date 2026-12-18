@@ -13,10 +13,9 @@ import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
@@ -219,7 +218,7 @@ abstract class NetworkHarnessTestSuite {
                     assertTrue(quicEcho() == ep, "quicEcho() must resolve the manifest's quic-echo endpoint")
                     val payload = "w6-quic-echo"
                     val connect =
-                        QuicConnection.connect(
+                        connectQuic(
                             Quiche,
                             ep.host,
                             ep.port,

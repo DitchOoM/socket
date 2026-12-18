@@ -463,6 +463,12 @@ internal object JniQuicheApi : QuicheApi {
 
     override fun connStreamDataUnacknowledged(conn: QuicheConn): Boolean = nConnStreamDataUnacknowledged(conn.handle)
 
+    override fun connStreamSendCount(
+        conn: QuicheConn,
+        stream: Long,
+        which: Int,
+    ): Long = nConnStreamSendCount(conn.handle, stream, which)
+
     override fun connRecvGaps(conn: QuicheConn): Long = nConnRecvGaps(conn.handle)
 
     override fun connPeerError(conn: QuicheConn): QuicError? = readConnError(conn, peer = true)
@@ -1329,6 +1335,12 @@ internal object JniQuicheApi : QuicheApi {
     @JvmStatic private external fun nConnResetStreamsOnEarlyDataReject(conn: Long)
 
     @JvmStatic private external fun nConnStreamDataUnacknowledged(conn: Long): Boolean
+
+    @JvmStatic private external fun nConnStreamSendCount(
+        conn: Long,
+        stream: Long,
+        which: Int,
+    ): Long
 
     @JvmStatic private external fun nConnRecvGaps(conn: Long): Long
 

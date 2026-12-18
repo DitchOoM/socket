@@ -138,6 +138,8 @@ internal class HeldReads(
     private val held: Map<Long, HeldStream>,
     private val live: Map<Long, HeldTake>,
     val datagrams: HeldDatagrams = HeldDatagrams.None,
+    /** The streams whose send side still owed the peer bytes when the connection ended. */
+    val undelivered: UndeliveredStreams = UndeliveredStreams.None,
 ) {
     /** How many streams still owe their reader something, and how many bytes they hold for it: for the end's fact. */
     fun unread(): Unread {

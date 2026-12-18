@@ -3,12 +3,12 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,7 +38,7 @@ class CloseFreesAtCloseOutVirtualTests {
             val asked = pair.now()
             var returned: Returned = Returned.Not
             launch {
-                public.close(QuicCloseChoice.Graceful())
+                public.close(Shutdown.Graceful())
                 val conn = pair.client.parts.conn
                 returned = Returned.At(pair.now(), conn.life(), frees.count)
             }
@@ -58,7 +58,7 @@ class CloseFreesAtCloseOutVirtualTests {
             val asked = pair.now()
             var returned: Returned = Returned.Not
             launch {
-                served.close(QuicCloseChoice.Graceful())
+                served.close(Shutdown.Graceful())
                 returned = Returned.At(pair.now(), Life.Running, frees.count)
             }
             pair.runUntil { returned is Returned.At }

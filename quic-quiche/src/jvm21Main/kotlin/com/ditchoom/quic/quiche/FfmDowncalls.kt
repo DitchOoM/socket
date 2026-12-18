@@ -130,6 +130,11 @@ internal object HotCalls {
         FfmLibrary.downcall("quiche_conn_stream_data_unacknowledged", FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_LONG))
 
     @JvmField
+    val hStreamSendCount: MethodHandle =
+        // uint64_t quiche_conn_stream_send_count(const quiche_conn *conn, uint64_t stream_id, uint32_t which) — patched-in export
+        FfmLibrary.downcall("quiche_conn_stream_send_count", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG, JAVA_LONG, JAVA_INT))
+
+    @JvmField
     val hRecvGaps: MethodHandle =
         // uint64_t quiche_conn_recv_gaps(const quiche_conn *conn) — patched-in export
         FfmLibrary.downcall("quiche_conn_recv_gaps", FunctionDescriptor.of(JAVA_LONG, JAVA_LONG))

@@ -20,7 +20,6 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -56,6 +55,7 @@ import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.CertificateHashPinningFailure
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustFailure
 import com.ditchoom.udp.UdpSocket
@@ -93,7 +93,7 @@ class CoreEntryTests {
                             collect(receive)
                         }.orFail()
                 assertContentEquals(payload(), reply)
-                client.close(QuicCloseChoice.Immediate())
+                client.close(Shutdown.Immediate)
                 serving.cancel()
             }
         }
@@ -119,7 +119,7 @@ class CoreEntryTests {
                     assertEquals(listOf(dead), race.lost.map { it.endpoint })
                     // Still handshaking when the live one won: it cost one attempt, not the budget (which would end it as HandshakeFailed).
                     assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "lost: ${race.lost}")
-                    connected.value.close(QuicCloseChoice.Immediate())
+                    connected.value.close(Shutdown.Immediate)
                 } finally {
                     silent.close()
                 }
@@ -139,8 +139,8 @@ class CoreEntryTests {
                 launch { server.handleStreams { got.complete(collect(receiveOf(this))) } }
                 client.openSendStream { seam.write(bytes(payload()), SendEnd.Finish) }.orFail()
                 assertContentEquals(payload(), withTimeout(WAIT) { got.await() })
-                client.close(QuicCloseChoice.Immediate())
-                server.close(QuicCloseChoice.Immediate())
+                client.close(Shutdown.Immediate)
+                server.close(Shutdown.Immediate)
             }
             assertIs<QuicAccept.Closed>(acceptAfterClose(), "a closed listener accepts nothing")
             Unit
@@ -187,7 +187,7 @@ class CoreEntryTests {
                     withTimeout(WAIT) { opens.await() },
                     "a client's default refuses both kinds: the server can open none",
                 )
-                refusing.close(QuicCloseChoice.Immediate())
+                refusing.close(Shutdown.Immediate)
                 serving.cancel()
             }
             serving(bounded) { listener ->
@@ -213,7 +213,7 @@ class CoreEntryTests {
                 launch { client.handleStreams { got.complete(collect(receiveOf(this))) } }
                 assertIs<StreamWrite.Written>(withTimeout(WAIT) { opened.await() })
                 assertContentEquals(payload(), withTimeout(WAIT) { got.await() })
-                client.close(QuicCloseChoice.Immediate())
+                client.close(Shutdown.Immediate)
                 serving.cancel()
             }
         }
@@ -243,7 +243,7 @@ class CoreEntryTests {
                 release.complete(Unit)
                 val reset = assertIs<ScopedRead.End.PeerReset>(withTimeout(WAIT) { why.await() })
                 assertEquals(QuicAppErrorCode(CUT_CODE), reset.code)
-                client.close(QuicCloseChoice.Immediate())
+                client.close(Shutdown.Immediate)
                 serving.cancel()
             }
         }
@@ -365,7 +365,7 @@ class CoreEntryTests {
             serving(serverOptions) { listener ->
                 val client = connect(listener.port, clientOptions).getOrElse { throw AssertionError("$it") }
                 assertIs<Gone.NotNegotiated>(client.datagrams.send(bytes(payload(16))))
-                client.close(QuicCloseChoice.Immediate())
+                client.close(Shutdown.Immediate)
             }
             val withDatagrams = serverOptions.copy(datagrams = DatagramSupport.Enabled())
             serving(withDatagrams) { listener ->
@@ -375,9 +375,9 @@ class CoreEntryTests {
                         clientOptions.copy(datagrams = DatagramSupport.Enabled()),
                     ).getOrElse { throw AssertionError("$it") }
                 assertIs<DatagramSend.Queued>(client.datagrams.send(bytes(payload(16))))
-                client.close(QuicCloseChoice.Immediate())
+                client.close(Shutdown.Immediate)
                 // The server's connection holds the datagram nobody received until its application lets the connection go.
-                assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() }).connection.close(QuicCloseChoice.Immediate())
+                assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() }).connection.close(Shutdown.Immediate)
             }
         }
 
@@ -439,7 +439,7 @@ class CoreEntryTests {
                                     collect(receive)
                                 }.orFail()
                         assertContentEquals(payload(), reply, "echoed over $address")
-                        client.close(QuicCloseChoice.Immediate())
+                        client.close(Shutdown.Immediate)
                     }
                     serving.cancel()
                 }

@@ -351,6 +351,9 @@ class CoreNativeCrossingTests {
                     Law.atMost("connFree", n("connFree"), n("connIsTimedOut"), slack),
                     Law.atMost("sendInfoFree", n("sendInfoFree"), n("connFree"), slack),
                     Law.atMost("recvInfoFree", n("recvInfoFree"), n("connFree"), slack),
+                    // What each stream still owed when the connection ended: its written, sent and acknowledged counts, read once
+                    // in the turn that ends the connection (a stream with nothing written is not asked), never while it runs.
+                    Law.atMost("connStreamSendCount", n("connStreamSendCount"), 3L * CONNECTIONS * maxOf(echoes, 1), slack),
                     // Whether the peer's close arrived: asked once in a turn that handed quiche a datagram.
                     Law.atMost("connIsDraining", n("connIsDraining"), minOf(turns, datagrams), slack),
                     // Whether the peer retired an id of ours: asked once in a turn after datagrams arrived (nothing retired here).

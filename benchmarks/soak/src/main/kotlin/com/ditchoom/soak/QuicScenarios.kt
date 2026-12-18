@@ -6,12 +6,12 @@ import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
@@ -60,22 +60,21 @@ class QuicSide(
         }
 
         suspend fun run() {
-            QuicConnection
-                .connect(Quiche, "127.0.0.1", port, ALPN, quicOptions(), cfg) {
-                    ok = true
-                    if (held) judgeConnectTime()
-                    Stats.add("cli.$kind.connected")
-                    Stats.add("cli.$kind.open")
-                    try {
-                        block()
-                    } finally {
-                        Stats.add("cli.$kind.open", -1)
-                    }
-                }.fold({ }, { f ->
-                    if (held && !ok) judgeConnectTime()
-                    Stats.add("cli.$kind.connectFailed.${why(f)}")
-                    ConnectLog.add(kind, f.toString())
-                })
+            connectQuic(Quiche, "127.0.0.1", port, ALPN, quicOptions(), cfg) {
+                ok = true
+                if (held) judgeConnectTime()
+                Stats.add("cli.$kind.connected")
+                Stats.add("cli.$kind.open")
+                try {
+                    block()
+                } finally {
+                    Stats.add("cli.$kind.open", -1)
+                }
+            }.fold({ }, { f ->
+                if (held && !ok) judgeConnectTime()
+                Stats.add("cli.$kind.connectFailed.${why(f)}")
+                ConnectLog.add(kind, f.toString())
+            })
         }
         if (held) run() else deadlined("$kind connect+block", 120.seconds, slack = 30.seconds) { run() }
         return ok
@@ -273,7 +272,7 @@ class QuicSide(
                 sendBye = false,
                 expectEcho = false,
             )
-            deadlined("$kind close immediate", 15.seconds) { close(QuicCloseChoice.Immediate()) }
+            deadlined("$kind close immediate", 15.seconds) { close(Shutdown.Immediate) }
             var opened = false
             deadlined("$kind open after close", 10.seconds) { openStream().fold({ opened = true }, { }) }
             if (opened) Failures.record("OPEN_AFTER_CLOSE", "$kind: a stream opened on a connection closed at once")

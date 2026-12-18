@@ -19,7 +19,7 @@ import kotlin.time.Duration
  * QUIC over Cloudflare quiche, on jvm, android, linux, macOS and iOS. Pass it where the contract asks for an engine:
  *
  * ```
- * QuicConnection.connect(Quiche, "example.com", 443, Alpn(ApplicationProtocol.Http3)) { /* the connection is this */ }.orReturn { return it }
+ * connectQuic(Quiche, "example.com", 443, Alpn(ApplicationProtocol.Http3)) { /* the connection is this */ }.orReturn { return it }
  * ```
  *
  * On js, wasmJs, tvOS and watchOS there is no quiche, and every call answers the typed refusal for the platform.
@@ -34,28 +34,12 @@ object Quiche : QuicEngine {
         timeout: Duration,
     ): QuicConnect<QuicConnection> = coreConnect(peer, options, transport, timeout)
 
-    override suspend fun <R> connect(
-        peer: QuicPeer,
-        options: QuicOptions,
-        transport: TransportConfig,
-        timeout: Duration,
-        block: suspend (QuicConnection) -> R,
-    ): QuicConnect<R> = coreConnect(peer, options, transport, timeout, block)
-
     override suspend fun serve(
         port: Int,
         host: String,
         tls: QuicTlsConfig,
         options: QuicOptions,
     ): QuicServe<QuicListener> = coreServe(port, host, tls, options)
-
-    override suspend fun <R> serve(
-        port: Int,
-        host: String,
-        tls: QuicTlsConfig,
-        options: QuicOptions,
-        block: suspend (QuicListener) -> R,
-    ): QuicServe<R> = coreServe(port, host, tls, options, block)
 
     @ExperimentalDatagramApi
     suspend fun connectOver(

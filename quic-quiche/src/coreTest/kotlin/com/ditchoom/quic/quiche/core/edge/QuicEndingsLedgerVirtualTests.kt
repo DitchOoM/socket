@@ -6,7 +6,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicEnded
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.sansio.DrainStart
@@ -16,6 +15,7 @@ import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -47,15 +47,15 @@ class QuicEndingsLedgerVirtualTests {
         PeerClosesImmediately({ pair, _ ->
             pair.client.connection
                 .public()
-                .close(QuicCloseChoice.Immediate())
+                .close(Shutdown.Immediate)
         }),
         PeerClosesGracefully({ pair, _ ->
             pair.client.connection
                 .public()
-                .close(QuicCloseChoice.Graceful())
+                .close(Shutdown.Graceful())
         }),
-        WeCloseImmediately({ _, served -> served.public().close(QuicCloseChoice.Immediate()) }),
-        WeCloseGracefully({ _, served -> served.public().close(QuicCloseChoice.Graceful()) }),
+        WeCloseImmediately({ _, served -> served.public().close(Shutdown.Immediate) }),
+        WeCloseGracefully({ _, served -> served.public().close(Shutdown.Graceful()) }),
         IdleTimeout({ pair, _ ->
             pair.link.impair(End.Client) { drop(probability = 1.0) }
             pair.link.impair(End.Server) { drop(probability = 1.0) }
@@ -111,7 +111,7 @@ class QuicEndingsLedgerVirtualTests {
                 launch {
                     pair.client.connection
                         .public()
-                        .close(QuicCloseChoice.Immediate())
+                        .close(Shutdown.Immediate)
                 }
             pair.runUntil(within = 10.seconds) { served.end() is EdgeEnd.Ended }
             closing.join()

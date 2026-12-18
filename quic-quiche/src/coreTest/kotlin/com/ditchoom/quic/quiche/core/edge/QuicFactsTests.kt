@@ -15,10 +15,8 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.Quic
 import com.ditchoom.quic.QuicConnected
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicEnded
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPhaseEnded
 import com.ditchoom.quic.QuicPhaseStarted
@@ -29,8 +27,8 @@ import com.ditchoom.quic.StreamDelivered
 import com.ditchoom.quic.StreamOpened
 import com.ditchoom.quic.StreamReceived
 import com.ditchoom.quic.StreamWritten
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
@@ -99,49 +97,47 @@ class QuicFactsTests {
             val ids = HashSet<String>()
             // The client closes only once the server's read returned: the delivery is told before the connection is over.
             val read = CompletableDeferred<Unit>()
-            QuicListener
-                .bind(
-                    Quiche,
-                    0,
-                    ALPN,
-                    platformTlsConfig(),
-                    options,
-                    LOOPBACK,
-                    TransportConfig.Default.observe(AllLayers.Debug, serverTap.observer),
-                ) {
-                    val serving =
-                        launch {
-                            serve {
-                                handleStreams {
-                                    val receive =
-                                        when (val incoming: QuicIncomingStream = this) {
-                                            is QuicStream -> incoming.receive
-                                            is QuicReceiveStream -> incoming
-                                        }
-                                    receive.read(TextCodec) { text: String -> text }
-                                    read.complete(Unit)
-                                }
-                                awaitEnd()
+            bindQuic(
+                Quiche,
+                0,
+                ALPN,
+                platformTlsConfig(),
+                options,
+                LOOPBACK,
+                TransportConfig.Default.observe(AllLayers.Debug, serverTap.observer),
+            ) {
+                val serving =
+                    launch {
+                        serve {
+                            handleStreams {
+                                val receive =
+                                    when (val incoming: QuicIncomingStream = this) {
+                                        is QuicStream -> incoming.receive
+                                        is QuicReceiveStream -> incoming
+                                    }
+                                receive.read(TextCodec) { text: String -> text }
+                                read.complete(Unit)
                             }
+                            awaitEnd()
                         }
-                    QuicConnection
-                        .connect(
-                            Quiche,
-                            LOOPBACK,
-                            port,
-                            ALPN,
-                            options,
-                            TransportConfig.Default.observe(AllLayers.Debug, clientTap.observer),
-                        ) {
-                            ids += identity.session.toString()
-                            ids += identity.wire.toString()
-                            val stream = openStream().getOrElse { fail("no stream: $it") }
-                            stream.send.write(PAYLOAD, TextCodec, SendEnd.Finish)
-                            read.await()
-                        }.orReturn { fail("not connected: $it") }
-                    out = Exchange(serverTap.untilEnded(), clientTap.untilEnded(), ids)
-                    serving.cancel()
-                }.orReturn { fail("not bound: $it") }
+                    }
+                connectQuic(
+                    Quiche,
+                    LOOPBACK,
+                    port,
+                    ALPN,
+                    options,
+                    TransportConfig.Default.observe(AllLayers.Debug, clientTap.observer),
+                ) {
+                    ids += identity.session.toString()
+                    ids += identity.wire.toString()
+                    val stream = openStream().getOrElse { fail("no stream: $it") }
+                    stream.send.write(PAYLOAD, TextCodec, SendEnd.Finish)
+                    read.await()
+                }.orReturn { fail("not connected: $it") }
+                out = Exchange(serverTap.untilEnded(), clientTap.untilEnded(), ids)
+                serving.cancel()
+            }.orReturn { fail("not bound: $it") }
         }
         return out ?: fail("no exchange")
     }

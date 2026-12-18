@@ -2190,6 +2190,11 @@ public final class com/ditchoom/transport/Shutdown$Immediate : com/ditchoom/tran
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/transport/ShutdownKt {
+	public static final fun shutdownReportOf (Ljava/util/List;I)Lcom/ditchoom/transport/ShutdownReport;
+	public static synthetic fun shutdownReportOf$default (Ljava/util/List;IILjava/lang/Object;)Lcom/ditchoom/transport/ShutdownReport;
+}
+
 public abstract interface class com/ditchoom/transport/ShutdownReport {
 }
 
@@ -2574,6 +2579,13 @@ public abstract interface class com/ditchoom/transport/StreamOnThrow {
 
 public final class com/ditchoom/transport/StreamOnThrow$CutConnection : com/ditchoom/transport/StreamOnThrow {
 	public static final field INSTANCE Lcom/ditchoom/transport/StreamOnThrow$CutConnection;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/transport/StreamOnThrow$Inherit : com/ditchoom/transport/StreamOnThrow {
+	public static final field INSTANCE Lcom/ditchoom/transport/StreamOnThrow$Inherit;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

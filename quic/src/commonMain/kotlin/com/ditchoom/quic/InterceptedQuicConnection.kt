@@ -13,6 +13,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenAttempt
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
+import com.ditchoom.transport.StreamOnThrow
 import com.ditchoom.transport.TransportConfig
 
 /**
@@ -36,13 +37,17 @@ private class InterceptedQuicConnection(
 ) : QuicConnection by inner {
     override suspend fun openStream(): StreamOpen<QuicStream> = through("bidirectional") { inner.openStream() }
 
-    override suspend fun <R> openStreamBlock(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R> =
-        through("bidirectional") { inner.openStreamBlock(block) }
+    override suspend fun <R> openStreamBlock(
+        onThrow: StreamOnThrow,
+        block: @IoDsl suspend QuicStream.() -> R,
+    ): StreamOpen<R> = through("bidirectional") { inner.openStreamBlock(onThrow, block) }
 
     override suspend fun openSendStream(): StreamOpen<QuicSendStream> = through("send") { inner.openSendStream() }
 
-    override suspend fun <R> openSendStreamBlock(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> =
-        through("send") { inner.openSendStreamBlock(block) }
+    override suspend fun <R> openSendStreamBlock(
+        onThrow: StreamOnThrow,
+        block: @IoDsl suspend QuicSendStream.() -> R,
+    ): StreamOpen<R> = through("send") { inner.openSendStreamBlock(onThrow, block) }
 
     private suspend fun <S> through(
         what: String,

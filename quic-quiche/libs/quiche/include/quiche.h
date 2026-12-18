@@ -1321,6 +1321,11 @@ void quiche_conn_reset_streams_on_early_data_reject(quiche_conn *conn);
 // patch in quic-quiche/build.gradle.kts (patchQuicheStreamDataUnacknowledgedFfi).
 bool quiche_conn_stream_data_unacknowledged(const quiche_conn *conn);
 
+// socket-stream-send-counts: a stream's send-side count, kept across a reset. which: 0 = written, 1 = sent, 2 = acknowledged.
+// UINT64_MAX for a stream no longer held or another `which`. Added by the marker-guarded source patch in
+// quic-quiche/build.gradle.kts (patchQuicheStreamSendCountsFfi).
+uint64_t quiche_conn_stream_send_count(const quiche_conn *conn, uint64_t stream_id, uint32_t which);
+
 // socket-recv-gaps: ack-eliciting packets received after a gap of at least two packet numbers (a loss or
 // a reorder), a monotonic count over all packet-number spaces. Added by the marker-guarded source patch in
 // quic-quiche/build.gradle.kts (patchQuicheRecvGapCounter).

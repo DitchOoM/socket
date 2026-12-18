@@ -12,14 +12,13 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
-import com.ditchoom.quic.quiche.bind
-import com.ditchoom.quic.quiche.connect
+import com.ditchoom.quic.quiche.bindQuic
+import com.ditchoom.quic.quiche.connectQuic
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.loop.Placement
@@ -32,6 +31,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SocketAddress
+import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.DatagramSendError
@@ -115,14 +115,16 @@ class ListenerGivesBuffersBackTests {
 
     private suspend fun <R> listening(block: suspend CoroutineScope.(QuicListener) -> R): R =
         coroutineScope {
-            val listener =
-                QuicListener.bind(Quiche, 0, ALPN, platformTlsConfig(), options(), "::").orReturn { fail("not bound: $it") }
-            val serving = launch { listener.serve { awaitEnd().let { } } }
-            try {
-                block(listener)
-            } finally {
-                listener.close()
-                serving.join()
+            connectionScope {
+                val listener =
+                    bindQuic(Quiche, 0, ALPN, platformTlsConfig(), options(), "::").orReturn { fail("not bound: $it") }
+                val serving = launch { listener.serve { awaitEnd().let { } } }
+                try {
+                    block(listener)
+                } finally {
+                    listener.close()
+                    serving.join()
+                }
             }
         }
 
@@ -201,11 +203,13 @@ class ListenerGivesBuffersBackTests {
             val (_, dialled) = carried(true) ?: return@scenario
             listening { listener ->
                 step("listening")
-                val connection =
-                    QuicConnection.connect(Quiche, dialled, listener.port, ALPN, options()).orReturn { fail("no connection: $it") }
-                step("connected")
-                connection.close().let { }
-                step("connectionClosed")
+                connectionScope {
+                    val connection =
+                        connectQuic(Quiche, dialled, listener.port, ALPN, options()).orReturn { fail("no connection: $it") }
+                    step("connected")
+                    connection.close().let { }
+                    step("connectionClosed")
+                }
             }
             step("listenerClosed")
         }

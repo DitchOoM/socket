@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.stream.ShutdownSide
 import com.ditchoom.quic.quiche.core.stream.Side
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import kotlinx.coroutines.Runnable
+import kotlin.time.Duration
 
 /** Resets a stream both ways with [code], inside the connection: the peer stops sending and its sends are refused. */
 internal class ResetWork(
@@ -91,4 +92,29 @@ internal class AbandonWork(
     override fun run(inside: Inside) = inside.streams.abandon(stream)
 
     override fun gone(end: ConnEnd) = Unit
+}
+
+/**
+ * Inside: [stream], which a cancelled block gave up, is reset with [code] once the [queued] bytes its callers queued are
+ * acknowledged, or after [within]; [release] frees what its queue still holds when that happens.
+ */
+internal class ResetAfterAckWork(
+    private val stream: QuicStreamId,
+    private val code: QuicAppErrorCode,
+    private val queued: Long,
+    private val within: Duration,
+    private val release: Runnable,
+) : ConnWork() {
+    override fun run(inside: Inside) {
+        val streams = inside.streams
+        val slots = inside.slots
+        val deadline = inside.now() + within.inWholeNanoseconds
+        slots.resetsAfterAck.add(stream, deadline, queued) {
+            release.run()
+            streams.io.shutdown(stream, ShutdownSide.Write, code.value, AbortWhy.AppAsked)
+            streams.sendReset(stream, code)
+        }
+    }
+
+    override fun gone(end: ConnEnd) = release.run()
 }

@@ -104,7 +104,7 @@ sealed interface QuicServe<out T> {
 @InternalQuicApi inline fun <R, T : R> QuicServe<T>.getOrElse(onNotServing: (QuicServe.NotServing) -> R): R = fold({ it }, onNotServing)
 
 /**
- * A bound QUIC server, from [QuicListener.Companion.bind]. Every call suspends, never blocks a thread, and is safe from a
+ * A bound QUIC server, from `bindQuic`. Every call suspends, never blocks a thread, and is safe from a
  * main thread.
  *
  * Its connections come either through [accept], one at a time, or through [serve], which runs a block per connection;
@@ -126,8 +126,25 @@ interface QuicListener {
      */
     suspend fun serve(handler: @IoDsl suspend QuicConnection.() -> Unit)
 
-    /** Stops accepting and closes every connection; returns once the socket is closed. */
-    suspend fun close()
+    /**
+     * Stops accepting: a new client's Initial is dropped, and [accept] answers what was offered already, then
+     * [QuicAccept.Closed]. The connections it has go on, and the port stays bound for them until their owner ends. Ends
+     * [serve] once every handler returned.
+     */
+    suspend fun stopAccepting()
+
+    /**
+     * Ends this listener at once, as its owner's shutdown would: stops accepting, closes every connection it accepted and the
+     * socket, and returns once the socket is closed. The per-connection reports of the connections it closed are told by their
+     * own [QuicConnection.close].
+     */
+    suspend fun close() {
+        closeAll()
+    }
+
+    /** The one full close an implementation gives: stops accepting, closes every connection and the socket. */
+    @InternalQuicApi
+    suspend fun closeAll()
 
     companion object
 }

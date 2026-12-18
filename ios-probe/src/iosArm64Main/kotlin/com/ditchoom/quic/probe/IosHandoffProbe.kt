@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.probe
 
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -49,7 +50,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
@@ -624,7 +625,7 @@ object IosHandoffProbe {
                 try {
                     // `timeout` bounds the handshake only: the connection's block runs for as long as the walk does.
                     val connected =
-                        QuicConnection.connect(
+                        connectQuic(
                             Quiche,
                             target.host,
                             target.port,

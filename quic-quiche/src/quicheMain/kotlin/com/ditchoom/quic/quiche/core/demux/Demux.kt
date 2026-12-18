@@ -133,6 +133,9 @@ internal class Demux(
         for (peer in peers) peer.conn.closeForServer()
     }
 
+    /** Starts no new connection from here on; the ones it has go on. */
+    fun refuseNew() = life.refuse()
+
     /** Ends every connection with [end] and lets go of each; the server takes no more. */
     fun endAll(end: ConnEnd) {
         life.stopped()

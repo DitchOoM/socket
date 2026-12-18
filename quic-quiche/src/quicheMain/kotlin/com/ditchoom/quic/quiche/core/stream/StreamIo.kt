@@ -51,6 +51,12 @@ internal class StreamIo(
      */
     fun capacity(stream: QuicStreamId): Long = q.api.connStreamCapacity(q.handle, stream)
 
+    /** One count of [stream]'s send side, as it stood before any reset of it: see [QuicheApi.connStreamSendCount]. */
+    fun sendCount(
+        stream: QuicStreamId,
+        which: Int,
+    ): Long = q.api.connStreamSendCount(q.handle, stream.id, which)
+
     fun recv(
         stream: QuicStreamId,
         address: Long,

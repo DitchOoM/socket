@@ -9,9 +9,8 @@ import com.ditchoom.network.AndroidLocalNetworkAccess
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.androidLocalNetworkAccess
 import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ConnectionFailureReason
@@ -19,6 +18,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
+import com.ditchoom.transport.connectionScope
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,14 +47,16 @@ class AndroidLocalNetworkDeniedTest {
         val (answer, took) =
             measureTimedValue {
                 recordedBlocking {
-                    QuicConnection.connect(
-                        Quiche,
-                        neighbours.first(),
-                        4433,
-                        Alpn("test"),
-                        QuicOptions.Default,
-                        TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
-                    )
+                    connectionScope {
+                        connectQuic(
+                            Quiche,
+                            neighbours.first(),
+                            4433,
+                            Alpn("test"),
+                            QuicOptions.Default,
+                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                        )
+                    }
                 }
             }
 

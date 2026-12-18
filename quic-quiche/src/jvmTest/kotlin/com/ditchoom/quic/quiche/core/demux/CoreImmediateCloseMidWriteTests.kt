@@ -12,10 +12,8 @@ import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DatagramOptions
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicCloseChoice
-import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicStream
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
@@ -24,6 +22,8 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.quiche.core.edge.withCoreServer
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -65,49 +65,50 @@ class CoreImmediateCloseMidWriteTests {
             (0 until clients)
                 .map {
                     async {
-                        val c =
-                            QuicConnection
-                                .connect(
+                        connectionScope {
+                            val c =
+                                connectQuic(
                                     Quiche,
                                     "127.0.0.1",
                                     server.port,
                                     Alpn("test"),
                                     options,
                                 ).orReturn { fail("not connected: $it") }
-                        if (datagrams) {
-                            repeat(5) {
-                                val payload = c.bufferFactory.allocate(64.bytes)
-                                repeat(64) { payload.writeByte(1) }
-                                payload.resetForRead()
-                                c.datagrams.send(payload).let { }
-                                payload.freeIfNeeded()
+                            if (datagrams) {
+                                repeat(5) {
+                                    val payload = c.bufferFactory.allocate(64.bytes)
+                                    repeat(64) { payload.writeByte(1) }
+                                    payload.resetForRead()
+                                    c.datagrams.send(payload).let { }
+                                    payload.freeIfNeeded()
+                                }
                             }
+                            val s = c.openStream().getOrElse { fail("no stream: $it") }
+                            val heard = CompletableDeferred<Unit>()
+                            // The server offers a connection to its handler only once it has seen the handshake complete ahead of
+                            // anything that ends it: a client that closes in the flight that completes the handshake is never offered
+                            // (ServerOfferAtEndVirtualTests). The first echo is the server's handler running, so the close comes after it.
+                            val echoed = CompletableDeferred<Unit>()
+                            val reader =
+                                launch {
+                                    while (true) {
+                                        s.read { remaining.also { skip() } }.orReturn { return@launch }
+                                        echoed.complete(Unit)
+                                    }
+                                }
+                            val writer =
+                                launch {
+                                    repeat(16) {
+                                        s.write { repeat(16_384) { writeByte(1) } }.let { }
+                                        if (it == 2) heard.complete(Unit)
+                                    }
+                                }
+                            heard.await()
+                            echoed.await()
+                            c.close(Shutdown.Immediate)
+                            writer.cancelAndJoin()
+                            reader.cancelAndJoin()
                         }
-                        val s = c.openStream().getOrElse { fail("no stream: $it") }
-                        val heard = CompletableDeferred<Unit>()
-                        // The server offers a connection to its handler only once it has seen the handshake complete ahead of
-                        // anything that ends it: a client that closes in the flight that completes the handshake is never offered
-                        // (ServerOfferAtEndVirtualTests). The first echo is the server's handler running, so the close comes after it.
-                        val echoed = CompletableDeferred<Unit>()
-                        val reader =
-                            launch {
-                                while (true) {
-                                    s.read { remaining.also { skip() } }.orReturn { return@launch }
-                                    echoed.complete(Unit)
-                                }
-                            }
-                        val writer =
-                            launch {
-                                repeat(16) {
-                                    s.write { repeat(16_384) { writeByte(1) } }.let { }
-                                    if (it == 2) heard.complete(Unit)
-                                }
-                            }
-                        heard.await()
-                        echoed.await()
-                        c.close(QuicCloseChoice.Immediate())
-                        writer.cancelAndJoin()
-                        reader.cancelAndJoin()
                     }
                 }.awaitAll()
             withTimeoutOrNull(10.seconds) { ended.forEach { it.await() } }

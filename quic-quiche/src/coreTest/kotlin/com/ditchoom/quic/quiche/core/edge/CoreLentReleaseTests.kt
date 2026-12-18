@@ -4,7 +4,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicCandidate
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicError
@@ -20,6 +19,7 @@ import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
@@ -44,7 +44,7 @@ class CoreLentReleaseTests {
                     val connection = dial(shared.quic, listener.port)
                     assertSharedPortEchoes(connection, round)
                     assertIs<QuicSocketDrops.LentChannel>(assertIs<QuicStatsRead.Read>(connection.stats()).stats.socketDrops)
-                    connection.close(QuicCloseChoice.Immediate())
+                    connection.close(Shutdown.Immediate)
                 }
             } finally {
                 handlers.cancel()

@@ -6,7 +6,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicOptions
@@ -20,6 +19,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlin.test.Test
@@ -72,7 +72,7 @@ class FinBeforeCloseVirtualTests {
             var closed = false
             launch {
                 assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(bytes(), SendEnd.Finish))
-                client.close(QuicCloseChoice.Graceful())
+                client.close(Shutdown.Graceful())
                 closed = true
             }
             pair.runUntil { closed }
@@ -127,7 +127,7 @@ class FinBeforeCloseVirtualTests {
 
             var closed = false
             launch {
-                client.close(QuicCloseChoice.Graceful())
+                client.close(Shutdown.Graceful())
                 closed = true
             }
             pair.runUntil { closed && server.life() !is QuicConnectionLife.Open }

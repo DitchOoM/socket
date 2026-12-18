@@ -17,14 +17,13 @@ import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
@@ -76,20 +75,19 @@ internal class QuicLoopback : AutoCloseable {
         thread(name = "quic-loopback", isDaemon = true) {
             try {
                 runBlocking(Dispatchers.IO) {
-                    QuicListener
-                        .bind(Quiche, 0, QuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
-                            val listener = this
-                            val serving = launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
-                            val port = listener.port
-                            coroutineScope {
-                                launch {
-                                    for (request in others) launch { holdConnection(port, request) }
-                                }
-                                holdConnection(port, ready)
-                                others.close()
+                    bindQuic(Quiche, 0, QuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                        val listener = this
+                        val serving = launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
+                        val port = listener.port
+                        coroutineScope {
+                            launch {
+                                for (request in others) launch { holdConnection(port, request) }
                             }
-                            serving.cancel()
-                        }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it")) }
+                            holdConnection(port, ready)
+                            others.close()
+                        }
+                        serving.cancel()
+                    }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it")) }
                 }
             } catch (t: Throwable) {
                 ready.completeExceptionally(t)
@@ -101,12 +99,11 @@ internal class QuicLoopback : AutoCloseable {
         port: Int,
         handed: CompletableDeferred<QuicConnection>,
     ) {
-        QuicConnection
-            .connect(Quiche, "127.0.0.1", port, QuicLoopback.ALPN, OPTIONS, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
-                val it = this
-                handed.complete(it)
-                stop.await()
-            }.getOrElse { handed.completeExceptionally(IllegalStateException("the loopback client did not connect: $it")) }
+        connectQuic(Quiche, "127.0.0.1", port, QuicLoopback.ALPN, OPTIONS, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
+            val it = this
+            handed.complete(it)
+            stop.await()
+        }.getOrElse { handed.completeExceptionally(IllegalStateException("the loopback client did not connect: $it")) }
     }
 
     /** The client side of the connection. */

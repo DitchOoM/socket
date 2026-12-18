@@ -1,28 +1,34 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.bytes
 import com.ditchoom.io.IoDsl
+import com.ditchoom.io.loop.Published
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.ManagedMemoryStaged
 import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicAbortCodes
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.QuicCloseOutcome
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionIdentity
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicDatagrams
+import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicName
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
 import com.ditchoom.quic.QuicStream
+import com.ditchoom.quic.QuicStreamUnfinished
+import com.ditchoom.quic.QuicUnfinished
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.StandbyLinkChange
 import com.ditchoom.quic.StreamOpen
+import com.ditchoom.quic.asEnd
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeRecord
 import com.ditchoom.quic.quiche.core.conn.Arrival
@@ -32,17 +38,27 @@ import com.ditchoom.quic.quiche.core.life.DrainUntil
 import com.ditchoom.quic.quiche.core.sched.HandlerSite
 import com.ditchoom.quic.quiche.core.stream.StreamKind
 import com.ditchoom.quic.quiche.toPublic
+import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.Shutdown
+import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.StagedMemory
+import com.ditchoom.transport.StreamOnThrow
+import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.transport.shutdownReportOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 
@@ -93,7 +109,11 @@ internal class PublicStreams(
         }
 }
 
+/** More datagrams than this left unsent are told as this many: a report counts them in an `Int`. */
+private const val DATAGRAM_COUNT_CAP = 1_000_000_000L
+
 /** A [CoreConnection] as the public [QuicConnection]: its streams in their public shapes, and its outcomes as values. */
+@Published
 internal class CoreQuicConnection(
     private val core: CoreConnection,
     override val handshake: QuicHandshakeFacts,
@@ -135,21 +155,32 @@ internal class CoreQuicConnection(
     override val datagrams: QuicDatagrams get() = core.coreDatagrams
     override val dispatcher: CoroutineDispatcher get() = core.handlers.dispatcher()
 
+    /** What a throw out of one of this connection's stream blocks cuts when the block does not say: its owner's [OnThrow]. */
+    private val streamsOnThrow = AtomicReference<OnThrow>(OnThrow.Cut)
+
+    @InternalQuicApi
+    override fun ownedWith(onThrow: OnThrow) = streamsOnThrow.store(onThrow)
+
+    @InternalQuicApi
+    override fun onEnded(action: () -> Unit) {
+        core.edge.closed.invokeOnCompletion { action() }
+    }
+
+    @InternalQuicApi
+    override fun blockEnded() = plain.blockEnded()
+
     /**
-     * Runs [block] as this connection's block. When it ends, the plain-form streams still open are cut, and the
-     * connection closes: gracefully after a return, at once after a throw or a cancellation.
+     * Runs [block] as a served connection's block. When it ends, the plain-form streams still open are cut, and the
+     * connection closes: gracefully after a return, at once with an error after a throw or a cancellation.
      */
     suspend fun <R> asBlock(block: suspend (QuicConnection) -> R): R {
-        var returned = Returned.No
+        var returned = false
         try {
-            return block(this).also { returned = Returned.Yes }
+            return block(this).also { returned = true }
         } finally {
             withContext(NonCancellable) {
                 plain.blockEnded()
-                when (returned) {
-                    Returned.Yes -> close(QuicCloseChoice.Graceful())
-                    Returned.No -> close(QuicCloseChoice.Immediate())
-                }
+                if (returned) close(Shutdown.Graceful()) else closeAs(Shutdown.Immediate, CloseAsker.App, UnfinishedWhy.Cut)
             }
         }
     }
@@ -173,11 +204,21 @@ internal class CoreQuicConnection(
     override suspend fun openStream(): StreamOpen<QuicStream> = bidirectional().also { it.fold(plain::opened) { } }
 
     @InternalQuicApi
-    override suspend fun <R> openStreamBlock(block: @IoDsl suspend QuicStream.() -> R): StreamOpen<R> =
+    override suspend fun <R> openStreamBlock(
+        onThrow: StreamOnThrow,
+        block: @IoDsl suspend QuicStream.() -> R,
+    ): StreamOpen<R> =
         placed {
             bidirectional().fold(
                 { stream ->
-                    StreamOpen.opened(owning({ stream.abandon(codes.handlerFailed) }) { block(stream).also { stream.complete() } })
+                    StreamOpen.opened(
+                        owning(
+                            onThrow,
+                            cancelled = { stream.abandonAfterAcked(codes.writeCut) },
+                            cut = { stream.abandon(codes.handlerFailed) },
+                            finish = { stream.complete() },
+                        ) { block(stream).also { stream.complete() } },
+                    )
                 },
                 { StreamOpen.notOpened(it) },
             )
@@ -186,32 +227,119 @@ internal class CoreQuicConnection(
     override suspend fun openSendStream(): StreamOpen<QuicSendStream> = sendOnly().also { it.fold(plain::opened) { } }
 
     @InternalQuicApi
-    override suspend fun <R> openSendStreamBlock(block: @IoDsl suspend QuicSendStream.() -> R): StreamOpen<R> =
+    override suspend fun <R> openSendStreamBlock(
+        onThrow: StreamOnThrow,
+        block: @IoDsl suspend QuicSendStream.() -> R,
+    ): StreamOpen<R> =
         placed {
             sendOnly().fold(
                 { stream ->
-                    StreamOpen.opened(owning({ stream.reset(codes.handlerFailed) }) { block(stream).also { stream.complete() } })
+                    StreamOpen.opened(
+                        owning(
+                            onThrow,
+                            cancelled = { stream.resetAfterAcked(codes.writeCut) },
+                            cut = { stream.reset(codes.handlerFailed) },
+                            finish = { stream.complete() },
+                        ) { block(stream).also { stream.complete() } },
+                    )
                 },
                 { StreamOpen.notOpened(it) },
             )
         }
 
-    override suspend fun handleStreamsBlock(handler: @IoDsl suspend QuicIncomingStream.() -> Unit): QuicConnectionEnd =
-        when (val handled = core.handleStreams(HandlerResetCode(codes.handlerFailed), streams::incoming) { handle(it, handler) }) {
+    override suspend fun handleStreamsBlock(
+        onThrow: StreamOnThrow,
+        handler: @IoDsl suspend QuicIncomingStream.() -> Unit,
+    ): QuicConnectionEnd =
+        when (val handled = core.handleStreams(HandlerResetCode(codes.handlerFailed), streams::incoming) { handle(it, onThrow, handler) }) {
             is StreamsHandled.Ended -> publicEndOf(handled.end)
             is StreamsHandled.AlreadyHandling -> raise(Raised.StreamsHandled, QuicCloseCircumstance.Ended)
         }
 
-    override suspend fun close(choice: QuicCloseChoice): QuicCloseOutcome =
-        when (val outcome = core.close(coreChoiceOf(choice))) {
-            is CloseOutcome.Drained -> QuicCloseOutcome.Drained
-            is CloseOutcome.LimitReached -> QuicCloseOutcome.LimitReached
-            is CloseOutcome.Immediate -> QuicCloseOutcome.Immediate
-            is CloseOutcome.EndedFirst -> QuicCloseOutcome.EndedFirst(publicEndOf(outcome.end))
-            is CloseOutcome.NotAsked -> QuicCloseOutcome.EndedFirst(awaitEnd())
-        }.also {
-            core.edge.freed.await()
-            core.hold.letGo()
+    override suspend fun close(how: Shutdown): ShutdownReport = closeAs(how, CloseAsker.App, UnfinishedWhy.Immediate)
+
+    override suspend fun abort(error: QuicError) {
+        ended(CloseChoice.Immediate(error), CloseAsker.App, Shutdown.Immediate, UnfinishedWhy.Immediate)
+    }
+
+    @InternalQuicApi
+    override suspend fun closeAs(
+        how: Shutdown,
+        by: CloseAsker,
+        why: UnfinishedWhy,
+    ): ShutdownReport = ended(coreChoiceOf(how, why), by, how, why)
+
+    /** Closes as [choice] says, waits until the connection ended and quiche freed it, and answers what it left undelivered. */
+    private suspend fun ended(
+        choice: CloseChoice,
+        by: CloseAsker,
+        how: Shutdown,
+        why: UnfinishedWhy,
+    ): ShutdownReport {
+        val outcome = core.close(choice, by)
+        core.edge.freed.await()
+        core.hold.letGo()
+        return reportOf(outcome, how, why)
+    }
+
+    /** What the ended connection left undelivered, as its own [QuicUnfinished]: one report, whoever asked and however often. */
+    private fun reportOf(
+        outcome: CloseOutcome,
+        how: Shutdown,
+        asked: UnfinishedWhy,
+    ): ShutdownReport {
+        val end = core.edge.end()
+        if (end !is EdgeEnd.Ended) return ShutdownReport.Clean
+        val ended: EdgeEnd.Ended = end
+        val undelivered = ended.held.undelivered
+        val datagrams =
+            core.counts.datagramsDroppedAtClose
+                .coerceAtMost(DATAGRAM_COUNT_CAP)
+                .toInt()
+        if (undelivered.size == 0 && datagrams == 0) return ShutdownReport.Clean
+        val why =
+            when (outcome) {
+                is CloseOutcome.Drained -> UnfinishedWhy.Cut
+                is CloseOutcome.LimitReached -> UnfinishedWhy.LimitReached
+                is CloseOutcome.Immediate ->
+                    when (how) {
+                        is Shutdown.Graceful -> UnfinishedWhy.Overtaken
+                        is Shutdown.Immediate -> asked
+                    }
+                is CloseOutcome.EndedFirst -> UnfinishedWhy.PeerGone(publicEndOf(outcome.end).asEnd())
+                is CloseOutcome.NotAsked -> UnfinishedWhy.PeerGone(publicEndOf(ended.end).asEnd())
+            }
+        val streams =
+            List(undelivered.size) { i ->
+                val written = undelivered.written(i)
+                val sent = undelivered.sent(i)
+                val acked = undelivered.acked(i)
+                QuicStreamUnfinished(undelivered.stream(i), (written - sent).bytes, (sent - acked).bytes, acked.bytes)
+            }
+        return shutdownReportOf(listOf(QuicUnfinished(linkName(), why, streams, datagrams)))
+    }
+
+    private fun coreChoiceOf(
+        how: Shutdown,
+        why: UnfinishedWhy,
+    ): CloseChoice =
+        when (how) {
+            is Shutdown.Graceful ->
+                CloseChoice.Graceful(
+                    how.within.coerceIn(Duration.ZERO, LONGEST_LIMIT).inWholeNanoseconds,
+                    DrainUntil.Acknowledged,
+                )
+            is Shutdown.Immediate ->
+                CloseChoice.Immediate(
+                    if (why is UnfinishedWhy.Cut) QuicError.ApplicationError(codes.handlerFailed.value) else QuicError.NoError,
+                )
+        }
+
+    /** What this connection's facts are named by: its watched name, else one from its session. */
+    private fun linkName(): Where.Link =
+        when (val named = name) {
+            is QuicName.Named -> named.link
+            QuicName.Unnamed -> Where.Link("quic#${core.identity.session.hex}")
         }
 
     override suspend fun stats(): QuicStatsRead = core.stats()
@@ -220,22 +348,99 @@ internal class CoreQuicConnection(
 
     private suspend inline fun sendOnly(): StreamOpen<CoreSendStream> = streams.openSending(core)
 
-    /** Runs [handler] on [stream], then completes the stream it returned from; one it throws from is reset by its caller. */
+    /**
+     * Runs [handler] on [stream], then completes the stream it returned from. A throw is [onThrow]'s: the stream is reset by
+     * the caller ([OnThrow.Cut]), finished as if the handler had returned ([OnThrow.Finish]), or the connection is cut
+     * ([StreamOnThrow.CutConnection]); a cancelled handler resets its stream once what it wrote is acknowledged.
+     */
     private suspend fun handle(
         stream: CoreIncoming,
+        onThrow: StreamOnThrow,
         handler: suspend (QuicIncomingStream) -> Unit,
     ) {
-        when (stream) {
-            is CoreBidiStream -> {
-                handler(stream)
-                stream.complete()
+        streamCode(
+            thrown = { failure ->
+                told(
+                    failure,
+                    onThrow,
+                    cancelled = { if (stream is CoreBidiStream) stream.abandonAfterAcked(codes.writeCut) },
+                    cut = {},
+                    finish = {
+                        when (stream) {
+                            is CoreBidiStream -> stream.complete()
+                            is CoreReceiveStream -> stream.complete()
+                        }
+                    },
+                )
+            },
+            body = {
+                when (stream) {
+                    is CoreBidiStream -> {
+                        handler(stream)
+                        stream.complete()
+                    }
+                    is CoreReceiveStream -> {
+                        handler(stream)
+                        stream.complete()
+                    }
+                }
+            },
+        )
+    }
+
+    /**
+     * What a throw [failure] out of a stream's block does, as the owner's rule says: a cancellation runs [cancelled]; otherwise
+     * [cut] resets the stream, [finish] ends it as if the block had returned, or the connection is cut as well. Answers whether
+     * the throw goes on to the caller: every one does but a finished stream's.
+     */
+    private suspend inline fun told(
+        failure: Throwable,
+        onThrow: StreamOnThrow,
+        cancelled: () -> Unit,
+        cut: () -> Unit,
+        finish: suspend () -> Unit,
+    ): Boolean {
+        if (failure is CancellationException) {
+            cancelled()
+            return true
+        }
+        return when (resolved(onThrow)) {
+            Thrown.CutsStream -> {
+                cut()
+                true
             }
-            is CoreReceiveStream -> {
-                handler(stream)
-                stream.complete()
+            Thrown.FinishesStream -> {
+                finish()
+                false
+            }
+            Thrown.CutsConnection -> {
+                cut()
+                abort(QuicError.ApplicationError(codes.handlerFailed.value))
+                true
             }
         }
     }
+
+    /** What [onThrow] cuts, with the connection's own [OnThrow] where it says [StreamOnThrow.Inherit]. */
+    private fun resolved(onThrow: StreamOnThrow): Thrown =
+        when (onThrow) {
+            is StreamOnThrow.Inherit -> resolved(streamsOnThrow.load())
+            is OnThrow.Cut -> Thrown.CutsStream
+            is OnThrow.Finish -> Thrown.FinishesStream
+            is StreamOnThrow.CutConnection -> Thrown.CutsConnection
+        }
+
+    /**
+     * Runs [block], which owns a stream and completes it. A throw is [onThrow]'s, as [handle] says, and the throw goes on;
+     * a cancellation runs [cancelled], which resets the stream once what it wrote is acknowledged; [cut] resets it now.
+     */
+    private suspend inline fun <R> owning(
+        onThrow: StreamOnThrow,
+        cancelled: () -> Unit,
+        cut: () -> Unit,
+        finish: suspend () -> Unit,
+        block: suspend () -> R,
+    ): R = streamCodeThrough(thrown = { failure -> told(failure, onThrow, cancelled, cut, finish) }, body = block)
 
     /** Runs [block] on this connection's lane of its endpoint's handler pool, or on the default dispatcher once the endpoint stopped. */
     private suspend fun <R> placed(block: suspend () -> R): R =
@@ -280,31 +485,8 @@ internal fun notOpened(answer: OpenAnswer.Failed): StreamOpen.NotOpened =
         -> raise(failure, answer.during)
     }
 
-/** Whether a block that owns a stream returned. */
-private enum class Returned { No, Yes }
-
-/** Runs [block], which owns a stream; when it throws, [abandon] gives the stream up before the throw goes on. */
-private inline fun <R> owning(
-    abandon: () -> Unit,
-    block: () -> R,
-): R {
-    var returned = Returned.No
-    try {
-        return block().also { returned = Returned.Yes }
-    } finally {
-        when (returned) {
-            Returned.Yes -> Unit
-            Returned.No -> abandon()
-        }
-    }
-}
-
 /** The longest limit a graceful close is given: a longer one is this long. */
 private val LONGEST_LIMIT = 365.days
 
-private fun coreChoiceOf(choice: QuicCloseChoice): CloseChoice =
-    when (choice) {
-        is QuicCloseChoice.Graceful ->
-            CloseChoice.Graceful(choice.limit.coerceIn(Duration.ZERO, LONGEST_LIMIT).inWholeNanoseconds, DrainUntil.Acknowledged)
-        is QuicCloseChoice.Immediate -> CloseChoice.Immediate(choice.error)
-    }
+/** What a throw out of a stream's block or handler cuts, once the connection's own choice is resolved. */
+private enum class Thrown { CutsStream, FinishesStream, CutsConnection }

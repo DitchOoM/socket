@@ -20,7 +20,6 @@ import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicIncomingStream
-import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicSendStream
@@ -28,8 +27,8 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.SendEnd
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
@@ -68,32 +67,30 @@ internal class AndroidQuicLoopback : AutoCloseable {
         thread(name = "quic-loopback", isDaemon = true) {
             try {
                 runBlocking(Dispatchers.IO) {
-                    QuicListener
-                        .bind(Quiche, 0, AndroidQuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
-                            val listener = this
-                            val serverJob = launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
-                            try {
-                                QuicConnection
-                                    .connect(
-                                        Quiche,
-                                        "127.0.0.1",
-                                        listener.port,
-                                        ALPN,
-                                        OPTIONS,
-                                        TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
-                                    ) {
-                                        val connection = this
-                                        ready.complete(connection)
-                                        stop.await()
-                                    }.getOrElse {
-                                        ready.completeExceptionally(
-                                            IllegalStateException("the loopback client did not connect: $it"),
-                                        )
-                                    }
-                            } finally {
-                                serverJob.cancel()
+                    bindQuic(Quiche, 0, AndroidQuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                        val listener = this
+                        val serverJob = launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
+                        try {
+                            connectQuic(
+                                Quiche,
+                                "127.0.0.1",
+                                listener.port,
+                                ALPN,
+                                OPTIONS,
+                                TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),
+                            ) {
+                                val connection = this
+                                ready.complete(connection)
+                                stop.await()
+                            }.getOrElse {
+                                ready.completeExceptionally(
+                                    IllegalStateException("the loopback client did not connect: $it"),
+                                )
                             }
-                        }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it")) }
+                        } finally {
+                            serverJob.cancel()
+                        }
+                    }.getOrElse { ready.completeExceptionally(IllegalStateException("the loopback server was not served: $it")) }
                 }
             } catch (t: Throwable) {
                 ready.completeExceptionally(t)

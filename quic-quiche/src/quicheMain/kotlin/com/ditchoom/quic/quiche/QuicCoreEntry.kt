@@ -145,7 +145,7 @@ internal suspend fun <R> serveQuicOnCore(
             try {
                 QuicServe.Serving(block(listener))
             } finally {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { listener.close() }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { listener.closeAll() }
             }
         }
     }

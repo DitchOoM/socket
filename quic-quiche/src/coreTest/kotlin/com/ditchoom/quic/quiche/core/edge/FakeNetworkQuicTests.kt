@@ -6,7 +6,6 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicCandidate
-import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
@@ -22,6 +21,7 @@ import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.IpFamily
 import com.ditchoom.transport.ResolvedAddress
+import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,7 +80,7 @@ class FakeNetworkQuicTests {
             connectQuicOnCore(FakeDatagramChannel.over(net, clientPort), at, "localhost", options, 30.seconds, memory = leakedMemory())
                 .getOrElse { throw AssertionError("not connected across the fake network: $it") }
         assertSharedPortEchoes(connection, 0)
-        connection.close(QuicCloseChoice.Immediate())
+        connection.close(Shutdown.Immediate)
         handlers.cancel()
         listener.close()
     }

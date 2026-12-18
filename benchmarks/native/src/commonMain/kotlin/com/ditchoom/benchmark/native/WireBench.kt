@@ -17,8 +17,8 @@ import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicTlsConfig
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.bindQuic
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
@@ -79,8 +79,7 @@ internal class RemoteQuic(
         val (host, port) = config.peer()
         scope.launch {
             try {
-                QuicConnection
-                    .connect(Quiche, host, port, QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
+                connectQuic(Quiche, host, port, QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
                         ready.complete(this)
                         stop.await()
                     }.getOrElse {
@@ -205,8 +204,7 @@ internal class WireQuicHandshake(
 
     private suspend fun handshake() {
         val (host, port) = config.peer()
-        QuicConnection
-            .connect(Quiche, host, port, QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
+        connectQuic(Quiche, host, port, QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
                 if (++handshakes % 50 == 1) reportStats("handshake #$handshakes", this)
             }.getOrElse { error("the handshake failed: $it") }
     }
@@ -232,8 +230,7 @@ internal class WireQuicPeers(
         for (slot in opened) {
             scope.launch {
                 try {
-                    QuicConnection
-                        .connect(Quiche, host, port, QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
+                    connectQuic(Quiche, host, port, QuicLoopback.ALPN, QuicLoopback.OPTIONS, CONNECT) {
                             slot.complete(openBenchStream())
                             stop.await()
                         }.getOrElse {
@@ -432,8 +429,7 @@ internal suspend fun serveWire(
                 d.payload.freeIfNeeded()
             }
         }
-        QuicListener
-            .bind(Quiche, port, QuicLoopback.ALPN, tls, QuicLoopback.OPTIONS, host) {
+        bindQuic(Quiche, port, QuicLoopback.ALPN, tls, QuicLoopback.OPTIONS, host) {
                 val listener = this
                 launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
                 println("KNB-SERVING quic=${listener.port} udp=${port + 1}")

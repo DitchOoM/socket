@@ -3,7 +3,7 @@ package com.ditchoom.testsuite.quic
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.trace.QuicTraceCapture
 import com.ditchoom.quic.trySend
@@ -157,7 +157,7 @@ internal suspend fun withLiveQuicConnection(
     reason: String = "connection never came up live (drain-storm wedge)",
     session: suspend (connection: QuicConnection, confirmLive: () -> Unit) -> Unit,
 ) = withLiveAttempts(timeout, attempts, reason) { confirmLive ->
-    QuicConnection.connect(Quiche, hostname, port, TEST_ALPN, quicOptions, within(timeout)) { session(this, confirmLive) }
+    connectQuic(Quiche, hostname, port, TEST_ALPN, quicOptions, within(timeout)) { session(this, confirmLive) }
 }
 
 /**
@@ -224,8 +224,7 @@ internal suspend fun withTracedQuicConnection(
     val traced = quicOptions.withTrace(Tracing.Captured(QuicTraceCapture(sink = TraceSink { traceLines.trySend(it.toString()) })))
     val failure: Throwable =
         try {
-            QuicConnection
-                .connect(Quiche, hostname, port, TEST_ALPN, traced, within(timeout.scaled)) { block(this) }
+            connectQuic(Quiche, hostname, port, TEST_ALPN, traced, within(timeout.scaled)) { block(this) }
                 .fold({ return }, { AssertionError("not connected: $it") })
         } catch (t: Throwable) {
             t

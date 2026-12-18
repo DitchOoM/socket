@@ -1,3 +1,5 @@
+@file:OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
+
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.outcome.Outcome
@@ -9,8 +11,14 @@ import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.answer
+import com.ditchoom.quic.listenedOn
 import com.ditchoom.quic.offering
+import com.ditchoom.quic.takenOnto
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.OnThrow
 import com.ditchoom.udp.AddressedDatagramChannel
 import kotlin.time.Duration
 
@@ -19,13 +27,14 @@ import kotlin.time.Duration
 /**
  * Connects to [peer] over [channel], a datagram channel the caller bound and keeps: the QUIC branch of a port it shares
  * with ICE and STUN (`MultiplexedUdpSocket.quic` of `:udp`), for direct peer-to-peer QUIC. One attempt, no race;
- * [serverName] is the identity presented and verified, [timeout] bounds the handshake. The connection never closes
- * [channel] and cannot move off it. GREASE of the fixed bit is off, since a greased first byte lands in the DTLS and
- * STUN ranges (RFC 9443 section 3). A channel carries one QUIC role at a time: while one holds it, this is
- * [QuicRejected] with [QuicRefusal.InUse.Channel].
+ * [serverName] is the identity presented and verified, [timeout] bounds the handshake. The connection belongs to this owner
+ * and never closes [channel] and cannot move off it. GREASE of the fixed bit is off, since a greased first byte lands in the
+ * DTLS and STUN ranges (RFC 9443 section 3). A channel carries one QUIC role at a time: while one holds it, this is
+ * [com.ditchoom.quic.QuicRejected] with [com.ditchoom.quic.QuicRefusal.InUse.Channel]. [com.ditchoom.transport.ScopeEnded]
+ * when this owner began to end.
  */
 @ExperimentalDatagramApi
-suspend fun QuicConnection.Companion.connect(
+suspend fun ConnectionScope.connectQuic(
     engine: Quiche,
     channel: AddressedDatagramChannel,
     peer: QuicCandidate,
@@ -33,18 +42,32 @@ suspend fun QuicConnection.Companion.connect(
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
-): Outcome<QuicConnection> = engine.connectOver(channel, peer, serverName, options.offering(alpn), timeout).answer(alpn)
+    onThrow: OnThrow = this.onThrow,
+): Outcome<QuicConnection> {
+    refusal()?.let { return Outcome.failed(it) }
+    return engine
+        .connectOver(channel, peer, serverName, options.offering(alpn), timeout)
+        .answer(alpn)
+        .fold({ connection -> takenOnto(connection, onThrow) }, { Outcome.failed(it) })
+}
 
 /**
  * Serves QUIC over [channel], a datagram channel the caller bound and keeps, such as the QUIC branch of a port it shares
- * with ICE and STUN. The listener never closes [channel]. GREASE of the fixed bit is off, and the channel carries one
- * QUIC role at a time, as for [connect] over a channel. Answers as [bind] does.
+ * with ICE and STUN. The listener and its connections belong to this owner, and it never closes [channel]. GREASE of the
+ * fixed bit is off, and the channel carries one QUIC role at a time, as for [connectQuic] over a channel. Answers as
+ * [com.ditchoom.quic.bindQuic] does.
  */
 @ExperimentalDatagramApi
-suspend fun QuicListener.Companion.bind(
+suspend fun ConnectionScope.bindQuic(
     engine: Quiche,
     channel: AddressedDatagramChannel,
     alpn: Alpn,
     tls: QuicTlsConfig,
     options: QuicOptions = QuicOptions.Default,
-): Outcome<QuicListener> = engine.serveOver(channel, tls, options.offering(alpn)).answer(channel.localAddress.port)
+): Outcome<QuicListener> {
+    refusal()?.let { return Outcome.failed(it) }
+    return engine
+        .serveOver(channel, tls, options.offering(alpn))
+        .answer(channel.localAddress.port)
+        .fold({ listener -> listenedOn(listener, onThrow) }, { Outcome.failed(it) })
+}

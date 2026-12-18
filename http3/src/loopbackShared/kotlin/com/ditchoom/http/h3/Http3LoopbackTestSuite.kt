@@ -24,8 +24,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
-import com.ditchoom.quic.bind
-import com.ditchoom.quic.connect
+import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
@@ -1147,31 +1146,30 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                     PeerVerification.Skipped,
                                 ).withIdleTimeout(IdleTimeout.After(10.seconds.scaled))
                         val rawResult =
-                            QuicConnection
-                                .connect(
-                                    Quiche,
-                                    "localhost",
-                                    port,
-                                    Alpn("raw-echo"),
-                                    rawOptions,
-                                    TransportConfig.Default.withConnectTimeout(15.seconds.scaled),
-                                ) {
-                                    val connection = this
-                                    val echoed =
-                                        connection
-                                            .openStream {
-                                                val ping = textBuffer("ping")
-                                                try {
-                                                    assertEquals(StreamWrite.Written, send.seam.write(ping, SendEnd.Finish))
-                                                } finally {
-                                                    ping.freeIfNeeded()
-                                                }
-                                                val text = StringBuilder()
-                                                receive.seam.readEach { text.append(it.readText(it.remaining())) }
-                                                text.toString()
-                                            }.getOrElse { fail("no raw stream: $it") }
-                                    echoed to connection.handshake.applicationProtocol
-                                }.getOrElse { fail("raw QUIC client not connected: $it") }
+                            connectQuic(
+                                Quiche,
+                                "localhost",
+                                port,
+                                Alpn("raw-echo"),
+                                rawOptions,
+                                TransportConfig.Default.withConnectTimeout(15.seconds.scaled),
+                            ) {
+                                val connection = this
+                                val echoed =
+                                    connection
+                                        .openStream {
+                                            val ping = textBuffer("ping")
+                                            try {
+                                                assertEquals(StreamWrite.Written, send.seam.write(ping, SendEnd.Finish))
+                                            } finally {
+                                                ping.freeIfNeeded()
+                                            }
+                                            val text = StringBuilder()
+                                            receive.seam.readEach { text.append(it.readText(it.remaining())) }
+                                            text.toString()
+                                        }.getOrElse { fail("no raw stream: $it") }
+                                echoed to connection.handshake.applicationProtocol
+                            }.getOrElse { fail("raw QUIC client not connected: $it") }
                         assertEquals("raw:ping" to ApplicationProtocol("raw-echo"), rawResult)
                     } finally {
                         serverJob.cancel()

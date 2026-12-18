@@ -836,6 +836,10 @@ JNIEXPORT jboolean JNICALL JNI_FN(nConnStreamDataUnacknowledged)(JNIEnv *env, jc
     return (jboolean)quiche_conn_stream_data_unacknowledged((const quiche_conn *)(uintptr_t)conn);
 }
 
+JNIEXPORT jlong JNICALL JNI_FN(nConnStreamSendCount)(JNIEnv *env, jclass cls, jlong conn, jlong stream, jint which) {
+    return (jlong)quiche_conn_stream_send_count((const quiche_conn *)(uintptr_t)conn, (uint64_t)stream, (uint32_t)which);
+}
+
 JNIEXPORT jlong JNICALL JNI_FN(nConnRecvGaps)(JNIEnv *env, jclass cls, jlong conn) {
     return (jlong)quiche_conn_recv_gaps((const quiche_conn *)(uintptr_t)conn);
 }

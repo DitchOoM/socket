@@ -64,12 +64,12 @@ Find the latest version on [Maven Central](https://central.sonatype.com/search?q
 
 ## The Shape of the API
 
-`QuicConnection.connect(host, port, alpn)` answers an `Outcome`: the connection, or a typed reason there is none.
+`connectQuic(host, port, alpn)` answers an `Outcome`: the connection, or a typed reason there is none.
 The block form, whose receiver is the connection, owns the connection's lifetime: the handshake completes before your block runs, and the connection
 closes when the block exits — on normal return, exception, or cancellation.
 
 ```kotlin
-QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
+connectQuic(Quiche, "example.com", 443, Alpn("myproto")) {
     // open streams, send datagrams…
     openStream {
         // …
@@ -93,7 +93,7 @@ the bytes in the stream's own memory, so there is nothing to free. When you do a
 `finally`:
 
 ```kotlin
-QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) {
+connectQuic(Quiche, "example.com", 443, Alpn("myproto")) {
     val connection = this
     openStream {
         // Build in place: the library frees it.
