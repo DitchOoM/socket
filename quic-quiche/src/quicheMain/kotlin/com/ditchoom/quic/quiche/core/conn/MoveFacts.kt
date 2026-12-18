@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.PathChange
 import com.ditchoom.quic.quiche.core.path.MoveAnswer
 import com.ditchoom.quic.quiche.core.path.MoveWanted
 import com.ditchoom.quic.quiche.core.path.Promoted
@@ -29,18 +30,27 @@ internal fun ConnParts.follow(
     val answer = client.move(now, to.local, to.prior, to.ticket)
     val mark =
         when (answer) {
-            MoveAnswer.Following -> PathMark.Moved
+            MoveAnswer.Following, MoveAnswer.FollowingAtOnce -> PathMark.Moved
             MoveAnswer.Refused, MoveAnswer.NoUsablePath -> PathMark.Refused
             MoveAnswer.Stale -> return answer
         }
     when (answer) {
-        MoveAnswer.Following, MoveAnswer.NoUsablePath -> network.moved()
+        MoveAnswer.Following, MoveAnswer.FollowingAtOnce, MoveAnswer.NoUsablePath -> network.moved()
         // The peer did not take the move: the socket stays, and is probed at once, as the report that asked for the move is a hint.
         MoveAnswer.Refused -> probeNow()
         MoveAnswer.Stale -> Unit
     }
     slots.ack.mustWrite()
     flight.path(now, mark)
+    when (answer) {
+        // The migration is made already: the flight and the observer say so now, and quiche writes on the new path this pass.
+        MoveAnswer.FollowingAtOnce -> {
+            flight.path(now, PathMark.Migrated)
+            sink.pathChanged(PathChange.NetworkSwitched)
+            timer.nudge()
+        }
+        MoveAnswer.Following, MoveAnswer.Refused, MoveAnswer.NoUsablePath, MoveAnswer.Stale -> Unit
+    }
     pushMark(now, client.pushed())
     return answer
 }

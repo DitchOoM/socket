@@ -5,6 +5,7 @@ package com.ditchoom.quic.quiche.core.path
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.io.loop.Nanos
+import com.ditchoom.quic.quiche.MigrateOutcome
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.PeerMigrationPermission
 import com.ditchoom.quic.quiche.ProbeOutcome
@@ -134,10 +135,15 @@ internal class ClientPaths(
         val from = asked.from
         state.validating()
         return when (val probed = peer.probe(at)) {
-            is ProbeOutcome.Probed -> {
-                move = Move.Probing(from, at, 0, q.cadenceFrom(now), asked.toward)
-                MoveAnswer.Following
-            }
+            is ProbeOutcome.Probed ->
+                when (asked.toward.old.deadAt(ears.arrivals())) {
+                    // The old path is dark: nothing waits for the new one's validation; quiche carries on it from this pass (RFC 9000 §9.2).
+                    true -> switchAtOnce(now, from, at, asked.toward)
+                    false -> {
+                        move = Move.Probing(from, at, 0, q.cadenceFrom(now), asked.toward)
+                        MoveAnswer.Following
+                    }
+                }
             is ProbeOutcome.Rejected -> {
                 move = Move.Stranded(from, at, Unprobed.NoSpareId, q.retryAt(now, 0), asked.toward)
                 if (probed.endsMove(hearing) && asked.toward.need == Need.Required) MoveAnswer.NoUsablePath else MoveAnswer.Following
@@ -234,6 +240,41 @@ internal class ClientPaths(
         when (val holding = move.holding(ticket)) {
             is Holding.Landing -> Promoted.Settled.also { move = landings.promoted(holding.landing) }
             is Holding.Unfinished, is Holding.Stale -> Promoted.Stale
+        }
+
+    /**
+     * The old path [from] is dark, so quiche migrates to [at] now, its path still being validated (the probe asked for
+     * that): its data leaves from the new socket in this pass. Where quiche will not migrate, the path is probed as usual.
+     */
+    private fun switchAtOnce(
+        now: Nanos,
+        from: LocalAddr,
+        at: LocalAddr,
+        toward: MoveWanted,
+    ): MoveAnswer =
+        when (peer.migrate(at)) {
+            is MigrateOutcome.Migrated -> {
+                // What the dark path had in flight is resent on the new one in this pass, not at the next timer (the same as a landing's).
+                peer.requeue(from)
+                silence.newPath(now)
+                move = Move.Landing(from, at, toward, Promotion.Validating(0, q.cadenceFrom(now)))
+                MoveAnswer.FollowingAtOnce
+            }
+            is MigrateOutcome.Rejected -> {
+                move = Move.Probing(from, at, 0, q.cadenceFrom(now), toward)
+                MoveAnswer.Following
+            }
+        }
+
+    /** What the carrying path is known to be at a report: dark when the network was reported down, or the path read silent, and nothing came back since. */
+    fun oldPath(network: Carrying): OldPath =
+        when (network) {
+            Carrying.Dark -> OldPath.Dark(ears.arrivals())
+            Carrying.Alive ->
+                when (silence.now()) {
+                    is PathNews.Silent -> OldPath.Dark(ears.arrivals())
+                    is PathNews.Answering -> OldPath.Answering
+                }
         }
 
     /** The connection cannot follow the socket [asked] awaited: the loop closes it, and the move is refused. */

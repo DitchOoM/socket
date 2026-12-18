@@ -13,6 +13,8 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.conn.NetworkChange
+import com.ditchoom.quic.quiche.core.conn.NetworkWork
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.transport.ApplicationProtocol
@@ -69,6 +71,98 @@ class CoreRehomeKeepsVirtualTests {
                 assertEquals(ECHO, echoed)
                 assertIs<EdgeEnd.Open>(pair.client.connection.end())
                 assertTrue("Migrated" in marks(pair), "the move did not land: ${marks(pair)}")
+            }
+        }
+
+    /**
+     * The network was reported gone and the old socket carries nothing (a dead path), then the same address is reported on
+     * another network. No validation is waited for (RFC 9000 §9.2): the pass that follows the new socket's opening sends
+     * what the outage lost out of it, carrying the stream's data (the echo is back one round trip after the report, which a datagram of only a
+     * PATH_CHALLENGE, the data following on its answer, would make two), and the server hears from the new port one one-way later.
+     */
+    @Test
+    fun aDeadOldPathMovesAtOnceAndTheFirstDatagramOnTheNewSocketCarriesTheLostData() =
+        VirtualPair.with(options) { pair ->
+            cancellingChildren {
+                val serverSide = pair.accept()
+                launch { echoOne(serverSide) }
+                val oldPort = pair.clientPort()
+                pair.deadClientPorts += oldPort
+                pair.client.parts.conn
+                    .submit(NetworkWork(NetworkChange.Gone))
+                var echoed = 0
+                launch { echoed = echo(pair) }
+                pair.runFor(1.seconds)
+                assertEquals(0, echoed, "the dead old socket delivered")
+                val reportedAt = pair.now()
+                pair.report()
+                pair.runUntil(within = 5.seconds) { echoed > 0 }
+                assertEquals(ECHO, echoed)
+                val first = pair.receivedAtServer.first { it.address.port != oldPort && it.at >= reportedAt }
+                val oneWay = pair.oneWay.inWholeNanoseconds
+                assertTrue(
+                    first.at - reportedAt <= oneWay + REPORT_RUN_NANOS,
+                    "the new socket's first datagram waited: ${first.at - reportedAt}",
+                )
+                assertTrue(
+                    pair.now() - reportedAt <= 2 * oneWay + REPORT_RUN_NANOS + 2 * oneWay / 10,
+                    "the echo took more than one round trip after the report: ${pair.now() - reportedAt}",
+                )
+                assertIs<EdgeEnd.Open>(pair.client.connection.end())
+                assertTrue("Migrated" in marks(pair), "the move did not land: ${marks(pair)}")
+            }
+        }
+
+    /**
+     * The move was made at once and the new path then fails validation (the network under the new socket carries nothing
+     * yet): the connection goes back to the old socket, which stays, and the failure is recorded; nothing ends the connection.
+     */
+    @Test
+    fun aMoveMadeAtOnceWhosePathFailsValidationGoesBackToTheOldSocketAndEndsNothing() =
+        VirtualPair.with(options) { pair ->
+            cancellingChildren {
+                val serverSide = pair.accept()
+                launch { echoOne(serverSide) }
+                val oldPort = pair.clientPort()
+                val newPort = oldPort + 1
+                pair.movePorts.addLast(newPort)
+                pair.deadClientPorts += oldPort
+                pair.deadClientPorts += newPort
+                pair.client.parts.conn
+                    .submit(NetworkWork(NetworkChange.Gone))
+                launch { echo(pair) }
+                pair.runFor(1.seconds)
+                pair.report()
+                pair.runFor(5.seconds)
+                assertIs<EdgeEnd.Open>(pair.client.connection.end(), "a failed validation ended the connection")
+                assertTrue("ProbeFailed" in marks(pair), "the failed validation was not recorded: ${marks(pair)}")
+                assertEquals(oldPort, pair.clientPort(), "the connection left its old socket for a path that never validated")
+            }
+        }
+
+    /** The old path carries: the new path is probed beside it, the data never waits, and the old socket is kept until the new one is validated. */
+    @Test
+    fun anAnsweringOldPathKeepsCarryingWhileTheNewPathIsProbed() =
+        VirtualPair.with(options) { pair ->
+            cancellingChildren {
+                val serverSide = pair.accept()
+                launch { echoOne(serverSide) }
+                val oldPort = pair.clientPort()
+                var echoed = 0
+                launch { echoed = echo(pair) }
+                val reportedAt = pair.now()
+                pair.report()
+                pair.runUntil(within = 5.seconds) { echoed > 0 }
+                assertEquals(ECHO, echoed)
+                val oneWay = pair.oneWay.inWholeNanoseconds
+                assertTrue(
+                    pair.now() - reportedAt <= 2 * oneWay + REPORT_RUN_NANOS + 2 * oneWay / 10,
+                    "the echo waited for the new path: ${pair.now() - reportedAt}",
+                )
+                assertTrue(
+                    pair.receivedAtServer.any { it.address.port == oldPort && it.at >= reportedAt },
+                    "the old socket carried nothing",
+                )
             }
         }
 
@@ -189,6 +283,7 @@ class CoreRehomeKeepsVirtualTests {
     private companion object {
         val ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0L)
         const val ECHO = 600
+        const val REPORT_RUN_NANOS = 1_000_000L
         const val IDLE_NANOS = 30_000_000_000L
 
         /** What quiche's idle timeout may add to the limit: its own idle is the shorter of the two ends', never longer. */

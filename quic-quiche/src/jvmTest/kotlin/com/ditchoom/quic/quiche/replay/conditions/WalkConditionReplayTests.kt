@@ -19,8 +19,8 @@ class WalkConditionReplayTests {
     /**
      * Pixel, core-v4: Wi-Fi gone for 12 s and back as a new network with the same address. The pre-fix core (3322c1fa)
      * kept sending from the socket of the old network and ended at the idle timeout; this one reopens the socket on the
-     * new network and echoes again, within two round trips of the network's return: one validates the new socket's path, on a
-     * port of its own, and the echo lost in the outage follows on it.
+     * new network and echoes again, within one round trip: the old path is dead, so the move is made at once and the echo
+     * lost in the outage leaves on the new socket, on a port of its own, in the same pass.
      */
     @Test
     fun aWifiFlapBackOnANewNetworkWithTheSameAddressIsSurvived() {
@@ -31,7 +31,7 @@ class WalkConditionReplayTests {
         val replayed =
             replayTwice(
                 conditions,
-                Expect.Survives(firstEchoWithin = rtt * 2, longestGapAtMost = usable - outage.from + conditions.echoEvery + rtt),
+                Expect.Survives(firstEchoWithin = rtt, longestGapAtMost = usable - outage.from + conditions.echoEvery + rtt),
             )
         assertEquals(1, replayed.moves, "the socket was reopened on the new network once: ${replayed.describe()}")
     }

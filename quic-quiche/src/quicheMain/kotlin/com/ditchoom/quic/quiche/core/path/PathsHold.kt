@@ -29,7 +29,36 @@ internal class MoveWanted(
     val next: NextRung = NextRung.Same,
     /** Why the socket is wanted there: the route's address, or a socket on another network than the one named. */
     val asked: WantCause = WantCause.Route,
+    /** What the connection knew of the path it leaves when the want was made. */
+    val old: OldPath = OldPath.Answering,
 )
+
+/**
+ * What the connection knew of the path it carries on when a want was made. [Dark] is a path that has carried nothing back
+ * since a report or its own silence called it down: [Dark.arrivals] datagrams had reached the client then. It is a fact of
+ * the connection (never a guess about the network), and a move made while it still holds needs no validation to carry data.
+ */
+internal sealed interface OldPath {
+    /** The path answered, or nothing says it does not: it keeps carrying until the new one is validated. */
+    data object Answering : OldPath
+
+    class Dark(
+        val arrivals: Long,
+    ) : OldPath
+}
+
+/** What a report finds of the carrying path's network: reported down with no datagram since, or not. */
+internal enum class Carrying { Alive, Dark }
+
+/** Whether the path a want found [Dark] is still dead with [arrivals] datagrams reached in all: nothing came back since. */
+internal fun OldPath.deadAt(arrivals: Long): Boolean =
+    when (this) {
+        is OldPath.Answering -> false
+        is OldPath.Dark -> this.arrivals == arrivals
+    }
+
+/** This want, made when the connection knew its path as [old]. */
+internal fun MoveWanted.seenAs(old: OldPath): MoveWanted = MoveWanted(bind, prior, network, named, pin, need, next, asked, old)
 
 /** Why a client's socket is wanted where a [MoveWanted] says. */
 internal enum class WantCause {
@@ -121,7 +150,7 @@ internal fun PathKey.sameAddress(other: PathKey): Boolean = family == other.fami
  */
 internal fun MoveWanted.unnamed(): MoveWanted =
     when (pin) {
-        is SocketPin.Default -> MoveWanted(bind, prior, NetworkId.Unidentified, named, need = need, asked = asked)
+        is SocketPin.Default -> MoveWanted(bind, prior, NetworkId.Unidentified, named, need = need, asked = asked, old = old)
         is SocketPin.Network -> this
     }
 

@@ -109,7 +109,24 @@ internal sealed interface Move {
         val from: LocalAddr,
         val to: LocalAddr,
         val toward: MoveWanted,
+        val promotion: Promotion = Promotion.Asked,
     ) : Move
+}
+
+/**
+ * Where a landing stands with the loop's promotion of its socket. A move made at once (the old path was dark) lands before
+ * its path is validated, and the loop is asked to promote the socket only once it is; until then the old socket and its
+ * endpoint stay, so a validation that fails goes back to them.
+ */
+internal sealed interface Promotion {
+    /** The loop was asked to promote the socket. */
+    data object Asked : Promotion
+
+    /** The path is being validated; [failed] earlier validations of this move found no path. */
+    class Validating(
+        val failed: Int,
+        val cadence: Cadence,
+    ) : Promotion
 }
 
 /** Whether the second socket a loop refused was the one a move asked for, which then ended. */

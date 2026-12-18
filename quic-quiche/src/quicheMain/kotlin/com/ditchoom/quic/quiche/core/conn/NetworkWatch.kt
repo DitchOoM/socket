@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.io.loop.Confined
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.path.Carrying
 
 /**
  * What the operating system said about the network, as a connection is told it. Each is a hint: it may make the
@@ -85,6 +86,13 @@ internal class NetworkWatch {
                 watch = Watch.PinnedGone
                 NetworkStep.Probe
             }
+        }
+
+    /** Whether the last report called the network down and no datagram has come since. */
+    fun carrying(): Carrying =
+        when (watch) {
+            Watch.Usable -> Carrying.Alive
+            Watch.NoNetwork, Watch.AddressAbsent, Watch.PinnedGone -> Carrying.Dark
         }
 
     /** The socket moved to a new local address: there is a usable network. */

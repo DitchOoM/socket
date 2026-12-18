@@ -25,13 +25,13 @@ class RehomeConditionTests {
 
     /**
      * The data lost in the outage is resent when the network returns, not once a PING's acknowledgement shows it lost: the
-     * new socket's path is validated by one round trip, and the echo follows on it, so two round trips in all.
+     * old path is dead, so the move is made at once and the echo leaves on the new socket in the same pass, one round trip.
      */
     @Test
     fun theEchoLostInTheOutageIsAnsweredOneRoundTripAfterTheNetworksReturn() {
         for (oneWay in listOf(1.milliseconds, 5.milliseconds, 25.milliseconds)) {
             for (bytes in listOf(PROBE_ECHO_BYTES, 2_000)) {
-                replayTwice(flap(oneWay, bytes), Expect.Survives(firstEchoWithin = oneWay * 4))
+                replayTwice(flap(oneWay, bytes), Expect.Survives(firstEchoWithin = oneWay * 2))
             }
         }
     }
