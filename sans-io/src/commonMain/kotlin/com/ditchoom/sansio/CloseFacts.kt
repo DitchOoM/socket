@@ -19,6 +19,15 @@ public sealed interface CloseAsker {
 
         override fun toString(): String = name
     }
+
+    /** The connection's owner ended, for the reason [end] says: a scope's block returned or threw, a shutdown or a drain. */
+    public class Owner(
+        public val end: ScopeEnd,
+    ) : CloseAsker {
+        override val name: String get() = "Owner(${end.name})"
+
+        override fun toString(): String = name
+    }
 }
 
 /**

@@ -1,0 +1,575 @@
+@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, InternalIoApi::class, ExperimentalCoroutinesApi::class)
+
+package com.ditchoom.transport
+
+import com.ditchoom.buffer.MiB
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.Recorder
+import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.WhenFull
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The owner on fake connections. Every test forces its order: a fake's end waits until the test releases it, the clock moves
+ * only when the test advances it, and the test waits for the step it needs (never a sleep, never a repeat).
+ */
+class ConnectionScopeTests {
+    private val clock = ManualClock()
+    private val config = clock.config()
+    private val log = EventLog()
+
+    private fun fake(
+        name: String,
+        onThrow: OnThrow = OnThrow.Cut,
+        leaves: List<Pair<String, TcpDelivery>> = emptyList(),
+        unseen: Boolean = false,
+    ) = FakeOwned(name, log, onThrow, leaves, unseen)
+
+    private fun ConnectionScope.hold(owned: FakeOwned): Placed = assertNotNull(admit(owned), "the owner is open: ${owned.at}")
+
+    // ---- graceful and immediate -----------------------------------------------------------------------------------
+
+    @Test
+    fun theBlockReturnsItsValueOnlyAfterEverythingOnItEndedGracefully() =
+        runTest {
+            val a = fake("a")
+            var owner: ConnectionScope? = null
+            val result =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    connectionScope(config) {
+                        owner = this
+                        hold(a)
+                        42
+                    }
+                }
+            assertEquals(ScopeEnd.BlockReturned, a.gracefulStarted.await())
+            assertFalse(result.isCompleted, "the goodbye is not done, so the block's caller still waits")
+            a.release.complete(Unit)
+            assertEquals(42, result.await())
+            assertSame(ShutdownReport.Clean, owner!!.awaitEnd())
+            assertEquals(listOf("graceful:a"), log.all)
+        }
+
+    @Test
+    fun aGracefulShutdownStartsTheNewestFirstAndNeverCutsAnything() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val a = fake("a")
+            val b = fake("b")
+            val c = fake("c")
+            scope.hold(a)
+            scope.hold(b)
+            scope.hold(c)
+            val report = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(5.seconds)) }
+            c.gracefulStarted.await()
+            b.gracefulStarted.await()
+            a.gracefulStarted.await()
+            assertEquals(listOf("graceful:c", "graceful:b", "graceful:a"), log.all)
+            a.release.complete(Unit)
+            b.release.complete(Unit)
+            c.release.complete(Unit)
+            assertSame(ShutdownReport.Clean, report.await())
+            assertEquals(listOf("graceful:c", "graceful:b", "graceful:a"), log.all, "nothing was cut")
+        }
+
+    @Test
+    fun anImmediateShutdownWaitsForNobodyAndNamesWhatDidNotArrive() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val a =
+                fake(
+                    "a",
+                    leaves = listOf("m1" to TcpDelivery.NotSent, "m2" to TcpDelivery.SentNoAck, "m3" to TcpDelivery.Acked),
+                    unseen = true,
+                )
+            val b = fake("b")
+            scope.hold(a)
+            scope.hold(b)
+            val report = scope.shutdown(Shutdown.Immediate)
+            assertEquals(listOf("immediate:b:Immediate", "immediate:a:Immediate"), log.all)
+            val incomplete = assertIs<ShutdownReport.Incomplete>(report)
+            assertEquals(1, incomplete.unseen)
+            val one = assertIs<FakeUnfinished>(incomplete.unfinished.single())
+            assertEquals("a", one.at.name)
+            assertSame(UnfinishedWhy.Immediate, one.why)
+            assertEquals(
+                listOf<Pair<String, TcpDelivery>>("m1" to TcpDelivery.NotSent, "m2" to TcpDelivery.SentNoAck, "m3" to TcpDelivery.Acked),
+                one.items,
+            )
+            assertEquals(ScopeEnd.ShutdownCalled, assertIs<ScopeState.Ended>(scope.state).by)
+        }
+
+    @Test
+    fun theReportListsEachItemOfEachConnectionInTheWordsOfItsLayer() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            scope.hold(fake("tcp#1", leaves = listOf("w1" to TcpDelivery.NotSent, "w2" to TcpDelivery.NotSent)))
+            scope.hold(fake("tcp#2", leaves = listOf("w3" to TcpDelivery.SentNoAck)))
+            scope.hold(fake("tcp#3", leaves = listOf("w4" to TcpDelivery.Acked)))
+            val report = assertIs<ShutdownReport.Incomplete>(scope.shutdown(Shutdown.Immediate))
+            val byConnection = report.unfinished.map { assertIs<FakeUnfinished>(it) }.associate { it.at.name to it.items }
+            assertEquals(
+                mapOf(
+                    "tcp#1" to listOf<Pair<String, TcpDelivery>>("w1" to TcpDelivery.NotSent, "w2" to TcpDelivery.NotSent),
+                    "tcp#2" to listOf<Pair<String, TcpDelivery>>("w3" to TcpDelivery.SentNoAck),
+                    "tcp#3" to listOf<Pair<String, TcpDelivery>>("w4" to TcpDelivery.Acked),
+                ),
+                byConnection,
+            )
+        }
+
+    @Test
+    fun theGracefulLimitCutsWhatIsLeftAndTheReportSaysLimitReached() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val stuck = fake("stuck", leaves = listOf("m" to TcpDelivery.SentNoAck))
+            val fine = fake("fine")
+            scope.hold(stuck)
+            scope.hold(fine)
+            val report = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(5.seconds)) }
+            fine.gracefulStarted.await()
+            stuck.gracefulStarted.await()
+            fine.release.complete(Unit)
+            clock.advance(5.seconds)
+            val (_, why) = stuck.immediateStarted.await()
+            assertSame(UnfinishedWhy.LimitReached, why)
+            stuck.gracefulCancelled.await()
+            val incomplete = assertIs<ShutdownReport.Incomplete>(report.await())
+            assertSame(UnfinishedWhy.LimitReached, incomplete.unfinished.single().why)
+            assertFalse(log.all.any { it.startsWith("immediate:fine") }, "what ended in time is not cut")
+        }
+
+    @Test
+    fun aSecondShutdownIsTheSameShutdownAndAnImmediateOneOvertakesTheGracefulOne() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val a = fake("a", leaves = listOf("m" to TcpDelivery.NotSent))
+            scope.hold(a)
+            val first = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(60.seconds)) }
+            a.gracefulStarted.await()
+            val second = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Immediate) }
+            val (_, why) = a.immediateStarted.await()
+            assertSame(UnfinishedWhy.Overtaken, why)
+            val report = first.await()
+            assertSame(report, second.await(), "one shutdown, one report")
+            assertSame(report, scope.shutdown(Shutdown.Graceful()), "after the end, the same report again")
+            assertSame(report, scope.awaitEnd())
+            assertEquals(listOf("graceful:a", "graceful-cancelled:a", "immediate:a:Overtaken"), log.all)
+        }
+
+    // ---- cancel, throw, and the closer that outlives the block ---------------------------------------------------------
+
+    @Test
+    fun aCancelledBlockLeavesAtOnceAndTheGoodbyeIsGracefulInTheBackground() =
+        runTest {
+            val a = fake("a", leaves = listOf("m" to TcpDelivery.NotSent))
+            val inside = CompletableDeferred<ConnectionScope>()
+            val caller =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    connectionScope(config) {
+                        hold(a)
+                        inside.complete(this)
+                        awaitCancellation()
+                    }
+                }
+            val owner = inside.await()
+            caller.cancel()
+            caller.join()
+            // The caller is gone while the fake's graceful end has not been released: it did not wait for it.
+            assertEquals(ScopeEnd.Cancelled, a.gracefulStarted.await())
+            assertTrue(owner.state is ScopeState.Ending, "the goodbye outlives the block")
+            assertFalse(log.all.any { it.startsWith("immediate") }, "cancel is graceful, never a cut")
+            a.release.complete(Unit)
+            assertSame(ShutdownReport.Clean, owner.awaitEnd())
+            assertEquals(ScopeEnd.Cancelled, assertIs<ScopeState.Ended>(owner.state).by)
+        }
+
+    @Test
+    fun aCancelledBlocksGoodbyeStillHasItsLimit() =
+        runTest {
+            val a = fake("a", leaves = listOf("m" to TcpDelivery.SentNoAck))
+            val inside = CompletableDeferred<ConnectionScope>()
+            val caller =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    connectionScope(config, whenCancelled = Shutdown.Graceful(3.seconds)) {
+                        hold(a)
+                        inside.complete(this)
+                        awaitCancellation()
+                    }
+                }
+            val owner = inside.await()
+            caller.cancel()
+            a.gracefulStarted.await()
+            clock.advance(3.seconds)
+            assertSame(UnfinishedWhy.LimitReached, a.immediateStarted.await().second)
+            assertIs<ShutdownReport.Incomplete>(owner.awaitEnd())
+        }
+
+    @Test
+    fun aThrowInTheBlockReachesTheCallerAtOnceAndEachThingEndsAsItsOwnSettingSays() =
+        runTest {
+            val cut = fake("cut", OnThrow.Cut, leaves = listOf("m" to TcpDelivery.NotSent))
+            val finish = fake("finish", OnThrow.Finish)
+            val inside = CompletableDeferred<ConnectionScope>()
+            val thrown =
+                assertFailsWith<IllegalStateException> {
+                    connectionScope(config) {
+                        hold(cut)
+                        hold(finish)
+                        inside.complete(this)
+                        throw IllegalStateException("boom")
+                    }
+                }
+            assertEquals("boom", thrown.message)
+            val owner = inside.await()
+            assertEquals(ScopeEnd.BlockThrew, cut.immediateStarted.await().first)
+            assertSame(UnfinishedWhy.Cut, cut.immediateStarted.await().second)
+            assertEquals(ScopeEnd.BlockThrew, finish.gracefulStarted.await())
+            assertFalse(log.all.any { it.startsWith("immediate:finish") })
+            finish.release.complete(Unit)
+            val report = assertIs<ShutdownReport.Incomplete>(owner.awaitEnd())
+            assertEquals(
+                "cut",
+                report.unfinished
+                    .single()
+                    .at.name,
+            )
+            assertEquals(ScopeEnd.BlockThrew, assertIs<ScopeState.Ended>(owner.state).by)
+        }
+
+    @Test
+    fun aScopeWhoseDefaultIsFinishEndsEverythingGracefullyWhenItsBlockThrows() =
+        runTest {
+            val a = fake("a", OnThrow.Finish)
+            val inside = CompletableDeferred<ConnectionScope>()
+            assertFailsWith<IllegalStateException> {
+                connectionScope(config, onThrow = OnThrow.Finish) {
+                    hold(a)
+                    inside.complete(this)
+                    throw IllegalStateException()
+                }
+            }
+            a.gracefulStarted.await()
+            a.release.complete(Unit)
+            assertSame(ShutdownReport.Clean, inside.await().awaitEnd())
+            assertEquals(OnThrow.Finish, inside.await().onThrow)
+        }
+
+    // ---- nested scopes and groups ---------------------------------------------------------------------------------------
+
+    @Test
+    fun aChildEndsFirstAndItsEndNeverEndsItsParent() =
+        runTest {
+            val outerThing = fake("outer")
+            val innerThing = fake("inner")
+            val outerScope = CompletableDeferred<ConnectionScope>()
+            val innerScope = CompletableDeferred<ConnectionScope>()
+            val parent = ConnectionScope(CoroutineScope(Job()), config)
+            parent.hold(outerThing)
+            val inner =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    parent.connectionScope {
+                        innerScope.complete(this)
+                        hold(innerThing)
+                    }
+                }
+            assertEquals(ScopeEnd.BlockReturned, innerThing.gracefulStarted.await())
+            innerThing.release.complete(Unit)
+            inner.await()
+            assertTrue(parent.state is ScopeState.Open, "a child's end never ends its parent")
+            assertIs<ScopeState.Ended>(innerScope.await().state)
+            assertFalse(outerThing.gracefulStarted.isCompleted)
+            outerScope.complete(parent)
+            val ended = async(start = CoroutineStart.UNDISPATCHED) { parent.shutdown() }
+            outerThing.gracefulStarted.await()
+            outerThing.release.complete(Unit)
+            assertSame(ShutdownReport.Clean, ended.await())
+        }
+
+    @Test
+    fun aParentsEndEndsEveryChildAndTheChildSeesWhy() =
+        runTest {
+            val parent = ConnectionScope(CoroutineScope(Job()), config)
+            val mine = fake("mine")
+            val theirs = fake("theirs")
+            val child = parent.group()
+            child.hold(theirs)
+            parent.hold(mine)
+            val ended = async(start = CoroutineStart.UNDISPATCHED) { parent.shutdown(Shutdown.Graceful(5.seconds)) }
+            val by = theirs.gracefulStarted.await()
+            assertEquals(ScopeEnd.ParentEnded(ScopeEnd.ShutdownCalled).name, by.name)
+            mine.gracefulStarted.await()
+            theirs.release.complete(Unit)
+            mine.release.complete(Unit)
+            assertSame(ShutdownReport.Clean, ended.await())
+            assertEquals(ScopeEnd.ParentEnded(ScopeEnd.ShutdownCalled).name, assertIs<ScopeState.Ended>(child.state).by.name)
+        }
+
+    @Test
+    fun aThrowInAnInnerBlockCutsOnlyTheInnerScopeAndTheOuterGoesOn() =
+        runTest {
+            val outerThing = fake("outer")
+            val innerThing = fake("inner", OnThrow.Cut, leaves = listOf("m" to TcpDelivery.NotSent))
+            val parent = ConnectionScope(CoroutineScope(Job()), config)
+            parent.hold(outerThing)
+            assertFailsWith<IllegalArgumentException> {
+                parent.connectionScope {
+                    hold(innerThing)
+                    throw IllegalArgumentException()
+                }
+            }
+            assertEquals(ScopeEnd.BlockThrew, innerThing.immediateStarted.await().first)
+            assertTrue(parent.state is ScopeState.Open)
+            assertFalse(outerThing.gracefulStarted.isCompleted)
+            assertFalse(outerThing.immediateStarted.isCompleted)
+        }
+
+    @Test
+    fun aParentsBlockThrowingEndsItsChildrenPerTheirOwnSettings() =
+        runTest {
+            val inChild = fake("child-thing", OnThrow.Cut, leaves = listOf("m" to TcpDelivery.SentNoAck))
+            val parentScope = CompletableDeferred<ConnectionScope>()
+            assertFailsWith<IllegalStateException> {
+                connectionScope(config) {
+                    parentScope.complete(this)
+                    group().hold(inChild)
+                    throw IllegalStateException()
+                }
+            }
+            val (by, why) = inChild.immediateStarted.await()
+            assertEquals("ParentEnded(BlockThrew)", by.name)
+            assertSame(UnfinishedWhy.Cut, why)
+            assertIs<ShutdownReport.Incomplete>(parentScope.await().awaitEnd())
+        }
+
+    @Test
+    fun anOpenOnAnEndedOwnerIsRefusedWithScopeEndedAndANestedScopeOnItStartsEnded() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            assertNull(scope.refusal())
+            assertSame(ShutdownReport.Clean, scope.shutdown())
+            val refusal = assertNotNull(scope.refusal())
+            assertEquals(ScopeEnd.ShutdownCalled, refusal.by)
+            assertEquals("Failure/Rejected/ScopeEnded(ShutdownCalled)", refusal.toString())
+            val late = fake("late")
+            assertNull(scope.admit(late))
+            assertEquals(ScopeEnd.ShutdownCalled, scope.refuse(late).by)
+            assertEquals(listOf("immediate:late:Immediate"), log.all, "a refused connection is ended at once, and nothing waits for it")
+            val nested = scope.connectionScope { refusal() }
+            assertEquals("ParentEnded(ShutdownCalled)", assertNotNull(nested).by.name)
+        }
+
+    @Test
+    fun anOwnerThatIsEndingRefusesNewOpensAtOnceAndKeepsTheOnesInFlight() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val a = fake("a")
+            scope.hold(a)
+            val ending = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(60.seconds)) }
+            a.gracefulStarted.await()
+            assertEquals(ScopeEnd.ShutdownCalled, assertNotNull(scope.refusal()).by)
+            assertNull(scope.admit(fake("b")))
+            a.release.complete(Unit)
+            assertSame(ShutdownReport.Clean, ending.await())
+        }
+
+    // ---- drain ------------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun aDrainStartsTheOldestFirstAndSpreadsTheStartsEvenlyOverTheTime() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val oldest = fake("oldest")
+            val middle = fake("middle")
+            val newest = fake("newest")
+            scope.hold(oldest)
+            scope.hold(middle)
+            scope.hold(newest)
+            val drained =
+                async(start = CoroutineStart.UNDISPATCHED) { scope.drain(over = 30.seconds, each = Shutdown.Graceful(600.seconds)) }
+            assertEquals(ScopeEnd.Drained, oldest.gracefulStarted.await())
+            oldest.release.complete(Unit)
+            assertFalse(middle.gracefulStarted.isCompleted)
+            assertFalse(newest.gracefulStarted.isCompleted)
+            assertNotNull(scope.refusal(), "opens are refused from the first moment of a drain")
+            clock.advance(10.seconds)
+            middle.gracefulStarted.await()
+            middle.release.complete(Unit)
+            assertFalse(newest.gracefulStarted.isCompleted)
+            clock.advance(10.seconds)
+            newest.gracefulStarted.await()
+            assertEquals(listOf("graceful:oldest", "graceful:middle", "graceful:newest"), log.all)
+            newest.release.complete(Unit)
+            assertSame(ShutdownReport.Clean, drained.await())
+        }
+
+    @Test
+    fun aDrainEndsAtMostOverPlusTheEachLimitAfterItBegan() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val first = fake("first")
+            val last = fake("last", leaves = listOf("m" to TcpDelivery.SentNoAck))
+            scope.hold(first)
+            scope.hold(last)
+            val drained = async(start = CoroutineStart.UNDISPATCHED) { scope.drain(over = 10.seconds, each = Shutdown.Graceful(5.seconds)) }
+            first.gracefulStarted.await()
+            first.release.complete(Unit)
+            clock.advance(5.seconds)
+            last.gracefulStarted.await()
+            // The last one started at 5 s of the 10 s spread and never finishes: its own 5 s limit counts from its start.
+            clock.advance(5.seconds)
+            assertSame(UnfinishedWhy.LimitReached, last.immediateStarted.await().second)
+            val report = assertIs<ShutdownReport.Incomplete>(drained.await())
+            assertSame(UnfinishedWhy.LimitReached, report.unfinished.single().why)
+        }
+
+    // ---- a stored owner, its config, its facts -------------------------------------------------------------------------
+
+    @Test
+    fun theEndOfTheCoroutineScopeEndsAStoredOwnerInTheBackgroundAsWhenScopeEndsSays() =
+        runTest {
+            val job = Job()
+            val owner = ConnectionScope(CoroutineScope(job), config, whenScopeEnds = Shutdown.Graceful(2.seconds))
+            val a = fake("a")
+            owner.hold(a)
+            assertTrue(owner.state is ScopeState.Open, "an owner outlives nothing until its scope ends")
+            job.cancel()
+            assertEquals(ScopeEnd.Cancelled, a.gracefulStarted.await())
+            a.release.complete(Unit)
+            assertSame(ShutdownReport.Clean, owner.awaitEnd())
+        }
+
+    @Test
+    fun theOwnerCarriesItsConfigAndItsOnThrowToGroupsAndNestedScopesUnlessTheyNameTheirOwn() =
+        runTest {
+            val other = clock.config().withNoDelay()
+            val owner = ConnectionScope(CoroutineScope(Job()), config, OnThrow.Finish)
+            assertSame(config, owner.config)
+            val inherited = owner.group()
+            assertSame(config, inherited.config)
+            assertEquals(OnThrow.Finish, inherited.onThrow)
+            val named = owner.group(other, OnThrow.Cut)
+            assertSame(other, named.config)
+            assertEquals(OnThrow.Cut, named.onThrow)
+            owner.connectionScope {
+                assertSame(config, this.config)
+                assertEquals(OnThrow.Finish, this.onThrow)
+            }
+        }
+
+    @Test
+    fun anOwnerTellsWhenItBeganAndWhatItsEndLeft() =
+        runTest {
+            val recorder = Recorder(1.MiB, WhenFull.DropOldest)
+            val watched = config.observe(Scopes.Info, recorder)
+            val scope = ConnectionScope(CoroutineScope(Job()), watched)
+            scope.hold(fake("a", leaves = listOf("m" to TcpDelivery.NotSent)))
+            scope.shutdown(Shutdown.Immediate)
+            val facts = recorder.recording().of(Scopes).map { it.fact }
+            val asked = assertIs<ScopeShutdownAsked>(facts[0])
+            assertEquals(1, asked.open)
+            assertEquals(ScopeEnd.ShutdownCalled, asked.by)
+            val ended = assertIs<ScopeShutdownEnded>(facts[1])
+            assertEquals(1, ended.unfinished)
+            assertTrue(asked.at.toString().startsWith("scope#"))
+        }
+
+    @Test
+    fun aShutdownThatHangsShowsAsStillWaitingOnTheOwnerShutdown() =
+        runTest {
+            val told = CompletableDeferred<StillWaiting>()
+            val watched = config.observe(Tcp.Warning, Observer { fact -> if (fact is StillWaiting) told.complete(fact) })
+            val scope = ConnectionScope(CoroutineScope(Job()), watched)
+            val stuck = fake("stuck")
+            scope.hold(stuck)
+            val ending = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(600.seconds)) }
+            stuck.gracefulStarted.await()
+            clock.advance(30.seconds)
+            assertEquals(WaitKind.OwnerShutdown, told.await().what)
+            scope.shutdown(Shutdown.Immediate)
+            ending.await()
+        }
+
+    @Test
+    fun theOwnerIsTheAskerOfTheClosesItMakes() {
+        assertEquals("Owner(Drained)", CloseAsker.Owner(ScopeEnd.Drained).name)
+        assertEquals("Owner(ParentEnded(BlockThrew))", CloseAsker.Owner(ScopeEnd.ParentEnded(ScopeEnd.BlockThrew)).name)
+    }
+
+    @Test
+    fun aConnectionThatLeavesOnItsOwnIsNotEndedAgainAndItsSlotIsReused() =
+        runTest {
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val gone = fake("gone")
+            val stays = fake("stays")
+            val placed = scope.hold(gone)
+            scope.hold(stays)
+            scope.leave(placed)
+            val ended = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown() }
+            stays.gracefulStarted.await()
+            stays.release.complete(Unit)
+            ended.await()
+            assertEquals(listOf("graceful:stays"), log.all)
+        }
+
+    @Test
+    fun aCloseThatThrowsIsCloseFailedAndTheOthersStillClose() =
+        runTest {
+            val bad =
+                object : Owned {
+                    override val at =
+                        com.ditchoom.sansio.Where
+                            .Link("bad")
+                    override val onThrow = OnThrow.Cut
+
+                    override suspend fun endGracefully(
+                        by: ScopeEnd,
+                        within: kotlin.time.Duration,
+                    ): OwnedEnd = throw IllegalStateException("close failed")
+
+                    override suspend fun endImmediately(
+                        by: ScopeEnd,
+                        why: UnfinishedWhy,
+                    ): OwnedEnd = throw IllegalStateException("close failed")
+                }
+            val scope = ConnectionScope(CoroutineScope(Job()), config)
+            val good = fake("good")
+            assertNotNull(scope.admit(bad))
+            scope.hold(good)
+            val ended = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown() }
+            good.gracefulStarted.await()
+            good.release.complete(Unit)
+            val report = assertIs<ShutdownReport.Incomplete>(ended.await())
+            val why = assertIs<UnfinishedWhy.CloseFailed>(report.unfinished.single().why)
+            assertEquals(
+                "bad",
+                report.unfinished
+                    .single()
+                    .at.name,
+            )
+            assertNotNull(why.failure)
+            assertContentEquals(listOf("graceful:good"), log.all)
+        }
+}

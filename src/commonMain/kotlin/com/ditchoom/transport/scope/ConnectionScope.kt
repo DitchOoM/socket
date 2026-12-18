@@ -1,0 +1,518 @@
+@file:OptIn(ExperimentalSansIoApi::class, ExperimentalAtomicApi::class, ExperimentalContracts::class)
+
+package com.ditchoom.transport
+
+import com.ditchoom.outcome.End
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.Nanos
+import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.tell
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.supervisorScope
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.InvocationKind
+import kotlin.contracts.contract
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Owns connections, servers, links and pools. Everything opened on it ends when it ends: [shutdown], the end of the
+ * [CoroutineScope] it was made from, or the end of a [connectionScope] block. No `@DslMarker`: a connection's block must be
+ * able to open on its owner.
+ *
+ * ```
+ * connectionScope { connectTcp(host, port) }               // ends with the block, gracefully, and waits
+ * val net = ConnectionScope(serviceScope)                  // a stored owner
+ * net.shutdown(Shutdown.Graceful(5.seconds))               // Clean, or Incomplete with what did not arrive
+ * ```
+ */
+@OptIn(InternalSocketApi::class)
+class ConnectionScope private constructor(
+    /** The config every open on this owner uses unless the open names its own. */
+    val config: TransportConfig,
+    /** What a throw in a block or handler opened here cuts, unless the open says otherwise. */
+    val onThrow: OnThrow,
+    /** How everything ends when the coroutine scope this was made from ends: in the background. */
+    val whenScopeEnds: Shutdown,
+    birth: ScopeState,
+    private val parent: ConnectionScope?,
+) {
+    /** A stored owner of [scope]: when [scope] ends (its coroutines finished), everything on it ends as [whenScopeEnds] says, in the background. */
+    constructor(
+        scope: CoroutineScope,
+        config: TransportConfig = TransportConfig.Default,
+        onThrow: OnThrow = OnThrow.Cut,
+        whenScopeEnds: Shutdown = Shutdown.Graceful(),
+    ) : this(config, onThrow, whenScopeEnds, ScopeState.Open, null) {
+        val job = scope.coroutineContext[Job]
+        if (job != null) tie.store(job.invokeOnCompletion { begin(whenScopeEnds, EndMode.Asked(whenScopeEnds), ScopeEnd.Cancelled, null) })
+    }
+
+    private val serial = serials.fetchAndAdd(1L)
+    private val table = SlotTable()
+    private val current = AtomicReference(birth)
+    private val done = CompletableDeferred<ShutdownReport>()
+    private val tie = AtomicReference<DisposableHandle?>(null)
+    private val inParent = AtomicReference<Placed?>(null)
+
+    init {
+        if (birth is ScopeState.Ended) {
+            table.seal()
+            done.complete(birth.report)
+        }
+    }
+
+    /** Open, ending (and how), or ended (and what it reported). */
+    val state: ScopeState get() = current.load()
+
+    /** What this owner's facts are named by (`scope#3`). */
+    private val at: Where get() = Where.Session("scope#$serial")
+
+    /** A child owner: ends when this one ends, and on its own [shutdown] or [drain]. Never implied. */
+    fun group(
+        config: TransportConfig = this.config,
+        onThrow: OnThrow = this.onThrow,
+    ): ConnectionScope = makeChild(config, onThrow)
+
+    /**
+     * Ends everything on this owner [how], waits, and says what did not arrive. Called again, or from another coroutine: one
+     * shutdown, the same report; the nearer limit wins and [Shutdown.Immediate] overtakes [Shutdown.Graceful]. A caller that
+     * is cancelled leaves; the shutdown goes on.
+     */
+    suspend fun shutdown(how: Shutdown = Shutdown.Graceful()): ShutdownReport {
+        begin(how, EndMode.Asked(how), ScopeEnd.ShutdownCalled, null)
+        return done.await()
+    }
+
+    /**
+     * Ends every connection gracefully, spread evenly over [over] (oldest first), each within [each]'s limit. Opens are
+     * refused at once. Ends after at most [over] plus [each]'s limit. Called on an owner that is already ending, it waits for
+     * that end.
+     */
+    suspend fun drain(
+        over: Duration,
+        each: Shutdown.Graceful = Shutdown.Graceful(),
+    ): ShutdownReport {
+        begin(each, EndMode.Asked(each), ScopeEnd.Drained, over)
+        return done.await()
+    }
+
+    /** Waits for this owner's end, however it came, and answers its report. */
+    suspend fun awaitEnd(): ShutdownReport = done.await()
+
+    // ---- the seam the transports open through ---------------------------------------------------------------------
+
+    /** Why an open must not go on, or null while this owner is open: checked before anything is dialled. Lock-free. */
+    @InternalSocketApi
+    fun refusal(): ScopeEnded? =
+        when (val now = current.load()) {
+            ScopeState.Open -> null
+            is ScopeState.Ending -> ScopeEnded(now.by)
+            is ScopeState.Ended -> ScopeEnded(now.by)
+        }
+
+    /**
+     * Takes [owned] onto this owner after it was dialled: its place, which it must [leave] when it ends on its own, or null when
+     * the owner began ending since the open's first check. Then [refuse] answers the open.
+     */
+    @InternalSocketApi
+    fun admit(owned: Owned): Placed? = table.add(owned)
+
+    /**
+     * Ends [owned], which [admit] refused, at once, and answers what the open answers: [ScopeEnded]. The owner's own end may
+     * be ending it too, so a transport's end must give way to a second one. Nothing waits for it.
+     */
+    @InternalSocketApi
+    suspend fun refuse(owned: Owned): ScopeEnded {
+        val by = refusal()?.by ?: ScopeEnd.ShutdownCalled
+        try {
+            owned.endImmediately(by, UnfinishedWhy.Immediate)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // The connection never reached the app: a close that fails changes nothing for the caller.
+        }
+        return ScopeEnded(by)
+    }
+
+    /** [held] ended on its own: its place is free again. Nothing when the owner's end already took it. */
+    @InternalSocketApi
+    fun leave(held: Placed) {
+        table.leave(held)
+    }
+
+    // ---- ending ---------------------------------------------------------------------------------------------------
+
+    private fun makeChild(
+        config: TransportConfig,
+        onThrow: OnThrow,
+    ): ConnectionScope {
+        val child = ConnectionScope(config, onThrow, Shutdown.Graceful(), ScopeState.Open, this)
+        val placed = admit(ChildOwned(child))
+        if (placed != null) {
+            child.inParent.store(placed)
+            return child
+        }
+        // Opening on an owner that is ending: the child exists, already ended, and every open on it answers ScopeEnded.
+        val by = refusal()?.by ?: ScopeEnd.ShutdownCalled
+        return ConnectionScope(config, onThrow, Shutdown.Graceful(), ScopeState.Ended(ShutdownReport.Clean, ScopeEnd.ParentEnded(by)), this)
+    }
+
+    /** Starts the end, or makes a running one stricter. The one place that moves [current] off [ScopeState.Open]. */
+    private fun begin(
+        how: Shutdown,
+        mode: EndMode,
+        by: ScopeEnd,
+        spread: Duration?,
+    ) {
+        while (true) {
+            when (val now = current.load()) {
+                ScopeState.Open -> {
+                    val next = ScopeState.Ending(how, by, Run(mode, spread, config.clocks.monotonic.now()))
+                    if (current.compareAndSet(now, next)) {
+                        // Sealed on the caller's step: from here no dialled connection is taken onto this owner.
+                        table.seal()
+                        if (how is Shutdown.Graceful && spread == null) arm(next.run, how.within)
+                        closers.launch(CoroutineName("scope-closer")) { runEnd(next) }
+                        return
+                    }
+                }
+                is ScopeState.Ending -> {
+                    escalate(now, how)
+                    return
+                }
+                is ScopeState.Ended -> return
+            }
+        }
+    }
+
+    private fun escalate(
+        now: ScopeState.Ending,
+        how: Shutdown,
+    ) {
+        when (how) {
+            Shutdown.Immediate ->
+                if (now.how !is Shutdown.Immediate) {
+                    now.run.cutoff.complete(UnfinishedWhy.Overtaken)
+                    current.compareAndSet(now, ScopeState.Ending(how, now.by, now.run))
+                }
+            is Shutdown.Graceful -> {
+                val running = now.how
+                if (running is Shutdown.Graceful && how.within < running.within) {
+                    arm(now.run, how.within)
+                    current.compareAndSet(now, ScopeState.Ending(how, now.by, now.run))
+                }
+            }
+        }
+    }
+
+    /** At [within] from now, whatever is still ending is cut: the first limit to pass wins. */
+    private fun arm(
+        run: Run,
+        within: Duration,
+    ) {
+        val clock = config.clocks.monotonic
+        // Read here, on the caller's step, not in the background: the limit counts from the call.
+        val deadline = Nanos(clock.now().raw + within.inWholeNanoseconds)
+        closers.launch(run.timers) {
+            clock.sleepUntil(deadline)
+            run.cutoff.complete(UnfinishedWhy.LimitReached)
+        }
+    }
+
+    private suspend fun runEnd(ending: ScopeState.Ending) {
+        val run = ending.run
+        val clock = config.clocks.monotonic
+        val began = run.began
+        val how = ending.how
+        val taken = table.takeAll()
+        config.watch.tell(Scopes, Level.Info) { ScopeShutdownAsked(at, how, ending.by, taken.size) }
+        closers.launch(run.timers) {
+            clock.sleepUntil(Nanos(began.raw + STILL_WAITING_AFTER.inWholeNanoseconds))
+            config.watch.tell(Tcp, Level.Warning) { StillWaiting(WaitKind.OwnerShutdown, STILL_WAITING_AFTER, at) }
+        }
+        val ends = endAll(run, ending.by, taken)
+        val unfinished = ArrayList<Unfinished>()
+        var unseen = 0
+        for (end in ends) {
+            unfinished.addAll(end.unfinished)
+            unseen += end.unseen
+        }
+        val report = if (unfinished.isEmpty() && unseen == 0) ShutdownReport.Clean else ShutdownReport.Incomplete(unfinished, unseen)
+        current.store(ScopeState.Ended(report, ending.by))
+        val took = (clock.now().raw - began.raw).nanoseconds
+        config.watch.tell(Scopes, Level.Warning) { ScopeShutdownEnded(at, unfinished.size, unseen, took) }
+        run.timers.cancel()
+        tie.exchange(null)?.dispose()
+        parent?.let { p -> inParent.load()?.let { p.leave(it) } }
+        done.complete(report)
+    }
+
+    /** Ends every taken one, in parallel, starting them in a fixed order; none waits for another. */
+    private suspend fun endAll(
+        run: Run,
+        by: ScopeEnd,
+        taken: List<Placed>,
+    ): List<OwnedEnd> {
+        val mode = run.mode
+        val spread = run.spread
+        // A shutdown starts the newest first and the nested scopes before the connections; a drain goes oldest first.
+        val order =
+            if (spread != null) taken else taken.sortedWith(compareBy<Placed> { it.owned !is ChildOwned }.thenByDescending { it.sequence })
+        return coroutineScope {
+            val pending = ArrayList<Deferred<OwnedEnd>>(order.size)
+            val clock = config.clocks.monotonic
+            val first = run.began
+            for ((i, held) in order.withIndex()) {
+                if (spread != null && i > 0) {
+                    clock.sleepUntil(Nanos(first.raw + spread.inWholeNanoseconds * i / order.size))
+                }
+                // Started before the next is: the order of the starts is the order above, on any dispatcher.
+                pending.add(async(start = CoroutineStart.UNDISPATCHED) { endOne(held, run, by, mode) })
+            }
+            pending.map { it.await() }
+        }
+    }
+
+    private suspend fun endOne(
+        held: Placed,
+        run: Run,
+        by: ScopeEnd,
+        mode: EndMode,
+    ): OwnedEnd {
+        val owned = held.owned
+        val end =
+            try {
+                when (mode) {
+                    is EndMode.Asked ->
+                        when (val how = mode.how) {
+                            Shutdown.Immediate -> owned.endImmediately(by, UnfinishedWhy.Immediate)
+                            // A drain's limit counts from each one's own start; a shutdown's, from its call.
+                            is Shutdown.Graceful ->
+                                bounded(owned, run, by, if (run.spread != null) how.within else null) { it.endGracefully(by, how.within) }
+                        }
+                    EndMode.AfterThrow -> bounded(owned, run, by, null) { it.endAfterThrow(by) }
+                }
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                CloseFailedUnfinished.end(owned.at, e)
+            } catch (t: Throwable) {
+                CloseFailedUnfinished.end(owned.at, t)
+            }
+        table.finish(held)
+        return end
+    }
+
+    /** [graceful] until the owner's limit passes or an immediate end overtakes it; then it is cancelled and [Owned.endImmediately] runs. */
+    private suspend fun bounded(
+        owned: Owned,
+        run: Run,
+        by: ScopeEnd,
+        itemLimit: Duration?,
+        graceful: suspend (Owned) -> OwnedEnd,
+    ): OwnedEnd =
+        supervisorScope {
+            val own = CompletableDeferred<UnfinishedWhy>()
+            if (itemLimit != null) {
+                val clock = config.clocks.monotonic
+                val deadline = Nanos(clock.now().raw + itemLimit.inWholeNanoseconds)
+                closers.launch(run.timers) {
+                    clock.sleepUntil(deadline)
+                    own.complete(UnfinishedWhy.LimitReached)
+                }
+            }
+            val attempt = async(start = CoroutineStart.UNDISPATCHED) { graceful(owned) }
+            val cut: UnfinishedWhy? =
+                select {
+                    attempt.onAwait { null }
+                    run.cutoff.onAwait { it }
+                    own.onAwait { it }
+                }
+            if (cut == null) {
+                attempt.await()
+            } else {
+                // The graceful end has unwound before the immediate one starts: two ends never run at once from here.
+                attempt.cancelAndJoin()
+                owned.endImmediately(by, cut)
+            }
+        }
+
+    /** The pieces of one end that outlive nobody: its mode, its limit's [cutoff] and the timers that fire it. */
+    internal class Run(
+        val mode: EndMode,
+        val spread: Duration?,
+        /** The clock's reading when the end began: what a drain's spread and the still-waiting report count from. */
+        val began: Nanos,
+    ) {
+        /** Completed by the first of: a limit passing, an immediate end overtaking. What is left is cut as it says. */
+        val cutoff = CompletableDeferred<UnfinishedWhy>()
+
+        /** The timers of the limits armed for this end; cancelled when it is over. */
+        val timers = Job()
+    }
+
+    /** What one end does to each thing. */
+    internal sealed interface EndMode {
+        class Asked(
+            val how: Shutdown,
+        ) : EndMode
+
+        /** The block threw: each thing ends as its own [OnThrow] says. */
+        data object AfterThrow : EndMode
+    }
+
+    /** A nested owner or group, held by its parent like a connection: it ends as the parent ends it. */
+    private class ChildOwned(
+        val child: ConnectionScope,
+    ) : Owned {
+        override val at: Where.Link get() = Where.Link("scope#${child.serial}")
+        override val onThrow: OnThrow get() = child.onThrow
+
+        override suspend fun endGracefully(
+            by: ScopeEnd,
+            within: Duration,
+        ): OwnedEnd = child.endFor(EndMode.Asked(Shutdown.Graceful(within)), Shutdown.Graceful(within), ScopeEnd.ParentEnded(by))
+
+        override suspend fun endImmediately(
+            by: ScopeEnd,
+            why: UnfinishedWhy,
+        ): OwnedEnd = child.endFor(EndMode.Asked(Shutdown.Immediate), Shutdown.Immediate, ScopeEnd.ParentEnded(by))
+
+        override suspend fun endAfterThrow(by: ScopeEnd): OwnedEnd =
+            child.endFor(EndMode.AfterThrow, Shutdown.Graceful(), ScopeEnd.ParentEnded(by))
+    }
+
+    private suspend fun endFor(
+        mode: EndMode,
+        how: Shutdown,
+        by: ScopeEnd,
+    ): OwnedEnd {
+        begin(how, mode, by, null)
+        return when (val report = done.await()) {
+            ShutdownReport.Clean -> OwnedEnd.Clean
+            is ShutdownReport.Incomplete -> OwnedEnd.of(report.unfinished, report.unseen)
+        }
+    }
+
+    // ---- the block forms --------------------------------------------------------------------------------------------
+
+    internal suspend fun <R> runBlock(
+        whenCancelled: Shutdown,
+        block: suspend ConnectionScope.() -> R,
+    ): R {
+        val result =
+            try {
+                block()
+            } catch (e: CancellationException) {
+                // The caller leaves at once; the goodbye goes on in the background, within the limit.
+                begin(whenCancelled, EndMode.Asked(whenCancelled), ScopeEnd.Cancelled, null)
+                throw e
+            } catch (t: Throwable) {
+                begin(Shutdown.Graceful(), EndMode.AfterThrow, ScopeEnd.BlockThrew, null)
+                throw t
+            }
+        begin(Shutdown.Graceful(), EndMode.Asked(Shutdown.Graceful()), ScopeEnd.BlockReturned, null)
+        try {
+            done.await()
+        } catch (e: CancellationException) {
+            begin(whenCancelled, EndMode.Asked(whenCancelled), ScopeEnd.Cancelled, null)
+            throw e
+        }
+        return result
+    }
+
+    internal companion object {
+        private val serials = AtomicLong(0L)
+
+        /** A shutdown still going after this long is told to the observer as a wait. */
+        private val STILL_WAITING_AFTER: Duration = 30.seconds
+
+        /** The library's one background scope: the only place running work outlives the caller that no longer waits for it. */
+        private val closers = CoroutineScope(SupervisorJob() + blockingWork + CoroutineName("scope-closers"))
+
+        fun forBlock(
+            config: TransportConfig,
+            onThrow: OnThrow,
+        ): ConnectionScope = ConnectionScope(config, onThrow, Shutdown.Graceful(), ScopeState.Open, null)
+    }
+}
+
+/** An [Unfinished] for a close that threw: the one thing an owner can say about a connection it knows nothing of. */
+private class CloseFailedUnfinished(
+    override val at: Where.Link,
+    override val why: UnfinishedWhy,
+) : Unfinished {
+    companion object {
+        fun end(
+            at: Where.Link,
+            cause: Throwable,
+        ): OwnedEnd = OwnedEnd.of(CloseFailedUnfinished(at, UnfinishedWhy.CloseFailed(End.Threw(cause))))
+    }
+}
+
+/** [block] with a new owner; when [block] returns, everything opened on it ends gracefully, and this waits for that. */
+suspend fun <R> connectionScope(
+    config: TransportConfig = TransportConfig.Default,
+    onThrow: OnThrow = OnThrow.Cut,
+    whenCancelled: Shutdown = Shutdown.Graceful(),
+    block: suspend ConnectionScope.() -> R,
+): R {
+    contract { callsInPlace(block, InvocationKind.EXACTLY_ONCE) }
+    return ConnectionScope.forBlock(config, onThrow).runBlock(whenCancelled, block)
+}
+
+/** A nested owner: a child of this one, with its settings unless named. Ends first; this owner's shutdown ends it too. */
+suspend fun <R> ConnectionScope.connectionScope(
+    config: TransportConfig = this.config,
+    onThrow: OnThrow = this.onThrow,
+    whenCancelled: Shutdown = Shutdown.Graceful(),
+    block: suspend ConnectionScope.() -> R,
+): R {
+    contract { callsInPlace(block, InvocationKind.EXACTLY_ONCE) }
+    @OptIn(InternalSocketApi::class)
+    val child = group(config, onThrow)
+    return child.runBlock(whenCancelled, block)
+}
+
+/** Open, ending (and how), or ended (and what it reported). */
+sealed interface ScopeState {
+    data object Open : ScopeState
+
+    @ConsistentCopyVisibility
+    data class Ending internal constructor(
+        val how: Shutdown,
+        val by: ScopeEnd,
+        internal val run: ConnectionScope.Run,
+    ) : ScopeState {
+        override fun toString(): String = "Ending($how, $by)"
+    }
+
+    @ConsistentCopyVisibility
+    data class Ended internal constructor(
+        val report: ShutdownReport,
+        val by: ScopeEnd,
+    ) : ScopeState {
+        override fun toString(): String = "Ended($report, $by)"
+    }
+}

@@ -278,6 +278,17 @@ sealed interface com.ditchoom.sansio/CloseAsker { // com.ditchoom.sansio/CloseAs
     abstract val name // com.ditchoom.sansio/CloseAsker.name|{}name[0]
         abstract fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseAsker.name.<get-name>|<get-name>(){}[0]
 
+    final class Owner : com.ditchoom.sansio/CloseAsker { // com.ditchoom.sansio/CloseAsker.Owner|null[0]
+        constructor <init>(com.ditchoom.sansio/ScopeEnd) // com.ditchoom.sansio/CloseAsker.Owner.<init>|<init>(com.ditchoom.sansio.ScopeEnd){}[0]
+
+        final val end // com.ditchoom.sansio/CloseAsker.Owner.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.sansio/ScopeEnd // com.ditchoom.sansio/CloseAsker.Owner.end.<get-end>|<get-end>(){}[0]
+        final val name // com.ditchoom.sansio/CloseAsker.Owner.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseAsker.Owner.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/CloseAsker.Owner.toString|toString(){}[0]
+    }
+
     final object App : com.ditchoom.sansio/CloseAsker { // com.ditchoom.sansio/CloseAsker.App|null[0]
         final val name // com.ditchoom.sansio/CloseAsker.App.name|{}name[0]
             final fun <get-name>(): kotlin/String // com.ditchoom.sansio/CloseAsker.App.name.<get-name>|<get-name>(){}[0]
@@ -598,6 +609,57 @@ sealed interface com.ditchoom.sansio/RecordingEdit { // com.ditchoom.sansio/Reco
 sealed interface com.ditchoom.sansio/ReplayTraced : com.ditchoom.sansio/Observed // com.ditchoom.sansio/ReplayTraced|null[0]
 
 sealed interface com.ditchoom.sansio/Replayable : com.ditchoom.sansio/Kept // com.ditchoom.sansio/Replayable|null[0]
+
+sealed interface com.ditchoom.sansio/ScopeEnd { // com.ditchoom.sansio/ScopeEnd|null[0]
+    abstract val name // com.ditchoom.sansio/ScopeEnd.name|{}name[0]
+        abstract fun <get-name>(): kotlin/String // com.ditchoom.sansio/ScopeEnd.name.<get-name>|<get-name>(){}[0]
+
+    final class ParentEnded : com.ditchoom.sansio/ScopeEnd { // com.ditchoom.sansio/ScopeEnd.ParentEnded|null[0]
+        constructor <init>(com.ditchoom.sansio/ScopeEnd) // com.ditchoom.sansio/ScopeEnd.ParentEnded.<init>|<init>(com.ditchoom.sansio.ScopeEnd){}[0]
+
+        final val name // com.ditchoom.sansio/ScopeEnd.ParentEnded.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/ScopeEnd.ParentEnded.name.<get-name>|<get-name>(){}[0]
+        final val parent // com.ditchoom.sansio/ScopeEnd.ParentEnded.parent|{}parent[0]
+            final fun <get-parent>(): com.ditchoom.sansio/ScopeEnd // com.ditchoom.sansio/ScopeEnd.ParentEnded.parent.<get-parent>|<get-parent>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/ScopeEnd.ParentEnded.toString|toString(){}[0]
+    }
+
+    final object BlockReturned : com.ditchoom.sansio/ScopeEnd { // com.ditchoom.sansio/ScopeEnd.BlockReturned|null[0]
+        final val name // com.ditchoom.sansio/ScopeEnd.BlockReturned.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/ScopeEnd.BlockReturned.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/ScopeEnd.BlockReturned.toString|toString(){}[0]
+    }
+
+    final object BlockThrew : com.ditchoom.sansio/ScopeEnd { // com.ditchoom.sansio/ScopeEnd.BlockThrew|null[0]
+        final val name // com.ditchoom.sansio/ScopeEnd.BlockThrew.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/ScopeEnd.BlockThrew.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/ScopeEnd.BlockThrew.toString|toString(){}[0]
+    }
+
+    final object Cancelled : com.ditchoom.sansio/ScopeEnd { // com.ditchoom.sansio/ScopeEnd.Cancelled|null[0]
+        final val name // com.ditchoom.sansio/ScopeEnd.Cancelled.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/ScopeEnd.Cancelled.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/ScopeEnd.Cancelled.toString|toString(){}[0]
+    }
+
+    final object Drained : com.ditchoom.sansio/ScopeEnd { // com.ditchoom.sansio/ScopeEnd.Drained|null[0]
+        final val name // com.ditchoom.sansio/ScopeEnd.Drained.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/ScopeEnd.Drained.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/ScopeEnd.Drained.toString|toString(){}[0]
+    }
+
+    final object ShutdownCalled : com.ditchoom.sansio/ScopeEnd { // com.ditchoom.sansio/ScopeEnd.ShutdownCalled|null[0]
+        final val name // com.ditchoom.sansio/ScopeEnd.ShutdownCalled.name|{}name[0]
+            final fun <get-name>(): kotlin/String // com.ditchoom.sansio/ScopeEnd.ShutdownCalled.name.<get-name>|<get-name>(){}[0]
+
+        final fun toString(): kotlin/String // com.ditchoom.sansio/ScopeEnd.ShutdownCalled.toString|toString(){}[0]
+    }
+}
 
 sealed interface com.ditchoom.sansio/ScrubContents { // com.ditchoom.sansio/ScrubContents|null[0]
     final class Overwrite : com.ditchoom.sansio/ScrubContents { // com.ditchoom.sansio/ScrubContents.Overwrite|null[0]
