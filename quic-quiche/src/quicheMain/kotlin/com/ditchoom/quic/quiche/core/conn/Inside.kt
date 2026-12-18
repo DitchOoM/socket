@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.path.SecondLoss
 import com.ditchoom.quic.quiche.core.path.Served
 import com.ditchoom.quic.quiche.core.path.Want
 import com.ditchoom.quic.quiche.core.path.WantCause
+import com.ditchoom.quic.quiche.core.path.seenAs
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.stream.StreamTable
 import com.ditchoom.quic.quiche.core.time.LoopClock
@@ -119,12 +120,14 @@ internal class Inside(
             is Life.Running -> Unit
             is Life.Closing, is Life.Over -> return
         }
+        // Read before the report is taken: it says the network is there, which is not a datagram from the peer.
+        val old = c.oldPath()
         turn.network(clock.now(), NetworkChange.Rehomed)
         when (c.reopens(wanted)) {
             Served.Already -> return
             Served.Not -> Unit
         }
-        when (c.want(clock.now(), wanted)) {
+        when (c.want(clock.now(), wanted.seenAs(old))) {
             Want.Moving, Want.Waiting, Want.Unconfirmed, Want.Skipped -> Unit
             // Never answered to an optional want: the old path works until its own end says otherwise.
             Want.NoUsablePath -> Unit

@@ -11,6 +11,7 @@ import com.ditchoom.quic.quiche.core.life.Life
 import com.ditchoom.quic.quiche.core.life.PeerAddress
 import com.ditchoom.quic.quiche.core.life.RetiredId
 import com.ditchoom.quic.quiche.core.life.SpareId
+import com.ditchoom.quic.quiche.core.path.OldPath
 import com.ditchoom.quic.quiche.core.path.Outgoing
 import com.ditchoom.quic.quiche.core.path.PathRead
 import com.ditchoom.quic.quiche.core.path.PathStep
@@ -196,6 +197,13 @@ internal fun ConnParts.reopenKept(now: Nanos) {
     flight.path(now, PathMark.ReopenKept)
     probeNow()
 }
+
+/** Inside: what the connection knows of the path it carries on, before a report is taken ([ClientPaths.oldPath]). */
+internal fun ConnParts.oldPath(): OldPath =
+    when (val paths = slots.paths) {
+        is Paths.Client -> paths.paths.oldPath(network.carrying())
+        is Paths.Server -> OldPath.Answering
+    }
 
 /** How an end quiche reported reads: a client's idle timeout as its move reads it ([ClientPaths.idleEnd]). */
 internal fun Paths.endOf(end: ConnEnd): ConnEnd =

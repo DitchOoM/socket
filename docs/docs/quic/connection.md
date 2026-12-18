@@ -268,8 +268,13 @@ Only the socket's own final error, the connection's close, the peer, or the idle
   platform reports that network lost, it probes its socket and waits until the socket fails for good, the network returns, or
   the idle timeout ends it as `Network.Lost`.
 - A report that the socket's address is now on another network has the library open a new socket on the same address and a
-  fresh port (never the old port: no address is shared with the old socket, on any platform). The old socket keeps carrying
-  until the new one's path is validated, then it is left and drained as any left socket is. A refused new socket, or a
+  fresh port (never the old port: no address is shared with the old socket, on any platform). Nothing waits a round trip for
+  it. When the old path is dark (the network was reported gone, or the path was read silent, and nothing has come back since),
+  the connection moves at once: its data, what the outage lost included, leaves from the new socket in the same pass and the
+  peer validates the path while it replies (RFC 9000 §9.2); if that path then fails validation, the connection goes back to
+  the old socket and probes the new path again, and nothing ends. When the old path still answers, the new path is probed
+  beside it and the old socket keeps carrying until the new one is validated. Either way the old socket is then left and
+  drained as any left socket is. A refused new socket, or a
   connection that cannot move now (no spare connection id from the peer, the peer forbids migration), leaves the old socket
   carrying: the connection probes it at once and waits, and the flight records `ReopenKept`. Only the carrying socket's own
   final failure (`QuicSocketFault.ReopenRefused` when the report finds it closed) or the idle timeout end it afterwards.

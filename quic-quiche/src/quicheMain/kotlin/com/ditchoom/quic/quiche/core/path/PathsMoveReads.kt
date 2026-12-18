@@ -83,7 +83,12 @@ internal fun Move.readOn(on: SocketTicket): ReadOn =
 internal fun Move.address(): PeerAddress =
     when (this) {
         is Move.Probing, is Move.Stranded -> PeerAddress.Unvalidated
-        is Move.Settled, is Move.Asked, is Move.Landing -> PeerAddress.Validated
+        is Move.Landing ->
+            when (promotion) {
+                is Promotion.Validating -> PeerAddress.Unvalidated
+                is Promotion.Asked -> PeerAddress.Validated
+            }
+        is Move.Settled, is Move.Asked -> PeerAddress.Validated
     }
 
 /**
@@ -138,7 +143,12 @@ internal fun Move.moving(held: HeldMove): Moving =
 /** How many bytes quiche may write into one datagram while this move stands. */
 internal fun Move.window(full: Window): Window =
     when (this) {
-        is Move.Settled, is Move.Asked, is Move.Landing -> full
+        is Move.Settled, is Move.Asked -> full
+        is Move.Landing ->
+            when (promotion) {
+                is Promotion.Validating -> full.whileValidating()
+                is Promotion.Asked -> full
+            }
         is Move.Probing, is Move.Stranded -> full.whileValidating()
     }
 
@@ -169,7 +179,15 @@ internal fun Move.offerWake(sink: WakeSink) =
             sink.offer(cadence.abandonAt)
         }
         is Move.Asked -> sink.offer(abandonAt)
-        is Move.Settled, is Move.Landing -> Unit
+        is Move.Landing ->
+            when (val now = promotion) {
+                is Promotion.Validating -> {
+                    sink.offer(now.cadence.challengeDue)
+                    sink.offer(now.cadence.abandonAt)
+                }
+                is Promotion.Asked -> Unit
+            }
+        is Move.Settled -> Unit
     }
 
 /**

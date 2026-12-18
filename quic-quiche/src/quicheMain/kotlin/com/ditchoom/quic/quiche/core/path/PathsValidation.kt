@@ -58,7 +58,85 @@ internal class MoveValidation(
             is Move.Probing -> follow(now, moving)
             is Move.Stranded -> reprobe(now, moving)
             is Move.Asked -> unanswered(now, moving)
-            is Move.Settled, is Move.Landing -> PathStep.Steady
+            is Move.Landing ->
+                when (val promotion = moving.promotion) {
+                    is Promotion.Validating -> settle(now, moving, promotion)
+                    is Promotion.Asked -> PathStep.Steady
+                }
+            is Move.Settled -> PathStep.Steady
+        }
+
+    /**
+     * A move made before its path was validated (the old path was dark): once the path validates the loop is asked to
+     * promote its socket; one that fails, or is not answered by its cadence's end, takes quiche back to the old path, which
+     * keeps its socket, and the new endpoint is probed again later. Nothing here ends the connection.
+     */
+    private fun settle(
+        now: Nanos,
+        landing: Move.Landing,
+        validating: Promotion.Validating,
+    ): PathStep =
+        when (events.verdict(landing.to.key)) {
+            PathVerdict.Validated -> {
+                costs.promote(landing.to.socket)
+                state.stands(Move.Landing(landing.from, landing.to, landing.toward, Promotion.Asked))
+                PathStep.Steady
+            }
+            PathVerdict.Failed -> fallBack(now, landing, validating)
+            PathVerdict.Undecided -> {
+                when {
+                    now.value >= validating.cadence.abandonAt.value -> fallBack(now, landing, validating)
+                    now.value < validating.cadence.challengeDue.value -> PathStep.Steady
+                    else ->
+                        when (peer.probe(landing.to)) {
+                            is ProbeOutcome.Probed -> {
+                                state.stands(
+                                    Move.Landing(
+                                        landing.from,
+                                        landing.to,
+                                        landing.toward,
+                                        Promotion.Validating(validating.failed, validating.cadence.challenged(now)),
+                                    ),
+                                )
+                                PathStep.Challenged
+                            }
+                            is ProbeOutcome.Rejected -> fallBack(now, landing, validating)
+                        }
+                }
+            }
+            PathVerdict.Unreadable -> PathStep.Steady
+        }
+
+    /**
+     * The new path did not validate: quiche goes back to the old path (what the new one had in flight is resent there),
+     * and the endpoint is probed again later; the [ABANDON_AFTER_FAILURES]th time with the old path answering it is given up.
+     * Where quiche will not go back, the move stays and is challenged anew.
+     */
+    private fun fallBack(
+        now: Nanos,
+        landing: Move.Landing,
+        validating: Promotion.Validating,
+    ): PathStep =
+        when (peer.migrate(landing.from)) {
+            is MigrateOutcome.Migrated -> {
+                peer.requeue(landing.to)
+                silence.newPath(now)
+                val retry = validationRetryAt(now, validating.failed + 1)
+                val stranded = Move.Stranded(landing.from, landing.to, Unprobed.ValidationFailed, retry, landing.toward)
+                if (retry.failed >= ABANDON_AFTER_FAILURES && state.carryingHeard == Answered.Yes) {
+                    state.stands(Move.Settled(costs.abandon(stranded)))
+                    PathStep.Abandoned
+                } else {
+                    state.stands(stranded)
+                    PathStep.ProbeFailed
+                }
+            }
+            is MigrateOutcome.Rejected -> {
+                state.stands(
+                    Move.Landing(landing.from, landing.to, landing.toward, Promotion.Validating(validating.failed, q.cadenceFrom(now))),
+                )
+                PathStep.Steady
+            }
         }
 
     /** An ask the loop has not answered by its [Move.Asked.abandonAt] is given up, its socket closed ([MoveCosts.abandon]). */

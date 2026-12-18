@@ -44,6 +44,9 @@ internal enum class MoveAnswer {
     /** The new endpoint's path is being validated, or has no spare id to be. */
     Following,
 
+    /** The old path was dark: quiche migrated to the new endpoint at once, its path still being validated. */
+    FollowingAtOnce,
+
     /** The peer forbade migration: the connection cannot follow its socket, and stays. */
     Refused,
 
