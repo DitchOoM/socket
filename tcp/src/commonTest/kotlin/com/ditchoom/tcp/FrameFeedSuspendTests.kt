@@ -495,7 +495,13 @@ class FrameFeedSuspendTests {
                 // A reply past the cap leaves from memory of its own: the buffer stays what it was.
                 feed.pass(chunk(3))
                 assertEquals(1, port.writes.size)
-                assertEquals(100_000, port.writes.single().second.remaining())
+                assertEquals(
+                    100_000,
+                    port.writes
+                        .single()
+                        .second
+                        .remaining(),
+                )
                 assertEquals(4_096, feed.replyBufferBytes)
                 // Many small passes: it shrinks, a step at a time.
                 repeat(600) { feed.pass(chunk(1)) }

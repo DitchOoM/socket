@@ -37,7 +37,6 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TcpFrameHandler
 import com.ditchoom.transport.TcpListener
-import com.ditchoom.transport.TcpReply
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.CompletableDeferred
@@ -79,8 +78,7 @@ private class Ping(
 
 private open class PingCodec(
     private val size: Int = FRAME,
-) :
-    Codec<Ping>,
+) : Codec<Ping>,
     FrameDetector {
     override val wireSize: WireSize = WireSize.exact(size.bytes)
 
@@ -196,7 +194,14 @@ fun main(args: Array<String>) {
         val trips = args[5].toInt()
         println("# arm=$arm host=$host jdk=${System.getProperty("java.version")} cpus=${Runtime.getRuntime().availableProcessors()}")
         when (arm) {
-            "tcp-recv", "tcp-try", "tcp-susp", "tcp-direct", "tcp-susp-more", "tcp-susp-yield", "tcp-reply" -> tcpClient(arm, host, port, warm, trips)
+            "tcp-recv", "tcp-try", "tcp-susp", "tcp-direct", "tcp-susp-more", "tcp-susp-yield", "tcp-reply" ->
+                tcpClient(
+                    arm,
+                    host,
+                    port,
+                    warm,
+                    trips,
+                )
             "quic-recv", "quic-cb" -> quicClient(arm, host, port, warm, trips)
             else -> error("arm $arm")
         }

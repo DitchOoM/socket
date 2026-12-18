@@ -3,9 +3,9 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.KiB
 import com.ditchoom.outcome.End
 import kotlinx.coroutines.Runnable
 

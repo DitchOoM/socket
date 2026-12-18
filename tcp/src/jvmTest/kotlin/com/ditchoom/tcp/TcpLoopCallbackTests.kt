@@ -263,6 +263,7 @@ class TcpLoopCallbackTests {
             try {
                 val codec = TickCodec(WireSize.exact(16.bytes), DecodeCost.Parse)
                 val log = CopyOnWriteArrayList<String>()
+                val firstStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
 
                 fun name() = Thread.currentThread().name.let { if (it.startsWith("io-loop")) "loop" else "worker" }
                 val big = BufferFactory.Default.allocate((16 * 1024 * 1024).bytes)
@@ -270,6 +271,7 @@ class TcpLoopCallbackTests {
                 big.resetForRead()
                 wire.served.receiveFrames(codec) { t: Tick, reply ->
                     log += "${t.id}:start:${name()}"
+                    if (t.id == 1) firstStarted.complete(Unit)
                     when (t.id) {
                         // The peer does not read: the socket takes part of it and the handler waits for the loop to say the rest went.
                         1 -> {
@@ -290,7 +292,8 @@ class TcpLoopCallbackTests {
                     reply.trySend(t, codec)
                 }
                 wire.client.write(tick(1, 8), codec).orReturn { error("send $it") }
-                kotlinx.coroutines.delay(300)
+                withTimeout(20.seconds) { firstStarted.await() }
+                // 16 MiB is more than the two socket buffers hold: the send cannot finish before the peer reads.
                 assertEquals(listOf("1:start:loop"), log.toList(), "the handler waits while the peer does not read")
                 var got = 0L
                 while (got < 16L * 1024 * 1024) {
@@ -299,7 +302,9 @@ class TcpLoopCallbackTests {
                 withTimeout(20.seconds) { while ("1:sent:loop" !in log) kotlinx.coroutines.delay(5) }
                 for (id in 2..3) {
                     wire.client.write(tick(id, 8), codec).orReturn { error("send $it") }
-                    withTimeout(20.seconds) { while (log.none { it.startsWith("$id:") && it.split(':')[1] != "start" }) kotlinx.coroutines.delay(5) }
+                    withTimeout(
+                        20.seconds,
+                    ) { while (log.none { it.startsWith("$id:") && it.split(':')[1] != "start" }) kotlinx.coroutines.delay(5) }
                 }
                 assertEquals(
                     listOf("1:start:loop", "1:sent:loop", "2:start:loop", "2:foreign:worker", "3:start:loop", "3:yield:loop"),

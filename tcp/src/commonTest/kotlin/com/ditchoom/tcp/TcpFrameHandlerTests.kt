@@ -172,7 +172,12 @@ class TcpFrameHandlerTests {
             wire.open()
             try {
                 val codec = TickCodec()
-                val big = TickCodec(com.ditchoom.buffer.codec.WireSize.exact(2_048.bytes), com.ditchoom.io.decode.DecodeCost.Parse)
+                val big =
+                    TickCodec(
+                        com.ditchoom.buffer.codec.WireSize
+                            .exact(2_048.bytes),
+                        com.ditchoom.io.decode.DecodeCost.Parse,
+                    )
                 val refused =
                     wire.served.receiveFrames(codec, maxReplyBytes = 1_024.bytes, replies = listOf(big)) { _: Tick, _ -> }
                 assertEquals(TcpReceiving.NotReceiving.ReplyTooLarge(2_048.bytes, 1_024.bytes), refused)

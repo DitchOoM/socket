@@ -177,7 +177,9 @@ internal class TcpSeat(
             object : LoopTask() {
                 override fun run(loop: ChannelLoop) = block.run()
 
-                override fun gone(end: LoopStopped) = kotlinx.coroutines.Dispatchers.Default.dispatch(kotlin.coroutines.EmptyCoroutineContext, block)
+                override fun gone(end: LoopStopped) =
+                    kotlinx.coroutines.Dispatchers.Default
+                        .dispatch(kotlin.coroutines.EmptyCoroutineContext, block)
             },
         )
     }
