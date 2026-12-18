@@ -224,12 +224,21 @@ static void check_chain(sec_protocol_options_t _Nonnull sec_options, int32_t sec
         dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
 }
 
+// The TCP options of a TransportConfig on [tcp_options], for a dialled connection and a listener's accepted ones alike
+// (a listener's parameters are the template NW copies onto each accepted connection).
+static void apply_tcp_options(nw_protocol_options_t _Nonnull tcp_options, bool no_delay, bool keep_alive)
+{
+    nw_tcp_options_set_no_delay(tcp_options, no_delay);
+    nw_tcp_options_set_enable_keepalive(tcp_options, keep_alive);
+}
+
 static nw_parameters_t _Nonnull create_tcp_parameters(
     NSString * _Nullable sni_override,
     int32_t security,
     NSArray<NSData *> * _Nullable anchors,
     int32_t timeout_seconds,
     bool no_delay,
+    bool keep_alive,
     NSArray<NSString *> * _Nullable alpn,
     NSArray * _Nullable identity)
 {
@@ -239,7 +248,7 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
             NW_PARAMETERS_DISABLE_PROTOCOL,
             ^(nw_protocol_options_t _Nonnull tcp_options) {
                 nw_tcp_options_set_connection_timeout(tcp_options, timeout_seconds);
-                nw_tcp_options_set_no_delay(tcp_options, no_delay);
+                apply_tcp_options(tcp_options, no_delay, keep_alive);
             });
         return params;
     }
@@ -262,7 +271,7 @@ static nw_parameters_t _Nonnull create_tcp_parameters(
         },
         ^(nw_protocol_options_t _Nonnull tcp_options) {
             nw_tcp_options_set_connection_timeout(tcp_options, timeout_seconds);
-            nw_tcp_options_set_no_delay(tcp_options, no_delay);
+            apply_tcp_options(tcp_options, no_delay, keep_alive);
         });
     // A resumed session's certificate is not looked at again, and the verify block is not called. Sessions are kept by
     // privacy context, endpoint host and port, so each set of checks keeps its own: one made with fewer checks must not be
@@ -290,6 +299,7 @@ nw_connection_t _Nullable nw_helper_create_tcp_connection(
     NSArray<NSData *> * _Nullable anchor_certificates,
     int32_t timeout_seconds,
     NSNumber * _Nonnull no_delay,
+    NSNumber * _Nonnull keep_alive,
     NSArray<NSString *> * _Nullable alpn,
     NSArray * _Nullable identity)
 {
@@ -297,7 +307,7 @@ nw_connection_t _Nullable nw_helper_create_tcp_connection(
         [[NSString stringWithFormat:@"%u", port] UTF8String]);
     NSString *sni_override = strcmp(host, server_name) == 0 ? nil : [NSString stringWithUTF8String:server_name];
     nw_parameters_t params = create_tcp_parameters(
-        sni_override, security, anchor_certificates, timeout_seconds, no_delay.boolValue, alpn, identity);
+        sni_override, security, anchor_certificates, timeout_seconds, no_delay.boolValue, keep_alive.boolValue, alpn, identity);
     return nw_connection_create(endpoint, params);
 }
 
@@ -556,11 +566,13 @@ int32_t nw_helper_send_tcp_gather(
 // Server listener
 // ============================================================
 
-nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog)
+nw_listener_t _Nullable nw_helper_create_listener(int32_t port, int32_t backlog, bool no_delay, bool keep_alive)
 {
     nw_parameters_t params = nw_parameters_create_secure_tcp(
         NW_PARAMETERS_DISABLE_PROTOCOL,
-        NW_PARAMETERS_DEFAULT_CONFIGURATION);
+        ^(nw_protocol_options_t _Nonnull tcp_options) {
+            apply_tcp_options(tcp_options, no_delay, keep_alive);
+        });
 
     nw_listener_t listener;
     if (port < 0) {
@@ -615,7 +627,9 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
     NSArray<NSString *> * _Nullable alpn,
     int32_t min_minor,
     int32_t client_auth,
-    NSData * _Nullable client_anchors_pem)
+    NSData * _Nullable client_anchors_pem,
+    bool no_delay,
+    bool keep_alive)
 {
     if (identity_of_holder(identity) == nil) return NULL;
     NSArray<NSData *> *anchors = nil;
@@ -638,7 +652,9 @@ nw_listener_t _Nullable nw_helper_create_tls_listener(
                 check_client_chain(sec_options, anchors);
             }
         },
-        NW_PARAMETERS_DEFAULT_CONFIGURATION);
+        ^(nw_protocol_options_t _Nonnull tcp_options) {
+            apply_tcp_options(tcp_options, no_delay, keep_alive);
+        });
 
     nw_listener_t listener;
     if (port < 0) {

@@ -15,6 +15,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_protocol
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_version
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_peer_certificates
+import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientCertificateRejectedException
@@ -69,6 +70,7 @@ internal class AppleServerTls private constructor(
     fun createListener(
         port: Int,
         backlog: Int,
+        io: IoTuning,
     ): nw_listener_t =
         nw_helper_create_tls_listener(
             port = port,
@@ -78,6 +80,8 @@ internal class AppleServerTls private constructor(
             min_minor = if (config.minimumVersion == MinimumTlsVersion.Tls13) 3 else 2,
             client_auth = if (requiresClientCertificate) ServerClientAuthRequired else ServerClientAuthNone,
             client_anchors_pem = clientAnchorsPem,
+            no_delay = io.noDelay,
+            keep_alive = io.keepAlive,
         )
 
     /** The TLS state of a connection whose handshake [conn] completed. */

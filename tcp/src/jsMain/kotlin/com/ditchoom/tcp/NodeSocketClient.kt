@@ -37,6 +37,7 @@ import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TcpOption
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
@@ -564,9 +565,7 @@ class NodeTcpConnection internal constructor(
         }
         isClosed = false
         this@NodeTcpConnection.netSocket = netSocket
-        if (TcpOption.NoDelay in config.io.options) {
-            netSocket.setNoDelay(true)
-        }
+        netSocket.applyTcpOptions(config.io)
         netSocket.on("data") { data ->
             val buffer = PlatformBuffer.wrapNodeBuffer(data)
             received(netSocket, buffer, buffer.remaining())
@@ -631,4 +630,10 @@ private sealed interface NodeEndpoint {
         DialTarget {
         override val host: String get() = dialAddress.ip
     }
+}
+
+/** The TCP options of [io] on this socket: a dialled one's, and an accepted one's (`withNoDelay` is a server's too). */
+internal fun Socket.applyTcpOptions(io: IoTuning) {
+    if (TcpOption.NoDelay in io.options) setNoDelay(true)
+    if (TcpOption.KeepAlive in io.options) setKeepAlive(true)
 }
