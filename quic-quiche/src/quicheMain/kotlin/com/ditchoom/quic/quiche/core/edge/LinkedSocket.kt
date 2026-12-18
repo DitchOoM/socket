@@ -44,6 +44,12 @@ internal sealed interface NativeLinks {
         val probe: (DatagramLink) -> SocketProbe,
         /** What the loop's poller watches: read each time the socket is added or removed, so a socket that changed under it is the one watched. */
         val watch: (() -> LinkWaits) -> SocketRef,
+        /**
+         * Whether a client's sockets are opened unconnected and name the peer on each batch. Only where a connected socket's batch send can
+         * wait for kernel memory (macOS: `sendmsg_x` on a connected datagram socket sleeps, an unconnected one takes the per-message path
+         * that returns ENOBUFS instead).
+         */
+        val unconnectedClients: Boolean = false,
     ) : NativeLinks
 }
 
@@ -58,6 +64,8 @@ internal class LinkedSocket(
     /** The peer every socket of this connection is connected to, as a second socket's spec names it. */
     val peer: PathKey,
     val buffers: SocketBuffers,
+    /** The sockets are unconnected, naming [peer] on each send and dropping what arrives from any other address. */
+    val unconnected: Boolean,
 )
 
 /**
@@ -79,7 +87,7 @@ internal fun openLinkedSocket(
             is NativeLinks.Absent -> return LinkedOpen.NotLinked
             is NativeLinks.Engine -> available
         }
-    val spec = specOf(bind, peer.peer, buffers)
+    val spec = specOf(bind, peer.peer, buffers, links.unconnectedClients)
     return when (val opened = links.engine.open(spec)) {
         is Opened.Refused -> raise(Raised.Thrown(LinkSocketRefused(opened.refusal)), QuicCloseCircumstance.HandshakeFailed)
         is Opened.Link -> {
@@ -91,7 +99,7 @@ internal fun openLinkedSocket(
                 }
             LinkedOpen.Linked(
                 StackSocket.Linked(
-                    LinkedSocket(opened, links, peer.peer, buffers),
+                    LinkedSocket(opened, links, peer.peer, buffers, links.unconnectedClients),
                     io,
                     SocketBound(opened.local.toPathKey(), GrantedBuffers(buffers, receive, send)),
                 ),
@@ -117,10 +125,11 @@ internal fun specOf(
     bind: PathKey,
     peer: PathKey,
     buffers: SocketBuffers,
+    unconnected: Boolean,
 ): LinkSpec =
     LinkSpec(
         local = bind.toPeerKey(),
-        peering = Peering.Connected(peer.toPeerKey()),
+        peering = if (unconnected) Peering.Unconnected else Peering.Connected(peer.toPeerKey()),
         binding = NetworkBinding.DefaultRoute,
         share = PortShare.Alone,
         buffers = SocketBufferSizes.Sized(send = buffers.sendBytes.bytes, receive = buffers.receiveBytes.bytes),
@@ -138,11 +147,12 @@ internal fun LinkedSocket.io(): LinkBatchIo =
                 // A radio's network is the platform's to pin; the epoll engine opens on the default route only.
                 is SocketPin.Network -> BesideLink.Unpinnable
                 is SocketPin.Default ->
-                    when (val made = links.engine.open(specOf(bind, peer, buffers))) {
+                    when (val made = links.engine.open(specOf(bind, peer, buffers, unconnected))) {
                         is Opened.Link -> BesideLink.Made(made, made.local.toPathKey())
                         is Opened.Refused -> BesideLink.Refused(Thrown(LinkSocketRefused(made.refusal)))
                     }
             }
         },
         links.probe,
+        unconnectedTo = if (unconnected) peer else null,
     )

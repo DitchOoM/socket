@@ -106,6 +106,8 @@ internal class LinkBatchIo(
     private val besides: (carrying: Opened.Link, bind: PathKey, pin: SocketPin) -> BesideLink,
     /** Whether the socket under a link is still open: the platform reads its channel or its descriptor. */
     private val probing: (DatagramLink) -> SocketProbe,
+    /** The one address an unconnected socket speaks to: named on every send, and the only one whose datagrams are kept. Null for a connected socket. */
+    private val unconnectedTo: PathKey? = null,
     private val maxCachedPeers: Int = MAX_CACHED_TARGETS,
 ) : DatagramBatchIo {
     override val capability: BatchCapability = BatchCapability.OneByOne
@@ -149,7 +151,7 @@ internal class LinkBatchIo(
             val ticket = batch.socketOf(n)
             val target =
                 when (val to = batch.targetOf(n)) {
-                    is SendTarget.ConnectedPeer -> PeerKey.Unknown
+                    is SendTarget.ConnectedPeer -> if (unconnectedTo == null) PeerKey.Unknown else peerOf(unconnectedTo)
                     is SendTarget.ServerReply -> peerOf(to.to)
                 }
             sendRecords.set(memory, batch.offsetOf(n), batch.lengthOf(n), target)
@@ -242,7 +244,13 @@ internal class LinkBatchIo(
                 into.giveBack(buffer)
                 break
             }
-            into.received(buffer, slot.length, pathOf(slot.peer), ArrivedOn.Unreported)
+            val from = pathOf(slot.peer)
+            if (unconnectedTo != null && from != unconnectedTo) {
+                // What a connected socket's kernel would have filtered out.
+                into.giveBack(buffer)
+                continue
+            }
+            into.received(buffer, slot.length, from, ArrivedOn.Unreported)
             got++
         }
         return if (got + cut > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing

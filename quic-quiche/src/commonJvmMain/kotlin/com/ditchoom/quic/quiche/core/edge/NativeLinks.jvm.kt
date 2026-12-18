@@ -38,5 +38,9 @@ internal actual fun nativeLinks(): NativeLinks {
                 },
             )
         },
+        unconnectedClients = isMacOs,
     )
 }
+
+/** macOS: where a connected datagram socket's batch send can wait for kernel memory and an unconnected one cannot. */
+private val isMacOs: Boolean = System.getProperty("os.name").lowercase().let { "mac" in it || "darwin" in it }
