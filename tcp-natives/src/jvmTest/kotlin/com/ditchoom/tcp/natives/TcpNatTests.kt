@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.natives
 
+import org.junit.Assume.assumeTrue
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.ServerSocketChannel
@@ -26,14 +27,19 @@ class TcpNatTests {
         }
     }
 
+    /** The kernel tests run where the loader's host table has a library; [aHostWithNoLibraryIsRefusedByTheLoaderByName] covers the rest. */
+    private fun requireBuiltHost() = assumeTrue("tcpnat is not built for this host", runCatching { TcpNatHost.ofThisJvm() }.isSuccess)
+
     private fun bindings(): List<TcpNat> =
         buildList {
+            requireBuiltHost()
             add(TcpNatLibrary.jni())
             if (Runtime.version().feature() >= 21) add(TcpNatLibrary.open())
         }
 
     @Test
     fun theRuntimePicksTheBindingItsJdkHas() {
+        requireBuiltHost()
         val expected = if (Runtime.version().feature() >= 21) TcpNat.Backend.Ffm else TcpNat.Backend.Jni
         assertEquals(expected, TcpNatLibrary.open().backend)
     }
@@ -120,6 +126,18 @@ class TcpNatTests {
     }
 
     @Test
+    fun aHostWithNoLibraryIsRefusedByTheLoaderByName() {
+        val host = runCatching { TcpNatHost.ofThisJvm() }
+        if (host.isSuccess) {
+            assertTrue(host.getOrThrow().resource.contains(host.getOrThrow().directory))
+        } else {
+            val refusal = assertFailsWith<TcpNatLoadRefusal.NoLibraryForHost> { TcpNatLibrary.open() }
+            assertEquals(System.getProperty("os.name"), refusal.osName)
+            assertEquals(null, refusal.artifact)
+        }
+    }
+
+    @Test
     fun anAbiVersionThatIsNotTheBindingsIsRefusedWithBothNumbers() {
         TcpNatLibrary.checkAbi(TcpNatLibrary.ABI_VERSION)
         val refusal = assertFailsWith<TcpNatLoadRefusal.AbiMismatch> { TcpNatLibrary.checkAbi(TcpNatLibrary.ABI_VERSION + 1) }
@@ -135,6 +153,7 @@ class TcpNatTests {
 
     @Test
     fun aLibraryThatLacksAnExportIsRefusedNamingIt() {
+        requireBuiltHost()
         if (Runtime.version().feature() < 21) return
         val refusal =
             assertFailsWith<TcpNatLoadRefusal.MissingSymbol> {

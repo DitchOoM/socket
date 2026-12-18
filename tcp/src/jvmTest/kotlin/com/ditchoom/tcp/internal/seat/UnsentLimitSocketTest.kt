@@ -6,7 +6,9 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.loop.ChannelLoop
+import com.ditchoom.tcp.natives.TcpNatHost
 import com.ditchoom.tcp.natives.TcpNatLibrary
+import com.ditchoom.tcp.natives.TcpNatLoadRefusal
 import com.ditchoom.transport.NoLimitReason
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -21,6 +23,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -34,6 +37,10 @@ class UnsentLimitSocketTest {
     private class Rig(
         limited: Boolean,
     ) : AutoCloseable {
+        init {
+            assumeNativesBuiltForThisHost()
+        }
+
         val listener: ServerSocketChannel = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
         val client: SocketChannel = SocketChannel.open(listener.localAddress)
         val peer: SocketChannel = listener.accept()
@@ -75,6 +82,32 @@ class UnsentLimitSocketTest {
     }
 
     private val chunk = 64 * 1024
+
+    @Test
+    fun aHostTheLibraryIsNotBuiltForAnswersWithTheTypedReasons() {
+        val host = runCatching { TcpNatHost.ofThisJvm() }
+        val rig = ServerSocketChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
+        rig.use { listener ->
+            SocketChannel.open(listener.localAddress).use { client ->
+                client.configureBlocking(false)
+                val opened = openUnsentSocket(client)
+                if (host.isSuccess) {
+                    // A built host: the loader names a host, and the TCP side did not refuse it as unsupported.
+                    assertTrue(host.getOrThrow().resource.isNotEmpty())
+                    assertTrue(
+                        opened !is UnsentOpened.Refused || opened.why !is NoLimitReason.UnsupportedHost,
+                        "a host tcpnat is built for is never refused as unsupported: $opened",
+                    )
+                } else {
+                    val refusal = assertIs<TcpNatLoadRefusal.NoLibraryForHost>(host.exceptionOrNull())
+                    assertFailsWith<TcpNatLoadRefusal.NoLibraryForHost> { TcpNatLibrary.open() }
+                    assertEquals(System.getProperty("os.name"), refusal.osName)
+                    val refused = assertIs<UnsentOpened.Refused>(opened, "no library for this host: no limit")
+                    assertIs<NoLimitReason.UnsupportedHost>(refused.why)
+                }
+            }
+        }
+    }
 
     /** Writes [chunk]-byte buffers until [total] bytes were accepted, counting each accepted one in [accepted]. */
     private fun kotlinx.coroutines.CoroutineScope.writer(

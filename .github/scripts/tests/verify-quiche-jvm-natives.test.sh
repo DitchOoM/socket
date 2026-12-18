@@ -32,6 +32,8 @@ pe = b"MZ" + bytes(58) + struct.pack("<I", 64) + b"PE\0\0" + struct.pack("<HHIII
 pe += struct.pack("<H", 0x20B) + bytes(238)
 so = ["libquiche.so", "libquiche_jni.so"]
 dylib = ["libquiche.dylib", "libquiche_jni.dylib"]
+tcpnat = {"linux-x64": "libditchoom_tcpnat.so", "linux-arm64": "libditchoom_tcpnat.so",
+          "macos-x64": "libditchoom_tcpnat.dylib", "macos-arm64": "libditchoom_tcpnat.dylib"}
 qnet = {"linux-x64": "libditchoom_qnet.so", "linux-arm64": "libditchoom_qnet.so",
         "macos-x64": "libditchoom_qnet.dylib", "macos-arm64": "libditchoom_qnet.dylib"}
 platforms = {
@@ -59,12 +61,18 @@ for platform, (binary, names) in platforms.items():
     if platform in qnet:
         with zipfile.ZipFile(path("udp-natives-" + platform, "jar"), "w") as jar:
             jar.writestr("META-INF/native/%s/%s" % (platform, qnet[platform]), binary)
+    if platform in tcpnat:
+        with zipfile.ZipFile(path("tcp-natives-" + platform, "jar"), "w") as jar:
+            jar.writestr("META-INF/native/%s/%s" % (platform, tcpnat[platform]), binary)
 with open(path("quic-quiche-natives-all", "pom"), "w") as pom:
     for platform in platforms:
         pom.write("<artifactId>quic-quiche-natives-%s</artifactId>\n" % platform)
 with open(path("udp-natives-all", "pom"), "w") as pom:
     for platform in qnet:
         pom.write("<artifactId>udp-natives-%s</artifactId>\n" % platform)
+with open(path("tcp-natives-all", "pom"), "w") as pom:
+    for platform in tcpnat:
+        pom.write("<artifactId>tcp-natives-%s</artifactId>\n" % platform)
 with zipfile.ZipFile(path("quic-jvm", "jar"), "w") as jar:
     jar.writestr("com/ditchoom/quic/quiche/QuicheApi.class", b"x")
 PY
@@ -99,6 +107,19 @@ fails_with "a platform whose qnet artifact was not published" "missing udp-nativ
 repository "$work/repo"
 : > "$group/quic-quiche-natives-linux-arm64/1.0.0/quic-quiche-natives-linux-arm64-1.0.0.pom"
 fails_with "a quiche artifact that does not bring its qnet artifact" "quic-quiche-natives-linux-arm64 does not bring udp-natives-linux-arm64"
+
+repository "$work/repo"
+rm -r "$group/tcp-natives-macos-arm64"
+fails_with "a platform whose tcp artifact was not published" "missing tcp-natives-macos-arm64"
+
+repository "$work/repo"
+zip -q -d "$(jar tcp-natives-linux-x64)" META-INF/native/linux-x64/libditchoom_tcpnat.so
+fails_with "an artifact without libditchoom_tcpnat" "missing META-INF/native/linux-x64/libditchoom_tcpnat.so"
+
+repository "$work/repo"
+grep -v macos-x64 "$group/tcp-natives-all/1.0.0/tcp-natives-all-1.0.0.pom" > "$work/pom"
+mv "$work/pom" "$group/tcp-natives-all/1.0.0/tcp-natives-all-1.0.0.pom"
+fails_with "tcp-natives-all without a platform" "tcp-natives-all does not bring tcp-natives-macos-x64"
 
 repository "$work/repo"
 mkdir -p "$work/META-INF/native/macos-x64"
