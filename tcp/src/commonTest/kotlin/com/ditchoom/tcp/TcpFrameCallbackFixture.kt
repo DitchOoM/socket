@@ -48,6 +48,7 @@ internal class TickCodec(
     override val wireSize: WireSize = WireSize.atLeast(HEADER.bytes),
     override val decodeCost: DecodeCost = DecodeCost.Parse,
     private val onDecode: () -> Unit = {},
+    private val onLook: (available: Int) -> Unit = {},
 ) : Codec<Tick>,
     ViewCodec<Tick>,
     FrameDetector,
@@ -93,6 +94,14 @@ internal class TickCodec(
     }
 
     override fun frameSize(
+        stream: StreamProcessor,
+        baseOffset: Int,
+    ): FrameSize {
+        onLook(stream.available())
+        return frameSizeOf(stream, baseOffset)
+    }
+
+    private fun frameSizeOf(
         stream: StreamProcessor,
         baseOffset: Int,
     ): FrameSize =

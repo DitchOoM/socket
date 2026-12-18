@@ -27,7 +27,6 @@ import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpReceiving
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.receiveFrames
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -84,11 +83,13 @@ class TcpLoopCallbackTests {
                     },
                 )
                 val sizes = listOf(1 to 48, 2 to 64 * 1024, 3 to 48, 4 to 112)
+                val answered = ArrayList<Int>()
                 for ((id, payload) in sizes) {
+                    // One frame at a time: the next is sent once the last was answered, so each arrives in a pass of its own.
                     wire.client.write(tick(id, payload), codec).orReturn { error("send $it") }
-                    delay(100.milliseconds)
+                    answered += withTimeout(20.seconds) { readIds(wire, codec, 1) }
                 }
-                assertEquals(listOf(1, 2, 3, 4), withTimeout(20.seconds) { readIds(wire, codec, 4) })
+                assertEquals(listOf(1, 2, 3, 4), answered)
                 val onLoop = threads.map { it.substringBefore(':').toInt() to it.substringAfter(':').startsWith("io-loop") }
                 // The 64 KiB frame left the loop; once the worker caught up the stage went back, so the frames after it ran on the loop again.
                 assertEquals(listOf(1 to true, 2 to false, 3 to true, 4 to true), onLoop, "$threads")

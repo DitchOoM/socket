@@ -123,9 +123,10 @@ fun <T, C> TcpConnection.receiveFrames(
     replyBytes: ByteCount = DEFAULT_REPLY_BYTES,
     callback: TcpFrameCallback<T>,
 ): TcpReceiving where C : Decoder<T>, C : FrameDetector {
-    val reads = (this as ByteIn).scopedReads as? SocketReads
-    val memory = reads?.receiveMemory ?: this.memory
-    val clock = reads?.receiveClock ?: com.ditchoom.io.MonotonicClock
+    // Every socket's reads are a SocketReads: its injected memory and clock are the callback's, and what it counts is the observer's.
+    val reads = (this as ByteIn).scopedReads as? SocketReads ?: error("receiveFrames needs a connection made by this library")
+    val memory = reads.receiveMemory
+    val clock = reads.receiveClock
     val feed =
         FrameFeed(
             decoder = codec,
@@ -136,10 +137,11 @@ fun <T, C> TcpConnection.receiveFrames(
             memory = memory,
             clock = clock,
             replyBytes = replyBytes,
-            watch = { took, bound -> reads?.loopCallbackHeld(took, bound) },
-            sent = { count -> reads?.repliesSent(count) },
+            watch = { took, bound -> reads.loopCallbackHeld(took, bound) },
+            sent = { count -> reads.repliesSent(count) },
+            received = { bytes -> reads.counted(bytes) },
             failed = { thrown ->
-                reads?.threw(thrown)
+                reads.threw(thrown)
                 abort()
             },
         )
@@ -197,8 +199,11 @@ class FrameFeed<T>(
     replyBytes: ByteCount,
     private val watch: (took: kotlin.time.Duration, bound: kotlin.time.Duration) -> Unit,
     private val sent: (Long) -> Unit,
+    private val received: (ReadBuffer) -> Unit,
     private val failed: (Throwable) -> Unit,
     private val policy: DecodePolicy = DecodePolicy.Measured,
+    /** Where a frame too large for the connection's thread runs: its own scope, so a test can drive it on virtual time. */
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default),
 ) {
     private val bound = maxFrameBytes.toIntClamped()
     private val look = FrameLook()
@@ -236,9 +241,6 @@ class FrameFeed<T>(
     private val paused = AtomicBoolean(false)
     private val reported = AtomicInt(0)
 
-    /** The worker's own scope for large frames; its jobs never outlive the connection's end. */
-    private val scope = CoroutineScope(Dispatchers.Default)
-
     /** Whether the decoder may run on the connection's thread at all: only a view codec's value is safe to lend. */
     private val onLoopAllowed = decoder is ViewCodec<*>
 
@@ -250,6 +252,7 @@ class FrameFeed<T>(
         inPass.store(1)
         try {
             if (over.load()) return false
+            received(chunk)
             if (stage.load() != LOOP && enqueue(chunk)) return keepReading()
             try {
                 if (assemble(chunk, onLoop = true) == Stopped.NeedsWorker) handOver()

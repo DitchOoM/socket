@@ -17,13 +17,11 @@ import com.ditchoom.transport.TcpFrameCallback
 import com.ditchoom.transport.TcpReceiving
 import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -74,7 +72,9 @@ class TcpFrameCallbackTests {
             val wire = Wire(leakedConfig())
             wire.open()
             try {
-                val codec = TickCodec()
+                // The receiver's look at the first 5 bytes is what says they arrived alone: the rest is sent after it.
+                val sawPartial = CompletableDeferred<Unit>()
+                val codec = TickCodec(onLook = { available -> if (available == 5) sawPartial.complete(Unit) })
                 var calls = 0
                 wire.served.receiveFrames(codec) { tick: Tick, reply ->
                     calls++
@@ -88,7 +88,7 @@ class TcpFrameCallbackTests {
                 // The first bytes must reach the receiver alone: the rest follows once they have.
                 wire.client.write(whole).orReturn { error("send $it") }
                 whole.setLimit(total)
-                delay(150.milliseconds)
+                withTimeout(10.seconds) { sawPartial.await() }
                 wire.client.write(whole).orReturn { error("send $it") }
                 assertEquals(listOf(7), withTimeout(10.seconds) { readTicks(wire, codec, 1) })
                 assertEquals(1, calls)
