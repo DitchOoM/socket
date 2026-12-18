@@ -1768,7 +1768,8 @@ subprojects {
 
 // Evidence for later performance analysis, opt-in with `-PjfrEvidence` (CI's JVM test lanes pass it; local runs do not):
 // every test JVM records with Java Flight Recorder's DEFAULT profile (settings=default, not profile: low overhead) and
-// writes one file per fork, build/jvm-logs/jfr-<task>-<pid>.jfr, when it exits. Open with `jfr print --events
+// writes one file per fork, build/jvm-logs/jfr-<task>/hotspot-pid-<pid>-id-<n>-<time>.jfr, when it exits (a directory as the
+// filename: JDK 17 leaves `%p` in a file name as it is, so the lane on a JDK 17 launcher kept one file named `jfr-<task>-%p.jfr`). Open with `jfr print --events
 // jdk.ExecutionSample <file>` or JDK Mission Control (TESTING_STRATEGY.md, "CI performance evidence").
 // Left out, on purpose: lincheckTest (Lincheck fails open under another JVM agent), every allocation gate task, any
 // task named *Allocation* (coreAllocationTest, jvmAllocationC1Test, http3AllocationTest: they assert exact bytes in a JVM that must stay as production runs it),
@@ -1787,7 +1788,10 @@ if (oomEvidence) {
             val logs = layout.buildDirectory.dir("jvm-logs")
             val worker = this
             val task = name
-            doFirst { logs.get().asFile.mkdirs() }
+            doFirst {
+                logs.get().asFile.mkdirs()
+                logs.get().dir("jfr-$task").asFile.mkdirs()
+            }
             jvmArgumentProviders.add(
                 CommandLineArgumentProvider {
                     val dir =
@@ -1800,7 +1804,7 @@ if (oomEvidence) {
                     val recorder =
                         if (jfrEvidence) {
                             listOf(
-                                "-XX:StartFlightRecording=filename=$dir/jfr-$task-%p.jfr,settings=default,dumponexit=true,maxsize=64m",
+                                "-XX:StartFlightRecording=filename=$dir/jfr-$task,settings=default,dumponexit=true,maxsize=64m",
                                 "-XX:FlightRecorderOptions=repository=$dir/jfr-chunks",
                             )
                         } else {
