@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.channelOf
 import com.ditchoom.quic.quiche.link.linkOver
 import java.net.InetSocketAddress
@@ -19,6 +21,7 @@ import kotlin.test.assertTrue
  */
 class LinkBatchIoTests {
     private val opened = ArrayList<DatagramChannel>()
+    private val slab = ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM)
 
     @AfterTest
     fun closeAll() = opened.forEach { it.close() }
@@ -37,7 +40,7 @@ class LinkBatchIoTests {
     @Test
     fun aSecondSocketIsALinkOnAPortOfItsOwnAndThePromotionLeavesTheOldOneReadUntilItIsClosed() {
         val first = client(server().localAddress as InetSocketAddress)
-        val io = linkOver(first)
+        val io = linkOver(first, slab)
         val firstPort = (first.localAddress as InetSocketAddress).port
         val beside = assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default))
         assertNotEquals(firstPort, beside.local.port, "the second socket shares the first one's port")
@@ -57,7 +60,7 @@ class LinkBatchIoTests {
 
     @Test
     fun aSecondSocketOpenedWhileOneIsOpenClosesTheEarlierOne() {
-        val io = linkOver(client(server().localAddress as InetSocketAddress))
+        val io = linkOver(client(server().localAddress as InetSocketAddress), slab)
         assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default))
         val earlier = channelOf(io.secondWaits())
         assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(2), SocketPin.Default))
@@ -68,13 +71,15 @@ class LinkBatchIoTests {
     @Test
     fun aClosedCarryingSocketProbesClosed() {
         val first = client(server().localAddress as InetSocketAddress)
-        val io = linkOver(first)
+        val io = linkOver(first, slab)
         assertEquals(SocketProbe.Open, io.probe())
         first.close()
         assertEquals(SocketProbe.Closed, io.probe())
     }
 
     private companion object {
+        const val SLOTS = 4
+        const val DATAGRAM = 1500
         val LOOPBACK_ANY = PathKey(family = 4, port = 0, hi = 0L, lo = 0x7F000001L)
     }
 }

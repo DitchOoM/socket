@@ -110,7 +110,7 @@ internal fun jdkSocketIo(
         is SocketRole.Client ->
             when (clientIo) {
                 ClientIo.Link -> {
-                    val link = linkOver(socket.socket.channel, maxPeersCached)
+                    val link = linkOver(socket.socket.channel, role.slab(), maxPeersCached)
                     return SocketIo(
                         link,
                         SocketRefs(

@@ -27,6 +27,10 @@ import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listenerTable
 import com.ditchoom.quic.quiche.isWildcard
+import com.ditchoom.quic.quiche.link.LinkSlabFailed
+import com.ditchoom.quic.quiche.link.ReceiveSlab
+import com.ditchoom.quic.quiche.link.SlabMade
+import com.ditchoom.quic.quiche.link.SlabSource
 import com.ditchoom.quic.tuning.UdpBatching
 
 /**
@@ -141,13 +145,31 @@ internal fun StackSocket.readiness(): Readiness =
 
 /** Whose socket an io serves: a client's connection, or a server's listener, whose sends a [SocketTable] routes. */
 internal sealed interface SocketRole {
-    data object Client : SocketRole
+    /** A client's connection; [slabs] makes the block its socket receives into, if the socket is a link. */
+    class Client(
+        val slabs: SlabSource,
+    ) : SocketRole
 
     /** A listener's, with a table of [slots]: its own and one per socket it may open beside itself. */
     class Server(
         val slots: Int,
+        val slabs: SlabSource,
     ) : SocketRole
 }
+
+/** What makes the block a link of this role receives into. */
+internal fun SocketRole.slabsOf(): SlabSource =
+    when (this) {
+        is SocketRole.Client -> slabs
+        is SocketRole.Server -> slabs
+    }
+
+/** The loop's receive slab for a link of [role], or the connect's typed failure when the factory cannot make it. */
+internal fun SocketRole.slab(): ReceiveSlab =
+    when (val made = slabsOf().slab()) {
+        is SlabMade.Made -> made.slab
+        is SlabMade.Failed -> raise(Raised.Thrown(LinkSlabFailed(made.failure)), QuicCloseCircumstance.HandshakeFailed)
+    }
 
 /** A socket's batch io and the handles its loop's poller watches. */
 internal class SocketIo(
@@ -179,7 +201,7 @@ internal fun StackSocket.ioOf(
             SocketIo(native, SocketRefs(descriptorRef(native), secondDescriptorRef(native)))
         }
         is StackSocket.Linked -> {
-            val link = socket.io()
+            val link = socket.io(role.slab())
             SocketIo(link, SocketRefs(socket.links.watch { link.carryingWaits() }, socket.links.watch { link.secondWaits() }))
         }
         is StackSocket.Network -> nwSocketIo(this, wake)

@@ -20,6 +20,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.link.BesideLink
 import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.toPathKey
 import com.ditchoom.quic.quiche.link.toPeerKey
 import com.ditchoom.transport.NetworkBinding
@@ -164,7 +165,7 @@ internal fun specOf(
 
 /** The io of a linked socket: a second socket is a link of the same engine, on a port of its own, connected to the same peer. */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
-internal fun LinkedSocket.io(): LinkBatchIo =
+internal fun LinkedSocket.io(slab: ReceiveSlab): LinkBatchIo =
     LinkBatchIo(
         opened,
         { _, bind, pin ->
@@ -179,5 +180,6 @@ internal fun LinkedSocket.io(): LinkBatchIo =
             }
         },
         links.probe,
+        slab,
         unconnectedTo = if (clients == ClientSockets.UnconnectedNamingPeer) peer else null,
     )

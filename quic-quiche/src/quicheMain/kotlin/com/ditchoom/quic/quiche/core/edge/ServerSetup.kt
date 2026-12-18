@@ -65,6 +65,7 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.encodeToNative
+import com.ditchoom.quic.quiche.link.SlabSource
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.PassCounter
 import com.ditchoom.sansio.SystemEntropy
@@ -161,7 +162,14 @@ internal class ServerSetup(
         val sends = listOf(send.storage) + lanes.storages()
         // The plan is made before the listener's table: its slots are the sockets the bounds and descriptors left allow.
         val plan = socket.listenerPlan(config.socketBounds, config.sockets, memory)
-        val socketIo = socket.ioOf(sends, MAX_PEERS_CACHED, PeerKeys.SERVER_SETS, SocketRole.Server(plan.bounds.slots), poller::wake)
+        val socketIo =
+            socket.ioOf(
+                sends,
+                MAX_PEERS_CACHED,
+                PeerKeys.SERVER_SETS,
+                SocketRole.Server(plan.bounds.slots, SlabSource(limits, factory).also { memory.alsoReleases(it::free) }),
+                poller::wake,
+            )
         moved(SetupOwner.Opened(memory, poller, quicheConfig, socketIo.io))
         return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, batches.receive, backlog, scratch, plan, moved)
     }

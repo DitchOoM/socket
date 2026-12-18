@@ -35,6 +35,7 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
+import com.ditchoom.quic.quiche.link.SlabSource
 import com.ditchoom.sansio.PassCounter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Runnable
@@ -200,6 +201,7 @@ internal class LoopSet(
         val receiveBytes = buffers.map { it.bytes }
         // The receive buffers are the loop's alone, freed when it stops; the rest is shared with its connections.
         val sharedBytes = memory.all().filter { bytes -> bytes !== sendBytes && receiveBytes.none { it === bytes } }
+        val slabs = SlabSource(limits, factory)
         val passes = PassCounter()
         val shared = LoopMemory(copies, drains, FlightArena(arena)) { factory.nativeBytes(datagrams.bytes) }.countedBy(passes)
         val hold =
@@ -207,6 +209,7 @@ internal class LoopSet(
                 Runnable {
                     shared.close()
                     sharedBytes.forEach { it.free() }
+                    slabs.free()
                     out.free()
                 },
             )
@@ -239,6 +242,7 @@ internal class LoopSet(
                 lanes = callerLanesOf(laneBytes.size) { CallerSend(it, SendBatch(laneBytes[it], datagrams.laneLimits, lane = it + 1)) },
                 sessions = FixedPool(sessionBytes.size) { SessionScratch(it, sessionBytes[it]) },
                 handlers = handlers,
+                slabs = slabs,
             )
         val taken = Slot.Running(running)
         if (!slots.compareAndSetAt(index, seen, taken)) {

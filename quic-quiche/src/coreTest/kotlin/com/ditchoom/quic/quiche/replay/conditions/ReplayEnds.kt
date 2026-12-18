@@ -86,6 +86,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
 import com.ditchoom.quic.quiche.encodeToNative
+import com.ditchoom.quic.quiche.link.SlabSource
 import com.ditchoom.quic.quiche.testScid
 import com.ditchoom.quic.session.QuicSessionId
 import com.ditchoom.quic.tuning.UdpBatching
@@ -276,6 +277,7 @@ internal fun replayClient(
     val planned = offerPlanned(QuicheConnRef(api, handle), plan, factory)
     val offer = planned.offer
     val scope = CoroutineScope(SupervisorJob())
+    val slabs = SlabSource(BatchLimits(1, datagram), factory)
     val wiring =
         ClientWiring(
             api,
@@ -287,7 +289,7 @@ internal fun replayClient(
                 loop,
                 loopIo,
                 replayLoopMemory(memory, datagram),
-                MemoryHold(Runnable { }),
+                MemoryHold(Runnable { slabs.free() }),
                 WaitResolution(1_000_000L),
                 LoopSend(replayBatch(memory, datagram)) { SpareMade.Made(replayBatch(memory, datagram)) },
                 CallerLanes.Of(
@@ -302,6 +304,7 @@ internal fun replayClient(
                 ),
                 FixedPool(1) { SessionScratch(it, memory.native(ClientSession.TICKET_BYTES)) },
                 PoolSlot(HandlerThreads.ByLoopCaller, "condition-replay-handler", HandlerPool.DEFAULT_STALL_BOUND),
+                slabs,
             ),
             socket,
             { opened -> io.closingAlso(opened) },

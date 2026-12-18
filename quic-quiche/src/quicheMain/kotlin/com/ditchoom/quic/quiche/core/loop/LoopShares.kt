@@ -15,6 +15,7 @@ import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.quic.quiche.link.SlabSource
 
 /**
  * Lanes for threads that send in place, shared by a client loop's connections. A thread that finds none free hands its
@@ -73,4 +74,6 @@ internal class RunningLoop(
     val sessions: FixedPool<SessionScratch>,
     /** The threads that run its connections' handlers: its set's, made by the first connection that runs any. */
     val handlers: PoolSlot,
+    /** The receive slab the link-lane sockets of this loop share; made by the first, freed with the loop. */
+    val slabs: SlabSource,
 )

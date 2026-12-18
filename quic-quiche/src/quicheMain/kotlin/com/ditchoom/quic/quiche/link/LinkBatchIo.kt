@@ -2,14 +2,13 @@ package com.ditchoom.quic.quiche.link
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.ArrivedHopLimit
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EcnMark
-import com.ditchoom.io.datagram.KernelArrival
+import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.io.datagram.ReceiveRecords
+import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
 import com.ditchoom.io.datagram.SendBatching
@@ -22,10 +21,11 @@ import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.BatchCapability
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
+import com.ditchoom.quic.quiche.core.udp.Gro
+import com.ditchoom.quic.quiche.core.udp.Gso
 import com.ditchoom.quic.quiche.core.udp.MAX_CACHED_TARGETS
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
@@ -90,9 +90,12 @@ private sealed interface Second {
  * QUIC's [DatagramBatchIo] over [DatagramLink]s: one link per socket, so the carrying socket and the one a move opens beside
  * it are two links, reached through the one datagram seam every other protocol uses.
  *
- * It copies nothing. A send names the batch's own block and the datagram's place in it; a receive lends the link one of the
- * loop's receive buffers as a one-slot block, so the datagram lands where QUIC reads it. One datagram per call means one link
- * call per datagram.
+ * It copies nothing. A send names the batch's own block and the datagram's place in it. A receive lends the link the link's own
+ * [ReceiveSlab], a block of equal slots, and the datagrams a call filled are handed up as slices of it ([ReceiveBatch.receivedInPlace]),
+ * so they land where QUIC reads them; a link that reads several datagrams per call (`recvmmsg`) fills several slots in one call, and
+ * one that coalesces (`UDP_GRO`) has already cut each message into its datagrams, one per slot. A run of datagrams leaves in one link
+ * send; where the link cuts them in the kernel ([SendBatching.Segmented], `UDP_SEGMENT`) each record names the size of the group it
+ * belongs to: the equal-size datagrams, then one shorter, the rule of the direct path's native send.
  *
  * What it does not do: a server's sibling sockets (a server's listener is not on a link): a datagram addressed to a
  * socket this io does not hold is taken and goes nowhere, as the interface says.
@@ -107,18 +110,24 @@ internal class LinkBatchIo(
     private val besides: (carrying: Opened.Link, bind: PathKey, pin: SocketPin) -> BesideLink,
     /** Whether the socket under a link is still open: the platform reads its channel or its descriptor. */
     private val probing: (DatagramLink) -> SocketProbe,
+    /** The loop's receive slab, shared by every link of the loop and by the second socket beside this one (one reads at a time). */
+    private val slab: ReceiveSlab,
     /** The one address an unconnected socket speaks to: named on every send, and the only one whose datagrams are kept. Null for a connected socket. */
     private val unconnectedTo: PathKey? = null,
     private val maxCachedPeers: Int = MAX_CACHED_TARGETS,
 ) : DatagramBatchIo {
-    override val capability: BatchCapability get() = if (sendAtOnce > 1) BatchCapability.Multi(sendAtOnce) else BatchCapability.OneByOne
+    override val capability: BatchCapability get() =
+        capabilityOf(
+            links
+                .load()
+                .carrying.opened.link.capability,
+        )
 
     private val links = AtomicReference(Links(Held(first, SocketTicket.FIRST), Second.None))
 
     /** Held for the length of one send call: a lane's send and the loop's are never at the link at once. */
     private val sending = AtomicInt(0)
     private val sendRecords = OneRecord()
-    private val runRecords = RunRecords()
 
     /** The most datagrams one send call carries: what the first link says its sends can. */
     private val sendAtOnce: Int =
@@ -127,7 +136,16 @@ internal class LinkBatchIo(
             is SendBatching.Multi -> maxOf(1, send.maxDatagrams)
             is SendBatching.Segmented -> maxOf(1, send.maxDatagrams)
         }
-    private val slot = OneSlot()
+    private val runRecords = RunRecords(sendAtOnce)
+    private val receiving =
+        SlabRecords(
+            slab,
+            when (val receive = first.link.capability.receive) {
+                is ReceiveBatching.OneByOne -> 1
+                is ReceiveBatching.Multi -> receive.max
+                is ReceiveBatching.Coalesced -> receive.max
+            }.coerceIn(1, slab.slots),
+        )
     private val peers = HashMap<PathKey, PeerKey>()
     private val paths = HashMap<PeerKey, PathKey>()
 
@@ -208,7 +226,9 @@ internal class LinkBatchIo(
         }
 
     /** A run of one batch's datagrams, one record each, as the link reads them; settled in order, the first that did not go is [stopped]. */
-    private inner class RunRecords : SendRecords {
+    private inner class RunRecords(
+        room: Int,
+    ) : SendRecords {
         private lateinit var batch: SendBatch
         private var from = 0
         override var count = 0
@@ -220,6 +240,12 @@ internal class LinkBatchIo(
             private set
         var blocked: RecordOutcome = RecordOutcome.Sent
             private set
+
+        /** The size each record's group is cut at, when the link cuts them ([cutting] is more than one): the group's first datagram's length. */
+        private val segments = IntArray(room)
+
+        /** How many datagrams one group holds at most, as the carrying link says: one where it cuts none. */
+        private var cutting = 1
 
         /** The last record a peer refused, or -1. */
         var refusedAt = -1
@@ -235,6 +261,13 @@ internal class LinkBatchIo(
             this.batch = batch
             this.from = from
             this.count = count
+            cutting =
+                segmentsPerGroup(
+                    links
+                        .load()
+                        .carrying.opened.link.capability.send,
+                )
+            groupsOf(batch, from, count)
             blockedAt = count
             blocked = RecordOutcome.Sent
             refusedAt = -1
@@ -244,7 +277,40 @@ internal class LinkBatchIo(
 
         override fun length(index: Int): Int = batch.lengthOf(from + index)
 
-        override fun segmentSize(index: Int): Int = batch.lengthOf(from + index)
+        override fun segmentSize(index: Int): Int = segments[index]
+
+        /**
+         * The rule of the direct path's native send, which the link's own call applies to the run it is handed: consecutive datagrams to
+         * one target form a group of at most [cutting], all of one length but the last, which may be shorter and ends the group, and a
+         * group's bytes stay within the kernel's limit.
+         */
+        private fun groupsOf(
+            batch: SendBatch,
+            from: Int,
+            count: Int,
+        ) {
+            var size = 0
+            var members = 0
+            var open = false
+            for (i in 0 until count) {
+                val length = batch.lengthOf(from + i)
+                val joins =
+                    open &&
+                        members < cutting &&
+                        length <= size &&
+                        (members + 1).toLong() * size <= GSO_MAX_BYTES &&
+                        targetOf(batch, from + i) == targetOf(batch, from + i - 1)
+                if (joins) {
+                    members++
+                    open = length == size
+                } else {
+                    size = length
+                    members = 1
+                    open = cutting > 1
+                }
+                segments[i] = size
+            }
+        }
 
         override fun target(index: Int): PeerKey = targetOf(batch, from + index)
 
@@ -314,42 +380,42 @@ internal class LinkBatchIo(
         into: ReceiveBatch,
         refusal: ReadFailure,
     ): ReceiveBatchResult {
-        var got = 0
-        var cut = 0
-        val size = into.limits.maxDatagramSize
-        while (got + cut < into.limits.maxDatagrams) {
-            val buffer = into.take()
-            if (buffer !is ReceiveBuffer) break
-            slot.lend(buffer.bytes.owner, size)
-            val result = link.receive(slot)
-            if (result is ReceiveResult.Refused) {
-                into.giveBack(buffer)
-                return when {
-                    got > 0 -> ReceiveBatchResult.Got
-                    refusal == ReadFailure.ReadAsNothing -> ReceiveBatchResult.Nothing
-                    else -> ReceiveBatchResult.Failed(udpErrorOf(result.refusal))
+        // The loop delivers and releases a read before it makes the next, so the slab is free; a batch still holding one
+        // read's datagrams would be overwritten by the next.
+        check(into.count == 0) { "a link receives into a batch that is empty, not one holding ${into.count} datagrams" }
+        val room = minOf(receiving.maxRecords, into.limits.maxDatagrams)
+        receiving.begin(room)
+        val result = link.receive(receiving)
+        val backlog: Boolean
+        when (result) {
+            is ReceiveResult.Refused ->
+                return if (refusal == ReadFailure.ReadAsNothing) {
+                    ReceiveBatchResult.Nothing
+                } else {
+                    ReceiveBatchResult.Failed(udpErrorOf(result.refusal))
                 }
-            }
-            if (slot.truncated > 0) {
-                into.giveBack(buffer)
-                repeat(slot.truncated) { into.truncated() }
-                cut += slot.truncated
-                continue
-            }
-            if (!slot.filled) {
-                into.giveBack(buffer)
-                break
-            }
-            val from = pathOf(slot.peer)
+            is ReceiveResult.Empty -> backlog = false
+            is ReceiveResult.Got -> backlog = false
+            is ReceiveResult.Backlog -> backlog = true
+        }
+        repeat(receiving.truncated) { into.truncated() }
+        for (i in 0 until receiving.filled) {
+            val from = pathOf(receiving.peerOf(i))
             if (unconnectedTo != null && from != unconnectedTo) {
                 // What a connected socket's kernel would have filtered out.
-                into.giveBack(buffer)
                 continue
             }
-            into.received(buffer, slot.length, from, ArrivedOn.Unreported)
-            got++
+            into.receivedInPlace(slab.sliceAt(receiving.slotOf(i)), receiving.lengthOf(i), from, ArrivedOn.Unreported)
         }
-        return if (got + cut > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
+        val read = receiving.filled + receiving.truncated
+        return when {
+            read == 0 -> ReceiveBatchResult.Nothing
+            // Whole messages the link holds back wait where the poller cannot see them: read again before sleeping.
+            backlog -> ReceiveBatchResult.GotWithBacklog
+            // A read that stopped short of the room it had found the socket empty (the poller is level-triggered).
+            read < room -> ReceiveBatchResult.GotLast
+            else -> ReceiveBatchResult.Got
+        }
     }
 
     override fun probe(): SocketProbe =
@@ -427,6 +493,31 @@ internal class LinkBatchIo(
     }
 }
 
+/** How many datagrams the kernel cuts one record's group into at most: one where the link's sends are not segmented. */
+private fun segmentsPerGroup(send: SendBatching): Int =
+    when (send) {
+        is SendBatching.Segmented -> maxOf(1, send.maxSegments)
+        is SendBatching.Multi, is SendBatching.OneByOne -> 1
+    }
+
+/** What the core reports of a link: the capability the link's own call reports, on the core's names. */
+private fun capabilityOf(link: LinkCapability): BatchCapability {
+    val gro = if (link.receive is ReceiveBatching.Coalesced) Gro.On else Gro.Off
+    return when (val send = link.send) {
+        is SendBatching.Segmented -> BatchCapability.Segmented(maxOf(1, send.maxDatagrams), Gso.On(maxOf(1, send.maxSegments)), gro)
+        is SendBatching.Multi ->
+            if (gro == Gro.On) {
+                BatchCapability.Segmented(maxOf(1, send.maxDatagrams), Gso.Off, gro)
+            } else {
+                BatchCapability.Multi(maxOf(1, send.maxDatagrams))
+            }
+        is SendBatching.OneByOne -> BatchCapability.OneByOne
+    }
+}
+
+/** `QN_GSO_MAX_BYTES`: the most bytes one segmented message carries. */
+private const val GSO_MAX_BYTES = 65_000
+
 private val NO_REFUSAL = RecordOutcome.Refused(DatagramRefusal.PortUnreachable)
 
 /** What a receive makes of a link's refusal: the carrying socket's is reported, a probe's is read as nothing waiting. */
@@ -476,54 +567,6 @@ private class OneRecord : SendRecords {
         outcome: RecordOutcome,
     ) {
         this.outcome = outcome
-    }
-}
-
-/** One of the loop's receive buffers as a one-slot block: the datagram lands in it and is read from it. */
-@OptIn(InternalIoApi::class)
-private class OneSlot : ReceiveRecords {
-    override val capacity = 1
-    override var slotBytes = 0
-        private set
-    override lateinit var memory: PlatformBuffer
-        private set
-
-    var filled = false
-        private set
-    var length = 0
-        private set
-    var peer: PeerKey = PeerKey.Unknown
-        private set
-    var truncated = 0
-        private set
-
-    fun lend(
-        buffer: PlatformBuffer,
-        slot: Int,
-    ) {
-        memory = buffer
-        slotBytes = slot
-        filled = false
-        truncated = 0
-    }
-
-    override fun truncated() {
-        truncated++
-    }
-
-    override fun fill(
-        index: Int,
-        offset: Int,
-        length: Int,
-        peer: PeerKey,
-        arrivedOn: PeerKey,
-        mark: EcnMark,
-        arrival: KernelArrival,
-        hopLimit: ArrivedHopLimit,
-    ) {
-        filled = true
-        this.length = length
-        this.peer = peer
     }
 }
 

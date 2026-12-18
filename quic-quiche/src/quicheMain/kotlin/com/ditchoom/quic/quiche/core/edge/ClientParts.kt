@@ -92,7 +92,7 @@ internal class ClientParts(
             listOf(w.running.out.first.storage) + lanes.storages(),
             MAX_CACHED_TARGETS,
             PeerKeys.CLIENT_SETS,
-            SocketRole.Client,
+            SocketRole.Client(w.running.slabs),
             w.running.loop.port::poke,
         )
     private val io = w.wrapIo(socketIo.io)
