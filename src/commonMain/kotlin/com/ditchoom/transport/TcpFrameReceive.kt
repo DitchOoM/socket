@@ -598,6 +598,8 @@ internal class ReplyQueue(
 
     /** The replies queued, ready to send, or null when there are none. */
     fun takeOwed(): PlatformBuffer? {
+        // While the socket still has the last ones, the buffer is the socket's: its position is how far the send got.
+        if (sending.load()) return null
         val own = buffer ?: return null
         if (own.position() == 0) return null
         own.resetForRead()

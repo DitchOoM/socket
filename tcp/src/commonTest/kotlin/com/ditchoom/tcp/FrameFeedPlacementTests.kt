@@ -185,4 +185,84 @@ class FrameFeedPlacementTests {
                 wire.close()
             }
         }
+
+    /**
+     * The socket takes only part of a pass's replies and keeps the buffer; the next pass must not be handed that buffer again
+     * (its position is how far the socket got): every byte goes out once and in order, and the buffer is the socket's until released.
+     */
+    @Test
+    fun aPartiallySentReplyBufferIsNotHandedOutAgainBeforeItIsReleased() =
+        runTestNoTimeSkipping {
+            val wire = Wire(leakedConfig())
+            wire.open()
+            try {
+                val out = ArrayList<Byte>()
+                var held: PlatformBuffer? = null
+                var done: Runnable? = null
+                var handedWhileHeld = 0
+                val codec = TickCodec(WireSize.atLeast(8.bytes), DecodeCost.Transform)
+                val feed =
+                    FrameFeed(
+                        decoder = codec,
+                        framing = codec,
+                        maxFrameBytes = (1 shl 20).bytes,
+                        callback =
+                            object : TcpFrameCallback<Tick> {
+                                override fun onFrame(
+                                    value: Tick,
+                                    reply: TcpReply,
+                                ) {
+                                    reply.trySend(value, codec)
+                                }
+                            },
+                        link = wire.client,
+                        memory = BufferFactory.Default,
+                        clock = FixedClock,
+                        replyBytes = 1024.bytes,
+                        watch = { _, _ -> },
+                        sent = { },
+                        received = { },
+                        failed = { throw it },
+                        scope = CoroutineScope(StandardTestDispatcher(scheduler)),
+                    )
+                feed.attach(
+                    object : ReplyNow {
+                        override fun sendNow(
+                            bytes: PlatformBuffer,
+                            done: Runnable,
+                        ): Boolean {
+                            if (held != null) {
+                                handedWhileHeld++
+                                return true
+                            }
+                            // The socket takes half and keeps the rest until it calls done.
+                            repeat(bytes.remaining() / 2) { out += bytes.readByte() }
+                            held = bytes
+                            this@FrameFeedPlacementTests.pendingDone = done
+                            return false
+                        }
+                    },
+                    Runnable { },
+                )
+                feed.onChunk(chunk(1 to 24))
+                // Another pass while the socket still has the first one's buffer.
+                feed.onChunk(chunk(2 to 24))
+                assertEquals(0, handedWhileHeld, "the buffer the socket still holds was handed out again")
+                // The socket finishes the rest, in place, and releases it.
+                val rest = held!!
+                while (rest.remaining() > 0) out += rest.readByte()
+                done = pendingDone
+                held = null
+                done!!.run()
+                val expected = chunk(1 to 24)
+                val want = ArrayList<Byte>()
+                while (expected.remaining() > 0) want += expected.readByte()
+                assertEquals(want, out, "each byte of the first reply goes out once, in order")
+                feed.onEnd(End.PeerFinished)
+            } finally {
+                wire.close()
+            }
+        }
+
+    private var pendingDone: Runnable? = null
 }
