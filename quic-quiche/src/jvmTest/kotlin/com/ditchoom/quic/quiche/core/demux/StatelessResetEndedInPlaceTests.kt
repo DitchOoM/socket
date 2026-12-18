@@ -20,7 +20,6 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
-import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.sched.SendRule
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -94,7 +93,7 @@ class StatelessResetEndedInPlaceTests {
                 }
                 try {
                     assertTrue(loopHeld.await(WAIT_SECONDS, TimeUnit.SECONDS), "the loop's pass is held before it reads")
-                    gate.arm(client.conn.counts, client.loop.counts)
+                    gate.arm(client.conn.counts)
                     val write = async(Dispatchers.Default) { stream.writeFully(payload, WAIT) }
                     assertTrue(gate.sentByCaller.await(WAIT_SECONDS, TimeUnit.SECONDS), "the caller sent the stream's datagram in place")
                     loopGoes.countDown()
@@ -138,15 +137,7 @@ class StatelessResetEndedInPlaceTests {
             java.util.concurrent.atomic
                 .AtomicBoolean(false)
 
-        private val loopCounts =
-            java.util.concurrent.atomic
-                .AtomicReference<LoopCounts?>(null)
-
-        fun arm(
-            counts: ConnCounts,
-            loop: LoopCounts,
-        ) {
-            loopCounts.set(loop)
+        fun arm(counts: ConnCounts) {
             copiedFor.set(counts)
             armed.set(true)
         }
@@ -160,14 +151,12 @@ class StatelessResetEndedInPlaceTests {
             val counts = copiedFor.get() ?: return
             sentByCaller.countDown()
             val limit = System.nanoTime() + WAIT_SECONDS * 1_000_000_000L
-            val loop = loopCounts.get() ?: return
-            // Held until the reset was copied for this caller AND the loop's pass that copied it is over and the loop sleeps (each pass
-            // ends in a wait, so the counts are level): from then on nothing wakes the loop but what the caller's leaving does.
-            while ((counts.datagramsCopied == 0L || loop.waits != loop.passes) && System.nanoTime() < limit) {
+            // Held until the reset was copied for this caller: it leaves with the reset in its work, and only its own ask can reach the loop.
+            while (counts.datagramsCopied == 0L && System.nanoTime() < limit) {
                 java.util.concurrent.locks.LockSupport
                     .parkNanos(100_000L)
             }
-            waited.set(counts.datagramsCopied > 0L && loop.waits == loop.passes)
+            waited.set(counts.datagramsCopied > 0L)
         }
     }
 

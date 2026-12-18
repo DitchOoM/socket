@@ -113,8 +113,9 @@ internal class NettyQuicEchoServer(
             for (index in 0 until paths) {
                 val path = answer { channel.collectPathStats(index) }
                 if (path is QuicConnectionPathStats) {
+                    val state = validationName(path.validationState())
                     text.append(
-                        "  path $index: ${path.localAddress()} <-> ${path.peerAddress()} validation ${path.validationState()} " +
+                        "  path $index: ${path.localAddress()} <-> ${path.peerAddress()} validation $state " +
                             "active ${path.active()} recv ${path.recv()} sent ${path.sent()} lost ${path.lost()} " +
                             "retrans ${path.retrans()} rtt ${path.rtt() / 1_000_000.0} ms cwnd ${path.cwnd()} " +
                             "sentBytes ${path.sentBytes()} recvBytes ${path.recvBytes()} lostBytes ${path.lostBytes()} " +
@@ -128,6 +129,20 @@ internal class NettyQuicEchoServer(
         if (withEvents) for ((at, event) in timedEvents) text.append("+%.3f ms path event %s\n".format((at - origin) / 1_000_000.0, event))
         return text.toString()
     }
+
+    /** What the kernel says of Netty's own UDP socket: whether it dropped datagrams for a full receive queue. */
+    fun socketReport(): String = UdpSocketDrops.of(port)
+
+    /** quiche's names for a path's validation state (`quiche_path_stats.validation_state`). */
+    private fun validationName(state: Long): String =
+        when (state) {
+            -1L -> "failed(-1)"
+            0L -> "unknown(0)"
+            1L -> "validating(1)"
+            2L -> "validating-mtu(2)"
+            3L -> "validated(3)"
+            else -> "$state"
+        }
 
     /** What [ask] answers within [STATS_WAIT_MILLIS], or a sentence saying it did not. */
     private fun answer(ask: () -> io.netty.util.concurrent.Future<*>): Any =
