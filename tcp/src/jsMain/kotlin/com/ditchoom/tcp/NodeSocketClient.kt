@@ -281,7 +281,7 @@ open class NodeSocket(
     private fun packerFor(socket: Socket): PackingWriter {
         packer?.takeIf { packedSocket === socket }?.let { return it }
         val sink =
-            NodeGatherSink(socket) {
+            NodeGatherSink(socket, config.bufferFactory) {
                 cleanSocket(socket)
                 if (netSocket === socket) netSocket = null
             }

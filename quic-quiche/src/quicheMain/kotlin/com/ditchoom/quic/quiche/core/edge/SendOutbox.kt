@@ -53,6 +53,17 @@ internal interface SendOutbox : RoomSource {
     ): Queued
 
     /**
+     * Queues all of [bytes] from their index [from] to their limit, past the queue's bound, so a message whose caller gave up
+     * after part of it was queued still finishes: what it adds is bounded by that message's own size. [Queued.All] unless the
+     * direction is over ([Queued.Ended]); never [Queued.Part]. With [WriteEnd.Finish] our FIN follows them.
+     */
+    fun queueRest(
+        bytes: ReadBuffer,
+        from: Int,
+        end: WriteEnd,
+    ): Queued
+
+    /**
      * Takes [chunk], native memory the caller owns and gives up, as the next queued piece, its unread bytes `[position, limit)`
      * sent from where they lie: nothing is copied. [Queued.All] when queued (the queue frees [chunk] once quiche took it);
      * anything else when it was not, [chunk] untouched and still the caller's. The default queues nothing, so the bytes are copied.

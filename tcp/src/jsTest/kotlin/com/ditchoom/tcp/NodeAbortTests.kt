@@ -453,7 +453,7 @@ class NodeAbortTests {
         }
 
     @Test
-    fun aCancelledWriteDestroysTheConnectionWithoutThrowing() =
+    fun aCancelledWriteLeavesTheConnectionUpWithoutThrowing() =
         nodeOnlyTest {
             everyConnection { side, wire, what ->
                 val link = link(side, wire)
@@ -462,11 +462,12 @@ class NodeAbortTests {
                         val writing =
                             launch(start = CoroutineStart.UNDISPATCHED) { link.ours.write(bytesOf("y".repeat(OWED))) }
                         turnsUntil("$what: the write to be stuck behind the peer") { (link.raw.writableLength as Number).toInt() > 0 }
-                        // Node holds views of the caller's memory, so a cancelled write whose bytes are in flight ends the connection.
+                        // Node is handed a staging copy, so a cancelled write leaves at once and its message finishes from the copy.
                         writing.cancel()
                         writing.join()
-                        turnsUntil("$what: our socket to be gone") { link.raw.destroyed == true }
-                        assertEquals(1, link.released, "$what: released once")
+                        assertTrue(link.raw.destroyed != true, "$what: a cancelled write must not end the connection")
+                        assertEquals(0, link.released, "$what: nothing was released")
+                        assertTrue((link.raw.writableLength as Number).toInt() > 0, "$what: the message is still going out from the copy")
                     }
                 } finally {
                     link.teardown()

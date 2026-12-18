@@ -238,6 +238,8 @@ abstract interface com.ditchoom.io.chunk/ChunkReads { // com.ditchoom.io.chunk/C
 abstract interface com.ditchoom.io.chunk/GatherSink { // com.ditchoom.io.chunk/GatherSink|null[0]
     open val cancelledCaller // com.ditchoom.io.chunk/GatherSink.cancelledCaller|{}cancelledCaller[0]
         open fun <get-cancelledCaller>(): com.ditchoom.io.chunk/CancelledCaller // com.ditchoom.io.chunk/GatherSink.cancelledCaller.<get-cancelledCaller>|<get-cancelledCaller>(){}[0]
+    open val copies // com.ditchoom.io.chunk/GatherSink.copies|{}copies[0]
+        open fun <get-copies>(): com.ditchoom.buffer/BufferFactory // com.ditchoom.io.chunk/GatherSink.copies.<get-copies>|<get-copies>(){}[0]
     open val mayDefer // com.ditchoom.io.chunk/GatherSink.mayDefer|{}mayDefer[0]
         open fun <get-mayDefer>(): com.ditchoom.io.chunk/GatherStart // com.ditchoom.io.chunk/GatherSink.mayDefer.<get-mayDefer>|<get-mayDefer>(){}[0]
     open val start // com.ditchoom.io.chunk/GatherSink.start|{}start[0]

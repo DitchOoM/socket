@@ -153,7 +153,9 @@ internal class SocketDescriptor(
      * until it completes. The poller prepares it only if closing has not begun; otherwise it prepares a no-op
      * and this throws [SocketClosedException], so the operation never names the descriptor after [close].
      * [abandoned] receives the result of an operation whose caller was cancelled, as [IoUringManager.submitAndWait]; [onCompleted] is
-     * run on the ring's thread with a positive result, before the caller is resumed.
+     * run on the ring's thread with a positive result, before the caller is resumed. [declined] is asked on the ring's thread once the
+     * operation is published to [inFlight]: true makes it a no-op that completes with 0, for a caller that asked to cancel it
+     * before it was prepared (the asker cancels [inFlight] after raising its flag, so one of the two always sees the other).
      */
     suspend fun submit(
         fd: Int,
@@ -161,6 +163,7 @@ internal class SocketDescriptor(
         timeout: Duration?,
         abandoned: (result: Int) -> Unit = {},
         onCompleted: (result: Int) -> Unit = {},
+        declined: () -> Boolean = NEVER,
         prepare: (sqe: CPointer<io_uring_sqe>, fd: Int) -> Unit,
     ): Int {
         val slot = inFlight[lane.ordinal]
@@ -182,6 +185,9 @@ internal class SocketDescriptor(
                     slot.value = userData
                     if (state.value and CLOSED_BIT != 0) {
                         refused.value = 1
+                        io_uring_prep_nop(sqe)
+                    } else if (declined()) {
+                        // The caller no longer wants it (checked after the publish, as [close] does): a no-op ends with 0, nothing done.
                         io_uring_prep_nop(sqe)
                     } else {
                         prepare(sqe, fd)
@@ -323,6 +329,7 @@ internal class SocketDescriptor(
     }
 
     private companion object {
+        val NEVER: () -> Boolean = { false }
         const val NO_DESCRIPTOR = -1
         const val NO_OPERATION = 0L
         const val CLOSED_BIT = 1
