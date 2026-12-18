@@ -89,8 +89,11 @@ class TcpLoopCallbackTests {
                 }
                 assertEquals(listOf(1, 2, 3, 4), answered)
                 val onLoop = threads.map { it.substringBefore(':').toInt() to it.substringAfter(':').startsWith("io-loop") }
-                // The 64 KiB frame left the loop; once the worker caught up the stage went back, so the frames after it ran on the loop again.
-                assertEquals(listOf(1 to true, 2 to false, 3 to true, 4 to true), onLoop, "$threads")
+                // Placement of 1 and 2 is fixed by their size. Where 3 and 4 run is not: the worker's reply to 2 can reach the client
+                // before it hands the stage back, so 3 may still land on the worker. The hand-back itself is proven on a
+                // controlled scope in FrameFeedPlacementTests; here only what is deterministic is asserted, and order is the rest.
+                assertEquals(listOf(1 to true, 2 to false), onLoop.take(2), "$threads")
+                assertEquals(listOf(1, 2, 3, 4), onLoop.map { it.first }, "$threads")
             } finally {
                 wire.close()
             }
