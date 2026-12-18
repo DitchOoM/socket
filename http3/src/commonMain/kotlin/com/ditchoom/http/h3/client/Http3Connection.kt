@@ -407,8 +407,8 @@ class Http3Connection private constructor(
 
     /**
      * Runs [write], a request body going out on [stream]; when it throws, or its coroutine is cancelled, the request is
-     * cancelled as [Http3Response.cancel] cancels one (RFC 9114 §4.1): RESET_STREAM and STOP_SENDING with
-     * `H3_REQUEST_CANCELLED`, so the server never sees a FIN that makes the cut body look complete, and the stream's
+     * reset (RFC 9114 §4.1): RESET_STREAM and STOP_SENDING with `H3_INTERNAL_ERROR` for a throw and
+     * `H3_REQUEST_CANCELLED` for a cancel, so the server never sees a FIN that makes the cut body look complete, and the stream's
      * response direction is let go. The caller gets what [write] threw; the connection and its other requests go on.
      */
     private suspend inline fun cancelOnThrow(
@@ -418,7 +418,10 @@ class Http3Connection private constructor(
         try {
             write()
         } catch (t: Throwable) {
-            withContext(NonCancellable) { stream.resetQuietly(Http3ErrorCode.REQUEST_CANCELLED, ResetWhy.Cancelled) }
+            val cancelled = t is CancellationException
+            val code = if (cancelled) Http3ErrorCode.REQUEST_CANCELLED else Http3ErrorCode.INTERNAL_ERROR
+            val why = if (cancelled) ResetWhy.Cancelled else ResetWhy.HandlerFailed
+            withContext(NonCancellable) { stream.resetQuietly(code, why) }
             throw t
         }
     }

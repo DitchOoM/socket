@@ -232,7 +232,7 @@ public class H2Client(
         return H2Open.opened(id)
     }
 
-    /** Cancels [stream]: RST_STREAM(CANCEL) goes out, its events end with `End.WeReset(H2Code.Cancel)`. */
+    /** Cancels [stream]: RST_STREAM(INTERNAL_ERROR) goes out, its events end with `End.WeReset(H2Code.Cancel)`. */
     public fun cancel(stream: H2Stream) {
         val slot = find(stream.id)
         if (slot === NoSlot || slot.reset == Owed.Yes) return
@@ -957,13 +957,13 @@ public class H2Client(
         return true
     }
 
-    // A source that throws (or a piece past the request's Content-Length) ends its own stream: RST_STREAM(CANCEL) goes out,
+    // A source that throws (or a piece past the request's Content-Length) ends its own stream: RST_STREAM(INTERNAL_ERROR) goes out,
     // so the server never reads the cut content as complete, and the stream's events end with the throw. Nothing else ends.
     private fun writeContent(slot: Slot) {
         try {
             slot.content.writeTo(contentOutlet)
         } catch (e: Exception) {
-            resetStream(slot, H2Code.Cancel, End.Threw(e))
+            resetStream(slot, H2Code.InternalError, End.Threw(e))
             writeReset(out, slot) // else the next flush sends it
         }
     }

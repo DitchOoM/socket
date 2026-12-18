@@ -155,7 +155,7 @@ class ClientTest {
         rig.frames()
         val (_, events) = rig.open(request(Method.Post, "/", "host" to "h", "content-length" to "1"), Scripted(listOf("too long")))
         val frames = rig.frames()
-        assertEquals(H2Code.Cancel.wire.toLong(), rig.resetCode(frames, 1), "the peer sees this stream reset: $frames")
+        assertEquals(H2Code.InternalError.wire.toLong(), rig.resetCode(frames, 1), "the peer sees this stream reset: $frames")
         assertEquals(-1L, rig.goAwayCode(frames), "the connection is not ended: $frames")
         val threw = assertIs<End.Threw>(events.end)
         assertIs<ContentLengthMismatch>(threw.cause)
@@ -174,7 +174,11 @@ class ClientTest {
                 name = "other",
             )
         val frames = rig.frames() + rig.frames()
-        assertEquals(H2Code.Cancel.wire.toLong(), rig.resetCode(frames, 1), "the peer sees the cut stream reset, never ended: $frames")
+        assertEquals(
+            H2Code.InternalError.wire.toLong(),
+            rig.resetCode(frames, 1),
+            "the peer sees the cut stream reset, never ended: $frames",
+        )
         assertTrue(frames.none { it.stream == 1 && it.type == DATA && it.flags and END_STREAM != 0 }, "no END_STREAM follows the cut body")
         assertEquals(-1L, rig.goAwayCode(frames), "the connection is not ended: $frames")
         assertTrue(frames.any { it.stream == 3 && it.type == DATA && it.flags and END_STREAM != 0 }, "the other request goes on: $frames")
