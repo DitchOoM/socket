@@ -3,9 +3,9 @@ package com.ditchoom.quic.quiche.core.loop
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.network.NetworkId
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.core.udp.CarryingSocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketFault
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.core.udp.CarryingSocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.Thrown
 
@@ -72,10 +72,11 @@ internal fun Carriage.One.rehome(
         Stamp.Same -> Step.Moves(this, MoveFact.OnNetwork)
         Stamp.Pinned -> Step.Same
         Stamp.Taken -> Step.Moves(Carriage.One(now), MoveFact.OnNetwork)
-        Stamp.Other -> when (val looked = io.carryingLook()) {
-            is Look.Open -> Step.Same
-            is Look.Gone -> looked.ends()
-        }
+        Stamp.Other ->
+            when (val looked = io.carryingLook()) {
+                is Look.Open -> Step.Same
+                is Look.Gone -> looked.ends()
+            }
     }
 }
 
@@ -165,8 +166,7 @@ internal sealed interface Look {
         private val thrown: Thrown,
     ) : Look {
         /** The step that ends the connection with this socket's failure; the socket stays on the poller until the endpoint leaves. */
-        fun ends(): Step.Ends<Carriage.Dead> =
-            Step.Ends(Carriage.Dead, ConnEnd.SocketFailed(SocketFault.ReopenRefused(thrown)))
+        fun ends(): Step.Ends<Carriage.Dead> = Step.Ends(Carriage.Dead, ConnEnd.SocketFailed(SocketFault.ReopenRefused(thrown)))
     }
 }
 

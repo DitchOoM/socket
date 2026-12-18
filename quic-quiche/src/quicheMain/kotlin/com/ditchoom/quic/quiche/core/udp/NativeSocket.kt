@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.io.loop.Published
-import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SocketRefusal

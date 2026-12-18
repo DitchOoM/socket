@@ -25,10 +25,9 @@ import com.ditchoom.quic.quiche.core.testing.unreadCarried
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.trace.TraceCapture
 import kotlinx.coroutines.Runnable
 import java.io.IOException

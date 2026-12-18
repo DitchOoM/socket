@@ -432,6 +432,7 @@ public final class com/ditchoom/udp/JdkDatagramEngine : com/ditchoom/udp/Datagra
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;I)V
 	public synthetic fun <init> (Lcom/ditchoom/buffer/BufferFactory;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun adopt (Ljava/nio/channels/DatagramChannel;)Lcom/ditchoom/udp/Opened$Link;
 	public final fun adopt (Ljava/nio/channels/DatagramChannel;Lkotlin/jvm/functions/Function1;)Lcom/ditchoom/udp/Opened$Link;
 	public fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
 }

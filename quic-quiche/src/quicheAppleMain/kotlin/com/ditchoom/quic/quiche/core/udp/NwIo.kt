@@ -127,8 +127,6 @@ internal class NwIo(
             is NwState.Ready, is NwState.Starting -> SocketProbe.Open
         }
 
-    /** The connection follows the device's paths itself: the same connection is the same endpoint. */
-
     /**
      * Starts a second connection to the peer on the path that leads there now, or, pinned, on an interface of the kind
      * the pin requires; [bind] is the address the loop expects it on. A pinned connection the device has no such

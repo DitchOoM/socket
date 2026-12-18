@@ -113,7 +113,10 @@ internal fun jdkSocketIo(
                     val link = linkOver(socket.socket.channel, maxPeersCached)
                     return SocketIo(
                         link,
-                        SocketRefs(SocketRef(Supplier { channelOf(link.carryingWaits()) }), SocketRef(Supplier { channelOf(link.secondWaits()) })),
+                        SocketRefs(
+                            SocketRef(Supplier { channelOf(link.carryingWaits()) }),
+                            SocketRef(Supplier { channelOf(link.secondWaits()) }),
+                        ),
                     )
                 }
                 ClientIo.Direct -> Unit

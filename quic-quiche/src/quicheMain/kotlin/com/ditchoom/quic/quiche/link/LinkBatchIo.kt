@@ -8,7 +8,6 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EcnMark
 import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkWaits
-import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveRecords
 import com.ditchoom.io.datagram.ReceiveResult
@@ -17,23 +16,23 @@ import com.ditchoom.io.datagram.SendRecords
 import com.ditchoom.io.datagram.SendResult
 import com.ditchoom.io.loop.LoopOnly
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.SendTarget
+import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.BatchCapability
+import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.MAX_CACHED_TARGETS
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
-import com.ditchoom.quic.quiche.core.udp.ArrivedOn
-import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.quic.quiche.core.udp.SendBatch
+import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
-import com.ditchoom.quic.quiche.core.udp.UdpError
+import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.Thrown
-import com.ditchoom.quic.quiche.core.udp.MAX_CACHED_TARGETS
-import com.ditchoom.quic.quiche.SendTarget
+import com.ditchoom.quic.quiche.core.udp.UdpError
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import kotlin.concurrent.atomics.AtomicInt
@@ -121,7 +120,10 @@ internal class LinkBatchIo(
     private val paths = HashMap<PeerKey, PathKey>()
 
     /** What the poller watches for the carrying socket now. */
-    fun carryingWaits(): LinkWaits = links.load().carrying.opened.link.waits
+    fun carryingWaits(): LinkWaits =
+        links
+            .load()
+            .carrying.opened.link.waits
 
     /** What the poller watches for the second socket, once one is open or left; the carrying socket's otherwise. */
     fun secondWaits(): LinkWaits =
@@ -177,7 +179,11 @@ internal class LinkBatchIo(
         ticket: SocketTicket,
     ) {
         when (second) {
-            is Second.Open -> if (second.held.ticket == ticket) second.held.opened.link.send(sendRecords)
+            is Second.Open ->
+                if (second.held.ticket == ticket) {
+                    second.held.opened.link
+                        .send(sendRecords)
+                }
             // A left socket is read, never written; a ticket nothing holds goes nowhere.
             is Second.Left, is Second.None -> Unit
         }
@@ -189,7 +195,14 @@ internal class LinkBatchIo(
         used: Links,
     ): UdpError = if (links.load() !== used) UdpError.Replaced else udpErrorOf(refusal)
 
-    override fun receive(into: ReceiveBatch): ReceiveBatchResult = receiveFrom(links.load().carrying.opened.link, into, ReadFailure.Reported)
+    override fun receive(into: ReceiveBatch): ReceiveBatchResult =
+        receiveFrom(
+            links
+                .load()
+                .carrying.opened.link,
+            into,
+            ReadFailure.Reported,
+        )
 
     override fun receiveSecond(into: ReceiveBatch): ReceiveBatchResult =
         when (val second = links.load().second) {
@@ -235,7 +248,12 @@ internal class LinkBatchIo(
         return if (got + cut > 0) ReceiveBatchResult.Got else ReceiveBatchResult.Nothing
     }
 
-    override fun probe(): SocketProbe = probing(links.load().carrying.opened.link)
+    override fun probe(): SocketProbe =
+        probing(
+            links
+                .load()
+                .carrying.opened.link,
+        )
 
     override fun openBeside(
         bind: PathKey,
@@ -283,7 +301,10 @@ internal class LinkBatchIo(
 
     override fun close(): SocketClosed {
         closeSecond()
-        links.load().carrying.opened.link.close()
+        links
+            .load()
+            .carrying.opened.link
+            .close()
         return SocketClosed
     }
 

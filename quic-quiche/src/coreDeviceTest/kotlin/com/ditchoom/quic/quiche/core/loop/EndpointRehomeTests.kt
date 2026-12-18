@@ -11,8 +11,9 @@ import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.TEST_NETWORK
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.Beside
-import com.ditchoom.quic.quiche.core.udp.SocketProbe
+import com.ditchoom.quic.quiche.core.udp.CarryingSocketClosed
 import com.ditchoom.quic.quiche.core.udp.SocketFault
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -57,7 +58,7 @@ class EndpointRehomeTests {
         rig.pass(1 * ms)
 
         val fault = assertIs<SocketFault.ReopenRefused>(assertIs<ConnEnd.SocketFailed>(rig.sink.ended.single()).fault)
-        assertIs<IllegalStateException>(fault.thrown.throwable)
+        assertIs<CarryingSocketClosed>(fault.thrown.throwable)
     }
 
     /** A connection past its close point is ended by no rehome: quiche holds its close on the socket it has. */
@@ -74,7 +75,10 @@ class EndpointRehomeTests {
         rig.rehome()
         rig.pass(2 * ms)
 
-        assertTrue(rig.sink.ended.none { it is ConnEnd.SocketFailed }, "a rehome past the close point ended the connection: ${rig.sink.ended}")
+        assertTrue(
+            rig.sink.ended.none { it is ConnEnd.SocketFailed },
+            "a rehome past the close point ended the connection: ${rig.sink.ended}",
+        )
     }
 
     /** A promotion the loop runs after the connection's close point publishes nothing: nothing reads where it went. */

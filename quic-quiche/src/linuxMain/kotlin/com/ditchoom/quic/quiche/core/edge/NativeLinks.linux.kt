@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.PollHandle
 import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.io.loop.socketRefOf
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.udp.EpollDatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 import kotlinx.cinterop.ExperimentalForeignApi
