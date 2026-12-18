@@ -81,6 +81,25 @@ internal class OneBufferOutbox(
         return if (all) Queued.All else Queued.Part
     }
 
+    override fun queueRest(
+        bytes: ReadBuffer,
+        from: Int,
+        end: WriteEnd,
+    ): Queued {
+        when (val open = refusal(host)) {
+            is Queued.Ended -> return open
+            is SendOpen.Takes -> Unit
+        }
+        val left = bytes.limit() - from
+        if (left == 0) return if (end == WriteEnd.Finish) finishAsked() else Queued.All
+        when (copied(bytes, from, left, end)) {
+            is Memory.Gone -> return closedRefusal(host)
+            is Memory.Held -> Unit
+        }
+        schedule()
+        return Queued.All
+    }
+
     override fun <T> place(
         value: T,
         encoder: Encoder<T>,

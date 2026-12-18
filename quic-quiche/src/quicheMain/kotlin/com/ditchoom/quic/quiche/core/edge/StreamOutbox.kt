@@ -108,6 +108,32 @@ internal class StreamOutbox(
         return sent
     }
 
+    override fun queueRest(
+        bytes: ReadBuffer,
+        from: Int,
+        end: WriteEnd,
+    ): Queued {
+        when (val open = refusal(host)) {
+            is Queued.Ended -> return open
+            is SendOpen.Takes -> Unit
+        }
+        val length = bytes.limit() - from
+        if (length <= 0) return if (end == WriteEnd.Finish) finishAsked() else Queued.All
+        when (enter(SENDER)) {
+            GateEntry.In -> Unit
+            GateEntry.Closed -> return closedRefusal(host)
+        }
+        val placed =
+            try {
+                if (bytes.nativeMemoryAccess == null) host.bufferFactory.copiedAcross(length)
+                copyPast(bytes, from, length, { fresh(it) }) { at -> if (end == WriteEnd.Finish) asksFinAt(at) }
+            } finally {
+                leaveFreeing(SENDER)
+            }
+        if (placed === Queued.All) schedule()
+        return placed
+    }
+
     override fun adopt(chunk: ReadBuffer): Queued {
         if (chunk.nativeMemoryAccess == null) return Queued.Part
         val length = chunk.remaining()

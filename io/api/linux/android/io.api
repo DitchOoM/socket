@@ -874,6 +874,7 @@ public abstract interface class com/ditchoom/io/chunk/GatherSink {
 	public fun abandoned (Z)V
 	public abstract fun gather (Lcom/ditchoom/io/chunk/PendingWrite;I)V
 	public fun getCancelledCaller ()Lcom/ditchoom/io/chunk/CancelledCaller;
+	public fun getCopies ()Lcom/ditchoom/buffer/BufferFactory;
 	public fun getMayDefer ()Lcom/ditchoom/io/chunk/GatherStart;
 	public fun getStart ()Lcom/ditchoom/io/chunk/GatherStart;
 	public abstract fun takenCancelled ()V
@@ -882,6 +883,7 @@ public abstract interface class com/ditchoom/io/chunk/GatherSink {
 public final class com/ditchoom/io/chunk/GatherSink$DefaultImpls {
 	public static fun abandoned (Lcom/ditchoom/io/chunk/GatherSink;Z)V
 	public static fun getCancelledCaller (Lcom/ditchoom/io/chunk/GatherSink;)Lcom/ditchoom/io/chunk/CancelledCaller;
+	public static fun getCopies (Lcom/ditchoom/io/chunk/GatherSink;)Lcom/ditchoom/buffer/BufferFactory;
 	public static fun getMayDefer (Lcom/ditchoom/io/chunk/GatherSink;)Lcom/ditchoom/io/chunk/GatherStart;
 	public static fun getStart (Lcom/ditchoom/io/chunk/GatherSink;)Lcom/ditchoom/io/chunk/GatherStart;
 }
