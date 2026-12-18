@@ -43,29 +43,45 @@ try {
 val end = socket.readEach { readInto(file) }
 ```
 
-## Quick callbacks on the connection's thread
+## One frame handler, on the connection's thread until it waits
 
-Where your code runs is decided by what you write. A `suspend` handler (everything above) runs on worker threads: it may wait,
-and one that blocks holds up its own connection only. A **frame callback** is quick and never suspends, so it can run on the
-thread that read the bytes and answer in the same pass, with no hand-off to a worker.
+`receiveFrames` gives your code each frame of a codec, with the connection's `reply`. The handler is a `suspend` function that
+**starts on the thread that read the bytes** and runs there until it returns or really has to wait. A handler that answers
+straight away (the common case) costs one call: no hand-off to a worker, and its replies leave in the pass's one send.
 
 ```kotlin skip="PingCodec and PongCodec stand for an app's own ViewCodec + FrameDetector pair; receiveFrames itself is compiled in TcpFrameHandlerTests"
-// PingCodec is a ViewCodec and a FrameDetector: the value is a view of the received bytes, borrowed for the callback.
-socket.receiveFrames(codec) { ping, reply ->
-    // Use `ping` here; copy what must outlive the callback. A reply is queued, and leaves with the pass's other replies in one send.
-    reply.trySend(Pong(ping.n), PongCodec)
+// PingCodec is a ViewCodec and a FrameDetector: the value is a view of the received bytes, borrowed for the handler.
+socket.receiveFrames(PingCodec) { ping, reply ->
+    // Use `ping` here; copy what must outlive the handler. `send` never fails: with room it queues, without it waits.
+    reply.send(Pong(ping.n), PongCodec)
 }
 ```
 
-- A small frame is decoded and the callback run on the connection's own thread (the JVM's owned selector loops). A frame the
-  codec says is large or costly (`WireSize`, `DeclaresDecodeCost`, measured rates in `DecodePolicy`) goes to a worker, where the
-  same callback runs, in order. A codec that is not a `ViewCodec` always runs on a worker.
-- The value is borrowed: valid until the callback returns. Replies use `TcpReply.trySend`, which never suspends: `Busy` when
-  the pass's replies fill the queue (`replyBytes`, 16 KiB by default), `TooLarge` for a value no queue takes.
-- A callback that holds the thread longer than a turn (50 microseconds) is told to the observer as `StepHeld` at
-  `StepSite.LoopCallback`. One that throws ends the connection.
+- **`send` returns `Unit` and never fails.** An encoded reply (`send(value, encoder)`) and a direct write
+  (`send(maxBytes) { buffer -> ... }`) go straight into the connection's reply buffer, nothing copied. Your own buffer
+  (`send(bytes)`) is copied when it is small (up to 4 KiB) and written from where it is when it is larger, in one gather
+  behind what is queued; `send` then returns once the socket took it, so leave it unchanged until then.
+- **`send` waits only when the other side is behind**, and then the connection stops reading until it caught up. `trySend`
+  never suspends: it answers `Busy` instead.
+- **The reply buffer follows the connection**: it starts at 1 KiB, grows to what the replies need and shrinks when they no longer
+  do, from the buffer factory you gave the connection, up to `maxReplyBytes` (64 KiB by default). A reply bigger than that
+  still goes, from memory of its own. Naming the codecs you reply with (`replies = listOf(...)`) makes one whose declared
+  maximum is above the cap a refusal at `receiveFrames` (`TcpReceiving.NotReceiving.ReplyTooLarge`) instead of a surprise later.
+- **A handler that waits continues where the thing it waited for finished.** If that is the connection's own thread (our own I/O,
+  a timer, another link on the same loop) it continues there; if it is any other thread (a database driver, another pool) it
+  continues on a worker. Frames after a waiting one wait for it, in order.
+- The value is borrowed until the handler returns, also across a wait. A frame the codec says is large or costly
+  (`WireSize`, `DeclaresDecodeCost`, measured rates in `DecodePolicy`) is handed to a worker, where the same handler runs, in
+  order. A codec that is not a `ViewCodec` always runs on a worker.
+- A handler that holds the thread longer than the config's `SlowStep` before it returns or waits is told to the observer as
+  `StepHeld` at `StepSite.LoopCallback`. One that throws ends the connection (`End.Threw`); when the connection ends while a
+  handler waits it is cancelled and `onEnd(end)` says why.
+- Allocation: a handler that calls no suspend function allocates nothing per frame; one whose last call is `reply.send(...)`
+  allocates nothing on a JVM server and in an R8 release build (in a debug Android build ART's JIT allocates 40 bytes a frame
+  for Kotlin 2.5's tail-call wrapper). `trySend` never costs. A handler that does more after a suspend call costs one
+  continuation object per frame.
 - A connection has one reader: after `receiveFrames`, `read` and a second `receiveFrames` are refused. On Apple, Linux native,
-  Node.js and under TLS the same callback runs on a worker.
+  Node.js and under TLS the same handler runs on a worker for now.
 
 ## Streaming Patterns
 

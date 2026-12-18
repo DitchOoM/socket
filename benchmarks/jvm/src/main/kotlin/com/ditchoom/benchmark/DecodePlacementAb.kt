@@ -2,6 +2,8 @@
 
 package com.ditchoom.benchmark
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -64,6 +66,9 @@ import kotlin.concurrent.thread
 // "R arm cell p50us p99us cpuClientUsPerOp cpuServerUsPerOp" lines; CPU is the whole process's, JIT and GC included.
 // Run it twice, once from a build of the commit before placement and once after, and interleave the runs.
 
+/** The reply size of the `tcp-reply` arm, in bytes: `-Dab.reply=N` (a multiple of 4, at least 12). */
+private val REPLY: Int = Integer.getInteger("ab.reply", 64)
+
 /** The frame size in bytes: 64 unless `-Dab.frame=N` (a multiple of 4, at least 12). */
 private val FRAME: Int = Integer.getInteger("ab.frame", 64)
 
@@ -72,25 +77,27 @@ private class Ping(
     var seq: Long,
 )
 
-private open class PingCodec :
+private open class PingCodec(
+    private val size: Int = FRAME,
+) :
     Codec<Ping>,
     FrameDetector {
-    override val wireSize: WireSize = WireSize.exact(FRAME.bytes)
+    override val wireSize: WireSize = WireSize.exact(size.bytes)
 
     override fun encode(
         buffer: WriteBuffer,
         value: Ping,
         context: EncodeContext,
     ) {
-        buffer.writeInt(FRAME)
+        buffer.writeInt(size)
         buffer.writeLong(value.seq)
-        repeat((FRAME - 12) / 4) { buffer.writeInt(0) }
+        repeat((size - 12) / 4) { buffer.writeInt(0) }
     }
 
     override fun wireSize(
         value: Ping,
         context: EncodeContext,
-    ): WireSize = WireSize.exact(FRAME.bytes)
+    ): WireSize = WireSize.exact(size.bytes)
 
     override fun decode(
         buffer: ReadBuffer,
@@ -98,7 +105,7 @@ private open class PingCodec :
     ): Ping {
         buffer.readInt()
         val seq = buffer.readLong()
-        buffer.position(buffer.position() + FRAME - 12)
+        buffer.position(buffer.position() + size - 12)
         return Ping(seq)
     }
 
@@ -179,7 +186,7 @@ fun main(args: Array<String>) {
         controlServer(host, port)
         when (arm) {
             "tcp-recv" -> tcpServer(host, port + 1)
-            "tcp-try", "tcp-susp", "tcp-direct", "tcp-susp-more", "tcp-susp-yield" -> tcpSuspendServer(host, port + 1, arm)
+            "tcp-try", "tcp-susp", "tcp-direct", "tcp-susp-more", "tcp-susp-yield", "tcp-reply" -> tcpSuspendServer(host, port + 1, arm)
             "quic-recv" -> quicServer(host, port + 1, callback = false)
             "quic-cb" -> quicServer(host, port + 1, callback = true)
             else -> error("arm $arm")
@@ -189,7 +196,7 @@ fun main(args: Array<String>) {
         val trips = args[5].toInt()
         println("# arm=$arm host=$host jdk=${System.getProperty("java.version")} cpus=${Runtime.getRuntime().availableProcessors()}")
         when (arm) {
-            "tcp-recv", "tcp-try", "tcp-susp", "tcp-direct", "tcp-susp-more", "tcp-susp-yield" -> tcpClient(arm, host, port, warm, trips)
+            "tcp-recv", "tcp-try", "tcp-susp", "tcp-direct", "tcp-susp-more", "tcp-susp-yield", "tcp-reply" -> tcpClient(arm, host, port, warm, trips)
             "quic-recv", "quic-cb" -> quicClient(arm, host, port, warm, trips)
             else -> error("arm $arm")
         }
@@ -251,6 +258,17 @@ private fun tcpSuspendServer(
         when (arm) {
             "tcp-try" -> TcpFrameHandler { value, reply -> reply.trySend(value, viewCodec) }
             "tcp-susp" -> TcpFrameHandler { value, reply -> reply.send(value, viewCodec) }
+            // The reply is REPLY bytes of the caller's own memory: copied into the queue below the copy limit, written from where it is above it.
+            "tcp-reply" ->
+                {
+                    val out = BufferFactory.Default.allocate(REPLY.bytes)
+                    PingCodec(REPLY).encode(out, Ping(1), EncodeContext.Empty)
+                    out.resetForRead()
+                    TcpFrameHandler { _, reply ->
+                        out.position(0)
+                        reply.send(out)
+                    }
+                }
             // Writes the frame itself, with nothing captured: no closure per frame (the client reads the sequence number but needs no echo of it).
             "tcp-direct" ->
                 TcpFrameHandler { _, reply ->
@@ -301,12 +319,13 @@ private fun tcpClient(
     trips: Int,
 ) = runBlocking<Unit> {
     val codec = PingCodec()
+    val answer = if (arm == "tcp-reply") PingCodec(REPLY) else codec
     val c = TcpConnection.connect(host, port + 1).orReturn { error("connect: $it") }
     val ping = Ping(1)
 
     suspend fun trip() {
         c.write(ping, codec).fold({ }, { error("send: $it") })
-        c.read(codec) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
+        c.read(answer) { echoed: Ping -> echoed.seq }.fold({ }, { error("echo ended: $it") })
     }
     repeat(warm) { trip() }
     val lat = LongArray(trips)

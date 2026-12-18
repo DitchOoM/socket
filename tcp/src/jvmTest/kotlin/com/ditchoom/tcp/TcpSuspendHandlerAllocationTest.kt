@@ -192,8 +192,8 @@ class TcpSuspendHandlerAllocationTest {
     private companion object {
         /** A 32-byte frame the peer's codec reads: written by a lambda that captures nothing, so the call allocates nothing. */
         val WRITE_FRAME: (WriteBuffer) -> Unit = { out ->
-            out.writeInt(0)
-            out.writeInt(0)
+            out.writeInt(32)
+            out.writeInt(1)
             out.writeLong(0L)
             out.writeLong(0L)
             out.writeLong(0L)
