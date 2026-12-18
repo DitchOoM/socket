@@ -243,20 +243,52 @@ class ConnectShapeTests {
             assertEquals(ConnectionFailureReason.Refused, assertIs<Unreachable>(why).why)
         }
 
+    /**
+     * A port a live listener holds is never bound again, whichever way each side names its address. The port is held
+     * for the whole test: one closed and then rebound can be taken in between by any other process's outgoing
+     * connection, which is a race this test is not about.
+     */
+    private suspend fun assertSecondBindRefused(
+        firstHost: String?,
+        secondHost: String?,
+    ) {
+        val first = TcpListener.bind(0, host = firstHost).orReturn { fail("not bound: $it") }
+        try {
+            var ran = false
+            val why = TcpListener.bind(first.port, host = secondHost) { ran = true }.fold({ fail("bound twice") }, { it })
+            assertFalse(ran)
+            assertEquals(first.port, assertIs<NotBound>(why).port)
+        } finally {
+            first.close()
+        }
+    }
+
     @Test
-    fun aPortInUseIsNotBound() =
+    fun aPortInUseOnEveryAddressIsNotBoundOnEveryAddress() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
-            val free = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }.let { it.port.also { _ -> it.close() } }
-            val first = TcpListener.bind(free, host = LOOPBACK).orReturn { fail("not bound: $it") }
-            try {
-                var ran = false
-                val why = TcpListener.bind(free, host = LOOPBACK) { ran = true }.fold({ fail("bound twice") }, { it })
-                assertFalse(ran)
-                assertEquals(free, assertIs<NotBound>(why).port)
-            } finally {
-                first.close()
-            }
+            assertSecondBindRefused(firstHost = null, secondHost = null)
+        }
+
+    @Test
+    fun aPortInUseOnEveryAddressIsNotBoundOnLoopback() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            assertSecondBindRefused(firstHost = null, secondHost = LOOPBACK)
+        }
+
+    @Test
+    fun aPortInUseOnLoopbackIsNotBoundOnEveryAddress() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            assertSecondBindRefused(firstHost = LOOPBACK, secondHost = null)
+        }
+
+    @Test
+    fun aPortInUseOnLoopbackIsNotBoundOnLoopback() =
+        runTestNoTimeSkipping {
+            if (!tcp()) return@runTestNoTimeSkipping
+            assertSecondBindRefused(firstHost = LOOPBACK, secondHost = LOOPBACK)
         }
 
     @Test

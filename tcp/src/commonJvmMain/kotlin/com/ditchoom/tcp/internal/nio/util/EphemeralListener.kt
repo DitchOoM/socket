@@ -114,3 +114,25 @@ private fun openEphemeralServerChannel(backlog: Int): ServerSocketChannel {
 
 private fun loopbackAddressOf(listener: NetworkChannel) =
     InetSocketAddress(InetAddress.getByName("127.0.0.1"), (listener.localAddress as InetSocketAddress).port)
+
+/**
+ * Refuses a named [port] that another listener holds on any address this process's bind could overlap.
+ *
+ * A listener the JDK opens has SO_REUSEADDR, and on Darwin a bind with that option goes through next to a listener on the
+ * same port at a different address: a wildcard over `127.0.0.1:P` or `127.0.0.1:P` over a wildcard. The newcomer then takes
+ * every connection to the overlapped address and the first listener is silently deaf. An exact duplicate is still refused,
+ * so a bind of each of the two addresses a client of this host dials, every address and IPv4 loopback, finds a holder of
+ * either. Both are closed unlistened, which leaves no TIME_WAIT. Hosts that refuse the overlap themselves refuse here too.
+ *
+ * @throws java.net.BindException when a probe is refused.
+ */
+internal fun requirePortNotHeldElsewhere(port: Int) {
+    for (address in listOf(InetSocketAddress(port), InetSocketAddress(InetAddress.getByName("127.0.0.1"), port))) {
+        val probe = ServerSocketChannel.open()
+        try {
+            probe.socket().bind(address)
+        } finally {
+            probe.blockingClose()
+        }
+    }
+}
