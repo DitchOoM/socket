@@ -100,6 +100,29 @@ class LinkBindRefused
     }
 
 /**
+ * The engine asked for could not be made, so links open on [using] instead: [wanted] is the engine the owner's platform has, and [why]
+ * says what is missing (for natives, the artifact to add). Told by the engine that fell back, once, not at every open.
+ */
+@InternalIoApi
+class EngineFellBack
+    @InternalIoApi
+    constructor(
+        val wanted: String,
+        val using: String,
+        val why: String,
+        override val at: Where.Link,
+    ) : Fact(),
+        UdpObserved {
+        override val level: Level get() = Level.Warning
+
+        override fun write(out: FactWriter) {
+            out.put("wanted", Shown(wanted))
+            out.put("using", Shown(using))
+            out.put("why", Shown(why))
+        }
+    }
+
+/**
  * The link ended after [lifetime] (as the host's turns saw it) with [totals]. [Level.Info] when its host ended it, [Level.Problem]
  * when the socket refused a call for good, [Level.Warning] when the refusal was that it was closed under the host.
  */

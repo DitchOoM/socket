@@ -34,7 +34,7 @@ internal fun linkOver(
             }
         },
         { link -> if (channelOf(link).isOpen) SocketProbe.Open else SocketProbe.Closed },
-        maxCachedPeers,
+        maxCachedPeers = maxCachedPeers,
     )
 }
 
