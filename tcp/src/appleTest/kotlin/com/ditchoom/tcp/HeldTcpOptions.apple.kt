@@ -5,12 +5,12 @@ package com.ditchoom.tcp
 import com.ditchoom.transport.TcpConnection
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.alloc
-import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 import platform.posix.AF_INET
@@ -44,7 +44,10 @@ internal actual suspend fun heldTcpOptions(connection: TcpConnection): HeldTcpOp
     try {
         while (true) {
             val entry = readdir(directory) ?: break
-            val fd = entry.pointed.d_name.toKString().toIntOrNull() ?: continue
+            val fd =
+                entry.pointed.d_name
+                    .toKString()
+                    .toIntOrNull() ?: continue
             if (portsOf(fd, ::getsockname) == local && portsOf(fd, ::getpeername) == remote) {
                 return HeldTcpOptions(
                     noDelay = intOption(fd, IPPROTO_TCP, TCP_NODELAY) != 0,
@@ -69,8 +72,14 @@ private fun portsOf(
         if (ask(fd, address.ptr.reinterpret(), length.ptr) != 0) return@memScoped -1
         val port =
             when (address.ss_family.toInt()) {
-                AF_INET -> address.ptr.reinterpret<sockaddr_in>().pointed.sin_port
-                AF_INET6 -> address.ptr.reinterpret<sockaddr_in6>().pointed.sin6_port
+                AF_INET ->
+                    address.ptr
+                        .reinterpret<sockaddr_in>()
+                        .pointed.sin_port
+                AF_INET6 ->
+                    address.ptr
+                        .reinterpret<sockaddr_in6>()
+                        .pointed.sin6_port
                 else -> return@memScoped -1
             }
         // Network byte order.

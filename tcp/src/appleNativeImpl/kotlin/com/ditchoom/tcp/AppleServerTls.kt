@@ -15,13 +15,13 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_protocol
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_version
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_peer_certificates
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.ClientTrust
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.MinimumTlsVersion
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PeerCertificates

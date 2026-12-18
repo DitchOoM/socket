@@ -88,8 +88,6 @@ external class Socket {
 
     fun setNoDelay(noDelay: Boolean = definedExternally): Socket
 
-    fun setKeepAlive(enable: Boolean = definedExternally): Socket
-
     fun pause(): Socket
 
     fun resume(): Socket

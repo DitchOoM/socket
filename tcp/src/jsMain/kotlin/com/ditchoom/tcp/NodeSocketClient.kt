@@ -26,6 +26,7 @@ import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.ResolvedAddress
@@ -37,7 +38,6 @@ import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TcpConnection
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TcpOption
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
@@ -635,5 +635,6 @@ private sealed interface NodeEndpoint {
 /** The TCP options of [io] on this socket: a dialled one's, and an accepted one's (`withNoDelay` is a server's too). */
 internal fun Socket.applyTcpOptions(io: IoTuning) {
     if (TcpOption.NoDelay in io.options) setNoDelay(true)
-    if (TcpOption.KeepAlive in io.options) setKeepAlive(true)
+    // Not on the public `Socket` external, to keep the library's API as it was.
+    if (TcpOption.KeepAlive in io.options) asDynamic().setKeepAlive(true)
 }
