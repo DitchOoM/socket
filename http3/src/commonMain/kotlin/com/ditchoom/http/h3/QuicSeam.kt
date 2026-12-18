@@ -25,6 +25,7 @@ import com.ditchoom.quic.ObservableQuicLink
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicCloseChoice
 import com.ditchoom.quic.QuicConnection
+import com.ditchoom.quic.withoutInterceptors
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicIncomingStream
@@ -57,9 +58,16 @@ import kotlin.time.Duration
  * close HTTP/3 aborts with. The pool takes its memory from the connection's own factory.
  */
 internal class QuicLink(
-    internal val connection: QuicConnection, // QuicSeamWebTransport.kt, the seam's second file, reaches the datagrams through it
+    given: QuicConnection,
     private val config: TransportConfig,
 ) {
+    /**
+     * The QUIC connection, without the interceptors of [config] that wrap its stream opens: HTTP/3's own streams (control, QPACK,
+     * request, WebTransport) are not opens an application's interceptor sees; its requests and sessions are, one level up.
+     * QuicSeamWebTransport.kt, the seam's second file, reaches the datagrams through it.
+     */
+    internal val connection: QuicConnection = given.withoutInterceptors()
+
     /** What this connection tells its config's observer: nothing, or facts about [watch]'s link. */
     internal val watch: H3Watch =
         H3Watch.of(config).also { watch ->
@@ -130,6 +138,7 @@ internal class QuicLink(
             when (why) {
                 is StreamOpen.NotOpened.ConnectionEnded -> Http3TransportFailure.Gone.ConnectionEnded(why.end)
                 StreamOpen.NotOpened.DeadlinePassed -> Http3TransportFailure.NotNow.OpenDeadlinePassed
+                is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
             },
         )
     }
@@ -145,10 +154,14 @@ internal class QuicLink(
             when (why) {
                 is StreamOpen.NotOpened.ConnectionEnded -> StreamNotOpened.ConnectionEnded(why.end)
                 StreamOpen.NotOpened.DeadlinePassed -> StreamNotOpened.OpenDeadlinePassed
+                is StreamOpen.NotOpened.Intercepted -> neverIntercepted()
             },
         )
     }
 }
+
+/** An open on [QuicLink.connection], which has no interceptor around it, was answered by one: it cannot be. */
+internal fun neverIntercepted(): Nothing = throw IllegalStateException("HTTP/3's own stream opens run under no interceptor")
 
 /** How an HTTP/3 block over a connection ended: what the connection's close is after it. */
 internal enum class BlockEnding {

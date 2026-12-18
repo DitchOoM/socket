@@ -4,6 +4,7 @@ import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.QpackHeaderField
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.io.Lent
+import com.ditchoom.outcome.Failure
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
 import kotlin.jvm.JvmInline
@@ -76,6 +77,14 @@ sealed interface WebTransportConnect<out T> {
     /** Nothing was sent, for [refusal]. */
     data class Refused(
         val refusal: WebTransportRefusal,
+    ) : NotEstablished
+
+    /**
+     * An interceptor of the connection's config ([com.ditchoom.transport.TransportConfig.withInterceptor]) answered with [failure]
+     * of its own: no CONNECT came of the call, and no session.
+     */
+    data class Intercepted(
+        val failure: Failure,
     ) : NotEstablished
 
     /** The CONNECT was sent and no session came of it, for [failure]. */

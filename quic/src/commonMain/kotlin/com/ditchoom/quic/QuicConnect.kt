@@ -8,14 +8,19 @@ import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.call.Interceptors
+import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ConnectRecorder
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DescriptorBudget
+import com.ditchoom.transport.DialOpen
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.NotBound
+import com.ditchoom.transport.OpenCall
+import com.ditchoom.transport.OpenKind
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
@@ -63,6 +68,25 @@ suspend fun QuicConnection.Companion.connect(
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
+): Outcome<QuicConnection> {
+    val chain = config.interceptorChain
+    // No interceptor: the dial itself, with no wrapper and no extra suspension.
+    if (chain === Interceptors.None) return connectOnce(engine, peer, alpn, options, config)
+    return DialOpen { connectOnce(engine, peer, alpn, options, config).interceptedBy(config) }
+        .through(chain, OpenCall(OpenKind.Dial, "quic $peer", ReplaySafety.Safe))
+}
+
+/** The connection of a successful dial as [config]'s interceptors see its stream opens. */
+private fun Outcome<QuicConnection>.interceptedBy(config: TransportConfig): Outcome<QuicConnection> =
+    fold({ Outcome.ok(it.interceptedBy(config)) }, { Outcome.failed(it) })
+
+/** One dial of [peer], as [config]'s observer, if it has one, is told of it. */
+private suspend fun connectOnce(
+    engine: QuicEngine,
+    peer: QuicPeer,
+    alpn: Alpn,
+    options: QuicOptions,
+    config: TransportConfig,
 ): Outcome<QuicConnection> =
     when (val watch = config.watch) {
         Watch.Off -> engine.connect(peer, options.offering(alpn), config, config.connectTimeout).answer(alpn)
@@ -108,6 +132,21 @@ suspend fun <R> QuicConnection.Companion.connect(
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
+    block: @IoDsl suspend QuicConnection.() -> R,
+): Outcome<R> {
+    val chain = config.interceptorChain
+    if (chain === Interceptors.None) return connectOnce(engine, peer, alpn, options, config, block)
+    return DialOpen { connectOnce(engine, peer, alpn, options, config) { interceptedBy(config).block() } }
+        .through(chain, OpenCall(OpenKind.Dial, "quic $peer", ReplaySafety.Safe))
+}
+
+/** [connectOnce]'s block form. */
+private suspend fun <R> connectOnce(
+    engine: QuicEngine,
+    peer: QuicPeer,
+    alpn: Alpn,
+    options: QuicOptions,
+    config: TransportConfig,
     block: @IoDsl suspend QuicConnection.() -> R,
 ): Outcome<R> =
     when (val watch = config.watch) {

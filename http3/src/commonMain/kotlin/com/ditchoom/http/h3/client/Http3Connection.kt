@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+@file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class, InternalSocketApi::class)
 
 package com.ditchoom.http.h3.client
 
@@ -86,6 +86,10 @@ import com.ditchoom.http.h3.webtransport.trySend
 import com.ditchoom.http.h3.wireType
 import com.ditchoom.io.IoDsl
 import com.ditchoom.quic.SendEnd
+import com.ditchoom.sansio.call.Interceptors
+import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.transport.OpenCall
+import com.ditchoom.transport.OpenKind
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
@@ -337,6 +341,15 @@ class Http3Connection private constructor(
      * [Http3Response.readFullBody] then close) to release stream-reader buffers.
      */
     suspend fun request(request: Http3Request): Http3Response {
+        val chain = config.interceptorChain
+        // No interceptor: the request itself, with no wrapper and no extra suspension.
+        if (chain === Interceptors.None) return send(request)
+        val open = RequestOpen(request.body) { send(request) }
+        val call = OpenCall(OpenKind.Request, "${request.method} ${request.authority}${request.path}", replaySafety(request.method, request.headers))
+        return open.unwrap(open.through(chain, call))
+    }
+
+    private suspend fun send(request: Http3Request): Http3Response {
         val body = request.body
         val stream =
             openRequestStream(
@@ -364,6 +377,21 @@ class Http3Connection private constructor(
         path: String,
         scheme: String = "https",
         headers: List<QpackHeaderField> = emptyList(),
+        body: suspend Http3RequestBody.() -> Unit,
+    ): Http3Response {
+        val chain = config.interceptorChain
+        if (chain === Interceptors.None) return send(method, authority, path, scheme, headers, body)
+        val open = RequestOpen(null) { send(method, authority, path, scheme, headers, body) }
+        // A body written in pieces by a function cannot be known to be written twice: only a request that never left is sent again.
+        return open.unwrap(open.through(chain, OpenCall(OpenKind.Request, "$method $authority$path", ReplaySafety.Unsafe)))
+    }
+
+    private suspend fun send(
+        method: String,
+        authority: String,
+        path: String,
+        scheme: String,
+        headers: List<QpackHeaderField>,
         body: suspend Http3RequestBody.() -> Unit,
     ): Http3Response {
         val stream = openRequestStream(method, scheme, authority, path, headers, SendEnd.More)
@@ -403,7 +431,9 @@ class Http3Connection private constructor(
         block: @IoDsl suspend WebTransportSession.() -> R,
     ): WebTransportConnect<R> {
         contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-        return webTransportClient().connect(request, block)
+        val chain = config.interceptorChain
+        if (chain === Interceptors.None) return webTransportClient().connect(request, block)
+        return SessionOpen { webTransportClient().connect(request, block) }.through(chain, sessionCall(request))
     }
 
     /**
@@ -411,8 +441,14 @@ class Http3Connection private constructor(
      * session; it ends with the connection at the latest. The scope form, [connectWebTransport] with a block, closes it.
      */
     @InternalSocketApi
-    suspend fun connectWebTransport(request: WebTransportRequest): WebTransportConnect<WebTransportSession> =
-        webTransportClient().connect(request, scope)
+    suspend fun connectWebTransport(request: WebTransportRequest): WebTransportConnect<WebTransportSession> {
+        val chain = config.interceptorChain
+        if (chain === Interceptors.None) return webTransportClient().connect(request, scope)
+        return SessionOpen { webTransportClient().connect(request, scope) }.through(chain, sessionCall(request))
+    }
+
+    /** A CONNECT that made no session changed nothing at the server, so it is safe to send again. */
+    private fun sessionCall(request: WebTransportRequest) = OpenCall(OpenKind.SessionOpen, "webtransport ${request.authority}${request.path}", ReplaySafety.Safe)
 
     private fun webTransportClient(): WebTransportClient =
         when (val wt = webTransport) {

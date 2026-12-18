@@ -24,6 +24,8 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Selection
 import com.ditchoom.sansio.ShowsSecrets
+import com.ditchoom.sansio.call.Interceptor
+import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.Watch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -98,7 +100,15 @@ class TransportConfig private constructor(
     /** How much a connection may owe its peer from `write(value, codec)` before a writer waits ([withSendBudget]). */
     @property:InternalIoApi
     val sendBudget: SendBudget,
+    /** The interceptors [withInterceptor] added, outermost first; empty by default. */
+    @property:ExperimentalSansIoApi
+    val interceptors: List<Interceptor>,
 ) {
+    /** [interceptors] as the chain every dial, stream open, session open and request runs through; [Interceptors.None] when there are none. */
+    @InternalSocketApi
+    val interceptorChain: Interceptors =
+        if (interceptors.isEmpty()) Interceptors.None else Interceptors.of(interceptors[0], *interceptors.drop(1).toTypedArray())
+
     /** Where sockets come from: the operating system, or a [SocketNetwork] a test supplied. */
     @InternalSocketApi
     sealed interface Reach {
@@ -142,6 +152,7 @@ class TransportConfig private constructor(
         descriptorLimit: DescriptorLimitPolicy = this.descriptorLimit,
         clocks: Clocks = this.clocks,
         sendBudget: SendBudget = this.sendBudget,
+        interceptors: List<Interceptor> = this.interceptors,
     ): TransportConfig =
         TransportConfig(
             bufferFactory,
@@ -163,6 +174,7 @@ class TransportConfig private constructor(
             descriptorLimit,
             clocks,
             sendBudget,
+            interceptors,
         )
 
     fun withBufferFactory(factory: BufferFactory): TransportConfig = with(bufferFactory = factory)
@@ -258,6 +270,21 @@ class TransportConfig private constructor(
         recorder.runsOn(ObserverDrains)
         return observing(observing + Observation.Kept(layers, recorder))
     }
+
+    /**
+     * This configuration wrapping every dial, QUIC stream open, WebTransport session open and HTTP/3 request made with it in
+     * [interceptor], outside every interceptor it already has: `config.withInterceptor(a).withInterceptor(b)` runs `b` first.
+     * The interceptor runs in the caller's coroutine, once per dial, open or request, and never per packet or chunk: it decides
+     * whether, when and how often the rest of the chain runs (a retry), and what the call answers. With none (the default)
+     * nothing is built and nothing suspends. What an interceptor does shows in the facts of [observe]: each attempt of a
+     * repeated dial tells its own connect facts.
+     *
+     * ```
+     * val config = TransportConfig.Default.withInterceptor(retry(RetryPolicy.Default, MonotonicClock))
+     * ```
+     */
+    @ExperimentalSansIoApi
+    fun withInterceptor(interceptor: Interceptor): TransportConfig = with(interceptors = listOf(interceptor) + interceptors)
 
     private fun observing(next: List<Observation>): TransportConfig =
         with(observing = next, watch = Watch.of(next, ObserverDrains, clocks.monotonic, disclosure))
@@ -384,6 +411,7 @@ class TransportConfig private constructor(
             descriptorLimit == other.descriptorLimit &&
             clocks === other.clocks &&
             sendBudget == other.sendBudget &&
+            interceptors == other.interceptors &&
             reachKey() == other.reachKey()
 
     /** Whether [other] asks for the same layers of the same destinations, in the same order. */
@@ -427,6 +455,7 @@ class TransportConfig private constructor(
         h = 31 * h + descriptorLimit.hashCode()
         h = 31 * h + clocks.hashCode()
         h = 31 * h + sendBudget.hashCode()
+        h = 31 * h + interceptors.size
         return 31 * h + reachKey().hashCode()
     }
 
@@ -435,7 +464,7 @@ class TransportConfig private constructor(
             "tls=${tls ?: "none"}, serverTls=${serverTls ?: "none"}, io=$io, nameResolution=$nameResolution, " +
             "connectPacing=$connectPacing, " +
             "heldBytes=$heldBytes, redialHints=$redialHints, maxFrameBytes=$maxFrameBytes, " +
-            "observing=$observing, slowStep=$slowStep, descriptorLimit=$descriptorLimit, reach=${reachKey()})"
+            "observing=$observing, interceptors=$interceptors, slowStep=$slowStep, descriptorLimit=$descriptorLimit, reach=${reachKey()})"
 
     companion object {
         /** 64 MiB: `Limits.Default.maxHeldBytes`. */
@@ -463,6 +492,7 @@ class TransportConfig private constructor(
                 descriptorLimit = DescriptorLimitPolicy.RaiseToHard,
                 clocks = Clocks.System,
                 sendBudget = SendBudget.Default,
+                interceptors = emptyList(),
             )
     }
 }

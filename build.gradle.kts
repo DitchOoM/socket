@@ -455,6 +455,8 @@ kotlin {
             api(project(":io"))
             // The sans-io contract the transports implement: the receive-chunk pool lends its chunks as `Kept`.
             api(project(":sans-io"))
+            // The interceptors a config wraps its dials and opens in (`withInterceptor`) and the retry policy they take.
+            api(project(":sans-io-call"))
             // Every read and send answers an Outcome, and every loop an End: both are part of the public surface.
             api(project(":outcome"))
         }
