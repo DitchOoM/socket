@@ -621,8 +621,11 @@ ktlint {
 // application does with its tcp-natives-<host> artifact: this host's library, staged by :tcp-natives.
 afterEvaluate {
     tasks.named<Test>("jvmTest") {
-        dependsOn(":tcp-natives:stageTcpnatNativeResources")
         classpath += files(project(":tcp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
+    }
+    // The other JVM test tasks (allocation gates, lanes) copy that classpath, so each one waits for the staging too.
+    tasks.withType<Test>().matching { it.name.startsWith("jvm") }.configureEach {
+        dependsOn(":tcp-natives:stageTcpnatNativeResources")
     }
 }
 
