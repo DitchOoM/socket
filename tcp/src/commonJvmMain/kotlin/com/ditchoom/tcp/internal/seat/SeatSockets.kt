@@ -50,7 +50,13 @@ internal class SeatTcpClientConnection(
             ) { candidate ->
                 val channel = openSocketChannel()
                 channel.configureBlocking(false)
-                val attempt = TcpSeat(channel, TcpSeat.loops.next(), if (config.tls == null) plainChunks() else tlsChunks())
+                val attempt =
+                    TcpSeat(
+                        channel,
+                        TcpSeat.loops.next(),
+                        unsentLimitOf(channel, scopedReads),
+                        if (config.tls == null) plainChunks() else tlsChunks(),
+                    )
                 try {
                     withTimeout(timeout) { attempt.connect(InetSocketAddress(InetAddress.getByName(candidate.ip), port)) }
                     attempt
@@ -86,7 +92,14 @@ internal class SeatAcceptedTcpConnection(
     init {
         channel.configureBlocking(false)
         channel.applyTcpOptions(config.io)
-        seated(TcpSeat(channel, TcpSeat.loops.next(), if (config.serverTls == null) plainChunks() else tlsChunks()))
+        seated(
+            TcpSeat(
+                channel,
+                TcpSeat.loops.next(),
+                unsentLimitOf(channel, scopedReads),
+                if (config.serverTls == null) plainChunks() else tlsChunks(),
+            ),
+        )
     }
 
     /** Completes the server end of the handshake over [tls]; on a failure the caller closes this socket. */

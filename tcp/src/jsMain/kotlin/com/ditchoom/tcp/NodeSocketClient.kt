@@ -27,6 +27,7 @@ import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
+import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ScopedReads
@@ -201,7 +202,7 @@ open class NodeSocket(
     override suspend fun remotePort() = netSocket?.remotePort ?: -1
 
     private val linkReads =
-        ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
+        ScopedReads(OwnedChunks(::readForScopes), Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also { it.limitUnavailable(NoLimitReason.Node) }
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

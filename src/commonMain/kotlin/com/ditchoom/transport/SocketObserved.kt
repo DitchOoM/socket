@@ -430,18 +430,26 @@ sealed interface AttemptResult {
     data object Cancelled : AttemptResult
 }
 
-/** The bytes a connection carried over its life: [bytesIn] read from the peer, [bytesOut] handed to it. */
+/**
+ * The bytes a connection carried over its life: [bytesIn] read from the peer, [bytesOut] handed to it, and [peakUnsent], the
+ * most it ever held in the kernel's send queue that was never sent (0 where the connection has no unsent limit: see
+ * [UnsentLimitUnavailable]; and 0 for a connection that never had to wait on it).
+ */
 class LinkTotals
     @InternalSocketApi
     constructor(
         val bytesIn: ByteCount,
         val bytesOut: ByteCount,
+        val peakUnsent: ByteCount = ByteCount.ZERO,
     ) {
-        override fun equals(other: Any?): Boolean = other is LinkTotals && other.bytesIn == bytesIn && other.bytesOut == bytesOut
+        override fun equals(other: Any?): Boolean =
+            other is LinkTotals && other.bytesIn == bytesIn && other.bytesOut == bytesOut && other.peakUnsent == peakUnsent
 
-        override fun hashCode(): Int = 31 * bytesIn.hashCode() + bytesOut.hashCode()
+        override fun hashCode(): Int = (31 * bytesIn.hashCode() + bytesOut.hashCode()) * 31 + peakUnsent.hashCode()
 
-        override fun toString(): String = "in=${bytesIn.inWholeBytes} B out=${bytesOut.inWholeBytes} B"
+        override fun toString(): String =
+            "in=${bytesIn.inWholeBytes} B out=${bytesOut.inWholeBytes} B" +
+                if (peakUnsent.inWholeBytes > 0) " peakUnsent=${peakUnsent.inWholeBytes} B" else ""
     }
 
 /** What a [StillWaiting] waits on. An open set: later releases may add kinds. */

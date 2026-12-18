@@ -268,7 +268,7 @@ class SeatAllocationTest {
         client.configureBlocking(false)
         val jdk = jdkCostOfReadWaits(client, peer)
         val loop = ChannelLoop(loopName).also { it.start() }
-        val seat = TcpSeat(client, loop, OneChunk())
+        val seat = TcpSeat(client, loop, chunks = OneChunk())
         val loopThread = loopThreadOf(loop)
         val one = ByteBuffer.allocateDirect(1)
         val loopBytes = LongArray(ROUNDS)

@@ -12,6 +12,7 @@ import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.tcp.internal.nio.jvmBytes
 import com.ditchoom.tcp.internal.nio.util.blockingClose
 import com.ditchoom.tcp.wrapJvmException
+import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.SocketClosedException
 import java.io.IOException
 import java.net.SocketAddress
@@ -57,6 +58,40 @@ internal class NioSeatChannel(
         } catch (e: IOException) {
             throw wrapJvmException(e)
         }
+
+    /** The limits [writeCapped] restores, by buffer: one array for the channel, owned by the gather's one owner at a time. */
+    private var limits = IntArray(INITIAL_SOURCES)
+
+    override fun writeCapped(
+        sources: Array<ReadBuffer?>,
+        count: Int,
+        max: Long,
+    ): Long {
+        if (limits.size < count) limits = IntArray(maxOf(count, limits.size * 2))
+        if (gathered.size < count) gathered = arrayOfNulls(maxOf(count, gathered.size * 2))
+        var left = max
+        var used = 0
+        try {
+            // Each buffer is shortened to what is left of [max], and the ones past it are not offered: the kernel takes at most [max].
+            while (used < count && left > 0) {
+                val bytes = bytesOf(sources[used]!!)
+                limits[used] = bytes.limit()
+                gathered[used] = bytes
+                val take = minOf(left, bytes.remaining().toLong())
+                bytes.limit(bytes.position() + take.toInt())
+                left -= take
+                used++
+            }
+            return if (used == 0) 0L else channel.write(gathered, 0, used)
+        } catch (e: IOException) {
+            throw wrapJvmException(e)
+        } finally {
+            for (i in 0 until used) {
+                gathered[i]!!.limit(limits[i])
+                gathered[i] = null
+            }
+        }
+    }
 
     private fun bytesOf(buffer: ReadBuffer): ByteBuffer = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
 
@@ -116,8 +151,9 @@ internal class NioSeatChannel(
 internal fun TcpSeat(
     channel: SocketChannel,
     loop: ChannelLoop,
+    limit: UnsentLimit = UnsentLimit.PlatformKept(NoLimitReason.UnsupportedHost("unspecified")),
     chunks: ChunkSource,
-): TcpSeat = TcpSeat(NioSeatChannel(channel), loop, chunks)
+): TcpSeat = TcpSeat(NioSeatChannel(channel), loop, chunks, limit)
 
 /** The NIO channel the seat runs on. */
 internal val TcpSeat.nio: SocketChannel get() = (channel as NioSeatChannel).channel

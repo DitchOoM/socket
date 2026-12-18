@@ -31,6 +31,8 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.time.Duration
 
 /**
  * The [ChunkedReads] of a socket: what a [SocketException] means for the link, and what the link counts for its observer.
@@ -60,6 +62,58 @@ class SocketReads(
         if (watch !is Watch.On) return
         BufferSeat.name(memory, at)
         tally = LinkTally.On(LinkEnd(marks).also { it.arm(watch, at) }, memory, watch, at)
+        tellUnavailable()
+    }
+
+    private val unavailable = AtomicReference<NoLimitReason?>(null)
+    private val unavailableTold = AtomicBoolean(false)
+
+    /**
+     * This connection has no unsent limit, for [why] (it behaves as before): told once to the observer, now when one watches
+     * and else when one is attached. Set by the transport that made the connection, before it is handed out.
+     */
+    fun limitUnavailable(why: NoLimitReason) {
+        unavailable.store(why)
+        tellUnavailable()
+    }
+
+    private fun tellUnavailable() {
+        val counted = tally
+        val why = unavailable.load()
+        if (counted is LinkTally.On && why != null && unavailableTold.compareAndSet(expectedValue = false, newValue = true)) {
+            counted.watch.tell(Tcp, Level.Info) { UnsentLimitUnavailable(counted.at, why) }
+        }
+    }
+
+    /** The limit moved to [limit] ([rate] bytes a second over a cycle, [absence] of it unattended): told at Debug when watched. */
+    fun unsentLimitMoved(
+        limit: Long,
+        rate: Long,
+        absence: Duration,
+    ) {
+        val counted = tally
+        if (counted is LinkTally.On) counted.watch.tell(Tcp, Level.Debug) { UnsentLimitMoved(counted.at, limit.bytes, rate.bytes, absence) }
+    }
+
+    /** A write begins to wait on the limit with [unsent] bytes in the kernel's queue: told at Debug when watched. */
+    fun unsentWait(
+        unsent: Long,
+        limit: Long,
+    ) {
+        val counted = tally
+        if (counted is LinkTally.On) {
+            counted.noteUnsent(unsent)
+            counted.watch.tell(Tcp, Level.Debug) { UnsentWait(counted.at, unsent.bytes, limit.bytes) }
+        }
+    }
+
+    /** Whether an observer watches this connection, so the owner of its queue takes a kernel snapshot only then. */
+    val watched: Boolean get() = tally is LinkTally.On
+
+    /** [unsent] bytes were in the kernel's queue: kept for the connection's peak when watched. */
+    fun unsentSeen(unsent: Long) {
+        val counted = tally
+        if (counted is LinkTally.On) counted.noteUnsent(unsent)
     }
 
     /** [by] asked the link to close, and it waits for [waits]: told once to the observer, when one watches. */
@@ -133,9 +187,19 @@ internal sealed class LinkTally {
         val reads = AtomicLong(0L)
         val writes = AtomicLong(0L)
 
+        /** The most unsent bytes the kernel held for this link, as its seat saw them. */
+        private val peakUnsent = AtomicLong(0L)
+
+        fun noteUnsent(unsent: Long) {
+            while (true) {
+                val seen = peakUnsent.load()
+                if (unsent <= seen || peakUnsent.compareAndSet(seen, unsent)) return
+            }
+        }
+
         /** The link ended with [end]: told once, with the counts so far. */
         fun told(end: End) {
-            this.end.end(end, bytesIn.load(), bytesOut.load())
+            this.end.end(end, bytesIn.load(), bytesOut.load(), peakUnsent.load())
             BufferSeat.finish(memory)
         }
     }

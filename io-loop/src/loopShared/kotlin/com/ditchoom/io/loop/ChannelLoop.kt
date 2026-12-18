@@ -90,6 +90,17 @@ class ChannelLoop internal constructor(
     /** Any thread: the loop's clock now. */
     fun now(): Nanos = Nanos(clock.nanos())
 
+    /** Loop thread only: how long the last pass worked before it went to wait, and when it began to wait (the loop's clock). */
+    private var lastWorkNanos = 0L
+    private var waitBeganNanos = 0L
+
+    /**
+     * Loop thread, from a seat's `ready`: when a seat that is ready at [now] (a reading of the loop's clock) could first have been
+     * seen. A wait that returned at once found its readiness during the pass's work, so it was there since that work began; a
+     * wait that slept until [now] had nobody to be late for.
+     */
+    fun readySince(now: Long): Long = if (now - waitBeganNanos <= IMMEDIATE_WAIT_NANOS) waitBeganNanos - lastWorkNanos else now
+
     /** Any thread: how late this loop runs its deadlines and how long its pass in progress has run. */
     fun lateness(): LoopLateness = port.lateness(Nanos(clock.nanos()))
 
@@ -160,6 +171,8 @@ class ChannelLoop internal constructor(
         // One reading for the sleep the port publishes and the wait: a deadline disarmed between two readings would
         // leave the loop waiting past the time the port tells arming threads it wakes at, and a later arming not wake it.
         val next = port.nextDue(now)
+        lastWorkNanos = now.value - began.value
+        waitBeganNanos = now.value
         when (port.beginSleep(next)) {
             SleepPlan.Await -> poller.await(next, ready, now)
             // Work arrived meanwhile: look at the channels without waiting, so a steady stream of work starves no reads.
@@ -225,6 +238,9 @@ class ChannelLoop internal constructor(
 
     private companion object {
         const val READY_TOKENS = 1024
+
+        /** A wait that returned within this of beginning did not sleep: what it reported was ready already. */
+        const val IMMEDIATE_WAIT_NANOS = 50_000L
         const val INITIAL_SEATS = 64
     }
 }

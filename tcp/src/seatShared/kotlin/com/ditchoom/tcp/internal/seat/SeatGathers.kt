@@ -10,6 +10,7 @@ import com.ditchoom.io.chunk.GatherStart
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.io.loop.LoopClock
+import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.PlatformIOException
 import kotlin.concurrent.Volatile
 
@@ -38,8 +39,13 @@ internal class SeatGathers(
     clock: LoopClock = LoopClock.System,
     /** Where an adaptive link's gauge starts: the transport's belief about this OS ([SendCost.startFor]). */
     start: SendCostLevel = SendCostLevel.Cheap,
+    /** Who keeps what this connection leaves unsent in the kernel within its limit: fixed when the socket opens. */
+    private val limit: UnsentLimit = UnsentLimit.PlatformKept(NoLimitReason.UnsupportedHost("unspecified")),
 ) : GatherSink {
     private val cost: SendCost = coalescing.gauge(clock, start)
+
+    /** Whether the kernel's unsent bytes are limited here: a connection the platform keeps reads no clock to wait. */
+    private val limited = limit !is UnsentLimit.PlatformKept
 
     lateinit var writer: PackingWriter
 
@@ -78,6 +84,10 @@ internal class SeatGathers(
     /** Loop thread: the socket can take bytes again, or a hand-off reached the loop. What queued meanwhile joins the gather. */
     fun resume() {
         if (parked == Parked.No) return
+        if (limited && parked == Parked.Writable) {
+            val now = cost.clock.nanos()
+            limit.woken(now, loopSide.readySince(now))
+        }
         parked = Parked.No
         writer.joinQueued()
         drive(LOOP_GATHERS)
@@ -101,23 +111,31 @@ internal class SeatGathers(
             val count = writer.stagedCount
             val first = writer.stagedFirst
             val asked = load(first, count)
+            val allowed = limit.allow(asked)
             val timed = cost.due()
             val began = if (timed) cost.clock.nanos() else 0L
             writer.tally.osCall(count, asked)
             val written =
                 try {
-                    channel.write(sources, count)
+                    when {
+                        // At the limit: nothing goes to the kernel, and the wait is the one a full send buffer makes.
+                        allowed <= 0L -> 0L
+                        allowed >= asked -> channel.write(sources, count)
+                        else -> channel.writeCapped(sources, count, allowed)
+                    }
                 } catch (e: PlatformIOException) {
                     clear(count)
                     writer.gatherFailed(e)
                     return
                 }
+            limit.wrote(written)
             if (timed) cost.record(cost.clock.nanos() - began)
             clear(count)
             contention = if (count > 1 && writer.callersIn(first, count) > 1) Contention.Contended else Contention.Quiet
             if (!writer.advance(written)) return
             if (written < asked) {
-                // The send buffer is full: the rest waits for the loop to see the socket writable.
+                // The send buffer is full, or the unsent limit is met: the rest waits for the loop to see the socket writable.
+                if (limited) limit.parked(cost.clock.nanos())
                 parked = Parked.Writable
                 loopSide.armWrite()
                 return
@@ -183,6 +201,17 @@ internal fun interface Writev {
         sources: Array<ReadBuffer?>,
         count: Int,
     ): Long
+
+    /**
+     * [write] of at most [max] bytes of the first [count] of [sources]: what an unsent limit that only counts asks for. A
+     * channel that cannot cap a write writes all of it, and its limit is then only the kernel's own.
+     */
+    @Throws(PlatformIOException::class)
+    fun writeCapped(
+        sources: Array<ReadBuffer?>,
+        count: Int,
+        max: Long,
+    ): Long = write(sources, count)
 }
 
 /** The seat's side of writing: where it is, and what it asks of the loop. */
@@ -194,6 +223,9 @@ internal interface WriteInterest {
 
     /** Owner only: let the loop run [SeatGathers.resume] on its next turn. */
     fun handOff()
+
+    /** Loop thread: when a seat that became ready at [now] could first have been seen by the loop (see `ChannelLoop.readySince`). */
+    fun readySince(now: Long): Long = now
 
     /** Any thread: close the channel now. */
     fun closeLink()

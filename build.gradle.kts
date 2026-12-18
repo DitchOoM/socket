@@ -18,6 +18,52 @@ plugins {
 
 apply(from = "gradle/setup.gradle.kts")
 
+// The publishing configuration of the JVM natives modules (:udp-natives, :tcp-natives and their host artifacts), written once.
+// gradle/natives-artifacts.gradle.kts is a script plugin, which cannot see the publishing plugin's types; this build can.
+extra["configureNativesPublishing"] =
+    { target: Project, jvmArtifact: Boolean, sign: Boolean ->
+        target.extensions.configure<com.vanniktech.maven.publish.MavenPublishBaseExtension> {
+            // Maven Central requires a sources and a javadoc jar of every artifact; there is nothing to put in them.
+            if (jvmArtifact) {
+                configure(
+                    com.vanniktech.maven.publish.JavaLibrary(
+                        javadocJar = com.vanniktech.maven.publish.JavadocJar.Empty(),
+                        sourcesJar = com.vanniktech.maven.publish.SourcesJar.Sources(),
+                    ),
+                )
+            }
+            if (sign) {
+                publishToMavenCentral()
+                signAllPublications()
+            }
+            coordinates(target.property("publishedGroupId").toString(), target.property("artifactName").toString(), target.version.toString())
+            pom {
+                name.set(target.property("libraryName").toString())
+                description.set(target.property("libraryDescription").toString())
+                url.set(target.property("siteUrl").toString())
+                licenses {
+                    license {
+                        name.set(target.property("licenseName").toString())
+                        url.set(target.property("licenseUrl").toString())
+                    }
+                }
+                developers {
+                    developer {
+                        id.set(target.property("developerId").toString())
+                        name.set(target.property("developerName").toString())
+                        email.set(target.property("developerEmail").toString())
+                    }
+                }
+                organization { name.set(target.property("developerOrg").toString()) }
+                scm {
+                    connection.set(target.property("gitUrl").toString())
+                    developerConnection.set(target.property("gitUrl").toString())
+                    url.set(target.property("siteUrl").toString())
+                }
+            }
+        }
+    }
+
 group = "com.ditchoom"
 
 // Version of the canonical :boringssl-canonical OWNER klib: the single libcrypto.a/libssl.a every linux K/N final link

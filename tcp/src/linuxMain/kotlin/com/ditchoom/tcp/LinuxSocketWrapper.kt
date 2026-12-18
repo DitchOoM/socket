@@ -25,6 +25,7 @@ import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.AdaptiveReadSize
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.ReadBufferSource
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
@@ -94,7 +95,7 @@ open class LinuxSocketWrapper(
     override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
 
     private val chunks = OwnedChunks(::readForScopes, arrivals = true) { readBufferSource.giveBack(it) }
-    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory)
+    private val linkReads = ScopedReads(chunks, Leases, config.maxFrameBytes, config.clocks.monotonic, config.bufferFactory).also { it.limitUnavailable(NoLimitReason.LinuxNative) }
 
     @InternalSocketApi
     override val scopedReads: ScopedReads get() = linkReads

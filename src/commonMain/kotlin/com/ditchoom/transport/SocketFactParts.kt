@@ -108,6 +108,7 @@ fun FactWriter.put(
     group(name, Shown("Totals")) {
         put("in", totals.bytesIn)
         put("out", totals.bytesOut)
+        if (totals.peakUnsent.inWholeBytes > 0) put("peakUnsent", totals.peakUnsent)
     }
 }
 

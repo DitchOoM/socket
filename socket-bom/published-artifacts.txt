@@ -24,6 +24,12 @@ sans-io
 sans-io-call
 sans-io-testkit
 tcp
+tcp-natives
+tcp-natives-all
+tcp-natives-linux-arm64
+tcp-natives-linux-x64
+tcp-natives-macos-arm64
+tcp-natives-macos-x64
 testkit
 testsuite
 trace

@@ -50,6 +50,9 @@ import com.ditchoom.transport.SocketCloseAsked
 import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.StepHeld
+import com.ditchoom.transport.UnsentLimitMoved
+import com.ditchoom.transport.UnsentLimitUnavailable
+import com.ditchoom.transport.UnsentWait
 import com.ditchoom.transport.StillWaiting
 import com.ditchoom.transport.Tcp
 import com.ditchoom.transport.TcpConnection
@@ -173,6 +176,7 @@ class TcpObserveTests {
                         is Ended -> "ended"
                         is Goodbye -> "goodbye"
                         is StillWaiting, is StepHeld, is Defect, is DescriptorLimitLow, is SocketCloseAsked -> "report"
+                        is UnsentLimitMoved, is UnsentLimitUnavailable, is UnsentWait -> "unsent"
                     }
                 }
             assertTrue("connected" in words && "ended" in words && words.any { it.startsWith("received") }, "$words")
