@@ -16,7 +16,7 @@ need() {
   grep -A"$span" -F -- "$start" "$file" | grep -q -- '--continue' || bad "$1: the call starting '$start' lacks --continue"
 }
 
-need .github/workflows/build-linux.yaml ':jvmTest :tcp:jvmTest :jsTest :tcp:jsTest' 40
+need .github/workflows/build-linux.yaml 'gradle-retry.sh "${TASKS[@]}" \' 3
 need .github/workflows/review.yaml 'run: ./gradlew :jvmTest :tcp:jvmTest :quic-quiche:jvmTest' 0
 need .github/workflows/build-apple.yaml '${{ matrix.shard.testArgs }}' 2
 need scripts/android-emulator-tests.sh './gradlew $SHARD_TASKS $SHARD_ARGS' 0
