@@ -42,6 +42,7 @@ import com.ditchoom.transport.Goodbye
 import com.ditchoom.transport.HalfClosed
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.LoopLate
 import com.ditchoom.transport.PhaseEnded
 import com.ditchoom.transport.PhaseStarted
 import com.ditchoom.transport.Received
@@ -193,7 +194,7 @@ class TcpObserveTests {
                         is Accepted, is AcceptFailed, is HandshakeRefused -> "server"
                         is Ended -> "ended"
                         is Goodbye -> "goodbye"
-                        is StillWaiting, is StepHeld, is Defect, is DescriptorLimitLow, is SocketCloseAsked -> "report"
+                        is StillWaiting, is StepHeld, is LoopLate, is Defect, is DescriptorLimitLow, is SocketCloseAsked -> "report"
                         is UnsentLimitMoved, is UnsentLimitUnavailable, is UnsentWait -> "unsent"
                     }
                 }

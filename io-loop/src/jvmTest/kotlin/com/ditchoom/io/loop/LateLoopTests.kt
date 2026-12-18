@@ -32,6 +32,9 @@ class LateLoopTests {
         before = LateLoops.listen { reports += it }
     }
 
+    /** What loop [name] reported: other loops of the process (an earlier test's, still running) report under their own names. */
+    private fun from(name: String) = reports.filter { it.loop == name }
+
     @AfterTest
     fun stopListening() {
         LateLoops.listen(before)
@@ -104,10 +107,10 @@ class LateLoopTests {
         assertTrue(seen.late > 4.seconds && seen.late < 6.seconds, "late by ${seen.late}")
         assertTrue(seen.passes > 0, "the pass count is told")
         assertEquals(null, told.poll(100, TimeUnit.MILLISECONDS), "three late deadlines of one pass are one report to a seat")
-        val deadlineReports = reports.filter { it.waitedOn == LoopWaitedOn.Deadline }
+        val deadlineReports = from("late-loop-a").filter { it.waitedOn == LoopWaitedOn.Deadline }
         assertEquals(1, deadlineReports.size, "the listener hears one stall once: $reports")
         // The task that held the pass is the other half: a pass that ran five seconds.
-        val passReports = reports.filter { it.waitedOn == LoopWaitedOn.Pass }
+        val passReports = from("late-loop-a").filter { it.waitedOn == LoopWaitedOn.Pass }
         assertEquals(1, passReports.size, "the held pass is told once: $reports")
         assertTrue(passReports.single().late > 4.seconds)
     }
@@ -118,7 +121,7 @@ class LateLoopTests {
         val fired = CountDownLatch(3)
         repeat(3) { loop.port.arm(Nanos(loop.clock.nanos() + 1_000_000L * (it + 1))) { fired.countDown() } }
         assertTrue(fired.await(10, TimeUnit.SECONDS))
-        assertTrue(reports.isEmpty(), "nothing was late: $reports")
+        assertTrue(from("calm-loop").isEmpty(), "nothing was late: $reports")
     }
 
     @Test
