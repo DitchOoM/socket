@@ -121,18 +121,14 @@ internal fun <Raw> handshakenFlow(
                                                 withTimeout(timeout) { handshake(raw).also(hold) }
                                             }
                                         } catch (e: TimeoutCancellationException) {
-                                            val late = Exception("The TLS handshake did not finish within $timeout", e)
-                                            refused(raw, TransportException(
-                                                TlsFault.HandshakeFailed(PlatformDetail.of(late.message)),
-                                                late,
-                                            ))
+                                            refused(raw, TransportException(TlsFault.HandshakeTimedOut(timeout), e))
                                             return@launch
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (e: Throwable) {
                                             refused(
                                                 raw,
-                                                e as? TransportException
+                                                (e as? TransportException)?.takeIf { it.failure is TransportFailure.Tls }
                                                     ?: TransportException(
                                                         TlsFault.HandshakeFailed(PlatformDetail.of(e.message)),
                                                         e,
