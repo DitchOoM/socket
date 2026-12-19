@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.EndOfStreamException
@@ -11,6 +12,7 @@ import com.ditchoom.transport.ScriptedChunks
 import com.ditchoom.transport.ScriptedIn
 import com.ditchoom.transport.byteStream
 import kotlinx.coroutines.test.runTest
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -18,7 +20,13 @@ import kotlin.test.assertFailsWith
 /** [byteStream]: a link read as a stream of bytes, whichever chunks the bytes arrive in. */
 @OptIn(InternalSocketApi::class)
 class ByteInStreamTests {
-    private fun processor() = StreamProcessor.builder(BufferPool()).buildSuspending()
+    // Linear memory (wasm) is not garbage collected: the pool a test's processor took buffers from is emptied when the test ends.
+    private val pool = BufferPool()
+
+    @AfterTest
+    fun emptyThePool() = pool.trim(ByteCount.ZERO)
+
+    private fun processor() = StreamProcessor.builder(pool).buildSuspending()
 
     @Test
     fun valuesSpanChunks() =

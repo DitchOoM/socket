@@ -69,6 +69,18 @@ def has_bundle(module_dir, classname, name):
     return False
 
 
+def unnamed_note(module_dir):
+    """Why a bundle may be missing though a test wrote one: files kept under core-flight/unnamed/ belong to a test the listener
+    never named, so the test ran off the JUnit Platform (or the module lists no listener); it names no test to match."""
+    unnamed = os.path.join(module_dir, "build", "core-flight", "unnamed")
+    if os.path.isdir(unnamed) and os.listdir(unnamed):
+        return (
+            "no bundle under build/core-flight named for this test, but build/core-flight/unnamed/ holds one that was written for "
+            "a test the listener did not name: the test task runs off the JUnit Platform, or the module lists no listener"
+        )
+    return "no bundle under build/core-flight"
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
@@ -95,7 +107,7 @@ def main(argv):
                 if note:
                     gaps.append((os.path.relpath(module_dir, root), classname, name, note))
                 elif not has_bundle(module_dir, classname, name):
-                    gaps.append((os.path.relpath(module_dir, root), classname, name, "no bundle under build/core-flight"))
+                    gaps.append((os.path.relpath(module_dir, root), classname, name, unnamed_note(module_dir)))
     if not gaps:
         print(f"evidence gap check: {failed} failed test(s), every one has a bundle")
         return 0
