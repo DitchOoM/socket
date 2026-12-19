@@ -201,22 +201,35 @@ class ListenerGivesBuffersBackTests {
             pair(client, dialled, step)
         }
 
+    /**
+     * `connectQuic` over a v6 address takes the shared client loop set of its datagram class, and starts that set's loop on
+     * first use. A started loop stays parked and keeps its buffers, which is the loop's own memory and not what a connection
+     * leaves, so one connect runs before the count begins (a host with a global v6 address reaches this class; a runner without
+     * one never does).
+     */
     @Test
-    fun interfacePairV6ThroughConnectGivesBack() =
-        scenario("interface-v6-plain-connect") { step ->
-            val (_, dialled) = carried(true) ?: return@scenario
-            listening { listener ->
-                step("listening")
-                connectionScope {
-                    val connection =
-                        connectQuic(Quiche, Dial(dialled, listener.port), ALPN, options()).orReturn { fail("no connection: $it") }
-                    step("connected")
-                    connection.close().let { }
-                    step("connectionClosed")
-                }
+    fun interfacePairV6ThroughConnectGivesBack() {
+        val dialled = recordedBlocking(Dispatchers.IO) { carried(true)?.second } ?: return
+        recordedBlocking(Dispatchers.IO) { connectedThroughConnect(dialled) { } }
+        scenario("interface-v6-plain-connect") { step -> connectedThroughConnect(dialled, step) }
+    }
+
+    private suspend fun connectedThroughConnect(
+        dialled: String,
+        step: (String) -> Unit,
+    ) {
+        listening { listener ->
+            step("listening")
+            connectionScope {
+                val connection =
+                    connectQuic(Quiche, Dial(dialled, listener.port), ALPN, options()).orReturn { fail("no connection: $it") }
+                step("connected")
+                connection.close().let { }
+                step("connectionClosed")
             }
-            step("listenerClosed")
         }
+        step("listenerClosed")
+    }
 
     @Test
     fun plainProbeGivesBack() {
