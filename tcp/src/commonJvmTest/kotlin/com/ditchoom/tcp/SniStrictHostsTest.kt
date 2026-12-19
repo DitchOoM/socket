@@ -38,9 +38,10 @@ class SniStrictHostsTest {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(15.seconds)
-                    ).withTls(TlsConfig.Default),
+                    ),
+                    tls = TlsConfig.Default,
+                    options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
                     assertTrue(socket.isOpen, "TLS handshake should succeed against $host")

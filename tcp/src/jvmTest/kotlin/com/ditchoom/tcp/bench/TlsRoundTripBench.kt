@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -53,7 +54,7 @@ fun main(args: Array<String>) {
         }
     }
     runBlocking {
-        connectTcp(Dial(host, server.localPort), TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+        connectTcp(Dial(host, server.localPort), TransportConfig.Default, tls = TlsConfig.Insecure, options = TcpOptions.Default.withNoDelay()) {
             val socket = this
             val message = BufferFactory.Default.allocate(size.bytes)
 

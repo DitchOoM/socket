@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.tcp.TcpOptions
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -153,9 +154,9 @@ class AndroidMainThreadSafetyTests {
                 connectTcp(
                     Dial("localhost", server.port),
                     TransportConfig.Default
-                        .leaked()
-                        .withNoDelay()
-                        .withTls(TlsConfig.Insecure),
+                        .leaked(),
+                        tls = TlsConfig.Insecure,
+                        options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
                     socket.writeString("hello")
@@ -167,9 +168,9 @@ class AndroidMainThreadSafetyTests {
                     connectTcp(
                         Dial("localhost", server.port),
                         TransportConfig.Default
-                            .leaked()
-                            .withNoDelay()
-                            .withTls(TlsConfig.Default),
+                            .leaked(),
+                            tls = TlsConfig.Default,
+                            options = TcpOptions.Default.withNoDelay(),
                     ) {
                         val socket = this
                         socket.writeString("hello")

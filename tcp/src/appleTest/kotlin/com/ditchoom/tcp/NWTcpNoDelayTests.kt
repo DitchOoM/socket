@@ -58,12 +58,9 @@ class NWTcpNoDelayTests {
                 }
 
             val client =
-                TcpConnection.allocate(
-                    TransportConfig.Default
+                TcpConnection.allocate(TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withIo(IoTuning.Default.withNoDelay())
-                        .withConnectTimeout(5.seconds),
-                )
+                        .withConnectTimeout(5.seconds),, options = TcpOptions.Default.withNoDelay()))
             client.open(Dial("127.0.0.1", server.port().number))
 
             val payload = ByteArray(payloadSize) { (it % 251).toByte() }

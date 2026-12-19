@@ -1,5 +1,6 @@
 package com.ditchoom.soak
 
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
@@ -63,7 +64,8 @@ object Repro {
             tcpOwner
                 .bindTcp(
                     BindTo.loopback(LocalPort.Ephemeral),
-                    TransportConfig.Default.withNoDelay(),
+                    TransportConfig.Default,
+                    options = TcpOptions.Default.withNoDelay(),
                 ).getOrElse { error("bind $it") }
         var serveEnded: Throwable? = null
         val serving =

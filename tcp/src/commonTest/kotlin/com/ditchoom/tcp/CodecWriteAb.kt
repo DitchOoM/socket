@@ -174,7 +174,7 @@ class CodecWriteAb {
             dialPort = port
         } else {
             host = "127.0.0.1"
-            val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withNoDelay())
+            val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked(), options = TcpOptions.Default.withNoDelay()))
             val flow = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
             dialPort = server.port().number
             scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, localAcks) } } }
@@ -388,7 +388,7 @@ class CodecWriteAb {
         seconds: Int,
     ) {
         val scope = CoroutineScope(Dispatchers.Default)
-        val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withNoDelay())
+        val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked(), options = TcpOptions.Default.withNoDelay()))
         val flow = server.bind(BindTo.at(IpAddress(bind), if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port))))
         println("AB\tserving ${server.port()}")
         scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, null) } } }

@@ -25,9 +25,10 @@ class LinuxTlsTests {
                 (
                     TransportConfig.Default
                         .leaked()
-                        .withNoDelay()
                         .withConnectTimeout(10.seconds)
-                ).withTls(TlsConfig.Default),
+                ),
+                tls = TlsConfig.Default,
+                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "TLS socket should be open")

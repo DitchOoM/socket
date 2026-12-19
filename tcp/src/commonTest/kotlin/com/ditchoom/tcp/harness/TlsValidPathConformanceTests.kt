@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -70,9 +71,10 @@ class TlsValidPathConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
-                    ).withTls(TlsConfig.Default),
+                    ),
+                    tls = TlsConfig.Default,
+                    options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
                     socket.writeString(
@@ -112,9 +114,10 @@ class TlsValidPathConformanceTests {
                 (
                     TransportConfig.Default
                         .leaked()
-                        .withNoDelay()
                         .withConnectTimeout(5.seconds)
-                ).withTls(TlsConfig.Default),
+                ),
+                tls = TlsConfig.Default,
+                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 socket.writeString(
@@ -154,9 +157,10 @@ class TlsValidPathConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
-                    ).withTls(TlsConfig.Default),
+                    ),
+                    tls = TlsConfig.Default,
+                    options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
                     socket.writeString(request)
@@ -170,9 +174,10 @@ class TlsValidPathConformanceTests {
                     (
                         TransportConfig.Default
                             .leaked()
-                            .withNoDelay()
                             .withConnectTimeout(5.seconds)
-                    ).withTls(TlsConfig.Default),
+                    ),
+                    tls = TlsConfig.Default,
+                    options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
                     socket.writeString(request)
@@ -214,9 +219,10 @@ class TlsValidPathConformanceTests {
                 (
                     TransportConfig.Default
                         .leaked()
-                        .withNoDelay()
                         .withConnectTimeout(5.seconds)
-                ).withTls(TlsConfig.Default),
+                ),
+                tls = TlsConfig.Default,
+                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 socket.writeString(
@@ -266,9 +272,10 @@ class TlsValidPathConformanceTests {
                 (
                     TransportConfig.Default
                         .leaked()
-                        .withNoDelay()
                         .withConnectTimeout(5.seconds)
-                ).withTls(TlsConfig.Default),
+                ),
+                tls = TlsConfig.Default,
+                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 socket.writeString(
@@ -299,10 +306,12 @@ class TlsValidPathConformanceTests {
                             connectTcp(
                                 Dial(harnessHost(), HarnessConfig.tlsValidPort),
                                 (
-                                    TransportConfig.Default.leaked().withNoDelay().withConnectTimeout(
+                                    TransportConfig.Default.leaked().withConnectTimeout(
                                         5.seconds,
                                     )
-                                ).withTls(TlsConfig.Default),
+                                ),
+                                tls = TlsConfig.Default,
+                                options = TcpOptions.Default.withNoDelay(),
                             ) {
                                 val socket = this
                                 socket.writeString(
@@ -345,9 +354,10 @@ class TlsValidPathConformanceTests {
                 (
                     TransportConfig.Default
                         .leaked()
-                        .withNoDelay()
                         .withConnectTimeout(5.seconds)
-                ).withTls(TlsConfig.Default),
+                ),
+                tls = TlsConfig.Default,
+                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 socket.writeString(
@@ -417,9 +427,10 @@ class TlsValidPathConformanceTests {
                 (
                     TransportConfig.Default
                         .leaked()
-                        .withNoDelay()
                         .withConnectTimeout(5.seconds)
-                ).withTls(TlsConfig.Default),
+                ),
+                tls = TlsConfig.Default,
+                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "first connection should be open")
@@ -433,9 +444,10 @@ class TlsValidPathConformanceTests {
                 (
                     TransportConfig.Default
                         .leaked()
-                        .withNoDelay()
                         .withConnectTimeout(5.seconds)
-                ).withTls(TlsConfig.Default),
+                ),
+                tls = TlsConfig.Default,
+                options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "reconnection should be open")

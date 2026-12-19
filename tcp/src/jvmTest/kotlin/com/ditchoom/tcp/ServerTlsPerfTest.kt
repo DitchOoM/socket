@@ -144,7 +144,7 @@ class ServerTlsPerfTest {
     ) {
         when (client) {
             Client.Ours ->
-                connectTcp(Dial("127.0.0.1", port), TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                connectTcp(Dial("127.0.0.1", port), TransportConfig.Default, tls = TlsConfig.Insecure, options = TcpOptions.Default.withNoDelay()) {
                     val socket = this
                     val message = BufferFactory.managed().allocate(size.bytes)
                     repeat(trips) {
@@ -251,7 +251,7 @@ class ServerTlsPerfTest {
         val size = 64
         when (client) {
             Client.Ours ->
-                connectTcp(Dial("127.0.0.1", port), TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                connectTcp(Dial("127.0.0.1", port), TransportConfig.Default, tls = TlsConfig.Insecure, options = TcpOptions.Default.withNoDelay()) {
                     val socket = this
                     val message = BufferFactory.managed().allocate(size.bytes)
                     for (i in 0 until trips) {

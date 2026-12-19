@@ -219,7 +219,7 @@ class TlsGoodbyeTests {
         runTestNoTimeSkipping(timeout = 120.seconds) {
             RawTlsPeer().use { peer ->
                 val accepting = async(Dispatchers.IO) { peer.accept() }
-                val client = TcpConnection.allocate(TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
+                val client = TcpConnection.allocate(TcpConfig.client(TransportConfig.Default.withConnectTimeout(HANG_GUARD), tls = TlsConfig.Insecure))
                 val opening = async(Dispatchers.Default) { runCatching { client.open(Dial("127.0.0.1", peer.port)) } }
                 withTimeout(HANG_GUARD) { accepting.await() }
                 // The peer holds the ClientHello and answers nothing: the client is in its handshake.

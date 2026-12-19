@@ -140,7 +140,7 @@ class DialInterceptorTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val probe = Probe()
             val server =
-                TcpListener.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(testServerTls())).fold({ it }, { why ->
+                TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = testServerTls()).fold({ it }, { why ->
                     val reason = (why as? NotBound)?.why
                     if (reason ==
                         ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)
@@ -156,8 +156,8 @@ class DialInterceptorTests {
                         Dial(LOOPBACK_V4, server.port),
                         TransportConfig.Default
                             .leaked()
-                            .withTls(TlsConfig.Insecure)
                             .withInterceptor(probe),
+                            tls = TlsConfig.Insecure,
                     ) {
                         writeString("hello")
                     }.orReturn { fail("not connected: $it") }

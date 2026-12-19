@@ -85,7 +85,7 @@ class HttpsCutTest {
 
     private fun http(): Http =
         httpForTest(
-            TcpConnection.transport(Dial("127.0.0.1", origin.localPort), TransportConfig.Default.leaked().withTls(TlsConfig.Insecure)),
+            TcpConnection.transport(Dial("127.0.0.1", origin.localPort), TransportConfig.Default.leaked(), tls = TlsConfig.Insecure),
             Authority("127.0.0.1:${origin.localPort}"),
             BufferFactory.Default,
         )

@@ -258,7 +258,8 @@ class TcpOwnerTests {
         val bound =
             owner.bindTcp(
                 BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral),
-                TransportConfig.Default.leaked().withServerTls(testServerTls()),
+                TransportConfig.Default.leaked(),
+                tls = testServerTls(),
             )
         val server =
             bound.fold({ it }, { why ->
@@ -365,7 +366,8 @@ class TcpOwnerTests {
                         standalone
                             .bindTcp(
                                 BindTo.anyAddress(Port(7000)),
-                                TransportConfig.Default.leaked().withNetwork(net),
+                                TransportConfig.Default.leaked(),
+                                reach = Reach.Through(net),
                             ).orReturn { fail("not bound: $it") }
                     server.serve { awaitCancellation() }
                 }

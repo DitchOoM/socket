@@ -175,7 +175,7 @@ class LinuxServerTlsTests {
     fun anIdentityThatCannotBeUsedDoesNotBind() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             suspend fun fault(identity: TlsIdentity): TlsIdentityFault {
-                val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(identity))
+                val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = identity)
                 val why = assertIs<NotBound>(bound.fold({ error("bound") }, { it })).why
                 return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(why).fault
             }

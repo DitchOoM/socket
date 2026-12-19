@@ -6,6 +6,7 @@
 
 package com.ditchoom.benchmark
 
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -79,7 +80,7 @@ fun main(args: Array<String>) {
     val caller: CoroutineDispatcher = if (count) callerCounting else callerCounting.inner
     val http =
         ConnectionScope(CoroutineScope(SupervisorJob())).http(
-            TcpConnection.transport(Dial(host, port), TransportConfig.Default.withIo(IoTuning.Default.withNoDelay())),
+            TcpConnection.transport(Dial(host, port), TransportConfig.Default, options = TcpOptions.Default.withNoDelay()),
             Origin.Http(host, port),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pool),

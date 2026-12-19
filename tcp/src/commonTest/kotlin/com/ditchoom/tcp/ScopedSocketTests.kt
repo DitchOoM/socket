@@ -133,7 +133,8 @@ class ScopedSocketTests {
                 // It echoes, so the client reads its own messages back.
                 connectTcp(
                     Dial(LOOPBACK, server.port),
-                    (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                    (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)),
+                    tls = TlsConfig.Insecure,
                 ) {
                     val it = this
                     sendFromMany(it, it)

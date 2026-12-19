@@ -150,7 +150,7 @@ internal suspend fun handshakeWith(
     port: Int,
     tls: TlsConfig,
 ): Pair<HandshakeSeen, ProtocolNegotiation> =
-    connectTcp(Dial("127.0.0.1", port), (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)) {
+    connectTcp(Dial("127.0.0.1", port), (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)), tls = tls) {
         val socket = this
         socket.writeString("hi")
         HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.negotiated.alpn
@@ -162,8 +162,8 @@ private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption
         Dial("127.0.0.1", port),
         TransportConfig.Default
             .leaked()
-            .withConnectTimeout(10.seconds)
-            .withTls(TlsConfig.Insecure),
+            .withConnectTimeout(10.seconds),
+            tls = TlsConfig.Insecure,
     ) {
         writeString("hi")
         HandshakeSeen.valueOf(readString(deadline = 10.seconds)) to negotiated.resumption

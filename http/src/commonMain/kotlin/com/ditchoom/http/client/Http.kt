@@ -44,7 +44,7 @@ public annotation class HttpBindingApi
  *
  * ```
  * connectionScope {
- *     val http = http(TcpConnection.transport(Dial("users.example.com", 443), TransportConfig.Default.withTls(true)), Origin.Https("users.example.com"))
+ *     val http = http(TcpConnection.transport(Dial("users.example.com", 443), TransportConfig.Default, tls = TlsConfig.Default), Origin.Https("users.example.com"))
  *     val api = UserApi(http.intercept(retry(RetryPolicy.Default, http.clock)), json = Json)
  * }
  * ```

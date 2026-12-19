@@ -76,7 +76,7 @@ internal suspend fun withTlsServer(
     handler: suspend TcpConnection.() -> Unit = { echoUntilEnd() },
     block: suspend CoroutineScope.(port: Int) -> Unit,
 ) {
-    val bound = TcpListener.bindLoopback(0, config.withServerTls(tls))
+    val bound = TcpListener.bindLoopback(0, config, tls = tls)
     val server =
         bound.fold({ it }, { why ->
             val reason = (why as? com.ditchoom.transport.NotBound)?.why

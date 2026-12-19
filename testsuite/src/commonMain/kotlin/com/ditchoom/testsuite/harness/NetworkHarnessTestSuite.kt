@@ -176,12 +176,13 @@ abstract class NetworkHarnessTestSuite {
                     val refused =
                         connectTcp(
                             Dial(ep.host, ep.port),
-                            config.withTls(TlsConfig.Default),
+                            config,
+                            tls = TlsConfig.Default,
                         ) { fail("the handshake must fail") }
                     refused.fold({ fail("connected to an expired certificate") }, { why -> assertIs<Untrusted>(why) })
                     // The valid vhost speaks TLS; TlsConfig.Insecure completes the handshake without CA setup.
                     val validEp = tls(TlsScenario.VALID)
-                    connectTcp(Dial(validEp.host, validEp.port), config.withTls(TlsConfig.Insecure)) {
+                    connectTcp(Dial(validEp.host, validEp.port), config, tls = TlsConfig.Insecure) {
                         assertTrue(isOpen, "tls(VALID) + TlsConfig.Insecure should complete the handshake")
                         assertIs<Tls.Negotiated>(tls)
                     }.orReturn { error("no connection: $it") }

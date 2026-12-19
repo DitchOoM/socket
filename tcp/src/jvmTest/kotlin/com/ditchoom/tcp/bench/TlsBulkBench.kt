@@ -95,7 +95,7 @@ private suspend fun download(
             socket.close()
         }
     } else {
-        connectTcp(Dial(host, port), config.withTls(TlsConfig.Insecure)) {
+        connectTcp(Dial(host, port), config, tls = TlsConfig.Insecure) {
             val socket = this
             fetch(socket, path, total)
         }.orReturn { error("no connection: $it") }

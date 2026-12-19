@@ -138,6 +138,27 @@ def tcp_options_of(arg):
 
 def rewrite_config(expr, server):
     """(the config expression without TCP's chain elements, the named arguments they become)."""
+    lead = len(expr) - len(expr.lstrip())
+    if expr[lead:lead + 1] == "(":
+        close = match_paren(expr, lead)
+        if close > 0:
+            # A parenthesised receiver: `(Default.withNoDelay().withConnectTimeout(5.seconds)).withTls(x)`.
+            inner, inner_named = rewrite_config(expr[lead + 1:close], server)
+            rest, rest_named = rewrite_config_chain(expr[close + 1:], server)
+            return expr[:lead + 1] + inner + ")" + rest, merge_named(inner_named, rest_named)
+    return rewrite_config_chain(expr, server)
+
+
+def merge_named(a, b):
+    """The named arguments of two parts of one chain: the options chains join, the others keep their order."""
+    options = [x for x in a + b if x.startswith("options = ")]
+    joined = []
+    if options:
+        joined = ["options = TcpOptions.Default" + "".join(o[len("options = TcpOptions.Default"):] for o in options)]
+    return [x for x in a + b if x.startswith("tls = ")] + joined + [x for x in a + b if x.startswith("reach = ")]
+
+
+def rewrite_config_chain(expr, server):
     moved, spans = [], []
     options = []
     for start, end, name, args in chain_elements(expr):

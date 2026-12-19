@@ -118,7 +118,7 @@ class AcceptedConnectionFailureTests {
     @Test
     fun aClientThatResetsBeforeItIsAcceptedDoesNotTakeTheServerDown() =
         runTestNoTimeSkipping {
-            val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withIo(IoTuning.Default.withNoDelay()))
+            val server = PlatformTcpListener.allocate(TcpConfig.server(TransportConfig.Default.leaked(), options = TcpOptions.Default.withNoDelay()))
             val accepted = server.bindLoopback()
             val client = TransportConfig.Default.leaked().withConnectTimeout(5.seconds)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

@@ -33,15 +33,21 @@ internal suspend fun TcpListener.Companion.bindLoopback(
     port: Int,
     config: TransportConfig = TransportConfig.Default.leaked(),
     backlog: Int = 0,
-): Outcome<TcpListener> = bind(loopbackAt(port), config, backlogOf(backlog))
+    tls: ServerTls = ServerTls.Plaintext,
+    options: TcpOptions = TcpOptions.Default,
+    reach: Reach = Reach.Os,
+): Outcome<TcpListener> = bind(loopbackAt(port), config, backlogOf(backlog), tls, options, reach)
 
 /** [bindTcp]'s ownerless block form, on [LOOPBACK_V4]. */
 internal suspend fun <R> TcpListener.Companion.bindLoopback(
     port: Int,
     config: TransportConfig = TransportConfig.Default.leaked(),
     backlog: Int = 0,
+    tls: ServerTls = ServerTls.Plaintext,
+    options: TcpOptions = TcpOptions.Default,
+    reach: Reach = Reach.Os,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R> = bindTcp(loopbackAt(port), config, backlog = backlogOf(backlog), block = block)
+): Outcome<R> = bindTcp(loopbackAt(port), config, backlog = backlogOf(backlog), tls = tls, options = options, reach = reach, block = block)
 
 /** [LOOPBACK_V4] on [port], 0 being a port the system gives. */
 internal fun loopbackAt(port: Int): BindTo =

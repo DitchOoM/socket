@@ -148,9 +148,9 @@ open class JvmTlsWriteTests {
             connectTcp(
                 Dial(LOOPBACK, port),
                 TransportConfig.Default
-                    .leaked()
-                    .withNoDelay()
-                    .withTls(TlsConfig.Insecure),
+                    .leaked(),
+                    tls = TlsConfig.Insecure,
+                    options = TcpOptions.Default.withNoDelay(),
             ) {
                 val socket = this
                 writes(socket)

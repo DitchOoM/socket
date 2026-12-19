@@ -316,7 +316,7 @@ class NodeServerTlsTests {
 
     private suspend fun unbindable(tls: TlsServerConfig): TlsIdentityFault {
         val why =
-            TcpListener.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(tls)).fold({
+            TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = tls).fold({
                 it.stopAccepting()
                 error("bound")
             }, { it })

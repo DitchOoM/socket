@@ -92,7 +92,8 @@ class HalfCloseTests {
             try {
                 connectTcp(
                     Dial(LOOPBACK, server.port),
-                    (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
+                    (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)),
+                    tls = TlsConfig.Insecure,
                 ) {
                     val it = this
                     it.writeFully(ascii("ping"))

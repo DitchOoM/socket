@@ -312,12 +312,9 @@ class AppleCloseDrainTests {
             try {
                 val accepting = async { listener.accept() }
                 val socket =
-                    TcpConnection.allocate(
-                        TransportConfig.Default
+                    TcpConnection.allocate(TcpConfig.client(TransportConfig.Default
                             .leaked()
-                            .withConnectTimeout(60.seconds)
-                            .withTls(TlsConfig.Default),
-                    )
+                            .withConnectTimeout(60.seconds),, tls = TlsConfig.Default))
                 val opening = async { runCatching { socket.open(Dial("127.0.0.1", listener.port)) } }
                 // The server accepted the TCP connection and never answers the ClientHello: the handshake is running.
                 val peer = withTimeout(HANG_GUARD) { accepting.await() }

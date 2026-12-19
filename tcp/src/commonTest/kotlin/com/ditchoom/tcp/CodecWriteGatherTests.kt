@@ -172,12 +172,9 @@ class CodecWriteGatherTests {
             val scope = CoroutineScope(Dispatchers.Default)
             val job = scope.launch { flow.collect { accepted.complete(it) } }
             val client =
-                TcpConnection.allocate(
-                    TransportConfig.Default
+                TcpConnection.allocate(TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withConnectTimeout(5.seconds)
-                        .withNoDelay(),
-                )
+                        .withConnectTimeout(5.seconds),, options = TcpOptions.Default.withNoDelay()))
             client.open(Dial("127.0.0.1", server.port()))
             val peer = accepted.await()
             try {

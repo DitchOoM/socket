@@ -162,9 +162,8 @@ class AppleServerTlsTests {
             val bound =
                 TcpListener.bindLoopback(
                     0,
-                    TransportConfig.Default.leaked().withServerTls(
-                        mutual(ClientAuth.Optional(ClientTrust.Anchors(buffer(MtlsTestMaterial.CA_CERT)))),
-                    ),
+                    TransportConfig.Default.leaked(),
+                    tls = mutual(ClientAuth.Optional(ClientTrust.Anchors(buffer(MtlsTestMaterial.CA_CERT)))),
                 )
             val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
             assertEquals(ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ClientAuthOptionalUnsupported), why)
@@ -174,7 +173,7 @@ class AppleServerTlsTests {
     fun aServerIdentityThatCannotBeUsedFailsTheBindWithATypedFault() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             suspend fun faultOf(identity: TlsIdentity): TlsIdentityFault {
-                val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked().withServerTls(identity))
+                val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = identity)
                 val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
                 return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(why).fault
             }
@@ -189,7 +188,8 @@ class AppleServerTlsTests {
             val bound =
                 TcpListener.bindLoopback(
                     0,
-                    TransportConfig.Default.leaked().withServerTls(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)),
+                    TransportConfig.Default.leaked(),
+                    tls = pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY),
                 )
             val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
             assertEquals(ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform), why)
