@@ -2,7 +2,8 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -61,6 +62,7 @@ import com.ditchoom.tcp.Tcp
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TlsConfig
+import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.transport
@@ -157,9 +159,11 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
     private suspend fun tcpRoundTrip(
         serverConfig: TransportConfig,
         clientConfig: TransportConfig,
+        serverTls: ServerTls = ServerTls.Plaintext,
+        clientTls: ClientTls = ClientTls.Plaintext,
     ): TcpConnection? {
         val server =
-            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), serverConfig).fold({ it }, { why ->
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), serverConfig, tls = serverTls).fold({ it }, { why ->
                 val reason = (why as? NotBound)?.why
                 if (reason == ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) return null
                 fail("not bound: $why")
@@ -168,7 +172,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         try {
             coroutineScope {
                 val serving = launch(Dispatchers.Default) { server.serve { echoOnce(this) } }
-                connectTcp(Dial("127.0.0.1", server.port), clientConfig) {
+                connectTcp(Dial("127.0.0.1", server.port), clientConfig, tls = clientTls) {
                     client = this
                     write("hello".asBuffer()).orReturn { fail("not sent: $it") }
                     assertEquals("hello", read { readString() }.orReturn { fail("not read: $it") })
@@ -331,8 +335,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 assertEquals(ended.totals.bytesOut, counted.bytesOut)
 
                 // TCP with TLS: the handshake's result rides the connection's facts. A platform with no TCP server TLS skips this part.
-                val tlsServer = TcpConfig.server(TransportConfig.Default, tls = serverIdentity())
-                if (tcpRoundTrip(tlsServer, config.withTls(TlsConfig.Insecure)) != null) {
+                if (tcpRoundTrip(TransportConfig.Default, config, serverTls = TlsServerConfig.of(serverIdentity()), clientTls = TlsConfig.Insecure) != null) {
                     told.await(Tcp) { it is Connected && it.tls is Tls.Negotiated }
                 }
 
