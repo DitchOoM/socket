@@ -210,10 +210,10 @@ class NodeCloseDrainTests {
         server.listen(0, "127.0.0.1") { listening.complete(Unit) }
         listening.await()
         val port = (server.address().port as Number).toInt()
-        val withWire = if (wire == Wire.Tls) config.withTls(TlsConfig.Insecure) else config
+        val clientTls: ClientTls = if (wire == Wire.Tls) TlsConfig.Insecure else ClientTls.Plaintext
         val ours =
             TcpConnection
-                .connect(Dial("127.0.0.1", port), withWire.withConnectTimeout(HANG_GUARD))
+                .connect(Dial("127.0.0.1", port), config.withConnectTimeout(HANG_GUARD), clientTls)
                 .orReturn { error("no connection: $it") } as NodeSocket
         val peer = withTimeout(HANG_GUARD) { accepted.await() }
         return Link(ours, peer) { server.close { } }
@@ -224,8 +224,8 @@ class NodeCloseDrainTests {
         peerHalfOpen: Boolean,
         config: TransportConfig,
     ): Link {
-        val withWire = if (wire == Wire.Tls) config.withServerTls(testServerTls()) else config
-        val server = PlatformTcpListener.allocate(withWire)
+        val serverTls: ServerTls = if (wire == Wire.Tls) testServerTls() else ServerTls.Plaintext
+        val server = PlatformTcpListener.allocate(TcpConfig.server(config, tls = serverTls))
         val connections = server.bindLoopback()
         val accepted = CompletableDeferred<TcpConnection>()
         val collecting = launch { connections.collect { accepted.complete(it) } }

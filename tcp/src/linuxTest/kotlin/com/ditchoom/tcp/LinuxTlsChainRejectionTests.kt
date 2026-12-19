@@ -31,7 +31,7 @@ class LinuxTlsChainRejectionTests {
                 val refused =
                     assertFailsWith<ServerCertificateRejectedException> {
                         val config = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
-                        openOrThrow("127.0.0.1", server.port, config.withTls(TlsConfig.Default)).close()
+                        openOrThrow("127.0.0.1", server.port, config, tls = TlsConfig.Default).close()
                     }
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(refused.rejection, "${refused.rejection}")
                 assertEquals(ConnectionFailureReason.TlsBadCertificate, refused.reason)

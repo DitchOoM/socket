@@ -9,14 +9,14 @@ The `TcpConnection` interface is the primary API for connecting to remote server
 
 ## Connecting
 
-`connectTcp(Dial(host, port), tls = tlsConfig)` answers an `Outcome`: the block's value, or why there is no connection (`Unreachable`,
+`connectTcp(Dial(host, port), config)` answers an `Outcome`: the block's value, or why there is no connection (`Unreachable`,
 `Untrusted`, `NoCommonProtocol`). The block form runs with the socket as its receiver and closes it when the block
 returns, throws or is cancelled. A socket exists only inside its block: there is no long-lived handle.
 
 ```kotlin
 val config = TransportConfig.Default.withConnectTimeout(15.seconds)
 val text: Outcome<String> =
-    connectTcp(Dial("example.com", 80), tls = tlsConfig) { read { readString() } }
+    connectTcp(Dial("example.com", 80), config) { read { readString() } }
         .orReturn { return Outcome.failed(it) }
 ```
 
@@ -198,7 +198,7 @@ suspend fun countedRoundTrip(host: String, port: Int): String? {
     // One observe call chooses what is seen (every layer at Info, TCP at Debug) and where it goes.
     val config = TransportConfig.Default.observe(AllLayers.Info + Tcp.Debug, Observer { fact -> println(fact) })
     var counts: LinkStats = LinkStats.NotCounted
-    connectTcp(Dial(host, port), tls = tlsConfig) {
+    connectTcp(Dial(host, port), config) {
         counts = stats()
     }
     return when (val read = counts) {

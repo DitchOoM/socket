@@ -46,7 +46,8 @@ class AppleConnectTimeoutTests {
                             openOrThrow(
                                 "127.0.0.1",
                                 server.port().number,
-                                (TransportConfig.Default.leaked().withConnectTimeout(connectTimeout)).withTls(TlsConfig.Default),
+                                TransportConfig.Default.leaked().withConnectTimeout(connectTimeout),
+                                tls = TlsConfig.Default,
                             )
                         socket.close()
                         fail("a TLS connect to a server that never answers must not succeed")

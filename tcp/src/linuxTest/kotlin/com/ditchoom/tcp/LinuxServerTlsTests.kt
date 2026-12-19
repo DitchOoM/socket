@@ -61,7 +61,7 @@ class LinuxServerTlsTests {
 
     private suspend fun dial(
         port: Int,
-        config: TransportConfig,
+        config: TcpConfig,
         block: suspend TcpConnection.() -> Unit,
     ) {
         connectTcp(Dial("127.0.0.1", port), config, block = block).orReturn { error("no connection: $it") }
@@ -163,7 +163,7 @@ class LinuxServerTlsTests {
                 testServerTls().withApplicationProtocols(listOf(ApplicationProtocol.Http2)),
                 TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
-                val config = connecting(null).withTls(TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http1)))
+                val config = TcpConfig.client(connecting(null).transport, tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http1)))
                 assertFails { dial(port, config) { roundTrip("x") } }
                 assertIs<NoApplicationProtocolException>(events.next<HandshakeRefused>().failure)
             }

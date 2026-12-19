@@ -172,7 +172,7 @@ class AppleServerTlsTests {
     fun aServerIdentityThatCannotBeUsedFailsTheBindWithATypedFault() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             suspend fun faultOf(identity: TlsIdentity): TlsIdentityFault {
-                val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = identity)
+                val bound = TcpListener.bindLoopback(0, TransportConfig.Default.leaked(), tls = TlsServerConfig.of(identity))
                 val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
                 return assertIs<ConnectionFailureReason.TlsIdentityUnusable>(why).fault
             }
@@ -188,7 +188,7 @@ class AppleServerTlsTests {
                 TcpListener.bindLoopback(
                     0,
                     TransportConfig.Default.leaked(),
-                    tls = pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY),
+                    tls = TlsServerConfig.of(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)),
                 )
             val why = assertIs<NotBound>(bound.fold({ null }, { it })).why
             assertEquals(ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform), why)

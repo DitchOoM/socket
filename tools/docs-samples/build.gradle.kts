@@ -86,6 +86,7 @@ val defaultImports =
         "com.ditchoom.http.Origin",
         "com.ditchoom.http.Url",
         "com.ditchoom.transport.*",
+        "com.ditchoom.transport.tls.*",
         "com.ditchoom.tcp.*",
         "com.ditchoom.quic.*",
         "com.ditchoom.quic.quiche.*",

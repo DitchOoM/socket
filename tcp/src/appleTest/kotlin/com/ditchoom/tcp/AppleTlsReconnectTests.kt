@@ -24,11 +24,8 @@ class AppleTlsReconnectTests {
                 // Every second connect resumes: an odd number leaves a session to find.
                 val seen = List(3) { handshakeWith(server.port, TlsConfig.Insecure).first }
                 assertEquals(listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Full), seen)
-                val checked =
-                    TcpConfig.client(TransportConfig.Default
-                        .leaked()
-                        .withConnectTimeout(10.seconds), tls = TlsConfig.Default)
-                val refused = assertIs<Untrusted>(dialFailure("127.0.0.1", server.port, checked))
+                val checked = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
+                val refused = assertIs<Untrusted>(dialFailure("127.0.0.1", server.port, checked, tls = TlsConfig.Default))
                 assertIs<TrustFailure.Chain>(refused.why, "$refused")
             } finally {
                 server.close()

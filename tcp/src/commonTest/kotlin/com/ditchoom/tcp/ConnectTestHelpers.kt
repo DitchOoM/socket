@@ -50,8 +50,10 @@ internal suspend fun openOrThrow(
     host: String,
     port: Int,
     config: TransportConfig = TransportConfig.Default.leaked(),
+    tls: ClientTls = ClientTls.Plaintext,
+    options: TcpOptions = TcpOptions.Default,
 ): TcpConnection {
-    val socket = TcpConnection.allocate(config)
+    val socket = TcpConnection.allocate(TcpConfig.client(config, tls, options))
     try {
         socket.open(Dial(host, port))
     } catch (e: Throwable) {

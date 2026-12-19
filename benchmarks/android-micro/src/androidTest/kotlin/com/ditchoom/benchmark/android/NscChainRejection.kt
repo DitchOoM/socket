@@ -60,7 +60,7 @@ class NscChainRejection {
         val target = target("trustedPort")
         assumeTrue("no host/trustedPort argument", target != null)
         runBlocking {
-            connectTcp(Dial(CompareTarget.NAME, target!!.port), target.config(ApplicationProtocol.Http1)) { }
+            connectTcp(Dial(CompareTarget.NAME, target!!.port), target.config(), tls = target.tlsFor(ApplicationProtocol.Http1), options = target.options) { }
                 .orReturn {
                     error("no connection: $it")
                 }
@@ -73,7 +73,7 @@ class NscChainRejection {
         assumeTrue("no host/untrustedPort argument", target != null)
         val refused =
             runBlocking {
-                connectTcp(Dial(CompareTarget.NAME, target!!.port), target.config(ApplicationProtocol.Http1)) { }
+                connectTcp(Dial(CompareTarget.NAME, target!!.port), target.config(), tls = target.tlsFor(ApplicationProtocol.Http1), options = target.options) { }
                     .fold({ null }, { it })
             }
         assertTrue("connected to an untrusted server", refused is Untrusted)
@@ -89,7 +89,7 @@ class NscChainRejection {
         assumeTrue("no host/untrustedPort argument", target != null)
         val http =
             ConnectionScope(CoroutineScope(SupervisorJob())).http(
-                TcpConnection.transport(Dial(CompareTarget.NAME, target!!.port), target.config(ApplicationProtocol.Http1)),
+                TcpConnection.transport(Dial(CompareTarget.NAME, target!!.port), target.config(), tls = target.tlsFor(ApplicationProtocol.Http1), options = target.options),
                 Origin.Http(CompareTarget.NAME, target.port),
                 BufferFactory.Default,
             )

@@ -93,7 +93,8 @@ class ApplePackingBench {
         noDelay: Boolean,
         seconds: Int,
     ): List<String> {
-        val config = if (noDelay) TcpConfig.client(TransportConfig.Default, options = TcpOptions.Default.withNoDelay()) else TransportConfig.Default
+        val options = if (noDelay) TcpOptions.Default.withNoDelay() else TcpOptions.Default
+        val config = TcpConfig.server(TransportConfig.Default, options = options)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val server = PlatformTcpListener.allocate(config)
         val accepted = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
