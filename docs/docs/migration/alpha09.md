@@ -102,7 +102,7 @@ suspend fun ConnectionScope.run(): Outcome<Unit> {
 
 ### Shutdown, ShutdownReport and Unfinished
 
-```kotlin
+```kotlin skip="the shape of the real types, shown for reading"
 sealed interface Shutdown {
     data class Graceful(val within: Duration = 10.seconds) : Shutdown   // finish what was written, say goodbye; what is left at `within` is cut
     data object Immediate : Shutdown                                    // drop the queues, one goodbye, close
@@ -198,12 +198,16 @@ connectWebTransport(Url.Https("https://example.com/wt")) { /* this: WebTransport
 
 HTTP/1.1 and HTTP/2 clients live on an owner and take an `Origin`:
 
-```kotlin given="owner: ConnectionScope"
+```kotlin
 import com.ditchoom.http.client.http
+import com.ditchoom.sansio.ExperimentalSansIoApi
 
-val origin = Origin.Https("example.com", 443)
-val client = owner.http(TcpConnection.transport(origin.dial, TransportConfig.Default, tls = TlsConfig.Default), origin)
-val report = client.shutdown()   // the pooled connections end with the owner, or here
+@OptIn(ExperimentalSansIoApi::class)
+suspend fun httpClient(owner: ConnectionScope): ShutdownReport {
+    val origin = Origin.Https("example.com", 443)
+    val client = owner.http(TcpConnection.transport(origin.dial, TransportConfig.Default, tls = TlsConfig.Default), origin)
+    return client.shutdown()   // the pooled connections end with the owner, or here
+}
 ```
 
 - The WebTransport session, and the HTTP/3 connection under it, belong to the owner and end with it. Sessions the connection's end
@@ -308,6 +312,7 @@ connectWebTransport("https://example.com:4433/wt") { ... }    // a bad URL faile
 
 ```kotlin
 // alpha09
+import com.ditchoom.http.UrlParse
 import com.ditchoom.webtransport.connectWebTransport
 
 connectWebTransport(Url.Https("https://example.com:4433/wt")) { /* this: WebTransportSession */ }
@@ -334,7 +339,7 @@ HTTP family's 1.0: opt in once in your build.
 Failures that carried `host: String?` and `port: Int = -1` now carry a typed value. `Dialed` is sealed and has two cases, because a
 failure knows exactly one of two things:
 
-```kotlin
+```kotlin skip="the shape of the real type, shown for reading"
 sealed interface Dialed {
     class Target(val dial: Dial) : Dialed                                  // the connect's own target: the platform raced the endpoints, or none was reached yet
     class Endpoint(val address: SocketAddress, val target: Dial) : Dialed  // one resolved endpoint failed
