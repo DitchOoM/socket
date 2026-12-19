@@ -226,8 +226,7 @@ fun interface LentKeeper {
 }
 
 /** A lender that cannot hand its memory over: the kept bytes are a copy, in a heap buffer of their own. */
-@InternalIoApi
-val CopiesLent: LentKeeper =
+internal val CopiesLent: LentKeeper =
     LentKeeper { bytes ->
         val copy = BufferFactory.managed().allocate(bytes.remaining().bytes)
         copy.write(bytes)

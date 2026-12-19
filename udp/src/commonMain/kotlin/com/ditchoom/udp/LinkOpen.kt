@@ -51,8 +51,7 @@ import kotlin.contracts.contract
 // gives the observer, the recording, the memory (`bufferFactory`) and the clocks; the link's name (`udp#3`) is made at open.
 
 /** Which peers a link talks to. */
-@InternalIoApi
-sealed interface LinkPeer {
+internal sealed interface LinkPeer {
     /** Any peer: each send names its target, each receive names its sender. */
     data object Any : LinkPeer
 
@@ -63,22 +62,19 @@ sealed interface LinkPeer {
 }
 
 /** Why a link was not opened: this platform has no datagram engine to open one with (Apple and the browser run `UdpSocket` over the platform's own API). */
-@InternalIoApi
-class NoDatagramEngine : Unavailable {
+internal class NoDatagramEngine : Unavailable {
     override fun toString(): String = "Failure/Unavailable/NoDatagramEngine"
 }
 
 /** Why a link was not opened: the engine refused for [refusal]. */
-@InternalIoApi
-class LinkNotOpened(
+internal class LinkNotOpened(
     val refusal: DatagramRefusal,
 ) : Unavailable {
     override fun toString(): String = "Failure/Unavailable/LinkNotOpened($refusal)"
 }
 
 /** Why a link's close or flush failed: the socket refused for [refusal]. */
-@InternalIoApi
-class LinkRefused(
+internal class LinkRefused(
     val refusal: DatagramRefusal,
 ) : Unavailable {
     override fun toString(): String = "Failure/Unavailable/LinkRefused($refusal)"
@@ -107,8 +103,7 @@ private val closedReceive: ReceiveResult = ReceiveResult.Refused(DatagramRefusal
  *
  * Every call allocates nothing. A call after the end answers [Queued.Closed] or a refusal of [DatagramRefusal.Closed].
  */
-@InternalIoApi
-class DatagramLinkHandle internal constructor(
+internal class DatagramLinkHandle internal constructor(
     /** What the link's facts are named by (`udp#3`). */
     val at: Where.Link,
     /** The local end the socket is bound to (the port the system chose, when 0 was asked). */
@@ -235,8 +230,7 @@ internal class LinkBody(
  * }
  * ```
  */
-@InternalIoApi
-suspend fun ConnectionScope.openDatagramLink(
+internal suspend fun ConnectionScope.openDatagramLink(
     local: PeerKey,
     peer: LinkPeer = LinkPeer.Any,
     config: TransportConfig = this.config,
@@ -248,8 +242,7 @@ suspend fun ConnectionScope.openDatagramLink(
  * return or a cancel (what is queued is sent first), and as [onThrow] says after a throw, which goes on to the caller. The failure is
  * only the open's; [block] did not run then.
  */
-@InternalIoApi
-suspend fun <R> ConnectionScope.openDatagramLink(
+internal suspend fun <R> ConnectionScope.openDatagramLink(
     local: PeerKey,
     peer: LinkPeer = LinkPeer.Any,
     config: TransportConfig = this.config,
@@ -266,8 +259,7 @@ suspend fun <R> ConnectionScope.openDatagramLink(
 }
 
 /** [openDatagramLink] with an owner of its own for [block]: the link ends when [block] does. */
-@InternalIoApi
-suspend fun <R> openDatagramLink(
+internal suspend fun <R> openDatagramLink(
     local: PeerKey,
     peer: LinkPeer = LinkPeer.Any,
     config: TransportConfig = TransportConfig.Default,

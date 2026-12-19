@@ -1,6 +1,5 @@
 package com.ditchoom.io.loop
 
-import com.ditchoom.io.InternalIoApi
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer
@@ -9,8 +8,7 @@ import java.util.function.Consumer
  * Made only where selectedKeysOfThisRuntime() / jdkStackOfThisRuntime() found it at runtime, so Android lint's NewApi is suppressed.
  */
 @Suppress("NewApi")
-@InternalIoApi
-class ConsumerScan(
+internal class ConsumerScan(
     private val selector: Selector,
     private val onReady: Consumer<SelectionKey>,
 ) {

@@ -37,6 +37,7 @@ internal const val SOCKADDR_IN6_SIZE: Int = SockAddrWire.V6_SIZE
  *   Windows 23. quiche compares `sa_family` against the value baked into the target it was compiled
  *   for; a mismatch makes it reject the sockaddr ("unsupported address type", ffi.rs) — a hard panic.
  */
+@InternalDatagramLoopApi
 data class SockAddrLayout(
     val hasLenByte: Boolean,
     val afInet: Int,

@@ -55,6 +55,7 @@ kotlin {
     }
 
     sourceSets {
+        all { languageSettings.optIn("com.ditchoom.tcp.natives.InternalTcpNatApi") }
         jvmTest.dependencies { implementation(kotlin("test")) }
     }
 }

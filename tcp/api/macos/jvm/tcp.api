@@ -108,9 +108,6 @@ public final class com/ditchoom/tcp/TcpUnfinished : com/ditchoom/transport/Unfin
 	public fun toString ()Ljava/lang/String;
 }
 
-public abstract interface class com/ditchoom/tcp/TlsTerminatingServer {
-}
-
 public final class com/ditchoom/tcp/TransportKind : java/lang/Enum {
 	public static final field QUIC Lcom/ditchoom/tcp/TransportKind;
 	public static final field TCP Lcom/ditchoom/tcp/TransportKind;

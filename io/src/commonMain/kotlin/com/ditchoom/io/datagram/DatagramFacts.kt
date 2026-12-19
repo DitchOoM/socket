@@ -176,8 +176,7 @@ class SendBlocked
     }
 
 /** The link's sends, which waited [by] for [after], took records again; [retries] turns asked meanwhile. */
-@InternalIoApi
-class SendUnblocked
+internal class SendUnblocked
     @InternalIoApi
     constructor(
         val by: SendWait,
@@ -199,8 +198,7 @@ class SendUnblocked
  * A datagram for [peer] was refused for [why] and dropped; the machine was told. [again] says an earlier refusal of this kind was told on
  * this link: the first of a kind is a [Level.Warning] (data was lost), the ones after it [Level.Debug], so a dead peer is not a fact per datagram.
  */
-@InternalIoApi
-class PeerRefused
+internal class PeerRefused
     @InternalIoApi
     constructor(
         val peer: PeerKey,
@@ -219,8 +217,7 @@ class PeerRefused
     }
 
 /** The route the link's peers are reached over may have changed (a socket re-opened on another network): the link is in [epoch] now, and what was learned of the path starts again. */
-@InternalIoApi
-class PathEpochChanged
+internal class PathEpochChanged
     @InternalIoApi
     constructor(
         val epoch: PathEpoch,
@@ -237,9 +234,8 @@ class PathEpochChanged
  * drives it was held, or not run, for that long. Every live link of the host is told the same at the same moment, so one stall
  * reads as one. Told by the host on its own turn, only when it is late.
  */
-@InternalIoApi
 @ConsistentCopyVisibility
-data class UdpLoopLate
+internal data class UdpLoopLate
     @InternalIoApi
     constructor(
         override val late: Duration,
@@ -258,8 +254,7 @@ data class UdpLoopLate
     }
 
 /** The kernel refused a batched call (or did not have it) and the link steps down: it sends as [send] and receives as [receive] say from now on. */
-@InternalIoApi
-class BatchingSteppedDown
+internal class BatchingSteppedDown
     @InternalIoApi
     constructor(
         val send: SendBatching,
@@ -276,8 +271,7 @@ class BatchingSteppedDown
     }
 
 /** [count] datagrams were larger than a receive slot of [slot] and were dropped since the last such fact. Data lost: a [Level.Warning]. */
-@InternalIoApi
-class DatagramsTruncated
+internal class DatagramsTruncated
     @InternalIoApi
     constructor(
         val count: Long,
@@ -294,8 +288,7 @@ class DatagramsTruncated
     }
 
 /** One receive batch of [count] datagrams, [bytes] in all, went to the machine. A [Level.Debug] fact: one per batch, never one per datagram. */
-@InternalIoApi
-class DatagramsReceived
+internal class DatagramsReceived
     @InternalIoApi
     constructor(
         val count: Int,

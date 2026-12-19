@@ -108,8 +108,7 @@ class DialOpen<V>(
 }
 
 /** Whether a dial that failed with [why] is worth another: it never reached a peer that acted. */
-@InternalSocketApi
-fun dialRepeat(why: Failure): Repeat =
+internal fun dialRepeat(why: Failure): Repeat =
     when (why) {
         is Unreachable ->
             when (why.why) {

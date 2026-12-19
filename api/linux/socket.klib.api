@@ -4132,14 +4132,6 @@ final class com.ditchoom.transport/IoTuning { // com.ditchoom.transport/IoTuning
     }
 }
 
-final class com.ditchoom.transport/LinkEnd { // com.ditchoom.transport/LinkEnd|null[0]
-    constructor <init>(kotlin.time/TimeSource, com.ditchoom.transport/LinkFacts = ...) // com.ditchoom.transport/LinkEnd.<init>|<init>(kotlin.time.TimeSource;com.ditchoom.transport.LinkFacts){}[0]
-
-    final fun arm(com.ditchoom.sansio/Watch, com.ditchoom.sansio/Where.Link) // com.ditchoom.transport/LinkEnd.arm|arm(com.ditchoom.sansio.Watch;com.ditchoom.sansio.Where.Link){}[0]
-    final fun end(com.ditchoom.outcome/End, kotlin/Long, kotlin/Long, kotlin/Long = ...) // com.ditchoom.transport/LinkEnd.end|end(com.ditchoom.outcome.End;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
-    final fun tell(kotlin/Function1<com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/Fact>) // com.ditchoom.transport/LinkEnd.tell|tell(kotlin.Function1<com.ditchoom.sansio.Where.Link,com.ditchoom.sansio.Fact>){}[0]
-}
-
 final class com.ditchoom.transport/LinkTotals { // com.ditchoom.transport/LinkTotals|null[0]
     constructor <init>(com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount, com.ditchoom.buffer/ByteCount = ...) // com.ditchoom.transport/LinkTotals.<init>|<init>(com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount;com.ditchoom.buffer.ByteCount){}[0]
 
@@ -5086,7 +5078,6 @@ final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/Str
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/PhaseKind) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.PhaseKind){}[0]
 final fun (com.ditchoom.sansio/FactWriter).com.ditchoom.transport/put(kotlin/String, com.ditchoom.transport/Tls) // com.ditchoom.transport/put|put@com.ditchoom.sansio.FactWriter(kotlin.String;com.ditchoom.transport.Tls){}[0]
 final fun (com.ditchoom.sansio/ScopeEnd).com.ditchoom.transport/isDrain(): kotlin/Boolean // com.ditchoom.transport/isDrain|isDrain@com.ditchoom.sansio.ScopeEnd(){}[0]
-final fun (com.ditchoom.transport/SocketException).com.ditchoom.transport/describeTo(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/describeTo|describeTo@com.ditchoom.transport.SocketException(com.ditchoom.sansio.FactWriter){}[0]
 final fun (com.ditchoom.transport/TlsConfig).com.ditchoom.transport/agreedOn(kotlin/String, kotlin/Function1<com.ditchoom.transport/ApplicationProtocol, kotlin/String> = ...): com.ditchoom.transport/ProtocolNegotiation.Agreed // com.ditchoom.transport/agreedOn|agreedOn@com.ditchoom.transport.TlsConfig(kotlin.String;kotlin.Function1<com.ditchoom.transport.ApplicationProtocol,kotlin.String>){}[0]
 final fun (com.ditchoom.transport/TlsConfig).com.ditchoom.transport/noneAgreed(): com.ditchoom.transport/ProtocolNegotiation // com.ditchoom.transport/noneAgreed|noneAgreed@com.ditchoom.transport.TlsConfig(){}[0]
 final fun (com.ditchoom.transport/TransportConfig).com.ditchoom.transport/forAccepted(): com.ditchoom.transport/TransportConfig // com.ditchoom.transport/forAccepted|forAccepted@com.ditchoom.transport.TransportConfig(){}[0]
@@ -5098,8 +5089,6 @@ final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, c
 final fun com.ditchoom.transport/ScopedSends(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget> = ..., kotlin/Function0<com.ditchoom.buffer/BufferFactory> = ...): com.ditchoom.transport/SocketSends // com.ditchoom.transport/ScopedSends|ScopedSends(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
 final fun com.ditchoom.transport/certificateHost(kotlin/String): kotlin/String // com.ditchoom.transport/certificateHost|certificateHost(kotlin.String){}[0]
 final fun com.ditchoom.transport/dialEnd(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.transport/dialEnd|dialEnd(kotlin.Throwable){}[0]
-final fun com.ditchoom.transport/dialRepeat(com.ditchoom.outcome/Failure): com.ditchoom.sansio.call/Repeat // com.ditchoom.transport/dialRepeat|dialRepeat(com.ditchoom.outcome.Failure){}[0]
-final fun com.ditchoom.transport/dnsNameOf(kotlin/String): kotlin/String // com.ditchoom.transport/dnsNameOf|dnsNameOf(kotlin.String){}[0]
 final fun com.ditchoom.transport/happyEyeballsOrder(kotlin.collections/List<com.ditchoom.transport/ResolvedAddress>): kotlin.collections/List<com.ditchoom.transport/ResolvedAddress> // com.ditchoom.transport/happyEyeballsOrder|happyEyeballsOrder(kotlin.collections.List<com.ditchoom.transport.ResolvedAddress>){}[0]
 final fun com.ditchoom.transport/inBackground(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.transport/inBackground|inBackground(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 final fun com.ditchoom.transport/levelOf(com.ditchoom.outcome/End): com.ditchoom.sansio/Level // com.ditchoom.transport/levelOf|levelOf(com.ditchoom.outcome.End){}[0]

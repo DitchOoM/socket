@@ -1101,10 +1101,6 @@ public final class com/ditchoom/transport/HostnameCheck : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/transport/HostnameCheck;
 }
 
-public final class com/ditchoom/transport/InterceptionKt {
-	public static final fun dialRepeat (Lcom/ditchoom/outcome/Failure;)I
-}
-
 public final class com/ditchoom/transport/InterfaceKind : java/lang/Enum {
 	public static final field Cellular Lcom/ditchoom/transport/InterfaceKind;
 	public static final field Wifi Lcom/ditchoom/transport/InterfaceKind;
@@ -1235,15 +1231,6 @@ public final class com/ditchoom/transport/LinkCounts$Off : com/ditchoom/transpor
 	public fun halfClosed ()V
 	public fun received (J)V
 	public fun sent (J)V
-}
-
-public final class com/ditchoom/transport/LinkEnd {
-	public fun <init> (Lkotlin/time/TimeSource;Lcom/ditchoom/transport/LinkFacts;)V
-	public synthetic fun <init> (Lkotlin/time/TimeSource;Lcom/ditchoom/transport/LinkFacts;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun arm (Lcom/ditchoom/sansio/Watch;Lcom/ditchoom/sansio/Where$Link;)V
-	public final fun end (Lcom/ditchoom/outcome/End;JJJ)V
-	public static synthetic fun end$default (Lcom/ditchoom/transport/LinkEnd;Lcom/ditchoom/outcome/End;JJJILjava/lang/Object;)V
-	public final fun tell (Lkotlin/jvm/functions/Function1;)V
 }
 
 public abstract interface class com/ditchoom/transport/LinkFacts {
@@ -2422,7 +2409,6 @@ public abstract class com/ditchoom/transport/SocketException : com/ditchoom/tran
 }
 
 public final class com/ditchoom/transport/SocketFactPartsKt {
-	public static final fun describeTo (Lcom/ditchoom/transport/SocketException;Lcom/ditchoom/sansio/FactWriter;)V
 	public static final fun put (Lcom/ditchoom/sansio/FactWriter;Ljava/lang/String;Lcom/ditchoom/transport/AttemptResult;)V
 	public static final fun put (Lcom/ditchoom/sansio/FactWriter;Ljava/lang/String;Lcom/ditchoom/transport/ConnectPhase;)V
 	public static final fun put (Lcom/ditchoom/sansio/FactWriter;Ljava/lang/String;Lcom/ditchoom/transport/ConnectTiming;)V
@@ -3122,7 +3108,6 @@ public final class com/ditchoom/transport/TlsServerConfig$Companion {
 
 public final class com/ditchoom/transport/TlsServerNameKt {
 	public static final fun certificateHost (Ljava/lang/String;)Ljava/lang/String;
-	public static final fun dnsNameOf (Ljava/lang/String;)Ljava/lang/String;
 	public static final fun tlsServerName (Ljava/lang/String;)Ljava/lang/String;
 }
 

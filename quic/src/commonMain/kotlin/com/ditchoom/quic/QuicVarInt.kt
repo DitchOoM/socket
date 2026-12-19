@@ -112,7 +112,6 @@ object QuicVarInt {
 }
 
 /** A value a QUIC varint cannot carry (negative, or over 2^62 - 1) was asked to be written. */
-@InternalQuicApi
-class QuicVarIntOutOfRange(
+internal class QuicVarIntOutOfRange(
     val value: Long,
 ) : IllegalArgumentException("varint out of range [0, ${QuicVarInt.MAX_VALUE}]: $value")

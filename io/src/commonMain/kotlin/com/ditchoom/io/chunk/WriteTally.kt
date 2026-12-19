@@ -73,8 +73,7 @@ data class TallySnapshot(
 
 /** A [WriteTally] that counts, with one atomic per count. */
 @OptIn(ExperimentalAtomicApi::class)
-@InternalIoApi
-class CountingTally : WriteTally {
+internal class CountingTally : WriteTally {
     private val calls = AtomicLong(0)
     private val buffers = AtomicLong(0)
     private val ops = AtomicLong(0)

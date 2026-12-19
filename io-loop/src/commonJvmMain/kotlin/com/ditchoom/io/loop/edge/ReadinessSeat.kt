@@ -20,8 +20,7 @@ import java.nio.channels.SelectableChannel
 import java.nio.channels.SelectionKey
 
 /** A second wait began on a side while one already waited: each side has one waiter at a time. */
-@InternalIoApi
-class ConcurrentWait : IllegalStateException()
+internal class ConcurrentWait : IllegalStateException()
 
 /** A seat's key on its loop. Loop thread only. */
 private sealed interface Key {

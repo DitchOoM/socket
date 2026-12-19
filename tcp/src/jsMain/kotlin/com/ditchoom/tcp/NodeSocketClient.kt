@@ -158,7 +158,7 @@ internal fun Socket.resetOrDestroy() {
 internal val closeTimers = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
 @OptIn(InternalSocketApi::class)
-open class NodeSocket(
+internal open class NodeSocket(
     /** The injected-once configuration tree, supplied at `allocate(config)` / accept time. */
     protected val config: TransportConfig = TransportConfig.Default,
 ) : TcpConnection {
@@ -491,7 +491,7 @@ open class NodeSocket(
     }
 }
 
-class NodeTcpConnection internal constructor(
+internal class NodeTcpConnection internal constructor(
     config: TransportConfig,
     private val trust: NodeTrust,
 ) : NodeSocket(config),

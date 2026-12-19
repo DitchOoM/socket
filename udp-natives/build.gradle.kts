@@ -72,6 +72,7 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
+        all { languageSettings.optIn("com.ditchoom.udp.natives.InternalQnetApi") }
         // The JVM and Android share the JNI binding and the load.
         val commonJvmMain by creating { dependsOn(commonMain.get()) }
         jvmMain.get().dependsOn(commonJvmMain)

@@ -22,11 +22,9 @@ actual class SeatKey internal constructor(
 }
 
 /** NIO's selector: the seat's poller is the JDK stack's, one class, so the loop's calls into it stay direct. */
-@InternalIoApi
-actual typealias SeatPoller = SelectorPoller
+internal actual typealias SeatPoller = SelectorPoller
 
-@InternalIoApi
-actual fun newSeatPoller(): SeatPoller = SelectorPoller(selectedKeysOfThisRuntime())
+internal actual fun newSeatPoller(): SeatPoller = SelectorPoller(selectedKeysOfThisRuntime())
 
 /** A daemon platform thread; never virtual, because `Selector.select()` pins its carrier. */
 @InternalIoApi
@@ -51,12 +49,10 @@ actual fun hostSetting(name: String): HostSetting =
         else -> HostSetting.Set(value)
     }
 
-@InternalIoApi
-actual fun hostProcessors(): Int = Runtime.getRuntime().availableProcessors()
+internal actual fun hostProcessors(): Int = Runtime.getRuntime().availableProcessors()
 
 /** The key scan this runtime has: `Selector.select(Consumer)` where it exists (Android from API 33), else the key set. */
-@InternalIoApi
-fun selectedKeysOfThisRuntime(): SelectedKeys =
+internal fun selectedKeysOfThisRuntime(): SelectedKeys =
     if (Selector::class.java.methods.any { it.name == "select" && it.parameterTypes.contentEquals(arrayOf(Consumer::class.java)) }) {
         SelectedKeys.ByConsumer
     } else {

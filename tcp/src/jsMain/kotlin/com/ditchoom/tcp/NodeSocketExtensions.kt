@@ -32,7 +32,7 @@ private fun jsClearTimeout(handle: dynamic) {
     js("clearTimeout(handle)")
 }
 
-suspend fun connect(
+internal suspend fun connect(
     tls: Boolean,
     tcpOptions: Options,
     timeout: Duration? = null,
@@ -140,7 +140,7 @@ internal suspend fun connect(
     return netSocket!!
 }
 
-suspend fun Socket.write(buffer: Uint8Array) {
+internal suspend fun Socket.write(buffer: Uint8Array) {
     suspendCancellableCoroutine {
         write(buffer) {
             it.resume(Unit)

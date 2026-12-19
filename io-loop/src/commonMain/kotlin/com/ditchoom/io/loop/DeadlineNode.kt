@@ -114,8 +114,7 @@ private object NoAction : Runnable {
  * Runs a deadline's action. One that throws must not end the timer thread, which every other connection's
  * deadlines depend on, and must not vanish either: it is handed to [reportOnThisThread].
  */
-@InternalIoApi
-inline fun runGuarded(action: () -> Unit) {
+internal inline fun runGuarded(action: () -> Unit) {
     try {
         action()
     } catch (failure: Throwable) {

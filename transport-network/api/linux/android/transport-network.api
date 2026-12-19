@@ -28,7 +28,6 @@ public final class com/ditchoom/transport/network/Network : com/ditchoom/sansio/
 
 public final class com/ditchoom/transport/network/NetworkBindingsKt {
 	public static final fun binding (Lcom/ditchoom/network/NetworkId;)Lcom/ditchoom/transport/network/Bindable;
-	public static final fun bindingOn (Lcom/ditchoom/network/NetworkId;Lcom/ditchoom/transport/BindingPlatform;)Lcom/ditchoom/transport/network/Bindable;
 }
 
 public final class com/ditchoom/transport/network/NetworkChanged : com/ditchoom/sansio/Fact, com/ditchoom/transport/network/NetworkObserved {

@@ -26,7 +26,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 @OptIn(InternalSocketApi::class, ExperimentalSansIoApi::class)
-class NodeTcpListener(
+internal class NodeTcpListener(
     private val config: TransportConfig = TransportConfig.Default,
 ) : PlatformTcpListener,
     TlsTerminatingServer {
@@ -254,7 +254,7 @@ class NodeTcpListener(
     }
 }
 
-suspend fun Server.listenSuspend(
+internal suspend fun Server.listenSuspend(
     port: Int,
     host: String?,
     backlog: Int,

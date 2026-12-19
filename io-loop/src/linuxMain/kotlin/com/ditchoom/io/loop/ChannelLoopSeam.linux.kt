@@ -49,5 +49,4 @@ actual fun hostSetting(name: String): HostSetting =
         else -> HostSetting.Set(value.toKString())
     }
 
-@InternalIoApi
-actual fun hostProcessors(): Int = hostProcessorsAvailable()
+internal actual fun hostProcessors(): Int = hostProcessorsAvailable()

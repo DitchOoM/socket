@@ -26,8 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * without the `udp-natives-<host>` artifact). Falling back is not silent: the first open that has a watch tells an [EngineFellBack] that
  * names what to add; the opens after it do not tell it again.
  */
-@InternalDatagramLoopApi
-class NativeFirstDatagramEngine(
+internal class NativeFirstDatagramEngine(
     private val native: QnetEngineLoad = QnetDatagramEngine.ofThisHost(),
     private val fallback: DatagramEngine = JdkDatagramEngine(),
 ) : DatagramEngine {

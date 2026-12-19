@@ -81,7 +81,7 @@ import kotlin.time.Duration
  * Write operations pass NSData directly to Network.framework without copying.
  */
 @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
-open class NWSocketWrapper(
+internal open class NWSocketWrapper(
     /** Injected-once configuration, supplied at `allocate(config)` / accept time. */
     internal val config: TransportConfig = TransportConfig.Default,
 ) : TcpConnection,

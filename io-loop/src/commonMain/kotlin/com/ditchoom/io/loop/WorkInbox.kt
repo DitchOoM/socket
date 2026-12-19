@@ -7,8 +7,7 @@ import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** A link in a [WorkInbox]: the next item, the end of the chain, or the marker of a shut inbox. */
-@InternalIoApi
-sealed interface InboxLink<out T> {
+internal sealed interface InboxLink<out T> {
     data object End : InboxLink<Nothing>
 }
 

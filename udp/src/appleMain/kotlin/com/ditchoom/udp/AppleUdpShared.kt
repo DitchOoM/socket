@@ -24,4 +24,5 @@ import platform.posix.AF_INET6
  * `sa_family`, `AF_INET6` = 30.
  */
 @ExperimentalDatagramApi
+@InternalDatagramLoopApi
 val appleSockAddrLayout: SockAddrLayout = SockAddrLayout(hasLenByte = true, afInet = AF_INET, afInet6 = AF_INET6)

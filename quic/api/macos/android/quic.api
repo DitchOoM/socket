@@ -707,7 +707,6 @@ public final class com/ditchoom/quic/IncomingStreams$Refuse : com/ditchoom/quic/
 }
 
 public final class com/ditchoom/quic/InterceptedQuicConnectionKt {
-	public static final fun interceptedBy (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/quic/QuicConnection;
 	public static final fun withoutInterceptors (Lcom/ditchoom/quic/QuicConnection;)Lcom/ditchoom/quic/QuicConnection;
 }
 
@@ -2758,17 +2757,6 @@ public final class com/ditchoom/quic/QuicLeft {
 	public final fun getStreams ()Ljava/util/List;
 }
 
-public final class com/ditchoom/quic/QuicLinkFacts : com/ditchoom/transport/LinkFacts {
-	public static final field INSTANCE Lcom/ditchoom/quic/QuicLinkFacts;
-	public fun connected (Lcom/ditchoom/transport/ConnectTiming;Lcom/ditchoom/transport/Tls;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
-	public fun descriptorLimitLow (Lcom/ditchoom/io/DescriptorLimits;Lcom/ditchoom/io/DescriptorRaise;JLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
-	public fun ended-exY8QGI (Lcom/ditchoom/outcome/End;Lcom/ditchoom/transport/LinkTotals;JLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
-	public fun failed (Lcom/ditchoom/outcome/Failure;Lcom/ditchoom/transport/ConnectTiming;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
-	public fun phaseEnded (Lcom/ditchoom/transport/ConnectPhase;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
-	public fun phaseStarted (Lcom/ditchoom/transport/PhaseKind;Lkotlin/time/Instant;Lcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
-	public fun stillWaiting--oR9lek (IJLcom/ditchoom/sansio/Where;)Lcom/ditchoom/sansio/Fact;
-}
-
 public abstract interface class com/ditchoom/quic/QuicListener {
 	public static final field Companion Lcom/ditchoom/quic/QuicListener$Companion;
 	public abstract fun accept (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -4048,11 +4036,6 @@ public final class com/ditchoom/quic/QuicVarInt {
 	public final fun peek (IILkotlin/jvm/functions/Function1;)J
 	public final fun read (Lcom/ditchoom/buffer/ReadBuffer;)J
 	public final fun write (Lcom/ditchoom/buffer/WriteBuffer;J)V
-}
-
-public final class com/ditchoom/quic/QuicVarIntOutOfRange : java/lang/IllegalArgumentException {
-	public fun <init> (J)V
-	public final fun getValue ()J
 }
 
 public abstract interface class com/ditchoom/quic/QuicViolation : com/ditchoom/sansio/Violation {

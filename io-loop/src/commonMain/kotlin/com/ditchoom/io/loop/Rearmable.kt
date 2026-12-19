@@ -39,8 +39,7 @@ value class Wanted private constructor(
 
 /** A rearmable's place in its loop's heap, or [Unqueued]. */
 @JvmInline
-@InternalIoApi
-value class HeapSlot private constructor(
+internal value class HeapSlot private constructor(
     val index: Int,
 ) {
     companion object {
@@ -51,8 +50,7 @@ value class HeapSlot private constructor(
 }
 
 /** A link in a [Rearmables] inbox: the next deadline posted, or the end. */
-@InternalIoApi
-sealed interface PostLink {
+internal sealed interface PostLink {
     data object End : PostLink
 }
 
@@ -130,8 +128,7 @@ class Rearmable internal constructor(
  * loop moves it at its next pass.
  */
 @Queue
-@InternalIoApi
-class Rearmables(
+internal class Rearmables(
     private val lateness: LatenessCell = LatenessCell(),
 ) {
     private val inbox = AtomicReference<PostLink>(PostLink.End)

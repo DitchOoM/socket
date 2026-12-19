@@ -17,8 +17,7 @@ import java.lang.invoke.MethodHandle
  *
  * Bound to the library [TcpNatLibrary.extractedPath] extracts, for the process lifetime. Reach it through [TcpNatLibrary.open].
  */
-@InternalTcpNatApi
-object FfmTcpNat : TcpNat {
+internal object FfmTcpNat : TcpNat {
     private val linker: Linker = Linker.nativeLinker()
 
     init {

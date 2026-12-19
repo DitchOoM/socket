@@ -48,8 +48,7 @@ enum class BindingRefusal {
 @InternalSocketApi
 fun NetworkId.binding(): Bindable = bindingOn(bindingPlatform)
 
-@InternalSocketApi
-fun NetworkId.bindingOn(platform: BindingPlatform): Bindable =
+internal fun NetworkId.bindingOn(platform: BindingPlatform): Bindable =
     when (platform) {
         BindingPlatform.None -> Bindable.Not(BindingRefusal.PlatformCannotPin)
         else ->
