@@ -69,11 +69,7 @@ class UdpBindErrorTests {
         runBlocking {
             val held = UdpSocket.connect(Dial("127.0.0.1", DISCARD_PORT), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
-                val port =
-                    held.localAddress
-                        .orNull()
-                        ?.port
-                        ?.number ?: error("the held socket reports no local port")
+                val port = held.localAddress.fold(known = { it.port.number }, unknown = { error("the held socket reports no local port") })
                 val refused =
                     runCatching {
                         UdpSocket

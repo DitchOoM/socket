@@ -87,9 +87,9 @@ class MulticastConformanceTests {
     fun ttlLoopbackAndInterfaceOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc(0)
-            ch.setTimeToLive(1)
-            ch.setLoopbackEnabled(true)
-            ch.setLoopbackEnabled(false)
+            ch.setTimeToLive(HopLimitPreference.Hops(1))
+            ch.setLoopback(MulticastLoopback.Delivered)
+            ch.setLoopback(MulticastLoopback.Suppressed)
             val nif = usableMulticastInterface()
             if (nif != null) ch.setOutboundInterface(MulticastInterface.ByName(nif.name))
         }
@@ -148,8 +148,8 @@ class MulticastConformanceTests {
 
             val sender = bindMc(0)
             runCatching { sender.setOutboundInterface(iface) }
-            sender.setTimeToLive(1)
-            sender.setLoopbackEnabled(true)
+            sender.setTimeToLive(HopLimitPreference.Hops(1))
+            sender.setLoopback(MulticastLoopback.Delivered)
             sender.sendForMulticastE2e(payload("multicast-hello"), group)?.let { refusal ->
                 return@mcTest logSkip("send refused on ${nif.name} — $refusal")
             }
@@ -187,8 +187,8 @@ class MulticastConformanceTests {
 
             val sender = UdpSocket.bindMulticast(freePort(), IpFamily.V6).also { opened.add(it) }
             runCatching { sender.setOutboundInterface(iface) }
-            sender.setTimeToLive(1)
-            sender.setLoopbackEnabled(true)
+            sender.setTimeToLive(HopLimitPreference.Hops(1))
+            sender.setLoopback(MulticastLoopback.Delivered)
             sender.sendForMulticastE2e(payload("multicast-hello-v6"), group)?.let { refusal ->
                 return@mcTest logSkip("IPv6 send refused on ${nif.name} — $refusal")
             }

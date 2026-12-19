@@ -186,7 +186,7 @@ class MulticastFabricTests {
             val other = fabric.open(addr(2))
             sender.joinGroup(membership(group))
             other.joinGroup(membership(group))
-            sender.setLoopbackEnabled(false)
+            sender.setLoopback(MulticastLoopback.Suppressed)
 
             sender.sendText("no-self", group)
 
@@ -411,9 +411,9 @@ class MulticastFabricTests {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val e = fabric.open(addr(1))
             assertTrue((e.capabilities[DatagramCapability.Multicast] == Support.Present))
-            e.setTimeToLive(4)
+            e.setTimeToLive(HopLimitPreference.Hops(4))
             e.setOutboundInterface(MulticastInterface.ByName("lo"))
-            assertFailsWith<IllegalArgumentException> { e.setTimeToLive(999) }
+            assertFailsWith<IllegalArgumentException> { e.setTimeToLive(HopLimitPreference.Hops(999)) }
             fabric.close()
         }
 

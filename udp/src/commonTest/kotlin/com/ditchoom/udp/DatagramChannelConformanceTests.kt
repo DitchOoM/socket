@@ -117,7 +117,7 @@ class DatagramChannelConformanceTests {
             }
             // The memory pair knows its local endpoint — a known, typed LocalAddress.
             assertEquals(LocalAddress.of(addrA), a.localAddress)
-            assertEquals(addrB, b.localAddress.orNull())
+            assertEquals(LocalAddress.of(addrB), b.localAddress)
         }
 
     @Test
@@ -204,10 +204,9 @@ class DatagramChannelConformanceTests {
     }
 
     @Test
-    fun localAddressUnknownIsTheOneExplicitEscapeToNull() {
-        assertNull(LocalAddress.Unknown.orNull())
-        assertFalse(LocalAddress.Unknown.isKnown)
-        assertEquals(addrA, LocalAddress.of(addrA).orNull())
+    fun localAddressFoldsToExactlyOneOfItsTwoStates() {
+        assertEquals("unknown", LocalAddress.Unknown.fold(known = { "known" }, unknown = { "unknown" }))
+        assertEquals(addrA, LocalAddress.of(addrA).fold(known = { it }, unknown = { error("a known address folds to known") }))
     }
 
     @Test
@@ -254,7 +253,6 @@ class DatagramChannelConformanceTests {
                 assertEquals(HopLimit.of(55), d.hopLimit)
             }
             if ((net.capabilities[DatagramCapability.LocalAddressReceive] == Support.Present)) {
-                assertEquals(addrB, d.localAddress.orNull())
                 assertEquals(LocalAddress.of(addrB), d.localAddress)
             }
         }
@@ -282,8 +280,8 @@ class DatagramChannelConformanceTests {
         runTest {
             // Correctness-critical: an endpoint that can't set DF must advertise it absent, so a
             // consumer (quiche) holds its MTU floor instead of mis-fragmenting.
-            assertFalse(MemoryDatagramNetwork(DatagramCapabilities.None).(capabilities[DatagramCapability.DontFragment] == Support.Present))
-            assertTrue(MemoryDatagramNetwork(FullMemoryCapabilities).(capabilities[DatagramCapability.DontFragment] == Support.Present))
+            assertEquals(Support.Absent, MemoryDatagramNetwork(DatagramCapabilities.None).capabilities[DatagramCapability.DontFragment])
+            assertEquals(Support.Present, MemoryDatagramNetwork(FullMemoryCapabilities).capabilities[DatagramCapability.DontFragment])
         }
 
     @Test
@@ -292,14 +290,14 @@ class DatagramChannelConformanceTests {
             // A consumer allocating its own outbound datagrams reads this at construction to pick a
             // BufferFactory, instead of discovering the requirement as a send-time failure.
             // Defaulted false, so an endpoint that doesn't need a raw address says nothing.
-            assertFalse(DatagramCapabilities.None.requiresNativeMemoryBuffers)
+            assertEquals(BufferMemory.AnyBuffer, DatagramCapabilities.None[DatagramCapability.SendBuffers])
             // Full control-plane capability does not imply the requirement: an in-memory send copies.
-            assertFalse(MemoryDatagramNetwork(FullMemoryCapabilities).(capabilities[DatagramCapability.SendBuffers] == BufferMemory.NativeOnly))
+            assertEquals(BufferMemory.AnyBuffer, MemoryDatagramNetwork(FullMemoryCapabilities).capabilities[DatagramCapability.SendBuffers])
             // ...and the requirement does not imply any control-plane capability either.
-            val rawAddressOnly = DatagramCapabilities(requiresNativeMemoryBuffers = true)
-            assertTrue(rawAddressOnly.requiresNativeMemoryBuffers)
-            assertFalse(rawAddressOnly.dontFragment)
-            assertFalse(rawAddressOnly.ecnSend)
+            val rawAddressOnly = DatagramCapabilities { set(DatagramCapability.SendBuffers, BufferMemory.NativeOnly) }
+            assertEquals(BufferMemory.NativeOnly, rawAddressOnly[DatagramCapability.SendBuffers])
+            assertEquals(Support.Absent, rawAddressOnly[DatagramCapability.DontFragment])
+            assertEquals(Support.Absent, rawAddressOnly[DatagramCapability.EcnSend])
         }
 
     // ---- batching hooks (§10.5) ----

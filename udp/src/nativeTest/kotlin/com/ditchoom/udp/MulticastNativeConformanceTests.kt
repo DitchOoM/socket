@@ -95,9 +95,9 @@ class MulticastNativeConformanceTests {
     fun ttlAndLoopbackOptionsApplyWithoutThrowing() =
         mcTest {
             val ch = bindMc(0)
-            ch.setTimeToLive(1)
-            ch.setLoopbackEnabled(true)
-            ch.setLoopbackEnabled(false)
+            ch.setTimeToLive(HopLimitPreference.Hops(1))
+            ch.setLoopback(MulticastLoopback.Delivered)
+            ch.setLoopback(MulticastLoopback.Suppressed)
             ch.setOutboundInterface(MulticastInterface.Default)
         }
 
@@ -105,7 +105,7 @@ class MulticastNativeConformanceTests {
     fun outOfRangeTtlIsRejected() =
         mcTest {
             val ch = bindMc(0)
-            assertFailsWith<IllegalArgumentException> { ch.setTimeToLive(999) }
+            assertFailsWith<IllegalArgumentException> { ch.setTimeToLive(HopLimitPreference.Hops(999)) }
         }
 
     @Test
@@ -203,8 +203,8 @@ class MulticastNativeConformanceTests {
                 return null // this interface cannot join (no route / blocked) — try the next candidate
             }
             runCatching { sender.setOutboundInterface(iface) }
-            sender.setLoopbackEnabled(true)
-            sender.setTimeToLive(1)
+            sender.setLoopback(MulticastLoopback.Delivered)
+            sender.setTimeToLive(HopLimitPreference.Hops(1))
             val got = CompletableDeferred<String?>()
             val job =
                 launch {
