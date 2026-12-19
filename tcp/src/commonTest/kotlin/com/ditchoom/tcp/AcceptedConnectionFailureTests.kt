@@ -2,9 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -24,6 +21,8 @@ import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException

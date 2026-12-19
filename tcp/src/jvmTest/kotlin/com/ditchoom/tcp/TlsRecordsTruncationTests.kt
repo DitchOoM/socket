@@ -1,14 +1,14 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketOperation
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.io.LocalStall
 import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import kotlinx.coroutines.runBlocking

@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ProtocolNegotiation
 

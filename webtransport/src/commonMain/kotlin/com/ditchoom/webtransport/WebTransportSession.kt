@@ -25,8 +25,7 @@ data class WebTransportCloseInfo(
 open class WebTransportException(
     val failure: WebTransportFailure,
     cause: Throwable? = null,
-) : Exception(failure.describe(), cause) {
-}
+) : Exception(failure.describe(), cause)
 
 /**
  * A WebTransport **stream** was aborted by the peer (RESET_STREAM / STOP_SENDING) — the one type to catch

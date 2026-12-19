@@ -20,7 +20,10 @@ class ConnectionFailureReasonTest {
         assertEquals(ConnectionFailureReason.NetworkUnreachable, SocketConnectionException.NetworkUnreachable(DIALED).reason)
         assertEquals(ConnectionFailureReason.HostUnreachable, SocketConnectionException.HostUnreachable(DIALED).reason)
         assertEquals(ConnectionFailureReason.UnknownHost, SocketUnknownHostException(Host("h") as Host.Name, Unresolved.NoAddress).reason)
-        assertEquals(ConnectionFailureReason.Timeout, SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("x")), LocalStall.Unsupported).reason)
+        assertEquals(
+            ConnectionFailureReason.Timeout,
+            SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text("x")), LocalStall.Unsupported).reason,
+        )
     }
 
     @Test
@@ -34,7 +37,10 @@ class ConnectionFailureReasonTest {
         assertEquals(ConnectionFailureReason.TlsHandshake, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("x"))).reason)
         assertEquals(
             ConnectionFailureReason.TlsBadCertificate,
-            SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("x")), reason = ConnectionFailureReason.TlsBadCertificate).reason,
+            SSLHandshakeFailedException(
+                TlsFault.Platform(PlatformDetail.Text("x")),
+                reason = ConnectionFailureReason.TlsBadCertificate,
+            ).reason,
         )
         assertEquals(ConnectionFailureReason.TlsProtocolMismatch, SSLProtocolException(TlsFault.Platform(PlatformDetail.Text("x"))).reason)
     }

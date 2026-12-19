@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -11,6 +10,7 @@ import com.ditchoom.quic.PeerCertificateBackend
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trust.PeerCertificateException
 import com.ditchoom.quic.trust.PeerCertificateFailure
+import com.ditchoom.transport.PlatformDetail
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.alloc
@@ -58,7 +58,9 @@ internal object SecurityFrameworkPeerCertificateBackend : PeerCertificateBackend
     override fun generateKeyPair(): P256KeyPair {
         val attributes =
             CFDictionaryCreateMutable(kCFAllocatorDefault, 0, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
-                ?: throw PeerCertificateException(PeerCertificateFailure.KeyGenerationFailed(PlatformDetail.Text("CFDictionaryCreateMutable returned NULL")))
+                ?: throw PeerCertificateException(
+                    PeerCertificateFailure.KeyGenerationFailed(PlatformDetail.Text("CFDictionaryCreateMutable returned NULL")),
+                )
         try {
             CFDictionarySetValue(attributes, kSecAttrKeyType, kSecAttrKeyTypeECSECPrimeRandom)
             return memScoped {
@@ -70,7 +72,9 @@ internal object SecurityFrameworkPeerCertificateBackend : PeerCertificateBackend
                 val key =
                     SecKeyCreateRandomKey(attributes, error.ptr)
                         ?: throw PeerCertificateException(
-                            PeerCertificateFailure.KeyGenerationFailed(PlatformDetail.Text("SecKeyCreateRandomKey: ${describe(error.value)}")),
+                            PeerCertificateFailure.KeyGenerationFailed(
+                                PlatformDetail.Text("SecKeyCreateRandomKey: ${describe(error.value)}"),
+                            ),
                         )
                 SecKeyP256KeyPair(key)
             }
@@ -97,12 +101,16 @@ private class SecKeyP256KeyPair(
     override fun writePublicKey(dest: WriteBuffer) {
         val publicKey =
             SecKeyCopyPublicKey(key)
-                ?: throw PeerCertificateException(PeerCertificateFailure.KeyGenerationFailed(PlatformDetail.Text("SecKeyCopyPublicKey returned NULL")))
+                ?: throw PeerCertificateException(
+                    PeerCertificateFailure.KeyGenerationFailed(PlatformDetail.Text("SecKeyCopyPublicKey returned NULL")),
+                )
         try {
             val point =
                 SecKeyCopyExternalRepresentation(publicKey, null)
                     ?: throw PeerCertificateException(
-                        PeerCertificateFailure.KeyGenerationFailed(PlatformDetail.Text("public SecKeyCopyExternalRepresentation returned NULL")),
+                        PeerCertificateFailure.KeyGenerationFailed(
+                            PlatformDetail.Text("public SecKeyCopyExternalRepresentation returned NULL"),
+                        ),
                     )
             try {
                 copy(point, 0, CFDataGetLength(point).toInt(), dest)
@@ -119,7 +127,9 @@ private class SecKeyP256KeyPair(
         val x963 =
             SecKeyCopyExternalRepresentation(key, null)
                 ?: throw PeerCertificateException(
-                    PeerCertificateFailure.KeyGenerationFailed(PlatformDetail.Text("private SecKeyCopyExternalRepresentation returned NULL")),
+                    PeerCertificateFailure.KeyGenerationFailed(
+                        PlatformDetail.Text("private SecKeyCopyExternalRepresentation returned NULL"),
+                    ),
                 )
         try {
             val length = CFDataGetLength(x963).toInt()
@@ -137,7 +147,9 @@ private class SecKeyP256KeyPair(
         val start = message.nativeMemoryAccess!!.nativeAddress + message.position()
         val data =
             CFDataCreateWithBytesNoCopy(kCFAllocatorDefault, start.toCPointer<UByteVar>(), message.remaining().convert(), kCFAllocatorNull)
-                ?: throw PeerCertificateException(PeerCertificateFailure.SigningFailed(PlatformDetail.Text("CFDataCreateWithBytesNoCopy returned NULL")))
+                ?: throw PeerCertificateException(
+                    PeerCertificateFailure.SigningFailed(PlatformDetail.Text("CFDataCreateWithBytesNoCopy returned NULL")),
+                )
         try {
             memScoped {
                 val error = alloc<CFErrorRefVar>()

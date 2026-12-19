@@ -1,7 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.TlsFault
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.io.DescriptorExhaustion
@@ -9,6 +7,7 @@ import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
@@ -20,6 +19,7 @@ import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.Unresolved
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -176,9 +176,15 @@ internal fun wrapNodeError(
         code == "EPIPE" ->
             SocketClosedException.BrokenPipe(PlatformDetail.Text(errorStr))
         code == "ENETUNREACH" ->
-            connectFailure(context, PlatformDetail.Text(errorStr)) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(errorStr)) }
+            connectFailure(
+                context,
+                PlatformDetail.Text(errorStr),
+            ) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(errorStr)) }
         code == "EHOSTUNREACH" ->
-            connectFailure(context, PlatformDetail.Text(errorStr)) { SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(errorStr)) }
+            connectFailure(
+                context,
+                PlatformDetail.Text(errorStr),
+            ) { SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(errorStr)) }
         code == "EMFILE" || code == "ENFILE" -> {
             val exhaustion =
                 DescriptorExhaustion(
@@ -204,7 +210,12 @@ internal fun wrapNodeError(
                 is WhileDialing.To ->
                     when (val target = context.dialed.dial.identity) {
                         is Host.Name -> SocketUnknownHostException(target, Unresolved.NoAddress)
-                        is Host.Literal -> SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, context.dialed, PlatformDetail.Text(errorStr))
+                        is Host.Literal ->
+                            SocketConnectionException.Other(
+                                ConnectionFailureReason.UnknownHost,
+                                context.dialed,
+                                PlatformDetail.Text(errorStr),
+                            )
                     }
                 WhileDialing.Not -> SocketIOException(IoFault.Platform(PlatformDetail.Text(errorStr)))
             }

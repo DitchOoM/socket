@@ -1,7 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.TlsFault
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
@@ -11,11 +9,13 @@ import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
@@ -120,8 +120,11 @@ internal object NodeServerTls {
                 NoApplicationProtocolException(config.applicationProtocols)
             // A client certificate Node refused (`rejectUnauthorized`) ends the connection with no error of its own: the reason is the socket's.
             socket?.authorizationError != null ->
-                rejection(socket.authorizationError, null, config.clientAuth) ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
-            else -> rejection(error, config, config.clientAuth) ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(message.ifEmpty { null })))
+                rejection(socket.authorizationError, null, config.clientAuth)
+                    ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
+            else ->
+                rejection(error, config, config.clientAuth)
+                    ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(message.ifEmpty { null })))
         }
     }
 

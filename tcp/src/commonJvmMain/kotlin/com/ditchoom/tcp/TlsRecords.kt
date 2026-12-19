@@ -1,9 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketOperation
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
@@ -15,11 +11,15 @@ import com.ditchoom.buffer.pool.isPooledChunk
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.BytesWritten
 import com.ditchoom.tcp.internal.seat.Whose
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.TlsFault
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

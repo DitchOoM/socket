@@ -146,7 +146,11 @@ class ConnectRaceTests {
     fun anInstantNetworkUnreachableFromTheFirstAddressFallsBackToTheNext() =
         runTest {
             // ENETUNREACH from a host with no route to the first address arrives at once, with no ICMP and no timeout.
-            val unreachable = SocketConnectionException.NetworkUnreachable(DIALED, PlatformDetail.Text("Network is unreachable (errno=101)"))
+            val unreachable =
+                SocketConnectionException.NetworkUnreachable(
+                    DIALED,
+                    PlatformDetail.Text("Network is unreachable (errno=101)"),
+                )
             for (pacing in listOf(ConnectPacing.Staggered(250.milliseconds), ConnectPacing.Sequential, ConnectPacing.Simultaneous)) {
                 val started = ArrayList<Int>()
                 val won =

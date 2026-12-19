@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.address.Dialed
 import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketResourceException

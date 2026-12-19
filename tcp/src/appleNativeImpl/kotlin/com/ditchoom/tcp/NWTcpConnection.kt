@@ -1,8 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketOperation
-import com.ditchoom.transport.IoFault
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
@@ -20,10 +17,13 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_protocol
 import com.ditchoom.tcp.nwhelpers.nw_helper_tls_negotiated_version
 import com.ditchoom.tcp.nwhelpers.nw_helper_unsatisfied_reason
 import com.ditchoom.transport.AttemptVerdict
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.connectRace

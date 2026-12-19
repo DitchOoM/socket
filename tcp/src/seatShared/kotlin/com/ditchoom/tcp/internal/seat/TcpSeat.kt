@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.transport.ClosedFault
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoop
@@ -24,6 +23,7 @@ import com.ditchoom.tcp.HandoffKind
 import com.ditchoom.tcp.HandoffSink
 import com.ditchoom.tcp.NoLimitReason
 import com.ditchoom.tcp.WhileDialing
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformIOException
 import com.ditchoom.transport.SocketClosedException

@@ -1,7 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.TlsFault
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
@@ -9,8 +7,10 @@ import com.ditchoom.transport.AcceptFailed
 import com.ditchoom.transport.ConnectionFailure
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException

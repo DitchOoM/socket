@@ -23,9 +23,9 @@ import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Job

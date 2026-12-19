@@ -2,9 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketOperation
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
@@ -30,6 +27,7 @@ import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
 import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.transport.AttemptVerdict
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
@@ -37,8 +35,10 @@ import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace

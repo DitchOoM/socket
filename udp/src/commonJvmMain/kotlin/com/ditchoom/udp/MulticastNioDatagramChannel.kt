@@ -1,8 +1,8 @@
 package com.ditchoom.udp
 
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.PlatformDetail
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.SocketException
@@ -42,7 +42,12 @@ internal class MulticastNioDatagramChannel(
             val membershipKey = channel.join(group, nif)
             memberships[key] = membershipKey
         } catch (t: Throwable) {
-            throw MulticastException.JoinFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(PlatformDetail.of(t.message)), t)
+            throw MulticastException.JoinFailed(
+                membership.group,
+                membership.networkInterface,
+                MulticastFault.Rejected(PlatformDetail.of(t.message)),
+                t,
+            )
         }
     }
 
@@ -55,7 +60,12 @@ internal class MulticastNioDatagramChannel(
         try {
             membershipKey.drop()
         } catch (t: Throwable) {
-            throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(PlatformDetail.of(t.message)), t)
+            throw MulticastException.LeaveFailed(
+                membership.group,
+                membership.networkInterface,
+                MulticastFault.Rejected(PlatformDetail.of(t.message)),
+                t,
+            )
         }
     }
 

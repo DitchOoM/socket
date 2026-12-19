@@ -28,7 +28,9 @@ sealed class QnetLoadRefusal(
         val resource: String,
     ) : QnetLoadRefusal() {
         override val message: String
-            get() = "libditchoom_qnet for ${host.directory} is not on the classpath ($resource); add the udp-natives-${host.directory} artifact"
+            get() =
+                "libditchoom_qnet for ${host.directory} is not on the classpath ($resource); " +
+                    "add the udp-natives-${host.directory} artifact"
     }
 
     /** The platform's loader refused the file at [library]: a packaging bug, or a library for another platform. */

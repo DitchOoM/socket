@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.toNativeData
@@ -13,6 +12,7 @@ import com.ditchoom.quic.quiche.core.edge.OnSetupLane
 import com.ditchoom.quic.quiche.core.ready.SetupLaneProof
 import com.ditchoom.quic.trust.PeerCertificateException
 import com.ditchoom.quic.trust.PeerCertificateFailure
+import com.ditchoom.transport.PlatformDetail
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File

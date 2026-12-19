@@ -2,8 +2,6 @@
 
 package com.ditchoom.tcp.nio
 
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketOperation
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -34,9 +32,11 @@ import com.ditchoom.tcp.internal.nio.util.shutdownOutputNow
 import com.ditchoom.tcp.internal.seat.sharedPartialRecords
 import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.offTheAndroidMainThread
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.CancellationException

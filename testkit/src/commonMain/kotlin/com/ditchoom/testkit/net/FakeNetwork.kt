@@ -30,13 +30,13 @@ import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.virtualClocks
-import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketUnknownHostException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unresolved
 import kotlinx.coroutines.CoroutineScope
@@ -251,7 +251,11 @@ class FakeNetwork(
             if (host !in hosts.load().keys || dialing.hides(host)) {
                 throw when (val name = to.identity) {
                     is Host.Name -> SocketUnknownHostException(name, Unresolved.NoAddress)
-                    is Host.Literal -> SocketConnectionException.HostUnreachable(dialed, PlatformDetail.Text("$host is no host of the fake network."))
+                    is Host.Literal ->
+                        SocketConnectionException.HostUnreachable(
+                            dialed,
+                            PlatformDetail.Text("$host is no host of the fake network."),
+                        )
                 }
             }
             if (dialing.silences(host)) awaitForever()

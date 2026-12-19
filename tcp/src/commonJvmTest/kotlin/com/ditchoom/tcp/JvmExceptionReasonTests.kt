@@ -1,7 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.TlsFault
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.transport.ConnectionFailureReason

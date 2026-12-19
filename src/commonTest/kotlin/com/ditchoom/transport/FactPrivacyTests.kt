@@ -123,7 +123,8 @@ class FactPrivacyTests {
 
     @Test
     fun aRefusedHandshakeInProductionNamesItsTypedPartsAndTheSizeOfItsMessage() {
-        val fact = HandshakeRefused(443, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("handshake refused: $marker"))), at)
+        val fact =
+            HandshakeRefused(443, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("handshake refused: $marker"))), at)
         assertEquals(
             "Warning tcp#1 HandshakeRefused(remotePort=443, failure=SSLHandshakeFailedException(reason=TlsHandshake, message=<31 B>))",
             Disclosure.Default.print(fact),

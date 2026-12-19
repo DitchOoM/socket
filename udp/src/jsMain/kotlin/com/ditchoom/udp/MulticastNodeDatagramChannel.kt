@@ -1,7 +1,7 @@
 package com.ditchoom.udp
 
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.PlatformDetail
 
 /**
  * Node.js [MulticastDatagramChannel]. Data plane (`receive`/`send`/`close`/`localAddress`) delegates to a
@@ -29,7 +29,12 @@ internal class MulticastNodeDatagramChannel(
         try {
             socket.addMembership(membership.group.ip.toString(), iface)
         } catch (t: Throwable) {
-            throw MulticastException.JoinFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(PlatformDetail.of(t.message)), t)
+            throw MulticastException.JoinFailed(
+                membership.group,
+                membership.networkInterface,
+                MulticastFault.Rejected(PlatformDetail.of(t.message)),
+                t,
+            )
         }
     }
 
@@ -38,7 +43,12 @@ internal class MulticastNodeDatagramChannel(
         try {
             socket.dropMembership(membership.group.ip.toString(), iface)
         } catch (t: Throwable) {
-            throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(PlatformDetail.of(t.message)), t)
+            throw MulticastException.LeaveFailed(
+                membership.group,
+                membership.networkInterface,
+                MulticastFault.Rejected(PlatformDetail.of(t.message)),
+                t,
+            )
         }
     }
 

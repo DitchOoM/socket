@@ -2,8 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.TlsFault
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.address.Sni
@@ -20,10 +18,12 @@ import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.ServerCertificateRejectedException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.CertificateCheck

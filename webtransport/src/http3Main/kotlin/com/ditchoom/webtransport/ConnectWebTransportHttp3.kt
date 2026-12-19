@@ -2,7 +2,6 @@
 
 package com.ditchoom.webtransport
 
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.Url
 import com.ditchoom.http.h3.client.Http3Connection
@@ -22,6 +21,7 @@ import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope

@@ -2,8 +2,8 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.udp.nw.socket_if_index
 import com.ditchoom.udp.nw.socket_if_ipv4_be
 import com.ditchoom.udp.nw.socket_mc_join

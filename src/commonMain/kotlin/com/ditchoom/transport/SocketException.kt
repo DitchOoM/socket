@@ -113,10 +113,9 @@ abstract class SocketClosedException(
      */
     class EndUnconfirmed
         @InternalSocketApi
-        constructor() :
-        SocketClosedException() {
-        override val message: String get() = "The connection ended without TLS close_notify"
-    }
+        constructor() : SocketClosedException() {
+            override val message: String get() = "The connection ended without TLS close_notify"
+        }
 }
 
 // ──────────────────────────────────────────────────────────────────────

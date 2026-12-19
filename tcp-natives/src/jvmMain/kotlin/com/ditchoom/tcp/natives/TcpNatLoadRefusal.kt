@@ -26,7 +26,9 @@ sealed class TcpNatLoadRefusal(
         val resource: String,
     ) : TcpNatLoadRefusal(host.artifact) {
         override val message: String
-            get() = "libditchoom_tcpnat for ${host.directory} is not on the classpath ($resource); add ${host.artifact} (or tcp-natives-all)"
+            get() =
+                "libditchoom_tcpnat for ${host.directory} is not on the classpath ($resource); " +
+                    "add ${host.artifact} (or tcp-natives-all)"
     }
 
     /** The platform's loader refused the file at [library]: a packaging bug, or a library for another platform. */

@@ -1,15 +1,14 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.TlsFault
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.io.DescriptorErrno
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.descriptorErrnoOf
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
@@ -19,6 +18,7 @@ import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.Unresolved
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -51,7 +51,9 @@ internal fun wrapJvmException(
         if (read is DescriptorErrno.Exhausted) {
             val reason = ConnectionFailureReason.DescriptorsExhausted(read.exhaustion)
             val text = "${ex.message}: ${read.exhaustion.description}"
-            return reasonFailure(context, reason, PlatformDetail.Text(text), ex) { SocketConnectionException.Other(reason, it, PlatformDetail.Text(text), ex) }
+            return reasonFailure(context, reason, PlatformDetail.Text(text), ex) {
+                SocketConnectionException.Other(reason, it, PlatformDetail.Text(text), ex)
+            }
         }
     }
 

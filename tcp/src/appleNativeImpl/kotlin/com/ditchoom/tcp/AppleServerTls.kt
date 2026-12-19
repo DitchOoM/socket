@@ -1,7 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.TlsFault
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.sansio.Where
@@ -23,11 +21,13 @@ import com.ditchoom.transport.ClientCertificateRejectedException
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TrustStoreUsed
@@ -231,7 +231,11 @@ internal class AppleServerHandshakes(
         errorDesc: String?,
     ): SSLSocketException {
         val message = errorDesc ?: "TLS handshake failed"
-        if (errorDomain != SocketErrorTypeTls || !tls.requiresClientCertificate) return SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
+        if (errorDomain != SocketErrorTypeTls ||
+            !tls.requiresClientCertificate
+        ) {
+            return SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
+        }
         return when (errorCode) {
             // The client sent no certificate: Security reports the alert as a certificate required, or a failed handshake.
             ERR_SSL_CERTIFICATE_REQUIRED, ERR_SSL_HANDSHAKE_FAIL ->

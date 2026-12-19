@@ -2,8 +2,6 @@
 
 package com.ditchoom.tcp.nio
 
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketOperation
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
@@ -34,9 +32,11 @@ import com.ditchoom.tcp.internal.seat.SeatAcceptedTcpConnection
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.preparingAccepted
 import com.ditchoom.tcp.wrapJvmException
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress
 import kotlinx.coroutines.Dispatchers

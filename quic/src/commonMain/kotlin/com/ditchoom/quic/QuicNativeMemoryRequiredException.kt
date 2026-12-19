@@ -82,7 +82,13 @@ class QuicNativeMemoryRequiredException(
             val bufferType = buffer::class.simpleName ?: "ReadBuffer"
             return QuicNativeMemoryRequiredException(
                 target,
-                if (buffer.managedMemoryAccess != null) RejectedBuffer.ManagedHeap(bufferType) else RejectedBuffer.NoNativeAddress(bufferType),
+                if (buffer.managedMemoryAccess !=
+                    null
+                ) {
+                    RejectedBuffer.ManagedHeap(bufferType)
+                } else {
+                    RejectedBuffer.NoNativeAddress(bufferType)
+                },
             )
         }
     }

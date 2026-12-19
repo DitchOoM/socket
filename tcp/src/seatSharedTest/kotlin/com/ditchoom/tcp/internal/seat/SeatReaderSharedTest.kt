@@ -1,12 +1,12 @@
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.chunk.NotNow
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketIOException
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test

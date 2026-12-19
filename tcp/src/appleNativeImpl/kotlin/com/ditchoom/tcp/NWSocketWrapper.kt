@@ -2,10 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketOperation
 import com.ditchoom.address.Host
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -36,8 +32,10 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_send_tcp_final
 import com.ditchoom.tcp.nwhelpers.nw_helper_tcp_receive
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
@@ -51,9 +49,11 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.Unresolved
 import com.ditchoom.transport.askedClose
@@ -288,7 +288,10 @@ internal open class NWSocketWrapper(
                 }
                 // This side's close ended the receive: NW completes a pending receive on cancel with
                 // no data and no error, or with ECANCELED on force-cancel. Neither is the peer's EOF.
-                closedLocally -> deferred.completeExceptionally(SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)))
+                closedLocally ->
+                    deferred.completeExceptionally(
+                        SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)),
+                    )
                 // The error before `is_complete`: NW reports a peer's RST as is_complete together with
                 // ECONNRESET, and reading `is_complete` first turned the reset into a clean EOF.
                 errorDomain != 0 -> {
@@ -535,9 +538,15 @@ internal open class NWSocketWrapper(
                         msgLower.contains("certificate") ||
                             msgLower.contains("cert") ||
                             msgLower.contains("trust") ->
-                            SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)), reason = ConnectionFailureReason.TlsBadCertificate)
+                            SSLHandshakeFailedException(
+                                TlsFault.Platform(PlatformDetail.Text(message)),
+                                reason = ConnectionFailureReason.TlsBadCertificate,
+                            )
                         msgLower.contains("handshake") ->
-                            SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)), reason = ConnectionFailureReason.TlsHandshake)
+                            SSLHandshakeFailedException(
+                                TlsFault.Platform(PlatformDetail.Text(message)),
+                                reason = ConnectionFailureReason.TlsHandshake,
+                            )
                         else -> SSLProtocolException(TlsFault.Platform(PlatformDetail.Text(message)))
                     }
                 }
@@ -558,7 +567,10 @@ internal open class NWSocketWrapper(
                                 PlatformDetail.Text(message),
                             ) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, PlatformDetail.Text(message)) }
                         msgLower.contains("connection refused") || msgLower.contains("econnrefused") ->
-                            connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
+                            connectFailure(
+                                context,
+                                PlatformDetail.Text(message),
+                            ) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
                         msgLower.contains("timed out") || msgLower.contains("timeout") ->
                             SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.Text(message)), LocalStall.Unsupported)
                         msgLower.contains("reset") || msgLower.contains("connection abort") ->
@@ -568,11 +580,20 @@ internal open class NWSocketWrapper(
                         msgLower.contains("not connected") || msgLower.contains("socket is not connected") ->
                             SocketClosedException.BrokenPipe(PlatformDetail.Text(message))
                         msgLower.contains("network") && msgLower.contains("unreachable") ->
-                            connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(message)) }
+                            connectFailure(
+                                context,
+                                PlatformDetail.Text(message),
+                            ) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(message)) }
                         msgLower.contains("host") && msgLower.contains("unreachable") ->
-                            connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(message)) }
+                            connectFailure(
+                                context,
+                                PlatformDetail.Text(message),
+                            ) { SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(message)) }
                         msgLower.contains("unreachable") ->
-                            connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(message)) }
+                            connectFailure(
+                                context,
+                                PlatformDetail.Text(message),
+                            ) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(message)) }
                         else -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
                     }
                 }
@@ -589,8 +610,18 @@ internal open class NWSocketWrapper(
             when (context) {
                 is WhileDialing.To ->
                     when (val target = context.dialed.dial.identity) {
-                        is Host.Name -> SocketUnknownHostException(target, Unresolved.Failed(why), SocketIOException(IoFault.Platform(PlatformDetail.Text(message))))
-                        is Host.Literal -> SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, context.dialed, PlatformDetail.Text(message))
+                        is Host.Name ->
+                            SocketUnknownHostException(
+                                target,
+                                Unresolved.Failed(why),
+                                SocketIOException(IoFault.Platform(PlatformDetail.Text(message))),
+                            )
+                        is Host.Literal ->
+                            SocketConnectionException.Other(
+                                ConnectionFailureReason.UnknownHost,
+                                context.dialed,
+                                PlatformDetail.Text(message),
+                            )
                     }
                 WhileDialing.Not -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
             }
