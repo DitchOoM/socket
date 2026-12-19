@@ -115,44 +115,46 @@ fun FactWriter.put(
     }
 }
 
-/** [reason] by its case; the platform's own words for a case we do not classify are a [Foreign]. */
+/** The name of [failure]'s leaf, for a fact line: the leaf's own type name, never its text. */
+private fun TransportFailure.leafName(): String = this::class.simpleName ?: "TransportFailure"
+
+/** [failure] by its leaf; the platform's own words for a case we do not classify are a [Foreign]. */
 @InternalSocketApi
 fun FactWriter.put(
     name: String,
-    reason: ConnectionFailureReason,
+    failure: TransportFailure,
 ) {
-    when (reason) {
-        is ConnectionFailureReason.Unknown -> group(name, Shown("Unknown")) { put("raw", Foreign(reason.raw)) }
-        else -> put(name, Shown(reason.toString()))
+    when (failure) {
+        is TransportFailure.Connect.Unclassified ->
+            group(name, Shown("Unclassified")) {
+                if (failure.platform is PlatformDetail.Text) put("raw", Foreign(failure.platform.text))
+            }
+        else -> put(name, Shown(failure.leafName()))
     }
 }
 
 /**
- * What a [SocketException] says in typed parts: the reason it carries, the host, port and deadline it names. Its message
+ * What a [TransportFailure] says in typed parts: its leaf, the host, port and deadline it names. Its message
  * is the line's to show or hide; nothing here reads it.
  */
-internal fun SocketException.describeTo(out: FactWriter) {
-    if (this is ConnectionFailure) out.put("reason", reason)
+internal fun TransportFailure.describeTo(out: FactWriter) {
+    out.put("failure", Shown(leafName()))
     when (this) {
-        is SocketConnectionException.Refused -> {
+        is TransportFailure.Connect.Refused -> {
             out.put("dialed", Shown(dialed.toString()))
             if (platform is PlatformDetail.Text) out.put("platformError", Foreign(platform.text))
         }
-        is SocketConnectionException -> out.put("dialed", Shown(dialed.toString()))
-        is SocketUnknownHostException -> out.put("host", Shown(name.ascii))
-        is SocketTimeoutException -> {
-            when (val timeout = context) {
-                is TimeoutContext.Connect -> {
-                    out.put("dialed", Shown(timeout.dialed.toString()))
-                    out.put("deadline", timeout.deadline)
-                }
-                is TimeoutContext.Read -> out.put("readDeadline", timeout.deadline)
-                is TimeoutContext.Write -> out.put("writeDeadline", timeout.deadline)
-                is TimeoutContext.StreamOpen -> out.put("streamOpenDeadline", timeout.deadline)
-                is TimeoutContext.Platform -> if (timeout.detail is PlatformDetail.Text) out.put("platform", Foreign(timeout.detail.text))
-            }
+        is TransportFailure.Connect -> out.put("dialed", Shown(dialed.toString()))
+        is TransportFailure.UnknownHost -> out.put("host", Shown(name.ascii))
+        is TransportFailure.Timeout.Connect -> {
+            out.put("dialed", Shown(dialed.toString()))
+            out.put("deadline", deadline)
         }
-        is NoApplicationProtocolException -> out.put("offered", Shown(offered.toString()))
+        is TransportFailure.Timeout.Read -> out.put("readDeadline", deadline)
+        is TransportFailure.Timeout.Write -> out.put("writeDeadline", deadline)
+        is TransportFailure.Timeout.StreamOpen -> out.put("streamOpenDeadline", deadline)
+        is TransportFailure.Timeout.Platform -> if (detail is PlatformDetail.Text) out.put("platform", Foreign(detail.text))
+        is TransportFailure.Tls.NoApplicationProtocol -> out.put("offered", Shown(offered.toString()))
         else -> Unit
     }
 }

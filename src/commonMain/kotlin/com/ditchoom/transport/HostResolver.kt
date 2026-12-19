@@ -128,7 +128,7 @@ sealed interface NameResolution {
 
 /**
  * The addresses a connect to [host] tries, in order: a literal is its own one address and is never resolved; a name without
- * any is [SocketUnknownHostException].
+ * any is a [TransportException] of [TransportFailure.UnknownHost].
  *
  * Public because a QUIC connect resolves at its own entry rather than inside each platform's
  * connection builder: quiche is handed a literal endpoint and the name separately, so the name has to
@@ -163,7 +163,7 @@ private suspend fun NameResolution.resolve(name: Host.Name): List<IpAddress> {
         }
     return when (val answer = resolver.resolve(name)) {
         is Resolution.Resolved -> answer.candidates
-        is Resolution.NoAddress -> throw SocketUnknownHostException(name, Unresolved.NoAddress)
-        is Resolution.Failed -> throw SocketUnknownHostException(name, Unresolved.Failed(answer.why))
+        is Resolution.NoAddress -> throw TransportException(TransportFailure.UnknownHost.NoAddress(name))
+        is Resolution.Failed -> throw TransportException(TransportFailure.UnknownHost.ResolveFailed(name, answer.why))
     }
 }

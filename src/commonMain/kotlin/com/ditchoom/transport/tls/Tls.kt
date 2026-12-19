@@ -1,7 +1,7 @@
 package com.ditchoom.transport.tls
 
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TransportConfig
 
@@ -95,6 +95,6 @@ enum class TlsVersion(
         @InternalSocketApi
         fun ofWire(wire: Int): TlsVersion =
             entries.firstOrNull { it.wire == wire }
-                ?: throw SSLProtocolException(TlsFault.NotATlsWireVersion(wire))
+                ?: throw TransportException(TlsFault.NotATlsWireVersion(wire))
     }
 }

@@ -182,7 +182,7 @@ data class AcceptFailed
 
 /**
  * A TLS server closed the connection from the peer's [remotePort] because its handshake failed, as [failure] says
- * ([SSLHandshakeFailedException], [NoApplicationProtocolException], [ClientCertificateRejectedException], …). The listener
+ * ([TlsFault.HandshakeFailed], [TransportFailure.Tls.NoApplicationProtocol], [TransportFailure.Tls.ClientCertificateRejected], …). The listener
  * goes on accepting.
  */
 @ConsistentCopyVisibility
@@ -190,7 +190,7 @@ data class HandshakeRefused
     @InternalSocketApi
     constructor(
         val remotePort: Int,
-        val failure: SSLSocketException,
+        val failure: TransportFailure.Tls,
         override val at: Where,
     ) : Fact(),
         SocketObserved {
