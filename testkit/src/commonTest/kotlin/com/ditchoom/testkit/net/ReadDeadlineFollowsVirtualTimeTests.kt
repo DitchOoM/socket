@@ -41,7 +41,7 @@ class ReadDeadlineFollowsVirtualTimeTests {
     private suspend fun TestScope.readFourBytesWhenTheRestComesAt(second: Duration): Outcome<String> {
         val net = FakeNetwork(this)
         val config = TransportConfig.Default
-        val reach = Reach.Through(net)
+        val reach = net.reach
         val bound = CompletableDeferred<Unit>()
         net.host("slow.test") {
             launch {

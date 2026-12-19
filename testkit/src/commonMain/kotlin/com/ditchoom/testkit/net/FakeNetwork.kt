@@ -25,6 +25,7 @@ import com.ditchoom.network.ScriptedNetworkMonitor
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.Reach
 import com.ditchoom.tcp.SocketNetwork
 import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.tcp.TcpConfig
@@ -59,13 +60,13 @@ import com.ditchoom.address.Dial as DialTo
 
 /**
  * A whole network in one test: an app's client and its server run together with no real sockets and no wall-clock waits,
- * on the virtual clock of the [TestScope] that made it. Hand it to the app's own code as `Reach.Through(net)`, the `reach` of `connectTcp` and `bindTcp`; the app calls
+ * on the virtual clock of the [TestScope] that made it. Hand it to the app's own code as [reach], the `reach` of `connectTcp` and `bindTcp`; the app calls
  * `connect` and `bind` as it does in production.
  *
  * ```
  * @Test fun clientRidesOutAWifiDrop() = runTest {
  *     val net = FakeNetwork(this)
- *     val reach = Reach.Through(net)
+ *     val reach = net.reach
  *     net.host("chat.test") { launch { ChatServer(reach).serve(7000) } }
  *     net.path(oneWay = 40.milliseconds, faults = FaultSchedule { dropEvery(n = 20) })
  *     val client = ChatClient(reach, "chat.test", 7000).also { launch { it.run() } }
@@ -89,9 +90,13 @@ import com.ditchoom.address.Dial as DialTo
  * TLS is not simulated: a config's TLS settings are accepted and the bytes are plaintext. Datagram sockets, for QUIC
  * and UDP, cross the same path ([udp]).
  */
+@OptIn(InternalSocketApi::class)
 class FakeNetwork(
     private val test: TestScope,
 ) : SocketNetwork {
+    /** This network as the `reach` of a connect or a bind. */
+    val reach: Reach get() = Reach.Through(this)
+
     internal val scope: CoroutineScope =
         CoroutineScope(test.backgroundScope.coroutineContext + SupervisorJob(test.backgroundScope.coroutineContext[Job]))
 

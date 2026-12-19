@@ -70,7 +70,7 @@ class ViolatingPeerTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default
-            val reach = Reach.Through(net)
+            val reach = net.reach
             net.violatingServer("peer.test", Port(9100), config, Toy, Bad, replies = listOf(listOf(text("ok1"))))
             runCurrent()
             val said =
@@ -90,7 +90,7 @@ class ViolatingPeerTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default
-            val reach = Reach.Through(net)
+            val reach = net.reach
             assertFailsWith<IllegalArgumentException> { net.violatingServer("peer.test", Port(9101), config, Toy, Stateful) }
         }
 }
