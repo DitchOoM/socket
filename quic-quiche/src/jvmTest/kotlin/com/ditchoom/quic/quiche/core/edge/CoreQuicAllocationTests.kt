@@ -308,7 +308,7 @@ internal class ArrayQueueDispatcher(
     private val slots = arrayOfNulls<Runnable>(QUEUE)
 
     /** Per slot: its position while it is free for that position's producer, the position plus one once it is filled. */
-    private val turns = AtomicLongArray(QUEUE) { it.toLong() }
+    private val turns = AtomicLongArray(QUEUE).also { for (slot in 0 until QUEUE) it.set(slot, slot.toLong()) }
     private val tail = AtomicLong()
 
     /** The next position to take; only [thread] reads or writes it. */
