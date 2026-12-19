@@ -79,7 +79,12 @@ internal fun registerSplitPackages(root: Project) {
         task.configure {
             modules.set(
                 participants.map { project ->
-                    val sharing = project.extensions.getByType(LayerExtension::class.java).declaration?.spec?.packageSharing
+                    val sharing =
+                        project.extensions
+                            .getByType(LayerExtension::class.java)
+                            .declaration
+                            ?.spec
+                            ?.packageSharing
                     ModuleSources(project.path, mainSourceRoots(project), sharing ?: PackageSharing.Exclusive)
                 },
             )

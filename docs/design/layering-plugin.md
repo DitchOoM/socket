@@ -2,7 +2,7 @@
 
 Step E1 of the alpha10 plan (decisions D14/D15, conflict C8). The plugin is an included build at
 `build-logic/conventions`, wired in `settings.gradle.kts` (`pluginManagement { includeBuild(...) }`). It is not published
-and no module applies it yet (that is E2). Its own tests run with `./gradlew -p build-logic/conventions test`.
+and every module but `:socket-bom` applies it (step E2, below). Its own tests run with `./gradlew -p build-logic/conventions test`.
 
 ## What it does
 
@@ -20,7 +20,8 @@ layer(LayerGroup.Engines) {
 ```
 
 Groups, lowest first (`LayerGroup`, an enum in the plugin): Vocabulary, Contracts, Engines, TransportAddOns, Protocols,
-ClientsAndAdapters.
+ClientsAndAdapters, Support. Support (owner decision O5) holds test kits, benchmarks, tools and code generators: it may use any
+lower group, no MAIN dependency of the six groups below may point at it, tests are exempt, and a published kit is still Support.
 
 The check runs in `gradle.projectsEvaluated`, so it runs on every build, `help` included. It reads the declared
 dependencies of the main dependency buckets (api, implementation, compileOnly, runtimeOnly of every source set; test,
@@ -48,13 +49,13 @@ an assignable property cannot make a second assignment a compile error, so the g
 plugin, naming the package and the modules. Main = every `src/<set>/kotlin|java` whose set name has no "test" in it and is
 not one of the support sets `commonTestSupport`, `loopbackShared`, `seamFakes`, `image` (the same rule as
 `scripts/reorg/align-modules.py --check`). `layer(...) { sharesMainPackages("reason") }` exempts a module (today's `SHARED`
-set, `quic-quiche-sim`); the reason is required. It replaces `align-modules.py --check` once E2 applies the plugin; both
-stay until then. The `package` rule of CoreDefaultsCheck was not touched.
+set, `quic-quiche-sim`); the reason is required. It replaced `align-modules.py --check` (retired in E2), and CoreDefaultsCheck's `package` rule no longer
+checks the two-module split (its `.internal`/`.core` public-declaration half stays).
 
 ### `verifyRuntimeGraph`, generalized
 
-Registered per module that has `maven-publish` and a `layer` block, unless a task of that name already exists (so
-`gradle/runtime-graph.gradle.kts` keeps working until E2 deletes it). Everything the script and `:outcome` check today is kept:
+Registered per module that has `maven-publish` and a `layer` block, unless a task of that name already exists.
+`gradle/runtime-graph.gradle.kts` and the local checks of `:address` and `:outcome` were deleted in E2. Everything the script and `:outcome` check today is kept:
 
 | Today | In the plugin |
 |---|---|
@@ -158,7 +159,7 @@ Everything that is Support in this list needs that one group added to `LayerGrou
 
 ## Not done here
 
-- The plugin is applied to no module and is not published (no publishing setup in `build-logic`).
-- `align-modules.py --check` and `gradle/runtime-graph.gradle.kts` remain until E2 applies the plugin.
+- The plugin is not published (no publishing setup in `build-logic`); `:socket-bom` (a platform, no code) does not apply it.
+- The kotlin plugin's `swiftPM...` bucket in the root project lists every project; the check skips it.
 - Configuration cache is not enabled in this build; the split-package task takes its module list at configuration time and
   would need review if it is.

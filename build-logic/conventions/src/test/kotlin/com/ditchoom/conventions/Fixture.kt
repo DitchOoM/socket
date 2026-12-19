@@ -56,7 +56,8 @@ class Fixture {
         pkg: String,
         set: String = "main",
     ) {
-        write("$module/src/$set/java/${pkg.replace('.', '/')}/Marker.java", "package $pkg;\npublic class Marker {}\n")
+        val prefix = if (module.isEmpty()) "" else "$module/"
+        write("${prefix}src/$set/java/${pkg.replace('.', '/')}/Marker.java", "package $pkg;\npublic class Marker {}\n")
     }
 
     private fun runner(vararg args: String) =

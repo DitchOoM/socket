@@ -97,6 +97,59 @@ class ConventionsPluginTest {
     }
 
     @Test
+    fun `Support may use a module of every lower group`() {
+        val f = Fixture()
+        val groups = listOf("Vocabulary", "Contracts", "Engines", "TransportAddOns", "Protocols", "ClientsAndAdapters")
+        f.include("kit", *groups.map { it.lowercase() }.toTypedArray())
+        groups.forEach { f.module(it.lowercase(), layer(it)) }
+        f.module("kit", layer("Support"), groups.joinToString("\n") { "api(project(\":${it.lowercase()}\"))" })
+        f.run("help")
+    }
+
+    @Test
+    fun `a main dependency on Support fails from the highest of the six groups`() {
+        val f = Fixture()
+        f.include("app", "kit")
+        f.module("app", layer("ClientsAndAdapters"), "implementation(project(\":kit\"))")
+        f.module("kit", layer("Support"))
+        val out = f.fail("help").output
+        assertContains(out, ":app (ClientsAndAdapters) -> :kit")
+        assertContains(out, "upward dependency")
+        assertContains(out, "Support")
+    }
+
+    @Test
+    fun `a test dependency on Support passes from every group`() {
+        val f = Fixture()
+        val groups = listOf("Vocabulary", "Contracts", "Engines", "TransportAddOns", "Protocols", "ClientsAndAdapters")
+        f.include("kit", *groups.map { it.lowercase() }.toTypedArray())
+        f.module("kit", layer("Support"))
+        groups.forEach { f.module(it.lowercase(), layer(it), "testImplementation(project(\":kit\"))") }
+        f.run("help")
+    }
+
+    @Test
+    fun `the Kotlin plugin's swiftPM lock-file bucket is not a layering edge`() {
+        val f = Fixture()
+        f.include("a", "proto")
+        f.module(
+            "a",
+            layer("Contracts"),
+            "",
+        )
+        f.write(
+            "a/build.gradle.kts",
+            f.dir
+                .resolve("a/build.gradle.kts")
+                .readText() +
+                "\nconfigurations.create(\"swiftPMDependenciesForLockFilesMetadataClasspathDependencies\")\n" +
+                "dependencies.add(\"swiftPMDependenciesForLockFilesMetadataClasspathDependencies\", project(\":proto\"))\n",
+        )
+        f.module("proto", layer("Protocols"))
+        f.run("help")
+    }
+
+    @Test
     fun `a module declaring two groups does not compile`() {
         val f = Fixture()
         f.include("a")
@@ -189,6 +242,17 @@ class ConventionsPluginTest {
         f.source("b", "com.example.shared")
         val out = f.fail("checkSplitPackages").output
         assertContains(out, "com.example.shared in :a, :b")
+    }
+
+    @Test
+    fun `a package split between the root module and another module fails`() {
+        val f = Fixture()
+        f.write("build.gradle.kts", publishedRoot())
+        f.include("a")
+        f.module("a", layer("Engines"))
+        f.source("", "com.example.shared")
+        f.source("a", "com.example.shared")
+        assertContains(f.fail("checkSplitPackages").output, "com.example.shared in :, :a")
     }
 
     @Test
