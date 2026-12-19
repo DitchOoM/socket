@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche.core.edge
 
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
@@ -15,7 +16,7 @@ class ArrayQueueDispatcherTests {
         val dispatcher = ArrayQueueDispatcher("full-dispatcher-reader")
         val held = CountDownLatch(1)
         val running = CountDownLatch(1)
-        val ran = java.util.concurrent.atomic.AtomicInteger()
+        val ran = AtomicInteger()
         try {
             dispatcher.dispatch(EmptyCoroutineContext) {
                 running.countDown()
@@ -49,8 +50,8 @@ class ArrayQueueDispatcherTests {
         val each = 5_000
         val done = CountDownLatch(producers * each)
         val last = IntArray(producers) { -1 }
-        val outOfOrder = java.util.concurrent.atomic.AtomicInteger()
-        val offThread = java.util.concurrent.atomic.AtomicInteger()
+        val outOfOrder = AtomicInteger()
+        val offThread = AtomicInteger()
         try {
             val threads =
                 List(producers) { producer ->
