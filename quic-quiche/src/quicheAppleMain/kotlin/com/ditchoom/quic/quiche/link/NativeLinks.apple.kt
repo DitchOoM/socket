@@ -15,7 +15,7 @@ import com.ditchoom.udp.InternalDatagramLoopApi
  */
 internal actual fun nativeLinks(): NativeLinks {
     val engine = DarwinDatagramEngine()
-    return NativeLinks.Engine(
+    return NativeLinks(
         engine,
         { link -> if (engine.isOpen(link)) SocketProbe.Open else SocketProbe.Closed },
         { current ->

@@ -26,6 +26,7 @@ import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_BYTES
 import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_GRANTED_RCV
 import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_GRANTED_SND
 import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_LOCAL
+import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_NET
 import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_PEER
 import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_RCVBUF
 import com.ditchoom.udp.natives.QnetCodes.QN_SPEC_SNDBUF
@@ -44,7 +45,10 @@ import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
  * `sendmsg_x` and `recvmsg_x` on macOS (not for a connected socket's sends, which the library sends one `sendmsg` at a time:
  * the kernel's `sendmsg_x` sleeps for network memory on a connected socket).
  *
- * What it does not do, and says so when asked: [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
+ * [NetworkBinding.Handle] pins the socket to that Android network before it binds (a pin the platform refuses is
+ * [DatagramRefusal.Pin.Refused]).
+ *
+ * What it does not do, and says so when asked: any other [NetworkBinding] than the default route and a handle ([DatagramRefusal.Pin.Unpinnable]),
  * [PortShare.BesideWildcard] ([DatagramRefusal.Unsupported]: a wildcard listener's siblings are a server's, a later step), and a second socket beside the first ([Beside.Unsupported]: a user of the link opens its second as
  * a link of its own). Receive reports no ECN mark ([com.ditchoom.io.datagram.EcnMark.Unknown]): qnet reads the mark when the
  * socket asks the kernel for it, and no call of the bindings sets that option.
@@ -66,7 +70,7 @@ class QnetDatagramEngine(
     override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
 
     private fun openSocket(spec: LinkSpec): Opened {
-        if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
+        if (networkOf(spec.binding) == null) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
         val peering = spec.peering
         if (peering is Peering.Connected && peering.peer.family == PeerFamily.Unknown) {
@@ -125,6 +129,14 @@ sealed interface QnetEngineLoad {
         val why: QnetLoadRefusal,
     ) : QnetEngineLoad
 }
+
+/** The network handle qnet pins a socket to for [binding]: 0 for the default route, the Android handle; none for a binding qnet cannot make. */
+internal fun networkOf(binding: NetworkBinding): Long? =
+    when (binding) {
+        is NetworkBinding.DefaultRoute -> 0L
+        is NetworkBinding.Handle -> binding.value
+        is NetworkBinding.Interface, is NetworkBinding.Kind -> null
+    }
 
 /** What opening one socket came to. */
 internal sealed interface MadeSocket {
@@ -200,6 +212,7 @@ private fun makeSocketOn(
     try {
         block.clear()
         block.putKey(QN_SPEC_BIND, bind)
+        block.putLong(QN_SPEC_NET, networkOf(spec.binding) ?: 0L)
         when (val peering = spec.peering) {
             Peering.Unconnected -> Unit
             is Peering.Connected -> block.putKey(QN_SPEC_PEER, peering.peer)

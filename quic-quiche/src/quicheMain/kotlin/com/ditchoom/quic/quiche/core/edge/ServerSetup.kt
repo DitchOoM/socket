@@ -28,17 +28,15 @@ import com.ditchoom.quic.quiche.core.demux.Stateless
 import com.ditchoom.quic.quiche.core.demux.Tokens
 import com.ditchoom.quic.quiche.core.loop.DatagramClass
 import com.ditchoom.quic.quiche.core.loop.Endpoint
-import com.ditchoom.quic.quiche.core.loop.JdkViewsMade
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.LoopIds
-import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.loop.LoopStart
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.Route
 import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.loop.SocketDiedNotice
-import com.ditchoom.quic.quiche.core.loop.jdkViewsOf
+import com.ditchoom.quic.quiche.core.loop.loopIo
 import com.ditchoom.quic.quiche.core.loop.waitsOf
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
@@ -58,9 +56,6 @@ import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.ListenerPlan
-import com.ditchoom.quic.quiche.core.udp.NativeIo
-import com.ditchoom.quic.quiche.core.udp.PeerKeys
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -129,24 +124,7 @@ internal class ServerSetup(
                 memory.native(DemuxScratch.TOKEN_CAPACITY),
                 memory.native(SCID_BYTES),
             )
-        val loopIo =
-            when (stack) {
-                is NetStack.Jdk ->
-                    when (val made = jdkViewsOf(stack, batches.receive)) {
-                        is JdkViewsMade.Made -> LoopIo.Jdk(made.views)
-                        is JdkViewsMade.NotJdkMemory ->
-                            raise(Raised.FactoryNotNative(batches.receive[0].bytes.owner), QuicCloseCircumstance.HandshakeFailed)
-                    }
-                is NetStack.Native ->
-                    LoopIo.Native(
-                        stack.shim,
-                        memory.native(NativeIo.RECV_RECORD * NativeIo.MAX_RECEIVE),
-                        List(1 + lanes.size) {
-                            memory.native(NativeIo.SEND_RECORD * if (it == 0) limits.maxDatagrams else batches.callerLimits.maxDatagrams)
-                        },
-                        links,
-                    )
-            }
+        val loopIo = stack.loopIo(links)
         val poller =
             when (stack) {
                 is NetStack.Jdk -> jdkPoller(stack)
@@ -161,20 +139,14 @@ internal class ServerSetup(
         val quicheConfig = api.configNew(QUIC_V1)
         moved(SetupOwner.Configured(memory, poller, quicheConfig))
         configureServer(api, quicheConfig, tls, options, factory, handshake, ceiling)
-        val socket = port.open(loopIo, memory, buffers, batching, limits.maxDatagrams, factory)
-        val sends = listOf(send.storage) + lanes.storages()
-        // The plan is made before the listener's table: its slots are the sockets the bounds and descriptors left allow.
-        val plan = socket.listenerPlan(config.socketBounds, config.sockets, memory)
+        val socket = port.open(loopIo, buffers, factory)
         val socketIo =
             socket.ioOf(
-                sends,
-                MAX_PEERS_CACHED,
-                PeerKeys.SERVER_SETS,
-                SocketRole.Server(plan.bounds.slots, SlabSource(limits, factory).also { memory.alsoReleases(it::free) }),
+                SocketRole.Server(SlabSource(limits, factory).also { memory.alsoReleases(it::free) }),
                 poller::wake,
             )
         moved(SetupOwner.Opened(memory, poller, quicheConfig, socketIo.io))
-        return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, batches.receive, backlog, scratch, plan, moved)
+        return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, batches.receive, backlog, scratch, moved)
     }
 
     private fun serve(
@@ -188,7 +160,6 @@ internal class ServerSetup(
         receiveBuffers: List<ReceiveBuffer>,
         backlog: InitialBacklog,
         scratch: DemuxScratch,
-        plan: ListenerPlan,
         /** Told each time what the setup opened passes to a new owner. */
         moved: (SetupOwner) -> Unit,
     ): CoreServer {
@@ -278,7 +249,7 @@ internal class ServerSetup(
                 LoopDriver.Caller -> Readiness.EveryPass
             }
         val left = Runnable { loop.close(finished) }
-        val route = Route.Demux(demux, OwnBatch(send), plan.planner, plan.listener)
+        val route = Route.Demux(demux, OwnBatch(send))
         loop.place(Endpoint(socketIo.refs, io, sendPort, route, left, readiness, socket.ownership()))
         moved(SetupOwner.Placed(loop))
         when (driver) {
@@ -306,7 +277,6 @@ internal class ServerSetup(
     private companion object {
         const val QUIC_V1 = 1
         const val SCID_BYTES = 16
-        const val MAX_PEERS_CACHED = 1 shl 16
         const val READY_EVENTS = 64 // The ready sockets one native wait reports: the listener and its members (32 at most).
     }
 }

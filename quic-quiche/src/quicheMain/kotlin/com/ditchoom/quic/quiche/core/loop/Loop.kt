@@ -237,7 +237,6 @@ internal class Loop(
                     receiveOn(slot.endpoint, Via.Carrying)
                 }
                 is LoopSlot.Second -> receiveOn(slot.endpoint, Via.Probing)
-                is LoopSlot.Member -> readSibling(slot.seat)
                 is LoopSlot.Empty -> Unit
             }
         }
@@ -267,20 +266,10 @@ internal class Loop(
         poller.add(endpoint.refs.carrying, token)
     }
 
-    /** A token naming [slot]: a second socket's, which the poller reports as its [Via.Probing], or a sibling's. */
+    /** A token naming [slot]: a second socket's, which the poller reports as its [Via.Probing]. */
     internal fun seat(slot: LoopSlot): Int = slots.take(slot)
 
     internal fun unseat(token: Int) = slots.giveBack(token)
-
-    /** Reads [seat]'s sibling, beside a listener: what its io throws is the sibling's alone, never the listener's. */
-    internal fun readSibling(seat: SiblingSeat) {
-        try {
-            seat.read(receive, counts, clock)
-        } catch (failure: Exception) {
-            receive.release()
-            seat.failed(counts)
-        }
-    }
 
     /** Reads [endpoint]'s left socket empty before it is closed: what its io throws is that socket's alone, which fails. */
     internal fun readLeft(
@@ -339,12 +328,11 @@ internal class Loop(
         slots.clear { slot ->
             when (slot) {
                 is LoopSlot.Taken -> outcome = outcome.then { slot.endpoint.loopEnded(end, poller, this) }
-                is LoopSlot.Second, is LoopSlot.Member, is LoopSlot.Empty -> Unit
+                is LoopSlot.Second, is LoopSlot.Empty -> Unit
             }
         }
         outcome = outcome.then { poller.close() }
         outcome = outcome.then { port.stop(end) }
-        outcome = outcome.then { receive.disarm() }
         return outcome.then { freeOnStop(loopEnd) }
     }
 

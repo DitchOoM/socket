@@ -12,7 +12,6 @@ import com.ditchoom.quic.quiche.NetworkRefusal
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
-import com.ditchoom.quic.quiche.core.udp.SpecLayoutMismatch
 import com.ditchoom.transport.PeerCertificateRejection
 import kotlin.time.Duration
 
@@ -95,11 +94,6 @@ internal sealed interface Raised : OpFailure {
     /** The native stack could not open the socket or the loop's poller. */
     class SocketRefused(
         val refusal: NativeSocketRefusal,
-    ) : Raised
-
-    /** The loaded `qnet` lays its socket spec block out differently from this code. */
-    class SpecLayoutRefused(
-        val mismatch: SpecLayoutMismatch,
     ) : Raised
 
     /** Network.framework failed the client's connection before it was ready. */

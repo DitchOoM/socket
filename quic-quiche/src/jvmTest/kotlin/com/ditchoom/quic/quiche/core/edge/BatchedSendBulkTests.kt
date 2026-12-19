@@ -92,11 +92,11 @@ class BatchedSendBulkTests {
     private fun impairedLinks(kernel: Kernel): () -> NativeLinks =
         {
             val real = nativeLinks()
-            if (real !is NativeLinks.Engine) {
+            if (real !is NativeLinks) {
                 real
             } else {
                 val engine = QnetDatagramEngine(ImpairedCalls(qnetCallsOfThisRuntime(), kernel))
-                NativeLinks.Engine(engine, real.probe, real.watch, real.clients)
+                NativeLinks(engine, real.probe, real.watch, real.clients)
             }
         }
 

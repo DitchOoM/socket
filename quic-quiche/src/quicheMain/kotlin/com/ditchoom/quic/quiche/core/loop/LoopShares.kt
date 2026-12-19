@@ -24,12 +24,10 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 internal const val LOOP_LANES = 8
 
 /**
- * A spare batch for a loop's [LoopSend], from the factory its first connection brought. On the JDK stack a spare the
- * channel cannot write from is refused here, so every batch a JDK socket is handed has a view.
+ * A spare batch for a loop's [LoopSend], from the factory its first connection brought.
  */
 internal fun spareOf(
     factory: BufferFactory,
-    stack: NetStack,
     datagrams: DatagramClass,
 ): SpareMade {
     val buffer = factory.allocate(datagrams.sendBytes.bytes)
@@ -41,17 +39,6 @@ internal fun spareOf(
                 return SpareMade.Refused
             }
         }
-    when (stack) {
-        is NetStack.Native -> Unit
-        is NetStack.Jdk ->
-            when (jdkViewsOf(stack, listOf(ReceiveBuffer(0, bytes)))) {
-                is JdkViewsMade.Made -> Unit
-                is JdkViewsMade.NotJdkMemory -> {
-                    bytes.free()
-                    return SpareMade.Refused
-                }
-            }
-    }
     return SpareMade.Made(SendBatch(bytes, datagrams.sendLimits))
 }
 

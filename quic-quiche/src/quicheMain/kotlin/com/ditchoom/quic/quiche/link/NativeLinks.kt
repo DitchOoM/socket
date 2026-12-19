@@ -13,25 +13,27 @@ import com.ditchoom.udp.InternalDatagramLoopApi
 /** How a client's sockets are set up: connected to the peer, or unconnected and naming it on each send. */
 internal enum class ClientSockets { ConnectedToPeer, UnconnectedNamingPeer }
 
-/** What a platform's native stack opens links with: an engine, or nothing. */
+/**
+ * What a stack opens its links with: [engine] opens them, and [probe] says whether the socket under one is still open. The
+ * platform's engines are `:udp`'s: qnet's (macOS, Linux, Android), epoll (Kotlin/Native Linux), Network.framework with POSIX
+ * sockets (Apple) and the JDK's channels (Windows, or a process without natives).
+ */
 @OptIn(InternalDatagramLoopApi::class)
-internal sealed interface NativeLinks {
-    data object Absent : NativeLinks
+internal class NativeLinks(
+    val engine: DatagramEngine,
+    val probe: (DatagramLink) -> SocketProbe,
+    /** What the loop's poller watches: read each time the socket is added or removed, so a socket that changed under it is the one watched. */
+    val watch: (() -> LinkWaits) -> SocketRef,
+    /**
+     * Whether a client's sockets are opened unconnected and name the peer on each batch. Only where a connected socket's batch send can
+     * wait for kernel memory (macOS: `sendmsg_x` on a connected datagram socket sleeps, an unconnected one takes the per-message path
+     * that returns ENOBUFS instead).
+     */
+    val clients: ClientSockets = ClientSockets.ConnectedToPeer,
+)
 
-    /** [engine] opens the links, and [probe] says whether the socket under one is still open. */
-    class Engine(
-        val engine: DatagramEngine,
-        val probe: (DatagramLink) -> SocketProbe,
-        /** What the loop's poller watches: read each time the socket is added or removed, so a socket that changed under it is the one watched. */
-        val watch: (() -> LinkWaits) -> SocketRef,
-        /**
-         * Whether a client's sockets are opened unconnected and name the peer on each batch. Only where a connected socket's batch send can
-         * wait for kernel memory (macOS: `sendmsg_x` on a connected datagram socket sleeps, an unconnected one takes the per-message path
-         * that returns ENOBUFS instead).
-         */
-        val clients: ClientSockets = ClientSockets.ConnectedToPeer,
-    ) : NativeLinks
-}
-
-/** The links this platform's native stack can open: Kotlin/Native Linux's epoll engine, and Apple's Network.framework and POSIX engine. */
+/** The links this platform's native stack opens: qnet's engine on a JVM, Kotlin/Native Linux's epoll engine, and Apple's Network.framework and POSIX engine. */
 internal expect fun nativeLinks(): NativeLinks
+
+/** The links of the JDK stack (Windows, or a process without natives): the JDK engine's channels, which the JDK's selector watches. */
+internal expect fun jdkLinks(stack: com.ditchoom.quic.quiche.core.ready.NetStack.Jdk): NativeLinks

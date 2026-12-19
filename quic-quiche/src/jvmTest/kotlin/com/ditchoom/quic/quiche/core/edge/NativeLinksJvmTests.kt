@@ -40,7 +40,7 @@ class NativeLinksJvmTests {
 
     @Test
     fun theNativeStackOpensClientLinksWithTheQnetEngineWatchedByDescriptor() {
-        val links = assertIs<NativeLinks.Engine>(nativeLinks())
+        val links = assertIs<NativeLinks>(nativeLinks())
         assertIs<QnetDatagramEngine>(links.engine)
         val server = peer()
         try {
@@ -61,7 +61,7 @@ class NativeLinksJvmTests {
 
     @Test
     fun aSecondSocketIsALinkOfTheSameEngineOnAPortOfItsOwn() {
-        val links = assertIs<NativeLinks.Engine>(nativeLinks())
+        val links = assertIs<NativeLinks>(nativeLinks())
         val server = peer()
         try {
             val peerPath = SocketPeer.Connected(pathOf(server))

@@ -2,13 +2,14 @@ package com.ditchoom.quic.quiche.core.edge
 
 /** What a client connection's datagrams ride: chosen once per platform, or lent by the caller. */
 internal sealed interface ClientRide {
-    /** A UDP socket of the loop's own stack. */
+    /** A link of the loop's stack, bound to the address the route to the peer leaves from. */
     data object OwnSocket : ClientRide
 
-    /** A Network.framework connection, which follows the device's paths and brings up the radio it needs. */
-    class NetworkFramework(
-        val connector: NwConnector,
-    ) : ClientRide
+    /**
+     * A link of the loop's stack that follows the device's paths by itself (Network.framework on Apple, which brings up the radio it
+     * needs): it names no address of its own, so no route to the peer is probed first.
+     */
+    data object PathFollowing : ClientRide
 
     /**
      * A channel the caller bound and keeps, shared with whatever else runs on its port: the connection never closes it,
@@ -19,18 +20,5 @@ internal sealed interface ClientRide {
     ) : ClientRide
 }
 
-/** Network.framework on Apple's Kotlin/Native targets; a socket of the loop's stack everywhere else. */
+/** Network.framework's path following on Apple's Kotlin/Native targets; the route's own address everywhere else. */
 internal expect val clientRideOfThisPlatform: ClientRide
-
-/** Opens Network.framework connections: made only on Apple's Kotlin/Native targets. */
-internal expect class NwConnector
-
-/**
- * A ready connection to [host]:[port], required to use the pinned radio's interface type under [pin], or a typed failure
- * raised on the caller's thread.
- */
-internal expect suspend fun NwConnector.connect(
-    host: String,
-    port: Int,
-    pin: FirstPin,
-): StackSocket.Network

@@ -11,9 +11,10 @@ import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.loop.LoopIo
-import com.ditchoom.quic.quiche.core.ready.IoLane
 import com.ditchoom.quic.quiche.core.udp.GrantedBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
+import com.ditchoom.quic.quiche.core.udp.PinBinding
+import com.ditchoom.quic.quiche.core.udp.binding
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.Thrown
@@ -39,7 +40,7 @@ import com.ditchoom.udp.UdpBatching
 @OptIn(InternalDatagramLoopApi::class)
 internal class LinkedSocket(
     val opened: Opened.Link,
-    val links: NativeLinks.Engine,
+    val links: NativeLinks,
     /** The peer every socket of this connection is connected to, as a second socket's spec names it; none for a server's any-peer socket. */
     val peer: SocketPeer,
     val buffers: SocketBuffers,
@@ -48,28 +49,21 @@ internal class LinkedSocket(
 )
 
 /**
- * Opens the first socket of a client, or a server's one socket, on the native stack as a link of the platform's engine, when
- * [lane] is [IoLane.Link] and the platform has an engine. Nothing is opened, and nothing falls back, when it does not: the
- * answer says so and the caller opens the core's own socket.
+ * Opens the first socket of a client, or a server's one socket, as a link of the loop's stack engine, pinned to [pin]'s network when
+ * it is a radio's. An engine that refuses, or cannot pin, fails the connect or the serve typed; nothing falls back to another kind of socket.
  */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun openLinkedSocket(
-    io: LoopIo.Native,
+    io: LoopIo,
     bind: PathKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
     pin: FirstPin,
-    lane: IoLane,
-): LinkedOpen {
-    if (lane != IoLane.Link || pin !is FirstPin.Default) return LinkedOpen.NotLinked
-    val links =
-        when (val available = io.links()) {
-            is NativeLinks.Absent -> return LinkedOpen.NotLinked
-            is NativeLinks.Engine -> available
-        }
-    val spec = specOf(bind, peer, buffers, links.clients)
+): StackSocket.Linked {
+    val links = io.links()
+    val spec = specOf(bind, peer, buffers, links.clients, pin.binding())
     return when (val opened = links.engine.open(spec)) {
-        is Opened.Refused -> raise(openRefusedAs(opened.refusal), QuicCloseCircumstance.HandshakeFailed)
+        is Opened.Refused -> raise(pin.openRefusedAs(opened.refusal), QuicCloseCircumstance.HandshakeFailed)
         is Opened.Link -> {
             val granted = opened.granted
             val (receive, send) =
@@ -77,12 +71,9 @@ internal fun openLinkedSocket(
                     is GrantedSocketBuffers.Granted -> granted.receive.toInt() to granted.send.toInt()
                     is GrantedSocketBuffers.NotReported -> buffers.receiveBytes to buffers.sendBytes
                 }
-            LinkedOpen.Linked(
-                StackSocket.Linked(
-                    LinkedSocket(opened, links, peer, buffers, links.clients),
-                    io,
-                    SocketBound(sourceOf(links, opened, bind, peer, buffers), GrantedBuffers(buffers, receive, send)),
-                ),
+            StackSocket.Linked(
+                LinkedSocket(opened, links, peer, buffers, links.clients),
+                SocketBound(sourceOf(links, opened, bind, peer, buffers, spec.binding), GrantedBuffers(buffers, receive, send)),
             )
         }
     }
@@ -95,17 +86,18 @@ internal fun openLinkedSocket(
  */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 private fun sourceOf(
-    links: NativeLinks.Engine,
+    links: NativeLinks,
     opened: Opened.Link,
     bind: PathKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
+    binding: NetworkBinding,
 ): PathKey {
     val local = opened.local.toPathKey()
     // A server's socket is bound where it was asked to be: no route picks its address.
     if (peer !is SocketPeer.Connected) return local
     if (links.clients != ClientSockets.UnconnectedNamingPeer || local.hi != 0L || local.lo != 0L) return local
-    val routed = links.engine.open(specOf(PathKey(bind.family, 0, bind.hi, bind.lo), peer, buffers, ClientSockets.ConnectedToPeer))
+    val routed = links.engine.open(specOf(PathKey(bind.family, 0, bind.hi, bind.lo), peer, buffers, ClientSockets.ConnectedToPeer, binding))
     if (routed !is Opened.Link) return local
     val source = routed.local.toPathKey()
     routed.link.close()
@@ -113,31 +105,30 @@ private fun sourceOf(
 }
 
 /**
- * What a socket the engine refused to open fails as: a port in use or a full descriptor table fail as they do for a socket the core opens
- * (qnet's refusal, which a bind reports as it always has), any other refusal as the engine's own.
+ * What a socket the engine refused to open fails as: a port in use or a full descriptor table fail as they always have (qnet's refusal, which a bind
+ * reports as it always has); under a pin, a pin the platform refused, or no route to the peer from the radio's network (its address family, say),
+ * is the radio offering no path; any other refusal is the engine's own.
  */
-private fun openRefusedAs(refusal: DatagramRefusal): Raised {
+private fun FirstPin.openRefusedAs(refusal: DatagramRefusal): Raised {
     if (refusal is DatagramRefusal.Address.InUse) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse))
     if (refusal is DatagramRefusal.Descriptors.Process) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EMFile))
     if (refusal is DatagramRefusal.Descriptors.System) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.ENFile))
-    return Raised.Thrown(LinkSocketRefused(refusal))
+    return when (this) {
+        is FirstPin.Default -> Raised.Thrown(LinkSocketRefused(refusal))
+        is FirstPin.Radio ->
+            when (refusal) {
+                is DatagramRefusal.Pin, is DatagramRefusal.NoRoute -> noPath(LinkSocketRefused(refusal))
+                else -> Raised.Thrown(LinkSocketRefused(refusal))
+            }
+    }
 }
 
 private fun ByteCount.toInt(): Int = inWholeBytes.toInt()
 
-/** What opening a client's first socket as a link came to. */
-internal sealed interface LinkedOpen {
-    data object NotLinked : LinkedOpen
-
-    class Linked(
-        val socket: StackSocket.Linked,
-    ) : LinkedOpen
-}
-
 /**
  * The spec of a socket at [bind] for [peer]: connected to it, or unconnected where a client names the peer on each send or a server
  * hears every peer. One datagram per call, never fragmented, on the default route. A wildcard at port 0 is the engine's own wildcard
- * (no family named), which it opens dual-stack and, on Darwin, takes its port from the IPv4 table as the direct path does.
+ * (no family named), which it opens dual-stack and, on Darwin, takes its port from the IPv4 table.
  */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun specOf(
@@ -145,6 +136,7 @@ internal fun specOf(
     peer: SocketPeer,
     buffers: SocketBuffers,
     clients: ClientSockets,
+    binding: NetworkBinding = NetworkBinding.DefaultRoute,
 ): LinkSpec =
     LinkSpec(
         local =
@@ -162,12 +154,47 @@ internal fun specOf(
                 is SocketPeer.Connected ->
                     if (clients == ClientSockets.UnconnectedNamingPeer) Peering.Unconnected else Peering.Connected(peer.peer.toPeerKey())
             },
-        binding = NetworkBinding.DefaultRoute,
+        binding = binding,
         share = PortShare.Alone,
         buffers = SocketBufferSizes.Sized(send = buffers.sendBytes.bytes, receive = buffers.receiveBytes.bytes),
         batching = UdpBatching.Newest,
         fragmentation = Fragmentation.Never,
     )
+
+/**
+ * A second socket beside [this] one's carrying socket: a link of the same engine, bound to [bind]'s address on a port of its own, connected
+ * to the same peer and on [binding]'s network. Only a client moves: a server's one socket has none.
+ */
+@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
+private fun LinkedSocket.besideOn(
+    bind: PathKey,
+    binding: NetworkBinding,
+): BesideLink =
+    when (peer) {
+        is SocketPeer.Unconnected -> BesideLink.Unsupported
+        is SocketPeer.Connected ->
+            when (val made = links.engine.open(specOf(bind, peer, buffers, clients, binding))) {
+                is Opened.Link -> BesideLink.Made(made, sourceOf(links, made, bind, peer, buffers, binding))
+                is Opened.Refused ->
+                    when (made.refusal) {
+                        is DatagramRefusal.Pin.Unpinnable -> BesideLink.Unpinnable
+                        else -> BesideLink.Refused(Thrown(LinkSocketRefused(made.refusal)))
+                    }
+            }
+    }
+
+/**
+ * An unconnected socket bound to the IPv4 wildcard listens on both families, as the JDK's channel does: it is opened as
+ * an IPv6 wildcard socket that also takes IPv4.
+ */
+internal fun bindKeyOf(
+    bind: PathKey,
+    peer: SocketPeer,
+): PathKey =
+    when (peer) {
+        is SocketPeer.Unconnected -> if (bind.isWildcard()) PathKey(6, bind.port, 0L, 0L) else bind
+        is SocketPeer.Connected -> bind
+    }
 
 /** The io of a linked socket: a second socket is a link of the same engine, on a port of its own, connected to the same peer. */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
@@ -179,18 +206,12 @@ internal fun LinkedSocket.io(
         opened,
         { _, bind, pin ->
             when (pin) {
-                // A radio's network is the platform's to pin; the epoll engine opens on the default route only.
-                is SocketPin.Network -> BesideLink.Unpinnable
-                is SocketPin.Default ->
-                    when (peer) {
-                        // Only a client moves: a server's socket has no second one.
-                        is SocketPeer.Unconnected -> BesideLink.Unsupported
-                        is SocketPeer.Connected ->
-                            when (val made = links.engine.open(specOf(bind, peer, buffers, clients))) {
-                                is Opened.Link -> BesideLink.Made(made, sourceOf(links, made, bind, peer, buffers))
-                                is Opened.Refused -> BesideLink.Refused(Thrown(LinkSocketRefused(made.refusal)))
-                            }
+                is SocketPin.Network ->
+                    when (val binding = pin.handle.binding()) {
+                        is PinBinding.Unpinnable -> BesideLink.Unpinnable
+                        is PinBinding.Binds -> besideOn(bind, binding.binding)
                     }
+                is SocketPin.Default -> besideOn(bind, NetworkBinding.DefaultRoute)
             }
         },
         links.probe,

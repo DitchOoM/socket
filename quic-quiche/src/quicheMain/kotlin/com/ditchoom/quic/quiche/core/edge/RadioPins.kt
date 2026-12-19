@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.loop.Published
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -11,12 +12,10 @@ import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicRefusal
-import com.ditchoom.quic.quiche.NativeSocketRefusal
-import com.ditchoom.quic.quiche.SocketRefusal
-import com.ditchoom.quic.quiche.core.udp.NativeNetwork
-import com.ditchoom.quic.quiche.core.udp.NativePin
+import com.ditchoom.quic.quiche.core.udp.PinBinding
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.core.udp.nativePin
+import com.ditchoom.quic.quiche.core.udp.binding
+import com.ditchoom.transport.NetworkBinding
 import kotlinx.coroutines.flow.Flow
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -71,7 +70,7 @@ internal fun migrationVerdict(
 /** A connection on a channel the caller lent cannot pin it: [MigrationPolicy.Pinned] there is refused typed. */
 internal fun ClientRide.pinVerdict(policy: MigrationPolicy): OptionVerdict =
     when (this) {
-        is ClientRide.OwnSocket, is ClientRide.NetworkFramework -> OptionVerdict.Honoured
+        is ClientRide.OwnSocket, is ClientRide.PathFollowing -> OptionVerdict.Honoured
         is ClientRide.Lent ->
             when (policy) {
                 is MigrationPolicy.Forbidden, is MigrationPolicy.Manual, is MigrationPolicy.Automatic -> OptionVerdict.Honoured
@@ -119,44 +118,18 @@ internal suspend fun firstPinOf(
     }
 
 /**
- * The `qnet` network the first socket is pinned to: the default route, or the radio's network handle; a handle `qnet`
- * cannot pin raises the radio offering no path, as `qnet` refusing the pin does.
+ * The binding the first socket is opened with: the default route, or the radio's network; a handle the platform's engine cannot pin
+ * raises the radio offering no path, as the engine refusing the pin does.
  */
-internal fun FirstPin.nativeNetwork(): NativeNetwork =
+internal fun FirstPin.binding(): NetworkBinding =
     when (this) {
-        is FirstPin.Default -> NativeNetwork.Default
+        is FirstPin.Default -> NetworkBinding.DefaultRoute
         is FirstPin.Radio ->
-            when (val native = pin.handle.nativePin()) {
-                is NativePin.Pins -> native.network
-                is NativePin.Unpinnable ->
-                    raise(noPath(NativeSocketRefusal(SocketRefusal.EUnpinnable)), QuicCloseCircumstance.HandshakeFailed)
+            when (val bound = pin.handle.binding()) {
+                is PinBinding.Binds -> bound.binding
+                is PinBinding.Unpinnable ->
+                    raise(noPath(LinkSocketRefused(DatagramRefusal.Pin.Unpinnable)), QuicCloseCircumstance.HandshakeFailed)
             }
-    }
-
-/**
- * A native first socket [refusal] refused: under a pin, a pin the platform refused, or no route to the peer from the
- * radio's network (its address family, say), is the radio offering no path.
- */
-internal fun FirstPin.nativeRefused(refusal: NativeSocketRefusal): Raised =
-    when (this) {
-        is FirstPin.Default -> Raised.SocketRefused(refusal)
-        is FirstPin.Radio ->
-            when (refusal.refusal) {
-                SocketRefusal.EPinRefused, SocketRefusal.EUnpinnable, SocketRefusal.ENetUnreach, SocketRefusal.EHostUnreach ->
-                    noPath(refusal)
-                SocketRefusal.EAgain, SocketRefusal.EMsgSize, SocketRefusal.EConnRefused, SocketRefusal.ENoBufs, SocketRefusal.EAcces,
-                SocketRefusal.EBadF, SocketRefusal.EIo, SocketRefusal.EAddrInUse, SocketRefusal.EAddrNotAvail, SocketRefusal.EAfNoSupport,
-                SocketRefusal.ENoMem, SocketRefusal.EInval, SocketRefusal.ENoProtoOpt, SocketRefusal.ENoSys, SocketRefusal.EPerm,
-                SocketRefusal.EPipe, SocketRefusal.EMFile, SocketRefusal.ENFile, SocketRefusal.Unmapped,
-                -> Raised.SocketRefused(refusal)
-            }
-    }
-
-/** A JDK first socket whose bind or connect [failed]: under a pin, the radio offering no path to the peer. */
-internal fun FirstPin.jdkOpenFailed(failed: Exception): Raised =
-    when (this) {
-        is FirstPin.Default -> Raised.Thrown(failed)
-        is FirstPin.Radio -> noPath(failed)
     }
 
 /** A pin the platform refused on the first socket, for [cause]: the radio offers no path. */

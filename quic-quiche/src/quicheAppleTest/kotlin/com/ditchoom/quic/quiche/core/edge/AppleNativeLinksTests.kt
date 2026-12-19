@@ -34,7 +34,7 @@ class AppleNativeLinksTests {
 
     @Test
     fun anAnyPeerSocketIsWatchedByDescriptorAndAConnectedOneCallsBack() {
-        val links = assertIs<NativeLinks.Engine>(nativeLinks())
+        val links = assertIs<NativeLinks>(nativeLinks())
         assertIs<DarwinDatagramEngine>(links.engine)
         val server = assertIs<Opened.Link>(links.engine.open(specOf(loopback, SocketPeer.Unconnected, buffers, links.clients)))
         try {
@@ -57,7 +57,7 @@ class AppleNativeLinksTests {
 
     @Test
     fun aSecondSocketIsAConnectionOfItsOwnOnAPortOfItsOwn() {
-        val links = assertIs<NativeLinks.Engine>(nativeLinks())
+        val links = assertIs<NativeLinks>(nativeLinks())
         val server = assertIs<Opened.Link>(links.engine.open(specOf(loopback, SocketPeer.Unconnected, buffers, links.clients)))
         try {
             val peerPath = SocketPeer.Connected(PathKey(4, server.local.port, 0L, 0x7F000001L))

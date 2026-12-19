@@ -19,7 +19,7 @@ import java.util.function.IntSupplier
  */
 internal actual fun nativeLinks(): NativeLinks {
     val calls = qnetCallsOfThisRuntime()
-    return NativeLinks.Engine(
+    return NativeLinks(
         QnetDatagramEngine(calls),
         { link ->
             when (val waits = link.waits) {

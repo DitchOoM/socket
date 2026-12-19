@@ -26,10 +26,10 @@ internal class CountingLinks {
     /** The links a stack opens its sockets with: the platform's engine, each of its links counting its close. */
     val links: () -> NativeLinks = {
         val real = nativeLinks()
-        if (real !is NativeLinks.Engine) {
+        if (real !is NativeLinks) {
             real
         } else {
-            NativeLinks.Engine(
+            NativeLinks(
                 object : DatagramEngine {
                     override fun open(spec: LinkSpec): Opened =
                         when (val opened = real.engine.open(spec)) {
