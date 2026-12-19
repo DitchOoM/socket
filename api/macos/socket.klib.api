@@ -896,17 +896,17 @@ sealed interface com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport
         final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPhase.Attempt.toString|toString(){}[0]
     }
 
-    final class QuicHandshake : com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport/ConnectPhase.QuicHandshake|null[0]
-        final val startedAt // com.ditchoom.transport/ConnectPhase.QuicHandshake.startedAt|{}startedAt[0]
-            final fun <get-startedAt>(): kotlin.time/Instant // com.ditchoom.transport/ConnectPhase.QuicHandshake.startedAt.<get-startedAt>|<get-startedAt>(){}[0]
-        final val took // com.ditchoom.transport/ConnectPhase.QuicHandshake.took|{}took[0]
-            final fun <get-took>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.QuicHandshake.took.<get-took>|<get-took>(){}[0]
+    final class Handshake : com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport/ConnectPhase.Handshake|null[0]
+        final val startedAt // com.ditchoom.transport/ConnectPhase.Handshake.startedAt|{}startedAt[0]
+            final fun <get-startedAt>(): kotlin.time/Instant // com.ditchoom.transport/ConnectPhase.Handshake.startedAt.<get-startedAt>|<get-startedAt>(){}[0]
+        final val took // com.ditchoom.transport/ConnectPhase.Handshake.took|{}took[0]
+            final fun <get-took>(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.Handshake.took.<get-took>|<get-took>(){}[0]
 
-        final fun component1(): kotlin.time/Instant // com.ditchoom.transport/ConnectPhase.QuicHandshake.component1|component1(){}[0]
-        final fun component2(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.QuicHandshake.component2|component2(){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ConnectPhase.QuicHandshake.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/ConnectPhase.QuicHandshake.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPhase.QuicHandshake.toString|toString(){}[0]
+        final fun component1(): kotlin.time/Instant // com.ditchoom.transport/ConnectPhase.Handshake.component1|component1(){}[0]
+        final fun component2(): kotlin.time/Duration // com.ditchoom.transport/ConnectPhase.Handshake.component2|component2(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ConnectPhase.Handshake.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/ConnectPhase.Handshake.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/ConnectPhase.Handshake.toString|toString(){}[0]
     }
 
     final class Resolve : com.ditchoom.transport/ConnectPhase { // com.ditchoom.transport/ConnectPhase.Resolve|null[0]

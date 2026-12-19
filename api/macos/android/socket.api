@@ -516,7 +516,7 @@ public final class com/ditchoom/transport/ConnectPhase$Attempt : com/ditchoom/tr
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/transport/ConnectPhase$QuicHandshake : com/ditchoom/transport/ConnectPhase {
+public final class com/ditchoom/transport/ConnectPhase$Handshake : com/ditchoom/transport/ConnectPhase {
 	public final fun component1 ()Lkotlin/time/Instant;
 	public final fun component2-UwyO8pc ()J
 	public fun equals (Ljava/lang/Object;)Z

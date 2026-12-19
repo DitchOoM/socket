@@ -1637,12 +1637,12 @@ final class com.ditchoom.testkit.trace/TraceBudget { // com.ditchoom.testkit.tra
 }
 
 final class com.ditchoom.testkit.udp/CopiedDatagram { // com.ditchoom.testkit.udp/CopiedDatagram|null[0]
-    constructor <init>(com.ditchoom.buffer/PlatformBuffer, com.ditchoom.address/SocketAddress, com.ditchoom.udp/Ecn = ..., com.ditchoom.transport/LocalAddress = ..., com.ditchoom.udp/HopLimit = ...) // com.ditchoom.testkit.udp/CopiedDatagram.<init>|<init>(com.ditchoom.buffer.PlatformBuffer;com.ditchoom.address.SocketAddress;com.ditchoom.udp.Ecn;com.ditchoom.transport.LocalAddress;com.ditchoom.udp.HopLimit){}[0]
+    constructor <init>(com.ditchoom.buffer/PlatformBuffer, com.ditchoom.address/SocketAddress, com.ditchoom.io.datagram/Ecn = ..., com.ditchoom.transport/LocalAddress = ..., com.ditchoom.io.datagram/HopLimit = ...) // com.ditchoom.testkit.udp/CopiedDatagram.<init>|<init>(com.ditchoom.buffer.PlatformBuffer;com.ditchoom.address.SocketAddress;com.ditchoom.io.datagram.Ecn;com.ditchoom.transport.LocalAddress;com.ditchoom.io.datagram.HopLimit){}[0]
 
     final val ecn // com.ditchoom.testkit.udp/CopiedDatagram.ecn|{}ecn[0]
-        final fun <get-ecn>(): com.ditchoom.udp/Ecn // com.ditchoom.testkit.udp/CopiedDatagram.ecn.<get-ecn>|<get-ecn>(){}[0]
+        final fun <get-ecn>(): com.ditchoom.io.datagram/Ecn // com.ditchoom.testkit.udp/CopiedDatagram.ecn.<get-ecn>|<get-ecn>(){}[0]
     final val hopLimit // com.ditchoom.testkit.udp/CopiedDatagram.hopLimit|{}hopLimit[0]
-        final fun <get-hopLimit>(): com.ditchoom.udp/HopLimit // com.ditchoom.testkit.udp/CopiedDatagram.hopLimit.<get-hopLimit>|<get-hopLimit>(){}[0]
+        final fun <get-hopLimit>(): com.ditchoom.io.datagram/HopLimit // com.ditchoom.testkit.udp/CopiedDatagram.hopLimit.<get-hopLimit>|<get-hopLimit>(){}[0]
     final val localAddress // com.ditchoom.testkit.udp/CopiedDatagram.localAddress|{}localAddress[0]
         final fun <get-localAddress>(): com.ditchoom.transport/LocalAddress // com.ditchoom.testkit.udp/CopiedDatagram.localAddress.<get-localAddress>|<get-localAddress>(){}[0]
     final val payload // com.ditchoom.testkit.udp/CopiedDatagram.payload|{}payload[0]

@@ -255,6 +255,11 @@ public final class com/ditchoom/http/HttpCalls {
 	public final fun read (Lcom/ditchoom/sansio/CallParts;Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/http/RecordedRequest;
 }
 
+public final class com/ditchoom/http/HttpFeatures {
+	public static final field INSTANCE Lcom/ditchoom/http/HttpFeatures;
+	public final fun getServerPush-JXmetz8 ()I
+}
+
 public final class com/ditchoom/http/HttpLimit {
 	public static final field INSTANCE Lcom/ditchoom/http/HttpLimit;
 	public final fun getChunkLineBytes-455H-uU ()I

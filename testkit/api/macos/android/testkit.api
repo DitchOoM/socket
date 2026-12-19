@@ -1119,10 +1119,10 @@ public final class com/ditchoom/testkit/trace/TraceBudget$Companion {
 }
 
 public final class com/ditchoom/testkit/udp/CopiedDatagram {
-	public synthetic fun <init> (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/Ecn;Lcom/ditchoom/address/SocketAddress;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/udp/Ecn;Lcom/ditchoom/transport/LocalAddress;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getEcn ()Lcom/ditchoom/udp/Ecn;
-	public final fun getHopLimit-LeDJDN8 ()I
+	public synthetic fun <init> (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/io/datagram/Ecn;Lcom/ditchoom/address/SocketAddress;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/buffer/PlatformBuffer;Lcom/ditchoom/address/SocketAddress;Lcom/ditchoom/io/datagram/Ecn;Lcom/ditchoom/transport/LocalAddress;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getEcn ()Lcom/ditchoom/io/datagram/Ecn;
+	public final fun getHopLimit-2fd_xt8 ()I
 	public final fun getLocalAddress-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
 	public final fun getPayload ()Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun getPeer ()Lcom/ditchoom/address/SocketAddress;

@@ -413,15 +413,6 @@ final value class com.ditchoom.outcome/Feature { // com.ditchoom.outcome/Feature
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.outcome/Feature.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.outcome/Feature.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.outcome/Feature.toString|toString(){}[0]
-
-    final object Companion { // com.ditchoom.outcome/Feature.Companion|null[0]
-        final val QuicDatagrams // com.ditchoom.outcome/Feature.Companion.QuicDatagrams|{}QuicDatagrams[0]
-            final fun <get-QuicDatagrams>(): com.ditchoom.outcome/Feature // com.ditchoom.outcome/Feature.Companion.QuicDatagrams.<get-QuicDatagrams>|<get-QuicDatagrams>(){}[0]
-        final val ServerPush // com.ditchoom.outcome/Feature.Companion.ServerPush|{}ServerPush[0]
-            final fun <get-ServerPush>(): com.ditchoom.outcome/Feature // com.ditchoom.outcome/Feature.Companion.ServerPush.<get-ServerPush>|<get-ServerPush>(){}[0]
-        final val WebSocketExtension // com.ditchoom.outcome/Feature.Companion.WebSocketExtension|{}WebSocketExtension[0]
-            final fun <get-WebSocketExtension>(): com.ditchoom.outcome/Feature // com.ditchoom.outcome/Feature.Companion.WebSocketExtension.<get-WebSocketExtension>|<get-WebSocketExtension>(){}[0]
-    }
 }
 
 final value class com.ditchoom.outcome/FrameKind { // com.ditchoom.outcome/FrameKind|null[0]
