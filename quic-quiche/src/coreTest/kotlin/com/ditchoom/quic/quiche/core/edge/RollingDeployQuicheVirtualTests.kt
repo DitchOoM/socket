@@ -49,6 +49,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -139,11 +140,22 @@ class RollingDeployQuicheVirtualTests {
             val client = pair.client.connection.public()
             val clock = HandClock()
             val drainThrows = ArrayList<ScopeDrainThrew>()
+            // Observers are told on their own worker, after the fact: this one is held until the test lets it go, so the report below
+            // is read before the observer has been told anything.
+            val observerMayGo = CompletableDeferred<Unit>()
             val config =
                 TransportConfig.Default
                     .withClocks(Clocks(clock, Clocks.System.wall))
                     .withEndWork(currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher)
-                    .observe(Scopes.Info, Observer { if (it is ScopeDrainThrew) drainThrows += it })
+                    .observe(
+                        Scopes.Info,
+                        Observer {
+                            if (it is ScopeDrainThrew) {
+                                runBlocking { observerMayGo.await() }
+                                drainThrows += it
+                            }
+                        },
+                    )
             val owner = ConnectionScope(this, config)
             val east = owner.group()
             val west = owner.group()
