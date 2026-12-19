@@ -51,8 +51,8 @@ import kotlin.test.assertTrue
 /**
  * [LinkBatchIo] against a link that does what the test scripts, in the order it scripts: what a link's receive fills reaches the batch as
  * slices of the one slab (no copy, no pool buffer), a coalescing link's already-cut datagrams and a gap left by a dropped one land in the
- * right slots, and what a send hands the link names the GSO groups the direct path's native send makes. The last two tests pin the link
- * lane's receive and send at 0 B per datagram.
+ * right slots, and what a send hands the link names the GSO groups the engine's send makes. The last two tests pin the link's receive and
+ * send at 0 B per datagram.
  */
 @OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
 class LinkBatchIoSlabTests {
