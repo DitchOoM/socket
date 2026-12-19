@@ -765,7 +765,8 @@ allprojects {
                     runtimeOnly("org.junit.vintage:junit-vintage-engine:5.11.4")
                     implementation(kotlin("test-junit"))
                 }
-                project.configurations.matching { it.name.startsWith("jvmTest") }.configureEach {
+                // Every JVM configuration: a benchmark source set beside the tests resolves the same kotlin-test.
+                project.configurations.matching { it.name.startsWith("jvm") }.configureEach {
                     resolutionStrategy.capabilitiesResolution.withCapability("org.jetbrains.kotlin:kotlin-test-framework-impl") {
                         candidates
                             .firstOrNull {
