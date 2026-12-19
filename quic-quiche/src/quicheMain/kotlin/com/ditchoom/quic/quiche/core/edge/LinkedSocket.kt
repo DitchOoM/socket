@@ -145,13 +145,12 @@ private fun sourceOf(
  * What a socket the engine refused to open fails as: a port in use or a full descriptor table fail as they do for a socket the core opens
  * (qnet's refusal, which a bind reports as it always has), any other refusal as the engine's own.
  */
-private fun openRefusedAs(refusal: DatagramRefusal): Raised =
-    when (refusal) {
-        DatagramRefusal.Address.InUse -> Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse))
-        DatagramRefusal.Descriptors.Process -> Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EMFile))
-        DatagramRefusal.Descriptors.System -> Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.ENFile))
-        else -> Raised.Thrown(LinkSocketRefused(refusal))
-    }
+private fun openRefusedAs(refusal: DatagramRefusal): Raised {
+    if (refusal is DatagramRefusal.Address.InUse) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse))
+    if (refusal is DatagramRefusal.Descriptors.Process) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EMFile))
+    if (refusal is DatagramRefusal.Descriptors.System) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.ENFile))
+    return Raised.Thrown(LinkSocketRefused(refusal))
+}
 
 private fun ByteCount.toInt(): Int = inWholeBytes.toInt()
 
