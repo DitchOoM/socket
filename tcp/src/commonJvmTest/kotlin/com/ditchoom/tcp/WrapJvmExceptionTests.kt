@@ -1,6 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
@@ -19,6 +18,7 @@ import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.Dispatchers

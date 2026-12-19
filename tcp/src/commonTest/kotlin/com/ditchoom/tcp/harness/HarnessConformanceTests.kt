@@ -1,6 +1,5 @@
 package com.ditchoom.tcp.harness
 
-import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
@@ -14,6 +13,7 @@ import com.ditchoom.tcp.harnessHost
 import com.ditchoom.tcp.isHarnessAvailable
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import kotlin.test.Test
 import kotlin.test.assertEquals

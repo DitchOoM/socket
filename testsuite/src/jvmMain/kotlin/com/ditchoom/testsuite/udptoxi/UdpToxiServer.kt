@@ -2,7 +2,6 @@
 
 package com.ditchoom.testsuite.udptoxi
 
-import com.ditchoom.transport.asWriteException
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
@@ -29,6 +28,7 @@ import com.ditchoom.testsuite.harness.HarnessJson
 import com.ditchoom.testsuite.harness.RelayDirection
 import com.ditchoom.testsuite.harness.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.asWriteException
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramChannel

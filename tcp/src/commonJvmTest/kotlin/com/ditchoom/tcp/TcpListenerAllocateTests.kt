@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.orThrow
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -12,6 +11,7 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.nio.SelectorTcpListener
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers

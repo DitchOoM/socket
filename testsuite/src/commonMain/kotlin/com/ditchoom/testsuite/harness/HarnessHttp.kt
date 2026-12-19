@@ -1,6 +1,5 @@
 package com.ditchoom.testsuite.harness
 
-import com.ditchoom.transport.asWriteException
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
@@ -9,6 +8,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.asWriteException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

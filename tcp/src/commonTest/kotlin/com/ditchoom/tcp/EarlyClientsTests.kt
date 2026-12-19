@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
@@ -16,6 +15,7 @@ import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readCopyOrNull
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.async

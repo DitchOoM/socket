@@ -2,7 +2,6 @@
 
 package com.ditchoom.testsuite.harness
 
-import com.ditchoom.transport.asWriteException
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
@@ -38,6 +37,7 @@ import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
+import com.ditchoom.transport.asWriteException
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -293,7 +293,9 @@ abstract class NetworkHarnessTestSuite {
                             // RSTs after the first byte), or our own write hits the closed peer first.
                             while (!readResult.isCompleted) {
                                 try {
-                                    write(Deadline.Within(1.seconds.scaled)) { writeText("x") }.orReturn { throw it.asWriteException(1.seconds.scaled) }
+                                    write(
+                                        Deadline.Within(1.seconds.scaled),
+                                    ) { writeText("x") }.orReturn { throw it.asWriteException(1.seconds.scaled) }
                                 } catch (_: SocketClosedException) {
                                     break
                                 }

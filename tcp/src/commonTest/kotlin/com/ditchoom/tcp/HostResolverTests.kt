@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.orThrow
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
@@ -21,6 +20,7 @@ import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.happyEyeballsOrder
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.resolvedInOrder
 import kotlinx.coroutines.Dispatchers

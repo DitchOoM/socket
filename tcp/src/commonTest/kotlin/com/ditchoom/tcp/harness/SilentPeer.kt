@@ -1,6 +1,5 @@
 package com.ditchoom.tcp.harness
 
-import com.ditchoom.transport.orThrow
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
@@ -10,6 +9,7 @@ import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.bindLoopback
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

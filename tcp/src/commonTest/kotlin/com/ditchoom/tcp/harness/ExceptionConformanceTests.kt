@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp.harness
 
-import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
@@ -18,6 +17,7 @@ import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async

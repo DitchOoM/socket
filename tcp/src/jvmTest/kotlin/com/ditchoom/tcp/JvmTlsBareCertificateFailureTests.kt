@@ -1,6 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.transport.ChainFault

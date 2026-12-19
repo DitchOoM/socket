@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp.retained
 
-import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -24,6 +23,7 @@ import com.ditchoom.tcp.testServerIdentity
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

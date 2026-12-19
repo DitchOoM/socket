@@ -1,6 +1,5 @@
 package com.ditchoom.testsuite.controller
 
-import com.ditchoom.transport.asWriteException
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -12,6 +11,7 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.testsuite.harness.readText
+import com.ditchoom.transport.asWriteException
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.seconds
 

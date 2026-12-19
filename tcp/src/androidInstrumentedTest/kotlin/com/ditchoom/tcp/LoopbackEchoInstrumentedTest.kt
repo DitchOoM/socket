@@ -1,6 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.orThrow
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -13,6 +12,7 @@ import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
