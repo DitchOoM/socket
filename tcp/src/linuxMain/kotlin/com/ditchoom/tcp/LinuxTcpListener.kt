@@ -384,7 +384,7 @@ class LinuxTcpListener internal constructor(
 
     override fun isListening(): Boolean = listening.value == 1 && descriptor.isOpen
 
-    override fun port(): Port = if (boundPort > 0) Port(boundPort) else throw ListenerNotBound()
+    override fun port(): Port = if (boundPort > 0) Port(boundPort) else throw TcpException(TcpFailure.ListenerNotBound)
 
     /** Stops listening and cancels a pending accept; the last one out closes the descriptor. */
     override suspend fun close() {

@@ -263,7 +263,7 @@ internal class NodeTcpListener(
 
     override fun isListening() = server?.listening ?: false
 
-    override fun port(): Port = server?.address()?.port?.let { Port(it) } ?: throw ListenerNotBound()
+    override fun port(): Port = server?.address()?.port?.let { Port(it) } ?: throw TcpException(TcpFailure.ListenerNotBound)
 
     /**
      * Stops listening. The connections it accepted go on with their owners. It does not wait for them: Node's own `close` event

@@ -16,7 +16,8 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.JvmServerTls
-import com.ditchoom.tcp.ListenerNotBound
+import com.ditchoom.tcp.TcpException
+import com.ditchoom.tcp.TcpFailure
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
@@ -94,7 +95,7 @@ class SelectorTcpListener(
 
     override fun port(): Port =
         when (val l = listener.get()) {
-            Listener.Unbound -> throw ListenerNotBound()
+            Listener.Unbound -> throw TcpException(TcpFailure.ListenerNotBound)
             is Listener.Bound -> Port(l.channel.socket().localPort)
         }
 

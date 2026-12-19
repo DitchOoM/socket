@@ -15,7 +15,8 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.LossKind
-import com.ditchoom.tcp.ListenerNotBound
+import com.ditchoom.tcp.TcpException
+import com.ditchoom.tcp.TcpFailure
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpClientConnection
@@ -233,7 +234,7 @@ internal class NetServer(
 
     override fun isListening(): Boolean = listener != null
 
-    override fun port(): Port = if (at < 0) throw ListenerNotBound() else Port(at)
+    override fun port(): Port = if (at < 0) throw TcpException(TcpFailure.ListenerNotBound) else Port(at)
 
     override suspend fun close() {
         val made = listener ?: return

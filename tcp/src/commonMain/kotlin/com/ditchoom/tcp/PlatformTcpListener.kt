@@ -22,7 +22,7 @@ interface PlatformTcpListener {
     /**
      * The port actually bound: never 0, whatever the bind asked.
      *
-     * @throws ListenerNotBound before [bind] returned.
+     * @throws TcpException ([TcpFailure.ListenerNotBound]) before [bind] returned.
      */
     fun port(): Port
 
@@ -30,7 +30,3 @@ interface PlatformTcpListener {
 
     companion object
 }
-
-/** [PlatformTcpListener.port] was asked of a listener no [PlatformTcpListener.bind] has completed on. */
-@InternalSocketApi
-class ListenerNotBound : IllegalStateException("the listener is not bound")
