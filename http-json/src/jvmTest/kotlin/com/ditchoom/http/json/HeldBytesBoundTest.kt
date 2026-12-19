@@ -1,5 +1,6 @@
 package com.ditchoom.http.json
 
+import com.ditchoom.http.Origin
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -86,7 +87,7 @@ class HeldBytesBoundTest {
         val http =
             ConnectionScope(
                 CoroutineScope(SupervisorJob()),
-            ).http(TcpConnection.transport(Dial("127.0.0.1", server.localPort), config), Authority("127.0.0.1"), BufferFactory.managed())
+            ).http(TcpConnection.transport(Dial("127.0.0.1", server.localPort), config), Origin.Http("127.0.0.1"), BufferFactory.managed())
         try {
             val gate = CompletableDeferred<Unit>()
             var read = 0L

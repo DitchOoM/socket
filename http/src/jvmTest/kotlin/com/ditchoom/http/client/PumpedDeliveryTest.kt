@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.http.Origin
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.readText
@@ -63,7 +64,7 @@ class PumpedDeliveryTest {
     private fun http(pumps: Pumps): Http =
         httpForTest(
             TcpConnection.transport(Dial("127.0.0.1", origin.localPort), TransportConfig.Default.leaked().withIo(IoTuning.Default.withNoDelay())),
-            Authority("127.0.0.1:${origin.localPort}"),
+            Origin.Http("127.0.0.1", origin.localPort),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pumps),
         )

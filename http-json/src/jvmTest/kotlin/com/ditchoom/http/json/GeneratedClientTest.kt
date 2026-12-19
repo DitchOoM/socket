@@ -1,5 +1,6 @@
 package com.ditchoom.http.json
 
+import com.ditchoom.http.Origin
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Refused
@@ -55,7 +56,7 @@ class GeneratedClientTest {
     private val http =
         ConnectionScope(CoroutineScope(SupervisorJob())).http(
             TcpConnection.transport(Dial("127.0.0.1", server.address.port), TransportConfig.Default),
-            Authority("127.0.0.1:${server.address.port}"),
+            Origin.Http("127.0.0.1", server.address.port),
             BufferFactory.managed(),
         )
     private val api = ItemApi(http, Json)

@@ -2,6 +2,8 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -151,7 +153,7 @@ class JvmHttp3EarlyDataTest {
         withTimeout(60.seconds) {
             val socket =
                 try {
-                    UdpSocket.bind("127.0.0.1", 0, receiveBufferSize = 1500.bytes, bufferFactory = leakedMemory())
+                    UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), receiveBufferSize = 1500.bytes, bufferFactory = leakedMemory())
                 } catch (e: UnsatisfiedLinkError) {
                     assumeTrue("Native lib not available: ${e.message}", false)
                     error("unreachable")
@@ -173,7 +175,7 @@ class JvmHttp3EarlyDataTest {
                             }
                         }
                     try {
-                        val port = listener.port.number
+                        val port = listener.port
                         val ticket = firstConnection(port)
                         withTimeout(STEP) { handled.receive() }
                         channel.dropHandshakes()

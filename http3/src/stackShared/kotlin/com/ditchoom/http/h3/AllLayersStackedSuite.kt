@@ -2,6 +2,9 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -156,7 +159,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         clientConfig: TransportConfig,
     ): TcpConnection? {
         val server =
-            TcpListener.bind(0, serverConfig, host = "127.0.0.1").fold({ it }, { why ->
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), serverConfig).fold({ it }, { why ->
                 val reason = (why as? NotBound)?.why
                 if (reason == ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)) return null
                 fail("not bound: $why")
@@ -180,7 +183,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
 
     /** An HTTP/1.1 GET through the [Http] client over TCP, answered by a server that reads the request head and says `ok`. */
     private suspend fun http1Exchange(config: TransportConfig) {
-        val server = TcpListener.bind(0, TransportConfig.Default, host = "127.0.0.1").orReturn { fail("not bound: $it") }
+        val server = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn { fail("not bound: $it") }
         try {
             coroutineScope {
                 val serving =
@@ -197,7 +200,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 val http =
                     ConnectionScope(
                         CoroutineScope(SupervisorJob()),
-                    ).http(TcpConnection.transport(Dial("127.0.0.1", server.port), config), Authority("127.0.0.1:${server.port}"))
+                    ).http(TcpConnection.transport(Dial("127.0.0.1", server.port), config), Origin.Http("127.0.0.1", server.port))
                 try {
                     val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
                     exchange.path("/")
