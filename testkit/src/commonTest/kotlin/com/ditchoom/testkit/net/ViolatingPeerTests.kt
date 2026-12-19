@@ -71,14 +71,15 @@ class ViolatingPeerTests {
             net.violatingServer("peer.test", Port(9100), config, Toy, Bad, replies = listOf(listOf(text("ok1"))))
             runCurrent()
             val said =
-                net.connectTcp(Dial("peer.test", 9100), config) {
-                    val heard = ArrayList<String>()
-                    repeat(2) {
-                        write(text("hi"))
-                        read(atLeast = 3) { heard += readString(3) }
-                    }
-                    heard
-                }.fold({ it }, { error("not connected: $it") })
+                net
+                    .connectTcp(Dial("peer.test", 9100), config) {
+                        val heard = ArrayList<String>()
+                        repeat(2) {
+                            write(text("hi"))
+                            read(atLeast = 3) { heard += readString(3) }
+                        }
+                        heard
+                    }.fold({ it }, { error("not connected: $it") })
             assertEquals(listOf("ok1", "bad"), said)
         }
 

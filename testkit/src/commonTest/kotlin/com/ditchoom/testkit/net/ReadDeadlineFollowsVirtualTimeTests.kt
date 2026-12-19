@@ -53,9 +53,10 @@ class ReadDeadlineFollowsVirtualTimeTests {
             }
         }
         bound.await()
-        return net.connectTcp(Dial("slow.test", 9100), config) {
-            read(Deadline.Within(10.seconds), atLeast = 4) { readString(4) }
-        }.fold({ it }, { error("not connected: $it") })
+        return net
+            .connectTcp(Dial("slow.test", 9100), config) {
+                read(Deadline.Within(10.seconds), atLeast = 4) { readString(4) }
+            }.fold({ it }, { error("not connected: $it") })
     }
 
     private fun part(text: String) =

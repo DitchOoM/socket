@@ -148,15 +148,16 @@ class FakeNetworkTests {
             }
             bound.await()
             val answer =
-                net.connectTcp(Dial("fixed.test", 9000), config) {
-                    val ping = BufferFactory.Default.allocate(8.bytes)
-                    ping.writeText("ping")
-                    ping.resetForRead()
-                    write(ping)
-                    var text = ""
-                    read(atLeast = 4) { text = readString(4) }
-                    text
-                }.fold({ it }, { error("not connected: $it") })
+                net
+                    .connectTcp(Dial("fixed.test", 9000), config) {
+                        val ping = BufferFactory.Default.allocate(8.bytes)
+                        ping.writeText("ping")
+                        ping.resetForRead()
+                        write(ping)
+                        var text = ""
+                        read(atLeast = 4) { text = readString(4) }
+                        text
+                    }.fold({ it }, { error("not connected: $it") })
             assertEquals("pong", answer)
             assertEquals(0, testScheduler.currentTime, "a path with no delay costs no virtual time")
         }

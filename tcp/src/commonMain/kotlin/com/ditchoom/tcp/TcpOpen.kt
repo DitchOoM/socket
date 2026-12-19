@@ -16,8 +16,6 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -48,9 +46,7 @@ suspend fun ConnectionScope.connectTcp(
     onThrow: OnThrow = this.onThrow,
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-): Outcome<TcpConnection> {
-    return connectTcp(to, config, onThrow, tls, options, Reach.Os)
-}
+): Outcome<TcpConnection> = connectTcp(to, config, onThrow, tls, options, Reach.Os)
 
 /**
  * [connectTcp] on this owner, then [block] with the connection as its receiver. When [block] ends the connection ends: gracefully

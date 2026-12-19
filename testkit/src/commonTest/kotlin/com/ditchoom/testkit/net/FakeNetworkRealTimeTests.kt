@@ -52,15 +52,16 @@ class FakeNetworkRealTimeTests {
             backgroundScope.launch { delay(FAR_TIMER_MILLIS) }
             withContext(Dispatchers.Default) { delay(20.milliseconds) }
             val answer =
-                net.connectTcp(Dial("echo.test", 9000), config) {
-                    val ping = BufferFactory.Default.allocate(8.bytes)
-                    ping.writeText("ping")
-                    ping.resetForRead()
-                    write(ping)
-                    var text = ""
-                    read(atLeast = 4) { text = readString(4) }
-                    text
-                }.fold({ it }, { error("not connected: $it") })
+                net
+                    .connectTcp(Dial("echo.test", 9000), config) {
+                        val ping = BufferFactory.Default.allocate(8.bytes)
+                        ping.writeText("ping")
+                        ping.resetForRead()
+                        write(ping)
+                        var text = ""
+                        read(atLeast = 4) { text = readString(4) }
+                        text
+                    }.fold({ it }, { error("not connected: $it") })
             assertEquals("pong", answer)
         }
 }
