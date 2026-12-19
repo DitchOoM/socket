@@ -1,11 +1,10 @@
 @file:OptIn(InternalDatagramLoopApi::class)
 
-package com.ditchoom.quic.quiche.core.edge
+package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.PollHandle
 import com.ditchoom.io.loop.socketRefOf
-import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.udp.DarwinDatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 

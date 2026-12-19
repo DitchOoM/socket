@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.core.udp.NativeLinks
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
@@ -124,7 +125,7 @@ class CoreServeFailureTests {
 
         /** The stack's links, each of which counts its close; the engine opens as it always does. */
         private val countingLinks: () -> NativeLinks = {
-            val real = (testNetStack as NetStack.Native).links()
+            val real = nativeLinks()
             if (real !is NativeLinks.Engine) {
                 real
             } else {
@@ -191,7 +192,8 @@ class CoreServeFailureTests {
                     // Address validation gives the server its token keys, which its memory hold frees with the rest.
                     config = ServerConfig(addressValidation = AddressValidation.Retry()),
                     driver = LoopDriver.Caller,
-                    stack = NetStack.Native(countingShim, (testNetStack as NetStack.Native).waits, countingLinks),
+                    links = countingLinks,
+                    stack = NetStack.Native(countingShim, (testNetStack as NetStack.Native).waits),
                 )
             }
 

@@ -44,6 +44,7 @@ import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.core.observe.ServerFacts
 import com.ditchoom.quic.quiche.core.ready.NativePoller
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.udp.NativeLinks
 import com.ditchoom.quic.quiche.core.ready.PollerOpened
 import com.ditchoom.quic.quiche.core.ready.jdkPoller
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
@@ -94,6 +95,7 @@ internal class ServerSetup(
     private val clock: LoopClock,
     private val driver: LoopDriver,
     private val stack: NetStack,
+    private val links: () -> NativeLinks,
     private val batching: UdpBatching,
     private val mismatch: MismatchResponse,
     private val sends: SendRule,
@@ -142,7 +144,7 @@ internal class ServerSetup(
                         List(1 + lanes.size) {
                             memory.native(NativeIo.SEND_RECORD * if (it == 0) limits.maxDatagrams else batches.callerLimits.maxDatagrams)
                         },
-                        stack.links,
+                        links,
                     )
             }
         val poller =
