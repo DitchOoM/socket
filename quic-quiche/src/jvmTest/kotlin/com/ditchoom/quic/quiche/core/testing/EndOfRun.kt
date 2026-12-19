@@ -51,7 +51,6 @@ internal sealed interface EndOfRun {
         fun judge(
             resident: Int,
             total: Int,
-        ): EndOfRun =
-            if (total - resident <= ALLOWED_EXCESS) Clean(resident, total) else Retained(resident, total, total - resident)
+        ): EndOfRun = if (total - resident <= ALLOWED_EXCESS) Clean(resident, total) else Retained(resident, total, total - resident)
     }
 }

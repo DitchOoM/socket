@@ -6,7 +6,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** What [EndOfRun] says of the runs a test run ends with: the resident ones are named, one run more is a retention. */
-class PoolOutEndTests {
+class EndOfRunTests {
     @Test
     fun aRunThatEndsWithOnlyItsResidentRunsIsClean() {
         val end = assertIs<EndOfRun.Clean>(EndOfRun.judge(resident = 538, total = 538))
