@@ -17,6 +17,7 @@ import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.io.loop.Ops
 import com.ditchoom.io.loop.SeatKey
 import com.ditchoom.io.loop.resumeOffThisThread
+import com.ditchoom.tcp.HandoffAsk
 import com.ditchoom.tcp.HandoffJob
 import com.ditchoom.tcp.HandoffKind
 import com.ditchoom.tcp.HandoffSink
@@ -109,7 +110,7 @@ internal class TcpSeat(
     /** Tells [kind] to [handoffs], with this thread's name and the loop's pass number; nothing, and nothing read, when no one watches. */
     private fun hand(kind: HandoffKind) {
         val sink = handoffs
-        if (sink.watching) sink.told(kind, loop.port.passesBegun(), Thread.currentThread().name)
+        if (sink.ask === HandoffAsk.Wanted) sink.told(kind, loop.port.passesBegun(), Thread.currentThread().name)
     }
 
     private var key: Key = Key.Unregistered

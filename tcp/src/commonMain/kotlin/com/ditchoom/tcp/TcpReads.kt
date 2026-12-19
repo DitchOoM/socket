@@ -86,10 +86,10 @@ open class TcpReads(
         }
     }
 
-    override val watching: Boolean
+    override val ask: HandoffAsk
         get() {
             val link = linkWatch
-            return link is LinkWatch.Watched && link.watch.wants(Tcp, Level.Debug)
+            return if (link is LinkWatch.Watched && link.watch.wants(Tcp, Level.Debug)) HandoffAsk.Wanted else HandoffAsk.NotWanted
         }
 
     /** A hand-off point of this link's loop and its callers ([kind]): told as [LoopHandoff] at Debug when watched. */

@@ -97,14 +97,24 @@ sealed interface HandoffKind {
     data object LoopEnded : HandoffKind
 }
 
+/** Whether anyone asks for the hand-off facts of a connection. */
+@InternalSocketApi
+sealed interface HandoffAsk {
+    /** An observer asks: the seat reads the thread's name and the loop's pass number and tells. */
+    object Wanted : HandoffAsk
+
+    /** Nobody asks: nothing is read and nothing is built. */
+    object NotWanted : HandoffAsk
+}
+
 /**
- * Where a loop's connection tells its hand-off points. [watching] is true only while an observer asks for them, so a seat reads the
- * thread's name and the loop's pass number only then.
+ * Where a loop's connection tells its hand-off points. [ask] says whether an observer wants them, so a seat reads the thread's name
+ * and the loop's pass number only then.
  */
 @InternalSocketApi
 interface HandoffSink {
-    /** Whether anyone asks for hand-off facts of this connection. */
-    val watching: Boolean
+    /** Whether anyone asks for hand-off facts of this connection, now. */
+    val ask: HandoffAsk
 
     /** [kind] happened on [thread] while [loopPass] passes of the connection's loop had begun. Any thread. */
     fun told(
@@ -115,7 +125,7 @@ interface HandoffSink {
 
     /** Nobody asks. */
     object None : HandoffSink {
-        override val watching: Boolean get() = false
+        override val ask: HandoffAsk get() = HandoffAsk.NotWanted
 
         override fun told(
             kind: HandoffKind,

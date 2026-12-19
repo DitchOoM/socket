@@ -73,7 +73,7 @@ public object FailureRing {
 }
 
 private sealed interface Chosen {
-    data object None : Chosen
+    object None : Chosen
 
     class Of(
         val layers: Selection,
@@ -83,7 +83,7 @@ private sealed interface Chosen {
 /** Whether a test has a ring. */
 public sealed interface Ring {
     /** No ring: the task measures the production path, or no kit named layers. */
-    public data object Off : Ring
+    public object Off : Ring
 
     /** [recorder] keeps what [layers] show of every config that joined. */
     public class On internal constructor(
