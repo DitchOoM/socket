@@ -24,10 +24,10 @@ fun Failure.asWriteException(deadline: Duration): SocketException =
 
 private fun Failure.asClosedException(): SocketException =
     when (this) {
-        End.PeerFinished -> SocketClosedException.EndOfStream("Stream reached end of input")
-        is End.PeerReset -> SocketClosedException.ConnectionReset("Stream reset by peer")
-        is End -> SocketClosedException.General("The stream ended: $this")
-        else -> SocketIOException("The stream failed: $this")
+        End.PeerFinished -> SocketClosedException.EndOfStream()
+        is End.PeerReset -> SocketClosedException.ConnectionReset()
+        is End -> SocketClosedException.General(ClosedFault.Ended(this))
+        else -> SocketIOException(IoFault.StreamFailed(this))
     }
 
 /** What the socket threw, as the outcome of a read or a send on a link this side keeps as [ourSide]. */

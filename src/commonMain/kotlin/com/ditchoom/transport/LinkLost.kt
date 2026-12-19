@@ -6,4 +6,6 @@ import com.ditchoom.outcome.LossKind
 @InternalSocketApi
 class LinkLost(
     val kind: LossKind,
-) : SocketException("The link was lost: $kind")
+) : SocketException() {
+    override val message: String get() = "The link was lost: $kind"
+}

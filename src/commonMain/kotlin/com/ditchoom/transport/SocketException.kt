@@ -45,10 +45,12 @@ import kotlin.time.Instant
  * platform-neutral [ConnectionFailureReason] (`reason`) as the portable discriminator.
  */
 sealed class SocketException(
-    override val message: String,
     override val cause: Throwable? = null,
-) : PlatformIOException(message, cause),
+) : PlatformIOException(cause),
     Described {
+    /** Derived from the typed fault each subclass holds, on demand: nothing is built on the throw path. */
+    abstract override val message: String
+
     final override fun describe(out: FactWriter) = describeTo(out)
 }
 
@@ -68,32 +70,38 @@ sealed class SocketException(
  * exhaustive `when` over the subtypes — classification uses `is` checks plus an `else`.
  */
 abstract class SocketClosedException(
-    override val message: String,
     override val cause: Throwable? = null,
-) : SocketException(message, cause) {
-    /** Generic close — reason unknown or not categorized. */
+) : SocketException(cause) {
+    /** Generic close: the [fault] says why. */
     class General(
-        message: String,
+        val fault: ClosedFault = ClosedFault.Closed,
         cause: Throwable? = null,
-    ) : SocketClosedException(message, cause)
+    ) : SocketClosedException(cause) {
+        override val message: String get() = fault.describe()
+    }
 
-    /** Peer sent RST (ECONNRESET / ECONNABORTED). */
+    /** Peer sent RST (ECONNRESET / ECONNABORTED). [platform] is the platform's own words, diagnostic only. */
     class ConnectionReset(
-        message: String,
+        val platform: PlatformDetail = PlatformDetail.None,
         cause: Throwable? = null,
-    ) : SocketClosedException(message, cause)
+    ) : SocketClosedException(cause) {
+        override val message: String get() = "Connection reset by peer" + platform.suffix()
+    }
 
-    /** Wrote to a peer that already closed its end (EPIPE). */
+    /** Wrote to a peer that already closed its end (EPIPE). [platform] is the platform's own words, diagnostic only. */
     class BrokenPipe(
-        message: String,
+        val platform: PlatformDetail = PlatformDetail.None,
         cause: Throwable? = null,
-    ) : SocketClosedException(message, cause)
+    ) : SocketClosedException(cause) {
+        override val message: String get() = "Broken pipe" + platform.suffix()
+    }
 
     /** Clean EOF — peer closed the connection gracefully (bytesRead ≤ 0). */
     class EndOfStream(
-        message: String = "Connection closed by peer",
         cause: Throwable? = null,
-    ) : SocketClosedException(message, cause)
+    ) : SocketClosedException(cause) {
+        override val message: String get() = "Connection closed by peer"
+    }
 
     /**
      * The connection ended without the peer's TLS `close_notify`, so what it sent may be whole or cut short
@@ -106,7 +114,9 @@ abstract class SocketClosedException(
     class EndUnconfirmed
         @InternalSocketApi
         constructor() :
-        SocketClosedException("The connection ended without TLS close_notify")
+        SocketClosedException() {
+        override val message: String get() = "The connection ended without TLS close_notify"
+    }
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -120,45 +130,44 @@ abstract class SocketClosedException(
  * Use the sealed subtypes for finer discrimination.
  */
 sealed class SocketConnectionException(
-    override val message: String,
     override val cause: Throwable? = null,
-) : SocketException(message, cause),
+) : SocketException(cause),
     ConnectionFailure {
     /** Where the connect was going when it failed. */
     abstract val dialed: Dialed
 
     /**
-     * The remote host actively refused the connection (ECONNREFUSED).
-     *
-     * [platform] is retained as **non-discriminating diagnostic detail** only — it is
-     * the raw platform string, which varies per platform/version. Branch on [reason], never on it.
+     * What the platform said beyond [reason]: its own text, or nothing. **Non-discriminating diagnostic detail** only, which varies
+     * per platform and version. Branch on [reason], never on it.
      */
+    abstract val platform: PlatformDetail
+
+    override val message: String get() = "${reason.description}: $dialed${platform.suffix()}"
+
+    /** The remote host actively refused the connection (ECONNREFUSED). */
     class Refused(
         override val dialed: Dialed,
-        val platform: PlatformDetail = PlatformDetail.None,
+        override val platform: PlatformDetail = PlatformDetail.None,
         cause: Throwable? = null,
-    ) : SocketConnectionException(
-            "Connection refused: $dialed${if (platform is PlatformDetail.Text) " (${platform.text})" else ""}",
-            cause,
-        ) {
+    ) : SocketConnectionException(cause) {
         override val reason: ConnectionFailureReason get() = ConnectionFailureReason.Refused
     }
 
     /** No route to the destination network (ENETUNREACH). */
     class NetworkUnreachable(
         override val dialed: Dialed,
-        message: String,
+        override val platform: PlatformDetail = PlatformDetail.None,
         cause: Throwable? = null,
-    ) : SocketConnectionException(message, cause) {
+    ) : SocketConnectionException(cause) {
         override val reason: ConnectionFailureReason get() = ConnectionFailureReason.NetworkUnreachable
     }
 
     /** No route to the destination host (EHOSTUNREACH). */
     class HostUnreachable(
         override val dialed: Dialed,
-        message: String,
+        override val platform: PlatformDetail = PlatformDetail.None,
         cause: Throwable? = null,
-    ) : SocketConnectionException(message, cause) {
+    ) : SocketConnectionException(cause) {
         override val reason: ConnectionFailureReason get() = ConnectionFailureReason.HostUnreachable
     }
 
@@ -171,9 +180,9 @@ sealed class SocketConnectionException(
     class Other(
         override val reason: ConnectionFailureReason,
         override val dialed: Dialed,
-        message: String,
+        override val platform: PlatformDetail = PlatformDetail.None,
         cause: Throwable? = null,
-    ) : SocketConnectionException(message, cause)
+    ) : SocketConnectionException(cause)
 }
 
 /** What the platform said about a failure beyond its [ConnectionFailureReason]: its own text, or nothing. Diagnostic only; never branch on it. */
@@ -190,6 +199,12 @@ sealed interface PlatformDetail {
         /** What a platform call's message says: its words, or nothing when it gave none. */
         fun of(message: String?): PlatformDetail = if (message == null) None else Text(message)
     }
+
+    /** The platform's words, or [default] when it said nothing. */
+    fun textOr(default: String): String = if (this is Text) text else default
+
+    /** A message tail: ` (text)`, or nothing. */
+    fun suffix(): String = if (this is Text) " ($text)" else ""
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -203,8 +218,9 @@ class SocketUnknownHostException(
     val name: Host.Name,
     val answer: Unresolved,
     override val cause: Throwable? = null,
-) : SocketException("Failed to get a socket address for hostname: $name ($answer)", cause),
+) : SocketException(cause),
     ConnectionFailure {
+    override val message: String get() = "Failed to get a socket address for hostname: $name ($answer)"
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.UnknownHost
 }
 
@@ -294,19 +310,8 @@ class SocketTimeoutException(
      */
     val localStall: LocalStall,
     override val cause: Throwable? = null,
-) : SocketException("", cause),
+) : SocketException(cause),
     ConnectionFailure {
-    /**
-     * Back-compat / platform-boundary convenience: wrap a bare string as [TimeoutContext.Platform].
-     * Prefer the [context]-taking primary constructor with a typed [TimeoutContext] variant wherever
-     * the operation and deadline are known (read/write/connect paths we own).
-     */
-    constructor(
-        message: String,
-        localStall: LocalStall,
-        cause: Throwable? = null,
-    ) : this(TimeoutContext.Platform(message), localStall, cause)
-
     // Derived lazily from the typed context — no string is allocated unless `.message` is read.
     override val message: String get() = context.describe()
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.Timeout
@@ -321,28 +326,23 @@ class SocketTimeoutException(
  * This is the catch-all for unexpected or uncategorized errors.
  */
 class SocketIOException(
-    override val message: String,
+    val fault: IoFault,
     override val cause: Throwable? = null,
-) : SocketException(message, cause)
+) : SocketException(cause) {
+    override val message: String get() = fault.describe()
+}
 
 /**
  * The platform ran out of a resource ([reason]: descriptors, memory) while a socket was used for something that names no connect target:
  * an accept, an open, a read. A connect that ran out of one is a [SocketConnectionException.Other], which names where it was going.
  */
-class SocketResourceException :
-    SocketException,
+class SocketResourceException(
+    override val reason: ConnectionFailureReason,
+    val platform: PlatformDetail = PlatformDetail.None,
+    cause: Throwable? = null,
+) : SocketException(cause),
     ConnectionFailure {
-    override val reason: ConnectionFailureReason
-
-    /** The resource ran out with no platform error under it. */
-    constructor(reason: ConnectionFailureReason, message: String) : super(message) {
-        this.reason = reason
-    }
-
-    /** The resource ran out, and [cause] is the platform's own error. */
-    constructor(reason: ConnectionFailureReason, message: String, cause: Throwable) : super(message, cause) {
-        this.reason = reason
-    }
+    override val message: String get() = reason.description + platform.suffix()
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -353,9 +353,8 @@ class SocketResourceException :
  * Base class for TLS/SSL errors.
  */
 sealed class SSLSocketException(
-    message: String,
     cause: Throwable? = null,
-) : SocketException(message, cause),
+) : SocketException(cause),
     ConnectionFailure
 
 /**
@@ -365,21 +364,25 @@ sealed class SSLSocketException(
  * specifically a certificate rejection passes [ConnectionFailureReason.TlsBadCertificate].
  */
 class SSLHandshakeFailedException(
-    message: String,
+    val fault: TlsFault,
     cause: Throwable? = null,
     override val reason: ConnectionFailureReason = ConnectionFailureReason.TlsHandshake,
-) : SSLSocketException(message, cause) {
-    constructor(source: Exception) : this(source.message ?: "Failed to complete SSL handshake", source)
+) : SSLSocketException(cause) {
+    constructor(source: Exception) : this(TlsFault.Platform(PlatformDetail.of(source.message)), source)
+
+    override val message: String get() = fault.describe()
 }
 
 /**
  * A TLS/SSL protocol error that is not a handshake failure (e.g. TLS attempted against a plaintext peer).
  */
 class SSLProtocolException(
-    message: String,
+    val fault: TlsFault,
     cause: Throwable? = null,
     override val reason: ConnectionFailureReason = ConnectionFailureReason.TlsProtocolMismatch,
-) : SSLSocketException(message, cause)
+) : SSLSocketException(cause) {
+    override val message: String get() = fault.describe()
+}
 
 /**
  * The server answered the ALPN offer with a `no_application_protocol` alert (RFC 7301 §3.2): it speaks none of
@@ -388,7 +391,8 @@ class SSLProtocolException(
 class NoApplicationProtocolException(
     val offered: List<ApplicationProtocol>,
     cause: Throwable? = null,
-) : SSLSocketException("The server accepts none of the offered application protocols $offered", cause) {
+) : SSLSocketException(cause) {
+    override val message: String get() = "The server accepts none of the offered application protocols $offered"
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsNoApplicationProtocol
 }
 
@@ -404,7 +408,8 @@ class NoApplicationProtocolException(
 class CertificateHashPinningException(
     val failure: CertificateHashPinningFailure,
     cause: Throwable? = null,
-) : SSLSocketException(failure.description, cause) {
+) : SSLSocketException(cause) {
+    override val message: String get() = failure.description
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsBadCertificate
 }
 
@@ -414,7 +419,8 @@ class CertificateHashPinningException(
  */
 class ServerCertificateRejectedException(
     val rejection: PeerCertificateRejection,
-) : SSLSocketException(rejection.description) {
+) : SSLSocketException() {
+    override val message: String get() = rejection.description
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.TlsBadCertificate
 }
 

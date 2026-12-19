@@ -9,6 +9,5 @@ package com.ditchoom.transport
  * On JS/Native: extends [Exception] (no platform `IOException` to extend).
  */
 expect abstract class PlatformIOException(
-    message: String,
     cause: Throwable?,
 ) : Exception
