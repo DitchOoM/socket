@@ -171,8 +171,9 @@ class NativeLinksJvmTests {
                 val nativeLinker = linker.getMethod("nativeLinker").invoke(null)
                 val lookup = linker.getMethod("defaultLookup").invoke(nativeLinker)
                 val find = symbolLookup.getMethod("find", String::class.java)
-                val handle = linker.getMethod("downcallHandle", memorySegment, descriptor, Array<Any>::class.java.let { Class.forName("[Ljava.lang.foreign.Linker\$Option;") })
-                val optionNone = java.lang.reflect.Array.newInstance(Class.forName("java.lang.foreign.Linker\$Option"), 0)
+                val option = Class.forName("java.lang.foreign.Linker\$Option")
+                val optionNone = java.lang.reflect.Array.newInstance(option, 0)
+                val handle = linker.getMethod("downcallHandle", memorySegment, descriptor, optionNone.javaClass)
                 val of = descriptor.getMethod("of", layout, java.lang.reflect.Array.newInstance(layout, 0).javaClass)
 
                 fun bind(
