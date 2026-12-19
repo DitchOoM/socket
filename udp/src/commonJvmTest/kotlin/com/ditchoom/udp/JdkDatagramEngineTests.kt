@@ -28,6 +28,9 @@ internal class JdkDatagramEngineTests : SocketLinkContract() {
     // The JDK's channel reads no TOS: every mark is the platform's "cannot say".
     override fun reportedMark(sent: EcnMark): EcnMark = EcnMark.Unknown
 
+    override val portUnreachable: PortUnreachableReport =
+        if (System.getProperty("os.name").lowercase().contains("windows")) PortUnreachableReport.OnARead else PortUnreachableReport.OnTheNextSend
+
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Channel>(link.waits)
     }

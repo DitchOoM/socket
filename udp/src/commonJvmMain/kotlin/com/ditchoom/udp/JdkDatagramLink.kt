@@ -99,6 +99,11 @@ internal class JdkDatagramLink(
         for (n in 0 until records.count) {
             val offset = records.offset(n)
             buffer.limit(offset + records.length(n)).position(offset)
+            // A datagram no UDP socket carries, named here and not by the OS's words for it: Windows' differ by call and by language.
+            if (records.length(n) > MAX_UDP_PAYLOAD) {
+                records.settle(n, tooLarge)
+                continue
+            }
             val to = if (connected) null else targetOf(records.target(n))
             if (!connected && to == null) {
                 // A key that names no address cannot be sent to: that record is refused, the others go on.
@@ -146,6 +151,8 @@ internal class JdkDatagramLink(
     ): SendResult = if (n == 0) SendResult.Refused(refusal) else took(n)
 
     private val unaddressable = RecordOutcome.Refused(DatagramRefusal.NoRoute.Host)
+
+    private val tooLarge = RecordOutcome.Refused(DatagramRefusal.TooLarge.Over(MAX_UDP_PAYLOAD.bytes))
 
     private fun took(count: Int): SendResult {
         if (count >= tooks.size) tooks = Array<SendResult>(maxOf(count + 1, tooks.size * 2)) { SendResult.Took(it) }
