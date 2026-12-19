@@ -5435,9 +5435,36 @@ fun patchQuicheCoalescedPacketsAfterAnUndecryptableOne(sourceDir: File) {
  */
 fun resetQuicheSourceToPristine(sourceDir: File) {
     if (!sourceDir.resolve(".git").exists()) return
+    // A reset must only ever touch this clone. A broken, copied or half-written `.git` makes plain git
+    // walk up to the enclosing socket worktree and `reset --hard` THAT, wiping uncommitted work. So git is
+    // pinned to this clone's own `.git` and work tree, may not search above it, and the top level it
+    // reports must be this directory before anything is reset.
+    val canonical = sourceDir.canonicalFile
+
+    fun pinned(vararg args: String): ProcessBuilder =
+        ProcessBuilder(listOf("git", *args)).directory(canonical).also {
+            it.environment()["GIT_DIR"] = File(canonical, ".git").path
+            it.environment()["GIT_WORK_TREE"] = canonical.path
+            it.environment()["GIT_CEILING_DIRECTORIES"] = (canonical.parentFile ?: canonical).path
+        }
+    val top =
+        runCatching {
+            val p = pinned("rev-parse", "--show-toplevel").redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            val out =
+                p.inputStream
+                    .bufferedReader()
+                    .readText()
+                    .trim()
+            if (p.waitFor() == 0) File(out).canonicalFile else null
+        }.getOrNull()
+    if (top != canonical) {
+        logger.warn(
+            "quiche: not resetting ${sourceDir.name}: git resolves it to ${top ?: "no repository"}, not itself. Remove the directory to re-clone.",
+        )
+        return
+    }
     val rc =
-        ProcessBuilder("git", "reset", "--hard", "HEAD")
-            .directory(sourceDir)
+        pinned("reset", "--hard", "HEAD")
             .redirectOutput(ProcessBuilder.Redirect.DISCARD)
             .redirectError(ProcessBuilder.Redirect.DISCARD)
             .start()
