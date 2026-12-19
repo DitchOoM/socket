@@ -2,7 +2,6 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
@@ -52,7 +51,7 @@ class OutboxFeedSettlesTests {
 
     @Test
     fun aFeedThatParkedBlockedAndThenTakesTheFinLeavesNoWriterAndTheSpentStreamIsCollected() {
-        outbox.queue(BufferPool.io.allocate(64.bytes), 0, WriteEnd.Finish)
+        outbox.queue(BufferFactory.Default.allocate(64.bytes), 0, WriteEnd.Finish)
         val feed = host.handed.filterIsInstance<OutboxFeed>().first()
         api.connStreamSendResult = QUICHE_ERR_DONE
         feed.drainAndPark(table)

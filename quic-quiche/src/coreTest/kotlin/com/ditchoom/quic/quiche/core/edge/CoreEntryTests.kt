@@ -5,9 +5,9 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
@@ -517,7 +517,7 @@ class CoreEntryTests {
     }
 
     private fun bytes(content: ByteArray): ReadBuffer =
-        BufferPool.io.allocate(content.size.bytes).apply {
+        BufferFactory.Default.allocate(content.size.bytes).apply {
             writeBytes(content)
             resetForRead()
         }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.IdleTimeout
@@ -118,7 +119,7 @@ class QuicViolationEndToEndTests {
 
     /** Native memory: the engine reads a write's address, and `BufferFactory.Default` on Linux Kotlin/Native is a heap buffer. */
     private fun ping() =
-        BufferPool.io.allocate(4.bytes).apply {
+        BufferFactory.Default.allocate(4.bytes).apply {
             repeat(4) { writeByte(it.toByte()) }
             resetForRead()
         }

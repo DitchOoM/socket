@@ -4,7 +4,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.writeFully
@@ -238,7 +237,7 @@ class EarlyDataReplayVirtualTests {
     }
 
     private fun text(payload: String): ReadBuffer {
-        val out = BufferPool.io.allocate(payload.length.bytes)
+        val out = BufferFactory.Default.allocate(payload.length.bytes)
         out.writeText(payload)
         out.resetForRead()
         return out

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -344,7 +345,7 @@ class CoreLeftDrainVirtualTests {
         suspend fun all(pair: VirtualPair) {
             val stream = pair.client.connection.openStream()
             stream.writeAvailable(
-                BufferPool.io
+                BufferFactory.Default
                     .allocate(1.bytes)
                     .apply { writeByte(1) }
                     .also { it.resetForRead() },

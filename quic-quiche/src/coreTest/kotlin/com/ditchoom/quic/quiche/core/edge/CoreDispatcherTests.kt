@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -101,7 +102,7 @@ class CoreDispatcherTests {
     private suspend fun QuicConnection.open(): QuicStream = openStream().getOrElse { fail("$it") }
 
     private fun bytes(size: Int): PlatformBuffer =
-        BufferPool.io.allocate(size.bytes).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(size) { writeByte(1) }
             resetForRead()
         }

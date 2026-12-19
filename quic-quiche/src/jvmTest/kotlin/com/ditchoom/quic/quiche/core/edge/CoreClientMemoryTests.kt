@@ -70,7 +70,7 @@ class CoreClientMemoryTests {
         val client = connectCore(port, loops = loops, factory = factory)
         val stream = client.connection.openStream()
         val payload =
-            BufferPool.io.allocate(PAYLOAD.bytes).apply {
+            BufferFactory.Default.allocate(PAYLOAD.bytes).apply {
                 repeat(PAYLOAD) { writeByte(it.toByte()) }
                 resetForRead()
             }

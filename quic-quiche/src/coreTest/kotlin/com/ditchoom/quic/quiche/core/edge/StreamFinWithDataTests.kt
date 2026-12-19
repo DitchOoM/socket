@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
@@ -111,7 +111,7 @@ class StreamFinWithDataTests {
         }
 
     private fun request() =
-        BufferPool.io.allocate(REQUEST.bytes).apply {
+        BufferFactory.Default.allocate(REQUEST.bytes).apply {
             repeat(REQUEST) { writeByte(1) }
             resetForRead()
         }

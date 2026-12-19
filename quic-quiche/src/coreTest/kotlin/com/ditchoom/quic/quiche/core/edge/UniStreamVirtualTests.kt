@@ -5,7 +5,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.IdleTimeout
@@ -293,7 +292,7 @@ class UniStreamVirtualTests {
     private fun payload(size: Int) = ByteArray(size) { it.toByte() }
 
     private fun bytes(size: Int) =
-        BufferPool.io.allocate(size.bytes).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

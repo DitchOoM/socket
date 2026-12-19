@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
@@ -240,7 +240,7 @@ class CoreOfferedWhenEndedVirtualTests {
     }
 
     private fun payload(size: Int) =
-        BufferPool.io.allocate(size.bytes).also {
+        BufferFactory.Default.allocate(size.bytes).also {
             it.position(size)
             it.resetForRead()
         }

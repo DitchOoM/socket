@@ -30,7 +30,7 @@ class CoreFirstReadSizeTests {
                 withEchoServer { port ->
                     val client = connectCore(port, factory = Oversized(BufferPool.io))
                     val stream = client.connection.openStream()
-                    val payload = BufferPool.io.allocate(PAYLOAD.bytes)
+                    val payload = BufferFactory.Default.allocate(PAYLOAD.bytes)
                     repeat(PAYLOAD) { payload.writeByte(it.toByte()) }
                     payload.resetForRead()
                     stream.writeFully(payload, 10.seconds)

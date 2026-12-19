@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
@@ -111,7 +112,7 @@ class ReadAfterEndVirtualTests {
     }
 
     private fun pattern(size: Int) =
-        BufferPool.io.allocate(size.bytes).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }
@@ -189,7 +190,7 @@ class ReadAfterEndVirtualTests {
                 val stream = pair.client.connection.openStream()
                 val frame = Framed.bytesOf(text)
                 stream.writeFully(
-                    BufferPool.io
+                    BufferFactory.Default
                         .allocate(frame.size.bytes)
                         .apply { writeBytes(frame) }
                         .also { it.resetForRead() },

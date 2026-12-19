@@ -5,8 +5,8 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
@@ -93,7 +93,7 @@ class CoreListenerHandlerIsolationTests {
                             connectQuicOnCore(peer(listener.port.number), options, TransportConfig.Default.leaked(), WAIT) { connection ->
                                 connection
                                     .openStream {
-                                        val out = BufferPool.io.allocate(4.bytes)
+                                        val out = BufferFactory.Default.allocate(4.bytes)
                                         out.writeInt(0x0102_0304)
                                         out.resetForRead()
                                         assertEquals(StreamWrite.Written, send.seam.write(out, SendEnd.Finish))
