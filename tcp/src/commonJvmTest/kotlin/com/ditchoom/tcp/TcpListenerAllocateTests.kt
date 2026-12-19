@@ -47,7 +47,7 @@ class TcpListenerAllocateTests {
                     launch {
                         val client = accepted.first()
                         try {
-                            client.write { writeText(client.readString()) }.getOrElse { error("not written: $it") }
+                            client.readString().let { text -> client.write { writeText(text) } }.getOrElse { error("not written: $it") }
                         } finally {
                             client.close()
                         }

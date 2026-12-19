@@ -60,11 +60,7 @@ class ConnectShapeTests {
                 val serving =
                     launch {
                         server.serve {
-                            write {
-                                writeText(
-                                    readString(deadline = 5.seconds),
-                                )
-                            }.getOrElse { error("not written: $it") }
+                            readString(deadline = 5.seconds).let { text -> write { writeText(text) } }.getOrElse { error("not written: $it") }
                         }
                     }
                 try {

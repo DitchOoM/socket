@@ -206,7 +206,7 @@ class RetainedMemoryTest {
         val serving =
             scope.launch {
                 server.serve {
-                    write { writeText(readString(deadline = 30.seconds)) }.getOrElse { error("not written: $it") }
+                    readString(deadline = 30.seconds).let { text -> write { writeText(text) } }.getOrElse { error("not written: $it") }
                     if (parkedRead) runCatching { readString(deadline = 30.minutes) } else kotlinx.coroutines.awaitCancellation()
                 }
             }

@@ -104,7 +104,7 @@ class HostResolverTests {
             val serverJob =
                 launch(Dispatchers.Default) {
                     accepted.serveEach { client ->
-                        client.write { writeText(client.readString()) }.getOrElse { error("not written: $it") }
+                        client.readString().let { text -> client.write { writeText(text) } }.getOrElse { error("not written: $it") }
                     }
                 }
             // The connect's own timeout is far past this test's 60 s guard, and so is the OS's for an address that never answers:

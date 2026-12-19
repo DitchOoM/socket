@@ -130,14 +130,8 @@ class AndroidMainThreadSafetyTests {
             val echo =
                 launch {
                     server.serve {
-                        write {
-                            writeText(
-                                "echo:" +
-                                    read {
-                                        readString()
-                                    }.orReturn { error("no request: $it") },
-                            )
-                        }.getOrElse { error("not written: $it") }.also { served.complete(Unit) }
+                        val request = read { readString() }.orReturn { error("no request: $it") }
+                        write { writeText("echo:$request") }.getOrElse { error("not written: $it") }.also { served.complete(Unit) }
                     }
                 }
             connectTcp(Dial("localhost", server.port)) {

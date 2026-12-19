@@ -38,7 +38,7 @@ class ConnectShapeAllocationTest {
         runBlocking {
             val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
             val serving =
-                launch { server.serve { write { writeText(readString(deadline = 5.seconds)) }.getOrElse { error("not written: $it") } } }
+                launch { server.serve { readString(deadline = 5.seconds).let { text -> write { writeText(text) } }.getOrElse { error("not written: $it") } } }
             try {
                 val port = server.port.number
 

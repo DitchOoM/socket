@@ -65,7 +65,7 @@ class HappyEyeballsDualStackTests {
         try {
             scope.launch {
                 accepted.serveEach { client ->
-                    client.write { writeText(client.readString()) }.getOrElse { error("not written: $it") }
+                    client.readString().let { text -> client.write { writeText(text) } }.getOrElse { error("not written: $it") }
                 }
             }
             body(serving.port().number)
@@ -147,7 +147,7 @@ class HappyEyeballsDualStackTests {
                 try {
                     scope.launch {
                         accepted.serveEach { client ->
-                            client.write { writeText(client.readString()) }.getOrElse { error("not written: $it") }
+                            client.readString().let { text -> client.write { writeText(text) } }.getOrElse { error("not written: $it") }
                         }
                     }
                     val took = connectAndEcho(stalled.localPort, listOf(family(v6), family(v4)))

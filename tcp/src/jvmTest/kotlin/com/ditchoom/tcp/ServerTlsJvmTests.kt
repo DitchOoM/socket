@@ -307,7 +307,7 @@ class ServerTlsJvmTests {
         runUnit {
             val ended = CompletableDeferred<Boolean>()
             serving(tls(), handler = {
-                write { writeText(readString(deadline = 10.seconds)) }.getOrElse { error("not written: $it") }
+                readString(deadline = 10.seconds).let { text -> write { writeText(text) } }.getOrElse { error("not written: $it") }
                 // The next read is the client's close_notify.
                 ended.complete(
                     readCopyOrNull(
