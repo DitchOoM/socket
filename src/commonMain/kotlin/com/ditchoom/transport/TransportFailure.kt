@@ -29,7 +29,7 @@ import kotlin.time.Duration
  * ├── Connect   no connection was made: Refused, NetworkUnreachable, HostUnreachable, ResetWhileConnecting, AccessDenied,
  *               OutOfMemory, DescriptorsExhausted, Unclassified
  * ├── UnknownHost  NoAddress, ResolveFailed
- * ├── Timeout   Connect, Read, Write, StreamOpen, Platform
+ * ├── Timeout   Connect, Handshake, Read, Write, StreamOpen, Platform
  * ├── Resource  OutOfMemory, DescriptorsExhausted (outside a dial)
  * ├── Tls       TlsFault.*, NoApplicationProtocol, CertificateHashPinning, ServerCertificateRejected,
  *               ClientCertificateRejected, IdentityUnusable
@@ -260,6 +260,19 @@ sealed interface TransportFailure : FailureFacts {
             override val localStall: LocalStall,
         ) : Timeout {
             override val description: String get() = "Connection to $dialed timed out after $deadline"
+            override val state: FailureFacts.State get() = TransportStates.neverOpened
+            override val cause: Cause get() = Cause.Time
+            override val retry: Retry get() = Retry.Transient
+        }
+
+        /**
+         * A handshake (QUIC's) ran out of its bound with nothing from the peer; the bound itself is not carried here. No connection
+         * was handed over.
+         */
+        data class Handshake(
+            override val localStall: LocalStall,
+        ) : Timeout {
+            override val description: String get() = "The handshake timed out"
             override val state: FailureFacts.State get() = TransportStates.neverOpened
             override val cause: Cause get() = Cause.Time
             override val retry: Retry get() = Retry.Transient

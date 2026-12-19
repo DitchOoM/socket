@@ -3,6 +3,9 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.transport.TransportFailure
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.address.Host
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
@@ -416,7 +419,13 @@ fun <T> QuicConnect<T>.answer(
     when (this) {
         is QuicConnect.Connected -> Outcome.ok(value)
         is QuicConnect.Refused -> Outcome.failed(QuicRejected(refusal))
-        QuicConnect.NameNotFound -> Outcome.failed(Unreachable(ConnectionFailureReason.UnknownHost, dialed))
+        QuicConnect.NameNotFound -> Outcome.failed(Unreachable(
+                    when (val identity = dialed.dial.identity) {
+                        is Host.Name -> TransportFailure.UnknownHost.NoAddress(identity)
+                        is Host.Literal -> TransportFailure.Connect.Unclassified(dialed, PlatformDetail.None)
+                    },
+                    dialed,
+                ))
         is QuicConnect.Failed -> Outcome.failed(end.dialFailure(alpn.protocols, dialed))
     }
 
