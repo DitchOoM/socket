@@ -89,11 +89,6 @@ class ExceptionIntegrationTests {
     fun connectionRefused_producesSocketConnectionException() =
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            // Windows NIO2 holds the connect attempt past the 2 s budget instead
-            // of returning ECONNREFUSED fast — see TODO(JVM/Windows). The
-            // connect-refused contract is still validated on Linux/macOS JVM
-            // + K/Native + JS.
-            if (isWindowsJvm()) return@runTestNoTimeSkipping
             val port = REFUSED_PORT
             val ex =
                 try {
@@ -194,14 +189,6 @@ class ExceptionIntegrationTests {
     fun tlsToNonTlsServer_producesSSLSocketException() =
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            // Windows NIO2 surfaces the TLS-against-non-TLS handshake failure as
-            // neither SSLSocketException nor SocketClosedException — likely a
-            // SocketIOException via the IOException→message branch in
-            // JvmExceptionMapping. TODO(JVM/Windows): map JSSE handshake errors
-            // back through SSLProtocolException even when the channel close
-            // races the alert. Contract still validated on Linux/macOS JVM,
-            // K/Native, Apple, and JS.
-            if (isWindowsJvm()) return@runTestNoTimeSkipping
             // Self-diagnosing: on failure the message carries this test's phase times, what the server
             // accepted, read and wrote (AcceptLog), the listener's own NW timeline (port probe, listener
             // states, each arriving connection's states) and, as a suppressed exception on the client's
@@ -281,8 +268,6 @@ class ExceptionIntegrationTests {
     fun connectionRefused_exceptionHasUsefulMessage() =
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
-            // Same Windows NIO2 quirk as connectionRefused_producesSocketConnectionException.
-            if (isWindowsJvm()) return@runTestNoTimeSkipping
             val port = REFUSED_PORT
             val ex =
                 try {

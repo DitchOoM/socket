@@ -28,7 +28,12 @@ internal actual fun runTestNoTimeSkipping(
         }
     }
 
-actual fun supportsIPv6(): Boolean = false // JS/browser doesn't have direct socket access
+// Node binds '::' and dials '::1' as the JVM does; the host either holds an IPv6 loopback address or it does not.
+actual fun supportsIPv6(): Boolean =
+    js(
+        "Object.values(require('os').networkInterfaces()).some(function (addrs) { " +
+            "return addrs.some(function (a) { return a.internal && (a.family === 'IPv6' || a.family === 6); }); })",
+    ) as Boolean
 
 actual fun currentTimeMillis(): Long = Date.now().toLong()
 
@@ -36,12 +41,6 @@ actual fun isRunningInSimulator(): Boolean = false
 
 internal actual fun hostLacks(need: HostNeed): String? = null
 
-internal actual fun isWindowsJvm(): Boolean = false
-
 internal actual fun isAndroidRuntime(): Boolean = false
 
 internal actual fun harnessHost(): String = HarnessConfig.host
-
-// A Node socket pauses after each data event until a read wants more, so an accepted connection nobody reads
-// stops draining once its OS receive buffer fills: our TcpListener is a non-draining peer here too.
-actual fun nonDrainingPeerIsReliable(): Boolean = true

@@ -34,19 +34,6 @@ import kotlin.time.Duration.Companion.seconds
 expect fun isRunningInSimulator(): Boolean
 
 /**
- * `true` when the current process is a JVM running on Windows.
- *
- * Used as a coarse skip-guard for tests whose root cause sits in the JVM
- * NIO2 layer on Windows (different exception-mapping semantics than POSIX
- * — see JvmExceptionMapping.kt). The contract those tests cover is still
- * exercised on Linux/macOS JVM, K/Native, JS, and Apple targets; the
- * Windows skip is a TODO toward proper JVM/Windows exception mapping.
- *
- * Returns `false` on every non-JVM target (JS, K/Native, Apple, Wasm).
- */
-internal expect fun isWindowsJvm(): Boolean
-
-/**
  * True on ART (a device or an emulator): the platform's own TLS engine, resolver and sockets, which the JDK's differ from in
  * places a test cannot make agree. See [skippedOnArt].
  */
@@ -67,19 +54,6 @@ internal fun skippedOnArt(
     recordSkip(site, SkipReason.HostBehaviourDiffers("$why; the JVM and native lanes run this"), SkipGate.HostCannotProvideIt(why))
     return true
 }
-
-/**
- * Whether `NonDrainingPeer` can reliably create write back-pressure on this platform (the
- * write-timeout contract, RFC_WRITE_TIMEOUT_CONTRACT.md).
- *
- * `false` on Node/JS (and browser/Wasm): a Node `net.Socket` switches to flowing mode the moment a
- * `'data'` listener is attached — which our `TcpListener` does on accept — so the OS receive buffer is
- * always drained into an unbounded channel and the client never back-pressures. Node also has no
- * OS-level writer suspension, only cooperative `highWaterMark` `'drain'`. The Node write path is covered
- * separately by a raw-`net`, paused-peer test in `jsTest` (`NodeWriteBackpressureTests`). `true`
- * everywhere the accepted socket is pull-based (JVM, K/Native, Apple).
- */
-expect fun nonDrainingPeerIsReliable(): Boolean
 
 /**
  * Platform-specific return type for test functions.
@@ -189,8 +163,8 @@ internal fun requireIPv6(site: KClass<*>): Boolean {
     recordSkip(
         site,
         SkipReason.TransportUnavailable(
-            "IPv6: supportsIPv6() is false here — the JVM probe found no non-loopback IPv6 address on " +
-                "any interface, or the target hard-codes it (JS, wasmJs)",
+            "IPv6: supportsIPv6() is false here — the probe found no IPv6 address on " +
+                "any interface (JVM: non-loopback; Node: loopback), or the target hard-codes it (wasmJs)",
         ),
         gate = SkipGate.HostCannotProvideIt("IPv6"),
     )

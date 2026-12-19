@@ -44,8 +44,8 @@ class TlsReconnectTests {
                         listOf(HandshakeSeen.Full, HandshakeSeen.Resumed, HandshakeSeen.Full),
                         seen,
                     )
-                // Connecting is all that is asked: an OS release that starts to resume is no failure.
-                Reconnects.NotResumed -> Unit
+                // The platform's public API offers no resumption: the server sees a full handshake every time.
+                Reconnects.NotResumed -> assertEquals(List(3) { HandshakeSeen.Full }, seen)
             }
         }
 
