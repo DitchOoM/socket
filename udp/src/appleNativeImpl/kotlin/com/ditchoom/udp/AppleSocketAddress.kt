@@ -2,8 +2,11 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -38,10 +41,10 @@ import platform.posix.socklen_t
 
 /**
  * The Apple/K-N [SocketAddress] actual (RFC §4) — the Darwin twin of [com.ditchoom.socket.udp] Linux's
- * `LinuxSocketAddress`. Stores the resolved endpoint as **primitives** (`family`, `port`, address
- * packed into `hi`/`lo`), so there is no pinned native `sockaddr` to free (GC-safe, no `Cleaner`) and
- * reuse as a send target is a zero-alloc materialization into a channel-reused scratch via
- * [writeSockaddr].
+ * `LinuxSocketAddress`. Stores the resolved endpoint as its [ip] and [port]; the packed words of a `sockaddr` ([hi], [lo]) are read
+ * off [ip], so there is no pinned native `sockaddr` to free (GC-safe, no `Cleaner`) and reuse as a send target is a zero-alloc
+ * materialization into a channel-reused scratch via [writeSockaddr]. It always has a real port: a `sockaddr` with port 0 is an
+ * [AppleEndpoint], never an address.
  *
  * BSD/Darwin sockaddr layout differs from Linux only in the first two bytes: `sa_len` (byte 0) +
  * single-byte `sa_family` (byte 1, `AF_INET`=2 / `AF_INET6`=30) vs Linux's uint16 `sa_family` at
@@ -50,15 +53,32 @@ import platform.posix.socklen_t
 @ExperimentalDatagramApi
 internal class AppleSocketAddress(
     override val ip: IpAddress,
-    /**
-     * The port as a sockaddr holds it: 0 for the ephemeral port of a bind request, which is no [Port]. Only the bind path makes
-     * an address with port 0 and never hands it out; reading [port] on one throws [com.ditchoom.address.PortOutOfRange].
-     */
-    override val portNumber: Int,
-) : SocketAddress,
-    PortNumbered {
-    override val port: Port get() = Port(portNumber)
+    override val port: Port,
+) : SocketAddress {
+    /** The family, read off [ip]. */
+    val family: IpFamily get() = ip.family
 
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is AppleSocketAddress) return false
+        return port == other.port && ip == other.ip
+    }
+
+    override fun hashCode(): Int = 31 * ip.hashCode() + port.number
+
+    override fun toString(): String = if (family == IpFamily.V6) "[$ip]:${port.number}" else "$ip:${port.number}"
+}
+
+/**
+ * A `sockaddr` as the system holds it: an address and a port number that may be 0 (a bind or a probe the system gives the port to,
+ * an `IP_PKTINFO` destination that has none). It is plumbing between the system calls and the library, never an address a caller
+ * sees: [toAddress] makes the [SocketAddress] of one that has a port.
+ */
+@ExperimentalDatagramApi
+internal class AppleEndpoint(
+    val ip: IpAddress,
+    val portNumber: Int,
+) {
     /** The family, read off [ip]. */
     val family: IpFamily get() = ip.family
 
@@ -78,52 +98,47 @@ internal class AppleSocketAddress(
                 is IpAddress.V6 -> address.lo
             }
 
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is AppleSocketAddress) return false
-        return portNumber == other.portNumber && ip == other.ip
+    /** The address, or null when the port is 0: no [Port] holds it. */
+    fun toAddress(): AppleSocketAddress? = if (portNumber == 0) null else AppleSocketAddress(ip, Port(portNumber))
+
+    /** What a bind to this endpoint asked: its address, on the port the system picks when [portNumber] is 0. */
+    fun asBindTo(): BindTo =
+        BindTo.at(ip, if (portNumber == 0) LocalPort.Ephemeral else LocalPort.At(Port(portNumber)))
+
+    /** Materialize into [storage] as BSD/Darwin network-order `sockaddr` bytes; return its length. [storage] is a channel-reused scratch. */
+    fun writeSockaddr(storage: sockaddr_storage): socklen_t {
+        val bytes = storage.ptr.reinterpret<ByteVar>()
+        for (i in 0 until sizeOf<sockaddr_storage>().toInt()) bytes[i] = 0
+        return when (family) {
+            IpFamily.V4 -> {
+                val len = sizeOf<sockaddr_in>().toInt()
+                bytes[0] = (len and 0xFF).toByte() // sin_len
+                bytes[1] = (AF_INET and 0xFF).toByte() // sin_family (single byte on BSD)
+                bytes[2] = ((portNumber shr 8) and 0xFF).toByte()
+                bytes[3] = (portNumber and 0xFF).toByte()
+                for (i in 0 until 4) bytes[4 + i] = ((lo shr (24 - 8 * i)) and 0xFF).toByte()
+                len.convert()
+            }
+            IpFamily.V6 -> {
+                val len = sizeOf<sockaddr_in6>().toInt()
+                bytes[0] = (len and 0xFF).toByte() // sin6_len
+                bytes[1] = (AF_INET6 and 0xFF).toByte() // sin6_family
+                bytes[2] = ((portNumber shr 8) and 0xFF).toByte()
+                bytes[3] = (portNumber and 0xFF).toByte()
+                // offset 4..7 sin6_flowinfo = 0 (already zeroed)
+                for (i in 0 until 8) bytes[8 + i] = ((hi shr (56 - 8 * i)) and 0xFF).toByte()
+                for (i in 0 until 8) bytes[16 + i] = ((lo shr (56 - 8 * i)) and 0xFF).toByte()
+                len.convert()
+            }
+        }
     }
-
-    override fun hashCode(): Int = 31 * ip.hashCode() + portNumber
-
-    override fun toString(): String = if (family == IpFamily.V6) "[$ip]:$portNumber" else "$ip:$portNumber"
 }
 
 private const val IPV4_MASK = 0xFFFFFFFFL
 
-/**
- * Materialize [this] address into [storage] as BSD/Darwin network-order `sockaddr` bytes; return its
- * length — the send-target fast path (zero-alloc; [storage] is a channel-reused scratch). A foreign
- * [SocketAddress] is made into an [AppleSocketAddress] first.
- */
+/** Materialize [this] address into [storage] as network-order `sockaddr` bytes and return its length: the send-target fast path. */
 @ExperimentalDatagramApi
-internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t {
-    val apple = asAppleAddress()
-    val bytes = storage.ptr.reinterpret<ByteVar>()
-    for (i in 0 until sizeOf<sockaddr_storage>().toInt()) bytes[i] = 0
-    return when (apple.family) {
-        IpFamily.V4 -> {
-            val len = sizeOf<sockaddr_in>().toInt()
-            bytes[0] = (len and 0xFF).toByte() // sin_len
-            bytes[1] = (AF_INET and 0xFF).toByte() // sin_family (single byte on BSD)
-            bytes[2] = ((apple.portNumber shr 8) and 0xFF).toByte()
-            bytes[3] = (apple.portNumber and 0xFF).toByte()
-            for (i in 0 until 4) bytes[4 + i] = ((apple.lo shr (24 - 8 * i)) and 0xFF).toByte()
-            len.convert()
-        }
-        IpFamily.V6 -> {
-            val len = sizeOf<sockaddr_in6>().toInt()
-            bytes[0] = (len and 0xFF).toByte() // sin6_len
-            bytes[1] = (AF_INET6 and 0xFF).toByte() // sin6_family
-            bytes[2] = ((apple.portNumber shr 8) and 0xFF).toByte()
-            bytes[3] = (apple.portNumber and 0xFF).toByte()
-            // offset 4..7 sin6_flowinfo = 0 (already zeroed)
-            for (i in 0 until 8) bytes[8 + i] = ((apple.hi shr (56 - 8 * i)) and 0xFF).toByte()
-            for (i in 0 until 8) bytes[16 + i] = ((apple.lo shr (56 - 8 * i)) and 0xFF).toByte()
-            len.convert()
-        }
-    }
-}
+internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t = AppleEndpoint(ip, port.number).writeSockaddr(storage)
 
 /** [this] as an [AppleSocketAddress]: itself when it already is one, otherwise made of its address and port. */
 @ExperimentalDatagramApi
@@ -135,7 +150,11 @@ internal fun SocketAddress.asAppleAddress(): AppleSocketAddress = this as? Apple
  * be reused. Returns `null` for a family other than IPv4/IPv6.
  */
 @ExperimentalDatagramApi
-internal fun sockaddrToAppleSocketAddress(addr: CPointer<sockaddr>): AppleSocketAddress? {
+internal fun sockaddrToAppleSocketAddress(addr: CPointer<sockaddr>): AppleSocketAddress? = sockaddrToAppleEndpoint(addr)?.toAddress()
+
+/** [sockaddrToAppleSocketAddress] for a `sockaddr` that may hold port 0 (an `IP_PKTINFO` destination, a probe's `getsockname`). */
+@ExperimentalDatagramApi
+internal fun sockaddrToAppleEndpoint(addr: CPointer<sockaddr>): AppleEndpoint? {
     val bytes = addr.reinterpret<ByteVar>()
     val family = bytes[1].toInt() and 0xFF // sa_family is the second byte on BSD
     val port = ((bytes[2].toInt() and 0xFF) shl 8) or (bytes[3].toInt() and 0xFF)
@@ -143,21 +162,21 @@ internal fun sockaddrToAppleSocketAddress(addr: CPointer<sockaddr>): AppleSocket
         AF_INET -> {
             var lo = 0L
             for (i in 0 until 4) lo = (lo shl 8) or (bytes[4 + i].toLong() and 0xFF)
-            AppleSocketAddress(IpAddress.V4(lo.toInt()), port)
+            AppleEndpoint(IpAddress.V4(lo.toInt()), port)
         }
         AF_INET6 -> {
             var hi = 0L
             var lo = 0L
             for (i in 0 until 8) hi = (hi shl 8) or (bytes[8 + i].toLong() and 0xFF)
             for (i in 0 until 8) lo = (lo shl 8) or (bytes[16 + i].toLong() and 0xFF)
-            AppleSocketAddress(IpAddress.V6(hi, lo), port)
+            AppleEndpoint(IpAddress.V6(hi, lo), port)
         }
         else -> null
     }
 }
 
 /**
- * Resolve [host]:[port] through `getaddrinfo` into an [AppleSocketAddress]. [numericOnly] adds
+ * Resolve [host]:[port] through `getaddrinfo` into an [AppleEndpoint]. [numericOnly] adds
  * `AI_NUMERICHOST` to skip DNS (the literal fast path). Prefers the first IPv4 result for loopback
  * determinism. Returns `null` on failure.
  */
@@ -166,7 +185,7 @@ internal fun resolveViaGetaddrinfo(
     host: String,
     port: Int,
     numericOnly: Boolean,
-): AppleSocketAddress? =
+): AppleEndpoint? =
     memScoped {
         val hints = alloc<addrinfo>()
         hints.ai_family = AF_UNSPEC
@@ -189,7 +208,7 @@ internal fun resolveViaGetaddrinfo(
                 }
                 node = ai.ai_next
             }
-            chosen?.let { sockaddrToAppleSocketAddress(it) }
+            chosen?.let { sockaddrToAppleEndpoint(it) }
         } finally {
             freeaddrinfo(resultPtr.value)
         }
@@ -202,15 +221,17 @@ internal fun resolveViaGetaddrinfo(
 @ExperimentalDatagramApi
 internal object AppleSocketAddressResolver {
     suspend fun resolve(
-        host: String,
-        port: Int,
-    ): SocketAddress {
-        require(port in 0..65535) { "port out of range: $port" }
-        // AI_NUMERICHOST never asks DNS: a literal resolves here, with no hop to another dispatcher.
-        resolveViaGetaddrinfo(host, port, numericOnly = true)?.let { return it }
-        return withContext(Dispatchers.Default) {
-            resolveViaGetaddrinfo(host, port, numericOnly = false)
-                ?: throw IllegalArgumentException("Could not resolve host: '$host'")
+        host: Host,
+        port: Port,
+    ): SocketAddress =
+        when (host) {
+            is Host.Literal -> AppleSocketAddress(host.address, port)
+            is Host.Name -> {
+                val endpoint =
+                    withContext(Dispatchers.Default) {
+                        resolveViaGetaddrinfo(host.ascii, port.number, numericOnly = false)
+                    } ?: throw IllegalArgumentException("Could not resolve host: '${host.ascii}'")
+                AppleSocketAddress(endpoint.ip, port)
+            }
         }
-    }
 }

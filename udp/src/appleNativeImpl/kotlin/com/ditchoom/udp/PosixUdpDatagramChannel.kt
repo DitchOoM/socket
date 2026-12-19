@@ -254,8 +254,8 @@ internal class PosixUdpDatagramChannel(
      * IPv4 traffic as IPv4-mapped IPv6, the same spelling as the datagram's peer.
      */
     private fun arrivalAddressOf(destination: sockaddr_storage): LocalAddress {
-        val address = sockaddrToAppleSocketAddress(destination.ptr.reinterpret()) ?: return LocalAddress.Unknown
-        return LocalAddress.of(AppleSocketAddress(address.ip, localAddress.port.number))
+        val address = sockaddrToAppleEndpoint(destination.ptr.reinterpret()) ?: return LocalAddress.Unknown
+        return LocalAddress.of(AppleSocketAddress(address.ip, localAddress.port))
     }
 
     /**

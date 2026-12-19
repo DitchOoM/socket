@@ -2,7 +2,15 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.Stack
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -63,21 +71,39 @@ internal actual val defaultDatagramBufferFactory: BufferFactory = BufferPool.io
 actual object UdpSocket {
     @InternalSocketApi
     actual suspend fun bind(
-        localHost: String?,
-        localPort: Int,
+        at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel {
-        // A wildcard (null host) bind is DUAL-STACK IPv6: bind `::` with IPV6_V6ONLY=0 so the socket
+        val number = at.port.number()
+        // A wildcard (dual-stack) bind is DUAL-STACK IPv6: bind `::` with IPV6_V6ONLY=0 so the socket
         // receives BOTH ::1 and IPv4 (as ::ffff:a.b.c.d v4-mapped). Apple's NWConnection UDP *client*
         // resolves a name like "localhost" to ::1 by preference on Darwin, so an IPv4-only server would
         // silently never receive its packets (the handshake idle-times-out) — this is what makes a quiche
         // server reachable from the NW client either way. A specific host keeps its address family.
-        if (localHost == null) {
-            return bindDualStackWildcard(localPort, receiveBufferSize, bufferFactory) { wildcardPortOwnedForIpv4(it) }
+        return when (val wanted = at.address) {
+            is BindAddress.AnyAddress ->
+                when (wanted.stack) {
+                    Stack.Dual -> bindDualStackWildcard(number, receiveBufferSize, bufferFactory) { wildcardPortOwnedForIpv4(it) }
+                    Stack.V4Only -> bindSocket(AppleEndpoint(IpAddress.V4(0), number), Sockopt.Plain, receiveBufferSize, bufferFactory)
+                    Stack.V6Only -> bindSocket(AppleEndpoint(IpAddress.V6(0L, 0L), number), Sockopt.V6Only, receiveBufferSize, bufferFactory)
+                }
+            is BindAddress.Loopback -> {
+                val loopback = if (wanted.family == IpFamily.V4) IpAddress.LoopbackV4 else IpAddress.LoopbackV6
+                bindSocket(AppleEndpoint(loopback, number), Sockopt.Plain, receiveBufferSize, bufferFactory)
+            }
+            is BindAddress.At -> bindSocket(AppleEndpoint(wanted.address, number), Sockopt.Plain, receiveBufferSize, bufferFactory)
         }
-        return bindSocket(localHost, localPort, dualStack = false, receiveBufferSize, bufferFactory)
     }
+
+    private fun LocalPort.number(): Int =
+        when (this) {
+            LocalPort.Ephemeral -> 0
+            is LocalPort.At -> port.number
+        }
+
+    /** The socket options a bind sets on its descriptor before it binds. */
+    private enum class Sockopt { Plain, DualStack, V6Only }
 
     /**
      * The dual-stack wildcard bind, with [ipv4Port] choosing the port through the IPv4 table first —
@@ -96,26 +122,28 @@ actual object UdpSocket {
     ): AddressedDatagramChannel {
         repeat(if (localPort == 0) MAX_WILDCARD_BIND_ATTEMPTS - 1 else 0) {
             try {
-                return bindSocket(WILDCARD_V6, ipv4Port(localPort), dualStack = true, receiveBufferSize, bufferFactory)
+                return bindSocket(AppleEndpoint(IpAddress.V6(0L, 0L), ipv4Port(localPort)), Sockopt.DualStack, receiveBufferSize, bufferFactory)
             } catch (e: UdpBindException) {
                 if (e.error !is UdpBindError.AddressInUse) throw e
             }
         }
-        return bindSocket(WILDCARD_V6, ipv4Port(localPort), dualStack = true, receiveBufferSize, bufferFactory)
+        return bindSocket(AppleEndpoint(IpAddress.V6(0L, 0L), ipv4Port(localPort)), Sockopt.DualStack, receiveBufferSize, bufferFactory)
     }
 
-    private suspend fun bindSocket(
-        host: String,
-        port: Int,
-        dualStack: Boolean,
+    private fun bindSocket(
+        local: AppleEndpoint,
+        options: Sockopt,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel {
-        val local = AppleSocketAddressResolver.resolve(host, port) as AppleSocketAddress
         val fd = openSocket(local)
         // No SO_REUSEADDR here: it is multicast-only (see [setReuseAddr]).
         widenSendBuffer(fd)
-        if (dualStack) setV6Only(fd, false)
+        when (options) {
+            Sockopt.Plain -> Unit
+            Sockopt.DualStack -> setV6Only(fd, false)
+            Sockopt.V6Only -> setV6Only(fd, true)
+        }
         bindTo(fd, local)
         // Fail fast BEFORE constructing the addressed channel: an AddressedDatagramChannel's
         // localAddress is non-null by construction (getsockname failure is a construct-time error).
@@ -124,16 +152,14 @@ actual object UdpSocket {
 
     @InternalSocketApi
     actual suspend fun connect(
-        remoteHost: String,
-        remotePort: Int,
-        localHost: String?,
-        localPort: Int,
+        to: Dial.HostPort,
+        from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): ConnectedDatagramChannel =
-        // NWConnection assigns the local endpoint itself; localHost/localPort are advisory here (matching
+        // NWConnection assigns the local endpoint itself; [from] is advisory here (matching
         // the quiche NW client path, which does not bind a specific local address).
-        connectNw(remoteHost, remotePort, receiveBufferSize, bufferFactory) { nw_udp_create(remoteHost, remotePort.toString()) }
+        connectNw(to, receiveBufferSize, bufferFactory) { nw_udp_create(nwHostText(to.host), to.port.number.toString()) }
 
     /**
      * Await NW readiness on the connection [create] makes and wrap it — every Apple connect, confined to
@@ -141,14 +167,13 @@ actual object UdpSocket {
      * [NwConnectTimeline].
      */
     internal suspend fun connectNw(
-        remoteHost: String,
-        remotePort: Int,
+        to: Dial.HostPort,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         trace: NwConnectTrace = NwConnectTrace(),
         /** The peer's address once the connection is ready; a seam so a test can make this step throw. */
         peerOf: suspend (platform.Network.nw_connection_t) -> SocketAddress = { ready ->
-            copyConnectionSockaddr(ready, local = false) ?: resolve(remoteHost, remotePort)
+            copyConnectionSockaddr(ready, local = false) ?: resolve(to.host, to.port)
         },
         create: () -> platform.Network.nw_connection_t,
     ): ConnectedDatagramChannel {
@@ -205,14 +230,13 @@ actual object UdpSocket {
 
     @InternalSocketApi
     actual suspend fun bindMulticast(
-        port: Int,
+        port: Port,
         family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
         val v6 = family == IpFamily.V6
-        val wildcard = if (v6) WILDCARD_V6 else WILDCARD_V4
-        val local = AppleSocketAddressResolver.resolve(wildcard, port) as AppleSocketAddress
+        val local = AppleEndpoint(if (v6) IpAddress.V6(0L, 0L) else IpAddress.V4(0), port.number)
         val fd = openSocket(local)
         // SO_REUSEADDR + SO_REUSEPORT: the normal arrangement so several multicast listeners can share the
         // group's well-known port on one host. A v6 multicast socket is kept v6-only for a clean join family.
@@ -230,8 +254,8 @@ actual object UdpSocket {
     }
 
     actual suspend fun resolve(
-        host: String,
-        port: Int,
+        host: Host,
+        port: Port,
     ): SocketAddress = AppleSocketAddressResolver.resolve(host, port)
 
     /**
@@ -334,7 +358,7 @@ actual object UdpSocket {
      * refused, so probing afterwards would only report a conflict with ourselves.
      */
     internal suspend fun wildcardPortOwnedForIpv4(requestedPort: Int): Int {
-        val probeLocal = AppleSocketAddressResolver.resolve(WILDCARD_V4, requestedPort) as AppleSocketAddress
+        val probeLocal = AppleEndpoint(IpAddress.V4(0), requestedPort)
         val probeFd = openSocket(probeLocal)
         bindTo(probeFd, probeLocal) // closes probeFd and fails typed if the IPv4 half is taken
         val bound = boundAddressOf(probeFd, probeLocal)
@@ -343,16 +367,16 @@ actual object UdpSocket {
     }
 
     /** A datagram socket of [local]'s family, or a typed refusal carrying `socket(2)`'s errno. */
-    private fun openSocket(local: AppleSocketAddress): Int {
+    private fun openSocket(local: AppleEndpoint): Int {
         val fd = socket(if (local.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-        if (fd < 0) throw UdpBindException(local.ip.toString(), local.portNumber, bindErrnoToError())
+        if (fd < 0) throw UdpBindException(local.asBindTo(), bindErrnoToError())
         return fd
     }
 
     /** Binds [fd] to [local]; a refusal closes [fd] and throws, typed, with the errno `bind(2)` set. */
     private fun bindTo(
         fd: Int,
-        local: AppleSocketAddress,
+        local: AppleEndpoint,
     ) {
         memScoped {
             val addr = alloc<sockaddr_storage>()
@@ -360,7 +384,7 @@ actual object UdpSocket {
             if (bind(fd, addr.ptr.reinterpret(), len) != 0) {
                 val error = bindErrnoToError() // before close(), which may overwrite errno
                 close(fd)
-                throw UdpBindException(local.ip.toString(), local.portNumber, error)
+                throw UdpBindException(local.asBindTo(), error)
             }
         }
     }
@@ -368,12 +392,12 @@ actual object UdpSocket {
     /** The address [fd] is bound to; a `getsockname` failure closes [fd] and throws, typed. */
     private fun boundAddressOf(
         fd: Int,
-        local: AppleSocketAddress,
+        local: AppleEndpoint,
     ): SocketAddress =
         localAddressOf(fd) ?: run {
             val error = UdpBindError.SocketUnavailable(errno)
             close(fd)
-            throw UdpBindException(local.ip.toString(), local.portNumber, error)
+            throw UdpBindException(local.asBindTo(), error)
         }
 
     private fun localAddressOf(fd: Int): SocketAddress? =
@@ -402,8 +426,12 @@ actual object UdpSocket {
             sockaddrToAppleSocketAddress(storage.ptr.reinterpret<sockaddr>())
         }
 
-    private const val WILDCARD_V4 = "0.0.0.0"
-    private const val WILDCARD_V6 = "::"
+    /** The text NW dials for [host]: a name's ASCII form, or a literal's address with its zone. */
+    private fun nwHostText(host: Host): String =
+        when (host) {
+            is Host.Name -> host.ascii
+            is Host.Literal -> host.address.toString()
+        }
 
     /** Bounded redraw for an ephemeral wildcard bind — see [bindDualStackWildcard]. */
     private const val MAX_WILDCARD_BIND_ATTEMPTS = 8
