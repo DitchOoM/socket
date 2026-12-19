@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -647,3 +648,8 @@ private class ThrowingReaderTransport(
             4096.bytes,
         )
 }
+
+private val DIALED = Dialed.Target(Dial("127.0.0.1", 7000))
+
+/** The dial end of [e] for a dial of [DIALED]. */
+private fun dialEnd(e: Throwable): Failure = dialEnd(e, DIALED)

@@ -6,6 +6,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Port
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Dial
@@ -178,7 +179,7 @@ class CodecWriteAb {
             host = "127.0.0.1"
             val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withNoDelay())
             val flow = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
-            dialPort = server.port()
+            dialPort = server.port().number
             scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, localAcks) } } }
             closeServer = { server.close() }
         }
@@ -391,7 +392,7 @@ class CodecWriteAb {
     ) {
         val scope = CoroutineScope(Dispatchers.Default)
         val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withNoDelay())
-        val flow = server.bind(port, bind, 0)
+        val flow = server.bind(BindTo.at(IpAddress(bind), if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port))))
         println("AB\tserving ${server.port()}")
         scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, null) } } }
         delay(seconds.seconds)

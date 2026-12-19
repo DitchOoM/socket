@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
 import com.ditchoom.io.IoDsl
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
@@ -24,21 +25,21 @@ internal const val LOOPBACK_V4 = "127.0.0.1"
 
 /** [PlatformTcpListener.bind] on [LOOPBACK_V4]. */
 internal suspend fun PlatformTcpListener.bindLoopback(
-    port: Int = -1,
-    backlog: Int = 0,
-): Flow<TcpConnection> = bind(port, LOOPBACK_V4, backlog)
+    port: LocalPort = LocalPort.Ephemeral,
+    backlog: Backlog = Backlog.OsDefault,
+): Flow<TcpConnection> = bind(BindTo.at(IpAddress(LOOPBACK_V4), port), backlog)
 
 /** The library's own ownerless bind, on [LOOPBACK_V4]. */
 internal suspend fun TcpListener.Companion.bindLoopback(
-    port: Int,
+    port: LocalPort,
     config: TransportConfig = TransportConfig.Default.leaked(),
-    backlog: Int = 0,
-): Outcome<TcpListener> = bind(port, config, LOOPBACK_V4, backlog)
+    backlog: Backlog = Backlog.OsDefault,
+): Outcome<TcpListener> = bind(BindTo.at(IpAddress(LOOPBACK_V4), port), config, backlog)
 
 /** [bindTcp]'s ownerless block form, on [LOOPBACK_V4]. */
 internal suspend fun <R> TcpListener.Companion.bindLoopback(
-    port: Int,
+    port: LocalPort,
     config: TransportConfig = TransportConfig.Default.leaked(),
-    backlog: Int = 0,
+    backlog: Backlog = Backlog.OsDefault,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R> = bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), port), config, backlog = Backlog.AtMost(backlog))
+): Outcome<R> = bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), port), config, backlog = backlog, block = block)

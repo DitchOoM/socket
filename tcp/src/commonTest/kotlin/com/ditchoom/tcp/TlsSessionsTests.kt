@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.HostnameCheck
@@ -16,7 +18,7 @@ class TlsSessionsTests {
         host: String = "a.test",
         port: Int = 443,
         config: TlsConfig = TlsConfig.Default,
-    ) = TlsPeer.of(host, port, config)
+    ) = TlsPeer.of(Host(host), Port(port), config)
 
     private fun taken(peer: TlsPeer): List<Int> = buildList { sessions.take(peer) { add(it) } }
 

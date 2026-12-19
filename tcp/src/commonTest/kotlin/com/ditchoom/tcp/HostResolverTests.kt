@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
@@ -66,7 +67,7 @@ class HostResolverTests {
     @Test
     fun aResolvedAnswerIsNeverEmpty() {
         assertFailsWith<IllegalArgumentException> { Resolution.Resolved(emptyList()) }
-        assertEquals(Resolution.NoAddress("example.invalid"), resolvedInOrder(emptyList(), "example.invalid"))
+        assertEquals(Resolution.NoAddress(name("example.invalid")), resolvedInOrder(emptyList(), name("example.invalid")))
     }
 
     @Test
@@ -74,30 +75,14 @@ class HostResolverTests {
         runTestNoTimeSkipping {
             val loopback = listOf(IpAddress("127.0.0.1"), IpAddress("::1"))
             for (name in listOf("localhost", "LocalHost.", "api.localhost")) {
-                assertEquals(loopback, assertIs<Resolution.Resolved>(HostResolver.platform().resolve(name), name).candidates, name)
-            }
-        }
-
-    @Test
-    fun theResolverAnswersAnAddressLiteralWithItselfWithoutAskingDns() =
-        runTestNoTimeSkipping {
-            if (!tcpAvailable()) return@runTestNoTimeSkipping
-            for ((literal, family) in listOf("127.0.0.1" to IpFamily.V4, "::1" to IpFamily.V6, "192.0.2.7" to IpFamily.V4)) {
-                val resolved = assertIs<Resolution.Resolved>(HostResolver.platform().resolve(literal), literal)
-                val answer = resolved.candidates.single()
-                assertEquals(family, answer.family, literal)
-                // The JDK writes ::1 out in full; any spelling of the same address is itself.
-                assertTrue(
-                    answer.toString() == literal || (literal == "::1" && answer.toString() == "0:0:0:0:0:0:0:1"),
-                    "$literal answered $answer",
-                )
+                assertEquals(loopback, assertIs<Resolution.Resolved>(HostResolver.platform().resolve(name(name)), name).candidates, name)
             }
         }
 
     @Test
     fun aNameThatDoesNotExistIsAnAnswerNotAnException() =
         runTestNoTimeSkipping {
-            val answer = HostResolver.platform().resolve("this.host.does.not.exist.invalid")
+            val answer = HostResolver.platform().resolve(name("this.host.does.not.exist.invalid"))
             assertTrue(answer is Resolution.Failed || answer is Resolution.NoAddress, "got $answer")
             if (answer is Resolution.Failed) {
                 val expected =
@@ -164,3 +149,5 @@ class HostResolverTests {
             assertEquals(ConnectionFailureReason.UnknownHost, assertIs<Unreachable>(dialFailure("nowhere.example", 9, config)).why)
         }
 }
+
+private fun name(text: String): Host.Name = Host(text) as Host.Name

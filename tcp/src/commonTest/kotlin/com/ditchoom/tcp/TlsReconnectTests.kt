@@ -174,7 +174,7 @@ internal suspend fun TcpClientConnection.handshakeAs(
     port: Int,
 ): HandshakeSeen =
     try {
-        open(port, host)
+        open(Dial(host, port))
         writeString("hi")
         HandshakeSeen.valueOf(readString(deadline = 10.seconds))
     } finally {

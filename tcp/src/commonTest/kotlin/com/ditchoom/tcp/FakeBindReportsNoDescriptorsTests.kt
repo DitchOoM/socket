@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.BindTo
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.net.FakeNetwork
@@ -28,7 +30,7 @@ class FakeBindReportsNoDescriptorsTests {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default.leaked().withNetwork(net)
             var bound: Outcome<TcpListener>? = null
-            backgroundScope.launch { bound = bindOn(DescriptorBudget(), 7000, config) }
+            backgroundScope.launch { bound = bindOn(DescriptorBudget(), BindTo.anyAddress(Port(7000)), config) }
             runCurrent()
             val answer = assertNotNull(bound, "the bind is still waiting on a real dispatcher after the scheduler ran every task")
             assertTrue(answer.fold({ true }, { false }), "bound: $answer")

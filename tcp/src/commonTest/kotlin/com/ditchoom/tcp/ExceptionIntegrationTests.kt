@@ -294,8 +294,8 @@ class ExceptionIntegrationTests {
                 }
             assertIs<SocketUnknownHostException>(ex, "Expected SocketUnknownHostException but got ${ex::class.simpleName}: ${ex.message}")
             assertTrue(
-                ex.hostname == "nonexistent.test.invalid" || ex.message.contains("nonexistent.test.invalid"),
-                "Hostname should be preserved, got hostname=${ex.hostname}, message=${ex.message}",
+                ex.name.ascii == "nonexistent.test.invalid" || ex.message.contains("nonexistent.test.invalid"),
+                "Hostname should be preserved, got hostname=${ex.name}, message=${ex.message}",
             )
         }
 

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.OpenTarget
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.call.Attempt
@@ -58,7 +59,7 @@ class DialInterceptorAllocationTest {
         runBlocking {
             val chain = TransportConfig.Default.withInterceptor(Tail).interceptorChain
 
-            suspend fun dial() = DialOpen { Outcome.ok(Unit) }.through(chain, OpenCall(OpenKind.Dial, "tcp h:1", ReplaySafety.Safe))
+            suspend fun dial() = DialOpen { Outcome.ok(Unit) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Named("tcp h:1"), ReplaySafety.Safe))
             repeat(WARM_UP) { dial() }
             val bytes = AllocationWindows.smallestOf { runBlocking { dial() } }
             println("a dial through one pass-through interceptor allocates $bytes B on the calling thread")

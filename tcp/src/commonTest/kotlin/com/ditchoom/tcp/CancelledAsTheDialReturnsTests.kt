@@ -28,10 +28,7 @@ class CancelledAsTheDialReturnsTests {
         private val caller: () -> Job,
     ) : TcpClientConnection,
         TcpConnection by socket {
-        override suspend fun open(
-            port: Int,
-            hostname: String?,
-        ) {
+        override suspend fun open(to: Dial) {
             caller().cancel()
         }
     }

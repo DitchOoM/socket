@@ -2,6 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Port
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.descriptorExhaustion
@@ -98,6 +102,7 @@ class AcceptedConnectionFailureTests {
             val exhausted =
                 SocketConnectionException.Other(
                     ConnectionFailureReason.DescriptorsExhausted(descriptorExhaustion(DescriptorTable.Process)),
+                    Dialed.Target(Dial("localhost", 7000)),
                     "no descriptor left",
                 )
             val thrown =
@@ -176,14 +181,13 @@ class AcceptedConnectionFailureTests {
 
     private object NoListener : PlatformTcpListener {
         override suspend fun bind(
-            port: Int,
-            host: String?,
-            backlog: Int,
+            at: BindTo,
+            backlog: Backlog,
         ): Flow<TcpConnection> = error("not bound here")
 
         override fun isListening(): Boolean = true
 
-        override fun port(): Int = 0
+        override fun port(): Port = Port(1)
 
         override suspend fun close() = Unit
     }
