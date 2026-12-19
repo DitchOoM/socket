@@ -2700,7 +2700,7 @@ the callback's (p50 22.6 to 24.3 against 23.2 to 23.5); its medians are higher o
 The code on the hot path of `tcp-try` and today's callback is the same call. To be confirmed on a quiet machine.
 
 
-## No-copy TCP send A/B on Apple (2026-12-19): REJECTED, keep copying
+## No-copy TCP send A/B on Apple (2026-12-19): REJECTED, keep copying (v1, BIASED: superseded by v2 below)
 
 Owner-gated step 1 of the zero-copy storage design (rule: continue only if no-copy wins at 64 KiB or more). Prototype and raw rows:
 `benchmarks/native/nocopyab/` (`nocopy_ab.c`, `run_ab.sh`, `summarize.py`, `results-laptop-2026-12-19.jsonl`); not part of the Gradle build, never published.
@@ -2745,3 +2745,90 @@ in flight to keep the window full (peak 17-22 at 64 KiB and 1 MiB), a real memor
 (constant reuse, 6.9 GB checked) had 0 bad bytes at the receiver and 0 at the client's echo check. The buffer was never reused before its destructor.
 
 Not measured (rule stopped the work): UDP receive memcpy vs `dispatch_data_apply`; Linux SEND_ZC; JVM.
+
+## No-copy send A/B v2 on Apple (2026-12-19): fair copy arm, 5 no-copy variants; only large messages gain, and little
+
+Supersedes the entry above, which is BIASED against no-copy: (1) its copy arm refilled ONE hot 64 KiB scratch buffer each send while the no-copy arm cycled 32 pool
+buffers (2 MiB working set), (2) every no-copy send paid a Block_copy'd destructor, a mutex in the hot path and in the destructor, a timestamp, and a hop to the
+global DEFAULT queue, (3) the receiver verified every byte and could be the bottleneck. Harness `benchmarks/native/nocopyab/nocopy_ab.c` (v2), `run_ab2.sh`,
+`summarize2.py`, raw rows `results-v2-laptop-2026-12-19.jsonl` (`run_ab.sh`/`summarize.py` belong to the v1 harness at ed5d56e15).
+
+**Arms.** All arms cycle the SAME ring of source buffers in the same order (working set 8 MiB; 20 MiB at 1 MiB), refill each buffer with the message pattern before every send.
+`copy` = today (`dispatch_data_create` DEFAULT, connection on USER_INITIATED global queue). `copysq` = copy with the connection on a serial queue (the fair baseline for `bc`).
+`a` = the v1 no-copy (Block_copy per message, mutex, global queue, timestamp). `bq` = per-message destructor on a dedicated serial queue, atomic flag return, no timestamp.
+`bc` = same, and the connection itself on that serial queue. `slab` = one 2 MiB region (4 MiB at 1 MiB messages) wrapped ONCE with one destructor, every message a
+`dispatch_data_create_subrange` view, region returned when all views are released, 4 (5) regions. `free` = fresh malloc'd buffer per message + `DESTRUCTOR_FREE` (no block, no pool).
+Receiver (timed runs) checks the first and last 8 bytes of each region in place so it is not the bottleneck; integrity runs check every byte. Laptop, loopback TCP,
+Network.framework, plain C (same call as the shim). Sender CPU = getrusage of the sender process (all NW threads) per MB. 7 interleaved rounds (arm order rotated per round),
+median (min-max); round 7 ran at load 18 (owner apps), visible only in the min-max tails. Percentages are against `copy`.
+
+memcpy alone (us, median): 64 B 0.002 | 1 KiB 0.009 (ring 0.013) | 64 KiB 0.50 hot / 0.84 cycling the ring | 1 MiB 11.4 hot / 13.8 ring. `dispatch_data_create` copy: 0.026 / 0.047 / 0.96 / 13.9.
+Per-message block destructor create+release: 0.15-0.21 us; subrange view: 0.02-0.035 us. A 64 KiB message costs about 10 us end to end, so the copy is at most 8% of it, at 1 MiB about 13%.
+Over loopback the kernel copies on send regardless, so these are the ceiling of what hand-over can save.
+
+| 64 B | MB/s | sender CPU ms/MB | RT p50 us |
+|---|---|---|---|
+| copy | 14 (13-14) | 145 (144-156) | 39.1 |
+| copysq | 17 (+27%) | 116 (-20%) | 38.8 |
+| a | 11 (-21%) | 238 (+64%) | 42.2 |
+| bq | 10 (-22%) | 229 (+58%) | 42.8 |
+| bc | 16 (+22%) | 122 (-16%) | 38.0 |
+| slab | 14 (0%) | 146 (+1%) | 38.9 |
+| free | 13 (-1%) | 147 (+1%) | 39.0 |
+
+| 1 KiB | MB/s | sender CPU ms/MB | RT p50 us |
+|---|---|---|---|
+| copy | 202 (86-209) | 9.64 (9.36-19.8) | 39.8 |
+| copysq | 258 (+28%) | 7.73 (-20%) | 39.4 |
+| a | 168 (-17%) | 14.99 (+55%) | 43.4 |
+| bq | 161 (-20%) | 14.62 (+52%) | 43.5 |
+| bc | 257 (+28%) | 7.82 (-19%) | 38.5 |
+| slab | 209 (+4%) | 9.31 (-3%) | 40.0 |
+| free | 206 (+2%) | 9.43 (-2%) | 39.8 |
+
+| 64 KiB | MB/s | sender CPU ms/MB | RT p50 / p99 us |
+|---|---|---|---|
+| copy | 6592 (5883-6769) | 0.287 (0.282-0.313) | 66.5 / 76.9 |
+| copysq | 6654 (+1%) | 0.288 (0%) | 64.5 / 77.3 |
+| a | 5697 (-14%) | 0.383 (+33%) | 66.8 / 76.8 |
+| bq | 5646 (-14%) | 0.380 (+32%) | 66.8 / 77.4 |
+| bc | 6770 (6352-6959) (+3%) | 0.267 (0.264-0.284) (-7%) | 67.5 / 77.9 |
+| slab | 6670 (6262-6800) (+1%) | 0.268 (0.261-0.281) (-7%) | 67.6 / 77.7 |
+| free | 6639 (+1%) | 0.272 (-5%) | 68.0 / 78.8 |
+
+| 1 MiB | MB/s | sender CPU ms/MB | RT p50 / p99 us |
+|---|---|---|---|
+| copy | 10242 (8990-10378) | 0.138 (0.137-0.154) | 308.8 / 329.3 |
+| copysq | 10167 (-1%) | 0.140 (+1%) | 308.5 / 336.4 |
+| a | 10907 (+6%) | 0.118 (-14%) | 297.6 / 318.4 |
+| bq | 10904 (+6%) | 0.119 (-14%) | 297.1 / 317.2 |
+| bc | 11048 (9912-11432) (+8%) | 0.112 (-19%) | 296.0 / 314.5 |
+| slab | 11024 (9486-11291) (+8%) | 0.114 (-17%) | 295.9 / 317.0 |
+| free | 11350 (+11%) | 0.113 (-18%) | 292.9 / 312.0 |
+
+Destructor latency (separate runs with timestamps): per-message destructors fire 95-105 us (bq) / 56-59 us (bc) after the send at 64 B-1 KiB, 170-210 us at 64 KiB, 1.9-2.0 ms at 1 MiB;
+slab regions are held until their last view completes (0.56 ms at 64 KiB, 2.3 ms at 1 MiB, 12-230 ms at 1 KiB-64 B where a region holds 2000-32768 messages), so small messages cannot recycle a region quickly.
+
+**Receive side** (server process CPU per MB, sender = copy arm; `apply` = `dispatch_data_apply` regions checked in place, `memcpy` = copy each region into a pooled buffer first, today's pattern):
+
+| size | apply MB/s | apply server CPU ms/MB | memcpy MB/s | memcpy server CPU ms/MB |
+|---|---|---|---|---|
+| 64 B | 13 | 93.7 (90.5-100) | 14 | 92.0 (89.8-105) |
+| 1 KiB | 205 | 6.06 | 206 | 6.06 |
+| 64 KiB | 6572 | 0.189 (0.187-0.277) | 6702 | 0.176 (0.171-0.229) |
+| 1 MiB | 10146 | 0.110 (0.107-0.121) | 9835 | 0.118 (0.114-0.125) |
+
+No difference up to 64 KiB (the spread is receive-callback batching, not the copy; the full-verify receiver even used less CPU at 64 KiB because slower consumption coalesces receives).
+At 1 MiB apply saves 7% receiver CPU and 3% throughput, about the memcpy cost (12-14 us of a ~100 us message).
+
+**Integrity.** Timed runs: 0 bad bytes across all 392 runs. Integrity runs (16 per variant, a/bq/bc/slab/free, bulk and round trip, every byte checked both ways, destructor overwrites the buffer or whole slab
+with 0xDD, 4-buffer pool / 2 slabs so every buffer is reused constantly, 4.59 GB each): 0 bad bytes. `free` cannot poison (the library frees); it relies on the receiver check only.
+
+**Verdict.** The first result was mostly harness bias: against the FAIR copy arm, `slab` and `bc` are not slower, they win modestly. But the rule "wins at 64 KiB or more" is only barely met:
+- At 64 KiB slab gives -7% sender CPU/MB (non-overlapping ranges) and +1% throughput (inside noise), RT latency +1 us (slightly worse, noise-level). The ceiling there is the memcpy cost, 5-8% of a message.
+- At 1 MiB slab gives -17% CPU/MB, +8% throughput, -4% RT. Real, but it is the size where a copy is 13% of the work.
+- Per-message destructors on a separate queue (`a`, `bq`) LOSE at 64 KiB (-14% throughput, +32% CPU) and below: the dispatch hop per message is the cost, not the block. Queue choice matters more than the block: `bc` (destructor on the connection's own serial queue) wins, but serializing the connection also moved 64 B-1 KiB numbers by +/-25% for the copy arm (`copysq`), so that is a threading effect, not no-copy.
+- `free` (malloc + `DESTRUCTOR_FREE`, no pool, no block) is as good as slab (+1%/-5% at 64 KiB, +11%/-18% at 1 MiB), so most of the win is available without any pool or destructor block when the message is a one-shot allocation.
+- 64 B and 1 KiB: no variant beats copy (slab/free within +/-4%); keep copying small messages.
+
+Recommendation (data, not a decision): no-copy is worth carrying forward only as slab-style pooled regions with refcounted views, used for messages >= 64 KiB, and the gain is 7% CPU at 64 KiB and 17% at 1 MiB, bounded by memcpy. It is NOT a reason for a public API change on its own. The API shape slab implies is close to buffer 7's `retain()`: a pooled region whose release runs when the last retained view is dropped, the transport hands `dispatch_data_create_subrange` views of it to NW, and the region goes back to the pool in the (single, per-region) destructor; never one destructor block per message. Receive-side no-copy (`dispatch_data_apply` over regions) is worth only at 1 MiB (-7% CPU) and needs retained region lifetime, so it is not worth it either.
