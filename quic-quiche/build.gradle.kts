@@ -10640,8 +10640,8 @@ afterEvaluate {
         // `-PpoolOutPlant` makes PoolOutPlantedLeakTests leak more runs than the class limit: the proof the gate fails a leaking class by its name.
         if (providers.gradleProperty("poolOutPlant").isPresent) systemProperty("quiche.poolOut.plant", "true")
         // `-PpoolOutPlant=<n>` keeps n runs (under the class limit): the proof that the end-of-run count is checked and not only printed.
-        val plantedRuns = providers.gradleProperty("poolOutPlant").orElse("").get().toIntOrNull()
-        if (plantedRuns != null) systemProperty("quiche.poolOut.plant.runs", plantedRuns.toString())
+        val plantedText = providers.gradleProperty("poolOutPlant").getOrElse("")
+        if (plantedText.toIntOrNull() != null) systemProperty("quiche.poolOut.plant.runs", plantedText)
         doFirst {
             poolOutDir.mkdirs()
             poolOutReport.delete()
