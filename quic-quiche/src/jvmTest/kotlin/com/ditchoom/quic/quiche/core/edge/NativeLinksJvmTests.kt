@@ -19,6 +19,7 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import com.ditchoom.udp.QnetDatagramEngine
+import org.junit.Assume.assumeTrue
 import java.lang.invoke.MethodHandle
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
@@ -27,7 +28,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
-import org.junit.Assume.assumeTrue
 
 /**
  * What the JVM's native stack opens a client's links with: the qnet engine, whose links the loop's own poller watches by descriptor
@@ -172,9 +172,18 @@ class NativeLinksJvmTests {
                 val lookup = linker.getMethod("defaultLookup").invoke(nativeLinker)
                 val find = symbolLookup.getMethod("find", String::class.java)
                 val option = Class.forName("java.lang.foreign.Linker\$Option")
-                val optionNone = java.lang.reflect.Array.newInstance(option, 0)
+                val optionNone =
+                    java.lang.reflect.Array
+                        .newInstance(option, 0)
                 val handle = linker.getMethod("downcallHandle", memorySegment, descriptor, optionNone.javaClass)
-                val of = descriptor.getMethod("of", layout, java.lang.reflect.Array.newInstance(layout, 0).javaClass)
+                val of =
+                    descriptor.getMethod(
+                        "of",
+                        layout,
+                        java.lang.reflect.Array
+                            .newInstance(layout, 0)
+                            .javaClass,
+                    )
 
                 fun bind(
                     name: String,
@@ -183,8 +192,13 @@ class NativeLinksJvmTests {
                     val symbol =
                         (find.invoke(lookup, name) as java.util.Optional<*>).orElse(null)
                             ?: error("libc has no $name")
-                    val layouts = java.lang.reflect.Array.newInstance(layout, arguments)
-                    for (i in 0 until arguments) java.lang.reflect.Array.set(layouts, i, int)
+                    val layouts =
+                        java.lang.reflect.Array
+                            .newInstance(layout, arguments)
+                    for (i in 0 until arguments) {
+                        java.lang.reflect.Array
+                            .set(layouts, i, int)
+                    }
                     return handle.invoke(nativeLinker, symbol, of.invoke(null, int, layouts), optionNone) as MethodHandle
                 }
                 return try {
