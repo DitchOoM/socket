@@ -108,7 +108,8 @@ private sealed interface Arming {
 internal class NwDatagramLink(
     private val connection: nw_connection_t,
     private val peer: PeerKey,
-) : DatagramLink, StatesEarlyRefusal {
+) : DatagramLink,
+    StatesEarlyRefusal {
     override val earlyRefusal: EarlyRefusal = EarlyRefusal.NotGiven
 
     private val wake = LoopWake()

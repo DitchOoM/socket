@@ -75,7 +75,8 @@ internal class QnetDatagramLink(
     private val spec: LinkSpec,
     private val factory: BufferFactory,
     maxCachedPeers: Int,
-) : DatagramLink, StatesEarlyRefusal {
+) : DatagramLink,
+    StatesEarlyRefusal {
     override val earlyRefusal: EarlyRefusal = EarlyRefusal.OnALaterSend
 
     private var socket: MadeSocket.Ready = first
