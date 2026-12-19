@@ -8,6 +8,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.flow.Flow
 
@@ -54,7 +55,7 @@ internal suspend fun <R> TcpListener.Companion.bindLoopback(
     options: TcpOptions = TcpOptions.Default,
     reach: Reach = Reach.Os,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R> = bindTcp(loopbackAt(port), config, backlog = backlogOf(backlog), tls = tls, options = options, reach = reach, block = block)
+): Outcome<R> = bindTcp(loopbackAt(port), config, backlogOf(backlog), OnThrow.Cut, tls, options, reach, block)
 
 /** [LOOPBACK_V4] on [port], 0 being a port the system gives. */
 internal fun loopbackAt(port: Int): BindTo =

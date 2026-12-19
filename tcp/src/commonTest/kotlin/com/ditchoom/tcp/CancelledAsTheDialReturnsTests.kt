@@ -42,7 +42,7 @@ class CancelledAsTheDialReturnsTests {
             launch {
                 caller = currentCoroutineContext().job
                 // A caller that was given the socket closes it, as every caller must.
-                TcpConnection.connect(Dial("example.test", 7000), config, reach = Reach.Through(network)).fold({ it.close() }) { }
+                TcpConnection.connect(Dial("example.test", 7000), config, ClientTls.Plaintext, TcpOptions.Default, Reach.Through(network)).fold({ it.close() }) { }
             }.join()
             assertTrue(!socket.isOpen, "the connected socket was dropped open")
         }
