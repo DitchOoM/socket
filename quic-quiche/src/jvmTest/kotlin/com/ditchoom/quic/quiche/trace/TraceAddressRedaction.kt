@@ -50,6 +50,7 @@ internal object TraceAddressRedaction {
             // An operation's stage, a hand-off, the send gate, a wake and the driver's actions name no address.
             is TraceEvent.Op, is TraceEvent.HandOff, is TraceEvent.SendGate, is TraceEvent.Wake,
             is TraceEvent.StreamWrite, is TraceEvent.CloseAsked, is TraceEvent.Pass, is TraceEvent.IdIssued,
+            is TraceEvent.StreamOwed, is TraceEvent.AcksAtClose,
             -> emptyList()
         }
 
@@ -91,6 +92,7 @@ internal object TraceAddressRedaction {
                 is TraceEvent.TrafficSecretsRefused, is TraceEvent.TimerFired,
                 is TraceEvent.Op, is TraceEvent.HandOff, is TraceEvent.SendGate, is TraceEvent.Wake,
                 is TraceEvent.StreamWrite, is TraceEvent.CloseAsked, is TraceEvent.Pass, is TraceEvent.IdIssued,
+                is TraceEvent.StreamOwed, is TraceEvent.AcksAtClose,
                 -> event
             }
 

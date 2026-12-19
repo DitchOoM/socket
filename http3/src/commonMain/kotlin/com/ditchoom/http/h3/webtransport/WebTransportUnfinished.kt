@@ -4,7 +4,10 @@ package com.ditchoom.http.h3.webtransport
 
 import com.ditchoom.quic.QuicStreamUnfinished
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.group
 import com.ditchoom.transport.Unfinished
 import com.ditchoom.transport.UnfinishedWhy
 
@@ -32,5 +35,14 @@ class WebTransportUnfinished internal constructor(
     val sessions: List<WebTransportSessionUnfinished>,
     val datagramsNotSent: Int,
 ) : Unfinished {
+    override fun describe(out: FactWriter) {
+        for (session in sessions) {
+            out.group("session${session.id.connectStream.id}", Shown("WebTransportSession")) {
+                session.streams.forEach { it.describe(this) }
+            }
+        }
+        out.put("datagramsNotSent", datagramsNotSent)
+    }
+
     override fun toString(): String = "WebTransportUnfinished($at, $why, sessions=${sessions.size}, datagramsNotSent=$datagramsNotSent)"
 }

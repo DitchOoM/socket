@@ -31,6 +31,7 @@ import com.ditchoom.quic.quiche.core.edge.VirtualPair
 import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.takenOnto
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
@@ -39,11 +40,14 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.UnfinishedWhy
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -82,6 +86,7 @@ class Http3OwnerVirtualTest {
     ) {
         val connection = CompletableDeferred<Http3Connection>()
         val handlerStarted = CompletableDeferred<Unit>()
+        val stuckStarted = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val clientEnd = CompletableDeferred<Unit>()
         var handled = 0
@@ -102,7 +107,8 @@ class Http3OwnerVirtualTest {
         body: suspend Drain.() -> Unit,
     ) {
         val clock = ManualClock()
-        val config = clock.config()
+        // The owner's ending work runs on the test's own loop, which the pair's passes step: the order of an end is the test's.
+        val config = clock.config().withEndWork(currentCoroutineContext()[ContinuationInterceptor] as CoroutineDispatcher)
         val accepted = async { pair.accept() }
         pair.runUntil(within = 60.seconds) { accepted.isCompleted }
         val server = accepted.await().public()
@@ -118,6 +124,9 @@ class Http3OwnerVirtualTest {
                         drain.handlerStarted.complete(Unit)
                         drain.release.await()
                         response.send(200, body = chunk("finished"))
+                    } else if (request.path == "/stuck") {
+                        drain.stuckStarted.complete(Unit)
+                        awaitCancellation()
                     } else {
                         response.send(200)
                     }
@@ -174,6 +183,40 @@ class Http3OwnerVirtualTest {
                 assertEquals(200, slowStatus)
                 assertEquals("finished", slowBody, "the request in flight finished whole")
                 assertEquals(ShutdownReport.Clean, ending.await(), "nothing was left")
+            }
+        }
+
+    @Test
+    fun aDrainSaysGoAwayTwiceLetsTheRequestInFlightFinishAndReportsTheStuckOneLimitReached() =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            drained(pair) {
+                pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted }
+                val stuck = async { runCatching { h3.request(Http3Request("GET", "localhost", "/stuck")).close() } }
+                pair.runUntil(within = 30.seconds) { stuckStarted.isCompleted }
+                // A rolling deploy's drain: opens are refused at once, and the connection's own graceful end follows, with its goodbye.
+                val draining = async { owner.drain(over = 10.seconds, each = Shutdown.Graceful(60.seconds)) }
+                pair.runUntil(within = 30.seconds) { h3.goAway.value != null && clock.sleepingWithin(1.seconds) }
+                assertEquals((1L shl 62) - 4, h3.goAway.value, "the first GOAWAY names the largest client-initiated stream id")
+                assertEquals(ScopeEnd.Drained, owner.refusal()?.by, "the drain refuses opens")
+                clock.advance(10.seconds)
+                pair.runUntil(within = 30.seconds) { h3.goAway.value == 8L }
+                assertEquals(8L, h3.goAway.value, "the second GOAWAY names the first stream id the server did not see")
+                release.complete(Unit)
+                pair.runUntil(within = 30.seconds) { slowStatus != -1 }
+                assertEquals("finished", slowBody, "the request in flight finished whole")
+                assertFalse(draining.isCompleted, "the stuck request still holds the drain")
+                // The limit passes on the config's clock: what is left is cut and named.
+                clock.advance(60.seconds)
+                pair.runUntil(within = 30.seconds) { draining.isCompleted }
+                val report = assertIs<ShutdownReport.Incomplete>(draining.await())
+                val http3 = report.unfinished.filterIsInstance<Http3Unfinished>().single()
+                assertEquals(UnfinishedWhy.LimitReached, http3.why)
+                assertEquals(
+                    listOf<Http3RequestUnfinished>(Http3RequestUnfinished.NotSent(QuicStreamId(4))),
+                    http3.requests,
+                    "only the stuck request is left, and no byte of its response left",
+                )
+                stuck.cancel()
             }
         }
 

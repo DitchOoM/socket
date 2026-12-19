@@ -53,6 +53,7 @@ import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.ResumeTrailEvents
 import com.ditchoom.testkit.flight.captureNow
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.trace.EndedLoop
@@ -679,7 +680,9 @@ class SharedClientLoopTests {
         private val released: java.util.concurrent.CountDownLatch,
     ) : LoopWork() {
         override fun run(port: LoopPort<LoopWork, ConnEnd>) {
-            if (!released.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw AssertionError("the connect never held its share")
+            holdingALoopOnPurpose("the fixture holds the loop's pass so the connect holds its share before the pass throws") {
+                if (!released.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw AssertionError("the connect never held its share")
+            }
         }
 
         override fun gone(end: ConnEnd) = Unit

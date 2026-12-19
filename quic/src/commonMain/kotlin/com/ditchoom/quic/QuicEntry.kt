@@ -1,6 +1,9 @@
 package com.ditchoom.quic
 
 import com.ditchoom.io.IoDsl
+import com.ditchoom.sansio.Where
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.OnThrow
 
 /**
  * What a connect came to: the connection, or for the block form what the block made of it, with how the race over the
@@ -119,12 +122,21 @@ interface QuicListener {
     suspend fun accept(): QuicAccept
 
     /**
-     * Runs [handler] once for every connection, with the connection as its receiver, placed by the library, and returns
-     * once the listener closed and every handler returned. When [handler] returns or throws, its connection's open
-     * plain-form streams are reset and the connection closes: gracefully after a return, at once after a throw. A
-     * handler that throws ends only its own connection.
+     * Runs [handler] once for every connection, with the connection as its receiver. Each connection belongs to the owner
+     * [group] picks for it before its handler runs (by default [QuicArrival.owner]: the owner that bound this listener), and
+     * a throw out of [handler] ends it as that owner's [OnThrow] says (`owner.group(onThrow = ...)` sets one for a group). When
+     * [handler] returns or throws, its connection's open plain-form streams are reset and the connection closes: gracefully
+     * after a return, at once after a throw under [OnThrow.Cut]. [onDrain] runs on a connection when its owner drains it, right
+     * before its graceful end: your own "please move" for raw QUIC (HTTP/3 and WebTransport say theirs on the wire themselves). A throw out
+     * of [onDrain] is told to the observer (`ScopeDrainThrew`, naming the connection and the cause) and changes nothing else: the
+     * goodbye follows whatever the owner's [OnThrow] says.
+     * A handler that throws ends only its own connection. Returns once the listener closed and every handler returned.
      */
-    suspend fun serve(handler: @IoDsl suspend QuicConnection.() -> Unit)
+    suspend fun serve(
+        group: (QuicArrival) -> ConnectionScope = { it.owner },
+        onDrain: suspend QuicConnection.() -> Unit = {},
+        handler: @IoDsl suspend QuicConnection.() -> Unit,
+    )
 
     /**
      * Stops accepting: a new client's Initial is dropped, and [accept] answers what was offered already, then
@@ -148,4 +160,19 @@ sealed interface QuicAccept {
 
     /** The listener closed: no connection comes any more. */
     data object Closed : QuicAccept
+}
+
+/**
+ * One accepted connection, before its handler runs: what [QuicListener.serve]'s `group` chooses an owner by. The connection is
+ * not handed to the chooser: it belongs to no owner yet.
+ */
+class QuicArrival internal constructor(
+    /** 0 for the first connection this listener accepted, then 1, 2, and so on. */
+    val number: Long,
+    /** What the connection's facts are named by (`quic#12`). */
+    val at: Where.Link,
+    /** The owner that bound the listener: where a connection goes unless `group` says otherwise. */
+    val owner: ConnectionScope,
+) {
+    override fun toString(): String = "QuicArrival(#$number, $at)"
 }

@@ -57,6 +57,26 @@ data class ScopeShutdownEnded internal constructor(
 }
 
 /**
+ * One thing an owner's end left undelivered, in its own transport's typed account ([Unfinished.describe]): its item, why it was
+ * left, and each count and per-stream or per-request split its protocol keeps. Told once per [unfinished], with the owner's end
+ * or when the connection ended alone, so a report that is not [ShutdownReport.Clean] explains itself from one run.
+ */
+@ConsistentCopyVisibility
+data class ScopeUnfinishedTold internal constructor(
+    override val at: Where,
+    val unfinished: Unfinished,
+) : Fact(),
+    ScopeObserved {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("item", Shown(unfinished.at.toString()))
+        out.put("why", Shown(unfinished.why.toString()))
+        unfinished.describe(out)
+    }
+}
+
+/**
  * One held [item] of an owner's end was taken: its end finished and its slot is free. [why] is what cut it short (the graceful
  * limit, an overtaking immediate shutdown, a throw...), or null when it ended in time with nothing left; [unfinished] and [unseen]
  * count what it left. Told once per item: the progress of a drain or a shutdown.
@@ -77,5 +97,25 @@ data class ScopeItemEnded internal constructor(
         out.put("unfinished", unfinished)
         out.put("unseen", unseen)
         out.put("why", Shown(why?.toString() ?: "InTime"))
+    }
+}
+
+/**
+ * The `onDrain` of the connection [item] threw [cause]. The throw changes nothing about the connection's end: its graceful goodbye
+ * follows whatever the owner's [OnThrow] says (a drain asks for a graceful end, and `onDrain` is only the app's "please move").
+ * Told once per connection, before its [ScopeItemEnded].
+ */
+@ConsistentCopyVisibility
+data class ScopeDrainThrew internal constructor(
+    override val at: Where,
+    val item: Where.Link,
+    val cause: Throwable,
+) : Fact(),
+    ScopeObserved {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("item", Shown(item.toString()))
+        out.put("cause", cause)
     }
 }

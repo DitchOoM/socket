@@ -11,14 +11,18 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.WhenFull
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -37,7 +41,10 @@ import kotlin.time.Duration.Companion.seconds
  */
 class ConnectionScopeTests {
     private val clock = ManualClock()
-    private val config = clock.config()
+
+    /** The owner's ending work runs here, on the test's own scheduler: every step of an end is ordered by the test, not by threads. */
+    private val endWork = StandardTestDispatcher()
+    private val config = clock.config().withEndWork(endWork)
     private val log = EventLog()
 
     private fun fake(
@@ -53,7 +60,7 @@ class ConnectionScopeTests {
 
     @Test
     fun theBlockReturnsItsValueOnlyAfterEverythingOnItEndedGracefully() =
-        runTest {
+        runTest(endWork) {
             val a = fake("a")
             var owner: ConnectionScope? = null
             val result =
@@ -74,7 +81,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aGracefulShutdownStartsTheNewestFirstAndNeverCutsAnything() =
-        runTest {
+        runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             val a = fake("a")
             val b = fake("b")
@@ -96,7 +103,7 @@ class ConnectionScopeTests {
 
     @Test
     fun anImmediateShutdownWaitsForNobodyAndNamesWhatDidNotArrive() =
-        runTest {
+        runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             val a =
                 fake(
@@ -123,7 +130,7 @@ class ConnectionScopeTests {
 
     @Test
     fun theReportListsEachItemOfEachConnectionInTheWordsOfItsLayer() =
-        runTest {
+        runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             scope.hold(fake("tcp#1", leaves = listOf("w1" to TcpDelivery.NotSent, "w2" to TcpDelivery.NotSent)))
             scope.hold(fake("tcp#2", leaves = listOf("w3" to TcpDelivery.SentNoAck)))
@@ -142,11 +149,11 @@ class ConnectionScopeTests {
 
     @Test
     fun theGracefulLimitCutsWhatIsLeftAndTheReportSaysLimitReached() =
-        runTest {
+        runTest(endWork) {
             val stuck = fake("stuck", leaves = listOf("m" to TcpDelivery.SentNoAck))
             val fine = fake("fine")
-            // The closer runs on its own thread: releasing the fake does not mean the owner has taken its end yet. The clock moves
-            // only after the owner told that item's end, or the limit could pass first and (rightly) cut it.
+            // Releasing the fake does not mean the owner has taken its end yet. The clock moves only after the owner told that
+            // item's end, or the limit could pass first and (rightly) cut it.
             val fineTaken = CompletableDeferred<ScopeItemEnded>()
             val watched = config.observe(Scopes.Info, Observer { if (it is ScopeItemEnded && it.item == fine.at) fineTaken.complete(it) })
             val scope = ConnectionScope(CoroutineScope(Job()), watched)
@@ -167,8 +174,22 @@ class ConnectionScopeTests {
         }
 
     @Test
+    fun theOwnersEndingWorkRunsOnTheDispatcherTheConfigGives() =
+        runTest(endWork) {
+            val counting = CountingDispatcher(endWork)
+            val scope = ConnectionScope(CoroutineScope(Job()), config.withEndWork(counting))
+            val a = fake("a")
+            scope.hold(a)
+            val report = async(start = CoroutineStart.UNDISPATCHED) { scope.shutdown(Shutdown.Graceful(5.seconds)) }
+            a.gracefulStarted.await()
+            a.release.complete(Unit)
+            assertSame(ShutdownReport.Clean, report.await())
+            assertTrue(counting.dispatched > 0, "the end ran on the dispatcher the config gave, not on a thread of the library's own")
+        }
+
+    @Test
     fun anEndStillRunningWhenTheLimitPassesIsCutAndTheReportSaysLimitReached() =
-        runTest {
+        runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             val late = fake("late", leaves = listOf("m" to TcpDelivery.SentNoAck))
             scope.hold(late)
@@ -183,7 +204,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aSecondShutdownIsTheSameShutdownAndAnImmediateOneOvertakesTheGracefulOne() =
-        runTest {
+        runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             val a = fake("a", leaves = listOf("m" to TcpDelivery.NotSent))
             scope.hold(a)
@@ -203,7 +224,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aCancelledBlockLeavesAtOnceAndTheGoodbyeIsGracefulInTheBackground() =
-        runTest {
+        runTest(endWork) {
             val a = fake("a", leaves = listOf("m" to TcpDelivery.NotSent))
             val inside = CompletableDeferred<ConnectionScope>()
             val caller =
@@ -228,7 +249,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aCancelledBlocksGoodbyeStillHasItsLimit() =
-        runTest {
+        runTest(endWork) {
             val a = fake("a", leaves = listOf("m" to TcpDelivery.SentNoAck))
             val inside = CompletableDeferred<ConnectionScope>()
             val caller =
@@ -249,7 +270,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aThrowInTheBlockReachesTheCallerAtOnceAndEachThingEndsAsItsOwnSettingSays() =
-        runTest {
+        runTest(endWork) {
             val cut = fake("cut", OnThrow.Cut, leaves = listOf("m" to TcpDelivery.NotSent))
             val finish = fake("finish", OnThrow.Finish)
             val inside = CompletableDeferred<ConnectionScope>()
@@ -281,7 +302,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aScopeWhoseDefaultIsFinishEndsEverythingGracefullyWhenItsBlockThrows() =
-        runTest {
+        runTest(endWork) {
             val a = fake("a", OnThrow.Finish)
             val inside = CompletableDeferred<ConnectionScope>()
             assertFailsWith<IllegalStateException> {
@@ -301,7 +322,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aChildEndsFirstAndItsEndNeverEndsItsParent() =
-        runTest {
+        runTest(endWork) {
             val outerThing = fake("outer")
             val innerThing = fake("inner")
             val outerScope = CompletableDeferred<ConnectionScope>()
@@ -330,7 +351,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aParentsEndEndsEveryChildAndTheChildSeesWhy() =
-        runTest {
+        runTest(endWork) {
             val parent = ConnectionScope(CoroutineScope(Job()), config)
             val mine = fake("mine")
             val theirs = fake("theirs")
@@ -349,7 +370,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aThrowInAnInnerBlockCutsOnlyTheInnerScopeAndTheOuterGoesOn() =
-        runTest {
+        runTest(endWork) {
             val outerThing = fake("outer")
             val innerThing = fake("inner", OnThrow.Cut, leaves = listOf("m" to TcpDelivery.NotSent))
             val parent = ConnectionScope(CoroutineScope(Job()), config)
@@ -368,7 +389,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aParentsBlockThrowingEndsItsChildrenPerTheirOwnSettings() =
-        runTest {
+        runTest(endWork) {
             val inChild = fake("child-thing", OnThrow.Cut, leaves = listOf("m" to TcpDelivery.SentNoAck))
             val parentScope = CompletableDeferred<ConnectionScope>()
             assertFailsWith<IllegalStateException> {
@@ -386,7 +407,7 @@ class ConnectionScopeTests {
 
     @Test
     fun anOpenOnAnEndedOwnerIsRefusedWithScopeEndedAndANestedScopeOnItStartsEnded() =
-        runTest {
+        runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             assertNull(scope.refusal())
             assertSame(ShutdownReport.Clean, scope.shutdown())
@@ -403,7 +424,7 @@ class ConnectionScopeTests {
 
     @Test
     fun anOwnerThatIsEndingRefusesNewOpensAtOnceAndKeepsTheOnesInFlight() =
-        runTest {
+        runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             val a = fake("a")
             scope.hold(a)
@@ -419,7 +440,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aDrainStartsTheOldestFirstAndSpreadsTheStartsEvenlyOverTheTime() =
-        runTest {
+        runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             val oldest = fake("oldest")
             val middle = fake("middle")
@@ -447,7 +468,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aDrainEndsAtMostOverPlusTheEachLimitAfterItBegan() =
-        runTest {
+        runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             val first = fake("first")
             val last = fake("last", leaves = listOf("m" to TcpDelivery.SentNoAck))
@@ -469,7 +490,7 @@ class ConnectionScopeTests {
 
     @Test
     fun theEndOfTheCoroutineScopeEndsAStoredOwnerInTheBackgroundAsWhenScopeEndsSays() =
-        runTest {
+        runTest(endWork) {
             val job = Job()
             val owner = ConnectionScope(CoroutineScope(job), config, whenScopeEnds = Shutdown.Graceful(2.seconds))
             val a = fake("a")
@@ -483,8 +504,8 @@ class ConnectionScopeTests {
 
     @Test
     fun theOwnerCarriesItsConfigAndItsOnThrowToGroupsAndNestedScopesUnlessTheyNameTheirOwn() =
-        runTest {
-            val other = clock.config().withNoDelay()
+        runTest(endWork) {
+            val other = config.withNoDelay()
             val owner = ConnectionScope(CoroutineScope(Job()), config, OnThrow.Finish)
             assertSame(config, owner.config)
             val inherited = owner.group()
@@ -501,7 +522,7 @@ class ConnectionScopeTests {
 
     @Test
     fun anOwnerTellsWhenItBeganAndWhatItsEndLeft() =
-        runTest {
+        runTest(endWork) {
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
             val watched = config.observe(Scopes.Info, recorder)
             val scope = ConnectionScope(CoroutineScope(Job()), watched)
@@ -515,14 +536,16 @@ class ConnectionScopeTests {
             assertEquals(1, item.unfinished)
             assertSame(UnfinishedWhy.Immediate, item.why)
             assertTrue(item.item.toString().contains("a"))
-            val ended = assertIs<ScopeShutdownEnded>(facts[2])
+            val told = assertIs<ScopeUnfinishedTold>(facts[2])
+            assertTrue(told.toString().contains("item=a, why=Immediate, m=NotSent"), "the fact carries the item's own account: $told")
+            val ended = assertIs<ScopeShutdownEnded>(facts[3])
             assertEquals(1, ended.unfinished)
             assertTrue(asked.at.toString().startsWith("scope#"))
         }
 
     @Test
     fun aShutdownThatHangsShowsAsStillWaitingOnTheOwnerShutdown() =
-        runTest {
+        runTest(endWork) {
             val told = CompletableDeferred<StillWaiting>()
             val watched = config.observe(Tcp.Warning, Observer { fact -> if (fact is StillWaiting) told.complete(fact) })
             val scope = ConnectionScope(CoroutineScope(Job()), watched)
@@ -544,7 +567,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aConnectionThatLeavesOnItsOwnIsNotEndedAgainAndItsSlotIsReused() =
-        runTest {
+        runTest(endWork) {
             val scope = ConnectionScope(CoroutineScope(Job()), config)
             val gone = fake("gone")
             val stays = fake("stays")
@@ -560,7 +583,7 @@ class ConnectionScopeTests {
 
     @Test
     fun aCloseThatThrowsIsCloseFailedAndTheOthersStillClose() =
-        runTest {
+        runTest(endWork) {
             val bad =
                 object : Owned {
                     override val at =
@@ -596,4 +619,20 @@ class ConnectionScopeTests {
             assertNotNull(why.failure)
             assertContentEquals(listOf("graceful:good"), log.all)
         }
+}
+
+/** [inner] counting what is dispatched through it. */
+private class CountingDispatcher(
+    private val inner: CoroutineDispatcher,
+) : CoroutineDispatcher() {
+    var dispatched = 0
+        private set
+
+    override fun dispatch(
+        context: CoroutineContext,
+        block: Runnable,
+    ) {
+        dispatched++
+        inner.dispatch(context, block)
+    }
 }

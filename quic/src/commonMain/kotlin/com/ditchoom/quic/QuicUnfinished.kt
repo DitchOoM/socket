@@ -4,7 +4,10 @@ package com.ditchoom.quic
 
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.group
 import com.ditchoom.transport.Unfinished
 import com.ditchoom.transport.UnfinishedWhy
 
@@ -25,6 +28,15 @@ class QuicStreamUnfinished(
     val delivery: QuicStreamDelivery.Undelivered
         get() = if (sentNoAck.inWholeBytes > 0L || acked.inWholeBytes > 0L) QuicStreamDelivery.SentNoAck else QuicStreamDelivery.NotSent
 
+    /** One group per stream, in the words of [QuicStreamUnfinished]'s counts. */
+    fun describe(out: FactWriter) {
+        out.group("stream${id.id}", Shown("QuicStream")) {
+            put("notSent", notSent)
+            put("sentNoAck", sentNoAck)
+            put("acked", acked)
+        }
+    }
+
     override fun toString(): String = "QuicStreamUnfinished($id, notSent=$notSent, sentNoAck=$sentNoAck, acked=$acked)"
 }
 
@@ -41,5 +53,10 @@ class QuicUnfinished
         val streams: List<QuicStreamUnfinished>,
         val datagramsNotSent: Int,
     ) : Unfinished {
+        override fun describe(out: FactWriter) {
+            streams.forEach { it.describe(out) }
+            out.put("datagramsNotSent", datagramsNotSent)
+        }
+
         override fun toString(): String = "QuicUnfinished($at, $why, streams=${streams.size}, datagramsNotSent=$datagramsNotSent)"
     }

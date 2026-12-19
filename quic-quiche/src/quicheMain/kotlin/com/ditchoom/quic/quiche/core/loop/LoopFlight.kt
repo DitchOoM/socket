@@ -35,6 +35,7 @@ internal class LoopFlight(
                 FlightKind.OpPark, FlightKind.OpWake, FlightKind.OpResume, FlightKind.OpComplete, FlightKind.OpEnd,
                 FlightKind.NetworkEvent, FlightKind.QuichePathEvent, FlightKind.ConnEnd, FlightKind.DatagramDropped,
                 FlightKind.PacingClockMismatch, FlightKind.StreamWrite, FlightKind.CloseAsked, FlightKind.PassEnded, FlightKind.IdIssued,
+                FlightKind.CloseOwed, FlightKind.CloseOwedSplit, FlightKind.CloseAcks, FlightKind.CloseAcksCounts,
                 FlightKind.HandlerHeld, FlightKind.HandlerMoved,
                 -> Unit
             }

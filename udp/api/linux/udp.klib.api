@@ -1011,6 +1011,7 @@ final class com.ditchoom.udp/LinkUnfinished : com.ditchoom.transport/Unfinished 
     final fun component2(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.udp/LinkUnfinished.component2|component2(){}[0]
     final fun component3(): kotlin/Int // com.ditchoom.udp/LinkUnfinished.component3|component3(){}[0]
     final fun component4(): kotlin.collections/List<com.ditchoom.udp/PeerNotSent> // com.ditchoom.udp/LinkUnfinished.component4|component4(){}[0]
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.udp/LinkUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/LinkUnfinished.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.udp/LinkUnfinished.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.udp/LinkUnfinished.toString|toString(){}[0]

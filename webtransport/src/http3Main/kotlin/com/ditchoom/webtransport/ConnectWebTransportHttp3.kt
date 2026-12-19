@@ -42,11 +42,15 @@ internal suspend fun ConnectionScope.dialOverHttp3(
     quicOptions: QuicOptions,
     config: TransportConfig,
     onThrow: OnThrow,
-): Outcome<DialedWebTransport> {
-    val target = parseWebTransportUrl(url)
-    return connectHttp3(Quiche, target.host, target.port, quicOptions, config, onThrow, webTransport = WebTransportUse.On())
-        .fold({ connection -> connection.sessionTo(target) }, { Outcome.failed(it) })
-}
+): Outcome<DialedWebTransport> =
+    when (val parsed = parseWebTransportUrl(url)) {
+        is ParsedUrl.Invalid -> Outcome.failed(WebTransportRejected(WebTransportFailure.InvalidUrl(url, parsed.problem)))
+        is ParsedUrl.Valid -> {
+            val target = parsed.target
+            connectHttp3(Quiche, target.host, target.port, quicOptions, config, onThrow, webTransport = WebTransportUse.On())
+                .fold({ connection -> connection.sessionTo(target) }, { Outcome.failed(it) })
+        }
+    }
 
 /** The one session on [this] connection to [target]; a connection that made none is closed, so it does not wait on its owner for nothing. */
 private suspend fun Http3Connection.sessionTo(target: WebTransportTarget): Outcome<DialedWebTransport> {
@@ -137,20 +141,28 @@ private class WebTransportTarget(
     val path: String,
 )
 
+/** A WebTransport URL as parsed: the dial target, or what is wrong with it. */
+private sealed interface ParsedUrl {
+    class Valid(
+        val target: WebTransportTarget,
+    ) : ParsedUrl
+
+    class Invalid(
+        val problem: WebTransportUrlProblem,
+    ) : ParsedUrl
+}
+
 /** A WebTransport URL is `https://host[:port]/path` (draft-ietf-webtrans-http3 §3): the dial target, the `:authority` as written, the path. */
-private fun parseWebTransportUrl(url: String): WebTransportTarget {
+private fun parseWebTransportUrl(url: String): ParsedUrl {
     val scheme = "https://"
-    require(url.startsWith(scheme)) { "WebTransport URL must be https://host[:port]/path, got: $url" }
+    if (!url.startsWith(scheme)) return ParsedUrl.Invalid(WebTransportUrlProblem.NotHttps)
     val rest = url.substring(scheme.length)
     val slash = rest.indexOf('/')
     val authority = if (slash >= 0) rest.substring(0, slash) else rest
     val path = if (slash >= 0) rest.substring(slash) else "/"
-    require(authority.isNotEmpty()) { "WebTransport URL has no authority: $url" }
+    if (authority.isEmpty()) return ParsedUrl.Invalid(WebTransportUrlProblem.NoAuthority)
     val colon = authority.lastIndexOf(':')
-    return if (colon >= 0 && authority.indexOf(']') < colon) {
-        val port = requireNotNull(authority.substring(colon + 1).toIntOrNull()) { "WebTransport URL has an invalid port: $url" }
-        WebTransportTarget(authority.substring(0, colon), port, authority, path)
-    } else {
-        WebTransportTarget(authority, 443, authority, path)
-    }
+    if (colon < 0 || authority.indexOf(']') > colon) return ParsedUrl.Valid(WebTransportTarget(authority, 443, authority, path))
+    val port = authority.substring(colon + 1).toIntOrNull() ?: return ParsedUrl.Invalid(WebTransportUrlProblem.InvalidPort)
+    return ParsedUrl.Valid(WebTransportTarget(authority.substring(0, colon), port, authority, path))
 }

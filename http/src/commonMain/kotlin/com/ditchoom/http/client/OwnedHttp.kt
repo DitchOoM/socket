@@ -97,7 +97,12 @@ internal class OwnedHttp(
     /** Over: the pool leaves its owner, its coroutines end, its error bodies are released. [why] says what cut what the pool still owed. */
     private fun finish(why: (Pool.Owing) -> UnfinishedWhy): OwnedEnd {
         val was = held.exchange(Placement.Nowhere)
-        if (was is Placement.Held) was.owner.leave(was.place)
+        val end = endOf(why)
+        if (was is Placement.Held) was.owner.leave(was.place, end)
+        return end
+    }
+
+    private fun endOf(why: (Pool.Owing) -> UnfinishedWhy): OwnedEnd {
         if (!finished.compareAndSet(expectedValue = false, newValue = true)) return OwnedEnd.Clean
         val owing = core.pool.owing()
         core.scope.cancel()

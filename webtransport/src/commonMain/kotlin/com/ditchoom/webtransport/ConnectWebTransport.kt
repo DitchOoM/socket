@@ -40,7 +40,7 @@ class WebTransportRejected(
  * its connection's; in the browser it is the platform's `WebTransport`, whose pooling [WebTransportOptions.allowPooling] asks for.
  * More than one session on one connection is the HTTP/3 module's `connectHttp3` with `Http3Connection.connectWebTransport`.
  *
- * @throws IllegalArgumentException if [url] is not `https://host[:port]/path`.
+ * A [url] that is not `https://host[:port]/path` is answered as [WebTransportFailure.InvalidUrl], and nothing is dialed.
  */
 suspend fun ConnectionScope.connectWebTransport(
     url: String,

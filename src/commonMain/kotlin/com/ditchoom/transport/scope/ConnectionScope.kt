@@ -2,8 +2,10 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ScopeEnd
@@ -47,7 +49,7 @@ import kotlin.time.Duration.Companion.seconds
  * net.shutdown(Shutdown.Graceful(5.seconds))               // Clean, or Incomplete with what did not arrive
  * ```
  */
-@OptIn(InternalSocketApi::class)
+@OptIn(InternalSocketApi::class, InternalIoApi::class)
 class ConnectionScope private constructor(
     /** The config every open on this owner uses unless the open names its own. */
     val config: TransportConfig,
@@ -75,6 +77,9 @@ class ConnectionScope private constructor(
     private val done = CompletableDeferred<ShutdownReport>()
     private val tie = AtomicReference<DisposableHandle?>(null)
     private val inParent = AtomicReference<Placed?>(null)
+
+    /** Where this owner's ending work runs: the config's [TransportConfig.endWork]. */
+    private val closers = CoroutineScope(SupervisorJob() + config.endWork + CoroutineName("scope-closers"))
 
     init {
         if (birth is ScopeState.Ended) {
@@ -156,10 +161,31 @@ class ConnectionScope private constructor(
         return ScopeEnded(by)
     }
 
+    /**
+     * The `onDrain` of [item], one of this owner's connections, threw [cause]: told to the observer as [ScopeDrainThrew]. The
+     * connection's graceful end follows either way.
+     */
+    @InternalSocketApi
+    fun drainThrew(
+        item: Where.Link,
+        cause: Throwable,
+    ) {
+        config.watch.tell(Scopes, Level.Warning) { ScopeDrainThrew(at, item, cause) }
+    }
+
     /** [held] ended on its own: its place is free again. Nothing when the owner's end already took it. */
     @InternalSocketApi
     fun leave(held: Placed) {
         table.leave(held)
+    }
+
+    /** [held] ended on its own with [end]: its place is free again, and what it left is told, unless the owner's end took it (and tells it). */
+    @InternalSocketApi
+    fun leave(
+        held: Placed,
+        end: OwnedEnd,
+    ) {
+        if (table.leave(held)) tellUnfinished(end)
     }
 
     // ---- ending ---------------------------------------------------------------------------------------------------
@@ -324,7 +350,13 @@ class ConnectionScope private constructor(
         config.watch.tell(Scopes, if (end.unfinished.isEmpty() && end.unseen == 0) Level.Info else Level.Warning) {
             ScopeItemEnded(at, owned.at, end.unfinished.size, end.unseen, end.unfinished.firstOrNull()?.why)
         }
+        tellUnfinished(end)
         return end
+    }
+
+    /** Each thing [end] left, in its own typed account: one fact per thing, built only when somebody watches. */
+    private fun tellUnfinished(end: OwnedEnd) {
+        for (one in end.unfinished) config.watch.tell(Scopes, Level.Warning) { ScopeUnfinishedTold(at, one) }
     }
 
     /** [graceful] until the owner's limit passes or an immediate end overtakes it; then it is cancelled and [Owned.endImmediately] runs. */
@@ -451,9 +483,6 @@ class ConnectionScope private constructor(
         /** A shutdown still going after this long is told to the observer as a wait. */
         private val STILL_WAITING_AFTER: Duration = 30.seconds
 
-        /** The library's one background scope: the only place running work outlives the caller that no longer waits for it. */
-        private val closers = CoroutineScope(SupervisorJob() + blockingWork + CoroutineName("scope-closers"))
-
         fun forBlock(
             config: TransportConfig,
             onThrow: OnThrow,
@@ -466,6 +495,9 @@ private class CloseFailedUnfinished(
     override val at: Where.Link,
     override val why: UnfinishedWhy,
 ) : Unfinished {
+    /** What is told of a close that threw is its [why], which the fact carries. */
+    override fun describe(out: FactWriter) = Unit
+
     companion object {
         fun end(
             at: Where.Link,

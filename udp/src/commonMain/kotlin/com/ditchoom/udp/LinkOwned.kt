@@ -7,9 +7,12 @@ import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.group
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
@@ -60,7 +63,13 @@ data class LinkUnfinished internal constructor(
     val notSent: Int,
     /** The same count by the peer each was addressed to; empty when [notSent] is 0. */
     val perPeer: List<PeerNotSent>,
-) : Unfinished
+) : Unfinished {
+    /** The peers' addresses are not written: each peer is its place in [perPeer]. */
+    override fun describe(out: FactWriter) {
+        out.put("notSent", notSent)
+        perPeer.forEachIndexed { i, peer -> out.group("peer$i", Shown("PeerNotSent")) { put("notSent", peer.notSent) } }
+    }
+}
 
 /** What one attempt to send what a link has queued did. */
 internal sealed interface Flush {
@@ -196,12 +205,14 @@ internal class OwnedUdp(
         body.discardQueued()
         val closeFailed = body.closeSockets()
         lane.store(ENDED)
-        held.load()?.let { it.owner.leave(it.place) }
-        return when {
-            queued.isNotEmpty() -> OwnedEnd.of(LinkUnfinished(at, why, queued.sumOf { it.notSent }, queued))
-            closeFailed != null -> OwnedEnd.of(LinkUnfinished(at, UnfinishedWhy.CloseFailed(closeFailed), 0, emptyList()))
-            else -> OwnedEnd.Clean
-        }
+        val end =
+            when {
+                queued.isNotEmpty() -> OwnedEnd.of(LinkUnfinished(at, why, queued.sumOf { it.notSent }, queued))
+                closeFailed != null -> OwnedEnd.of(LinkUnfinished(at, UnfinishedWhy.CloseFailed(closeFailed), 0, emptyList()))
+                else -> OwnedEnd.Clean
+            }
+        held.load()?.let { it.owner.leave(it.place, end) }
+        return end
     }
 
     /** The channel's own `close()`: ends it at once and leaves the owner. Nothing when an end is already running or done. */
@@ -240,11 +251,14 @@ internal class OwnedUdp(
             }
         }
 
-    /** The code of the app's that runs for this socket threw: end it as [onThrow] says. A second end does nothing. */
+    /**
+     * The code of the app's that runs for this socket threw: end it as [onThrow] says. A second end does nothing. The finishing end
+     * is uncancellable, so it keeps the graceful limit on the config's clock: a socket that never takes its queue is cut there.
+     */
     suspend fun threw() {
         when (onThrow) {
             OnThrow.Cut -> withContext(NonCancellable) { immediately(UnfinishedWhy.Cut) }
-            OnThrow.Finish -> withContext(NonCancellable) { gracefully() }
+            OnThrow.Finish -> withContext(NonCancellable) { gracefullyWithin(Shutdown.Graceful().within) }
         }
     }
 

@@ -20,6 +20,12 @@ package com.ditchoom.quic.quiche.core.observe
  * | [CloseAsked] | 0 | 0 | its [CloseSpace] | the error code | 0 |
  * | [PassEnded] | 0 | datagrams quiche wrote in the pass | its `Wrote` | 0 | 0 |
  * | [IdIssued] | 0 | 0 | its `AtLimit` | the id's sequence number | 0 |
+ * | [CloseOwed] | 0 | 0 | its `OwedMoment` | the stream id | bytes written |
+ * | [CloseOwedSplit] | 0 | 0 | its `OwedMoment` | bytes put in a packet | bytes acknowledged |
+ * | [CloseAcks] | 0 | 0 | its `AckInClose` | packets sent | packets received |
+ * | [CloseAcksCounts] | 0 | 0 | 0 | packets lost | bytes the peer acknowledged |
+ *
+ * [CloseOwed] and [CloseOwedSplit], like [CloseAcks] and [CloseAcksCounts], are written back to back, the second completing the first.
  *
  * The operation stages, [OpSubmit] to [OpEnd], and a handler's [HandlerHeld] and [HandlerMoved], are records of an
  * [OpTrail]: operation kind and id where the addresses are, the stage's detail ([OpPlace], [OpThread], [OpOutcome],
@@ -75,6 +81,18 @@ internal enum class FlightKind {
 
     /** quiche took one more connection id of ours for the peer. */
     IdIssued,
+
+    /** A stream's send side as the peer had acknowledged it when a close was issued or the connection ended: its id and bytes written. */
+    CloseOwed,
+
+    /** The second half of a [CloseOwed]: the bytes put in a packet and the bytes acknowledged. */
+    CloseOwedSplit,
+
+    /** What a close issued to quiche carries and what quiche had counted: whether it holds an ACK, packets sent and received. */
+    CloseAcks,
+
+    /** The second half of a [CloseAcks]: packets lost and bytes acknowledged. */
+    CloseAcksCounts,
 
     /** A step of a stream's handler held its thread past its pool's stall bound. */
     HandlerHeld,

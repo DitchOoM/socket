@@ -12,12 +12,14 @@ import com.ditchoom.quic.PathFailed
 import com.ditchoom.quic.PathFailure
 import com.ditchoom.quic.QuicEnded
 import com.ditchoom.quic.QuicPeerViolated
+import com.ditchoom.quic.QuicUnfinishedTold
 import com.ditchoom.quic.QuicViolation
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkTotals
+import com.ditchoom.transport.Unfinished
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -49,13 +51,22 @@ internal class EdgeWatch(
             when (val now = state.load()) {
                 Watched.Off -> if (state.compareAndSet(now, Watched.On(watch, at, marks.markNow(), Totals.None, memory))) return
                 is Watched.EndedUnwatched ->
-                    if (state.compareAndSet(now, Watched.Told)) {
+                    if (state.compareAndSet(now, Watched.Told(watch, at))) {
                         // Its byte totals were not read: nobody watched when it ended, so they are told as none.
                         told(watch, at, now.end, 0L, 0L, now.lifetime, memory)
                         return
                     }
-                is Watched.On, Watched.Told -> return
+                is Watched.On, is Watched.Told -> return
             }
+        }
+    }
+
+    /** A close the app asked ended with [unfinished] left: each is told in its own typed account, once the connection's end was. */
+    fun reported(unfinished: List<Unfinished>) {
+        when (val now = state.load()) {
+            is Watched.On -> for (one in unfinished) now.watch.offer(QuicUnfinishedTold(now.at, one))
+            is Watched.Told -> for (one in unfinished) now.watch.offer(QuicUnfinishedTold(now.at, one))
+            Watched.Off, is Watched.EndedUnwatched -> Unit
         }
     }
 
@@ -98,7 +109,7 @@ internal class EdgeWatch(
                     }
                 // Nobody watches yet: the end waits for whoever does, which is told it when it comes.
                 Watched.Off -> if (state.compareAndSet(now, Watched.EndedUnwatched(end, born.elapsedNow()))) return else continue
-                is Watched.EndedUnwatched, Watched.Told -> Unit
+                is Watched.EndedUnwatched, is Watched.Told -> Unit
             }
             return
         }
@@ -120,7 +131,13 @@ internal class EdgeWatch(
         received: Long,
         sent: Long,
     ) {
-        if (state.compareAndSet(now, Watched.Told)) told(now.watch, now.at, end, received, sent, now.since.elapsedNow(), now.memory)
+        if (state.compareAndSet(
+                now,
+                Watched.Told(now.watch, now.at),
+            )
+        ) {
+            told(now.watch, now.at, end, received, sent, now.since.elapsedNow(), now.memory)
+        }
     }
 
     private fun told(
@@ -155,8 +172,11 @@ private sealed interface Watched {
         val lifetime: Duration,
     ) : Watched
 
-    /** The end was told: nothing more is. */
-    object Told : Watched
+    /** The end was told: nothing more is of it, but what a close left is still told to [watch]. */
+    class Told(
+        val watch: Watch.On,
+        val at: Where.Link,
+    ) : Watched
 }
 
 private sealed interface Totals {

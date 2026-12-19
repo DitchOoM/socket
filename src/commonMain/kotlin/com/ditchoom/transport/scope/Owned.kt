@@ -72,3 +72,12 @@ class OwnedEnd private constructor(
         fun unseen(): OwnedEnd = OwnedEnd(emptyList(), 1)
     }
 }
+
+/** Whether this end is a drain's, or a drain's parent end ([ScopeEnd.ParentEnded]): the end where a connection says its own "please move". */
+@InternalSocketApi
+fun ScopeEnd.isDrain(): Boolean =
+    when (this) {
+        ScopeEnd.Drained -> true
+        is ScopeEnd.ParentEnded -> parent.isDrain()
+        else -> false
+    }

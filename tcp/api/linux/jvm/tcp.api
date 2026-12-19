@@ -1,6 +1,7 @@
 public final class com/ditchoom/tcp/Accept {
 	public final fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun getNumber ()J
+	public final fun getOwner ()Lcom/ditchoom/transport/ConnectionScope;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -61,8 +62,8 @@ public final class com/ditchoom/tcp/SuspendingSocketInputStream {
 public abstract interface class com/ditchoom/tcp/TcpListener {
 	public static final field Companion Lcom/ditchoom/tcp/TcpListener$Companion;
 	public abstract fun getPort ()I
-	public abstract fun serve (Lkotlin/jvm/functions/Function1;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun serve$default (Lcom/ditchoom/tcp/TcpListener;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun serve (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun serve$default (Lcom/ditchoom/tcp/TcpListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun stopAccepting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -70,7 +71,7 @@ public final class com/ditchoom/tcp/TcpListener$Companion {
 }
 
 public final class com/ditchoom/tcp/TcpListener$DefaultImpls {
-	public static synthetic fun serve$default (Lcom/ditchoom/tcp/TcpListener;Lkotlin/jvm/functions/Function1;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun serve$default (Lcom/ditchoom/tcp/TcpListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/TcpOpenKt {
@@ -97,6 +98,7 @@ public final class com/ditchoom/tcp/TcpUnfinished : com/ditchoom/transport/Unfin
 	public final fun component2 ()Lcom/ditchoom/transport/UnfinishedWhy;
 	public final fun component3-6dmygjs ()J
 	public final fun component4 ()Lcom/ditchoom/transport/Counted;
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun getNotSent-6dmygjs ()J
