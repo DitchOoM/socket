@@ -1,4 +1,4 @@
-@file:OptIn(InternalSocketApi::class)
+@file:OptIn(InternalSocketApi::class, com.ditchoom.buffer.InternalBufferApi::class)
 
 package com.ditchoom.tcp
 
@@ -16,7 +16,6 @@ import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -98,7 +97,7 @@ class WriteOwnershipTests {
             withClient(write = Deadline.Within(DEADLINE)) { client ->
                 val payload = payloads.payload(BIG)
                 val refused = writeUntilRefused(client, payload)
-                assertTrue(refused is DeadlinePassed || refused != null, "no write was refused by its deadline")
+                assertTrue(refused is DeadlinePassed, "no write was refused by its deadline: $refused")
                 payloads.assertStillTheCallers("deadline-passed write", payload, BIG)
                 payloads.giveBack(payload)
                 payloads.assertAllBack("deadline-passed write")
@@ -169,17 +168,14 @@ class WriteOwnershipTests {
         client: TcpConnection,
         payload: PlatformBuffer,
     ): Any? {
-        val refused =
-            withTimeoutOrNull(GUARD) {
-                while (true) {
-                    payload.position(0)
-                    val outcome = client.write(payload)
-                    outcome.fold({ }, { return@withTimeoutOrNull it })
-                }
-                @Suppress("UNREACHABLE_CODE")
-                null
+        return withTimeoutOrNull(GUARD) {
+            var refusal: Any? = null
+            while (refusal == null) {
+                payload.position(0)
+                client.write(payload).fold({ }, { refusal = it })
             }
-        return refused
+            refusal
+        }
     }
 
     private fun Outcome<Unit>.isOk(): Boolean = fold({ true }, { false })
