@@ -20,23 +20,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * The origin's `host[:port]` as every request's Host field carries it (RFC 9110 §7.2).
- *
- * @throws InvalidSyntax when [text] is empty or not `uri-host [":" port]`.
- */
-@ExperimentalHttpApi
-@JvmInline
-public value class Authority(
-    public val text: String,
-) {
-    init {
-        if (text.isEmpty() || !isHostValue(text.length) { text[it].code }) throw InvalidSyntax(SyntaxKind.FieldValue, 0)
-    }
-
-    override fun toString(): String = text
-}
-
 /** How long a connection may live: for ever, or retired once it is [Bounded.lifetime] old (DNS and load balancers move). */
 @ExperimentalHttpApi
 public sealed interface Lifetime {

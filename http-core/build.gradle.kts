@@ -89,6 +89,8 @@ kotlin {
         commonMain.dependencies {
             // api: Fields, FieldName, End, Failure and Limit are in this module's signatures.
             api(project(":sans-io"))
+            // api: Host, Port and Dial are in Origin's and Url's signatures.
+            api(project(":address"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
