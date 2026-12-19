@@ -313,6 +313,8 @@ sealed interface com.ditchoom.tcp/TcpDelivery : com.ditchoom.outcome/Delivery { 
     }
 }
 
+sealed interface com.ditchoom.tcp/TcpFact : com.ditchoom.transport/SocketLayerFact // com.ditchoom.tcp/TcpFact|null[0]
+
 sealed interface com.ditchoom.tcp/TcpReceiving { // com.ditchoom.tcp/TcpReceiving|null[0]
     sealed interface NotReceiving : com.ditchoom.tcp/TcpReceiving { // com.ditchoom.tcp/TcpReceiving.NotReceiving|null[0]
         final class Ended : com.ditchoom.tcp/TcpReceiving.NotReceiving { // com.ditchoom.tcp/TcpReceiving.NotReceiving.Ended|null[0]
@@ -412,7 +414,7 @@ final class com.ditchoom.tcp/AdaptiveReadSize { // com.ditchoom.tcp/AdaptiveRead
     final fun observe(kotlin/Int) // com.ditchoom.tcp/AdaptiveReadSize.observe|observe(kotlin.Int){}[0]
 }
 
-final class com.ditchoom.tcp/HalfClosed : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.tcp/HalfClosed|null[0]
+final class com.ditchoom.tcp/HalfClosed : com.ditchoom.sansio/Fact, com.ditchoom.tcp/TcpFact { // com.ditchoom.tcp/HalfClosed|null[0]
     final val at // com.ditchoom.tcp/HalfClosed.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/HalfClosed.at.<get-at>|<get-at>(){}[0]
     final val level // com.ditchoom.tcp/HalfClosed.level|{}level[0]
@@ -496,7 +498,7 @@ final class com.ditchoom.tcp/ReadBufferSource { // com.ditchoom.tcp/ReadBufferSo
     final fun takeRaw(com.ditchoom.buffer/ByteCount): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.tcp/ReadBufferSource.takeRaw|takeRaw(com.ditchoom.buffer.ByteCount){}[0]
 }
 
-final class com.ditchoom.tcp/Received : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.tcp/Received|null[0]
+final class com.ditchoom.tcp/Received : com.ditchoom.sansio/Fact, com.ditchoom.tcp/TcpFact { // com.ditchoom.tcp/Received|null[0]
     final val at // com.ditchoom.tcp/Received.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/Received.at.<get-at>|<get-at>(){}[0]
     final val bytes // com.ditchoom.tcp/Received.bytes|{}bytes[0]
@@ -511,7 +513,7 @@ final class com.ditchoom.tcp/Received : com.ditchoom.sansio/Fact, com.ditchoom.t
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/Received.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.tcp/Sent : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.tcp/Sent|null[0]
+final class com.ditchoom.tcp/Sent : com.ditchoom.sansio/Fact, com.ditchoom.tcp/TcpFact { // com.ditchoom.tcp/Sent|null[0]
     final val at // com.ditchoom.tcp/Sent.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/Sent.at.<get-at>|<get-at>(){}[0]
     final val bytes // com.ditchoom.tcp/Sent.bytes|{}bytes[0]
@@ -709,7 +711,7 @@ final class com.ditchoom.tcp/TlsServerConfig : com.ditchoom.tcp/ServerTls { // c
     }
 }
 
-final class com.ditchoom.tcp/UnsentLimitMoved : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.tcp/UnsentLimitMoved|null[0]
+final class com.ditchoom.tcp/UnsentLimitMoved : com.ditchoom.sansio/Fact, com.ditchoom.tcp/TcpFact { // com.ditchoom.tcp/UnsentLimitMoved|null[0]
     final val absence // com.ditchoom.tcp/UnsentLimitMoved.absence|{}absence[0]
         final fun <get-absence>(): kotlin.time/Duration // com.ditchoom.tcp/UnsentLimitMoved.absence.<get-absence>|<get-absence>(){}[0]
     final val at // com.ditchoom.tcp/UnsentLimitMoved.at|{}at[0]
@@ -730,7 +732,7 @@ final class com.ditchoom.tcp/UnsentLimitMoved : com.ditchoom.sansio/Fact, com.di
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/UnsentLimitMoved.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.tcp/UnsentLimitUnavailable : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.tcp/UnsentLimitUnavailable|null[0]
+final class com.ditchoom.tcp/UnsentLimitUnavailable : com.ditchoom.sansio/Fact, com.ditchoom.tcp/TcpFact { // com.ditchoom.tcp/UnsentLimitUnavailable|null[0]
     final val at // com.ditchoom.tcp/UnsentLimitUnavailable.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/UnsentLimitUnavailable.at.<get-at>|<get-at>(){}[0]
     final val level // com.ditchoom.tcp/UnsentLimitUnavailable.level|{}level[0]
@@ -745,7 +747,7 @@ final class com.ditchoom.tcp/UnsentLimitUnavailable : com.ditchoom.sansio/Fact, 
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/UnsentLimitUnavailable.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.tcp/UnsentWait : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.tcp/UnsentWait|null[0]
+final class com.ditchoom.tcp/UnsentWait : com.ditchoom.sansio/Fact, com.ditchoom.tcp/TcpFact { // com.ditchoom.tcp/UnsentWait|null[0]
     final val at // com.ditchoom.tcp/UnsentWait.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/UnsentWait.at.<get-at>|<get-at>(){}[0]
     final val level // com.ditchoom.tcp/UnsentWait.level|{}level[0]

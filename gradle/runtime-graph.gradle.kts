@@ -32,6 +32,21 @@ fun Project.runtimeGraphLines(elements: List<Configuration>): List<String> =
         }.distinct()
         .sorted()
 
+// The projects `from` reaches through its published runtime dependencies, directly or through others (by project path).
+fun Project.runtimeProjectClosure(): Set<String> {
+    val reached = linkedSetOf<String>()
+    val queue = ArrayDeque(listOf(this))
+    while (queue.isNotEmpty()) {
+        val current = queue.removeFirst()
+        current.runtimeGraphElements().forEach { configuration ->
+            configuration.allDependencies.filterIsInstance<ProjectDependency>().forEach { dependency ->
+                if (reached.add(dependency.path)) queue.addLast(rootProject.project(dependency.path))
+            }
+        }
+    }
+    return reached
+}
+
 allprojects {
     pluginManager.withPlugin("com.vanniktech.maven.publish") {
         afterEvaluate {
@@ -47,6 +62,7 @@ allprojects {
             // :transport-network, which they do not depend on either. A new edge from one of them to either is a red build.
             val monitorFree = path in setOf(":", ":tcp", ":udp", ":io", ":io-loop")
             val monitorEdges = if (monitorFree) actual.filter { it.endsWith(" network-monitor") || it.endsWith(" transport-network") } else emptyList()
+            val reachesNoTcp = path in setOf(":udp", ":quic", ":quic-quiche")
             val verify =
                 tasks.register("verifyRuntimeGraph") {
                     group = "verification"
@@ -57,6 +73,12 @@ allprojects {
                     inputs.property("monitorEdges", monitorEdges)
                     outputs.upToDateWhen { false }
                     doLast {
+                        // UDP and QUIC are datagram transports: no runtime path of theirs, however long, may reach :tcp.
+                        if (reachesNoTcp && ":tcp" in runtimeProjectClosure()) {
+                            throw GradleException(
+                                "verifyRuntimeGraph: $artifact's runtime graph must not reach :tcp (UDP and QUIC are independent of TCP and TLS-over-TCP)",
+                            )
+                        }
                         if (monitorEdges.isNotEmpty()) {
                             throw GradleException(
                                 "verifyRuntimeGraph: $artifact must not depend on the network monitor or :transport-network " +

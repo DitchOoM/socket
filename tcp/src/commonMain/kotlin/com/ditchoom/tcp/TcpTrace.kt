@@ -9,6 +9,7 @@ import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Layer
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Where
+import com.ditchoom.transport.SocketLayerFact
 import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.put
 
@@ -18,13 +19,20 @@ import com.ditchoom.transport.put
  */
 object Tcp : Layer<SocketObserved>("Tcp", { it is SocketObserved })
 
+/**
+ * The facts `:tcp` owns, as one sealed set: what a connection tells about its chunks and half closes ([Received], [Sent],
+ * [HalfClosed]) and about its unsent limit ([UnsentLimitMoved], [UnsentLimitUnavailable], [UnsentWait]). The rest of the `Tcp`
+ * layer's facts are `SocketObserved`'s own, in the root module.
+ */
+sealed interface TcpFact : SocketLayerFact
+
 /** [bytes] arrived on the link [at] and went to its session. Their content is never in a fact. A [Level.Debug] fact. */
 @ConsistentCopyVisibility
 data class Received internal constructor(
     override val at: Where.Link,
     val bytes: ByteCount,
 ) : Fact(),
-    SocketObserved {
+    TcpFact {
     override val level: Level get() = Level.Debug
 
     override fun write(out: FactWriter): Unit = out.put("bytes", bytes)
@@ -36,7 +44,7 @@ data class Sent internal constructor(
     override val at: Where.Link,
     val bytes: ByteCount,
 ) : Fact(),
-    SocketObserved {
+    TcpFact {
     override val level: Level get() = Level.Debug
 
     override fun write(out: FactWriter): Unit = out.put("bytes", bytes)
@@ -47,7 +55,7 @@ data class Sent internal constructor(
 data class HalfClosed internal constructor(
     override val at: Where.Link,
 ) : Fact(),
-    SocketObserved {
+    TcpFact {
     override val level: Level get() = Level.Debug
 
     override fun write(out: FactWriter) = Unit

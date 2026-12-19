@@ -9,7 +9,6 @@ import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.put
 import kotlin.time.Duration
 
@@ -51,7 +50,7 @@ data class UnsentLimitUnavailable internal constructor(
     override val at: Where.Link,
     val why: NoLimitReason,
 ) : Fact(),
-    SocketObserved {
+    TcpFact {
     override val level: Level get() = Level.Info
 
     override fun write(out: FactWriter) = out.put("why", Shown(why.toString()))
@@ -69,7 +68,7 @@ data class UnsentLimitMoved internal constructor(
     val rate: ByteCount,
     val absence: Duration,
 ) : Fact(),
-    SocketObserved {
+    TcpFact {
     override val level: Level get() = Level.Debug
 
     override fun write(out: FactWriter) {
@@ -89,7 +88,7 @@ data class UnsentWait internal constructor(
     val unsent: ByteCount,
     val limit: ByteCount,
 ) : Fact(),
-    SocketObserved {
+    TcpFact {
     override val level: Level get() = Level.Debug
 
     override fun write(out: FactWriter) {

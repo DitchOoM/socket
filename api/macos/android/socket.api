@@ -2029,6 +2029,9 @@ public final class com/ditchoom/transport/SocketIOException : com/ditchoom/trans
 	public fun getMessage ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/transport/SocketLayerFact : com/ditchoom/transport/SocketObserved {
+}
+
 public abstract interface class com/ditchoom/transport/SocketObserved : com/ditchoom/sansio/Observed {
 }
 

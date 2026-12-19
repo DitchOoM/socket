@@ -50,6 +50,7 @@ import com.ditchoom.transport.PhaseEnded
 import com.ditchoom.transport.PhaseStarted
 import com.ditchoom.transport.SocketCloseAsked
 import com.ditchoom.transport.SocketEvents
+import com.ditchoom.transport.SocketLayerFact
 import com.ditchoom.transport.SocketObserved
 import com.ditchoom.transport.StepHeld
 import com.ditchoom.transport.StillWaiting
@@ -178,12 +179,9 @@ class TcpObserveTests {
             val kept: List<com.ditchoom.sansio.Recorded<SocketObserved>> = recorder.recording().of(Tcp)
             val words =
                 kept.map { r ->
-                    // SocketObserved is open (the facts of :tcp extend it from their own module), so a `when` over it cannot be exhaustive:
-                    // this fails when the TCP layer gains a fact and nothing here names it
+                    // Exhaustive twice over, with no else: SocketObserved is sealed (this module's own facts and the one slot for a
+                    // layer's), and TcpFact is sealed (what :tcp owns). A fact the layer gains and this test does not name fails to compile.
                     when (val f = r.fact) {
-                        is Received -> "received ${f.bytes.inWholeBytes}"
-                        is Sent -> "sent ${f.bytes.inWholeBytes}"
-                        is HalfClosed -> "half closed"
                         is PhaseStarted, is PhaseEnded -> "phase"
                         is Connected -> "connected"
                         is ConnectFailed -> "connect failed"
@@ -191,8 +189,14 @@ class TcpObserveTests {
                         is Ended -> "ended"
                         is Goodbye -> "goodbye"
                         is StillWaiting, is StepHeld, is LoopLate, is Defect, is DescriptorLimitLow, is SocketCloseAsked -> "report"
-                        is UnsentLimitMoved, is UnsentLimitUnavailable, is UnsentWait -> "unsent"
-                        else -> error("a fact of the TCP layer this test does not name: $f")
+                        // the Tcp layer's one slot holds TcpFact and nothing else
+                        is SocketLayerFact ->
+                            when (val own = f as TcpFact) {
+                                is Received -> "received ${own.bytes.inWholeBytes}"
+                                is Sent -> "sent ${own.bytes.inWholeBytes}"
+                                is HalfClosed -> "half closed"
+                                is UnsentLimitMoved, is UnsentLimitUnavailable, is UnsentWait -> "unsent"
+                            }
                     }
                 }
             assertTrue("connected" in words && "ended" in words && words.any { it.startsWith("received") }, "$words")

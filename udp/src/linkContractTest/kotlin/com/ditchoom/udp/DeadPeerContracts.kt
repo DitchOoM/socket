@@ -98,72 +98,46 @@ private fun deadConnected(engine: DatagramEngine): LinkRig {
 }
 
 /**
- * An engine whose links state [EarlyRefusal.OnALaterSend]: its socket reports the answer of a peer's host, and a send after it is
- * refused. The refusal is a hint only; the timeout that ends the link is [SocketLinkContract]'s.
+ * What an engine's links do when a peer's host answers a datagram with "port unreachable", as the engine's own link states it
+ * ([EarlyRefusal]): each engine states exactly one case, and the behaviour that case names is what the test asserts, so a link
+ * that states one and does another fails here. The refusal is a hint only; the timeout that ends the link is [SocketLinkContract]'s.
  */
-internal abstract class EarlyRefusalGivenContract {
+internal abstract class EarlyRefusalContract {
     protected abstract val engine: DatagramEngine
 
     @Test
-    fun aSendAfterTheDeadPortAnsweredIsRefusedAsPortUnreachable() {
+    fun theLinkDoesWhatItsStatedEarlyRefusalSays() {
         val a = deadConnected(engine)
         try {
-            assertSame(EarlyRefusal.OnALaterSend, assertIs<StatesEarlyRefusal>(a.link).earlyRefusal)
-            a.queue(PeerKey.Unknown, bytesOf(1))
-            assertSame(RecordOutcome.Sent, a.flush()[0])
-            // The error of the first datagram arrives as the socket becoming readable: that is the wait, not a sleep.
-            a.awaitReadable()
-            a.queue(PeerKey.Unknown, bytesOf(2))
-            val refused = assertIs<RecordOutcome.Refused>(a.flush()[0])
-            assertSame(DatagramRefusal.PortUnreachable, refused.reason)
-        } finally {
-            a.close()
-        }
-    }
-}
-
-/**
- * An engine whose links state [EarlyRefusal.OnARead]: the socket reports the answer of a peer's host only to a read, so every send is
- * taken and the read that meets the answer has nothing.
- */
-internal abstract class EarlyRefusalOnAReadContract {
-    protected abstract val engine: DatagramEngine
-
-    @Test
-    fun everySendIsTakenAndTheReadThatMeetsTheAnswerHasNothing() {
-        val a = deadConnected(engine)
-        try {
-            assertSame(EarlyRefusal.OnARead, assertIs<StatesEarlyRefusal>(a.link).earlyRefusal)
-            a.queue(PeerKey.Unknown, bytesOf(1))
-            assertSame(RecordOutcome.Sent, a.flush()[0])
-            // The answer arrives as the socket becoming readable: that is the wait, not a sleep.
-            a.awaitReadable()
-            a.queue(PeerKey.Unknown, bytesOf(2))
-            assertSame(RecordOutcome.Sent, a.flush()[0])
-            assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox))
-        } finally {
-            a.close()
-        }
-    }
-}
-
-/**
- * An engine whose links state [EarlyRefusal.NotGiven]: the platform keeps the error to itself while the link is open, so every
- * datagram is taken, none is refused, and a read has nothing.
- */
-internal abstract class EarlyRefusalNotGivenContract {
-    protected abstract val engine: DatagramEngine
-
-    @Test
-    fun everyDatagramToTheDeadPortIsTakenAndNoneRefused() {
-        val a = deadConnected(engine)
-        try {
-            assertSame(EarlyRefusal.NotGiven, assertIs<StatesEarlyRefusal>(a.link).earlyRefusal)
-            repeat(3) {
-                a.queue(PeerKey.Unknown, bytesOf(1 + it))
-                assertSame(RecordOutcome.Sent, a.flush()[0])
+            when (assertIs<StatesEarlyRefusal>(a.link).earlyRefusal) {
+                // The socket reports the error: a send after it is refused as PortUnreachable.
+                EarlyRefusal.OnALaterSend -> {
+                    a.queue(PeerKey.Unknown, bytesOf(1))
+                    assertSame(RecordOutcome.Sent, a.flush()[0])
+                    // The error of the first datagram arrives as the socket becoming readable: that is the wait, not a sleep.
+                    a.awaitReadable()
+                    a.queue(PeerKey.Unknown, bytesOf(2))
+                    val refused = assertIs<RecordOutcome.Refused>(a.flush()[0])
+                    assertSame(DatagramRefusal.PortUnreachable, refused.reason)
+                }
+                // The error is raised only to a read: every send is taken and the read that meets the answer has nothing.
+                EarlyRefusal.OnARead -> {
+                    a.queue(PeerKey.Unknown, bytesOf(1))
+                    assertSame(RecordOutcome.Sent, a.flush()[0])
+                    a.awaitReadable()
+                    a.queue(PeerKey.Unknown, bytesOf(2))
+                    assertSame(RecordOutcome.Sent, a.flush()[0])
+                    assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox))
+                }
+                // The platform keeps the error to itself while the link is open: every datagram is taken, none refused, a read has nothing.
+                EarlyRefusal.NotGiven -> {
+                    repeat(3) {
+                        a.queue(PeerKey.Unknown, bytesOf(1 + it))
+                        assertSame(RecordOutcome.Sent, a.flush()[0])
+                    }
+                    assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox))
+                }
             }
-            assertEquals(ReceiveResult.Empty, a.link.receive(a.inbox))
         } finally {
             a.close()
         }
