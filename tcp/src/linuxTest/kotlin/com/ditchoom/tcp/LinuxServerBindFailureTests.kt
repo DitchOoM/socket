@@ -17,7 +17,6 @@ import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.tls.TlsIdentity
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.seconds
 
@@ -37,7 +36,12 @@ class LinuxServerBindFailureTests {
                     BufferFactory.Default.wrap(AlpnTestCertificate.KEY_PEM.encodeToByteArray()),
                 )
             val server = LinuxTcpListener(TcpConfig.server(TransportConfig.Default.leaked(), tls = TlsServerConfig.of(unreadable)))
-            val refused = assertFailsWithFailure<TransportFailure.Tls.IdentityUnusable> { server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) }
+            val refused =
+                assertFailsWithFailure<TransportFailure.Tls.IdentityUnusable> {
+                    server.bind(
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                    )
+                }
             assertEquals(TlsIdentityFault.Unreadable, refused.fault)
             assertFalse(server.isListening(), "a bind that failed is not listening")
             assertEquals(before, IoUringManager.activeSockets, "the failed bind's listener is still counted open\n${openSocketsReport()}")

@@ -268,7 +268,9 @@ class LinuxTcpConnection internal constructor(
             }
             val entry =
                 result.value?.pointed ?: throw connectFailure(context, PlatformDetail.Text("No address found for ${candidate.ip}")) {
-                    TransportException(TransportFailure.Connect.Unclassified(it, PlatformDetail.Text("No address found for ${candidate.ip}")))
+                    TransportException(
+                        TransportFailure.Connect.Unclassified(it, PlatformDetail.Text("No address found for ${candidate.ip}")),
+                    )
                 }
             try {
                 val fd = socket(entry.ai_family, SOCK_STREAM, 0)
@@ -437,22 +439,27 @@ class LinuxTcpConnection internal constructor(
         val verify = SSL_get_verify_result(ssl)
         val detail = getOpenSSLError()
         return when {
-            kind == 2 -> TransportException(
-                TransportFailure.Tls.NoApplicationProtocol(tls.config.applicationProtocols),
-                Exception(detail),
-            )
-            kind == 1 -> TransportException(
-                TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
-                Exception(detail),
-            )
-            verify != X509_V_OK.convert<Long>() && verify != X509_V_ERR_INVALID_CALL.convert<Long>() ->
+            kind == 2 ->
                 TransportException(
-                    TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.ChainNotVerified("the client", verdictOf(verify), tls.trustStore, presentedChain())),
+                    TransportFailure.Tls.NoApplicationProtocol(tls.config.applicationProtocols),
                     Exception(detail),
                 )
-            else -> TransportException(
-                TlsFault.HandshakeFailed(PlatformDetail.Text("SSL handshake failed: $detail")),
-            )
+            kind == 1 ->
+                TransportException(
+                    TransportFailure.Tls.ClientCertificateRejected(PeerCertificateRejection.NoPeerCertificate),
+                    Exception(detail),
+                )
+            verify != X509_V_OK.convert<Long>() && verify != X509_V_ERR_INVALID_CALL.convert<Long>() ->
+                TransportException(
+                    TransportFailure.Tls.ClientCertificateRejected(
+                        PeerCertificateRejection.ChainNotVerified("the client", verdictOf(verify), tls.trustStore, presentedChain()),
+                    ),
+                    Exception(detail),
+                )
+            else ->
+                TransportException(
+                    TlsFault.HandshakeFailed(PlatformDetail.Text("SSL handshake failed: $detail")),
+                )
         }
     }
 
@@ -760,7 +767,13 @@ class LinuxTcpConnection internal constructor(
                         SSL_ERROR_ZERO_RETURN -> return 0
                         // The socket itself: its end with no close_notify before it (a read of 0), or its error.
                         SSL_ERROR_SYSCALL ->
-                            throw if (result == 0) TransportException(TransportFailure.Closed.EndUnconfirmed) else mapErrnoToException(failure, "recv")
+                            throw if (result ==
+                                0
+                            ) {
+                                TransportException(TransportFailure.Closed.EndUnconfirmed)
+                            } else {
+                                mapErrnoToException(failure, "recv")
+                            }
                         else -> throw TransportException(
                             TlsFault.IoFailed(TlsIoPhase.Read, PlatformDetail.Text(getOpenSSLError())),
                         )

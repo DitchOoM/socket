@@ -130,7 +130,10 @@ class LinuxServerTlsTests {
             ) { port ->
                 // TLS 1.3 completes the client's handshake before the server's verdict: the client sees it on its first read.
                 assertFails { dial(port, connecting(null)) { roundTrip("x") } }
-                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
                 assertEquals(PeerCertificateRejection.NoPeerCertificate, why.rejection)
                 assertEquals(FailureFacts.Cause.Trust, why.cause)
                 dial(port, connecting(clientPem)) { roundTrip("ok") }
@@ -147,7 +150,10 @@ class LinuxServerTlsTests {
                 TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
                 assertFails { dial(port, connecting(strangerPem)) { roundTrip("x") } }
-                val why = assertIs<TransportFailure.Tls.ClientCertificateRejected>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
+                val why =
+                    assertIs<TransportFailure.Tls.ClientCertificateRejected>(
+                        assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                    )
                 val chain = assertIs<PeerCertificateRejection.ChainNotVerified>(why.rejection)
                 assertEquals(TrustStoreUsed.SuppliedAnchors, chain.trustStore)
                 assertTrue(chain.verdict.fault in setOf(ChainFault.UntrustedIssuer, ChainFault.Other), "${chain.verdict}")
@@ -182,7 +188,9 @@ class LinuxServerTlsTests {
                         tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http1)),
                     )
                 assertFails { dial(port, config) { roundTrip("x") } }
-                assertIs<TransportFailure.Tls.NoApplicationProtocol>(assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure)
+                assertIs<TransportFailure.Tls.NoApplicationProtocol>(
+                    assertIs<TransportException>(events.next<HandshakeRefused>().failure).failure,
+                )
             }
         }
 

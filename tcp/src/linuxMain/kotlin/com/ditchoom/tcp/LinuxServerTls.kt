@@ -83,9 +83,11 @@ internal class LinuxServerTls private constructor(
             try {
                 useIdentity(config.identity, context, null)
                 val minimum = if (config.minimumVersion == MinimumTlsVersion.Tls13) 3 else 2
-                if (ssl_ctx_set_min_version(context, minimum) != 1) throw TransportException(
-                    TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported),
-                )
+                if (ssl_ctx_set_min_version(context, minimum) != 1) {
+                    throw TransportException(
+                        TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.ServerTlsUnsupported),
+                    )
+                }
                 SSL_CTX_set_session_cache_mode(context, SSL_SESS_CACHE_SERVER)
                 memScoped {
                     val id = "ditchoom-tcp-server".cstr.getPointer(this)
@@ -136,9 +138,11 @@ internal class LinuxServerTls private constructor(
                     // Only these certificates: the store is replaced, the host's trust is never read.
                     is ClientTrust.Anchors -> {
                         val read = trust.pem.withNativeAddress { pem, length -> ssl_ctx_trust_only(context, pem.toCPointer(), length) }
-                        if (read == 0) throw TransportException(
-                            TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable),
-                        )
+                        if (read == 0) {
+                            throw TransportException(
+                                TransportFailure.Tls.IdentityUnusable(TlsIdentityFault.Unreadable),
+                            )
+                        }
                         TrustStoreUsed.SuppliedAnchors
                     }
                 }

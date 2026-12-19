@@ -51,7 +51,6 @@ import platform.posix.recv
 import platform.posix.socketpair
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -336,7 +335,8 @@ class LinuxDirectTcpTests {
                 raw.reset()
                 val ended = assertFailsWithFailure<TransportFailure.Closed>("a reset peer ends the read") { side.readBuffer(5.seconds) }
                 assertTrue(
-                    (ended is TransportException && ended.failure is TransportFailure.Closed.ConnectionReset) || (ended is TransportException && ended.failure is TransportFailure.Closed.EndOfStream),
+                    (ended is TransportException && ended.failure is TransportFailure.Closed.ConnectionReset) ||
+                        (ended is TransportException && ended.failure is TransportFailure.Closed.EndOfStream),
                     "a reset peer: $ended",
                 )
             } finally {

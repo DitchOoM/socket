@@ -32,7 +32,6 @@ import platform.posix.socket
 import platform.posix.socklen_tVar
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -104,7 +103,13 @@ class LinuxConnectCompletionTests {
     fun aNegativeCompletionIsThatErrno() {
         val fd = socket(AF_INET, SOCK_STREAM or SOCK_NONBLOCK, 0)
         try {
-            assertFailsWithFailure<TransportFailure.Connect.NetworkUnreachable> { throwUnlessConnected(fd, -platform.posix.ENETUNREACH, dialing) }
+            assertFailsWithFailure<TransportFailure.Connect.NetworkUnreachable> {
+                throwUnlessConnected(
+                    fd,
+                    -platform.posix.ENETUNREACH,
+                    dialing,
+                )
+            }
         } finally {
             close(fd)
         }

@@ -66,7 +66,10 @@ class LinuxCloseDuringConnectTests {
                         "$CONNECT_TIMEOUT timeout for a socket its owner has already closed",
                 )
                 val took = closedAt.elapsedNow()
-                assertIs<TransportFailure.Closed>(assertIs<TransportException>(outcome.exceptionOrNull()).failure, "a connect ended by close() reports the socket closed, after $took: $outcome")
+                assertIs<TransportFailure.Closed>(
+                    assertIs<TransportException>(outcome.exceptionOrNull()).failure,
+                    "a connect ended by close() reports the socket closed, after $took: $outcome",
+                )
             } finally {
                 connecting.cancel()
                 client.close()
