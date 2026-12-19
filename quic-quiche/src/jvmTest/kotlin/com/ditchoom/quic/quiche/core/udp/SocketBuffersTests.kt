@@ -4,7 +4,6 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertTrue
 
 /** The buffer sizes asked of the operating system and what it granted, and the per-socket drop count. */
 class SocketBuffersTests {

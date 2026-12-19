@@ -5,8 +5,15 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.link.LinkBatchIo
 import com.ditchoom.quic.quiche.link.channelOf
+import java.net.InetSocketAddress
+import java.net.SocketAddress
+import java.nio.channels.NetworkChannel
+import java.nio.channels.SelectableChannel
 import kotlin.test.assertNotSame
 import kotlin.test.fail
+
+/** The address a link's channel is bound to. */
+private fun SelectableChannel.bound(): SocketAddress = (this as NetworkChannel).localAddress
 
 /** What a test can see of a client socket on either stack: what it is bound to, and whether it was replaced. */
 internal sealed interface SocketView {
@@ -29,7 +36,7 @@ internal sealed interface SocketView {
 
         override fun local(): Any =
             when (val waits = io.carryingWaits()) {
-                is LinkWaits.Channel -> ((channelOf(waits) as java.nio.channels.NetworkChannel).localAddress as java.net.InetSocketAddress).toPathKey()
+                is LinkWaits.Channel -> (channelOf(waits).bound() as InetSocketAddress).toPathKey()
                 else -> io.carryingLocal()
             }
 
