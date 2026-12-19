@@ -410,12 +410,12 @@ interface QuicLayerAbove {
      */
     suspend fun finish()
 
-    /** What the layer still owed when the connection ended, as its own [com.ditchoom.transport.Unfinished] entries; empty when nothing. */
+    /** What the layer still owed when the connection ended, as its own [com.ditchoom.sansio.Unfinished] entries; empty when nothing. */
     fun owed(
         at: com.ditchoom.sansio.Where.Link,
         why: UnfinishedWhy,
         left: QuicLeft,
-    ): List<com.ditchoom.transport.Unfinished>
+    ): List<com.ditchoom.sansio.Unfinished>
 }
 
 /**
