@@ -2,26 +2,14 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.JniQnet
-import com.ditchoom.udp.natives.QnetLibrary
-import com.ditchoom.udp.natives.QnetLoadRefusal
 
 /**
  * [NetShim] over JNI ([JniQnet], `qnet_jni.c` in `libditchoom_qnet`, which `:udp-natives` ships): JDK 17–21 and Android. Each call
  * is the one call of [JniQnet] it names.
  */
 internal object JniNetShim : NetShim {
-    init {
-        try {
-            QnetLibrary.jni()
-        } catch (absent: QnetLoadRefusal.LibraryAbsent) {
-            // The refusal that names the quic-quiche-natives artifact to add, which brings the library of its host.
-            throw QuicRefusedException(HostNatives.ofThisJvm().missingNatives)
-        }
-    }
-
     override val binding: NetBinding get() = NetBinding.Jni
 
     override fun pollerOpen(capacity: Int): Long = JniQnet.pollerOpen(capacity)
