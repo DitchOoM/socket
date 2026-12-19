@@ -13,7 +13,6 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.isClosedFailure

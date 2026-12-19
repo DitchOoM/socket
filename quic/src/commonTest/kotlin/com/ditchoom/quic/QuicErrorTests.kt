@@ -1,7 +1,8 @@
 package com.ditchoom.quic
 
-import com.ditchoom.transport.TransportException
-import com.ditchoom.transport.TransportFailure
+import com.ditchoom.outcome.FactsOf
+import com.ditchoom.outcome.FailureFacts
+import com.ditchoom.outcome.failureFacts
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -215,8 +216,9 @@ class QuicErrorTests {
     @Test
     fun quicCloseException_isSocketClosedException_andCarriesError() {
         val ex = QuicCloseException(QuicConnectionEnd.ByASide.ByLocal(QuicError.ProtocolViolation), QuicCloseCircumstance.Ended)
-        // Caught uniformly with TCP/TLS connection-lost errors...
-        assertIs<TransportFailure.Closed>(assertIs<TransportException>(ex).failure)
+        // Asked uniformly with TCP/TLS connection-lost errors, through the facts: the connection ended...
+        val facts = assertIs<FactsOf.Ours>(ex.failureFacts()).failure
+        assertIs<FailureFacts.State.Ended>(facts.state)
         // ...while the structured protocol reason survives the throw.
         assertIs<QuicError.ProtocolViolation>(ex.quicError)
         // ...and the message renders the typed reason and its hex code; the end stays the source of truth.

@@ -13,8 +13,6 @@ import com.ditchoom.sansio.Nanos
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.TransportException
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.bytesOf
 import com.ditchoom.transport.isClosedFailure
 import com.ditchoom.transport.isNodeJs

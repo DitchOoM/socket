@@ -9,7 +9,6 @@ import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.TransportException
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.isClosedFailure
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
