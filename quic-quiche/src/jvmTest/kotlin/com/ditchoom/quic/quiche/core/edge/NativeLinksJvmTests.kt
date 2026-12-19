@@ -15,6 +15,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.nativeLinks
+import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import com.ditchoom.udp.QnetDatagramEngine
@@ -72,6 +73,7 @@ class NativeLinksJvmTests {
                     links,
                     peerPath,
                     buffers,
+                    UdpBatching.Newest,
                     links.clients,
                 ).io(ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM)) {}
             val firstPort = opened.local.port

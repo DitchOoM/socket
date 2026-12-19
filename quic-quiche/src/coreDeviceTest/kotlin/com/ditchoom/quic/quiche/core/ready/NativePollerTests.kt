@@ -14,6 +14,7 @@ import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.nativeLinks

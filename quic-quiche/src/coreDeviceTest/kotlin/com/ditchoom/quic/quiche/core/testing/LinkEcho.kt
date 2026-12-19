@@ -33,6 +33,7 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.ReceiveSlab

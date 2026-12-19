@@ -90,7 +90,7 @@ internal class ServerSetup(
     private val clock: LoopClock,
     private val driver: LoopDriver,
     private val stack: NetStack,
-    private val links: () -> NativeLinks,
+    private val links: (NetStack) -> NativeLinks,
     private val batching: UdpBatching,
     private val mismatch: MismatchResponse,
     private val sends: SendRule,

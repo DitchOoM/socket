@@ -114,7 +114,7 @@ private fun sourceOf(
  * reports as it always has); under a pin, a pin the platform refused, or no route to the peer from the radio's network (its address family, say),
  * is the radio offering no path; any other refusal is the engine's own.
  */
-private fun FirstPin.openRefusedAs(refusal: DatagramRefusal): Raised {
+internal fun FirstPin.openRefusedAs(refusal: DatagramRefusal): Raised {
     if (refusal is DatagramRefusal.Address.InUse) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse))
     if (refusal is DatagramRefusal.Descriptors.Process) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EMFile))
     if (refusal is DatagramRefusal.Descriptors.System) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.ENFile))

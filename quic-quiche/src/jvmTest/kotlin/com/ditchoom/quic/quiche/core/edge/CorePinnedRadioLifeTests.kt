@@ -34,6 +34,7 @@ import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -278,23 +279,16 @@ class CorePinnedRadioLifeTests {
                 radiosStates(),
             )
         for (refusal in listOf(
-            SocketRefusal.ENetUnreach,
-            SocketRefusal.EHostUnreach,
-            SocketRefusal.EPinRefused,
-            SocketRefusal.EUnpinnable,
+            DatagramRefusal.NoRoute.Network,
+            DatagramRefusal.NoRoute.Host,
+            DatagramRefusal.Pin.Refused(DatagramRefusal.NoRoute.Network),
+            DatagramRefusal.Pin.Unpinnable,
         )) {
-            val cause = NativeSocketRefusal(refusal)
-            val raised = assertIs<Raised.RadioUnavailable>(pinned.nativeRefused(cause), "$refusal")
-            assertSame(cause, assertIs<PinnedRadioUnavailable.NoPath>(raised.reason).cause)
-            assertIs<Raised.SocketRefused>(FirstPin.Default.nativeRefused(cause), "$refusal unpinned")
+            val raised = assertIs<Raised.RadioUnavailable>(pinned.openRefusedAs(refusal), "$refusal")
+            assertSame(refusal, assertIs<LinkSocketRefused>(assertIs<PinnedRadioUnavailable.NoPath>(raised.reason).cause).refusal)
+            assertIs<Raised.Thrown>(FirstPin.Default.openRefusedAs(refusal), "$refusal unpinned")
         }
-        assertIs<Raised.SocketRefused>(pinned.nativeRefused(NativeSocketRefusal(SocketRefusal.EMsgSize)))
-        val unreachable = IOException("Network is unreachable")
-        assertSame(
-            unreachable,
-            assertIs<PinnedRadioUnavailable.NoPath>(assertIs<Raised.RadioUnavailable>(pinned.jdkOpenFailed(unreachable)).reason).cause,
-        )
-        assertSame(unreachable, assertIs<Raised.Thrown>(FirstPin.Default.jdkOpenFailed(unreachable)).exception)
+        assertIs<Raised.SocketRefused>(pinned.openRefusedAs(DatagramRefusal.Address.InUse))
     }
 
     private fun anyHandle() =

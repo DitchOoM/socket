@@ -35,7 +35,6 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
 import com.ditchoom.quic.quiche.link.NativeLinks
-import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.sansio.PassCounter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Runnable
@@ -77,7 +76,7 @@ internal class LoopSet(
     /** Which loop takes a new connection. */
     private val placing: LoopPlacing = placingOfThisRuntime,
     /** The links a socket on a loop of this set can be opened as: the platform's, which a test wraps to count what its sockets do. */
-    private val links: () -> NativeLinks = ::nativeLinks,
+    private val links: (NetStack) -> NativeLinks = NetStack::platformLinks,
 ) : Loops {
     private val slots = AtomicArray(Array<Slot>(size) { Slot.Unstarted })
 

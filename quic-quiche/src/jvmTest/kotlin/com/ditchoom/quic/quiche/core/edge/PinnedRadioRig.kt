@@ -11,31 +11,34 @@ import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.PinHandle
-import com.ditchoom.quic.quiche.core.udp.Pinning
 import com.ditchoom.quic.quiche.core.udp.SocketPin
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.quic.quiche.core.loop.platformLinks
+import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.loadQuicheApi
+import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.udp.DatagramEngine
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.LinkSpec
+import com.ditchoom.udp.Opened
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeout
-import java.nio.channels.DatagramChannel
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A radio source standing in for Android's: it records what it was asked, pins each JDK channel through [pinning] (as
- * `Network.bindSocket` does), answers through [answer], reports the radio's [states], and counts its releases.
+ * A radio source standing in for Android's: it records what it was asked, hands out a network-handle pin (as the platform's
+ * `Network` does), answers through [answer], reports the radio's [states], and counts its releases.
  */
 internal class FakeRadios(
-    private val pinning: (DatagramChannel) -> Pinning = { Pinning.Pinned },
     private val answer: suspend (NetworkKind.Radio, SocketPin.Network, FakeRadios) -> RadioAnswer = { _, pin, radios ->
         RadioAnswer.Attached(pin, radios.states)
     },
 ) {
     val asked = CopyOnWriteArrayList<NetworkKind.Radio>()
-
-    /** Whether each channel pinned was still unbound, in order. */
-    val pinnedUnbound = CopyOnWriteArrayList<Boolean>()
 
     /** Whether the attached network is still the radio's. */
     val states = MutableStateFlow(RadioNow.Attached)
@@ -53,10 +56,7 @@ internal class FakeRadios(
             val pin =
                 SocketPin.Network(
                     NetworkId.Link(radio, RIG_HANDLE),
-                    PinHandle.Channel { channel ->
-                        pinnedUnbound += channel.localAddress == null
-                        pinning(channel)
-                    },
+                    PinHandle.NetworkHandle(RIG_HANDLE),
                 )
             RadioRequest(
                 answer = { answer(radio, pin, this) },
@@ -95,6 +95,36 @@ internal suspend fun pinnedConnect(
             wrapIo = wrapIo,
         )
     }
+
+/**
+ * The links a pinned-radio test opens its sockets with: the stack's own, except that a network-handle pin, which a desktop's engine cannot
+ * honour, is recorded in [bindings] and opened on the default route (where Android's engine pins it), or refused as [refusal] when one is given.
+ */
+internal class RigLinks(
+    private val refusal: DatagramRefusal? = null,
+) {
+    /** The binding each socket asked for, in order. */
+    val bindings = CopyOnWriteArrayList<NetworkBinding>()
+
+    fun links(stack: NetStack): NativeLinks {
+        val real = stack.platformLinks()
+        return NativeLinks(
+            object : DatagramEngine {
+                override fun open(spec: LinkSpec): Opened {
+                    bindings += spec.binding
+                    if (spec.binding !is NetworkBinding.Handle) return real.engine.open(spec)
+                    if (refusal != null) return Opened.Refused(refusal)
+                    return real.engine.open(
+                        LinkSpec(spec.local, spec.peering, NetworkBinding.DefaultRoute, spec.share, spec.buffers, spec.batching, spec.fragmentation, spec.watch, spec.at),
+                    )
+                }
+            },
+            real.probe,
+            real.watch,
+            real.clients,
+        )
+    }
+}
 
 internal const val RIG_HANDLE = 7L
 internal const val RIG_LOOPBACK = "127.0.0.1"

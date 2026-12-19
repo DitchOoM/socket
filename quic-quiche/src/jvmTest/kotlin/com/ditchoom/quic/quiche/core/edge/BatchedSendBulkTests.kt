@@ -3,21 +3,20 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.testNetStack
-import com.ditchoom.quic.quiche.core.udp.NativeIo
 import com.ditchoom.quic.quiche.link.NativeLinks
-import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.QnetDatagramEngine
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.QnetCalls
+import com.ditchoom.udp.natives.QnetCodes
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
@@ -57,12 +56,12 @@ class BatchedSendBulkTests {
         calls: Calls,
     ) = recordedBlocking {
         assumeNativeStack()
-        val real = (testNetStack as NetStack.Native)
+        val real = testNetStack as NetStack.Native
         val link = Kernel(impaired, calls)
         val loops =
             LoopSet(
                 1,
-                stack = NetStack.Native(ImpairedShim(real.shim, link), real.waits),
+                stack = real,
                 links = impairedLinks(link),
             ).also { opened.add(it) }
         withCoreEchoServer { server ->
@@ -88,33 +87,12 @@ class BatchedSendBulkTests {
         }
     }
 
-    /** Impairs the client's send calls, whichever lane makes them: the shim's (direct lane) or the engine's qnet calls (link lane). */
-    private fun impairedLinks(kernel: Kernel): () -> NativeLinks =
-        {
-            val real = nativeLinks()
-            if (real !is NativeLinks) {
-                real
-            } else {
-                val engine = QnetDatagramEngine(ImpairedCalls(qnetCallsOfThisRuntime(), kernel))
-                NativeLinks(engine, real.probe, real.watch, real.clients)
-            }
+    /** Impairs the client's send calls: the engine's qnet calls. */
+    private fun impairedLinks(kernel: Kernel): (NetStack) -> NativeLinks =
+        { stack ->
+            val real = stack.platformLinks()
+            NativeLinks(QnetDatagramEngine(ImpairedCalls(qnetCallsOfThisRuntime(), kernel)), real.probe, real.watch, real.clients)
         }
-
-    private class ImpairedShim(
-        private val real: NetShim,
-        private val kernel: Kernel,
-    ) : NetShim by real {
-        override fun udpSend(
-            fd: Int,
-            family: Int,
-            mode: Int,
-            base: Long,
-            stride: Int,
-            records: Long,
-            count: Int,
-            segments: Int,
-        ): Long = kernel.send(real::udpSend, fd, family, mode, base, stride, records, count, segments)
-    }
 
     private class ImpairedCalls(
         private val real: QnetCalls,
@@ -193,7 +171,7 @@ class BatchedSendBulkTests {
                         runMode,
                         base + from.toLong() * stride,
                         stride,
-                        records + from.toLong() * NativeIo.SEND_RECORD,
+                        records + from.toLong() * QnetCodes.QN_SEND_RECORD,
                         n,
                         segments,
                     )
