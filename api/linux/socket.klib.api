@@ -986,6 +986,37 @@ sealed interface com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.trans
     open val isInput // com.ditchoom.transport.trace/TraceEvent.isInput|{}isInput[0]
         open fun <get-isInput>(): kotlin/Boolean // com.ditchoom.transport.trace/TraceEvent.isInput.<get-isInput>|<get-isInput>(){}[0]
 
+    final class AcksAtClose : com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.transport.trace/TraceEvent.AcksAtClose|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin/String, kotlin/String, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long) // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.<init>|<init>(kotlin.time.Duration;kotlin.String;kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+
+        final val ackInClose // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.ackInClose|{}ackInClose[0]
+            final fun <get-ackInClose>(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.ackInClose.<get-ackInClose>|<get-ackInClose>(){}[0]
+        final val at // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.at.<get-at>|<get-at>(){}[0]
+        final val bytesAcked // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.bytesAcked|{}bytesAcked[0]
+            final fun <get-bytesAcked>(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.bytesAcked.<get-bytesAcked>|<get-bytesAcked>(){}[0]
+        final val packetNumbers // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.packetNumbers|{}packetNumbers[0]
+            final fun <get-packetNumbers>(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.packetNumbers.<get-packetNumbers>|<get-packetNumbers>(){}[0]
+        final val packetsLost // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.packetsLost|{}packetsLost[0]
+            final fun <get-packetsLost>(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.packetsLost.<get-packetsLost>|<get-packetsLost>(){}[0]
+        final val packetsReceived // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.packetsReceived|{}packetsReceived[0]
+            final fun <get-packetsReceived>(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.packetsReceived.<get-packetsReceived>|<get-packetsReceived>(){}[0]
+        final val packetsSent // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.packetsSent|{}packetsSent[0]
+            final fun <get-packetsSent>(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.packetsSent.<get-packetsSent>|<get-packetsSent>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.component2|component2(){}[0]
+        final fun component3(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.component3|component3(){}[0]
+        final fun component4(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.component4|component4(){}[0]
+        final fun component5(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.component5|component5(){}[0]
+        final fun component6(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.component6|component6(){}[0]
+        final fun component7(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.component7|component7(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.transport.trace/TraceEvent.AcksAtClose // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.copy|copy(kotlin.time.Duration;kotlin.String;kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.AcksAtClose.toString|toString(){}[0]
+    }
+
     final class CloseAsked : com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.transport.trace/TraceEvent.CloseAsked|null[0]
         constructor <init>(kotlin.time/Duration, kotlin/String, kotlin/Long) // com.ditchoom.transport.trace/TraceEvent.CloseAsked.<init>|<init>(kotlin.time.Duration;kotlin.String;kotlin.Long){}[0]
 
@@ -1455,6 +1486,34 @@ sealed interface com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.trans
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace/TraceEvent.StreamLoss.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace/TraceEvent.StreamLoss.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.StreamLoss.toString|toString(){}[0]
+    }
+
+    final class StreamOwed : com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.transport.trace/TraceEvent.StreamOwed|null[0]
+        constructor <init>(kotlin.time/Duration, kotlin/String, kotlin/Long, kotlin/Long, kotlin/Long, kotlin/Long) // com.ditchoom.transport.trace/TraceEvent.StreamOwed.<init>|<init>(kotlin.time.Duration;kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+
+        final val acked // com.ditchoom.transport.trace/TraceEvent.StreamOwed.acked|{}acked[0]
+            final fun <get-acked>(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.StreamOwed.acked.<get-acked>|<get-acked>(){}[0]
+        final val at // com.ditchoom.transport.trace/TraceEvent.StreamOwed.at|{}at[0]
+            final fun <get-at>(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.StreamOwed.at.<get-at>|<get-at>(){}[0]
+        final val moment // com.ditchoom.transport.trace/TraceEvent.StreamOwed.moment|{}moment[0]
+            final fun <get-moment>(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.StreamOwed.moment.<get-moment>|<get-moment>(){}[0]
+        final val sent // com.ditchoom.transport.trace/TraceEvent.StreamOwed.sent|{}sent[0]
+            final fun <get-sent>(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.StreamOwed.sent.<get-sent>|<get-sent>(){}[0]
+        final val streamId // com.ditchoom.transport.trace/TraceEvent.StreamOwed.streamId|{}streamId[0]
+            final fun <get-streamId>(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.StreamOwed.streamId.<get-streamId>|<get-streamId>(){}[0]
+        final val written // com.ditchoom.transport.trace/TraceEvent.StreamOwed.written|{}written[0]
+            final fun <get-written>(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.StreamOwed.written.<get-written>|<get-written>(){}[0]
+
+        final fun component1(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.StreamOwed.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.StreamOwed.component2|component2(){}[0]
+        final fun component3(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.StreamOwed.component3|component3(){}[0]
+        final fun component4(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.StreamOwed.component4|component4(){}[0]
+        final fun component5(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.StreamOwed.component5|component5(){}[0]
+        final fun component6(): kotlin/Long // com.ditchoom.transport.trace/TraceEvent.StreamOwed.component6|component6(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin/String = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.transport.trace/TraceEvent.StreamOwed // com.ditchoom.transport.trace/TraceEvent.StreamOwed.copy|copy(kotlin.time.Duration;kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace/TraceEvent.StreamOwed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace/TraceEvent.StreamOwed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.StreamOwed.toString|toString(){}[0]
     }
 
     final class StreamWrite : com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.transport.trace/TraceEvent.StreamWrite|null[0]
@@ -3912,6 +3971,7 @@ final class com.ditchoom.transport/ConnectionScope { // com.ditchoom.transport/C
     final fun admit(com.ditchoom.transport/Owned): com.ditchoom.transport/Placed? // com.ditchoom.transport/ConnectionScope.admit|admit(com.ditchoom.transport.Owned){}[0]
     final fun group(com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.transport/ConnectionScope // com.ditchoom.transport/ConnectionScope.group|group(com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
     final fun leave(com.ditchoom.transport/Placed) // com.ditchoom.transport/ConnectionScope.leave|leave(com.ditchoom.transport.Placed){}[0]
+    final fun leave(com.ditchoom.transport/Placed, com.ditchoom.transport/OwnedEnd) // com.ditchoom.transport/ConnectionScope.leave|leave(com.ditchoom.transport.Placed;com.ditchoom.transport.OwnedEnd){}[0]
     final fun refusal(): com.ditchoom.transport/ScopeEnded? // com.ditchoom.transport/ConnectionScope.refusal|refusal(){}[0]
     final suspend fun awaitEnd(): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/ConnectionScope.awaitEnd|awaitEnd(){}[0]
     final suspend fun drain(kotlin.time/Duration, com.ditchoom.transport/Shutdown.Graceful = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/ConnectionScope.drain|drain(kotlin.time.Duration;com.ditchoom.transport.Shutdown.Graceful){}[0]
@@ -4391,6 +4451,21 @@ final class com.ditchoom.transport/ScopeShutdownEnded : com.ditchoom.sansio/Fact
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeShutdownEnded.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeShutdownEnded.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/ScopeShutdownEnded.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.transport/ScopeUnfinishedTold : com.ditchoom.sansio/Fact, com.ditchoom.transport/ScopeObserved { // com.ditchoom.transport/ScopeUnfinishedTold|null[0]
+    final val at // com.ditchoom.transport/ScopeUnfinishedTold.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport/ScopeUnfinishedTold.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.transport/ScopeUnfinishedTold.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.transport/ScopeUnfinishedTold.level.<get-level>|<get-level>(){}[0]
+    final val unfinished // com.ditchoom.transport/ScopeUnfinishedTold.unfinished|{}unfinished[0]
+        final fun <get-unfinished>(): com.ditchoom.transport/Unfinished // com.ditchoom.transport/ScopeUnfinishedTold.unfinished.<get-unfinished>|<get-unfinished>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where // com.ditchoom.transport/ScopeUnfinishedTold.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.transport/Unfinished // com.ditchoom.transport/ScopeUnfinishedTold.component2|component2(){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/ScopeUnfinishedTold.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/ScopeUnfinishedTold.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/ScopeUnfinishedTold.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.transport/Sent : com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/Sent|null[0]

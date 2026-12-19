@@ -545,6 +545,39 @@ sealed interface TraceEvent {
     }
 
     /**
+     * One stream's send side as the peer had acknowledged it at [moment] (`CloseIssued`: as the close was handed to quiche;
+     * `Ended`: as the connection ended): [written] bytes the application wrote, [sent] of them in a packet, [acked] acknowledged
+     * as a contiguous prefix. Only a stream with something unacknowledged has one. Observation.
+     */
+    data class StreamOwed(
+        override val at: Duration,
+        val moment: String,
+        val streamId: Long,
+        val written: Long,
+        val sent: Long,
+        val acked: Long,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
+     * A close was handed to quiche: [ackInClose] says whether its packet holds an ACK (`NoneInClosePacket`,
+     * `HandshakePacketsOnly`), [packetNumbers] whether each side's largest acknowledged packet number is read (`NotVisible`),
+     * and quiche's packet counts at that moment. Observation.
+     */
+    data class AcksAtClose(
+        override val at: Duration,
+        val ackInClose: String,
+        val packetNumbers: String,
+        val packetsSent: Long,
+        val packetsReceived: Long,
+        val packetsLost: Long,
+        val bytesAcked: Long,
+    ) : TraceEvent {
+        override fun toString(): String = encodeTraceLine(this)
+    }
+
+    /**
      * True for the replayable input-event subset (RFC §2), false for observations.
      *
      * The exhaustive `when` is load-bearing, not stylistic: it is what makes adding a variant a
@@ -562,7 +595,7 @@ sealed interface TraceEvent {
                 // DgramOverwritten carries no bytes, so even an arrival has nothing to inject.
                 is DgramOut, is DgramOverwritten, is State, is PathState, is Stats, is StreamLoss, is Migration, is Silence,
                 is QlogRefused, is QlogUnavailable, is TrafficSecretsRefused, is Drop, is TimerFired, is Op, is HandOff, is SendGate,
-                is Wake, is StreamWrite, is CloseAsked, is Pass, is IdIssued,
+                is Wake, is StreamWrite, is CloseAsked, is Pass, is IdIssued, is StreamOwed, is AcksAtClose,
                 -> false
             }
 

@@ -8,6 +8,7 @@ package com.ditchoom.transport
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Where
 
 /**
@@ -17,6 +18,12 @@ import com.ditchoom.sansio.Where
 public interface Unfinished {
     public val at: Where.Link
     public val why: UnfinishedWhy
+
+    /**
+     * Puts what this one left, in its own typed parts (counts, per-stream and per-request splits), where an observer's fact
+     * writes it. [at] and [why] are written by the fact that carries it; nothing is built unless somebody watches.
+     */
+    public fun describe(out: FactWriter)
 }
 
 /** Why something was left. */

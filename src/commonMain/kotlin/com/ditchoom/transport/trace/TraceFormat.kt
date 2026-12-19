@@ -206,6 +206,23 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append(' ')
                 append(event.atLimit)
             }
+            is TraceEvent.StreamOwed -> {
+                append("STREAM_OWED ")
+                append(event.moment).append(' ')
+                append(event.streamId).append(' ')
+                append(event.written).append(' ')
+                append(event.sent).append(' ')
+                append(event.acked)
+            }
+            is TraceEvent.AcksAtClose -> {
+                append("ACKS_AT_CLOSE ")
+                append(event.ackInClose).append(' ')
+                append(event.packetNumbers).append(' ')
+                append(event.packetsSent).append(' ')
+                append(event.packetsReceived).append(' ')
+                append(event.packetsLost).append(' ')
+                append(event.bytesAcked)
+            }
         }
     }
 
@@ -384,6 +401,16 @@ internal fun decodeTraceLine(line: String): TraceEvent {
             val f = fields.split(' ')
             require(f.size == 2) { "ID_ISSUED expects 2 fields, got ${f.size}: $line" }
             TraceEvent.IdIssued(at, f[0].toLong(), f[1])
+        }
+        "STREAM_OWED" -> {
+            val f = fields.split(' ')
+            require(f.size == 5)
+            TraceEvent.StreamOwed(at, f[0], f[1].toLong(), f[2].toLong(), f[3].toLong(), f[4].toLong())
+        }
+        "ACKS_AT_CLOSE" -> {
+            val f = fields.split(' ')
+            require(f.size == 6)
+            TraceEvent.AcksAtClose(at, f[0], f[1], f[2].toLong(), f[3].toLong(), f[4].toLong(), f[5].toLong())
         }
         else -> throw IllegalArgumentException("unknown trace event '$eventName': $line")
     }

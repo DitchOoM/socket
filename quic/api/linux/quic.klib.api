@@ -87,6 +87,17 @@ final enum class com.ditchoom.quic/AcceptRefusal : kotlin/Enum<com.ditchoom.quic
     final fun values(): kotlin/Array<com.ditchoom.quic/AcceptRefusal> // com.ditchoom.quic/AcceptRefusal.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.quic/AckInClose : kotlin/Enum<com.ditchoom.quic/AckInClose> { // com.ditchoom.quic/AckInClose|null[0]
+    enum entry HandshakePacketsOnly // com.ditchoom.quic/AckInClose.HandshakePacketsOnly|null[0]
+    enum entry NoneInClosePacket // com.ditchoom.quic/AckInClose.NoneInClosePacket|null[0]
+
+    final val entries // com.ditchoom.quic/AckInClose.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.quic/AckInClose> // com.ditchoom.quic/AckInClose.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.quic/AckInClose // com.ditchoom.quic/AckInClose.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.quic/AckInClose> // com.ditchoom.quic/AckInClose.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.quic/AddressProof : kotlin/Enum<com.ditchoom.quic/AddressProof> { // com.ditchoom.quic/AddressProof|null[0]
     enum entry NewToken // com.ditchoom.quic/AddressProof.NewToken|null[0]
     enum entry RetryToken // com.ditchoom.quic/AddressProof.RetryToken|null[0]
@@ -294,6 +305,17 @@ final enum class com.ditchoom.quic/OpenWaitEnd : kotlin/Enum<com.ditchoom.quic/O
 
     final fun valueOf(kotlin/String): com.ditchoom.quic/OpenWaitEnd // com.ditchoom.quic/OpenWaitEnd.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<com.ditchoom.quic/OpenWaitEnd> // com.ditchoom.quic/OpenWaitEnd.values|values#static(){}[0]
+}
+
+final enum class com.ditchoom.quic/OwedMoment : kotlin/Enum<com.ditchoom.quic/OwedMoment> { // com.ditchoom.quic/OwedMoment|null[0]
+    enum entry CloseIssued // com.ditchoom.quic/OwedMoment.CloseIssued|null[0]
+    enum entry Ended // com.ditchoom.quic/OwedMoment.Ended|null[0]
+
+    final val entries // com.ditchoom.quic/OwedMoment.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.quic/OwedMoment> // com.ditchoom.quic/OwedMoment.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.quic/OwedMoment // com.ditchoom.quic/OwedMoment.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.quic/OwedMoment> // com.ditchoom.quic/OwedMoment.values|values#static(){}[0]
 }
 
 final enum class com.ditchoom.quic/PathMoveStep : kotlin/Enum<com.ditchoom.quic/PathMoveStep> { // com.ditchoom.quic/PathMoveStep|null[0]
@@ -2203,6 +2225,14 @@ sealed interface com.ditchoom.quic/NotNow { // com.ditchoom.quic/NotNow|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/NotNow.SenderBusy.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.quic/NotNow.SenderBusy.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.quic/NotNow.SenderBusy.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.quic/PacketNumbers { // com.ditchoom.quic/PacketNumbers|null[0]
+    final object NotVisible : com.ditchoom.quic/PacketNumbers { // com.ditchoom.quic/PacketNumbers.NotVisible|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/PacketNumbers.NotVisible.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.quic/PacketNumbers.NotVisible.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.quic/PacketNumbers.NotVisible.toString|toString(){}[0]
     }
 }
 
@@ -4714,6 +4744,33 @@ final class com.ditchoom.quic/Alpn { // com.ditchoom.quic/Alpn|null[0]
     final fun toString(): kotlin/String // com.ditchoom.quic/Alpn.toString|toString(){}[0]
 }
 
+final class com.ditchoom.quic/CloseAckState : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/CloseAckState|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.quic/AckInClose, com.ditchoom.quic/PacketNumbers, com.ditchoom.quic/PacketCounts, kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished>) // com.ditchoom.quic/CloseAckState.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.quic.AckInClose;com.ditchoom.quic.PacketNumbers;com.ditchoom.quic.PacketCounts;kotlin.collections.List<com.ditchoom.quic.QuicStreamUnfinished>){}[0]
+
+    final val ackInClose // com.ditchoom.quic/CloseAckState.ackInClose|{}ackInClose[0]
+        final fun <get-ackInClose>(): com.ditchoom.quic/AckInClose // com.ditchoom.quic/CloseAckState.ackInClose.<get-ackInClose>|<get-ackInClose>(){}[0]
+    final val at // com.ditchoom.quic/CloseAckState.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.quic/CloseAckState.at.<get-at>|<get-at>(){}[0]
+    final val counts // com.ditchoom.quic/CloseAckState.counts|{}counts[0]
+        final fun <get-counts>(): com.ditchoom.quic/PacketCounts // com.ditchoom.quic/CloseAckState.counts.<get-counts>|<get-counts>(){}[0]
+    final val level // com.ditchoom.quic/CloseAckState.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/CloseAckState.level.<get-level>|<get-level>(){}[0]
+    final val packetNumbers // com.ditchoom.quic/CloseAckState.packetNumbers|{}packetNumbers[0]
+        final fun <get-packetNumbers>(): com.ditchoom.quic/PacketNumbers // com.ditchoom.quic/CloseAckState.packetNumbers.<get-packetNumbers>|<get-packetNumbers>(){}[0]
+    final val streams // com.ditchoom.quic/CloseAckState.streams|{}streams[0]
+        final fun <get-streams>(): kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished> // com.ditchoom.quic/CloseAckState.streams.<get-streams>|<get-streams>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.quic/CloseAckState.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.quic/AckInClose // com.ditchoom.quic/CloseAckState.component2|component2(){}[0]
+    final fun component3(): com.ditchoom.quic/PacketNumbers // com.ditchoom.quic/CloseAckState.component3|component3(){}[0]
+    final fun component4(): com.ditchoom.quic/PacketCounts // com.ditchoom.quic/CloseAckState.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished> // com.ditchoom.quic/CloseAckState.component5|component5(){}[0]
+    final fun copy(com.ditchoom.sansio/Where.Link = ..., com.ditchoom.quic/AckInClose = ..., com.ditchoom.quic/PacketNumbers = ..., com.ditchoom.quic/PacketCounts = ..., kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished> = ...): com.ditchoom.quic/CloseAckState // com.ditchoom.quic/CloseAckState.copy|copy(com.ditchoom.sansio.Where.Link;com.ditchoom.quic.AckInClose;com.ditchoom.quic.PacketNumbers;com.ditchoom.quic.PacketCounts;kotlin.collections.List<com.ditchoom.quic.QuicStreamUnfinished>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/CloseAckState.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/CloseAckState.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/CloseAckState.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 final class com.ditchoom.quic/CloseAsked : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/CloseAsked|null[0]
     constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.quic/QuicError, com.ditchoom.quic/CloseHow, com.ditchoom.sansio/CloseAsker, com.ditchoom.sansio/CloseWaits) // com.ditchoom.quic/CloseAsked.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.quic.QuicError;com.ditchoom.quic.CloseHow;com.ditchoom.sansio.CloseAsker;com.ditchoom.sansio.CloseWaits){}[0]
 
@@ -5033,6 +5090,21 @@ final class com.ditchoom.quic/NoTrustAnchorsException : kotlin/IllegalStateExcep
 
     final val searched // com.ditchoom.quic/NoTrustAnchorsException.searched|{}searched[0]
         final fun <get-searched>(): kotlin.collections/List<kotlin/String> // com.ditchoom.quic/NoTrustAnchorsException.searched.<get-searched>|<get-searched>(){}[0]
+}
+
+final class com.ditchoom.quic/PacketCounts { // com.ditchoom.quic/PacketCounts|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long, kotlin/Long, com.ditchoom.buffer/ByteCount) // com.ditchoom.quic/PacketCounts.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Long;com.ditchoom.buffer.ByteCount){}[0]
+
+    final val bytesAcked // com.ditchoom.quic/PacketCounts.bytesAcked|{}bytesAcked[0]
+        final fun <get-bytesAcked>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/PacketCounts.bytesAcked.<get-bytesAcked>|<get-bytesAcked>(){}[0]
+    final val lost // com.ditchoom.quic/PacketCounts.lost|{}lost[0]
+        final fun <get-lost>(): kotlin/Long // com.ditchoom.quic/PacketCounts.lost.<get-lost>|<get-lost>(){}[0]
+    final val received // com.ditchoom.quic/PacketCounts.received|{}received[0]
+        final fun <get-received>(): kotlin/Long // com.ditchoom.quic/PacketCounts.received.<get-received>|<get-received>(){}[0]
+    final val sent // com.ditchoom.quic/PacketCounts.sent|{}sent[0]
+        final fun <get-sent>(): kotlin/Long // com.ditchoom.quic/PacketCounts.sent.<get-sent>|<get-sent>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.quic/PacketCounts.toString|toString(){}[0]
 }
 
 final class com.ditchoom.quic/PathChanged : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/PathChanged|null[0]
@@ -5703,6 +5775,7 @@ final class com.ditchoom.quic/QuicStreamUnfinished { // com.ditchoom.quic/QuicSt
     final val sentNoAck // com.ditchoom.quic/QuicStreamUnfinished.sentNoAck|{}sentNoAck[0]
         final fun <get-sentNoAck>(): com.ditchoom.buffer/ByteCount // com.ditchoom.quic/QuicStreamUnfinished.sentNoAck.<get-sentNoAck>|<get-sentNoAck>(){}[0]
 
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicStreamUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicStreamUnfinished.toString|toString(){}[0]
 }
 
@@ -5764,7 +5837,26 @@ final class com.ditchoom.quic/QuicUnfinished : com.ditchoom.transport/Unfinished
     final val why // com.ditchoom.quic/QuicUnfinished.why|{}why[0]
         final fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.quic/QuicUnfinished.why.<get-why>|<get-why>(){}[0]
 
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicUnfinished.toString|toString(){}[0]
+}
+
+final class com.ditchoom.quic/QuicUnfinishedTold : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/QuicUnfinishedTold|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.transport/Unfinished) // com.ditchoom.quic/QuicUnfinishedTold.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.transport.Unfinished){}[0]
+
+    final val at // com.ditchoom.quic/QuicUnfinishedTold.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.quic/QuicUnfinishedTold.at.<get-at>|<get-at>(){}[0]
+    final val level // com.ditchoom.quic/QuicUnfinishedTold.level|{}level[0]
+        final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/QuicUnfinishedTold.level.<get-level>|<get-level>(){}[0]
+    final val unfinished // com.ditchoom.quic/QuicUnfinishedTold.unfinished|{}unfinished[0]
+        final fun <get-unfinished>(): com.ditchoom.transport/Unfinished // com.ditchoom.quic/QuicUnfinishedTold.unfinished.<get-unfinished>|<get-unfinished>(){}[0]
+
+    final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.quic/QuicUnfinishedTold.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.transport/Unfinished // com.ditchoom.quic/QuicUnfinishedTold.component2|component2(){}[0]
+    final fun copy(com.ditchoom.sansio/Where.Link = ..., com.ditchoom.transport/Unfinished = ...): com.ditchoom.quic/QuicUnfinishedTold // com.ditchoom.quic/QuicUnfinishedTold.copy|copy(com.ditchoom.sansio.Where.Link;com.ditchoom.transport.Unfinished){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicUnfinishedTold.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicUnfinishedTold.hashCode|hashCode(){}[0]
+    final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicUnfinishedTold.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
 final class com.ditchoom.quic/QuicVarIntOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.quic/QuicVarIntOutOfRange|null[0]

@@ -2115,6 +2115,7 @@ public final class com/ditchoom/sansio/Where$Stream : com/ditchoom/sansio/Where 
 }
 
 public abstract interface class com/ditchoom/transport/Unfinished {
+	public abstract fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public abstract fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public abstract fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
 }

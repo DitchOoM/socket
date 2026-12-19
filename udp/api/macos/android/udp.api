@@ -519,6 +519,7 @@ public final class com/ditchoom/udp/LinkUnfinished : com/ditchoom/transport/Unfi
 	public final fun component2 ()Lcom/ditchoom/transport/UnfinishedWhy;
 	public final fun component3 ()I
 	public final fun component4 ()Ljava/util/List;
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun getNotSent ()I

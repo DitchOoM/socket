@@ -214,6 +214,9 @@ internal class ConnFlight(
         }
     }
 
+    /** Whether anything keeps what a close leaves unacknowledged: an observer of the connection, its trace, or the test evidence. */
+    fun keepsCloseAccount(): Boolean = facts.info || capture is TraceCapture.On || FlightEvidence.current() is Evidence.Keeping
+
     /** Writes what was recorded since the last call to the connection's trace, when the trace is on. */
     fun toTrace() =
         when (capture) {

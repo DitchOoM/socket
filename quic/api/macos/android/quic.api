@@ -45,6 +45,14 @@ public final class com/ditchoom/quic/AcceptRefused : com/ditchoom/sansio/Fact, c
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
+public final class com/ditchoom/quic/AckInClose : java/lang/Enum {
+	public static final field HandshakePacketsOnly Lcom/ditchoom/quic/AckInClose;
+	public static final field NoneInClosePacket Lcom/ditchoom/quic/AckInClose;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/AckInClose;
+	public static fun values ()[Lcom/ditchoom/quic/AckInClose;
+}
+
 public final class com/ditchoom/quic/AddressProof : java/lang/Enum {
 	public static final field NewToken Lcom/ditchoom/quic/AddressProof;
 	public static final field RetryToken Lcom/ditchoom/quic/AddressProof;
@@ -109,6 +117,27 @@ public final class com/ditchoom/quic/CertificateHashVerification : java/lang/Enu
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/CertificateHashVerification;
 	public static fun values ()[Lcom/ditchoom/quic/CertificateHashVerification;
+}
+
+public final class com/ditchoom/quic/CloseAckState : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/AckInClose;Lcom/ditchoom/quic/PacketNumbers;Lcom/ditchoom/quic/PacketCounts;Ljava/util/List;)V
+	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun component2 ()Lcom/ditchoom/quic/AckInClose;
+	public final fun component3 ()Lcom/ditchoom/quic/PacketNumbers;
+	public final fun component4 ()Lcom/ditchoom/quic/PacketCounts;
+	public final fun component5 ()Ljava/util/List;
+	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/AckInClose;Lcom/ditchoom/quic/PacketNumbers;Lcom/ditchoom/quic/PacketCounts;Ljava/util/List;)Lcom/ditchoom/quic/CloseAckState;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/CloseAckState;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/quic/AckInClose;Lcom/ditchoom/quic/PacketNumbers;Lcom/ditchoom/quic/PacketCounts;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/quic/CloseAckState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAckInClose ()Lcom/ditchoom/quic/AckInClose;
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public final fun getCounts ()Lcom/ditchoom/quic/PacketCounts;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getPacketNumbers ()Lcom/ditchoom/quic/PacketNumbers;
+	public final fun getStreams ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public final class com/ditchoom/quic/CloseAsked : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
@@ -1012,11 +1041,38 @@ public final class com/ditchoom/quic/OpenWaitEnd : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/quic/OpenWaitEnd;
 }
 
+public final class com/ditchoom/quic/OwedMoment : java/lang/Enum {
+	public static final field CloseIssued Lcom/ditchoom/quic/OwedMoment;
+	public static final field Ended Lcom/ditchoom/quic/OwedMoment;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/quic/OwedMoment;
+	public static fun values ()[Lcom/ditchoom/quic/OwedMoment;
+}
+
 public abstract interface class com/ditchoom/quic/P256KeyPair : java/lang/AutoCloseable {
 	public abstract fun close ()V
 	public abstract fun sign (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/WriteBuffer;)V
 	public abstract fun writePrivateKey (Lcom/ditchoom/buffer/WriteBuffer;)V
 	public abstract fun writePublicKey (Lcom/ditchoom/buffer/WriteBuffer;)V
+}
+
+public final class com/ditchoom/quic/PacketCounts {
+	public synthetic fun <init> (JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBytesAcked-6dmygjs ()J
+	public final fun getLost ()J
+	public final fun getReceived ()J
+	public final fun getSent ()J
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/quic/PacketNumbers {
+}
+
+public final class com/ditchoom/quic/PacketNumbers$NotVisible : com/ditchoom/quic/PacketNumbers {
+	public static final field INSTANCE Lcom/ditchoom/quic/PacketNumbers$NotVisible;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/PathChange {
@@ -3860,6 +3916,7 @@ public final class com/ditchoom/quic/QuicStreamTransportKt {
 
 public final class com/ditchoom/quic/QuicStreamUnfinished {
 	public synthetic fun <init> (JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public final fun getAcked-6dmygjs ()J
 	public final fun getDelivery ()Lcom/ditchoom/quic/QuicStreamDelivery$Undelivered;
 	public final fun getId-_eCsS1Y ()J
@@ -3914,11 +3971,27 @@ public final class com/ditchoom/quic/QuicTransportError$DefaultImpls {
 
 public final class com/ditchoom/quic/QuicUnfinished : com/ditchoom/transport/Unfinished {
 	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/UnfinishedWhy;Ljava/util/List;I)V
+	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun getDatagramsNotSent ()I
 	public final fun getStreams ()Ljava/util/List;
 	public fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/quic/QuicUnfinishedTold : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/Unfinished;)V
+	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
+	public final fun component2 ()Lcom/ditchoom/transport/Unfinished;
+	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/Unfinished;)Lcom/ditchoom/quic/QuicUnfinishedTold;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicUnfinishedTold;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/Unfinished;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicUnfinishedTold;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
+	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
+	public fun getLevel-al5wPf0 ()I
+	public final fun getUnfinished ()Lcom/ditchoom/transport/Unfinished;
+	public fun hashCode ()I
+	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public abstract interface class com/ditchoom/quic/QuicUnreadAtClose {

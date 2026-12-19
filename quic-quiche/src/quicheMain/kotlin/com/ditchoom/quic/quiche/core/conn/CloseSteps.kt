@@ -74,7 +74,7 @@ internal fun ConnParts.close(
             is CloseChoice.Immediate -> CloseAsked(it, choice.error, CloseHow.Immediate, by, CloseWaits.Immediate)
         }
     }
-    life.close(choice, end, now, streams::closePoint)
+    handing(errorHanded(choice)) { life.close(choice, end, now, streams::closePoint) }
 }
 
 /** quiche refused what the peer sent and holds the CONNECTION_CLOSE that says why: the close point, and it leaves in the next write. */
@@ -97,7 +97,7 @@ internal fun ConnParts.ending(
 ): Ending {
     if (life.view() is Life.Over) return Ending.Already
     announceAtEnd(now, slots.paths, end)
-    val ending = life.end(end)
+    val ending = handing(QuicError.NoError) { life.end(end) }
     when (ending) {
         is Ending.First -> {
             timer.disarm()
@@ -161,7 +161,7 @@ internal fun ConnParts.flushStep(
     out: SendBatch,
     paths: Paths,
 ): LifeStep =
-    when (life.flushStep(now)) {
+    when (handing(QuicError.NoError) { life.flushStep(now) }) {
         Flushed.Waiting -> LifeStep.Open
         Flushed.Handed -> LifeStep.Open.also { writeOut(out, paths) }
         Flushed.Closed -> LifeStep.Closed
@@ -244,6 +244,7 @@ internal fun ConnParts.recordEnd(
 ) {
     ticketAtEnd()
     flight.ended(now, end)
+    recordOwedAtEnd()
     flight.keepEnded(role, end)
 }
 
