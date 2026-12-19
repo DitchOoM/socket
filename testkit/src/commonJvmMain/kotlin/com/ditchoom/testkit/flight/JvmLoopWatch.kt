@@ -52,14 +52,15 @@ internal fun blockingCallOf(
     // runtime, not blocking work the code chose.
     if (loadingAClass(frames)) return null
     // Likewise the coroutine debug probes' own table, the JDK seeding its random generator on first use, and kotlin-reflect building
-    // its descriptors for a type the first time any code asks (`typeOf`, as kotlin.test's `assertIs` does): that lock is its own
-    // storage manager's, one for the process, and two threads' first asks meet on it once.
+    // its descriptors for a type the first time any code asks (`typeOf`, as kotlin.test's `assertIs` does): its locks (the storage
+    // manager's, the module-data build's synchronized block) are the library's own, for the process, and two threads' first asks
+    // meet on them once.
     if (frames.any {
             it.startsWith(
                 "kotlinx.coroutines.debug.internal.",
             ) ||
                 it.startsWith("sun.security.provider.AbstractDrbg.") ||
-                it.startsWith("kotlin.reflect.jvm.internal.impl.storage.")
+                it.startsWith("kotlin.reflect.jvm.internal.")
         }
     ) {
         return null
