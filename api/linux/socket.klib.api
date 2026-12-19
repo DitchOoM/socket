@@ -3752,10 +3752,12 @@ final suspend fun <#A: kotlin/Any?> com.ditchoom.transport/reportingStall(com.di
 
 // Targets: [linux]
 final class com.ditchoom.transport/IoUringUnavailableException : kotlin/RuntimeException { // com.ditchoom.transport/IoUringUnavailableException|null[0]
-    constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.transport/IoUringUnavailableException.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.transport/IoUringUnavailableException.<init>|<init>(kotlin.Int){}[0]
 
     final val errno // com.ditchoom.transport/IoUringUnavailableException.errno|{}errno[0]
         final fun <get-errno>(): kotlin/Int // com.ditchoom.transport/IoUringUnavailableException.errno.<get-errno>|<get-errno>(){}[0]
+    final val message // com.ditchoom.transport/IoUringUnavailableException.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.transport/IoUringUnavailableException.message.<get-message>|<get-message>(){}[0]
 }
 
 // Targets: [js]

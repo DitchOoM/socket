@@ -2,13 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.TlsSetupStep
-import com.ditchoom.transport.TlsIoPhase
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketOperation
-import com.ditchoom.transport.IoFault
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
@@ -46,10 +39,13 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClientCertificateRejectedException
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NoApplicationProtocolException
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
@@ -60,8 +56,12 @@ import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsIoPhase
+import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
@@ -263,7 +263,10 @@ class LinuxTcpConnection internal constructor(
             val ret = getaddrinfo(candidate.ip.toString(), candidate.port.number.toString(), hints.ptr, result.ptr)
             if (ret != 0) {
                 // A numeric literal that getaddrinfo refuses names no host to look up: it is a bad address for this socket family.
-                throw connectFailure(context, PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString()}")) {
+                throw connectFailure(
+                    context,
+                    PlatformDetail.Text("getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString()}"),
+                ) {
                     SocketConnectionException.Other(
                         ConnectionFailureReason.UnknownHost,
                         it,
@@ -273,7 +276,11 @@ class LinuxTcpConnection internal constructor(
             }
             val entry =
                 result.value?.pointed ?: throw connectFailure(context, PlatformDetail.Text("No address found for ${candidate.ip}")) {
-                    SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, it, PlatformDetail.Text("No address found for ${candidate.ip}"))
+                    SocketConnectionException.Other(
+                        ConnectionFailureReason.UnknownHost,
+                        it,
+                        PlatformDetail.Text("No address found for ${candidate.ip}"),
+                    )
                 }
             try {
                 val fd = socket(entry.ai_family, SOCK_STREAM, 0)
@@ -624,7 +631,9 @@ class LinuxTcpConnection internal constructor(
                         throw ServerCertificateRejectedException(rejection)
                     }
                     val errorStr = getOpenSSLError()
-                    throw SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("SSL handshake failed: $errorStr (error=$error)")))
+                    throw SSLHandshakeFailedException(
+                        TlsFault.Platform(PlatformDetail.Text("SSL handshake failed: $errorStr (error=$error)")),
+                    )
                 }
             }
         }

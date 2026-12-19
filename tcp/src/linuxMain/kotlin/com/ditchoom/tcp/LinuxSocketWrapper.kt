@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.IoFault
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -25,6 +24,7 @@ import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException

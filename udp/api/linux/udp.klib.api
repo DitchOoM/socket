@@ -1281,10 +1281,12 @@ final suspend fun <#A: kotlin/Any?> com.ditchoom.udp/connectUdp(com.ditchoom.add
 
 // Targets: [linux]
 final class com.ditchoom.udp/IoUringUnavailableException : kotlin/RuntimeException { // com.ditchoom.udp/IoUringUnavailableException|null[0]
-    constructor <init>(kotlin/Int, kotlin/String) // com.ditchoom.udp/IoUringUnavailableException.<init>|<init>(kotlin.Int;kotlin.String){}[0]
+    constructor <init>(kotlin/Int) // com.ditchoom.udp/IoUringUnavailableException.<init>|<init>(kotlin.Int){}[0]
 
     final val errno // com.ditchoom.udp/IoUringUnavailableException.errno|{}errno[0]
         final fun <get-errno>(): kotlin/Int // com.ditchoom.udp/IoUringUnavailableException.errno.<get-errno>|<get-errno>(){}[0]
+    final val message // com.ditchoom.udp/IoUringUnavailableException.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.udp/IoUringUnavailableException.message.<get-message>|<get-message>(){}[0]
 }
 
 // Targets: [linux]

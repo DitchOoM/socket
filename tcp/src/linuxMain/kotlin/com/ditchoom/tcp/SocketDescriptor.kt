@@ -1,13 +1,13 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ClosedFault
-import com.ditchoom.transport.SocketOperation
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.loop.uring.linux.io_uring_prep_nop
 import com.ditchoom.io.loop.uring.linux.io_uring_sqe
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketOperation
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CancellationException

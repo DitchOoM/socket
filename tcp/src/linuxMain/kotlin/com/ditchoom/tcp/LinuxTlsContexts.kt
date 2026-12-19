@@ -2,8 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.tcp.linux.SSL
 import com.ditchoom.tcp.linux.SSL_CTX
 import com.ditchoom.tcp.linux.SSL_CTX_free
@@ -25,6 +23,8 @@ import com.ditchoom.tcp.linux.TLS_client_method
 import com.ditchoom.tcp.linux.ssl_ctx_root_count
 import com.ditchoom.tcp.linux.ssl_ctx_set_verify_peer
 import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.CertificateCheck
 import kotlinx.cinterop.CPointer

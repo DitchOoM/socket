@@ -2,8 +2,8 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.udp.linux.socket_if_index
 import com.ditchoom.udp.linux.socket_if_ipv4_be
 import com.ditchoom.udp.linux.socket_mc_join
@@ -108,7 +108,16 @@ internal class MulticastIoUringDatagramChannel(
         syscall: (fd: Int) -> Int,
     ) {
         beforeAdmission()
-        val use = base.withDescriptor { fd -> if (syscall(fd) == 0) Control.Applied else Control.Failed(PlatformDetail.Text(errnoMessage())) }
+        val use =
+            base.withDescriptor { fd ->
+                if (syscall(fd) ==
+                    0
+                ) {
+                    Control.Applied
+                } else {
+                    Control.Failed(PlatformDetail.Text(errnoMessage()))
+                }
+            }
         val outcome =
             when (use) {
                 IoUringDatagramChannelCore.DescriptorUse.Refused -> Control.Refused

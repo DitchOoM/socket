@@ -2,8 +2,6 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TlsFault
-import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.tcp.linux.OPENSSL_init_ssl
 import com.ditchoom.tcp.linux.SSL_CTX
@@ -23,8 +21,10 @@ import com.ditchoom.tcp.linux.ssl_ctx_root_count
 import com.ditchoom.tcp.linux.ssl_ctx_set_min_version
 import com.ditchoom.tcp.linux.ssl_ctx_trust_only
 import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
+import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
@@ -114,7 +114,8 @@ internal class LinuxServerTls private constructor(
                     memcpy(wire + at, protocol.name.cstr.getPointer(this), protocol.octets.convert())
                     at += protocol.octets
                 }
-                ssl_ctx_pick_alpn(context, wire, total.convert()) ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.AlpnOffer))
+                ssl_ctx_pick_alpn(context, wire, total.convert())
+                    ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.AlpnOffer))
             }
 
         private fun trustClients(

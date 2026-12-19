@@ -1,8 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.IoFault
-import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.TlsFault
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
@@ -21,10 +18,13 @@ import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.TlsFault
 import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -231,7 +231,8 @@ class LinuxTcpListener internal constructor(
         remotePort: Int,
         failure: Throwable,
     ) {
-        val typed = failure as? SSLSocketException ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(failure.message)), failure)
+        val typed =
+            failure as? SSLSocketException ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(failure.message)), failure)
         config.watch.tell { HandshakeRefused(remotePort, typed, Where.Server(boundPort)) }
     }
 

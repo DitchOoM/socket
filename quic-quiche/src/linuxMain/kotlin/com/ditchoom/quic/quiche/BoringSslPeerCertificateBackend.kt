@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -19,6 +18,7 @@ import com.ditchoom.quic.quiche.cinterop.boringssl.ditchoom_p256_generate
 import com.ditchoom.quic.quiche.cinterop.boringssl.ditchoom_p256_sign
 import com.ditchoom.quic.trust.PeerCertificateException
 import com.ditchoom.quic.trust.PeerCertificateFailure
+import com.ditchoom.transport.PlatformDetail
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.convert
