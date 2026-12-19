@@ -97,7 +97,7 @@ class ReceivedDatagram
 
         private companion object {
             const val NOT_LENT = 0L
-            val UNSET_PEER = SocketAddress(IpAddress.V4(0), Port(0))
+            val UNSET_PEER = SocketAddress(IpAddress.V4(0), Port(1))
         }
     }
 
