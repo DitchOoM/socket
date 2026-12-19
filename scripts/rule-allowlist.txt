@@ -398,12 +398,9 @@ tcp/src/commonTest/kotlin/com/ditchoom/tcp/AbPlatform.kt|S|2|a test switch: a pl
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AcceptedConnectionOptionsTests.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/AlpnTlsServer.kt|S|3|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/ArrivalThread.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
-tcp/src/commonTest/kotlin/com/ditchoom/tcp/ExceptionIntegrationTests.kt|S|3|Windows JVM refused-connect mapping is not done (a TODO in TestUtils): a real divergence to fix, then delete
-tcp/src/commonTest/kotlin/com/ditchoom/tcp/RefusedPortTests.kt|S|1|Windows JVM refused-connect mapping is not done (a TODO in TestUtils): a real divergence to fix, then delete
-tcp/src/commonTest/kotlin/com/ditchoom/tcp/ResourceCleanupTests.kt|S|3|Windows JVM refused-connect mapping is not done (a TODO in TestUtils): a real divergence to fix, then delete
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/SessionTlsServer.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 tcp/src/commonTest/kotlin/com/ditchoom/tcp/SimpleSocketTests.kt|S|2|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
-tcp/src/commonTest/kotlin/com/ditchoom/tcp/TestUtils.kt|S|7|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it; Windows JVM refused-connect mapping is not done (a TODO in TestUtils): a real divergence to fix, then delete; a browser cannot hold a peer that never drains; Node has its own tests (jsTest NodeWriteBackpressureTests)
+tcp/src/commonTest/kotlin/com/ditchoom/tcp/TestUtils.kt|S|5|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NetSocket.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NetSocket.kt|Z:nullable|10|burn-down: predates the rule, not a measured performance exception
 tcp/src/jsMain/kotlin/com/ditchoom/tcp/NodeGatherSink.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -566,8 +563,8 @@ udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt|Z:message-exceptio
 udp/src/jsMain/kotlin/com/ditchoom/udp/NodeDatagramChannel.kt|Z:nullable|4|burn-down: predates the rule, not a measured performance exception
 udp/src/jsMain/kotlin/com/ditchoom/udp/NodeSocketAddressResolver.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 udp/src/jsMain/kotlin/com/ditchoom/udp/UdpSocket.js.kt|Z:nullable|10|burn-down: predates the rule, not a measured performance exception
-udp/src/linkContractTest/kotlin/com/ditchoom/udp/LinkRig.kt|S|3|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it; a host without an IPv6 loopback cannot run the IPv6 datagram contract; should become a typed skip (recordSkip)
-udp/src/linkContractTest/kotlin/com/ditchoom/udp/SocketLinkContract.kt|S|4|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it; a host without an IPv6 loopback cannot run the IPv6 datagram contract; should become a typed skip (recordSkip)
+udp/src/linkContractTest/kotlin/com/ditchoom/udp/SocketLinkContract.kt|S|1|a test switch: running a block on another thread is how each platform starts one (Worker on Native, Thread on the JVM); not a skip
+udp/src/linkContractTest/kotlin/com/ditchoom/udp/LinkRig.kt|S|3|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it; a host without an IPv6 loopback refuses an IPv6 bind by a typed refusal, which the IPv6 contracts assert (withIpv6Loopback)
 udp/src/linuxMain/kotlin/com/ditchoom/udp/EpollDatagramEngine.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/EpollDatagramLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception

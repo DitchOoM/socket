@@ -129,15 +129,16 @@ internal abstract class SocketLinkContract {
     @Test
     fun aDatagramToTheSameAddressInIpv6Works() =
         tidy {
-            if (!hostHasIpv6Loopback()) return@tidy assertIpv6BindRefused()
-            val a = rig(loopback6())
-            val b = rig(loopback6())
-            assertEquals(PeerFamily.V6, a.local.family)
-            a.queue(b.local, bytesOf(6, 6))
-            a.flush()
-            val got = b.receive(1)[0]
-            assertEquals(a.local, got.first)
-            assertEquals(listOf<Byte>(6, 6), got.second)
+            withIpv6Loopback {
+                val a = rig(loopback6())
+                val b = rig(loopback6())
+                assertEquals(PeerFamily.V6, a.local.family)
+                a.queue(b.local, bytesOf(6, 6))
+                a.flush()
+                val got = b.receive(1)[0]
+                assertEquals(a.local, got.first)
+                assertEquals(listOf<Byte>(6, 6), got.second)
+            }
         }
 
     @Test
@@ -147,22 +148,30 @@ internal abstract class SocketLinkContract {
             val four = rig()
             four.queue(PeerKey.v4(any.local.port, 0x7F000001L), bytesOf(4))
             four.flush()
-            // A host with no IPv6 loopback refuses an IPv6 bind by a typed refusal; it is IPv6 that is missing, not a skipped test.
-            if (!hostHasIpv6Loopback()) {
-                assertEquals(four.local, any.receive(1)[0].first)
-                return@tidy assertIpv6BindRefused()
+            withIpv6Loopback(whenAbsent = { assertEquals(four.local, any.receive(1)[0].first) }) {
+                val six = rig(loopback6())
+                six.queue(PeerKey.v6(any.local.port, 0L, 1L), bytesOf(6))
+                six.flush()
+                val got = any.receive(2).sortedBy { it.second[0] }
+                assertEquals(four.local, got[0].first, "an IPv4 sender is keyed as IPv4 on a dual-stack socket")
+                assertEquals(six.local, got[1].first)
             }
-            val six = rig(loopback6())
-            six.queue(PeerKey.v6(any.local.port, 0L, 1L), bytesOf(6))
-            six.flush()
-            val got = any.receive(2).sortedBy { it.second[0] }
-            assertEquals(four.local, got[0].first, "an IPv4 sender is keyed as IPv4 on a dual-stack socket")
-            assertEquals(six.local, got[1].first)
         }
 
-    /** What a host with no IPv6 loopback must do: refuse to open a socket there, by a refusal, and never hand out one that cannot carry. */
-    private fun assertIpv6BindRefused() {
-        assertIs<Opened.Refused>(engine.open(spec(loopback6())), "a host with no IPv6 loopback opened an IPv6 loopback socket")
+    /**
+     * The IPv6 half of a contract. A host with an IPv6 loopback runs [body]; a host without one must refuse to open a socket
+     * there, by a typed refusal, and never hand out one that cannot carry (it is IPv6 that is missing, not a skipped test).
+     */
+    protected inline fun withIpv6Loopback(
+        whenAbsent: () -> Unit = {},
+        body: () -> Unit,
+    ) {
+        if (hostHasIpv6Loopback()) {
+            body()
+        } else {
+            whenAbsent()
+            assertIs<Opened.Refused>(engine.open(spec(loopback6())), "a host with no IPv6 loopback opened an IPv6 loopback socket")
+        }
     }
 
     @Test
@@ -335,16 +344,17 @@ internal abstract class SocketLinkContract {
     @Test
     fun theMarkOfAnIpv6DatagramIsReportedAsTheEngineReadsIt() =
         tidy {
-            if (!hostHasIpv6Loopback()) return@tidy assertIpv6BindRefused()
-            val a = rig(loopback6())
-            val b = rig(loopback6())
-            val marks = listOf(EcnMark.Ect0, EcnMark.CongestionExperienced)
-            for (mark in marks) {
-                a.outbox.buffer(PeerKey.Unknown).writeByte(1)
-                a.outbox.cut(b.local, mark)
+            withIpv6Loopback {
+                val a = rig(loopback6())
+                val b = rig(loopback6())
+                val marks = listOf(EcnMark.Ect0, EcnMark.CongestionExperienced)
+                for (mark in marks) {
+                    a.outbox.buffer(PeerKey.Unknown).writeByte(1)
+                    a.outbox.cut(b.local, mark)
+                }
+                a.flush()
+                assertEquals(marks.map { reportedMark(it) }, b.receiveMarks(marks.size))
             }
-            a.flush()
-            assertEquals(marks.map { reportedMark(it) }, b.receiveMarks(marks.size))
         }
 
     @Test
