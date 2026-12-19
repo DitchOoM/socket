@@ -15,6 +15,7 @@ from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kotlin_calls  # noqa: E402
+import kotlin_opens  # noqa: E402
 
 MAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../docs/migration/5.0-reorg.tsv")
 SKIP = {".git", ".gradle", ".kotlin", ".idea", "build", "node_modules"}
@@ -109,10 +110,12 @@ def main(root, dry):
                 continue
             original = text
             if kotlin and file.endswith(".kt"):
-                text = kotlin_calls.rewrite_connects(text, path, manual)
-                text = kotlin_calls.rewrite_builders(text, builders, path, manual)
-                text = kotlin_calls.rewrite_copies(text, builders, path, manual)
+                text = kotlin_opens.rewrite_all(text, path, manual)
+                # a TODO is placed at once: the text it carries is a comment, which the next rewrite skips
+                text = kotlin_opens.place_todos(kotlin_calls.rewrite_builders(text, builders, path, manual))
+                text = kotlin_opens.place_todos(kotlin_calls.rewrite_copies(text, builders, path, manual))
                 text = kotlin_calls.rewrite_receiver_blocks(text)
+                text = kotlin_opens.place_todos(text)
                 if expr:
                     text = expr.sub(lambda m: exprs[m.group(1)], text)
             out = []

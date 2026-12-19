@@ -75,6 +75,53 @@ suspend fun reads(socket: ClientSocket) {
     if (a is ReadResult.Data) a.buffer.freeNativeMemory()
 }
 K
+cat > "$tmp/app/src/T.kt" <<'K'
+package app
+
+suspend fun tcp(host: String, port: Int, config: TransportConfig, net: SocketNetwork) {
+    val text = TcpConnection.connect("example.com", 80, config) { read { readString() } }
+        .orReturn { return Outcome.failed(it) }
+    TcpConnection.connect(host, port) { close() }
+    TcpConnection.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds).withNoDelay()) { close() }
+    TcpConnection.connect("example.com", 443, TransportConfig.Default.withNetwork(net)) { close() }
+    TcpConnection.connect(
+        "example.com",
+        443,
+        config,
+    ) { close() }
+    TcpConnection.connect("example.com", 80, config)
+    TcpConnection.connect(a, b) { close() }
+    val t = TcpConnection.transport("example.com", 443, config)
+    val u = TcpConnection.transport(Dial("example.com", 443), config)
+    TcpListener.bind(7000, config) { serve { readEach { write(this) } } }
+    TcpListener.bind(0) { serve { } }
+    TcpListener.bind(port, backlog = 128) { serve { } }
+    TcpListener.bind(8443, TransportConfig.Default.withServerTls(tlsServer)) { serve { } }
+    TcpListener.bind(9000, host = "127.0.0.1") { serve { } }
+    TcpListener.bind(9001, host = "example.com") { serve { } }
+    TcpListener.bind(9002, host = bindHost) { serve { } }
+    val cfg = TransportConfig.Default.withTls(TlsConfig.Default)
+    val fixed = TransportConfig(tls = TlsConfig.Default, connectTimeout = 1.seconds)
+}
+K
+cat > "$tmp/app/src/N.kt" <<'K'
+package app
+
+suspend fun quic(host: String, port: Int, peer: QuicPeer) {
+    QuicConnection.connect(Quiche, "example.com", 443, Alpn("myproto")) { close() }
+    QuicConnection.connect(Quiche, host, port, Alpn("myproto"), options) { close() }
+    QuicConnection.connect(Quiche, QuicPeer.Named("example.com", 443), Alpn("myproto")) { close() }
+    QuicConnection.connect(Quiche, peer, Alpn("myproto")) { close() }
+    QuicListener.bind(Quiche, 4433, Alpn("myproto"), tls) { serve { } }
+    QuicListener.bind(Quiche, 4433, Alpn("myproto"), tls, options, "127.0.0.1") { serve { } }
+    withHttp3Connection(Quiche, "example.com", port = 443) { request(r) }
+    withHttp3Connection(Quiche, "example.com") { request(r) }
+    withHttp3Server(Quiche, port = 4433, tlsConfig = tls, onRequest = { }) { awaitCancellation() }
+    connectWebTransport("https://example.com:4433/wt") { close() }
+    connectWebTransport(Url.Https("https://example.com/wt")) { close() }
+    val d = QuicPeer.Named("example.com", 443)
+}
+K
 cat > "$tmp/app/src/G.kt" <<'K'
 package app
 
@@ -134,34 +181,83 @@ expect "a coordinate" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:quic-q
 expect "a longer coordinate is another one" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:socket-quic-default-mine:1"'
 expect "TCP left the root artifact" "$(cat "$tmp/app/build.gradle.kts")" '"com.ditchoom:tcp:4.30.0"'
 expect "a ProGuard rule" "$(cat "$tmp/app/rules.pro")" "com.ditchoom.network.NetworkMonitorInitializer"
-expect "a 4.x transport names its replacement" "$out" "by hand: com.ditchoom.socket.transport.TcpTransport: use com.ditchoom.tcp.TcpConnection.connect (TransportConfig.withTls for TLS)"
+expect "a 4.x transport names its replacement" "$out" "by hand: com.ditchoom.socket.transport.TcpTransport: use com.ditchoom.tcp.TcpConnection.transport (Dial(host, port), config, tls = , options = )"
 expect "a deleted 4.x transport is reported" "$out" "by hand: com.ditchoom.socket.transport.FallbackTransport: no longer public"
 expect "a name with no replacement is reported" "$out" "A.kt:8: by hand: com.ditchoom.socket.quic.QuicheApi: no longer public"
 expect "a wildcard import is reported" "$out" "A.kt:7: by hand: com.ditchoom.socket.quic.*:"
 expect "SessionWatch is an Observer told SessionChanged" "$out" "A.kt:14: by hand: com.ditchoom.sansio.SessionWatch: use com.ditchoom.sansio.Observer, told com.ditchoom.sansio.SessionChanged"
 expect "HandlerFailed is an Ended event" "$out" "A.kt:15: by hand: com.ditchoom.sansio.call.HandlerFailed: use com.ditchoom.socket.Ended with com.ditchoom.outcome.End.Threw"
 c=$(cat "$tmp/app/src/C.kt")
-expect "connect takes host first and answers an Outcome" "$c" 'TcpConnection.connect("example.com", port, TransportConfig.Default.withConnectTimeout(5.seconds)).orReturn { error("no connection: $it") }'
-expect "named endpoint arguments, the lambda's parameter is the receiver" "$c" 'TcpConnection.connect("h", 7000) { val socket = this; socket.close() }.orReturn'
-expect "connectTls is connect with TLS on the config" "$c" 'TcpConnection.connect("example.com", 443, TransportConfig.Default.withTls(TlsConfig.Default)) { val it = this; it.close() }'
-expect "transport takes host first" "$c" 'TcpConnection.transport("broker", 1883, TransportConfig.Default.withNoDelay())'
+expect "connect is connectTcp(Dial(host, port)) and answers an Outcome" "$c" 'connectTcp(Dial("h", 7000)) { val socket = this; socket.close() }.orReturn { error("no connection: $it") }'
+expect "a port-first call is turned around, its config kept" "$c" 'val s = connectTcp(Dial("example.com", port), TransportConfig.Default.withConnectTimeout(5.seconds))'
+expect "connectTls is connect with tls = " "$c" 'connectTcp(Dial("example.com", 443), tls = TlsConfig.Default) { val it = this; it.close() }'
+expect "transport takes a Dial, and LOW_LATENCY is a TCP option" "$c" 'val t = TcpConnection.transport(Dial("broker", 1883), options = TcpOptions.Default.withNoDelay())'
 expect "a config constructor is Default" "$c" 'val c = TransportConfig.Default'
-expect "what is already 5.0 stays" "$c" 'val already = TcpConnection.connect("example.com", 7000)'
+expect "a host-first call is connectTcp too" "$c" 'val already = connectTcp(Dial("example.com", 7000))'
+expect "a call with no block needs an owner, said above it" "$c" '// TODO(migrate alpha09): this call has no block, so it needs an owner: call it on a ConnectionScope; see "The connection owner" in the alpha09 migration guide'
 expect "a string is left alone" "$c" 'ClientSocket.connect(7000, \"in a string\")'
 expect "the Outcome import" "$c" 'import com.ditchoom.outcome.orReturn'
-expect "an unclear order is reported" "$out" "C.kt:13: by hand: ClientSocket.connect: cannot tell port from host here"
-expect "connectTls is reported" "$out" "connectTls: TLS is TransportConfig.withTls now"
+expect "the connectTcp import" "$c" 'import com.ditchoom.tcp.connectTcp'
+expect "the Dial import" "$c" 'import com.ditchoom.address.Dial'
+expect "an unclear order stays, with a TODO naming the guide section" "$c" '// TODO(migrate alpha09): TcpConnection.connect: cannot tell the host from the port here; write connectTcp(Dial(host, port), ..) by hand, see "Typed dial and bind" in the alpha09 migration guide'
+expect "the unclear call is unchanged" "$c" 'val unclear = TcpConnection.connect(a, b)'
+expect "an unclear order is reported" "$out" "C.kt:13: by hand: ClientSocket.connect: cannot tell the host from the port here"
+expect "connectTls is reported" "$out" "connectTls: TLS is the tls argument of connectTcp now"
 expect "a deleted TlsConfig alias is its Default" "$c" 'val tls = TlsConfig.Default'
-expect "ServerSocket.allocate is reported with bind" "$out" "C.kt:18: by hand: ServerSocket.allocate(: use TcpListener.bind(port, host)"
+expect "ServerSocket.allocate is reported with bindTcp" "$out" "by hand: ServerSocket.allocate(: use bindTcp(BindTo.anyAddress(Port(port))) { serve { } }"
 expect "an IoTuning size is a with… call" "$c" 'val io = IoTuning.Default.withReadBufferSize(4096)'
-expect "an IoTuning flag is reported" "$out" "C.kt:20: by hand: IoTuning(tcpNoDelay = true): moved, IoTuning.Default.withNoDelay() for true"
+expect "an IoTuning flag is reported with where it went" "$out" "by hand: IoTuning(tcpNoDelay = true): moved, options = TcpOptions.Default.withNoDelay() on connectTcp or bindTcp for true"
+expect "an IoTuning flag leaves a TODO" "$c" '// TODO(migrate alpha09): the tcpNoDelay argument of IoTuning moved: options = TcpOptions.Default.withNoDelay()'
+t=$(cat "$tmp/app/src/T.kt")
+expect "TCP connect: a block form" "$t" 'val text = connectTcp(Dial("example.com", 80), config) { read { readString() } }'
+expect "TCP connect: the alpha08 Outcome chain is not doubled" "$t" '.orReturn { return Outcome.failed(it) }'
+expect "TCP connect: host and port in variables of known order" "$t" 'connectTcp(Dial(host, port)) { close() }'
+expect "TCP connect: TLS and no-delay leave the config for arguments" "$t" 'connectTcp(Dial("example.com", 443), TransportConfig.Default.withConnectTimeout(5.seconds), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay()) { close() }'
+expect "TCP connect: a network seam leaves a TODO" "$t" '// TODO(migrate alpha09): the config'"'"'s network seam is no longer a config setting; see "TCP and TLS settings are arguments" in the alpha09 migration guide'
+expect "TCP connect: the seam call is still a connect" "$t" 'connectTcp(Dial("example.com", 443)) { close() }'
+expect "TCP connect: a call over many lines" "$t" 'connectTcp(Dial("example.com", 443), config) { close() }'
+expect "TCP connect: no block needs an owner" "$t" 'connectTcp(Dial("example.com", 80), config)'
+expect "TCP transport takes a Dial" "$t" 'val t = TcpConnection.transport(Dial("example.com", 443), config)'
+expect "TCP transport already with a Dial stays" "$t" 'val u = TcpConnection.transport(Dial("example.com", 443), config)'
+expect "TCP bind: a port" "$t" 'bindTcp(BindTo.anyAddress(Port(7000)), config) { serve { readEach { write(this) } } }'
+expect "TCP bind: port 0 is Ephemeral" "$t" 'bindTcp(BindTo.Ephemeral) { serve { } }'
+expect "TCP bind: a backlog" "$t" 'bindTcp(BindTo.anyAddress(Port(port)), backlog = Backlog.AtMost(128)) { serve { } }'
+expect "TCP bind: a port in a variable may be 0" "$t" '// TODO(migrate alpha09): the port is a variable and Port(..) refuses 0: if it can be 0, say BindTo.Ephemeral'
+expect "TCP bind: server TLS is the tls argument" "$t" 'bindTcp(BindTo.anyAddress(Port(8443)), tls = tlsServer) { serve { } }'
+expect "TCP bind: the loopback address" "$t" 'bindTcp(BindTo.loopback(Port(9000))) { serve { } }'
+expect "TCP bind: a host name stays, with a TODO" "$t" 'TcpListener.bind(9001, host = "example.com") { serve { } }'
+expect "TCP bind: a host name TODO" "$t" '// TODO(migrate alpha09): TcpListener.bind: a bind to the host name "example.com"'
+expect "TCP bind: a host variable stays, with a TODO" "$t" '// TODO(migrate alpha09): TcpListener.bind: a bind to bindHost: its address is not in the text'
+expect "TCP bind: the imports" "$t" 'import com.ditchoom.tcp.bindTcp'
+expect "a TLS setting held in a config is a TODO" "$t" '// TODO(migrate alpha09): withTls is not a TransportConfig setting any more: TLS and the TCP options are arguments of connectTcp and bindTcp; see "TCP and TLS settings are arguments" in the alpha09 migration guide'
+expect "a TLS field of the config constructor is dropped with a TODO" "$t" '// TODO(migrate alpha09): the tls argument of TransportConfig moved: the tls argument of connectTcp (a TlsConfig) or bindTcp (a TlsServerConfig)'
+expect "a TLS setting is reported where it is" "$out" "T.kt:37: by hand: .withTls(: TLS is the tls argument of connectTcp (a TlsConfig)"
+expect "a TLS field of the config constructor is reported" "$out" "T.kt:38: by hand: TransportConfig(tls = TlsConfig.Default): moved, the tls argument of connectTcp"
+if cat "$tmp/app/src/T.kt" "$tmp/app/src/N.kt" "$tmp/app/src/C.kt" <<<"$out" | grep -qiw 'reach'; then echo "FAIL: the output names a reach argument"; fails=$((fails + 1)); fi
+n=$(cat "$tmp/app/src/N.kt")
+expect "QUIC connect: host and port" "$n" 'connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) { close() }'
+expect "QUIC connect: variables, options named" "$n" 'connectQuic(Quiche, Dial(host, port), Alpn("myproto"), options = options) { close() }'
+expect "QUIC connect: a QuicPeer.Named is a Dial" "$n" 'connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) { close() }'
+expect "QUIC connect: a QuicPeer variable stays, with a TODO" "$n" '// TODO(migrate alpha09): QuicConnection.connect: a host and port, or a QuicPeer in a variable (a Dial now)'
+expect "QUIC connect: the peer call is unchanged" "$n" 'QuicConnection.connect(Quiche, peer, Alpn("myproto")) { close() }'
+expect "QUIC bind" "$n" 'bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), tls) { serve { } }'
+expect "QUIC bind: a host and options" "$n" 'bindQuic(Quiche, BindTo.loopback(Port(4433)), Alpn("myproto"), tls, options = options) { serve { } }'
+expect "HTTP/3 connect: a port" "$n" 'connectHttp3(Quiche, Origin.Https("example.com", 443)) { request(r) }'
+expect "HTTP/3 connect: the default port" "$n" 'connectHttp3(Quiche, Origin.Https("example.com")) { request(r) }'
+expect "HTTP/3 bind" "$n" 'bindHttp3(Quiche, tls, at = BindTo.anyAddress(Port(4433)), onRequest = { }) { awaitCancellation() }'
+expect "WebTransport takes a Url.Https" "$n" 'connectWebTransport(Url.Https("https://example.com:4433/wt")) { close() }'
+expect "a Url.Https is left alone" "$n" 'connectWebTransport(Url.Https("https://example.com/wt")) { close() }'
+expect "QuicPeer.Named is a Dial anywhere" "$n" 'val d = Dial("example.com", 443)'
+expect "the QUIC imports" "$n" 'import com.ditchoom.quic.connectQuic'
+expect "the HTTP/3 imports" "$n" 'import com.ditchoom.http.h3.client.connectHttp3'
+expect "the Origin import" "$n" 'import com.ditchoom.http.Origin'
 q=$(cat "$tmp/app/src/Q.kt")
 expect "QuicOptions' settings are with… calls" "$q" 'val o = QuicOptions.Default.withDatagrams(DatagramSupport.Enabled())'
 expect "the ALPN is reported as moved to the connect" "$out" "Q.kt:6: by hand: QuicOptions(applicationProtocols = listOf(ApplicationProtocol.Http3)): moved, the connect or bind's Alpn"
 expect "a copy of QuicOptions is with… calls" "$q" 'val d = o.withIdleTimeout(5.seconds)'
 expect "another type's copy stays" "$q" 'val p = point.copy(x = 1)'
 expect "handleConnections is serve, its parameter the receiver" "$q" 'listener.serve { val connection = this; connection.close() }'
-expect "a QuicOptions Boolean is reported with its type" "$out" "Q.kt:10: by hand: .withVerifyPeer(: use .withPeerVerification(PeerVerification.Skipped) for false"
+expect "a QuicOptions Boolean is reported with its type" "$out" "Q.kt:11: by hand: .withVerifyPeer(: use .withPeerVerification(PeerVerification.Skipped) for false"
 expect "the owned read is reported" "$out" "R.kt:4: by hand: .read(): use read { bytes -> }"
 expect "the owned read with a deadline is reported" "$out" "R.kt:5: by hand: .read(deadline: use read(ReadPolicy.Bounded(deadline)) { bytes -> }"
 expect "readBuffer is reported" "$out" "R.kt:6: by hand: .readBuffer(: use read { it.copy() }"
