@@ -330,34 +330,6 @@ sealed interface com.ditchoom.udp/Beside { // com.ditchoom.udp/Beside|null[0]
     }
 }
 
-sealed interface com.ditchoom.udp/CopiedReceive { // com.ditchoom.udp/CopiedReceive|null[0]
-    final class Closed : com.ditchoom.udp/CopiedReceive { // com.ditchoom.udp/CopiedReceive.Closed|null[0]
-        constructor <init>(com.ditchoom.transport/DatagramCloseReason = ...) // com.ditchoom.udp/CopiedReceive.Closed.<init>|<init>(com.ditchoom.transport.DatagramCloseReason){}[0]
-
-        final val reason // com.ditchoom.udp/CopiedReceive.Closed.reason|{}reason[0]
-            final fun <get-reason>(): com.ditchoom.transport/DatagramCloseReason // com.ditchoom.udp/CopiedReceive.Closed.reason.<get-reason>|<get-reason>(){}[0]
-
-        final fun component1(): com.ditchoom.transport/DatagramCloseReason // com.ditchoom.udp/CopiedReceive.Closed.component1|component1(){}[0]
-        final fun copy(com.ditchoom.transport/DatagramCloseReason = ...): com.ditchoom.udp/CopiedReceive.Closed // com.ditchoom.udp/CopiedReceive.Closed.copy|copy(com.ditchoom.transport.DatagramCloseReason){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/CopiedReceive.Closed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/CopiedReceive.Closed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/CopiedReceive.Closed.toString|toString(){}[0]
-    }
-
-    final class Received : com.ditchoom.udp/CopiedReceive { // com.ditchoom.udp/CopiedReceive.Received|null[0]
-        constructor <init>(com.ditchoom.udp/CopiedDatagram) // com.ditchoom.udp/CopiedReceive.Received.<init>|<init>(com.ditchoom.udp.CopiedDatagram){}[0]
-
-        final val datagram // com.ditchoom.udp/CopiedReceive.Received.datagram|{}datagram[0]
-            final fun <get-datagram>(): com.ditchoom.udp/CopiedDatagram // com.ditchoom.udp/CopiedReceive.Received.datagram.<get-datagram>|<get-datagram>(){}[0]
-
-        final fun component1(): com.ditchoom.udp/CopiedDatagram // com.ditchoom.udp/CopiedReceive.Received.component1|component1(){}[0]
-        final fun copy(com.ditchoom.udp/CopiedDatagram = ...): com.ditchoom.udp/CopiedReceive.Received // com.ditchoom.udp/CopiedReceive.Received.copy|copy(com.ditchoom.udp.CopiedDatagram){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/CopiedReceive.Received.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.udp/CopiedReceive.Received.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.udp/CopiedReceive.Received.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/DatagramSendError|null[0]
     open fun describe(): kotlin/String // com.ditchoom.udp/DatagramSendError.describe|describe(){}[0]
 
@@ -698,6 +670,12 @@ sealed interface com.ditchoom.udp/ReceiveStep { // com.ditchoom.udp/ReceiveStep|
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/ReceiveStep.Delivered.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.udp/ReceiveStep.Delivered.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/ReceiveStep.Delivered.toString|toString(){}[0]
+    }
+
+    final object Overlapped : com.ditchoom.udp/ReceiveStep { // com.ditchoom.udp/ReceiveStep.Overlapped|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/ReceiveStep.Overlapped.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/ReceiveStep.Overlapped.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.udp/ReceiveStep.Overlapped.toString|toString(){}[0]
     }
 }
 
@@ -1044,19 +1022,8 @@ final class <#A: kotlin/Any> com.ditchoom.udp/ReceiveOnce { // com.ditchoom.udp/
     final fun take(): #A // com.ditchoom.udp/ReceiveOnce.take|take(){}[0]
 }
 
-final class com.ditchoom.udp/CopiedDatagram { // com.ditchoom.udp/CopiedDatagram|null[0]
-    constructor <init>(com.ditchoom.buffer/PlatformBuffer, com.ditchoom.address/SocketAddress, com.ditchoom.udp/Ecn = ..., com.ditchoom.transport/LocalAddress = ..., com.ditchoom.udp/HopLimit = ...) // com.ditchoom.udp/CopiedDatagram.<init>|<init>(com.ditchoom.buffer.PlatformBuffer;com.ditchoom.address.SocketAddress;com.ditchoom.udp.Ecn;com.ditchoom.transport.LocalAddress;com.ditchoom.udp.HopLimit){}[0]
-
-    final val ecn // com.ditchoom.udp/CopiedDatagram.ecn|{}ecn[0]
-        final fun <get-ecn>(): com.ditchoom.udp/Ecn // com.ditchoom.udp/CopiedDatagram.ecn.<get-ecn>|<get-ecn>(){}[0]
-    final val hopLimit // com.ditchoom.udp/CopiedDatagram.hopLimit|{}hopLimit[0]
-        final fun <get-hopLimit>(): com.ditchoom.udp/HopLimit // com.ditchoom.udp/CopiedDatagram.hopLimit.<get-hopLimit>|<get-hopLimit>(){}[0]
-    final val localAddress // com.ditchoom.udp/CopiedDatagram.localAddress|{}localAddress[0]
-        final fun <get-localAddress>(): com.ditchoom.transport/LocalAddress // com.ditchoom.udp/CopiedDatagram.localAddress.<get-localAddress>|<get-localAddress>(){}[0]
-    final val payload // com.ditchoom.udp/CopiedDatagram.payload|{}payload[0]
-        final fun <get-payload>(): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.udp/CopiedDatagram.payload.<get-payload>|<get-payload>(){}[0]
-    final val peer // com.ditchoom.udp/CopiedDatagram.peer|{}peer[0]
-        final fun <get-peer>(): com.ditchoom.address/SocketAddress // com.ditchoom.udp/CopiedDatagram.peer.<get-peer>|<get-peer>(){}[0]
+final class com.ditchoom.udp/ConcurrentReceiveException : kotlin/IllegalStateException { // com.ditchoom.udp/ConcurrentReceiveException|null[0]
+    constructor <init>() // com.ditchoom.udp/ConcurrentReceiveException.<init>|<init>(){}[0]
 }
 
 final class com.ditchoom.udp/DatagramCapabilities { // com.ditchoom.udp/DatagramCapabilities|null[0]
@@ -1238,6 +1205,7 @@ final class com.ditchoom.udp/ScratchCell { // com.ditchoom.udp/ScratchCell|null[
 
     final enum class Acquired : kotlin/Enum<com.ditchoom.udp/ScratchCell.Acquired> { // com.ditchoom.udp/ScratchCell.Acquired|null[0]
         enum entry Held // com.ditchoom.udp/ScratchCell.Acquired.Held|null[0]
+        enum entry Overlapped // com.ditchoom.udp/ScratchCell.Acquired.Overlapped|null[0]
         enum entry Retired // com.ditchoom.udp/ScratchCell.Acquired.Retired|null[0]
 
         final val entries // com.ditchoom.udp/ScratchCell.Acquired.entries|#static{}entries[0]
@@ -1532,15 +1500,12 @@ final val com.ditchoom.udp/MAX_UDP_DATAGRAM_SIZE // com.ditchoom.udp/MAX_UDP_DAT
 
 final fun (com.ditchoom.buffer/ReadBuffer).com.ditchoom.udp/classifyMultiplexedDatagram(): com.ditchoom.udp/MultiplexedProtocol // com.ditchoom.udp/classifyMultiplexedDatagram|classifyMultiplexedDatagram@com.ditchoom.buffer.ReadBuffer(){}[0]
 final fun (com.ditchoom.udp/AddressedDatagramChannel).com.ditchoom.udp/demultiplex(kotlinx.coroutines/CoroutineScope, com.ditchoom.udp/TurnRelays = ..., kotlin/Int = ..., com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/MultiplexedUdpSocket // com.ditchoom.udp/demultiplex|demultiplex@com.ditchoom.udp.AddressedDatagramChannel(kotlinx.coroutines.CoroutineScope;com.ditchoom.udp.TurnRelays;kotlin.Int;com.ditchoom.buffer.BufferFactory){}[0]
-final fun (com.ditchoom.udp/CopiedReceive).com.ditchoom.udp/lendTo(com.ditchoom.udp/DatagramLender, com.ditchoom.udp/DatagramHandler): com.ditchoom.udp/ReceiveStep // com.ditchoom.udp/lendTo|lendTo@com.ditchoom.udp.CopiedReceive(com.ditchoom.udp.DatagramLender;com.ditchoom.udp.DatagramHandler){}[0]
-final fun (com.ditchoom.udp/DatagramLender).com.ditchoom.udp/lendAndFree(com.ditchoom.udp/CopiedDatagram, com.ditchoom.udp/DatagramHandler): com.ditchoom.udp/ReceiveStep // com.ditchoom.udp/lendAndFree|lendAndFree@com.ditchoom.udp.DatagramLender(com.ditchoom.udp.CopiedDatagram;com.ditchoom.udp.DatagramHandler){}[0]
 final fun (com.ditchoom.udp/SocketAddressCodec).com.ditchoom.udp/encodeToNative(com.ditchoom.address/SocketAddress, com.ditchoom.buffer/BufferFactory): com.ditchoom.udp/EncodedSockAddr // com.ditchoom.udp/encodeToNative|encodeToNative@com.ditchoom.udp.SocketAddressCodec(com.ditchoom.address.SocketAddress;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.udp/classifyMultiplexedDatagram(kotlin/Byte): com.ditchoom.udp/MultiplexedProtocol // com.ditchoom.udp/classifyMultiplexedDatagram|classifyMultiplexedDatagram(kotlin.Byte){}[0]
 final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.udp/bindUdp(com.ditchoom.address/BindTo = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.outcome/Outcome<com.ditchoom.udp/AddressedDatagramChannel> // com.ditchoom.udp/bindUdp|bindUdp@com.ditchoom.transport.ConnectionScope(com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
 final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.udp/bindUdpMulticast(com.ditchoom.address/Port, com.ditchoom.address/IpFamily = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.outcome/Outcome<com.ditchoom.udp/MulticastDatagramChannel> // com.ditchoom.udp/bindUdpMulticast|bindUdpMulticast@com.ditchoom.transport.ConnectionScope(com.ditchoom.address.Port;com.ditchoom.address.IpFamily;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
 final suspend fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.udp/connectUdp(com.ditchoom.address/Dial.HostPort, com.ditchoom.address/BindTo = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ...): com.ditchoom.outcome/Outcome<com.ditchoom.udp/ConnectedDatagramChannel> // com.ditchoom.udp/connectUdp|connectUdp@com.ditchoom.transport.ConnectionScope(com.ditchoom.address.Dial.HostPort;com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow){}[0]
 final suspend fun (com.ditchoom.udp/DatagramChannel).com.ditchoom.udp/close(com.ditchoom.transport/Shutdown): com.ditchoom.transport/ShutdownReport // com.ditchoom.udp/close|close@com.ditchoom.udp.DatagramChannel(com.ditchoom.transport.Shutdown){}[0]
-final suspend fun (com.ditchoom.udp/DatagramSource).com.ditchoom.udp/receiveCopied(com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.udp/CopiedReceive // com.ditchoom.udp/receiveCopied|receiveCopied@com.ditchoom.udp.DatagramSource(com.ditchoom.buffer.BufferFactory){}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.udp/bindUdp(com.ditchoom.address/BindTo = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.udp/AddressedDatagramChannel, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.udp/bindUdp|bindUdp@com.ditchoom.transport.ConnectionScope(com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.udp.AddressedDatagramChannel,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.udp/bindUdpMulticast(com.ditchoom.address/Port, com.ditchoom.address/IpFamily = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.udp/MulticastDatagramChannel, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.udp/bindUdpMulticast|bindUdpMulticast@com.ditchoom.transport.ConnectionScope(com.ditchoom.address.Port;com.ditchoom.address.IpFamily;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.udp.MulticastDatagramChannel,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.udp/connectUdp(com.ditchoom.address/Dial.HostPort, com.ditchoom.address/BindTo = ..., com.ditchoom.buffer/ByteCount = ..., com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.udp/ConnectedDatagramChannel, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.udp/connectUdp|connectUdp@com.ditchoom.transport.ConnectionScope(com.ditchoom.address.Dial.HostPort;com.ditchoom.address.BindTo;com.ditchoom.buffer.ByteCount;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;kotlin.coroutines.SuspendFunction1<com.ditchoom.udp.ConnectedDatagramChannel,0:0>){0§<kotlin.Any?>}[0]

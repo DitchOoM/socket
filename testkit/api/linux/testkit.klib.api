@@ -721,6 +721,34 @@ sealed interface com.ditchoom.testkit.skip/SkipReason { // com.ditchoom.testkit.
     }
 }
 
+sealed interface com.ditchoom.testkit.udp/CopiedReceive { // com.ditchoom.testkit.udp/CopiedReceive|null[0]
+    final class Closed : com.ditchoom.testkit.udp/CopiedReceive { // com.ditchoom.testkit.udp/CopiedReceive.Closed|null[0]
+        constructor <init>(com.ditchoom.transport/DatagramCloseReason = ...) // com.ditchoom.testkit.udp/CopiedReceive.Closed.<init>|<init>(com.ditchoom.transport.DatagramCloseReason){}[0]
+
+        final val reason // com.ditchoom.testkit.udp/CopiedReceive.Closed.reason|{}reason[0]
+            final fun <get-reason>(): com.ditchoom.transport/DatagramCloseReason // com.ditchoom.testkit.udp/CopiedReceive.Closed.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): com.ditchoom.transport/DatagramCloseReason // com.ditchoom.testkit.udp/CopiedReceive.Closed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.transport/DatagramCloseReason = ...): com.ditchoom.testkit.udp/CopiedReceive.Closed // com.ditchoom.testkit.udp/CopiedReceive.Closed.copy|copy(com.ditchoom.transport.DatagramCloseReason){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.udp/CopiedReceive.Closed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.udp/CopiedReceive.Closed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.udp/CopiedReceive.Closed.toString|toString(){}[0]
+    }
+
+    final class Received : com.ditchoom.testkit.udp/CopiedReceive { // com.ditchoom.testkit.udp/CopiedReceive.Received|null[0]
+        constructor <init>(com.ditchoom.testkit.udp/CopiedDatagram) // com.ditchoom.testkit.udp/CopiedReceive.Received.<init>|<init>(com.ditchoom.testkit.udp.CopiedDatagram){}[0]
+
+        final val datagram // com.ditchoom.testkit.udp/CopiedReceive.Received.datagram|{}datagram[0]
+            final fun <get-datagram>(): com.ditchoom.testkit.udp/CopiedDatagram // com.ditchoom.testkit.udp/CopiedReceive.Received.datagram.<get-datagram>|<get-datagram>(){}[0]
+
+        final fun component1(): com.ditchoom.testkit.udp/CopiedDatagram // com.ditchoom.testkit.udp/CopiedReceive.Received.component1|component1(){}[0]
+        final fun copy(com.ditchoom.testkit.udp/CopiedDatagram = ...): com.ditchoom.testkit.udp/CopiedReceive.Received // com.ditchoom.testkit.udp/CopiedReceive.Received.copy|copy(com.ditchoom.testkit.udp.CopiedDatagram){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.udp/CopiedReceive.Received.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.udp/CopiedReceive.Received.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.udp/CopiedReceive.Received.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.testkit.walk/AttemptOutcome { // com.ditchoom.testkit.walk/AttemptOutcome|null[0]
     final class Established : com.ditchoom.testkit.walk/AttemptOutcome { // com.ditchoom.testkit.walk/AttemptOutcome.Established|null[0]
         constructor <init>(com.ditchoom.io.testkit.echo/EchoSessionReport) // com.ditchoom.testkit.walk/AttemptOutcome.Established.<init>|<init>(com.ditchoom.io.testkit.echo.EchoSessionReport){}[0]
@@ -1608,6 +1636,21 @@ final class com.ditchoom.testkit.trace/TraceBudget { // com.ditchoom.testkit.tra
     }
 }
 
+final class com.ditchoom.testkit.udp/CopiedDatagram { // com.ditchoom.testkit.udp/CopiedDatagram|null[0]
+    constructor <init>(com.ditchoom.buffer/PlatformBuffer, com.ditchoom.address/SocketAddress, com.ditchoom.udp/Ecn = ..., com.ditchoom.transport/LocalAddress = ..., com.ditchoom.udp/HopLimit = ...) // com.ditchoom.testkit.udp/CopiedDatagram.<init>|<init>(com.ditchoom.buffer.PlatformBuffer;com.ditchoom.address.SocketAddress;com.ditchoom.udp.Ecn;com.ditchoom.transport.LocalAddress;com.ditchoom.udp.HopLimit){}[0]
+
+    final val ecn // com.ditchoom.testkit.udp/CopiedDatagram.ecn|{}ecn[0]
+        final fun <get-ecn>(): com.ditchoom.udp/Ecn // com.ditchoom.testkit.udp/CopiedDatagram.ecn.<get-ecn>|<get-ecn>(){}[0]
+    final val hopLimit // com.ditchoom.testkit.udp/CopiedDatagram.hopLimit|{}hopLimit[0]
+        final fun <get-hopLimit>(): com.ditchoom.udp/HopLimit // com.ditchoom.testkit.udp/CopiedDatagram.hopLimit.<get-hopLimit>|<get-hopLimit>(){}[0]
+    final val localAddress // com.ditchoom.testkit.udp/CopiedDatagram.localAddress|{}localAddress[0]
+        final fun <get-localAddress>(): com.ditchoom.transport/LocalAddress // com.ditchoom.testkit.udp/CopiedDatagram.localAddress.<get-localAddress>|<get-localAddress>(){}[0]
+    final val payload // com.ditchoom.testkit.udp/CopiedDatagram.payload|{}payload[0]
+        final fun <get-payload>(): com.ditchoom.buffer/PlatformBuffer // com.ditchoom.testkit.udp/CopiedDatagram.payload.<get-payload>|<get-payload>(){}[0]
+    final val peer // com.ditchoom.testkit.udp/CopiedDatagram.peer|{}peer[0]
+        final fun <get-peer>(): com.ditchoom.address/SocketAddress // com.ditchoom.testkit.udp/CopiedDatagram.peer.<get-peer>|<get-peer>(){}[0]
+}
+
 final class com.ditchoom.testkit.walk/AttemptTotals { // com.ditchoom.testkit.walk/AttemptTotals|null[0]
     constructor <init>() // com.ditchoom.testkit.walk/AttemptTotals.<init>|<init>(){}[0]
 
@@ -1968,6 +2011,8 @@ final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.test
 final fun (com.ditchoom.testkit.migration/PoolRecoveryVerdict).com.ditchoom.testkit.migration/forRun(kotlin/Int, com.ditchoom.io.testkit.echo/RunLiveness): com.ditchoom.testkit.migration/RunVerdict // com.ditchoom.testkit.migration/forRun|forRun@com.ditchoom.testkit.migration.PoolRecoveryVerdict(kotlin.Int;com.ditchoom.io.testkit.echo.RunLiveness){}[0]
 final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/answers(kotlin/String, com.ditchoom.address/Port, com.ditchoom.transport/TransportConfig, kotlin.collections/List<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>>) // com.ditchoom.testkit.net/answers|answers@com.ditchoom.testkit.net.FakeNetwork(kotlin.String;com.ditchoom.address.Port;com.ditchoom.transport.TransportConfig;kotlin.collections.List<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>>){}[0]
 final fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/transport(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig, com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.sansio/Transport // com.ditchoom.testkit.net/transport|transport@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
+final fun (com.ditchoom.testkit.udp/CopiedReceive).com.ditchoom.testkit.udp/lendTo(com.ditchoom.udp/DatagramLender, com.ditchoom.udp/DatagramHandler): com.ditchoom.udp/ReceiveStep // com.ditchoom.testkit.udp/lendTo|lendTo@com.ditchoom.testkit.udp.CopiedReceive(com.ditchoom.udp.DatagramLender;com.ditchoom.udp.DatagramHandler){}[0]
+final fun (com.ditchoom.udp/DatagramLender).com.ditchoom.testkit.udp/lendAndFree(com.ditchoom.testkit.udp/CopiedDatagram, com.ditchoom.udp/DatagramHandler): com.ditchoom.udp/ReceiveStep // com.ditchoom.testkit.udp/lendAndFree|lendAndFree@com.ditchoom.udp.DatagramLender(com.ditchoom.testkit.udp.CopiedDatagram;com.ditchoom.udp.DatagramHandler){}[0]
 final fun (kotlinx.coroutines.test/TestCoroutineScheduler).com.ditchoom.testkit/virtualClocks(): com.ditchoom.io/Clocks // com.ditchoom.testkit/virtualClocks|virtualClocks@kotlinx.coroutines.test.TestCoroutineScheduler(){}[0]
 final fun <#A: com.ditchoom.sansio/Violation> (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/violatingServer(kotlin/String, com.ditchoom.address/Port, com.ditchoom.transport/TransportConfig, com.ditchoom.sansio/Conformance<#A>, #A, kotlin.collections/List<kotlin.collections/List<com.ditchoom.buffer/ReadBuffer>> = ...) // com.ditchoom.testkit.net/violatingServer|violatingServer@com.ditchoom.testkit.net.FakeNetwork(kotlin.String;com.ditchoom.address.Port;com.ditchoom.transport.TransportConfig;com.ditchoom.sansio.Conformance<0:0>;0:0;kotlin.collections.List<kotlin.collections.List<com.ditchoom.buffer.ReadBuffer>>){0§<com.ditchoom.sansio.Violation>}[0]
 final fun <#A: kotlin/Any?> com.ditchoom.testkit.flight/holdingALoopOnPurpose(kotlin/String, kotlin/Function0<#A>): #A // com.ditchoom.testkit.flight/holdingALoopOnPurpose|holdingALoopOnPurpose(kotlin.String;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
@@ -1984,6 +2029,7 @@ final suspend fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.ne
 final suspend fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/bindTcp(com.ditchoom.transport/ConnectionScope, com.ditchoom.address/BindTo, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.address/Backlog = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.tcp/ServerTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.tcp/TcpListener> // com.ditchoom.testkit.net/bindTcp|bindTcp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.transport.ConnectionScope;com.ditchoom.address.BindTo;com.ditchoom.transport.TransportConfig;com.ditchoom.address.Backlog;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ServerTls;com.ditchoom.tcp.TcpOptions){}[0]
 final suspend fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/connect(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.tcp/TcpConnection> // com.ditchoom.testkit.net/connect|connect@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
 final suspend fun (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/connectTcp(com.ditchoom.transport/ConnectionScope, com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ...): com.ditchoom.outcome/Outcome<com.ditchoom.tcp/TcpConnection> // com.ditchoom.testkit.net/connectTcp|connectTcp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.transport.ConnectionScope;com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions){}[0]
+final suspend fun (com.ditchoom.udp/DatagramSource).com.ditchoom.testkit.udp/receiveCopied(com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.testkit.udp/CopiedReceive // com.ditchoom.testkit.udp/receiveCopied|receiveCopied@com.ditchoom.udp.DatagramSource(com.ditchoom.buffer.BufferFactory){}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/bindTcp(com.ditchoom.address/BindTo, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.address/Backlog = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.tcp/ServerTls = ..., com.ditchoom.tcp/TcpOptions = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpListener, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.testkit.net/bindTcp|bindTcp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.address.BindTo;com.ditchoom.transport.TransportConfig;com.ditchoom.address.Backlog;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ServerTls;com.ditchoom.tcp.TcpOptions;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpListener,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/bindTcp(com.ditchoom.transport/ConnectionScope, com.ditchoom.address/BindTo, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.address/Backlog = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.tcp/ServerTls = ..., com.ditchoom.tcp/TcpOptions = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpListener, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.testkit.net/bindTcp|bindTcp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.transport.ConnectionScope;com.ditchoom.address.BindTo;com.ditchoom.transport.TransportConfig;com.ditchoom.address.Backlog;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ServerTls;com.ditchoom.tcp.TcpOptions;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpListener,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.testkit.net/FakeNetwork).com.ditchoom.testkit.net/connectTcp(com.ditchoom.address/Dial, com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.tcp/ClientTls = ..., com.ditchoom.tcp/TcpOptions = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.tcp/TcpConnection, #A>): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.testkit.net/connectTcp|connectTcp@com.ditchoom.testkit.net.FakeNetwork(com.ditchoom.address.Dial;com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;com.ditchoom.tcp.ClientTls;com.ditchoom.tcp.TcpOptions;kotlin.coroutines.SuspendFunction1<com.ditchoom.tcp.TcpConnection,0:0>){0§<kotlin.Any?>}[0]
