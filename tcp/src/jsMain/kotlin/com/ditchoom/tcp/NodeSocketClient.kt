@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.address.Dial
@@ -219,7 +220,7 @@ internal open class NodeSocket(
     private suspend fun readRaw(timeout: Duration): ReadBuffer {
         val socket =
             netSocket
-                ?: throw SocketClosedException.General("Socket closed. transmissionError=$hadTransmissionError")
+                ?: throw SocketClosedException.General(nodeClosure(hadTransmissionError))
         // Don't pre-check isOpen() — the channel may still have buffered data from
         // "data" events that fired before a "close" event set isClosed=true.
         // Draining the channel first prevents a race where fast-closing servers
@@ -295,7 +296,7 @@ internal open class NodeSocket(
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
         val socket = netSocket
         if (socket == null || !isOpen) {
-            throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
+            throw SocketClosedException.General(nodeClosure(hadTransmissionError))
         }
         val written = packerFor(socket).writeGroupWithin(buffers, deadline)
         if (written < 0) {
@@ -315,7 +316,7 @@ internal open class NodeSocket(
     ): WriteResult {
         val socket = netSocket
         if (socket == null || !isOpen) {
-            throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
+            throw SocketClosedException.General(nodeClosure(hadTransmissionError))
         }
         val packer = packerFor(socket)
         // Back-pressure (RFC_WRITE_TIMEOUT_CONTRACT §1): a write returns once Node flushed its bytes to the OS, which
@@ -353,7 +354,7 @@ internal open class NodeSocket(
     internal fun shutdownWrite(): WriteShutdown {
         val socket = netSocket
         if (socket == null || !isOpen) {
-            throw SocketClosedException.General("Socket is closed. transmissionError=$hadTransmissionError")
+            throw SocketClosedException.General(nodeClosure(hadTransmissionError))
         }
         socket.end {}
         return WriteShutdown.Sent
@@ -618,7 +619,7 @@ private fun nodeHandshake(
             "TLSv1.1" -> TlsVersion.Tls11
             "TLSv1.2" -> TlsVersion.Tls12
             "TLSv1.3" -> TlsVersion.Tls13
-            else -> throw SSLProtocolException("The handshake settled on $protocol, which is not a TLS version")
+            else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol))
         }
     val resumption =
         when {

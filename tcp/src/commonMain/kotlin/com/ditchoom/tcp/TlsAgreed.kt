@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.tls.ApplicationProtocol
@@ -20,4 +21,4 @@ fun TlsConfig.agreedOn(
     naming: (ApplicationProtocol) -> String = ApplicationProtocol::name,
 ): ProtocolNegotiation.Agreed =
     applicationProtocols.firstOrNull { naming(it) == picked }?.let { ProtocolNegotiation.Agreed(it) }
-        ?: throw SSLProtocolException("The server picked an application protocol that was not offered: $applicationProtocols")
+        ?: throw SSLProtocolException(TlsFault.ApplicationProtocolNotOffered(applicationProtocols.toString()))

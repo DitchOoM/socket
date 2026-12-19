@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.io.DescriptorExhaustion
@@ -166,7 +168,7 @@ internal fun wrapNodeError(
 
     return when {
         code == "ECONNREFUSED" ->
-            connectFailure(context, errorStr) { SocketConnectionException.Refused(it, PlatformDetail.of(errorStr)) }
+            connectFailure(context, PlatformDetail.Text(errorStr)) { SocketConnectionException.Refused(it, PlatformDetail.of(errorStr)) }
         code == "ETIMEDOUT" ->
             SocketTimeoutException("Connection timed out: $errorStr", LocalStall.Unsupported)
         code == "ECONNRESET" ->
@@ -174,9 +176,9 @@ internal fun wrapNodeError(
         code == "EPIPE" ->
             SocketClosedException.BrokenPipe("Broken pipe: $errorStr")
         code == "ENETUNREACH" ->
-            connectFailure(context, errorStr) { SocketConnectionException.NetworkUnreachable(it, errorStr) }
+            connectFailure(context, PlatformDetail.Text(errorStr)) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(errorStr)) }
         code == "EHOSTUNREACH" ->
-            connectFailure(context, errorStr) { SocketConnectionException.HostUnreachable(it, errorStr) }
+            connectFailure(context, PlatformDetail.Text(errorStr)) { SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(errorStr)) }
         code == "EMFILE" || code == "ENFILE" -> {
             val exhaustion =
                 DescriptorExhaustion(
@@ -189,7 +191,7 @@ internal fun wrapNodeError(
                     },
                     readDescriptorLimit(),
                 )
-            connectFailure(context, errorStr) {
+            connectFailure(context, PlatformDetail.Text(errorStr)) {
                 SocketConnectionException.Other(
                     ConnectionFailureReason.DescriptorsExhausted(exhaustion),
                     it,
@@ -202,9 +204,9 @@ internal fun wrapNodeError(
                 is WhileDialing.To ->
                     when (val target = context.dialed.dial.identity) {
                         is Host.Name -> SocketUnknownHostException(target, Unresolved.NoAddress)
-                        is Host.Literal -> SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, context.dialed, errorStr)
+                        is Host.Literal -> SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, context.dialed, PlatformDetail.Text(errorStr))
                     }
-                WhileDialing.Not -> SocketIOException(errorStr)
+                WhileDialing.Not -> SocketIOException(IoFault.Platform(PlatformDetail.Text(errorStr)))
             }
         // Node.js surfaces TLS cert validation failures with OpenSSL X.509
         // error codes (DEPTH_ZERO_SELF_SIGNED_CERT etc.) — the error message
@@ -225,7 +227,7 @@ internal fun wrapNodeError(
                 reason = ConnectionFailureReason.TlsBadCertificate,
             )
         errorStr.contains("ERR_TLS") || errorStr.contains("SSL") ->
-            SSLProtocolException(errorStr)
+            SSLProtocolException(TlsFault.Platform(PlatformDetail.Text(errorStr)))
         else ->
             SocketIOException("Failed to connect: $errorStr")
     }

@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.tcp.linux.SSL
 import com.ditchoom.tcp.linux.SSL_CTX
 import com.ditchoom.tcp.linux.SSL_CTX_free
@@ -146,8 +148,8 @@ internal class LinuxTlsContext(
     val files: CaFilesAsOf,
 ) {
     val pointer: CPointer<SSL_CTX> =
-        SSL_CTX_new(TLS_client_method() ?: throw SSLProtocolException("Failed to get TLS method"))
-            ?: throw SSLProtocolException("Failed to create SSL context")
+        SSL_CTX_new(TLS_client_method() ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.ClientMethod)))
+            ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.Context))
 
     /** Reported when a chain is refused. */
     val trustStore: TrustStoreUsed =
@@ -176,7 +178,7 @@ internal class LinuxTlsContext(
             }
         }
         if (SSL_CTX_set_default_verify_paths(pointer) == 1) return TrustStoreUsed.DefaultPaths(ssl_ctx_root_count(pointer))
-        throw SSLProtocolException("Failed to load CA certificates. Tried: ${locations.joinToString { it.file }}, and default paths")
+        throw SSLProtocolException(TlsFault.TrustStoreNotLoaded(locations.map { it.file }))
     }
 
     /** Counts one more holder in; false once the last has left. */

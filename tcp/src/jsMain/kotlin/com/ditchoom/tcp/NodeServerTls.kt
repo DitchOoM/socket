@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
@@ -118,7 +120,7 @@ internal object NodeServerTls {
                 NoApplicationProtocolException(config.applicationProtocols)
             // A client certificate Node refused (`rejectUnauthorized`) ends the connection with no error of its own: the reason is the socket's.
             socket?.authorizationError != null ->
-                rejection(socket.authorizationError, null, config.clientAuth) ?: SSLHandshakeFailedException(message)
+                rejection(socket.authorizationError, null, config.clientAuth) ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
             else -> rejection(error, config, config.clientAuth) ?: SSLHandshakeFailedException(message.ifEmpty { "TLS handshake failed" })
         }
     }
@@ -184,13 +186,13 @@ internal object NodeServerTls {
                 picked.isNullOrEmpty() -> ProtocolNegotiation.NotNegotiated
                 else ->
                     config.applicationProtocols.firstOrNull { it.octetString() == picked }?.let { ProtocolNegotiation.Agreed(it) }
-                        ?: throw SSLProtocolException("The handshake settled on an application protocol the server does not offer")
+                        ?: throw SSLProtocolException(TlsFault.ApplicationProtocolUnrecognised)
             }
         val version =
             when (val protocol = socket.getProtocol() as? String) {
                 "TLSv1.2" -> TlsVersion.Tls12
                 "TLSv1.3" -> TlsVersion.Tls13
-                else -> throw SSLProtocolException("The handshake settled on $protocol, which this server does not accept")
+                else -> throw SSLProtocolException(TlsFault.NotATlsVersion(protocol))
             }
         val resumption =
             when {

@@ -2,6 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsSetupStep
+import com.ditchoom.transport.TlsIoPhase
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.transport.IoFault
@@ -316,7 +320,7 @@ class LinuxTcpConnection internal constructor(
         tlsSession = session
 
         // Create SSL connection
-        val ssl = SSL_new(session.context.pointer) ?: throw SSLProtocolException("Failed to create SSL object")
+        val ssl = SSL_new(session.context.pointer) ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.SslObject))
         this.ssl = ssl
         session.resumeOn(ssl)
 
@@ -345,11 +349,11 @@ class LinuxTcpConnection internal constructor(
 
         val offer = currentTlsConfig.applicationProtocols
         if (offer.isNotEmpty() && setAlpnOffer(offer) != 0) {
-            throw SSLProtocolException("Failed to configure the ALPN offer $offer")
+            throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.AlpnOffer))
         }
 
         // Attach socket to SSL: its writes send with MSG_NOSIGNAL, so a reset peer is an error, not SIGPIPE.
-        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
+        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.SocketAttach))
 
         // Perform non-blocking handshake using io_uring for polling
         performTlsHandshake(fd, identity, session.context.trustStore, timeout)
@@ -386,9 +390,9 @@ class LinuxTcpConnection internal constructor(
     ) {
         if (!tls.hold()) throw SocketClosedException.General()
         serverTls = tls
-        val ssl = SSL_new(tls.pointer) ?: throw SSLProtocolException("Failed to create SSL object")
+        val ssl = SSL_new(tls.pointer) ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.SslObject))
         this.ssl = ssl
-        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
+        if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.SocketAttach))
         val mark = config.clocks.marks.markNow()
         val witness = HandshakeWitness("server", mark, timeout)
         while (true) {
@@ -468,7 +472,7 @@ class LinuxTcpConnection internal constructor(
                 if (offered != null) {
                     ProtocolNegotiation.Agreed(offered)
                 } else {
-                    throw SSLProtocolException("The handshake picked an application protocol the server does not offer: $text")
+                    throw SSLProtocolException(TlsFault.ApplicationProtocolNotOffered(text))
                 }
             } else if (ssl_client_offered_alpn(ssl) != 0) {
                 ProtocolNegotiation.NotNegotiated
@@ -487,7 +491,7 @@ class LinuxTcpConnection internal constructor(
             PeerCertificates.Presented(
                 List(count) { index ->
                     val length = ssl_peer_certificate_der(ssl, index, scratch, MAX_CERTIFICATE_DER)
-                    if (length < 0) throw SSLProtocolException("A client certificate is larger than $MAX_CERTIFICATE_DER bytes")
+                    if (length < 0) throw SSLProtocolException(TlsFault.CertificateTooLarge(MAX_CERTIFICATE_DER.bytes))
                     val der = config.bufferFactory.allocate(length.bytes)
                     for (i in 0 until length) der.writeByte(scratch[i].toByte())
                     der.resetForRead()
@@ -747,7 +751,7 @@ class LinuxTcpConnection internal constructor(
                         // The socket itself: its end with no close_notify before it (a read of 0), or its error.
                         SSL_ERROR_SYSCALL ->
                             throw if (result == 0) SocketClosedException.EndUnconfirmed() else mapErrnoToException(failure, "recv")
-                        else -> throw SSLProtocolException("SSL read error: ${getOpenSSLError()}")
+                        else -> throw SSLProtocolException(TlsFault.IoFailed(TlsIoPhase.Read, PlatformDetail.Text(getOpenSSLError())))
                     }
                 }
             val remaining = timeout - mark.elapsedNow()
@@ -941,7 +945,7 @@ class LinuxTcpConnection internal constructor(
                         when (SSL_get_error(ssl, result)) {
                             SSL_ERROR_WANT_READ -> POLLIN.toShort()
                             SSL_ERROR_WANT_WRITE -> POLLOUT.toShort()
-                            else -> throw SSLProtocolException("SSL write error: ${getOpenSSLError()}")
+                            else -> throw SSLProtocolException(TlsFault.IoFailed(TlsIoPhase.Write, PlatformDetail.Text(getOpenSSLError())))
                         }
                     }
                 recordHalfSent = true
@@ -981,7 +985,7 @@ class LinuxTcpConnection internal constructor(
                     when (SSL_get_error(ssl, result)) {
                         SSL_ERROR_WANT_WRITE -> POLLOUT.toShort()
                         SSL_ERROR_WANT_READ -> POLLIN.toShort()
-                        else -> throw SSLProtocolException("SSL shutdown error: ${getOpenSSLError()}")
+                        else -> throw SSLProtocolException(TlsFault.IoFailed(TlsIoPhase.Shutdown, PlatformDetail.Text(getOpenSSLError())))
                     }
                 }
             waitForPoll(fd, SocketDescriptor.Lane.Write, events, Duration.INFINITE)

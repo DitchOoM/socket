@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
@@ -228,7 +231,7 @@ class LinuxTcpListener internal constructor(
         remotePort: Int,
         failure: Throwable,
     ) {
-        val typed = failure as? SSLSocketException ?: SSLHandshakeFailedException(failure.message ?: "TLS handshake failed", failure)
+        val typed = failure as? SSLSocketException ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(failure.message)), failure)
         config.watch.tell { HandshakeRefused(remotePort, typed, Where.Server(boundPort)) }
     }
 
@@ -264,7 +267,7 @@ class LinuxTcpListener internal constructor(
                     if (host != null && host != "::" && host != "0.0.0.0") {
                         val result = inet_pton(AF_INET6, host, addr.sin6_addr.ptr)
                         if (result != 1) {
-                            throw SocketIOException("Invalid IPv6 address: $host")
+                            throw SocketIOException(IoFault.InvalidAddress(host))
                         }
                     }
                     // sin6_addr is already zeroed (in6addr_any equivalent)
@@ -280,7 +283,7 @@ class LinuxTcpListener internal constructor(
                     if (host != null && host != "0.0.0.0") {
                         val result = inet_pton(AF_INET, host, addr.sin_addr.ptr)
                         if (result != 1) {
-                            throw SocketIOException("Invalid IPv4 address: $host")
+                            throw SocketIOException(IoFault.InvalidAddress(host))
                         }
                     } else {
                         addr.sin_addr.s_addr = htonl(INADDR_ANY.convert())

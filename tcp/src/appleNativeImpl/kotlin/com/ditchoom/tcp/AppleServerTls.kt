@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.sansio.Where
@@ -91,7 +93,7 @@ internal class AppleServerTls private constructor(
                 !picked.isNullOrEmpty() ->
                     ProtocolNegotiation.Agreed(
                         offer.firstOrNull { it.name == picked }
-                            ?: throw SSLProtocolException("Network.framework picked $picked, not in $offer"),
+                            ?: throw SSLProtocolException(TlsFault.ApplicationProtocolNotOffered(picked.toString())),
                     )
                 offer.isEmpty() -> ProtocolNegotiation.NotOffered
                 else -> ProtocolNegotiation.NotNegotiated
@@ -229,7 +231,7 @@ internal class AppleServerHandshakes(
         errorDesc: String?,
     ): SSLSocketException {
         val message = errorDesc ?: "TLS handshake failed"
-        if (errorDomain != SocketErrorTypeTls || !tls.requiresClientCertificate) return SSLHandshakeFailedException(message)
+        if (errorDomain != SocketErrorTypeTls || !tls.requiresClientCertificate) return SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
         return when (errorCode) {
             // The client sent no certificate: Security reports the alert as a certificate required, or a failed handshake.
             ERR_SSL_CERTIFICATE_REQUIRED, ERR_SSL_HANDSHAKE_FAIL ->
@@ -245,7 +247,7 @@ internal class AppleServerHandshakes(
                         chain = PresentedChain.NotReported,
                     ),
                 )
-            else -> SSLHandshakeFailedException(message)
+            else -> SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)))
         }
     }
 

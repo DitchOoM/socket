@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
@@ -138,7 +139,7 @@ internal open class EarlySendSink(
                 held.addAndFetch(-total)
                 started.decrementAndFetch()
                 lateSeq.store(0L)
-                writer.gatherFailed(SocketIOException("Could not allocate a $total-byte send"))
+                writer.gatherFailed(SocketIOException(IoFault.SendAllocationFailed(total.bytes)))
                 return
             }
             // A late gather's writers are answered by its completion, which may already have run.

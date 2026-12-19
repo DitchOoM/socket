@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.TlsFault
+import com.ditchoom.transport.TlsSetupStep
 import com.ditchoom.buffer.withNativeAddress
 import com.ditchoom.tcp.linux.OPENSSL_init_ssl
 import com.ditchoom.tcp.linux.SSL_CTX
@@ -75,8 +77,8 @@ internal class LinuxServerTls private constructor(
         /** Reads [config]'s identity and trust, once. Throws [TlsIdentityException] for a bad identity or anchors. */
         fun of(config: TlsServerConfig): LinuxServerTls {
             OPENSSL_init_ssl(0u, null)
-            val method = TLS_server_method() ?: throw SSLProtocolException("Failed to get TLS server method")
-            val context = SSL_CTX_new(method) ?: throw SSLProtocolException("Failed to create SSL context")
+            val method = TLS_server_method() ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.ServerMethod))
+            val context = SSL_CTX_new(method) ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.Context))
             var alpn: CPointer<alpn_preference>? = null
             try {
                 useIdentity(config.identity, context, null)
@@ -112,7 +114,7 @@ internal class LinuxServerTls private constructor(
                     memcpy(wire + at, protocol.name.cstr.getPointer(this), protocol.octets.convert())
                     at += protocol.octets
                 }
-                ssl_ctx_pick_alpn(context, wire, total.convert()) ?: throw SSLProtocolException("Failed to configure ALPN")
+                ssl_ctx_pick_alpn(context, wire, total.convert()) ?: throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.AlpnOffer))
             }
 
         private fun trustClients(
@@ -147,7 +149,7 @@ internal class LinuxServerTls private constructor(
                 }
             }
             if (SSL_CTX_set_default_verify_paths(context) == 1) return TrustStoreUsed.DefaultPaths(ssl_ctx_root_count(context))
-            throw SSLProtocolException("Failed to load CA certificates to verify clients")
+            throw SSLProtocolException(TlsFault.SetupFailed(TlsSetupStep.ClientTrustStore))
         }
     }
 }

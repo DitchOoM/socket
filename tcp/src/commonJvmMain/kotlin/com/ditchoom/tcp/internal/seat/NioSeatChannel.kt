@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -138,7 +139,7 @@ internal class NioSeatChannel(
     }
 
     override fun failureOf(failure: Exception): Throwable =
-        if (failure is IOException) wrapJvmException(failure) else SocketClosedException.General("Socket failed on its loop", failure)
+        if (failure is IOException) wrapJvmException(failure) else SocketClosedException.General(ClosedFault.LoopStopped, failure)
 
     private companion object {
         const val INITIAL_SOURCES = 16

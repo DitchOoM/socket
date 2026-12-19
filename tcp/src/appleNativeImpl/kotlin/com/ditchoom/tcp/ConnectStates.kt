@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.SocketIOException
 import kotlinx.coroutines.CancellableContinuation
@@ -91,7 +92,7 @@ internal class ConnectStates(
                 STATE_READY -> Result.success(Unit)
                 // waiting or failed: the user's settings first, since a denied app also sees no route
                 STATE_WAITING, STATE_FAILED -> Result.failure(awaiting.refusal(errorDomain, errorCode, errorDesc))
-                else -> Result.failure(SocketIOException(errorDesc ?: "Connection cancelled"))
+                else -> Result.failure(SocketIOException(if (errorDesc == null) IoFault.ConnectCancelled else IoFault.Platform(PlatformDetail.Text(errorDesc))))
             },
         )
     }

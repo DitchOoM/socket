@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
@@ -288,7 +290,7 @@ internal suspend fun Server.listenSuspend(
         on<Any>("error") { error ->
             if (!cont.isCompleted) {
                 val message = error.asDynamic().message as? String ?: "Server error"
-                cont.resumeWithException(SocketIOException(message))
+                cont.resumeWithException(SocketIOException(IoFault.Platform(PlatformDetail.Text(message))))
             }
         }
 

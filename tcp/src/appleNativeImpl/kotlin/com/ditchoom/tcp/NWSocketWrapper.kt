@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.address.Host
@@ -533,10 +535,10 @@ internal open class NWSocketWrapper(
                         msgLower.contains("certificate") ||
                             msgLower.contains("cert") ||
                             msgLower.contains("trust") ->
-                            SSLHandshakeFailedException(message, reason = ConnectionFailureReason.TlsBadCertificate)
+                            SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)), reason = ConnectionFailureReason.TlsBadCertificate)
                         msgLower.contains("handshake") ->
-                            SSLHandshakeFailedException(message, reason = ConnectionFailureReason.TlsHandshake)
-                        else -> SSLProtocolException(message)
+                            SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text(message)), reason = ConnectionFailureReason.TlsHandshake)
+                        else -> SSLProtocolException(TlsFault.Platform(PlatformDetail.Text(message)))
                     }
                 }
                 SocketErrorTypePosix -> {
@@ -554,9 +556,9 @@ internal open class NWSocketWrapper(
                                 context,
                                 ConnectionFailureReason.OutOfMemory,
                                 message,
-                            ) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, message) }
+                            ) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, PlatformDetail.Text(message)) }
                         msgLower.contains("connection refused") || msgLower.contains("econnrefused") ->
-                            connectFailure(context, message) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
+                            connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
                         msgLower.contains("timed out") || msgLower.contains("timeout") ->
                             SocketTimeoutException(message, LocalStall.Unsupported)
                         msgLower.contains("reset") || msgLower.contains("connection abort") ->
@@ -566,15 +568,15 @@ internal open class NWSocketWrapper(
                         msgLower.contains("not connected") || msgLower.contains("socket is not connected") ->
                             SocketClosedException.BrokenPipe(PlatformDetail.Text(message))
                         msgLower.contains("network") && msgLower.contains("unreachable") ->
-                            connectFailure(context, message) { SocketConnectionException.NetworkUnreachable(it, message) }
+                            connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(message)) }
                         msgLower.contains("host") && msgLower.contains("unreachable") ->
-                            connectFailure(context, message) { SocketConnectionException.HostUnreachable(it, message) }
+                            connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(message)) }
                         msgLower.contains("unreachable") ->
-                            connectFailure(context, message) { SocketConnectionException.NetworkUnreachable(it, message) }
-                        else -> SocketIOException(message)
+                            connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(message)) }
+                        else -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
                     }
                 }
-                else -> SocketIOException(message)
+                else -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
             }
         }
 
@@ -587,10 +589,10 @@ internal open class NWSocketWrapper(
             when (context) {
                 is WhileDialing.To ->
                     when (val target = context.dialed.dial.identity) {
-                        is Host.Name -> SocketUnknownHostException(target, Unresolved.Failed(why), SocketIOException(message))
-                        is Host.Literal -> SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, context.dialed, message)
+                        is Host.Name -> SocketUnknownHostException(target, Unresolved.Failed(why), SocketIOException(IoFault.Platform(PlatformDetail.Text(message))))
+                        is Host.Literal -> SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, context.dialed, PlatformDetail.Text(message))
                     }
-                WhileDialing.Not -> SocketIOException(message)
+                WhileDialing.Not -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
             }
     }
 }

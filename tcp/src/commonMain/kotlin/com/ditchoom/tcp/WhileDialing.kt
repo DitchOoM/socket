@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.address.Dialed
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.SocketException
@@ -25,7 +27,7 @@ internal inline fun connectFailure(
 ): SocketException =
     when (context) {
         is WhileDialing.To -> make(context.dialed)
-        WhileDialing.Not -> SocketIOException(message)
+        WhileDialing.Not -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
     }
 
 /** [connectFailure] for a failure that has a [cause]: a plain I/O error keeps it. */

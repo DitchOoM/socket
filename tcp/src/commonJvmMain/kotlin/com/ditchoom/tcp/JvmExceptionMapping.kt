@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.io.DescriptorErrno
@@ -71,7 +74,7 @@ internal fun wrapJvmException(
                         )
                     }
                 else ->
-                    unreachableOf(context, ex, msg) ?: SocketIOException(ex.message ?: "Connection failed", ex)
+                    unreachableOf(context, ex, msg) ?: SocketIOException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
             }
         }
         is UnknownHostException -> unknownHostOf(context, ex)
@@ -82,7 +85,7 @@ internal fun wrapJvmException(
                 ex,
             )
         is AsynchronousCloseException ->
-            SocketClosedException.General("Socket closed during operation", ex)
+            SocketClosedException.General(cause = ex)
         is ClosedChannelException ->
             SocketClosedException.General(cause = ex)
         is OutOfMemoryError ->
@@ -109,7 +112,7 @@ internal fun wrapJvmException(
                 reason = if (isCertificateFailure(ex)) ConnectionFailureReason.TlsBadCertificate else ConnectionFailureReason.TlsHandshake,
             )
         is javax.net.ssl.SSLException ->
-            SSLProtocolException(ex.message ?: "TLS error", ex)
+            SSLProtocolException(TlsFault.Platform(PlatformDetail.of(ex.message)), ex)
         is java.io.IOException -> {
             val msg = ex.message?.lowercase() ?: ""
             when {
@@ -132,15 +135,15 @@ internal fun wrapJvmException(
                         ex,
                     ) { SocketConnectionException.Refused(it, PlatformDetail.of(ex.message), ex) }
                 msg.contains("closed") ->
-                    SocketClosedException.General(ex.message ?: "Socket closed", ex)
+                    SocketClosedException.General(ClosedFault.Platform(PlatformDetail.of(ex.message)), ex)
                 // The JDK types only EHOSTUNREACH (NoRouteToHostException) and ECONNREFUSED/ETIMEDOUT (ConnectException);
                 // ENETUNREACH arrives as a plain SocketException carrying "Network is unreachable (connect failed)".
                 else ->
-                    unreachableOf(context, ex, msg) ?: SocketIOException(ex.message ?: "I/O error", ex)
+                    unreachableOf(context, ex, msg) ?: SocketIOException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
             }
         }
         else ->
-            SocketIOException(ex.message ?: "Socket error", ex)
+            SocketIOException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
     }
 }
 
@@ -160,7 +163,7 @@ private fun unknownHostOf(
                         ex,
                     )
             }
-        WhileDialing.Not -> SocketIOException(ex.message ?: "Unknown host", ex)
+        WhileDialing.Not -> SocketIOException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
     }
 
 /** The unreachable subtype [ex] is, by its JDK type or its errno phrase, or null when it is neither. */

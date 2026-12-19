@@ -105,7 +105,7 @@ internal class NWTcpListener(
                     is ListenStart.Failed -> if (!ephemeral || !start.addressInUse) throw start.error
                 }
             }
-            throw SocketIOException("No port free in both address families after $MAX_EPHEMERAL_LISTEN_ATTEMPTS draws")
+            throw SocketIOException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_LISTEN_ATTEMPTS))
         } catch (e: Throwable) {
             channel.close()
             throw e

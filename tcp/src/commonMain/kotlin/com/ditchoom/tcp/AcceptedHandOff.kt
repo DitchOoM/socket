@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
@@ -126,7 +128,7 @@ internal fun <Raw> handshakenFlow(
                                             refused(
                                                 raw,
                                                 e as? SSLSocketException
-                                                    ?: SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e),
+                                                    ?: SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e),
                                             )
                                             return@launch
                                         }

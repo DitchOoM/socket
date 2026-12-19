@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.SocketOperation
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -165,9 +167,9 @@ internal class TlsRecords(
             try {
                 engine.wrap(plainText.byteBuffer, encrypted.byteBuffer)
             } catch (e: javax.net.ssl.SSLHandshakeException) {
-                throw SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e)
+                throw SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
             } catch (e: javax.net.ssl.SSLException) {
-                throw SSLProtocolException(e.message ?: "TLS wrap error", e)
+                throw SSLProtocolException(TlsFault.Platform(PlatformDetail.of(e.message)), e)
             }
         when (checkNotNull(result.status)) {
             SSLEngineResult.Status.BUFFER_UNDERFLOW ->
@@ -395,10 +397,10 @@ internal class TlsRecords(
                         engine.unwrap(ciphertext.byteBuffer, plainTextReadBuffer.byteBuffer)
                     } catch (e: javax.net.ssl.SSLHandshakeException) {
                         outbound = Outbound.Cut
-                        throw failed(SSLHandshakeFailedException(e.message ?: "TLS handshake failed", e))
+                        throw failed(SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.of(e.message)), e))
                     } catch (e: javax.net.ssl.SSLException) {
                         outbound = Outbound.Cut
-                        throw failed(SSLProtocolException(e.message ?: "TLS unwrap error", e))
+                        throw failed(SSLProtocolException(TlsFault.Platform(PlatformDetail.of(e.message)), e))
                     }
                 when (checkNotNull(result.status)) {
                     SSLEngineResult.Status.BUFFER_OVERFLOW -> {

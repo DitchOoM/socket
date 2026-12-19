@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.internal.nio.util
 
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.SocketIOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -72,7 +73,7 @@ private suspend fun <C : NetworkChannel> drawReachable(
             LoopbackReach.Intercepted -> candidate.blockingClose()
         }
     }
-    throw SocketIOException("No ephemeral port reachable over IPv4 loopback after $MAX_EPHEMERAL_ATTEMPTS draws")
+    throw SocketIOException(IoFault.NoEphemeralPort(MAX_EPHEMERAL_ATTEMPTS))
 }
 
 /** [loopbackReach] for a blocking plain-NIO listener; an interrupt of the calling thread closes both channels and propagates. */

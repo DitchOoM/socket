@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.IoFault
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.descriptorExhaustion
@@ -93,7 +95,7 @@ internal fun mapErrnoToException(
     val errorMessage = strerror(errorCode)?.toKString() ?: "Unknown error"
     val message = "$operation failed: $errorMessage (errno=$errorCode)"
     return when (errorCode) {
-        ECONNREFUSED -> connectFailure(context, message) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
+        ECONNREFUSED -> connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
         ECONNRESET, ECONNABORTED -> SocketClosedException.ConnectionReset(PlatformDetail.Text(message))
         ENOTCONN, EPIPE, ESHUTDOWN -> SocketClosedException.BrokenPipe(PlatformDetail.Text(message))
         // The socket's fd is gone underneath an in-flight op — the connection is closed.
@@ -104,19 +106,19 @@ internal fun mapErrnoToException(
         //   "socket closed", so they must surface as SocketClosedException — not the generic
         //   SocketIOException — to honour the read/write contract regardless of which errno the
         //   kernel happens to deliver. See LinuxConcurrentCloseTests + LinuxExceptionMappingTests.
-        EBADF, ECANCELED -> SocketClosedException.General(message)
-        ENETUNREACH -> connectFailure(context, message) { SocketConnectionException.NetworkUnreachable(it, message) }
-        EHOSTUNREACH -> connectFailure(context, message) { SocketConnectionException.HostUnreachable(it, message) }
+        EBADF, ECANCELED -> SocketClosedException.General(ClosedFault.Platform(PlatformDetail.Text(message)))
+        ENETUNREACH -> connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.NetworkUnreachable(it, PlatformDetail.Text(message)) }
+        EHOSTUNREACH -> connectFailure(context, PlatformDetail.Text(message)) { SocketConnectionException.HostUnreachable(it, PlatformDetail.Text(message)) }
         ETIMEDOUT, ETIME -> SocketTimeoutException("$operation timed out", LocalStall.Unsupported)
         EAGAIN, EWOULDBLOCK -> SocketTimeoutException("$operation timed out", LocalStall.Unsupported)
         // The kernel could not allocate memory for the operation — a typed connect failure
         // rather than an opaque I/O error, so callers can branch on ConnectionFailureReason.OutOfMemory.
         ENOMEM ->
-            reasonFailure(context, ConnectionFailureReason.OutOfMemory, message) {
-                SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, message)
+            reasonFailure(context, ConnectionFailureReason.OutOfMemory, PlatformDetail.Text(message)) {
+                SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, PlatformDetail.Text(message))
             }
         EMFILE, ENFILE -> descriptorsExhausted(errorCode, message, context)
-        else -> SocketIOException(message)
+        else -> SocketIOException(IoFault.Platform(PlatformDetail.Text(message)))
     }
 }
 
