@@ -19,8 +19,8 @@ import com.ditchoom.sansio.tell
 internal fun Opened.told(spec: LinkSpec): Opened {
     when (this) {
         is Opened.Link ->
-            spec.watch.tell(Udp, Level.Info) { LinkOpened(local, granted, link.capability.send, link.capability.receive, spec.at) }
-        is Opened.Refused -> spec.watch.tell(Udp, Level.Warning) { LinkBindRefused(spec.local, refusal, spec.at) }
+            spec.watch.tell(DatagramLayer, Level.Info) { LinkOpened(local, granted, link.capability.send, link.capability.receive, spec.at) }
+        is Opened.Refused -> spec.watch.tell(DatagramLayer, Level.Warning) { LinkBindRefused(spec.local, refusal, spec.at) }
     }
     return this
 }

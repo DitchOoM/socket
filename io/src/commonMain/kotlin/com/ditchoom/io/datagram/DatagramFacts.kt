@@ -22,11 +22,11 @@ import kotlin.time.Duration
 
 /** What a datagram link tells. Sealed: an app's `when` over it is exhaustive. */
 @InternalIoApi
-sealed interface UdpObserved : Observed
+sealed interface DatagramObserved : Observed
 
-/** The layer of a datagram link's facts: `config.observe(Udp.Info, logger)` tells opens, closes, waits and refusals; `Udp.Debug` also each batch each way. */
+/** The layer of a datagram link's facts: `config.observe(DatagramLayer.Info, logger)` tells opens, closes, waits and refusals; `DatagramLayer.Debug` also each batch each way. */
 @InternalIoApi
-object Udp : Layer<UdpObserved>("Udp", { it is UdpObserved })
+object DatagramLayer : Layer<DatagramObserved>("Datagram", { it is DatagramObserved })
 
 /** The totals of one link's life: datagrams and the bytes of the datagrams that went each way, those a peer refused, and those cut for being larger than a slot. */
 @InternalIoApi
@@ -64,7 +64,7 @@ class LinkOpened
         val receive: ReceiveBatching,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = Level.Info
 
         override fun write(out: FactWriter) {
@@ -90,7 +90,7 @@ class LinkBindRefused
         val why: DatagramRefusal,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = Level.Warning
 
         override fun write(out: FactWriter) {
@@ -112,7 +112,7 @@ class EngineFellBack
         val why: String,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = Level.Warning
 
         override fun write(out: FactWriter) {
@@ -135,7 +135,7 @@ class LinkEnded
         val lifetime: Duration,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level
             get() =
                 when (closing) {
@@ -169,7 +169,7 @@ class SendBlocked
         val by: SendWait,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = if (by == SendWait.QueueFull) Level.Warning else Level.Info
 
         override fun write(out: FactWriter) = out.put("by", Shown(by.toString()))
@@ -184,7 +184,7 @@ internal class SendUnblocked
         val retries: Long,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = Level.Info
 
         override fun write(out: FactWriter) {
@@ -206,7 +206,7 @@ internal class PeerRefused
         val again: Boolean,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = if (again) Level.Debug else Level.Warning
 
         override fun write(out: FactWriter) {
@@ -223,7 +223,7 @@ internal class PathEpochChanged
         val epoch: PathEpoch,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = Level.Info
 
         override fun write(out: FactWriter) = out.put("epoch", Shown(epoch.toString()))
@@ -235,14 +235,14 @@ internal class PathEpochChanged
  * reads as one. Told by the host on its own turn, only when it is late.
  */
 @ConsistentCopyVisibility
-internal data class UdpLoopLate
+internal data class DatagramLoopLate
     @InternalIoApi
     constructor(
         override val late: Duration,
         override val bound: Duration,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved,
+        DatagramObserved,
         LateLoopFact {
         override val level: Level get() = Level.Warning
         override val waitedOn: LoopWaitedOn get() = LoopWaitedOn.Deadline
@@ -261,7 +261,7 @@ internal class BatchingSteppedDown
         val receive: ReceiveBatching,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = Level.Warning
 
         override fun write(out: FactWriter) {
@@ -278,7 +278,7 @@ internal class DatagramsTruncated
         val slot: ByteCount,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = Level.Warning
 
         override fun write(out: FactWriter) {
@@ -295,7 +295,7 @@ internal class DatagramsReceived
         val bytes: ByteCount,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = Level.Debug
 
         override fun write(out: FactWriter) {
@@ -313,7 +313,7 @@ class DatagramsSent
         val bytes: ByteCount,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = Level.Debug
 
         override fun write(out: FactWriter) {
@@ -414,7 +414,7 @@ class HostTurned
         val cause: TurnCause,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = Level.Debug
 
         override fun write(out: FactWriter) {
@@ -444,7 +444,7 @@ class HostMembership
         val change: Membership,
         override val at: Where.Link,
     ) : Fact(),
-        UdpObserved {
+        DatagramObserved {
         override val level: Level get() = Level.Debug
 
         override fun write(out: FactWriter) = out.put("change", Shown(change.toString()))

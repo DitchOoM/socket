@@ -31,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
 private const val SECOND = 1_000_000_000L
 
 /**
- * A datagram host that is turned seconds after the time its machine asked for tells so: a [UdpLoopLate] to every live link and
+ * A datagram host that is turned seconds after the time its machine asked for tells so: a [DatagramLoopLate] to every live link and
  * one report to [LateLoops], by the clock the driver turns it by. Turns on time, or early on input, tell nothing.
  */
 class DatagramLateTests {
@@ -95,7 +95,7 @@ class DatagramLateTests {
 
     private fun host(): Pair<DatagramHost, List<Where.Link>> {
         val net = VirtualDatagramNet(memory, latencyNanos = 0L)
-        val watch = Watch.of(listOf(Observation.Kept(Udp.Warning, recorder)), DrainStart { error("nothing is delivered live") }, clock)
+        val watch = Watch.of(listOf(Observation.Kept(DatagramLayer.Warning, recorder)), DrainStart { error("nothing is delivered live") }, clock)
         val host = DatagramHost(Waiting(SECOND), memory, watch = watch)
         val names = listOf(Where.Link("udp#1"), Where.Link("udp#2"))
         host.add(a, net.link(a), names[0])
@@ -112,9 +112,9 @@ class DatagramLateTests {
         val facts =
             recorder
                 .recording()
-                .of(Udp)
+                .of(DatagramLayer)
                 .map { it.fact }
-                .filterIsInstance<UdpLoopLate>()
+                .filterIsInstance<DatagramLoopLate>()
         assertEquals(names, facts.map { it.at }, "every live link is told, once")
         val fact = facts.first()
         assertEquals(5.seconds, fact.late)
@@ -139,9 +139,9 @@ class DatagramLateTests {
         assertTrue(
             recorder
                 .recording()
-                .of(Udp)
+                .of(DatagramLayer)
                 .map { it.fact }
-                .none { it is UdpLoopLate },
+                .none { it is DatagramLoopLate },
         )
         assertTrue(heard.isEmpty(), "nothing is reported: $heard")
         assertIs<DatagramHost>(host)

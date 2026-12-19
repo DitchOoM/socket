@@ -49,6 +49,6 @@ internal class NativeFirstDatagramEngine(
         absent: QnetEngineLoad.Absent,
     ) {
         if (spec.watch === Watch.Off || !told.compareAndSet(false, true)) return
-        spec.watch.tell(Udp, Level.Warning) { EngineFellBack("qnet", "jdk", absent.why.message ?: absent.why.toString(), spec.at) }
+        spec.watch.tell(DatagramLayer, Level.Warning) { EngineFellBack("qnet", "jdk", absent.why.message ?: absent.why.toString(), spec.at) }
     }
 }

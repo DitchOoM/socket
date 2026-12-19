@@ -1979,3 +1979,6 @@ type	com.ditchoom.io.datagram.ArrivedHopLimit	com.ditchoom.io.datagram.HopLimit 
 member	com.ditchoom.outcome.Feature.QuicDatagrams	com.ditchoom.quic.QuicFeatures.Datagrams (alpha10, D7: a protocol constant leaves outcome; id now carries the QUIC prefix 0x5155)
 member	com.ditchoom.outcome.Feature.ServerPush	com.ditchoom.http.HttpFeatures.ServerPush (alpha10, D7; id now carries the HTTP prefix 0x4854)
 member	com.ditchoom.outcome.Feature.WebSocketExtension	internal (alpha10, D7: no replacement in socket; the websocket repo declares WebSocketFeatures.Extension)
+type	com.ditchoom.io.datagram.Udp	com.ditchoom.io.datagram.DatagramLayer (alpha10, D7: the layer object; its display name is now Datagram)
+type	com.ditchoom.io.datagram.UdpObserved	com.ditchoom.io.datagram.DatagramObserved (alpha10, D7)
+type	com.ditchoom.io.datagram.UdpLoopLate	com.ditchoom.io.datagram.DatagramLoopLate (alpha10, D7)

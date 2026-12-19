@@ -42,7 +42,7 @@ internal class NativeFirstEngineTests {
 
                 override suspend fun sleepUntil(time: Nanos) = Unit
             }
-        return Watch.of(listOf(Observation.Kept(Udp.Info, recorder)), DrainStart { error("nothing is delivered live") }, clock)
+        return Watch.of(listOf(Observation.Kept(DatagramLayer.Info, recorder)), DrainStart { error("nothing is delivered live") }, clock)
     }
 
     @Test
@@ -62,7 +62,7 @@ internal class NativeFirstEngineTests {
         val told =
             recorder
                 .recording()
-                .of(Udp)
+                .of(DatagramLayer)
                 .map { it.fact }
                 .filterIsInstance<EngineFellBack>()
         assertEquals(1, told.size, "the fall-back is told once, not at every open")
@@ -93,7 +93,7 @@ internal class NativeFirstEngineTests {
         val fellBack =
             recorder
                 .recording()
-                .of(Udp)
+                .of(DatagramLayer)
                 .map { it.fact }
                 .filterIsInstance<EngineFellBack>()
         if (builtHere) {

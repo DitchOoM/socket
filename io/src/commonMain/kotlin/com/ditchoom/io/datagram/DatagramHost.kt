@@ -74,11 +74,11 @@ class DatagramHost(
     /** The most times one turn reads a link and flushes the machine again, so a flood or a machine that always answers cannot hold the loop. */
     private val maxRounds: Int = 8,
     /**
-     * Who is told what the links do ([Udp]): [Watch.Off] by default, which costs one type check where a fact would be made. Facts
+     * Who is told what the links do ([DatagramLayer]): [Watch.Off] by default, which costs one type check where a fact would be made. Facts
      * are made on the host's turn and handed to the watch's routes, which deliver them off the loop.
      */
     private val watch: Watch = Watch.Off,
-    /** A turn that comes this long after the time the machine asked for is told as [UdpLoopLate], and reported to [LateLoops]. */
+    /** A turn that comes this long after the time the machine asked for is told as [DatagramLoopLate], and reported to [LateLoops]. */
     private val lateBound: Duration = LateLoops.BOUND,
 ) {
     private class Hosted(
@@ -170,7 +170,7 @@ class DatagramHost(
         if (firstAt == null) firstAt = at
         hosted.add(entry)
         byLocal[local] = entry
-        watch.tell(Udp, Level.Debug, passes) { HostMembership(Membership.Added, at) }
+        watch.tell(DatagramLayer, Level.Debug, passes) { HostMembership(Membership.Added, at) }
         return LinkAdded.Added
     }
 
@@ -180,7 +180,7 @@ class DatagramHost(
         now: Nanos,
     ) {
         val entry = byLocal[local] ?: return
-        watch.tell(Udp, Level.Debug, passes) { HostMembership(Membership.Removed, entry.told.at) }
+        watch.tell(DatagramLayer, Level.Debug, passes) { HostMembership(Membership.Removed, entry.told.at) }
         lose(entry, DatagramRefusal.Closed, Closing.ByHost, now)
         byLocal.remove(local)
         hosted.remove(entry)
@@ -224,7 +224,7 @@ class DatagramHost(
     private fun tellTurn(now: Nanos) {
         val at = firstAt ?: return
         val due = wakeDue
-        watch.tell(Udp, Level.Debug, passes) {
+        watch.tell(DatagramLayer, Level.Debug, passes) {
             HostTurned(
                 turns,
                 when {
@@ -244,7 +244,7 @@ class DatagramHost(
         if (!observing) return
         for (i in hosted.indices) {
             val entry = hosted[i]
-            if (!entry.lost) watch.tell(Udp, Level.Warning, passes) { UdpLoopLate(report.late, report.bound, entry.told.at) }
+            if (!entry.lost) watch.tell(DatagramLayer, Level.Warning, passes) { DatagramLoopLate(report.late, report.bound, entry.told.at) }
         }
     }
 
@@ -262,7 +262,7 @@ class DatagramHost(
     fun close(now: Nanos) {
         if (closed) return
         closed = true
-        firstAt?.let { at -> watch.tell(Udp, Level.Debug, passes) { HostMembership(Membership.HostClosed, at) } }
+        firstAt?.let { at -> watch.tell(DatagramLayer, Level.Debug, passes) { HostMembership(Membership.HostClosed, at) } }
         for (i in hosted.indices) {
             val entry = hosted[i]
             lose(entry, DatagramRefusal.Closed, Closing.ByHost, now)
@@ -321,11 +321,11 @@ class DatagramHost(
             for (n in 0 until count) bytes += inbox.length(n)
             if (cut > 0L) {
                 entry.told.cutBy(cut)
-                watch.tell(Udp, Level.Warning, passes) { DatagramsTruncated(cut, slots.bytes.bytes, entry.told.at) }
+                watch.tell(DatagramLayer, Level.Warning, passes) { DatagramsTruncated(cut, slots.bytes.bytes, entry.told.at) }
             }
             if (count > 0) {
                 entry.told.received(count, bytes)
-                watch.tell(Udp, Level.Debug, passes) { DatagramsReceived(count, bytes.bytes, entry.told.at) }
+                watch.tell(DatagramLayer, Level.Debug, passes) { DatagramsReceived(count, bytes.bytes, entry.told.at) }
             }
         }
         for (n in 0 until count) {
@@ -385,7 +385,7 @@ class DatagramHost(
                 }
                 if (observing && sentCount > 0) {
                     entry.told.sent(sentCount, sentBytes)
-                    watch.tell(Udp, Level.Debug, passes) { DatagramsSent(sentCount, sentBytes.bytes, entry.told.at) }
+                    watch.tell(DatagramLayer, Level.Debug, passes) { DatagramsSent(sentCount, sentBytes.bytes, entry.told.at) }
                 }
                 outbox.consume(took)
                 if (took == 0 || outbox.count == before) break
@@ -399,7 +399,7 @@ class DatagramHost(
         for (i in 0 until n) {
             val at = firstAt
             if (observing && at != null) {
-                watch.tell(Udp, Level.Warning, passes) { PeerRefused(unroutedTo[i], DatagramRefusal.Address.Unavailable, false, at) }
+                watch.tell(DatagramLayer, Level.Warning, passes) { PeerRefused(unroutedTo[i], DatagramRefusal.Address.Unavailable, false, at) }
             }
             machine.onPeerRefused(unroutedTo[i], unroutedFrom[i], DatagramRefusal.Address.Unavailable, now)
             unroutedTo[i] = PeerKey.Unknown
@@ -431,7 +431,7 @@ class DatagramHost(
         entry.link.close()
         if (observing) {
             entry.told.turned(now.raw)
-            watch.tell(Udp, Level.Problem, passes) { LinkEnded(closing, entry.told.totals(), entry.told.lifetime(), entry.told.at) }
+            watch.tell(DatagramLayer, Level.Problem, passes) { LinkEnded(closing, entry.told.totals(), entry.told.lifetime(), entry.told.at) }
         }
         machine.onLinkLost(entry.local, why, now)
     }

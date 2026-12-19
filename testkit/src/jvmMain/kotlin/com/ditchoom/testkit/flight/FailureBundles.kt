@@ -24,7 +24,7 @@ import com.ditchoom.transport.network.Network
  */
 object FailureBundles {
     /** The layers every module has: what a runner starts from; a module with more layers adds them with [keeping]. */
-    val everyModulesLayers: Selection = Tcp.Debug + Udp.Debug + Scopes.Debug + Network.Debug + Sessions.Debug
+    val everyModulesLayers: Selection = Tcp.Debug + DatagramLayer.Debug + Scopes.Debug + Network.Debug + Sessions.Debug
 
     /** The layers the ring keeps, unless the task is one that measures the production path. */
     fun keeping(layers: Selection) {

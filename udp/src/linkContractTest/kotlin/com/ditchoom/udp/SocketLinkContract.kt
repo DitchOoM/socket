@@ -421,13 +421,13 @@ internal abstract class SocketLinkContract {
 
                     override suspend fun sleepUntil(time: Nanos) = Unit
                 }
-            val watch = Watch.of(listOf(Observation.Kept(Udp.Info, recorder)), DrainStart { error("nothing is delivered live") }, clock)
+            val watch = Watch.of(listOf(Observation.Kept(DatagramLayer.Info, recorder)), DrainStart { error("nothing is delivered live") }, clock)
             val at = Where.Link("udp#7")
             val opened = engine.open(specOf(loopback4(), batching = batching, watch = watch, at = at)) as Opened.Link
             val taken = engine.open(specOf(opened.local, batching = batching, watch = watch, at = Where.Link("udp#8")))
             assertIs<Opened.Refused>(taken)
             opened.link.close()
-            val facts = recorder.recording().of(Udp).map { it.fact }
+            val facts = recorder.recording().of(DatagramLayer).map { it.fact }
             val told = assertIs<LinkOpened>(facts[0])
             assertEquals(opened.local, told.local)
             assertEquals(opened.granted, told.granted)

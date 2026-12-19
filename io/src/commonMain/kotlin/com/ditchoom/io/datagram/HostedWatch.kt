@@ -77,7 +77,7 @@ internal class HostedWatch(
         val before = lastRefusal
         lastRefusal = why
         val again = before != null && before::class == why::class
-        watch.tell(Udp, Level.Warning, passes) { PeerRefused(peer, why, again, at) }
+        watch.tell(DatagramLayer, Level.Warning, passes) { PeerRefused(peer, why, again, at) }
     }
 
     /** Looks at what the link says of itself once per turn and tells what changed since the last look. */
@@ -90,13 +90,13 @@ internal class HostedWatch(
         val newEpoch = link.pathEpoch
         if (newEpoch != epoch) {
             epoch = newEpoch
-            watch.tell(Udp, Level.Info, passes) { PathEpochChanged(newEpoch, at) }
+            watch.tell(DatagramLayer, Level.Info, passes) { PathEpochChanged(newEpoch, at) }
         }
         val now2 = link.capability
         if (now2 !== capability) {
             val lower = rank(now2.send) < rank(capability.send) || rank(now2.receive) < rank(capability.receive)
             capability = now2
-            if (lower) watch.tell(Udp, Level.Warning, passes) { BatchingSteppedDown(now2.send, now2.receive, at) }
+            if (lower) watch.tell(DatagramLayer, Level.Warning, passes) { BatchingSteppedDown(now2.send, now2.receive, at) }
         }
         val waiting = link.sendWait
         if (waiting == SendWait.QueueFull && wait == SendWait.QueueFull) retries++
@@ -105,13 +105,13 @@ internal class HostedWatch(
             if (was != SendWait.Open) {
                 val since = blockedSince
                 val tries = retries
-                watch.tell(Udp, Level.Info, passes) { SendUnblocked(was, (now - since).nanoseconds, tries, at) }
+                watch.tell(DatagramLayer, Level.Info, passes) { SendUnblocked(was, (now - since).nanoseconds, tries, at) }
             }
             wait = waiting
             if (waiting != SendWait.Open) {
                 blockedSince = now
                 retries = 0L
-                watch.tell(Udp, Level.Warning, passes) { SendBlocked(waiting, at) }
+                watch.tell(DatagramLayer, Level.Warning, passes) { SendBlocked(waiting, at) }
             }
         }
     }

@@ -26,17 +26,17 @@ class UdpLayerStackingTests {
     @Test
     fun aLayerIsNeverIncludedBecauseAnotherIsNamed() {
         assertFalse((Tcp.Debug).admits(blocked), "Tcp at Debug does not show the datagram layer")
-        assertTrue((Tcp.Info + Udp.Warning).admits(blocked))
-        assertFalse((Tcp.Debug + Udp.Warning).admits(sent), "Udp is named at Warning: its Debug facts stay out")
-        assertTrue((Tcp.Info + Udp.Debug).admits(sent))
+        assertTrue((Tcp.Info + DatagramLayer.Warning).admits(blocked))
+        assertFalse((Tcp.Debug + DatagramLayer.Warning).admits(sent), "Udp is named at Warning: its Debug facts stay out")
+        assertTrue((Tcp.Info + DatagramLayer.Debug).admits(sent))
     }
 
     @Test
     fun allLayersTakeItAtTheirLevelAndANamedLayerShowsMore() {
         assertTrue(AllLayers.Warning.admits(blocked))
         assertFalse(AllLayers.Info.admits(sent))
-        assertTrue((AllLayers.Info + Udp.Debug).admits(sent))
-        assertTrue(Udp.covers(blocked) && Udp.covers(sent))
-        assertTrue(blocked is UdpObserved)
+        assertTrue((AllLayers.Info + DatagramLayer.Debug).admits(sent))
+        assertTrue(DatagramLayer.covers(blocked) && DatagramLayer.covers(sent))
+        assertTrue(blocked is DatagramObserved)
     }
 }

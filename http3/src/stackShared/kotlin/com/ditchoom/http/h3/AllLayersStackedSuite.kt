@@ -96,7 +96,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Every layer's observer stacked on one config: one [Observer], one selection that names a mix of levels
- * (`AllLayers.Info + Tcp.Debug + Udp.Debug`), and every transport driven through its public entry point (or, where the library has
+ * (`AllLayers.Info + Tcp.Debug + DatagramLayer.Debug`), and every transport driven through its public entry point (or, where the library has
  * no live driver yet, its machine on the test kit): plain TCP, TCP with TLS, HTTP/1.1 over TCP, HTTP/2, QUIC, HTTP/3, WebTransport
  * and the datagram link. Each layer's facts must arrive, only facts the selection admits may arrive, and the TCP connection's
  * pulled [LinkStats] must agree with the totals its own end told.
@@ -273,7 +273,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         hostB.turn(Nanos(1_000_000))
         hostA.close(Nanos(2_000_000))
         hostB.close(Nanos(2_000_000))
-        told.await(Udp) { it is LinkEnded }
+        told.await(DatagramLayer) { it is LinkEnded }
     }
 
     /** A machine that sends one datagram on its first flush, if it is the sender, and ignores what arrives. */
@@ -322,7 +322,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         runHttp3LoopbackTest {
             wrapTestBody {
                 val told = Told()
-                val selection: Selection = AllLayers.Info + Tcp.Debug + Udp.Debug
+                val selection: Selection = AllLayers.Info + Tcp.Debug + DatagramLayer.Debug
                 val config = connectionOptions.observe(selection, told.observer)
 
                 // TCP: plain, and the connection's pulled counters agree with what its end told.
@@ -357,10 +357,10 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 told.await(WebTransport)
 
                 datagramLink(config, told)
-                told.await(Udp)
+                told.await(DatagramLayer)
 
                 told.drain()
-                for (layer in listOf<Layer<*>>(Tcp, Http1, Http2, Quic, Http3, WebTransport, Udp)) {
+                for (layer in listOf<Layer<*>>(Tcp, Http1, Http2, Quic, Http3, WebTransport, DatagramLayer)) {
                     assertTrue(told.seen.any { layer.covers(it) }, "no fact of $layer: ${told.seen.map { it::class.simpleName }}")
                 }
                 for (fact in told.seen) assertTrue(selection.admits(fact), "told a fact the selection does not admit: $fact")

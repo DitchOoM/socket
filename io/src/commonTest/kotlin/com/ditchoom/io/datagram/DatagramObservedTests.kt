@@ -51,7 +51,7 @@ class DatagramObservedTests {
             override suspend fun sleepUntil(time: Nanos) = Unit
         }
 
-    private fun watch(level: com.ditchoom.sansio.Selection = Udp.Debug): Watch =
+    private fun watch(level: com.ditchoom.sansio.Selection = DatagramLayer.Debug): Watch =
         Watch.of(listOf(Observation.Kept(level, recorder)), DrainStart { error("nothing is delivered live") }, clock)
 
     /** Sends [count] numbered datagrams from [a] to [b] in one flush, then nothing. */
@@ -221,14 +221,14 @@ class DatagramObservedTests {
         val mine =
             recorder
                 .recording()
-                .of(Udp)
+                .of(DatagramLayer)
                 .filter { it.fact.at == nameA && it.fact !is HostTurned && it.fact !is HostMembership }
                 .map { it.fact }
         // The loop's hand-off points, in the order the host met them: added, a turn woken by its owner, the turn the timer ran, closed.
         val handoffs =
             recorder
                 .recording()
-                .of(Udp)
+                .of(DatagramLayer)
                 .filter { it.fact.at == nameA && (it.fact is HostTurned || it.fact is HostMembership) }
                 .map { it.fact }
         assertEquals(listOf("HostMembership", "HostTurned", "HostTurned", "HostMembership"), handoffs.map { it::class.simpleName })
@@ -275,7 +275,7 @@ class DatagramObservedTests {
         val theirs =
             recorder
                 .recording()
-                .of(Udp)
+                .of(DatagramLayer)
                 .filter { it.fact.at == nameB }
                 .map { it.fact }
         val received = theirs.filterIsInstance<DatagramsReceived>().single()
@@ -283,7 +283,7 @@ class DatagramObservedTests {
         assertEquals(16L, received.bytes.inWholeBytes)
 
         // What was said is a line without the payload (0x5EC2E7...), and an address as the TCP layer shows it.
-        val text = recorder.recording().of(Udp).joinToString("\n") { it.fact.toString() }
+        val text = recorder.recording().of(DatagramLayer).joinToString("\n") { it.fact.toString() }
         assertFalse(text.contains("5EC2E7", ignoreCase = true) || text.contains((0x5EC2E7_5EC2E7L).toString()), text)
         assertTrue(text.contains("10.0.0.9:3478"), text)
         // Every layer at Info shows the same facts, no more than the levels say: a Debug fact is not in it.
@@ -305,12 +305,12 @@ class DatagramObservedTests {
     @Test
     fun aLinkLostForGoodIsAProblemWithItsTotalsAndALinkClosedUnderTheHostAWarning() {
         val net = VirtualDatagramNet(memory, latencyNanos = 0L)
-        val host = DatagramHost(Sink(), memory, watch = watch(Udp.Warning))
+        val host = DatagramHost(Sink(), memory, watch = watch(DatagramLayer.Warning))
         val name = Where.Link("udp#9")
         host.add(a, RefusingLink(DatagramRefusal.Io), name)
         host.turn(Nanos(5))
         host.close(Nanos(6))
-        val facts = recorder.recording().of(Udp).map { it.fact }
+        val facts = recorder.recording().of(DatagramLayer).map { it.fact }
         val closed = assertIs<LinkEnded>(facts.single(), "nothing under Warning but the end")
         assertEquals(Level.Problem, closed.level)
         assertIs<Closing.Refused>(closed.closing)
