@@ -50,14 +50,13 @@ class Http3ReadAllVirtualTest {
 
     @Test
     fun aBodyOfManyChunksIsHeldWholeForTheBlock() {
-        val seen = readWith(limit = 1.MiB)
-        val got = assertIs<Outcome<Int>>(seen).orReturn { error("a body within the limit failed: $it") }
+        val got = readWith(limit = 1.MiB).orReturn { error("a body within the limit failed: $it") }
         assertEquals(size, got)
     }
 
     @Test
     fun aBodyOverTheLimitEndsWithAnOverrunNotGrowth() {
-        val failure = (readWith(limit = 64.KiB) as Outcome<Int>).fold({ error("a body over the limit was read whole") }, { it })
+        val failure = readWith(limit = 64.KiB).fold({ error("a body over the limit was read whole") }, { it })
         val overrun = assertIs<End.Overrun>(failure)
         assertEquals(Limit.MessageBytes, overrun.which)
         assertEquals(64.KiB.inWholeBytes, overrun.bound)
