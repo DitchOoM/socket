@@ -39,9 +39,9 @@ dependencies {
 The simplest use: connect, write, read, close. The block scope handles cleanup:
 
 ```kotlin
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val tlsConfig = TlsConfig.Default
 val response: Outcome<String> =
-    connectTcp(Dial("api.example.com", 443), config) {
+    connectTcp(Dial("api.example.com", 443), tls = tlsConfig) {
         write { writeText("GET /health HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }
@@ -60,9 +60,9 @@ val response: Outcome<String> =
 For connections that stay open (event streams, pub/sub, log tailing), use `readEach`. It reads again and again until the connection ends and answers how it ended:
 
 ```kotlin
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val tlsConfig = TlsConfig.Default
 val ended: Failure =
-    connectTcp(Dial("broker.example.com", 8883), config) {
+    connectTcp(Dial("broker.example.com", 8883), tls = tlsConfig) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -77,8 +77,8 @@ Wrap the connection in a cold Flow. The socket opens when collection starts and 
 ```kotlin
 fun streamEvents(host: String): Flow<String> =
     flow {
-        val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        connectTcp(Dial(host, 8883), config) {
+        val tlsConfig = TlsConfig.Default
+        connectTcp(Dial(host, 8883), tls = tlsConfig) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -121,8 +121,8 @@ merge(
 Read and write simultaneously using coroutines. A write may be called from many coroutines, and each call sends its bytes whole:
 
 ```kotlin given="host: String, port: Int, commands: ReceiveChannel<String>"
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
-connectTcp(Dial(host, port), config) {
+val tlsConfig = TlsConfig.Default
+connectTcp(Dial(host, port), tls = tlsConfig) {
     coroutineScope {
         // Writer: send commands
         launch {
@@ -237,7 +237,7 @@ The key value of this stack is what you **don't** have to write:
 |---------|---------------------|---------------------|
 | **Platform I/O** | Separate implementations for NIO, NWConnection, io_uring, net.Socket | One `connectTcp()` call |
 | **QUIC backend** | Bind quiche (or another stack) per platform yourself | One `connectQuic()` call — quiche everywhere |
-| **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, and Node tls module separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
+| **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, and Node tls module separately | `connectTcp(dial, tls = TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `PlatformBuffer` everywhere |
 | **Memory** | Manual pool management or GC pressure | `BufferPool.io`, lent to every read |
 | **Partial reads** | Roll your own accumulator | A read leaves the bytes it does not take for the next read |

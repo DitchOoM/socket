@@ -5,14 +5,14 @@ title: TLS/SSL
 
 # TLS/SSL
 
-Socket supports TLS/SSL encrypted connections on all platforms. TLS is enabled by `TransportConfig.withTls(TlsConfig)` on the config a connect takes.
+Socket supports TLS/SSL encrypted connections on all platforms. TLS is enabled by the `tls = TlsConfig` argument of `connectTcp`.
 
 ## Client TLS
 
 ```kotlin
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val tlsConfig = TlsConfig.Default
 val response: Outcome<String> =
-    connectTcp(Dial("example.com", 443), config) {
+    connectTcp(Dial("example.com", 443), tls = tlsConfig) {
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }  // Unreachable, Untrusted or NoCommonProtocol
@@ -34,9 +34,9 @@ The socket closes when the block returns, throws or is cancelled.
 TLS is a transparent layer: all streaming patterns work identically over encrypted connections:
 
 ```kotlin
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val tlsConfig = TlsConfig.Default
 val ended: Failure =
-    connectTcp(Dial("broker.example.com", 8883), config) {
+    connectTcp(Dial("broker.example.com", 8883), tls = tlsConfig) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -47,11 +47,11 @@ To decompress what arrives, copy each read out of its block and pass it to `deco
 
 ## Opening on an owner
 
-The TLS settings are part of the config you open with. A graceful end sends `close_notify` first; an immediate end, or a handler that throws under `OnThrow.Cut`, resets the connection and sends none:
+The TLS setting is an argument of the connect you open with. A graceful end sends `close_notify` first; an immediate end, or a handler that throws under `OnThrow.Cut`, resets the connection and sends none:
 
 ```kotlin
-connectionScope(TransportConfig.Default.withTls(TlsConfig.Default)) {
-    val socket = connectTcp(Dial("example.com", 443)).orReturn { return@connectionScope Outcome.failed(it) }
+connectionScope(TransportConfig.Default) {
+    val socket = connectTcp(Dial("example.com", 443), tls = TlsConfig.Default).orReturn { return@connectionScope Outcome.failed(it) }
     // ... use socket ...
 }
 ```

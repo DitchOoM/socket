@@ -5,35 +5,34 @@ title: Socket Options
 
 # Transport Configuration
 
-A `TransportConfig` carries everything a connect needs besides the host and port: TLS, timeouts, buffer allocation,
-read and write deadlines, name resolution, and the TCP knobs. Start from `TransportConfig.Default`; each `with…`
-answers a new value.
+A `TransportConfig` carries what every transport shares: timeouts, buffer allocation, read and write deadlines and name
+resolution. TLS and the TCP knobs are arguments of `connectTcp` and `bindTcp`: `tls` and `options`. Start from
+`TransportConfig.Default`; each `with…` answers a new value.
 
 ```kotlin 
 // TLS with certificate validation, a 5 s connect bound, Nagle off
-val config = TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds).withNoDelay()
-connectTcp(Dial("example.com", 443), config) { /* the socket is this */ }
+val config = TransportConfig.Default.withConnectTimeout(5.seconds)
+connectTcp(Dial("example.com", 443), config, tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay()) { /* the socket is this */ }
 
 // TLS with all validation disabled (development only)
-TransportConfig.Default.withTls(TlsConfig.Insecure)
+connectTcp(Dial("localhost", 8443), tls = TlsConfig.Insecure) { }
 ```
 
 ## TCP knobs
 
-The socket-level options live in `IoTuning`, set with `withIo`. Start from `IoTuning.Default` (no option on, the
-kernel's buffer sizes, reads of at most 64 KiB):
+The socket-level options are `TcpOptions`, the `options` argument of `connectTcp` and `bindTcp`. Start from
+`TcpOptions.Default` (no option on, the kernel's buffer sizes). The read size is `IoTuning.readBufferSize`, set with
+`TransportConfig.withIo` (reads of at most 64 KiB):
 
 ```kotlin
-val config =
-    TransportConfig.Default.withIo(
-        IoTuning.Default
-            .withNoDelay()               // low-latency, disable batching
-            .withKeepAlive()             // detect dead connections
-            .withReceiveBuffer(64.KiB)   // 64 KiB receive buffer
-            .withSendBuffer(64.KiB),     // 64 KiB send buffer
-    )
+val options =
+    TcpOptions.Default
+        .withNoDelay()               // low-latency, disable batching
+        .withKeepAlive()             // detect dead connections
+        .withReceiveBuffer(64.KiB)   // 64 KiB receive buffer
+        .withSendBuffer(64.KiB)      // 64 KiB send buffer
 
-connectTcp(Dial("example.com", 80), config) { /* the socket is this */ }.orReturn { return Outcome.failed(it) }
+connectTcp(Dial("example.com", 80), options = options) { /* the socket is this */ }.orReturn { return Outcome.failed(it) }
 ```
 
 ## Option Details

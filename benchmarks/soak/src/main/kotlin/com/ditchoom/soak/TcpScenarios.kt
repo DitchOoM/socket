@@ -1,6 +1,6 @@
 package com.ditchoom.soak
 
-import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.freeIfNeeded
@@ -132,15 +132,13 @@ class TcpSide(
     mem: Memory,
     tls: Boolean,
 ) {
-    val cfg: TransportConfig =
-        mem
-            .config(
-                TcpConfig.client(TransportConfig.Default.withConnectTimeout(10.seconds), options = TcpOptions.Default.withNoDelay()),
-            ).let { if (tls) it.withTls(TlsConfig.Insecure) else it }
+    val cfg: TransportConfig = mem.config(TransportConfig.Default.withConnectTimeout(10.seconds))
+    private val clientTls: ClientTls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext
+    private val options: TcpOptions = mem.tcpOptions.withNoDelay()
 
     suspend fun dial(): TcpConnection? {
         var got: TcpConnection? = null
-        val r = deadlined("$kind connect", 10.seconds) { tcpOwner.connectTcp(Dial("127.0.0.1", port), cfg) }
+        val r = deadlined("$kind connect", 10.seconds) { tcpOwner.connectTcp(Dial("127.0.0.1", port), cfg, tls = clientTls, options = options) }
         r.fold({ got = it }, { f ->
             Stats.add("cli.$kind.connectFailed.${why(f)}")
             ConnectLog.add(kind, f.toString())

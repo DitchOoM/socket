@@ -38,8 +38,8 @@ A connect never throws for a network outcome. It answers an `Outcome`: the socke
 `Failure` why there is no connection. The block form's failure is only the dial's.
 
 ```kotlin
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
-connectTcp(Dial("example.com", 443), config) {
+val tlsConfig = TlsConfig.Default
+connectTcp(Dial("example.com", 443), tls = tlsConfig) {
     write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\n\r\n") }
         .fold({ read { readString() } }, { Outcome.failed(it) })
 }.fold(

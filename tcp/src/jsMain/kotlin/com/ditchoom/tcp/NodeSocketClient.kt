@@ -17,6 +17,7 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.transport.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks

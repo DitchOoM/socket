@@ -2,7 +2,8 @@
 
 package com.ditchoom.soak
 
-import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.ServerTls
+import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
@@ -146,16 +147,17 @@ object SoakServer {
                 while (true) {
                     // TCP_NODELAY on the server side is off by default: with it a client that resets a connection as it is made takes the whole
                     // listener down (Repro reset-on-accept), which ends every other connection of the run. `-Dsoak.serverNoDelay=true` puts it back.
-                    val base =
+                    val options =
                         if (System.getProperty("soak.serverNoDelay") ==
                             "true"
                         ) {
-                            TcpConfig.client(TransportConfig.Default, options = TcpOptions.Default.withNoDelay())
+                            mem.tcpOptions.withNoDelay()
                         } else {
-                            TransportConfig.Default
+                            mem.tcpOptions
                         }
-                    val cfg = mem.config(base).let { if (tls) it.withServerTls(identity) else it }
-                    val bound = tcpOwner.bindTcp(BindTo.loopback(Port(port)), cfg, backlog = Backlog.AtMost(4096))
+                    val cfg = mem.config(TransportConfig.Default)
+                    val serverTls: ServerTls = if (tls) TlsServerConfig.of(identity) else ServerTls.Plaintext
+                    val bound = tcpOwner.bindTcp(BindTo.loopback(Port(port)), cfg, backlog = Backlog.AtMost(4096), tls = serverTls, options = options)
                     var server: TcpListener? = null
                     bound.fold({ server = it }, { Stats.add("bounce.rebind.retries") })
                     server?.let { s ->

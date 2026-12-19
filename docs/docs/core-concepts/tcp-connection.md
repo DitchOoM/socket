@@ -9,14 +9,14 @@ The `TcpConnection` interface is the primary API for connecting to remote server
 
 ## Connecting
 
-`connectTcp(Dial(host, port), config)` answers an `Outcome`: the block's value, or why there is no connection (`Unreachable`,
+`connectTcp(Dial(host, port), tls = tlsConfig)` answers an `Outcome`: the block's value, or why there is no connection (`Unreachable`,
 `Untrusted`, `NoCommonProtocol`). The block form runs with the socket as its receiver and closes it when the block
 returns, throws or is cancelled. A socket exists only inside its block: there is no long-lived handle.
 
 ```kotlin
 val config = TransportConfig.Default.withConnectTimeout(15.seconds)
 val text: Outcome<String> =
-    connectTcp(Dial("example.com", 80), config) { read { readString() } }
+    connectTcp(Dial("example.com", 80), tls = tlsConfig) { read { readString() } }
         .orReturn { return Outcome.failed(it) }
 ```
 
@@ -90,9 +90,9 @@ socket.receiveFrames(PingCodec) { ping, reply ->
 Keep a connection open and process data as it arrives. `readEach` reads again and again until the connection ends and answers how it ended:
 
 ```kotlin
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val tlsConfig = TlsConfig.Default
 val ended: Failure =
-    connectTcp(Dial("broker.example.com", 8883), config) {
+    connectTcp(Dial("broker.example.com", 8883), tls = tlsConfig) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -107,8 +107,8 @@ Wrap a connection in a cold Flow. The socket opens when collection starts and cl
 ```kotlin
 fun streamEvents(host: String): Flow<String> =
     flow {
-        val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        connectTcp(Dial(host, 8883), config) {
+        val tlsConfig = TlsConfig.Default
+        connectTcp(Dial(host, 8883), tls = tlsConfig) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -198,7 +198,7 @@ suspend fun countedRoundTrip(host: String, port: Int): String? {
     // One observe call chooses what is seen (every layer at Info, TCP at Debug) and where it goes.
     val config = TransportConfig.Default.observe(AllLayers.Info + Tcp.Debug, Observer { fact -> println(fact) })
     var counts: LinkStats = LinkStats.NotCounted
-    connectTcp(Dial(host, port), config) {
+    connectTcp(Dial(host, port), tls = tlsConfig) {
         counts = stats()
     }
     return when (val read = counts) {

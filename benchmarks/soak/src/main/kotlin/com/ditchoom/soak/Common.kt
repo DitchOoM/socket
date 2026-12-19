@@ -11,6 +11,7 @@ import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Observer
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.transport.Accepted
 import com.ditchoom.transport.Connected
 import com.ditchoom.transport.EndSummary
@@ -304,7 +305,9 @@ class Memory(
             .withBufferFactory(factory)
             .withSlowStep(SlowStep.Over(50.milliseconds))
             .observe(AllLayers.Info, tap)
-            .let { c -> tcpSendKiB?.let { c.withIo(c.io.withSendBuffer(it.KiB)) } ?: c }
+
+    /** The TCP options of every socket of the run: the send buffer of `-Dsoak.tcpSendKiB`, if set. */
+    val tcpOptions: TcpOptions = tcpSendKiB?.let { TcpOptions.Default.withSendBuffer(it.KiB) } ?: TcpOptions.Default
 
     fun describe(): String {
         val out = factory.outstanding()

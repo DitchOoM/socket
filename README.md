@@ -10,7 +10,7 @@ Cross-platform TCP + TLS with streaming, compression, and buffer pooling — sam
 | Concern | Without | With socket + buffer |
 |---------|---------|---------------------|
 | **Platform I/O** | Separate NIO, NWConnection, io_uring, net.Socket (and quiche per-platform for QUIC) | `connectTcp()` / `connectQuic()` |
-| **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, tls separately | `TransportConfig.Default.withTls(TlsConfig.Default)` |
+| **TLS** | Configure SSLEngine, SecureTransport, OpenSSL, tls separately | `connectTcp(dial, tls = TlsConfig.Default)` |
 | **Buffer management** | Platform-specific ByteBuffer / NSData / Uint8Array | `ReadBuffer` / `WriteBuffer` everywhere via `BufferFactory` |
 | **Memory** | Manual pool or GC pressure | `BufferPool.io`: reads lend you its memory, `write { }` builds in it |
 | **Partial reads** | Roll your own accumulator | A read leaves the bytes it does not take for the next read |
@@ -174,9 +174,9 @@ See the [QUIC][quic-docs] and [HTTP/3 & WebTransport][http3-docs] guides for the
 ```kotlin
 // Connect, write, read; the socket closes when the block ends: on return, throw or cancel.
 // Same code on JVM, Android, iOS/macOS, Linux and Node.js.
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val tlsConfig = TlsConfig.Default
 val response: Outcome<String> =
-    connectTcp(Dial("example.com", 443), config) {          // this: TcpConnection
+    connectTcp(Dial("example.com", 443), tls = tlsConfig) {          // this: TcpConnection
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }                    // Unreachable, Untrusted, NoCommonProtocol
@@ -191,8 +191,8 @@ A connect never throws for a network outcome: it answers an `Outcome`, whose fai
 The block form's failure is only the dial's; what the block returns is its own value.
 
 ```kotlin
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
-connectTcp(Dial("example.com", 443), config) { read { readString() } }.fold(
+val tlsConfig = TlsConfig.Default
+connectTcp(Dial("example.com", 443), tls = tlsConfig) { read { readString() } }.fold(
     { text -> println(text) },
     { why ->
         when (why) {
@@ -205,15 +205,15 @@ connectTcp(Dial("example.com", 443), config) { read { readString() } }.fold(
 )
 ```
 
-TLS is a setting of the config, `TransportConfig.withTls(TlsConfig)`. Every socket says what it carries in `tls`:
+TLS is the `tls` argument of `connectTcp`, a `TlsConfig`. Every socket says what it carries in `tls`:
 `Tls.Negotiated(alpn, version, resumption)` or `Tls.None`.
 
 ## Real-Time Streaming over TLS
 
 ```kotlin
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val tlsConfig = TlsConfig.Default
 val ended: Failure =
-    connectTcp(Dial("broker.example.com", 8883), config) {
+    connectTcp(Dial("broker.example.com", 8883), tls = tlsConfig) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) } // socket closed automatically
@@ -226,8 +226,8 @@ Return a cold Flow: the socket opens on collection and closes when done:
 ```kotlin
 fun streamEvents(host: String): Flow<String> =
     flow {
-        val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        connectTcp(Dial(host, 8883), config) {
+        val tlsConfig = TlsConfig.Default
+        connectTcp(Dial(host, 8883), tls = tlsConfig) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }

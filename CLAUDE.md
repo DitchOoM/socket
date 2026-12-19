@@ -134,7 +134,7 @@ Apple targets use C helper functions in `tcp/src/nativeInterop/cinterop/nw_helpe
 
 - JVM: `JvmTlsHandler` runs the `SSLEngine` over the connection's non-blocking `SocketChannel`
 - Apple: TCP TLS handled natively by Network.framework (`NWProtocolTLS`). QUIC's TLS 1.3 is quiche/BoringSSL, not Network.framework.
-- Enabled with `TransportConfig.withTls(...)` passed to `connectTcp()` (or `TcpConnection.allocate()`)
+- Enabled with the `tls = TlsConfig...` argument of `connectTcp()`; a server's is `tls = TlsServerConfig...` of `bindTcp()`
 
 ## Testing
 

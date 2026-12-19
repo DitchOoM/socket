@@ -47,9 +47,9 @@ The failure of `connect` is only the dial's. What the block returns is its own v
 For connections that stay open and emit data continuously, use `readEach`. It reads again and again until the connection ends, and answers how it ended:
 
 ```kotlin
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val tlsConfig = TlsConfig.Default
 val ended: Failure =
-    connectTcp(Dial("broker.example.com", 8883), config) {
+    connectTcp(Dial("broker.example.com", 8883), tls = tlsConfig) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -63,8 +63,8 @@ Or return a cold Flow. The socket opens when collection starts:
 ```kotlin
 fun streamEvents(host: String): Flow<String> =
     flow {
-        val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        connectTcp(Dial(host, 8883), config) {
+        val tlsConfig = TlsConfig.Default
+        connectTcp(Dial(host, 8883), tls = tlsConfig) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }

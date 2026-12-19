@@ -2,7 +2,8 @@
 
 package com.ditchoom.benchmark
 
-import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
@@ -90,11 +91,11 @@ open class TcpGatheredRoundTrip {
                 } else {
                     TransportConfig.Default.withIo(IoTuning.Default.withReadBufferSize(readChunkKib.KiB))
                 }
-            val serverConfig = if (tls) TcpConfig.server(plain, tls = TlsServerConfig.of(identity())) else plain
-            val clientConfig = if (tls) TcpConfig.client(plain, tls = TlsConfig.Insecure) else plain
-            server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), serverConfig).orReturn { error("not bound: $it") }
+            val serverTls: ServerTls = if (tls) TlsServerConfig.of(identity()) else ServerTls.Plaintext
+            val clientTls: ClientTls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext
+            server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), plain, tls = serverTls).orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port), clientConfig).orReturn { error("no connection: $it") }
+            client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port), plain, tls = clientTls).orReturn { error("no connection: $it") }
         }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }

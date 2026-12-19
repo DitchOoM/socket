@@ -19,16 +19,16 @@ This document details the TLS/SSL support levels across different platforms in t
 | Hostname Verification | ✅ | ✅ | ✅ | ✅ | N/A |
 | Session resumption | ✅ | ✅ | TLS 1.2 only | ✅ | N/A |
 | Client certificate (mTLS, `TlsConfig.withClientIdentity`) | ✅ | ❌ typed failure | ✅ PKCS#12 only | ❌ typed failure | N/A |
-| TLS on a TCP server (`TransportConfig.withServerTls`) | ✅ | ❌ typed failure | ✅ PKCS#12 identity; `ClientAuth.None` / `Required` (not `Optional`) | ❌ typed failure | N/A |
+| TLS on a TCP server (`bindTcp(..., tls = TlsServerConfig)`) | ✅ | ❌ typed failure | ✅ PKCS#12 identity; `ClientAuth.None` / `Required` (not `Optional`) | ❌ typed failure | N/A |
 
 ## TLS Configuration
 
-TLS is a setting of the `TransportConfig`, `withTls(TlsConfig)`; the connected socket reports what was negotiated in
+TLS is the `tls` argument of `connectTcp`, a `TlsConfig`; the connected socket reports what was negotiated in
 `tls` (`Tls.Negotiated(alpn, version, resumption)` or `Tls.None`):
 
 ```kotlin
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
-val negotiated = connectTcp(Dial("example.com", 443), config) {
+val tlsConfig = TlsConfig.Default
+val negotiated = connectTcp(Dial("example.com", 443), tls = tlsConfig) {
     tls as Tls.Negotiated
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -65,13 +65,13 @@ For convenience, presets are available on `TlsConfig`:
 
 ```kotlin
 // Production: TLS with all validation enabled
-val strictOptions = TransportConfig.Default.withTls(TlsConfig.Default)
+val strictOptions = TlsConfig.Default
 
 // Development/Testing: TLS with validation disabled
-val devOptions = TransportConfig.Default.withTls(TlsConfig.Insecure)
+val devOptions = TlsConfig.Insecure
 
-// TLS on top of other settings
-val custom = TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)
+// TLS on top of other settings: each is its own argument of connectTcp
+val custom = connectTcp(Dial("example.com", 443), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay()) { }
 ```
 
 **Warning:** Only use `TlsConfig.Insecure` for development and testing. Never use in production.
@@ -136,16 +136,16 @@ The library includes comprehensive TLS tests against public endpoints:
 
 ```kotlin
 // Test against well-known HTTPS sites
-val config = TransportConfig.Default.withTls(TlsConfig.Default)
+val tlsConfig = TlsConfig.Default
 val response =
-    connectTcp(Dial("www.google.com", 443), config) {
+    connectTcp(Dial("www.google.com", 443), tls = tlsConfig) {
         write { writeText("GET / HTTP/1.1\r\nHost: www.google.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }
 check(response.fold({ it.startsWith("HTTP/") }, { false }))
 
 // Test certificate validation with badssl.com: the default config refuses it
-val expired = connectTcp(Dial("expired.badssl.com", 443), config) { }
+val expired = connectTcp(Dial("expired.badssl.com", 443), tls = tlsConfig) { }
 check(expired.fold({ false }, { it is Untrusted }))
 ```
 
@@ -161,7 +161,7 @@ check(expired.fold({ false }, { it is Untrusted }))
 
 ## Security Recommendations
 
-1. **Always use `TransportConfig.Default.withTls(TlsConfig.Default)`** in production (certificate validation enabled)
+1. **Always use `connectTcp(dial, tls = TlsConfig.Default)`** in production (certificate validation enabled)
 2. **Never disable certificate validation** in production code
 3. **Pin certificates** for high-security applications (not yet supported by this library)
 4. **Keep dependencies updated** for security patches
