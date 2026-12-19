@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  * way it ends. The peer is [RawTlsPeer], so each ending is exactly what the test says it is.
  */
 class TlsBuffersReturnedTests {
-    private fun withPeer(block: suspend CoroutineScope.(RawTlsPeer, CountingFactory, TransportConfig) -> Unit) =
+    private fun withPeer(block: suspend CoroutineScope.(RawTlsPeer, CountingFactory, TcpConfig) -> Unit) =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             val factory = CountingFactory()
             val config =
@@ -38,7 +38,7 @@ class TlsBuffersReturnedTests {
                         .withConnectTimeout(HANG_GUARD),
                     tls = TlsConfig.Insecure,
                 )
-            RawTlsPeer().use { peer -> block(peer, factory, config.transport) }
+            RawTlsPeer().use { peer -> block(peer, factory, config) }
         }
 
     private suspend fun CoroutineScope.connected(

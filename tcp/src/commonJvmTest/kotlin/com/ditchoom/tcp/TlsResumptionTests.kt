@@ -45,7 +45,7 @@ class TlsResumptionTests {
                                     .leaked()
                                     .withConnectTimeout(10.seconds),
                                 tls = TlsConfig.Default,
-                            ).transport,
+                            ),
                     ),
                 )
             }

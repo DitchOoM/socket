@@ -199,7 +199,7 @@ class ConnectShapeTests {
                             .withConnectTimeout(10.seconds),
                         tls = TlsConfig.Default,
                     )
-                assertTlsRefused(dialFailure(LOOPBACK, server.port, config.transport))
+                assertTlsRefused(dialFailure(LOOPBACK, server.port, config))
             } finally {
                 server.close()
             }

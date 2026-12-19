@@ -6,5 +6,5 @@ internal actual suspend fun startTrustedNameServer(version: TlsVersion): Session
 
 internal actual suspend fun trustingTheTestCertificate(block: suspend (TestClients) -> Unit) {
     val trust = NodeTrust { arrayOf(AlpnTestCertificate.CERT_PEM) }
-    block(TestClients { NodeTcpConnection(TcpConfig.client(it), trust) })
+    block(TestClients { NodeTcpConnection(it, trust) })
 }

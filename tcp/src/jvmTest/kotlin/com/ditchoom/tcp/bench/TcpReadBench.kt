@@ -138,8 +138,9 @@ private suspend fun rtt(
     trips: Int,
 ): List<String> {
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val config = TcpConfig.client(TransportConfig.Default, options = TcpOptions.Default.withNoDelay())
-    val server = PlatformTcpListener.allocate(config)
+    val config = TransportConfig.Default
+    val options = TcpOptions.Default.withNoDelay()
+    val server = PlatformTcpListener.allocate(TcpConfig.server(config, options = options))
     val accepted = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
     serverScope.launch {
         val peer = accepted.first()
@@ -154,7 +155,7 @@ private suspend fun rtt(
             peer.close()
         }
     }
-    val client = TcpConnection.connect(Dial(host, server.port()), observed(config.transport)).orReturn { error("no connection: $it") }
+    val client = TcpConnection.connect(Dial(host, server.port()), observed(config), options = options).orReturn { error("no connection: $it") }
     val request = BufferFactory.Default.allocate(SIZE.bytes)
     repeat(SIZE) { request.writeByte('r'.code.toByte()) }
     val lat = LongArray(trips)

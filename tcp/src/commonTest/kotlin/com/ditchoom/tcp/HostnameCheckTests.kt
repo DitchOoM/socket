@@ -71,7 +71,7 @@ class HostnameCheckTests {
         server: SessionTlsServer,
         check: CertificateCheck,
     ): HandshakeSeen =
-        client(anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check)).transport).handshakeAs(OTHER_NAME, server.port)
+        client(anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))).handshakeAs(OTHER_NAME, server.port)
 
     private val systemTrust = TestClients { TcpConnection.allocate(it) }
 
@@ -98,7 +98,7 @@ class HostnameCheckTests {
 
 /** Makes a client socket with a config; what it trusts is its maker's. */
 internal fun interface TestClients {
-    fun client(config: TransportConfig): TcpClientConnection
+    fun client(config: TcpConfig): TcpClientConnection
 }
 
 /**

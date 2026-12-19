@@ -121,7 +121,7 @@ class TlsReconnectTests {
                                 .leaked()
                                 .withConnectTimeout(10.seconds),
                             tls = TlsConfig.Default,
-                        ).transport,
+                        ),
                 ),
             )
         }

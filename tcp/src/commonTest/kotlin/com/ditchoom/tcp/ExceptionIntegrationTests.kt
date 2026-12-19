@@ -227,7 +227,7 @@ class ExceptionIntegrationTests {
                                 .withConnectTimeout(5.seconds.scaled),
                             tls = TlsConfig.Default,
                             options = TcpOptions.Default.withNoDelay(),
-                        ).transport,
+                        ),
                 )
             phase("client connect ended: ${ex::class.simpleName}")
             // The canonical surface is SSLSocketException — Linux JSSE, macOS
