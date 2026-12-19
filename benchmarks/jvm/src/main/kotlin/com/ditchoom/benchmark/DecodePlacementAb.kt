@@ -2,6 +2,7 @@
 
 package com.ditchoom.benchmark
 
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -231,7 +232,7 @@ private fun tcpServer(
     port: Int,
 ) = runBlocking<Unit> {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val echo = tcpOwner.bindTcp(BindTo.at(IpAddress(host), port)).orReturn { error("echo bind: $it") }
+    val echo = tcpOwner.bindTcp(BindTo.at(IpAddress(host), Port(port))).orReturn { error("echo bind: $it") }
     val codec = PingCodec()
     scope.launch {
         echo.serve {
@@ -259,7 +260,7 @@ private fun tcpSuspendServer(
     arm: String,
 ) = runBlocking<Unit> {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val echo = tcpOwner.bindTcp(BindTo.at(IpAddress(host), port)).orReturn { error("echo bind: $it") }
+    val echo = tcpOwner.bindTcp(BindTo.at(IpAddress(host), Port(port))).orReturn { error("echo bind: $it") }
     val viewCodec = PingViewCodec()
     var seen = 0L
     val handler: TcpFrameHandler<Ping> =
@@ -355,7 +356,7 @@ private fun quicServer(
 ) = runBlocking<Unit>(Dispatchers.IO) {
     val codec = PingCodec()
     val viewCodec = PingViewCodec()
-    bindQuic(Quiche, BindTo.at(IpAddress(host), udpPort), QuicLoopback.ALPN, QuicLoopback.tlsConfig(), QuicLoopback.OPTIONS) {
+    bindQuic(Quiche, BindTo.at(IpAddress(host), Port(udpPort)), QuicLoopback.ALPN, QuicLoopback.tlsConfig(), QuicLoopback.OPTIONS) {
         val listener = this
         launch {
             listener.serve {

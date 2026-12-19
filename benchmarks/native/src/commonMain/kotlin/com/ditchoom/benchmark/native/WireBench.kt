@@ -2,6 +2,8 @@
 
 package com.ditchoom.benchmark.native
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -296,7 +298,7 @@ internal class WireUdpEcho(
 
     override suspend fun setUp(config: Config) {
         val (host, port) = config.peer()
-        client = UdpSocket.connect(host, port + 1)
+        client = UdpSocket.connect(Dial.HostPort(Host(host), Port(port + 1)))
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('u'.code.toByte()) }
         request.resetForRead()
@@ -327,7 +329,7 @@ internal class WireUdpWindow(
 
     override suspend fun setUp(config: Config) {
         val (host, port) = config.peer()
-        client = UdpSocket.connect(host, port + 1)
+        client = UdpSocket.connect(Dial.HostPort(Host(host), Port(port + 1)))
         request = BufferFactory.Default.allocate(size.bytes)
         repeat(size) { request.writeByte('u'.code.toByte()) }
         request.resetForRead()
@@ -403,7 +405,7 @@ internal suspend fun serveWire(
     val host = bind ?: "::"
     coroutineScope {
         launch(Dispatchers.Default) {
-            val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), port + 2)).orReturn { error("tcp not bound: $it") }
+            val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), Port(port + 2))).orReturn { error("tcp not bound: $it") }
             tcp.serve {
                 val peer = this
                 var seen = 0L
@@ -428,7 +430,7 @@ internal suspend fun serveWire(
         }
         launch(Dispatchers.Default) { serveCodecEcho(bind, port + 3) }
         launch(Dispatchers.Default) {
-            val echo: AddressedDatagramChannel = UdpSocket.bind(bind, port + 1)
+            val echo: AddressedDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress(bind ?: "::"), Port(port + 1)))
             while (true) {
                 val got = echo.receive() as? DatagramReadResult.Received ?: break
                 val d = got.datagram
@@ -436,7 +438,7 @@ internal suspend fun serveWire(
                 d.payload.freeIfNeeded()
             }
         }
-        bindQuic(Quiche, BindTo.at(IpAddress(host), port), QuicLoopback.ALPN, tls, QuicLoopback.OPTIONS) {
+        bindQuic(Quiche, BindTo.at(IpAddress(host), Port(port)), QuicLoopback.ALPN, tls, QuicLoopback.OPTIONS) {
                 val listener = this
                 launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
                 println("KNB-SERVING quic=${listener.port} udp=${port + 1}")

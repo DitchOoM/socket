@@ -8,6 +8,7 @@
 
 package com.ditchoom.benchmark.android
 
+import com.ditchoom.http.Origin
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.BufferFactory
@@ -90,7 +91,7 @@ class NscChainRejection {
         val http =
             ConnectionScope(CoroutineScope(SupervisorJob())).http(
                 TcpConnection.transport(Dial(CompareTarget.NAME, target!!.port), target.config(ApplicationProtocol.Http1)),
-                Authority(target.authority),
+                Origin.Http(CompareTarget.NAME, target.port),
                 BufferFactory.Default,
             )
         try {

@@ -90,7 +90,7 @@ object Repro {
         repeat(if (System.getProperty("soak.useLib") != null) 0 else 3000) {
             java.net.Socket().use { s ->
                 s.setSoLinger(true, 0) // close sends a reset
-                s.connect(java.net.InetSocketAddress("127.0.0.1", server.port))
+                s.connect(java.net.InetSocketAddress("127.0.0.1", server.port.number))
                 if (System.getProperty("soak.withData") == "true") s.getOutputStream().write(ByteArray(40))
             }
         }

@@ -62,7 +62,7 @@ class CloseLosesNothingNativeTests {
             val connections = server.bindLoopback()
             val accepting = launch { connections.collect { accepted.complete(it) } }
             try {
-                val peer = connectRawPeer(server.port())
+                val peer = connectRawPeer(server.port().number)
                 try {
                     val serverSide = withTimeout(RAW_HANG_GUARD) { accepted.await() }
                     peer.send(UNREAD)

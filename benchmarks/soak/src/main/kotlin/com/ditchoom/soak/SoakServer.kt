@@ -2,6 +2,7 @@
 
 package com.ditchoom.soak
 
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -153,7 +154,7 @@ object SoakServer {
                             TransportConfig.Default
                         }
                     val cfg = mem.config(base).let { if (tls) it.withServerTls(identity) else it }
-                    val bound = tcpOwner.bindTcp(BindTo.loopback(port), cfg, backlog = Backlog.AtMost(4096))
+                    val bound = tcpOwner.bindTcp(BindTo.loopback(Port(port)), cfg, backlog = Backlog.AtMost(4096))
                     var server: TcpListener? = null
                     bound.fold({ server = it }, { Stats.add("bounce.rebind.retries") })
                     server?.let { s ->
@@ -174,7 +175,7 @@ object SoakServer {
             ): QuicListener {
                 var tries = 0
                 while (true) {
-                    val bound = quicOwner.await().bindQuic(Quiche, BindTo.loopback(port), ALPN, quicTls, quicOptions(), config = mem.config())
+                    val bound = quicOwner.await().bindQuic(Quiche, BindTo.loopback(Port(port)), ALPN, quicTls, quicOptions(), config = mem.config())
                     var l: QuicListener? = null
                     bound.fold({ l = it }, { Stats.add("bounce.rebind.retries") })
                     l?.let { listener ->
@@ -201,10 +202,10 @@ object SoakServer {
                 }
             }
 
-            var tcp = bindTcp(BindTo.at(IpAddress(false), tcpPort), tcpMem)
-            var tls = bindTcp(BindTo.at(IpAddress(true), tlsPort), tlsMem)
-            val quic = bindQuic(quicPort, BindTo.anyAddress(quicMem))
-            var quicB = bindQuic(quicBPort, BindTo.anyAddress(quicBMem))
+            var tcp = bindTcp(tcpPort, tcpMem, false)
+            var tls = bindTcp(tlsPort, tlsMem, true)
+            val quic = bindQuic(quicPort, quicMem)
+            var quicB = bindQuic(quicBPort, quicBMem)
             KernelView.requireReadable()
             println("listening tcp=$tcpPort tls=$tlsPort quic=$quicPort quicB=$quicBPort control=$controlPort bounce=${bounceEvery}s")
 
@@ -226,19 +227,19 @@ object SoakServer {
                             0 -> {
                                 tcp.stopAccepting()
                                 delay(300)
-                                tcp = bindTcp(BindTo.at(IpAddress(false), tcpPort), tcpMem)
+                                tcp = bindTcp(tcpPort, tcpMem, false)
                                 Stats.add("bounce.tcp")
                             }
                             1 -> {
                                 tls.stopAccepting()
                                 delay(300)
-                                tls = bindTcp(BindTo.at(IpAddress(true), tlsPort), tlsMem)
+                                tls = bindTcp(tlsPort, tlsMem, true)
                                 Stats.add("bounce.tls")
                             }
                             else -> {
                                 quicB.closeAll()
                                 delay(300)
-                                quicB = bindQuic(quicBPort, BindTo.anyAddress(quicBMem))
+                                quicB = bindQuic(quicBPort, quicBMem)
                                 Stats.add("bounce.quicB")
                             }
                         }

@@ -143,7 +143,7 @@ internal interface CompareClient : AutoCloseable {
 internal fun CompareTarget.resolution(): NameResolution =
     NameResolution.Via(
         HostResolver { host ->
-            if (host == CompareTarget.NAME) {
+            if (host.toString() == CompareTarget.NAME) {
                 Resolution.Resolved(listOf(IpAddress(address)))
             } else {
                 Resolution.NoAddress(host)
@@ -221,7 +221,7 @@ internal class OursH1Client(
     private val http =
         ConnectionScope(CoroutineScope(SupervisorJob())).http(
             TcpConnection.transport(Dial(CompareTarget.NAME, target.port), target.config(ApplicationProtocol.Http1)),
-            Authority(target.authority),
+            Origin.Http(CompareTarget.NAME, target.port),
             BufferFactory.Default,
         )
 

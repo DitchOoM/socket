@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.http.ExperimentalHttpApi::class)
 
 package com.ditchoom.quic.quiche
 
@@ -204,7 +204,7 @@ class AndroidMainThreadSafetyTests {
     @Test
     fun resolveAHostname() =
         onMainThread {
-            HostResolver.platform().resolve("localhost")
+            HostResolver.platform().resolve(Host("localhost") as Host.Name)
             UdpSocket.resolve(Host("localhost"), Port(9))
         }
 
