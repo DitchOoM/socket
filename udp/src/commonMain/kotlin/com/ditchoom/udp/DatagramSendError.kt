@@ -59,8 +59,8 @@ import com.ditchoom.buffer.ByteCount
  *   composite ([SourceAddressRejection.NotBound]). Some reasons are decided before any syscall (a source
  *   in the wrong address family, an unscoped IPv6 link-local on Linux, an IPv4 source Darwin's kernel
  *   would not check) and the rest after one failed. Unconstructible on JVM/Android NIO, Node and
- *   Network.framework *by design* — a backend advertising `DatagramCapabilities.sourceAddressSelect =
- *   false` never reads `fromLocal` at all, so it has nothing to refuse.
+ *   Network.framework *by design* — a backend advertising `DatagramCapability.SourceAddressSelect`
+ *   absent never reads a [SourceAddress.From] at all, so it has nothing to refuse.
  * - [WouldBlock] — `EAGAIN`, `EWOULDBLOCK`, `ENOBUFS`; on JVM/Android the send budget running out, and
  *   `"No buffer space available"`.
  * - [OsError] — every other errno on the three POSIX backends. **Never on JVM/Android or Node**: NIO
@@ -131,14 +131,14 @@ sealed interface DatagramSendError {
      * fallback to the kernel's choice reintroduces the defect the caller asked to prevent.
      *
      * Nothing was sent. A caller that would rather transmit from any source than not at all retries
-     * without `fromLocal`; that choice is the caller's, which is the point of reporting it.
+     * without [SourceAddress.From]; that choice is the caller's, which is the point of reporting it.
      *
      * A **wildcard** source is not this. `0.0.0.0` / `::` name no address, so they are read as the
-     * absence of a request and the platform chooses, exactly as an unset `fromLocal` does — a decision,
+     * absence of a request and the platform chooses, exactly as [SourceAddress.Os] does — a decision,
      * not a silent no-op reported as an honoured request.
      */
     data class SourceAddressUnavailable(
-        /** The numeric host of the refused `fromLocal` — a diagnostic. Branch on [reason]. */
+        /** The numeric host of the refused [SourceAddress.From] — a diagnostic. Branch on [reason]. */
         val requestedHost: String,
         val reason: SourceAddressRejection,
     ) : DatagramSendError
@@ -204,7 +204,7 @@ sealed interface SourceAddressRejection {
      * `IPV6_PKTINFO` control message on an `AF_INET` socket is silently skipped and the datagram
      * leaves from whichever address routing preferred. Passing it down would therefore be
      * indistinguishable, from the caller's side, from having honoured the request — the precise
-     * defect `fromLocal` exists to prevent.
+     * defect [SourceAddress.From] exists to prevent.
      */
     data object WrongFamily : SourceAddressRejection
 

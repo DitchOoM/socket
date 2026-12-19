@@ -15,7 +15,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * [com.ditchoom.udp.DatagramCapabilities.requiresNativeMemoryBuffers] must describe what the
+ * the [com.ditchoom.udp.DatagramCapability.SendBuffers] capability must describe what the
  * send path actually does (buffer #328).
  *
  * The flag exists so a consumer that allocates its own outbound datagrams — webrtc builds every STUN

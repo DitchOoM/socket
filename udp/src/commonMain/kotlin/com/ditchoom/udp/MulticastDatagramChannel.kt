@@ -18,7 +18,7 @@ import com.ditchoom.transport.ExperimentalDatagramApi
  * - [joinGroup] / [leaveGroup] — start / stop receiving a group's datagrams on an interface.
  * - [setTimeToLive] — bound how many hops *outbound* multicast may travel (`IP_MULTICAST_TTL` /
  *   `IPV6_MULTICAST_HOPS`).
- * - [setLoopbackEnabled] — whether datagrams this socket sends to a group it has joined are also delivered
+ * - [setLoopback] — whether datagrams this socket sends to a group it has joined are also delivered
  *   back to this host (`IP_MULTICAST_LOOP`; on by default, which is what same-host tests rely on).
  * - [setOutboundInterface] — which interface *outbound* multicast egresses (`IP_MULTICAST_IF`).
  *

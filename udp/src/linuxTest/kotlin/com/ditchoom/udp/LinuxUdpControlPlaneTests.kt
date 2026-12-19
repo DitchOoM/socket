@@ -114,10 +114,7 @@ class LinuxUdpControlPlaneTests {
             // IP_PKTINFO reports the datagram's destination IP — the loopback address a is bound to.
             assertEquals(
                 "127.0.0.1",
-                d.localAddress
-                    .orNull()
-                    ?.ip
-                    .toString(),
+                d.localAddress.fold(known = { it.ip.toString() }, unknown = { "unknown" }),
             )
         }
 
@@ -464,7 +461,7 @@ class LinuxUdpControlPlaneTests {
             val receiver = bind(host = "::1")
             val sender = bind(host = "::")
             sender.send(payload("scoped"), to = receiver.localAddress)
-            val local = receiver.recvDatagram().localAddress.orNull()
+            val local = receiver.recvDatagram().localAddress.fold(known = { it }, unknown = { null })
             assertIs<LinuxSocketAddress>(local)
             assertTrue(local.scopeId != 0, "IPV6_PKTINFO reports the arrival interface; it must survive the decode")
         }
