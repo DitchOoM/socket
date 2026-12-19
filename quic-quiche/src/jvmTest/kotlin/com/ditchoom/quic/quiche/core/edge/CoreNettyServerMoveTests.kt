@@ -72,12 +72,7 @@ class CoreNettyServerMoveTests {
             val payload = Random(1).nextBytes(AFTER_MOVE_BYTES)
             assertContentEquals(payload, echoOver(stream, payload), "every byte written after the move came back, in order")
 
-            eventually({ "Netty never reported the move: ${server.pathEvents()}\n${nettyNow()}" }) {
-                server.pathEvents().any { it is QuicPathEvent.PeerMigrated }
-            }
-            eventually({ "Netty never moved the connection off $before: peers ${server.peers()}\n${nettyNow()}" }) {
-                server.peers().size == 1 && server.peers() != before
-            }
+            nettyFollowed(server, before)
             client.connection.close(QuicError.NoError)
         }
 
@@ -252,9 +247,7 @@ class CoreNettyServerMoveTests {
             client.awaitMigrations(move)
             val payload = Random(move).nextBytes(ECHO_BYTES)
             assertContentEquals(payload, echoOver(client.connection.openStream(), payload), "the echo after move $move")
-            eventually({ "Netty never followed move $move: peers ${server.peers()}, before $before" }) {
-                server.peers().size == 1 && server.peers() != before
-            }
+            nettyMovedOff(server, before)
         }
         return client
     }
@@ -356,12 +349,7 @@ class CoreNettyServerMoveTests {
                 Drain.MayGoUnused -> Unit
             }
 
-            eventually({ "Netty never reported the move: ${server.pathEvents()}\n${nettyNow()}" }) {
-                server.pathEvents().any { it is QuicPathEvent.PeerMigrated }
-            }
-            eventually({ "Netty never moved the connection off $before: peers ${server.peers()}\n${nettyNow()}" }) {
-                server.peers().size == 1 && server.peers() != before
-            }
+            nettyFollowed(server, before)
             assertContentEquals(WARM, echoOver(client.connection.openStream(), WARM), "a stream on the new path")
             client.connection.close(QuicError.NoError)
         } finally {
@@ -404,6 +392,29 @@ class CoreNettyServerMoveTests {
 
     /** What Netty says of its paths and its socket now, for the message of a wait that ran out; asked once, when the wait is over. */
     private suspend fun nettyNow(): String = moves?.netty() ?: "no evidence was kept"
+
+    /**
+     * Netty reported the migration (its new path validated: the client answered the challenge) and its connection's sends
+     * now go to a peer other than [before]. The report is awaited, not polled; its absence is told by the wait's bound.
+     */
+    private suspend fun nettyFollowed(
+        server: NettyQuicEchoServer,
+        before: List<NettyQuicEchoServer.NettyPeer>,
+    ) {
+        if (withTimeoutOrNull(MOVE_WAIT) { server.awaitMigration() } == null) {
+            fail("Netty never reported the move: ${server.pathEvents()}\n${nettyNow()}")
+        }
+        nettyMovedOff(server, before)
+    }
+
+    /** Netty's connection sends to a peer other than [before]; read on the connection's loop, after the echo that crossed the move. */
+    private suspend fun nettyMovedOff(
+        server: NettyQuicEchoServer,
+        before: List<NettyQuicEchoServer.NettyPeer>,
+    ) {
+        val peers = server.peersOnTheirLoops()
+        assertTrue(peers.size == 1 && peers != before, "Netty never moved the connection off $before: peers $peers\n${nettyNow()}")
+    }
 
     private suspend fun eventually(
         what: suspend () -> String,

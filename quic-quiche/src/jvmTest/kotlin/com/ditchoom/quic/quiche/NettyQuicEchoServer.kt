@@ -4,6 +4,7 @@ import io.netty.bootstrap.Bootstrap
 import io.netty.channel.Channel
 import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInboundHandlerAdapter
+import io.netty.channel.ChannelOption
 import io.netty.channel.ChannelInitializer
 import io.netty.channel.EventLoopGroup
 import io.netty.channel.MultiThreadIoEventLoopGroup
@@ -17,9 +18,12 @@ import io.netty.handler.codec.quic.QuicPathEvent
 import io.netty.handler.codec.quic.QuicServerCodecBuilder
 import io.netty.handler.codec.quic.QuicSslContextBuilder
 import io.netty.handler.codec.quic.QuicStreamChannel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.SocketAddress
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 
@@ -38,6 +42,7 @@ internal class NettyQuicEchoServer(
     private val pathEvents = ConcurrentLinkedQueue<QuicPathEvent>()
     private val connections = ConcurrentLinkedQueue<QuicChannel>()
     private val timedEvents = ConcurrentLinkedQueue<Pair<Long, String>>()
+    private val migrated = CompletableDeferred<QuicPathEvent.PeerMigrated>()
     private val datagrams: Channel
 
     init {
@@ -56,7 +61,7 @@ internal class NettyQuicEchoServer(
                     object : ChannelInitializer<QuicChannel>() {
                         override fun initChannel(ch: QuicChannel) {
                             connections.add(ch)
-                            ch.pipeline().addLast(PathEventRecorder(pathEvents, timedEvents))
+                            ch.pipeline().addLast(PathEventRecorder(pathEvents, timedEvents, migrated))
                         }
                     },
                 ).streamHandler(
@@ -71,6 +76,10 @@ internal class NettyQuicEchoServer(
                 Bootstrap()
                     .group(group)
                     .channel(NioDatagramChannel::class.java)
+                    // A burst from the client must not overflow the socket while the server's one thread is away: a datagram
+                    // dropped there is never resent, and quiche, which sends a path's challenge once its packet is acknowledged,
+                    // never completes the path validation that a lost PATH_RESPONSE left open.
+                    .option(ChannelOption.SO_RCVBUF, RECEIVE_BUFFER_BYTES)
                     .handler(codec)
                     .bind(InetSocketAddress("127.0.0.1", 0))
                     .sync()
@@ -80,6 +89,9 @@ internal class NettyQuicEchoServer(
                 throw failed
             }
     }
+
+    /** What the kernel granted this server's UDP socket for receiving. */
+    val receiveBufferBytes: Int get() = datagrams.config().getOption(ChannelOption.SO_RCVBUF)
 
     val port: Int get() = (datagrams.localAddress() as InetSocketAddress).port
 
@@ -160,6 +172,27 @@ internal class NettyQuicEchoServer(
     /** The peer Netty currently names for each connection it accepted. */
     fun peers(): List<NettyPeer> = connections.map { NettyPeer.of(it.remoteSocketAddress()) }
 
+    /**
+     * Completes with the event when Netty reports a client's migration: its quiche made the client's new path active and
+     * the client answered the path's challenge. A signal, not a poll: the caller bounds the wait.
+     */
+    suspend fun awaitMigration(): QuicPathEvent.PeerMigrated = migrated.await()
+
+    /** [peers], each read on its connection's own event loop, where Netty writes the address a connection's sends go to. */
+    suspend fun peersOnTheirLoops(): List<NettyPeer> =
+        connections.toList().map { channel ->
+            suspendCancellableCoroutine { resume ->
+                channel.eventLoop().submit(Callable { NettyPeer.of(channel.remoteSocketAddress()) }).addListener { done ->
+                    if (done.isSuccess) {
+                        @Suppress("UNCHECKED_CAST")
+                        resume.resumeWith(Result.success(done.now as NettyPeer))
+                    } else {
+                        resume.resumeWith(Result.failure(done.cause()))
+                    }
+                }
+            }
+        }
+
     /** Closes the socket and ends every thread the server started, whatever the close of the socket did. */
     override fun close() {
         try {
@@ -196,6 +229,7 @@ internal class NettyQuicEchoServer(
     private class PathEventRecorder(
         private val events: ConcurrentLinkedQueue<QuicPathEvent>,
         private val timed: ConcurrentLinkedQueue<Pair<Long, String>>,
+        private val migrated: CompletableDeferred<QuicPathEvent.PeerMigrated>,
     ) : ChannelInboundHandlerAdapter() {
         override fun userEventTriggered(
             ctx: ChannelHandlerContext,
@@ -204,6 +238,7 @@ internal class NettyQuicEchoServer(
             if (evt is QuicPathEvent) {
                 timed.add(System.nanoTime() to evt.toString())
                 events.add(evt)
+                if (evt is QuicPathEvent.PeerMigrated) migrated.complete(evt)
             }
             ctx.fireUserEventTriggered(evt)
         }
@@ -229,5 +264,6 @@ internal class NettyQuicEchoServer(
         const val CONNECTION_WINDOW = 16L * 1024 * 1024
         const val STREAM_WINDOW = 1024L * 1024
         const val MAX_STREAMS = 16L
+        const val RECEIVE_BUFFER_BYTES = 4 * 1024 * 1024
     }
 }
