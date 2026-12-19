@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -30,6 +29,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHost
+import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal

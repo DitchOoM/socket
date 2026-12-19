@@ -2,8 +2,8 @@
 
 package com.ditchoom.testkit.flight
 
-import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramLayer
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Selection
 import com.ditchoom.sansio.Sessions
