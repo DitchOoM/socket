@@ -2,6 +2,7 @@
 
 package com.ditchoom.webtransport
 
+import com.ditchoom.http.Url
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
@@ -30,14 +31,14 @@ internal expect suspend fun openBrowserSession(
  * that failed holds nothing. [config] bounds nothing here: the browser decides when its connect gives up.
  */
 internal actual suspend fun ConnectionScope.dialWebTransport(
-    url: String,
+    url: Url.Https,
     options: WebTransportOptions,
     config: TransportConfig,
     onThrow: OnThrow,
 ): Outcome<DialedWebTransport> {
     val session =
         try {
-            openBrowserSession(url, options)
+            openBrowserSession(url.toString(), options)
         } catch (failed: WebTransportException) {
             return Outcome.failed(WebTransportRejected(failed.failure))
         }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.webtransport
 
+import com.ditchoom.http.Url
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.Rejected
@@ -40,10 +41,10 @@ class WebTransportRejected(
  * its connection's; in the browser it is the platform's `WebTransport`, whose pooling [WebTransportOptions.allowPooling] asks for.
  * More than one session on one connection is the HTTP/3 module's `connectHttp3` with `Http3Connection.connectWebTransport`.
  *
- * A [url] that is not `https://host[:port]/path` is answered as [WebTransportFailure.InvalidUrl], and nothing is dialed.
+ * The [url] is a typed `https` URL, so there is no text to reject here: parse one with `Url.parse` or write `Url.Https("https://host/path")`.
  */
 suspend fun ConnectionScope.connectWebTransport(
-    url: String,
+    url: Url.Https,
     options: WebTransportOptions = WebTransportOptions(),
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
@@ -56,7 +57,7 @@ suspend fun ConnectionScope.connectWebTransport(
  * goes on to the caller). The failure is only the connect's; [block] did not run then.
  */
 suspend fun <R> ConnectionScope.connectWebTransport(
-    url: String,
+    url: Url.Https,
     options: WebTransportOptions = WebTransportOptions(),
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
@@ -65,7 +66,7 @@ suspend fun <R> ConnectionScope.connectWebTransport(
 
 /** [connectWebTransport] with an owner of its own for [block]: the session and its connection end when [block] does. The owner's [config] and [onThrow] are the connect's. */
 suspend fun <R> connectWebTransport(
-    url: String,
+    url: Url.Https,
     options: WebTransportOptions = WebTransportOptions(),
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
@@ -80,7 +81,7 @@ internal class DialedWebTransport(
 
 /** Dials [url] on this owner: the platform's own way (an HTTP/3 connection on the owner, or the browser's `WebTransport`). */
 internal expect suspend fun ConnectionScope.dialWebTransport(
-    url: String,
+    url: Url.Https,
     options: WebTransportOptions,
     config: TransportConfig,
     onThrow: OnThrow,

@@ -149,7 +149,10 @@ kotlin {
             // failures onto the unified SocketException family (RFC_UNIFIED_ESTABLISHMENT.md). Lightweight
             // pure-Kotlin base; safe on the browser classpath (its TCP entry points just throw there).
             api(project(":"))
+            // The URL a session is dialed at is the typed `Url.Https`, parsed once by its owner.
+            api(project(":http-core"))
             implementation(libs.kotlinx.coroutines.core)
+            languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
