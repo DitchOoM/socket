@@ -1976,3 +1976,6 @@ type	com.ditchoom.udp.Ecn	com.ditchoom.io.datagram.Ecn (alpha10, DS9: one Ecn, i
 type	com.ditchoom.io.datagram.EcnMark	com.ditchoom.io.datagram.Ecn (alpha10, DS9; CongestionExperienced is now Ce)
 type	com.ditchoom.udp.HopLimit	com.ditchoom.io.datagram.HopLimit (alpha10, DS9: one HopLimit, in io; ArrivedHopLimit merged into it)
 type	com.ditchoom.io.datagram.ArrivedHopLimit	com.ditchoom.io.datagram.HopLimit (alpha10, DS9; Absent is now Unknown)
+member	com.ditchoom.outcome.Feature.QuicDatagrams	com.ditchoom.quic.QuicFeatures.Datagrams (alpha10, D7: a protocol constant leaves outcome; id now carries the QUIC prefix 0x5155)
+member	com.ditchoom.outcome.Feature.ServerPush	com.ditchoom.http.HttpFeatures.ServerPush (alpha10, D7; id now carries the HTTP prefix 0x4854)
+member	com.ditchoom.outcome.Feature.WebSocketExtension	internal (alpha10, D7: no replacement in socket; the websocket repo declares WebSocketFeatures.Extension)

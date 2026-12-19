@@ -114,22 +114,13 @@ public value class Limit(
     }
 }
 
-/** A feature the peer and this side must both have agreed to, named in [NotNegotiated]. */
+/**
+ * A feature the peer and this side must both have agreed to, named in [NotNegotiated]. Outcome names none: a protocol declares
+ * its own, with its prefix above 0xFFFF (`QuicFeatures`, `HttpFeatures`).
+ */
 @JvmInline
 public value class Feature(
     public val id: Int,
 ) {
-    override fun toString(): String =
-        when (this) {
-            QuicDatagrams -> "QuicDatagrams"
-            WebSocketExtension -> "WebSocketExtension"
-            ServerPush -> "ServerPush"
-            else -> "Feature($id)"
-        }
-
-    public companion object {
-        public val QuicDatagrams: Feature = Feature(1)
-        public val WebSocketExtension: Feature = Feature(2)
-        public val ServerPush: Feature = Feature(3)
-    }
+    override fun toString(): String = "Feature($id)"
 }
