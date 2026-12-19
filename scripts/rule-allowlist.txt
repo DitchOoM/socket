@@ -624,8 +624,6 @@ udp/src/jsMain/kotlin/com/ditchoom/udp/UdpSocket.js.kt|Z:bare-exception|1|burn-d
 udp/src/jsMain/kotlin/com/ditchoom/udp/UdpSocket.js.kt|Z:nullable|10|burn-down: predates the rule, not a measured performance exception
 udp/src/linkContractTest/kotlin/com/ditchoom/udp/LinkRig.kt|S|3|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it; a host without an IPv6 loopback refuses an IPv6 bind by a typed refusal, which the IPv6 contracts assert (withIpv6Loopback)
 udp/src/linkContractTest/kotlin/com/ditchoom/udp/SocketLinkContract.kt|S|1|a test switch: running a block on another thread is how each platform starts one (Worker on Native, Thread on the JVM); not a skip
-udp/src/linuxMain/kotlin/com/ditchoom/udp/EpollDatagramEngine.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
-udp/src/linuxMain/kotlin/com/ditchoom/udp/EpollDatagramLink.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|N|1|(b) releaseDescriptor on the last out of the handoff, after the ring ops were cancelled: a local close
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:boolean-property|2|burn-down: predates the rule, not a measured performance exception
 udp/src/linuxMain/kotlin/com/ditchoom/udp/IoUringDatagramChannel.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception

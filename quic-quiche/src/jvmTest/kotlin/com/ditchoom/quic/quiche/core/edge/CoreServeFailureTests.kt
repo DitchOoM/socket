@@ -1,8 +1,11 @@
+@file:OptIn(InternalIoApi::class, InternalDatagramLoopApi::class)
+
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -21,6 +24,7 @@ import com.ditchoom.quic.quiche.core.udp.toPathKey
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.udp.InternalDatagramLoopApi
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,7 +45,7 @@ class CoreServeFailureTests {
             assertFailsWith<InjectedFailure> { rig.serve(wrapIo = { it }) }
             assertEquals(1, rig.pollerCloses, "the poller is closed once")
             assertEquals(1, rig.configFrees, "the quiche config is freed once")
-            assertEquals(0, rig.fdCloses, "no socket was opened")
+            assertEquals(0, rig.socketCloses, "no socket was opened")
             rig.assertMemoryFreedOnce()
         }
 
@@ -82,6 +86,7 @@ class CoreServeFailureTests {
         var pollerCloses = 0
         var configFrees = 0
         var fdCloses = 0
+        val links = CountingLinks()
         var ioCloses = 0
         var failConfiguring = false
         val factory =
@@ -95,6 +100,9 @@ class CoreServeFailureTests {
             assumeNativeStack()
             shim = (testNetStack as NetStack.Native).shim
         }
+
+        /** The server's one socket, closed through whichever lane opened it: a descriptor of the shim, or a link of the engine. */
+        val socketCloses: Int get() = fdCloses + links.closes
 
         private val countingShim =
             object : NetShim by shim {
@@ -149,6 +157,7 @@ class CoreServeFailureTests {
                     // Address validation gives the server its token keys, which its memory hold frees with the rest.
                     config = ServerConfig(addressValidation = AddressValidation.Retry()),
                     driver = LoopDriver.Caller,
+                    links = links.links,
                     stack = NetStack.Native(countingShim, (testNetStack as NetStack.Native).waits),
                 )
             }
@@ -156,7 +165,7 @@ class CoreServeFailureTests {
         fun assertEachReleasedOnce() {
             assertEquals(1, pollerCloses, "the poller is closed once")
             assertEquals(1, configFrees, "the quiche config is freed once")
-            assertEquals(1, fdCloses, "the socket's descriptor is closed once")
+            assertEquals(1, socketCloses, "the socket is closed once, as a descriptor of the shim or as a link of the engine")
             assertMemoryFreedOnce()
         }
 

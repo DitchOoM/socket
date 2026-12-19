@@ -140,7 +140,7 @@ internal fun sockaddrToAppleSocketAddress(addr: CPointer<sockaddr>): AppleSocket
 }
 
 /** Dotted-quad from the low 32 bits of [lo]. */
-private fun formatIpv4(lo: Long): String {
+internal fun formatIpv4(lo: Long): String {
     val b0 = (lo shr 24) and 0xFF
     val b1 = (lo shr 16) and 0xFF
     val b2 = (lo shr 8) and 0xFF
@@ -149,7 +149,7 @@ private fun formatIpv4(lo: Long): String {
 }
 
 /** Full (uncompressed) 8-group hex form of the 16 address bytes in [hi]+[lo] — inspectable, not equality-relevant. */
-private fun formatIpv6(
+internal fun formatIpv6(
     hi: Long,
     lo: Long,
 ): String {

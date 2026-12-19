@@ -1223,6 +1223,21 @@ final enum class com.ditchoom.udp/NwRequiredInterface : kotlin/Enum<com.ditchoom
 }
 
 // Targets: [apple]
+final class com.ditchoom.udp/DarwinDatagramEngine : com.ditchoom.udp/DatagramEngine { // com.ditchoom.udp/DarwinDatagramEngine|null[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory = ...) // com.ditchoom.udp/DarwinDatagramEngine.<init>|<init>(com.ditchoom.buffer.BufferFactory){}[0]
+
+    final fun isOpen(com.ditchoom.io.datagram/DatagramLink): kotlin/Boolean // com.ditchoom.udp/DarwinDatagramEngine.isOpen|isOpen(com.ditchoom.io.datagram.DatagramLink){}[0]
+    final fun open(com.ditchoom.udp/LinkSpec): com.ditchoom.udp/Opened // com.ditchoom.udp/DarwinDatagramEngine.open|open(com.ditchoom.udp.LinkSpec){}[0]
+}
+
+// Targets: [apple]
+final class com.ditchoom.udp/PosixDatagramEngine : com.ditchoom.udp/DatagramEngine { // com.ditchoom.udp/PosixDatagramEngine|null[0]
+    constructor <init>(com.ditchoom.buffer/BufferFactory = ..., kotlin/Int = ...) // com.ditchoom.udp/PosixDatagramEngine.<init>|<init>(com.ditchoom.buffer.BufferFactory;kotlin.Int){}[0]
+
+    final fun open(com.ditchoom.udp/LinkSpec): com.ditchoom.udp/Opened // com.ditchoom.udp/PosixDatagramEngine.open|open(com.ditchoom.udp.LinkSpec){}[0]
+}
+
+// Targets: [apple]
 final val com.ditchoom.udp/appleSockAddrLayout // com.ditchoom.udp/appleSockAddrLayout|{}appleSockAddrLayout[0]
     final fun <get-appleSockAddrLayout>(): com.ditchoom.udp/SockAddrLayout // com.ditchoom.udp/appleSockAddrLayout.<get-appleSockAddrLayout>|<get-appleSockAddrLayout>(){}[0]
 

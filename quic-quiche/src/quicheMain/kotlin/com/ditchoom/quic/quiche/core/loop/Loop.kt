@@ -79,6 +79,7 @@ internal class Loop(
     passes: PassCounter = PassCounter(),
 ) : LoopPass {
     val counts = LoopCounts(passes)
+
     private val made = clock.now()
     val flight = LoopFlight(made)
     val callerCounts = CallerCounts()

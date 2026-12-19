@@ -118,7 +118,7 @@ class UdpOwnerTests {
             val opened = owner.openDatagramLink(PeerKey.v4(0, 0x7F000001L))
             val link = okOf(opened)
             if (link == null) {
-                // Apple and the browser have no datagram engine: the open says so, and nothing is held.
+                // The browser has no datagram engine: the open says so, and nothing is held.
                 assertIs<NoDatagramEngine>(failureOf(opened))
             } else {
                 assertTrue(link.local.port > 0, "the system chose a port")

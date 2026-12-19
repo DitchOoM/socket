@@ -11,7 +11,9 @@ import com.ditchoom.quic.quiche.core.edge.coreTestOptions
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.ready.IoLane
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.core.ready.serverIoOfThisProcess
 import com.ditchoom.quic.quiche.core.testing.assumeWildcardRepliesLeaveFromArrival
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -86,9 +88,14 @@ class CoreWildcardReplySourceTests {
 
 private const val LOOPBACK = "127.0.0.1"
 
-/** Whether the test stack's wildcard listener opens a socket per local address beside itself: native `qnet` on Darwin. */
+/**
+ * Whether the test stack's wildcard listener opens a socket per local address beside itself: native `qnet` on Darwin. A listener that is a
+ * link has none beside it: its replies name the address the datagram was sent to.
+ */
 private fun siblingsByAddress(): Boolean =
-    testNetStack is NetStack.Native && System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
+    testNetStack is NetStack.Native &&
+        serverIoOfThisProcess() == IoLane.Direct &&
+        System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
 
 /**
  * An IPv4 address of this host other than 127.0.0.1: 127.0.0.2 where it can be bound (every Linux host, a Mac with the

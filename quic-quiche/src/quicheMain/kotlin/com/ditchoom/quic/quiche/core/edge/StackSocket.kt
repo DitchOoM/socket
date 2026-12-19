@@ -1,6 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.GrantedSocketBuffers
+import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -8,7 +11,10 @@ import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.loop.Readiness
+import com.ditchoom.quic.quiche.core.loop.SlabMade
+import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
+import com.ditchoom.quic.quiche.core.ready.IoLane
 import com.ditchoom.quic.quiche.core.ready.SocketRefs
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.Granted
@@ -27,6 +33,8 @@ import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listenerTable
 import com.ditchoom.quic.quiche.isWildcard
+import com.ditchoom.quic.quiche.link.LinkSlabFailed
+import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.tuning.UdpBatching
 
 /**
@@ -113,11 +121,17 @@ internal fun StackSocket.local(): PathKey =
         is StackSocket.Lent -> local
     }
 
+@OptIn(InternalIoApi::class)
 internal fun StackSocket.granted(): Granted =
     when (this) {
         is StackSocket.Jdk -> Granted.Reported(bound.granted)
         is StackSocket.Native -> Granted.Reported(bound.granted)
-        is StackSocket.Linked -> Granted.Reported(bound.granted)
+        is StackSocket.Linked ->
+            when (socket.opened.granted) {
+                is GrantedSocketBuffers.Granted -> Granted.Reported(bound.granted)
+                // A Network.framework connection says nothing of its buffers: no sizes are reported for what the loop did not ask the kernel for.
+                is GrantedSocketBuffers.NotReported -> Granted.NotReported
+            }
         is StackSocket.Network, is StackSocket.Lent -> Granted.NotReported
     }
 
@@ -135,19 +149,48 @@ internal fun StackSocket.close() {
 /** When the loop reads this socket: when its poller says so, or every pass for one that reports by completion. */
 internal fun StackSocket.readiness(): Readiness =
     when (this) {
-        is StackSocket.Jdk, is StackSocket.Native, is StackSocket.Linked -> Readiness.Polled
+        is StackSocket.Jdk, is StackSocket.Native -> Readiness.Polled
+        is StackSocket.Linked ->
+            socket.opened.link.waits
+                .readiness()
         is StackSocket.Network, is StackSocket.Lent -> Readiness.EveryPass
+    }
+
+/** When the loop reads a link: when its poller says so, or every pass for one that calls back or reports by completion. */
+@OptIn(InternalIoApi::class)
+private fun LinkWaits.readiness(): Readiness =
+    when (this) {
+        is LinkWaits.Readiness, is LinkWaits.Channel -> Readiness.Polled
+        is LinkWaits.Callbacks, is LinkWaits.Completions -> Readiness.EveryPass
     }
 
 /** Whose socket an io serves: a client's connection, or a server's listener, whose sends a [SocketTable] routes. */
 internal sealed interface SocketRole {
-    data object Client : SocketRole
+    /** A client's connection; [slabs] makes the block its socket receives into, if the socket is a link. */
+    class Client(
+        val slabs: SlabSource,
+    ) : SocketRole
 
     /** A listener's, with a table of [slots]: its own and one per socket it may open beside itself. */
     class Server(
         val slots: Int,
+        val slabs: SlabSource,
     ) : SocketRole
 }
+
+/** What makes the block a link of this role receives into. */
+internal fun SocketRole.slabsOf(): SlabSource =
+    when (this) {
+        is SocketRole.Client -> slabs
+        is SocketRole.Server -> slabs
+    }
+
+/** The loop's receive slab for a link of [role], or the connect's typed failure when the factory cannot make it. */
+internal fun SocketRole.slab(): ReceiveSlab =
+    when (val made = slabsOf().slab()) {
+        is SlabMade.Made -> made.slab
+        is SlabMade.Failed -> raise(Raised.Thrown(LinkSlabFailed(made.failure)), QuicCloseCircumstance.HandshakeFailed)
+    }
 
 /** A socket's batch io and the handles its loop's poller watches. */
 internal class SocketIo(
@@ -179,7 +222,7 @@ internal fun StackSocket.ioOf(
             SocketIo(native, SocketRefs(descriptorRef(native), secondDescriptorRef(native)))
         }
         is StackSocket.Linked -> {
-            val link = socket.io()
+            val link = socket.io(role.slab(), wake)
             SocketIo(link, SocketRefs(socket.links.watch { link.carryingWaits() }, socket.links.watch { link.secondWaits() }))
         }
         is StackSocket.Network -> nwSocketIo(this, wake)
@@ -199,12 +242,13 @@ internal fun openStackSocket(
     buffers: SocketBuffers,
     ceiling: UdpBatching,
     maxDatagrams: Int,
+    lane: IoLane,
     pin: FirstPin = FirstPin.Default,
 ): StackSocket =
     when (io) {
         is LoopIo.Jdk -> openJdkSocket(io, bind, peer, buffers, pin)
         is LoopIo.Native ->
-            when (val linked = openLinkedSocket(io, bind, peer, buffers, pin)) {
+            when (val linked = openLinkedSocket(io, bind, peer, buffers, pin, lane)) {
                 is LinkedOpen.Linked -> linked.socket
                 is LinkedOpen.NotLinked -> openNativeSocket(io, memory, bind, peer, buffers, ceiling, maxDatagrams, pin)
             }
@@ -257,7 +301,7 @@ private fun openNativeSocket(
  * An unconnected socket bound to the IPv4 wildcard listens on both families, as the JDK's channel does: it is opened as
  * an IPv6 wildcard socket that also takes IPv4.
  */
-private fun bindKeyOf(
+internal fun bindKeyOf(
     bind: PathKey,
     peer: SocketPeer,
 ): PathKey =

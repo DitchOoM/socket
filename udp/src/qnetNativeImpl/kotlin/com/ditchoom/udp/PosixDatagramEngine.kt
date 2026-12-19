@@ -31,24 +31,16 @@ import com.ditchoom.udp.qnet.qn_udp_set_dont_fragment
 import com.ditchoom.udp.qnet.qn_udp_set_gro
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.IntVar
-import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toLong
-import kotlinx.cinterop.value
-import platform.posix.IPPROTO_IP
-import platform.posix.IPPROTO_IPV6
-import platform.posix.setsockopt
 
 /**
- * The engine over Linux sockets and epoll: Kotlin/Native on Linux, with no ring and no syscall the default container
- * profile blocks. It opens one socket per [open] with qnet (the C that native QUIC already runs on: socket set-up, `sendmmsg`,
- * `recvmmsg`, `UDP_SEGMENT`, `UDP_GRO`, packet info), as an [EpollDatagramLink] whose [com.ditchoom.io.datagram.DatagramLink.waits]
+ * The engine over POSIX datagram sockets: Kotlin/Native on Linux (watched by epoll, with no ring and no syscall the default container
+ * profile blocks) and on Apple (watched by kqueue). It opens one socket per [open] with qnet (the C that native QUIC already runs on: socket set-up, `sendmmsg`,
+ * `recvmmsg`, `UDP_SEGMENT`, `UDP_GRO`, packet info; on Darwin `sendmsg_x` and `recvmsg_x`), as an [PosixDatagramLink] whose [com.ditchoom.io.datagram.DatagramLink.waits]
  * is the descriptor for the loop's poller.
  *
  * What it does not do, and says so when asked: [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]),
@@ -61,7 +53,7 @@ import platform.posix.setsockopt
  * [open] ([DatagramRefusal.Unsupported]).
  */
 @InternalDatagramLoopApi
-class EpollDatagramEngine(
+class PosixDatagramEngine(
     private val factory: BufferFactory = BufferFactory.deterministic(),
     /** How many peers' keys each link keeps, before it starts over. */
     private val maxCachedPeers: Int = 256,
@@ -82,7 +74,7 @@ class EpollDatagramEngine(
             }
         val link =
             try {
-                EpollDatagramLink(first, spec, factory, maxCachedPeers)
+                PosixDatagramLink(first, spec, factory, maxCachedPeers)
             } catch (unsupported: UnsupportedMemory) {
                 qn_close(first.fd)
                 return Opened.Refused(DatagramRefusal.Unsupported)
@@ -92,7 +84,7 @@ class EpollDatagramEngine(
                 throw failed
             }
         val granted = GrantedSocketBuffers.Granted(send = first.grantedSend.bytes, receive = first.grantedReceive.bytes)
-        return Opened.Link(link, EpollLinkPaths(link), first.local, granted)
+        return Opened.Link(link, PosixLinkPaths(link), first.local, granted)
     }
 }
 
@@ -123,7 +115,7 @@ internal sealed interface MadeSocket {
     }
 }
 
-/** Opens and sets up one socket of [spec], bound to [bind]: used by [EpollDatagramEngine.open] and again by a re-open. */
+/** Opens and sets up one socket of [spec], bound to [bind]: used by [PosixDatagramEngine.open] and again by a re-open. */
 internal fun makeSocket(
     spec: LinkSpec,
     bind: PeerKey,
@@ -193,34 +185,13 @@ private fun makeSocketOn(
         )
     }
 
-/** Asks the kernel to report each datagram's TOS or traffic class, which carries the ECN bits; false when it will not. */
-private fun askForEcn(
-    fd: Int,
-    family: Int,
-): Boolean =
-    memScoped {
-        val on = alloc<IntVar>()
-        on.value = 1
-        val v4 = setsockopt(fd, IPPROTO_IP, IP_RECVTOS, on.ptr, 4.convert()) == 0
-        if (family == 6) {
-            val v6 = setsockopt(fd, IPPROTO_IPV6, IPV6_RECVTCLASS, on.ptr, 4.convert()) == 0
-            v4 && v6
-        } else {
-            v4
-        }
-    }
-
-/** `IP_RECVTOS` and `IPV6_RECVTCLASS`: the Linux numbers, which the platform bindings do not name. */
-private const val IP_RECVTOS = 13
-private const val IPV6_RECVTCLASS = 66
-
 /**
  * This engine's one socket and no second beside it, except a re-open of the first on the same address. [reopen] is the loop's:
  * with the descriptor out of its poller, because the new socket binds the same port.
  */
 @InternalDatagramLoopApi
-internal class EpollLinkPaths(
-    private val link: EpollDatagramLink,
+internal class PosixLinkPaths(
+    private val link: PosixDatagramLink,
 ) : LinkPaths {
     override fun openBeside(
         local: PeerKey,

@@ -1,14 +1,14 @@
 @file:OptIn(ExperimentalForeignApi::class, InternalDatagramLoopApi::class)
 
-package com.ditchoom.quic.quiche.core.edge
+package com.ditchoom.quic.quiche.link
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.PollHandle
 import com.ditchoom.io.loop.socketRefOf
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
-import com.ditchoom.udp.EpollDatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.PosixDatagramEngine
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.F_GETFD
 import platform.posix.fcntl
@@ -17,7 +17,7 @@ import platform.posix.fcntl
 @OptIn(InternalIoApi::class)
 internal actual fun nativeLinks(): NativeLinks =
     NativeLinks.Engine(
-        EpollDatagramEngine(),
+        PosixDatagramEngine(),
         { link ->
             when (val waits = link.waits) {
                 is LinkWaits.Readiness -> if (fcntl(waits.fd, F_GETFD) < 0) SocketProbe.Closed else SocketProbe.Open

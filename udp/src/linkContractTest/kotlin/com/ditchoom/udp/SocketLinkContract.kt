@@ -10,10 +10,12 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.EcnMark
 import com.ditchoom.io.datagram.GrantedSocketBuffers
+import com.ditchoom.io.datagram.LinkAdded
 import com.ditchoom.io.datagram.LinkBindRefused
 import com.ditchoom.io.datagram.LinkOpened
 import com.ditchoom.io.datagram.PeerFamily
@@ -41,15 +43,6 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/** Where a platform's kernel reports that a connected UDP socket's peer has no port open. */
-internal sealed interface PortUnreachableReport {
-    /** Linux and macOS: the socket's pending error, raised by the next send. */
-    data object OnTheNextSend : PortUnreachableReport
-
-    /** Windows: only a read of the socket raises it (the JDK's PortUnreachableException from receive); a send always goes. */
-    data object OnARead : PortUnreachableReport
-}
-
 /** Runs [block] on a thread of its own and returns when it has finished. */
 internal expect fun onAnotherThread(block: () -> Unit)
 
@@ -68,9 +61,6 @@ internal abstract class SocketLinkContract {
     protected abstract fun assertWaits(link: DatagramLink)
 
     protected open val batching: UdpBatching = UdpBatching.OneDatagramPerCall
-
-    /** Where this platform's kernel reports the ICMP port-unreachable of a connected socket. */
-    protected open val portUnreachable: PortUnreachableReport = PortUnreachableReport.OnTheNextSend
 
     private val rigs = ArrayList<LinkRig>()
 
@@ -228,25 +218,31 @@ internal abstract class SocketLinkContract {
             assertEquals(listOf<Byte>(9), b.receive(1)[0].second)
         }
 
+    /**
+     * The guarantee that a dead peer is noticed is a timeout, on every engine alike. A connected link sends to a port nobody holds; the
+     * machine over it ends when its own timer falls due, on the clock the test turns the host by: not before, whatever the engine's
+     * socket told it meanwhile (that is only a hint, [EarlyRefusalGivenContract]), and exactly then.
+     */
     @Test
-    fun aConnectedLinkToAPortNobodyHoldsIsRefusedAsPortUnreachableOnALaterSend() =
-        tidy {
-            val dead = rig()
-            val deadKey = dead.local
-            dead.close()
-            val a = rig(peering = Peering.Connected(deadKey))
-            a.queue(PeerKey.Unknown, bytesOf(1))
-            assertSame(RecordOutcome.Sent, a.flush()[0])
-            // The error of the first datagram arrives as the socket becoming readable: that is the wait, not a sleep.
-            a.awaitReadable()
-            a.queue(PeerKey.Unknown, bytesOf(2))
-            when (portUnreachable) {
-                PortUnreachableReport.OnTheNextSend ->
-                    assertSame(DatagramRefusal.PortUnreachable, assertIs<RecordOutcome.Refused>(a.flush()[0]).reason)
-                // The error is the next read's, so the send is taken; no send of this link ever says it.
-                PortUnreachableReport.OnARead -> assertSame(RecordOutcome.Sent, a.flush()[0])
-            }
+    fun aConnectedLinkToAPortNobodyHoldsEndsByTheMachinesTimeoutOnEveryEngine() {
+        val dead = rig()
+        val deadKey = dead.local
+        dead.close()
+        val opened = openOn(engine, spec(peering = Peering.Connected(deadKey)))
+        val machine = GivesUpAfter(deadKey, DEAD_PEER_TIMEOUT_NANOS)
+        val host = DatagramHost(machine, linkTestFactory)
+        try {
+            assertSame(LinkAdded.Added, host.add(opened.local, opened.link))
+            host.turn(Nanos(0))
+            assertEquals(GivesUpAfter.NEVER, machine.endedAt, "the machine sent and waits")
+            host.turn(Nanos(DEAD_PEER_TIMEOUT_NANOS - 1))
+            assertEquals(GivesUpAfter.NEVER, machine.endedAt, "one nanosecond before the timeout nothing has ended")
+            host.turn(Nanos(DEAD_PEER_TIMEOUT_NANOS))
+            assertEquals(DEAD_PEER_TIMEOUT_NANOS, machine.endedAt, "the machine ended at its timeout")
+        } finally {
+            host.close(Nanos(DEAD_PEER_TIMEOUT_NANOS))
         }
+    }
 
     @Test
     fun aConnectedLinkSendsToItsPeerAndHearsOnlyFromIt() =
