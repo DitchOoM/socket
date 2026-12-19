@@ -41,12 +41,13 @@ private fun loadingAClass(frames: List<String>): Boolean =
     }
 
 /**
- * Whether the monitor is the JVM's own lock for initialising a class. HotSpot (JDK 21 and before) guards each class's initialisation
- * with a monitor on a zero-length `int[]` that no code of ours can name, so a thread that is the first to use a class, while another
- * thread is the first too, is listed BLOCKED on an `[I` object for as long as the other holds it to start the initialisation. The two
- * threads then stand at the same instruction, which has no monitor of its own (the report of a loop that waited on such a lock
- * showed both loops at the one `getstatic` that first used a class). A lock on an `int[]` is not one the code under test took:
- * the quiche memory fence and every other lock of ours are on the object they guard.
+ * Whether the monitor is the JVM's own lock for initialising a class. HotSpot guards each class's initialisation with a monitor on
+ * a zero-length `int[]` that no code of ours can name. A thread that is the first to use a class while another thread is the first
+ * too is listed BLOCKED on an `[I` object for as long as the other holds it to start the initialisation (two threads that
+ * initialise the same classes in step show it on JDK 21 and on 25). Both threads then stand at the same instruction, which has no
+ * monitor of its own: the report of a loop that waited on such a lock showed two loops at the one `getstatic` that first used a
+ * class. A lock on an `int[]` is not one the code under test took: the quiche memory fence and every other lock of ours are on the
+ * object they guard.
  */
 private fun classInitLock(monitor: MonitorOwner.Held): Boolean = monitor.evidence.lock.startsWith("[I@")
 
