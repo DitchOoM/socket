@@ -1,5 +1,8 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Port
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -9,14 +12,14 @@ import kotlinx.coroutines.flow.Flow
 @InternalSocketApi
 interface PlatformTcpListener {
     suspend fun bind(
-        port: Int = -1,
-        host: String? = null,
-        backlog: Int = 0,
+        at: BindTo,
+        backlog: Backlog = Backlog.OsDefault,
     ): Flow<TcpConnection>
 
     fun isListening(): Boolean
 
-    fun port(): Int
+    /** The port actually bound: never 0, whatever the bind asked. */
+    fun port(): Port
 
     suspend fun close()
 

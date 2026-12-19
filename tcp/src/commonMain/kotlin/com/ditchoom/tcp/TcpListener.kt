@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
@@ -63,7 +64,7 @@ class Accept internal constructor(
 @IoDsl
 interface TcpListener {
     /** The port bound: the one asked for, or the one the system picked for port 0. */
-    val port: Int
+    val port: Port
 
     /**
      * Runs [handler] for every accepted connection, each in its own coroutine, with the connection as the receiver. Each
@@ -111,7 +112,7 @@ internal class SocketServer(
         place.store(held)
     }
 
-    override val port: Int get() = server.port()
+    override val port: Port get() = server.port()
 
     override suspend fun serve(
         group: (Accept) -> ConnectionScope,

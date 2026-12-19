@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -34,6 +35,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkCounts
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
+import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.SocketLinkTurn
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
@@ -64,14 +66,12 @@ import com.ditchoom.address.Dial
  */
 @ExperimentalSansIoApi
 fun TcpConnection.Companion.transport(
-    host: String,
-    port: Int,
+    to: Dial,
     config: TransportConfig,
-): Transport = SocketTransport(host, port, config)
+): Transport = SocketTransport(to, config)
 
 private class SocketTransport(
-    private val hostname: String,
-    private val port: Int,
+    private val to: Dial,
     private val config: TransportConfig,
 ) : Transport {
     override val clock: Clock get() = config.clocks.monotonic
@@ -89,7 +89,7 @@ private class SocketTransport(
             if (chain === Interceptors.None) {
                 dialSocket(dialConfig)
             } else {
-                DialOpen { dialSocket(dialConfig) }.through(chain, OpenCall(OpenKind.Dial, "tcp $hostname:$port", ReplaySafety.Safe))
+                DialOpen { dialSocket(dialConfig) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
             }
         val socket = dialed.getOrElse { return it }
         val counts =
@@ -106,7 +106,7 @@ private class SocketTransport(
     private suspend fun dialSocket(dialConfig: TransportConfig): Outcome<TcpConnection> {
         val socket = dialConfig.allocateClient()
         try {
-            socket.open(port, hostname)
+            socket.open(to)
         } catch (e: CancellationException) {
             socket.close()
             throw e

@@ -3,6 +3,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseAsker
@@ -32,7 +35,7 @@ import com.ditchoom.address.Port
 // is no plain form without an owner: it would be open for ever. TLS comes from the config (`withTls`, `withServerTls`).
 
 /**
- * Connects to [host]:[port] with [config] (TLS when [TransportConfig.withTls] set it) and answers the connection, which belongs to
+ * Connects to [to] with [config] (TLS when [TransportConfig.withTls] set it) and answers the connection, which belongs to
  * this owner: it ends with the owner's shutdown, or earlier through [close] with a [Shutdown], and a connection that ended by
  * itself (the peer closed it, an error) leaves the owner too. Or answers why there is none: [com.ditchoom.transport.Unreachable]
  * (refused, no route, no such name, no answer within [TransportConfig.connectTimeout], a handshake that failed),
@@ -47,14 +50,13 @@ import com.ditchoom.address.Port
  * ```
  */
 suspend fun ConnectionScope.connectTcp(
-    host: String,
-    port: Int,
+    to: Dial,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
 ): Outcome<TcpConnection> {
     // Before anything is dialled: no name is resolved, no socket opened, no interceptor asked.
     refusal()?.let { return Outcome.failed(it) }
-    return TcpConnection.connect(host, port, config).fold({ connection -> holding(connection, onThrow) }, { Outcome.failed(it) })
+    return TcpConnection.connect(to, config).fold({ connection -> holding(connection, onThrow) }, { Outcome.failed(it) })
 }
 
 /**
@@ -71,8 +73,7 @@ suspend fun ConnectionScope.connectTcp(
  * ```
  */
 suspend fun <R> ConnectionScope.connectTcp(
-    host: String,
-    port: Int,
+    to: Dial,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend TcpConnection.() -> R,
@@ -87,8 +88,7 @@ suspend fun <R> ConnectionScope.connectTcp(
  * owner of its own (a fresh owner's registry is 12 KB a connect). Use [connectionScope] where a group must end together.
  */
 suspend fun <R> connectTcp(
-    host: String,
-    port: Int,
+    to: Dial,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend TcpConnection.() -> R,
@@ -135,8 +135,8 @@ private fun TcpConnection.throwEnded(thrown: Throwable) {
 }
 
 /**
- * Binds a TCP server on [host]:[port] (every address when [host] is null; port 0 takes an ephemeral port, read
- * [TcpListener.port]) and answers it, or why nothing is bound: [com.ditchoom.transport.NotBound], or
+ * Binds a TCP server at [at] ([BindTo.Ephemeral] takes any free port, read [TcpListener.port]; [backlog] is how many
+ * unaccepted connections the system queues) and answers it, or why nothing is bound: [com.ditchoom.transport.NotBound], or
  * [com.ditchoom.transport.ScopeEnded] when this owner began to end. [config] applies to every accepted connection; with
  * [TransportConfig.withServerTls] each completes a TLS handshake first, and a platform that cannot answers `NotBound` with
  * [com.ditchoom.transport.ConnectionFailureReason.TlsIdentityUnusable]. The server and, unless `serve` picks a group for them, the
@@ -150,12 +150,11 @@ private fun TcpConnection.throwEnded(thrown: Throwable) {
  * ```
  */
 suspend fun ConnectionScope.bindTcp(
-    port: Int,
+    at: BindTo,
     config: TransportConfig = this.config,
-    host: String? = null,
-    backlog: Int = 0,
+    backlog: Backlog = Backlog.OsDefault,
     onThrow: OnThrow = this.onThrow,
-): Outcome<TcpListener> = bindOn(com.ditchoom.transport.DescriptorBudget.Process, port, config, host, backlog, onThrow)
+): Outcome<TcpListener> = bindOn(com.ditchoom.transport.DescriptorBudget.Process, at, config, backlog, onThrow)
 
 /**
  * [bindTcp] on this owner, then [block] with the server as its receiver; the server stops accepting when [block] ends. Answers
@@ -168,10 +167,9 @@ suspend fun ConnectionScope.bindTcp(
  * ```
  */
 suspend fun <R> ConnectionScope.bindTcp(
-    port: Int,
+    at: BindTo,
     config: TransportConfig = this.config,
-    host: String? = null,
-    backlog: Int = 0,
+    backlog: Backlog = Backlog.OsDefault,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R> {
@@ -190,10 +188,9 @@ suspend fun <R> ConnectionScope.bindTcp(
 
 /** [bindTcp] with an owner of its own for [block]: the server and its connections end when [block] does. */
 suspend fun <R> bindTcp(
-    port: Int,
+    at: BindTo,
     config: TransportConfig = TransportConfig.Default,
-    host: String? = null,
-    backlog: Int = 0,
+    backlog: Backlog = Backlog.OsDefault,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R> {
