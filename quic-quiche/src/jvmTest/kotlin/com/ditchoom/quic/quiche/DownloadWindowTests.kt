@@ -20,7 +20,7 @@ class DownloadWindowTests {
         recordedTest {
             val options = migrationSimOptions()
             val initialWindow = options.flowControl.initialMaxStreamDataBidiLocal
-            val pair = QuichePairByHand.open(options, env)
+            val pair = QuichePairByHand.open(env, options)
             try {
                 val stream = QuicStreamId(0)
                 pair.handshakeUpToTheClientsFinished(ONE_WAY)

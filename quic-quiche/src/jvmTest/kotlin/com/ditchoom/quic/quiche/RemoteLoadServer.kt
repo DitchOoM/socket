@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.IdleTimeout
@@ -58,7 +62,7 @@ fun main(args: Array<String>) {
         )
     val options = if (args.size > 3) base.copy(trace = Tracing.Captured(perConnectionCapture(File(args[3])))) else base
     recordedBlocking(Dispatchers.IO) {
-        serveQuic(tls, options, port = args[2].toInt()) { listener ->
+        serveQuic(tls, options, BindTo.at(IpAddress("0.0.0.0"), LocalPort.At(Port(args[2].toInt())))) { listener ->
             println("READY port=${listener.port}")
             System.out.flush()
             listener.serve { handleStreams { serve(this) } }

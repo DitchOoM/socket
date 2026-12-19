@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Dial
 import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Port
@@ -119,7 +120,7 @@ class CoreRaceLoserFdLeakTests {
             val peer =
                 candidatesDial(
                     gate.ports.map { SocketAddress(IpAddress("127.0.0.1"), Port(it)) },
-                    identity = Host("localhost"),
+                    serverName = "localhost",
                 )
             val transport = TransportConfig.Default.leaked().withConnectPacing(ConnectPacing.Simultaneous)
             // Pays for the quiche dlopen, the pools and the loop threads before the baseline, so none is read as a leak.
@@ -138,7 +139,7 @@ class CoreRaceLoserFdLeakTests {
     /** One race, gated so both candidates are live before either can win; how its loser lost. */
     private suspend fun race(
         gate: FirstFlightGate,
-        peer: QuicPeer,
+        peer: Dial,
         options: QuicOptions,
         transport: TransportConfig,
     ): QuicCandidateLoss {

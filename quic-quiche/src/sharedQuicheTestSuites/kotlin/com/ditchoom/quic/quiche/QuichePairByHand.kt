@@ -722,7 +722,7 @@ internal class QuichePairByHand private constructor(
         ): QuichePairByHand =
             QuichePairByHand(
                 env,
-                (0 until CLIENT_ENDPOINTS).map { UdpSocket.resolve("127.0.0.1", CLIENT_PORT + it) },
+                (0 until CLIENT_ENDPOINTS).map { UdpSocket.resolve(Host("127.0.0.1"), Port(CLIENT_PORT + it)) },
                 UdpSocket.resolve(Host("127.0.0.1"), Port(SERVER_PORT)),
                 options,
                 serverOptions,

@@ -41,19 +41,19 @@ import kotlin.time.Duration.Companion.seconds
  */
 class CoreClientSniTests {
     @Test
-    fun anIpv4LiteralIsSentAsNoServerName() = assertNameSent(peer = "127.0.0.1", identity = Host("127.0.0.1"), expected = null)
+    fun anIpv4LiteralIsSentAsNoServerName() = assertNameSent(peer = "127.0.0.1", serverName = "127.0.0.1", expected = null)
 
     @Test
-    fun anIpv6LiteralIsSentAsNoServerName() = assertNameSent(peer = "::1", identity = Host("::1"), expected = null)
+    fun anIpv6LiteralIsSentAsNoServerName() = assertNameSent(peer = "::1", serverName = "::1", expected = null)
 
     @Test
-    fun aBracketedIpv6LiteralIsSentAsNoServerName() = assertNameSent(peer = "::1", identity = Host("[::1]"), expected = null)
+    fun aBracketedIpv6LiteralIsSentAsNoServerName() = assertNameSent(peer = "::1", serverName = "[::1]", expected = null)
 
     @Test
-    fun anIpv6LiteralWithAZoneIsSentAsNoServerName() = assertNameSent(peer = "::1", identity = Host("::1%lo0"), expected = null)
+    fun anIpv6LiteralWithAZoneIsSentAsNoServerName() = assertNameSent(peer = "::1", serverName = "::1%lo0", expected = null)
 
     @Test
-    fun aHostNameIsSentAsTheServerName() = assertNameSent(peer = "127.0.0.1", identity = Host("localhost"), expected = "localhost")
+    fun aHostNameIsSentAsTheServerName() = assertNameSent(peer = "127.0.0.1", serverName = "localhost", expected = "localhost")
 
     private fun assertNameSent(
         peer: String,

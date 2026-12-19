@@ -47,7 +47,7 @@ class IdleConnectionMemoryTests {
 
     private suspend fun round(counting: IdleServer.Counting): PerConnection =
         IdleServer.start(counting).use { server ->
-            val port = server.port().number
+            val port = server.port()
             val clients = ArrayList<CoreClient>()
             try {
                 repeat(WARM) { clients += connectCore(port, options = IdleServerChild.OPTIONS) }

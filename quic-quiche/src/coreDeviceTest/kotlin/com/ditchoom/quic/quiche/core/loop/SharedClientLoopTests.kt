@@ -94,7 +94,7 @@ class SharedClientLoopTests {
         recordedBlocking(ResumeTrailEvents(TRAIL_EVENTS)) {
             skipOnMissingNativeLib(SharedClientLoopTests::class) {
                 withCoreEchoServer { server ->
-                    val port = server.port.number
+                    val port = server.port
                     val loops = LoopSet(2, stack = testNetStack, placing = LoopPlacing.Spread)
                     try {
                         val clients = withContext(Dispatchers.IO) { List(CONNECTIONS) { connect(port, loops) } }

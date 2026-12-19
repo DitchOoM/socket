@@ -169,7 +169,7 @@ class QuichePatchPmtudTests {
         carries: (Int) -> Boolean = { true },
         body: (QuichePairByHand, Wire) -> Unit,
     ) {
-        val pair = QuichePairByHand.open(Dial(options, env))
+        val pair = QuichePairByHand.open(env, options)
         try {
             body(pair, Wire(pair, carries))
         } finally {

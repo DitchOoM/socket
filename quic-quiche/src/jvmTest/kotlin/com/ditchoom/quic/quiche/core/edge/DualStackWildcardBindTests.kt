@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.BindTo
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -36,7 +40,7 @@ class DualStackWildcardBindTests {
                 DatagramChannel.open(StandardProtocolFamily.INET).use { holder ->
                     holder.bind(InetSocketAddress("0.0.0.0", 0))
                     val port = (holder.localAddress as InetSocketAddress).port
-                    val served = serveQuicOnCore(port, host, platformTlsConfig(), OPTIONS, memory = leakedMemory()) { "served" }
+                    val served = serveQuicOnCore(BindTo.at(IpAddress(host), LocalPort.At(Port(port))), platformTlsConfig(), OPTIONS, memory = leakedMemory()) { "served" }
                     val failed = assertIs<QuicServe.Failed>(served, "a serve on $host port $port while 0.0.0.0:$port is held")
                     assertIs<QuicSocketFault.OpenRefused>(failed.fault)
                 }
