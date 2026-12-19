@@ -286,7 +286,12 @@ class TcpLoopCallbackTests {
                             val handlerThread = Thread.currentThread()
                             kotlinx.coroutines.suspendCancellableCoroutine<Unit> { parked ->
                                 Thread({
-                                    while (handlerThread.stackTrace.any { it.className.startsWith("com.ditchoom.tcp.TcpLoopCallbackTests") }) {
+                                    while (handlerThread.stackTrace.any {
+                                            it.className.startsWith(
+                                                "com.ditchoom.tcp.TcpLoopCallbackTests",
+                                            )
+                                        }
+                                    ) {
                                         Thread.yield()
                                     }
                                     parked.resumeWith(Result.success(Unit))
