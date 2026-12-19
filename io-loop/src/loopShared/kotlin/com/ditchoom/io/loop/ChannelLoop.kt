@@ -9,9 +9,9 @@ import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.incrementAndFetch
 
-/** Work handed to a [ChannelLoop]: runs once on the loop, or is told the loop stopped. A reused task allocates nothing. */
+/** Work handed to a [ChannelLoop]: runs once on the loop, or is told the loop stopped. A reused task allocates nothing and queues at most once. */
 @InternalIoApi
-abstract class LoopTask : InboxItem<LoopTask>() {
+abstract class LoopTask : ReusableInboxItem<LoopTask>() {
     /** On the loop thread. */
     abstract fun run(loop: ChannelLoop)
 

@@ -79,3 +79,23 @@ data class ScopeItemEnded internal constructor(
         out.put("why", Shown(why?.toString() ?: "InTime"))
     }
 }
+
+/**
+ * The `onDrain` of the connection [item] threw [cause]. The throw changes nothing about the connection's end: its graceful goodbye
+ * follows whatever the owner's [OnThrow] says (a drain asks for a graceful end, and `onDrain` is only the app's "please move").
+ * Told once per connection, before its [ScopeItemEnded].
+ */
+@ConsistentCopyVisibility
+data class ScopeDrainThrew internal constructor(
+    override val at: Where,
+    val item: Where.Link,
+    val cause: Throwable,
+) : Fact(),
+    ScopeObserved {
+    override val level: Level get() = Level.Warning
+
+    override fun write(out: FactWriter) {
+        out.put("item", Shown(item.toString()))
+        out.put("cause", cause)
+    }
+}

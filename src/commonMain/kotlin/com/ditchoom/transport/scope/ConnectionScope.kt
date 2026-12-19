@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.io.InternalIoApi
 import com.ditchoom.outcome.End
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Level
@@ -47,7 +48,7 @@ import kotlin.time.Duration.Companion.seconds
  * net.shutdown(Shutdown.Graceful(5.seconds))               // Clean, or Incomplete with what did not arrive
  * ```
  */
-@OptIn(InternalSocketApi::class)
+@OptIn(InternalSocketApi::class, InternalIoApi::class)
 class ConnectionScope private constructor(
     /** The config every open on this owner uses unless the open names its own. */
     val config: TransportConfig,
@@ -75,6 +76,9 @@ class ConnectionScope private constructor(
     private val done = CompletableDeferred<ShutdownReport>()
     private val tie = AtomicReference<DisposableHandle?>(null)
     private val inParent = AtomicReference<Placed?>(null)
+
+    /** Where this owner's ending work runs: the config's [TransportConfig.endWork]. */
+    private val closers = CoroutineScope(SupervisorJob() + config.endWork + CoroutineName("scope-closers"))
 
     init {
         if (birth is ScopeState.Ended) {
@@ -154,6 +158,18 @@ class ConnectionScope private constructor(
             // The connection never reached the app: a close that fails changes nothing for the caller.
         }
         return ScopeEnded(by)
+    }
+
+    /**
+     * The `onDrain` of [item], one of this owner's connections, threw [cause]: told to the observer as [ScopeDrainThrew]. The
+     * connection's graceful end follows either way.
+     */
+    @InternalSocketApi
+    fun drainThrew(
+        item: Where.Link,
+        cause: Throwable,
+    ) {
+        config.watch.tell(Scopes, Level.Warning) { ScopeDrainThrew(at, item, cause) }
     }
 
     /** [held] ended on its own: its place is free again. Nothing when the owner's end already took it. */
@@ -450,9 +466,6 @@ class ConnectionScope private constructor(
 
         /** A shutdown still going after this long is told to the observer as a wait. */
         private val STILL_WAITING_AFTER: Duration = 30.seconds
-
-        /** The library's one background scope: the only place running work outlives the caller that no longer waits for it. */
-        private val closers = CoroutineScope(SupervisorJob() + blockingWork + CoroutineName("scope-closers"))
 
         fun forBlock(
             config: TransportConfig,

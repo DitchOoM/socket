@@ -55,16 +55,67 @@ class LoopGuardTests {
     @Test
     fun aLoopWaitingInItsPollerIsIdleNotBlocked() {
         val poll = listOf("java.lang.Thread.sleep(Thread.java)", "com.ditchoom.io.loop.SelectorPoller.await(SelectorPoller.kt:40)")
-        assertNull(blockingCallOf(Thread.State.TIMED_WAITING, poll))
-        assertNull(blockingCallOf(Thread.State.RUNNABLE, listOf("sun.nio.ch.KQueue.poll(Native Method)", "x.Loop.run")))
-        assertNull(blockingCallOf(Thread.State.RUNNABLE, listOf("x.Loop.run")))
+        assertNull(blockingCallOf(Thread.State.TIMED_WAITING, poll, MonitorOwner.NoJavaMonitor))
+        assertNull(
+            blockingCallOf(
+                Thread.State.RUNNABLE,
+                listOf("sun.nio.ch.KQueue.poll(Native Method)", "x.Loop.run"),
+                MonitorOwner.NoJavaMonitor,
+            ),
+        )
+        assertNull(blockingCallOf(Thread.State.RUNNABLE, listOf("x.Loop.run"), MonitorOwner.NoJavaMonitor))
     }
 
     @Test
     fun theJvmLoadingAClassIsNotBlockingWork() {
         val loading = listOf("jdk.internal.loader.BuiltinClassLoader.loadClassOrNull", "java.lang.ClassLoader.loadClass", "x.Loop.run")
-        assertNull(blockingCallOf(Thread.State.BLOCKED, loading))
-        assertEquals(BlockingCall.Monitor, blockingCallOf(Thread.State.BLOCKED, listOf("x.Cache.get", "x.Loop.run")))
+        assertNull(blockingCallOf(Thread.State.BLOCKED, loading, MonitorOwner.Held(emptyList())))
+        assertEquals(
+            BlockingCall.Monitor,
+            blockingCallOf(
+                Thread.State.BLOCKED,
+                listOf("x.Cache.get", "x.Loop.run"),
+                MonitorOwner.Held(listOf("x.Cache.fill", "x.Other.run")),
+            ),
+        )
+    }
+
+    /**
+     * The sighting that failed two laptop runs: a loop thread BLOCKED in its own frame with no frame above it, because the JVM was
+     * resolving a class another thread was loading. The holder of that lock is inside the class loader; a holder doing work is not.
+     */
+    @Test
+    fun aMonitorHeldByAThreadLoadingAClassIsNotBlockingWorkAndOneHeldForWorkIs() {
+        val resolving = listOf("x.PublicStreams.incoming", "x.Loop.run")
+        val loader = listOf("java.lang.ClassLoader.loadClass", "jdk.internal.loader.ClassLoaders.loadClass", "x.Worker.run")
+        assertNull(blockingCallOf(Thread.State.BLOCKED, resolving, MonitorOwner.Held(loader)))
+        assertNull(blockingCallOf(Thread.State.BLOCKED, resolving, MonitorOwner.Held(listOf("x.Holder.<clinit>", "x.Worker.run"))))
+        assertEquals(BlockingCall.Monitor, blockingCallOf(Thread.State.BLOCKED, resolving, MonitorOwner.Held(listOf("x.Worker.run"))))
+        assertEquals(BlockingCall.Monitor, blockingCallOf(Thread.State.BLOCKED, resolving, MonitorOwner.Held(emptyList())))
+    }
+
+    @Test
+    fun aBlockedThreadThatNamesNoJavaMonitorWaitsOnAJvmLockNotOnOneOfOurs() {
+        assertNull(blockingCallOf(Thread.State.BLOCKED, listOf("x.PublicStreams.incoming", "x.Loop.run"), MonitorOwner.NoJavaMonitor))
+    }
+
+    /** The other laptop red: a fixture's latch on the loop, caught only when a look fell inside the hold. The stack says it is on purpose. */
+    @Test
+    fun aHoldTheFixtureSaysItPutsOnTheLoopIsNotBlockingWorkWhateverTheLooksTiming() {
+        val held =
+            listOf(
+                "jdk.internal.misc.Unsafe.park",
+                "java.util.concurrent.locks.LockSupport.parkNanos",
+                "java.util.concurrent.CountDownLatch.await",
+                "x.Fixture.run",
+                "com.ditchoom.testkit.flight.LoopGuardKt.holdingALoopOnPurpose",
+                "x.Loop.run",
+            )
+        assertNull(blockingCallOf(Thread.State.TIMED_WAITING, held, MonitorOwner.NoJavaMonitor))
+        assertEquals(
+            BlockingCall.Park,
+            blockingCallOf(Thread.State.TIMED_WAITING, held - held[4], MonitorOwner.NoJavaMonitor),
+        )
     }
 
     @Test

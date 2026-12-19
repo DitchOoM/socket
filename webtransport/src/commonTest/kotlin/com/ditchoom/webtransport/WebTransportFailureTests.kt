@@ -24,6 +24,7 @@ class WebTransportFailureTests {
             WebTransportFailure.StreamAbortedWithoutCode -> "stream-aborted-without-code"
             is WebTransportFailure.TlsHandshake -> "tls-handshake"
             is WebTransportFailure.SessionError -> "session-error"
+            is WebTransportFailure.InvalidUrl -> "invalid-url"
         }
 
     private val allVariants: List<WebTransportFailure> =
@@ -37,6 +38,7 @@ class WebTransportFailureTests {
             WebTransportFailure.StreamAbortedWithoutCode,
             WebTransportFailure.TlsHandshake(badCertificate = true, detail = "untrusted"),
             WebTransportFailure.SessionError(detail = "dropped"),
+            WebTransportFailure.InvalidUrl(url = "http://x", problem = WebTransportUrlProblem.NotHttps),
         )
 
     @Test

@@ -24,7 +24,7 @@ abstract interface com.ditchoom.tcp/TcpListener { // com.ditchoom.tcp/TcpListene
     abstract val port // com.ditchoom.tcp/TcpListener.port|{}port[0]
         abstract fun <get-port>(): kotlin/Int // com.ditchoom.tcp/TcpListener.port.<get-port>|<get-port>(){}[0]
 
-    abstract suspend fun serve(kotlin/Function1<com.ditchoom.tcp/Accept, com.ditchoom.transport/ConnectionScope>? = ..., com.ditchoom.transport/OnThrow? = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/TcpConnection, kotlin/Unit>? = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/TcpConnection, kotlin/Unit>) // com.ditchoom.tcp/TcpListener.serve|serve(kotlin.Function1<com.ditchoom.tcp.Accept,com.ditchoom.transport.ConnectionScope>?;com.ditchoom.transport.OnThrow?;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.TcpConnection,kotlin.Unit>?;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.TcpConnection,kotlin.Unit>){}[0]
+    abstract suspend fun serve(kotlin/Function1<com.ditchoom.tcp/Accept, com.ditchoom.transport/ConnectionScope> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/TcpConnection, kotlin/Unit> = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/TcpConnection, kotlin/Unit>) // com.ditchoom.tcp/TcpListener.serve|serve(kotlin.Function1<com.ditchoom.tcp.Accept,com.ditchoom.transport.ConnectionScope>;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.TcpConnection,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.TcpConnection,kotlin.Unit>){}[0]
     abstract suspend fun stopAccepting() // com.ditchoom.tcp/TcpListener.stopAccepting|stopAccepting(){}[0]
 
     final object Companion // com.ditchoom.tcp/TcpListener.Companion|null[0]
@@ -53,6 +53,8 @@ final class com.ditchoom.tcp/Accept { // com.ditchoom.tcp/Accept|null[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/Accept.at.<get-at>|<get-at>(){}[0]
     final val number // com.ditchoom.tcp/Accept.number|{}number[0]
         final fun <get-number>(): kotlin/Long // com.ditchoom.tcp/Accept.number.<get-number>|<get-number>(){}[0]
+    final val owner // com.ditchoom.tcp/Accept.owner|{}owner[0]
+        final fun <get-owner>(): com.ditchoom.transport/ConnectionScope // com.ditchoom.tcp/Accept.owner.<get-owner>|<get-owner>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.tcp/Accept.toString|toString(){}[0]
 }

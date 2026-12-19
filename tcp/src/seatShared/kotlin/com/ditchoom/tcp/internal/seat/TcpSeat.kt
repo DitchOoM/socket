@@ -126,7 +126,7 @@ internal class TcpSeat(
 
     private val tasks = Job.entries.map { SeatTask(it) }
 
-    private fun submit(job: Job) = loop.submit(tasks[job.ordinal])
+    private fun submit(job: Job) = tasks[job.ordinal].request()
 
     /** Starts a connect with [start]; one the kernel cannot finish at once waits for the loop. */
     suspend fun connect(start: ConnectStart) {
@@ -384,9 +384,15 @@ internal class TcpSeat(
 
     private fun wrapIo(e: Exception): Throwable = channel.failureOf(e)
 
+    /**
+     * One job's task. The loop's inbox queues it at most once: a request made while it is queued is that queued run, one made
+     * once it started is a run of its own, as the job reads the seat's state when it runs.
+     */
     private inner class SeatTask(
         private val job: Job,
     ) : LoopTask() {
+        fun request() = loop.submit(this)
+
         override fun run(loop: ChannelLoop) = this@TcpSeat.run(job)
 
         override fun gone(end: LoopStopped) = loopStopped(end)

@@ -155,7 +155,7 @@ class SeatCloseTests {
                 }
             },
         )
-        ran.await()
+        withTimeout(10.seconds) { ran.await() }
     }
 
     private companion object {

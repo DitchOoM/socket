@@ -205,7 +205,7 @@ internal class LoopbackQuicServer(
     val port: Int get() = listener.port
 
     /** Runs [handler] for every connection until the listener closes. */
-    suspend fun connections(handler: suspend QuicConnection.() -> Unit) = listener.serve(handler)
+    suspend fun connections(handler: suspend QuicConnection.() -> Unit) = listener.serve(handler = handler)
 }
 
 /**

@@ -265,6 +265,10 @@ abstract class <#A: com.ditchoom.io.loop/InboxItem<#A>> com.ditchoom.io.loop/Inb
     abstract fun self(): #A // com.ditchoom.io.loop/InboxItem.self|self(){}[0]
 }
 
+abstract class <#A: com.ditchoom.io.loop/InboxItem<#A>> com.ditchoom.io.loop/ReusableInboxItem : com.ditchoom.io.loop/InboxItem<#A> { // com.ditchoom.io.loop/ReusableInboxItem|null[0]
+    constructor <init>() // com.ditchoom.io.loop/ReusableInboxItem.<init>|<init>(){}[0]
+}
+
 abstract class com.ditchoom.io.loop.pool/Pooled : com.ditchoom.io.loop.pool/Taken { // com.ditchoom.io.loop.pool/Pooled|null[0]
     constructor <init>(kotlin/Int) // com.ditchoom.io.loop.pool/Pooled.<init>|<init>(kotlin.Int){}[0]
 

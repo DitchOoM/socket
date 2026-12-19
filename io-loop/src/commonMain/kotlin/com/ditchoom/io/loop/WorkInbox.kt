@@ -25,7 +25,7 @@ class Shut<out E>(
 ) : InboxLink<Nothing>,
     Pushed<E>
 
-/** An item that can sit in one [WorkInbox] at a time. The item is its own link, so pushing allocates nothing. */
+/** An item that can sit in one [WorkInbox] at a time. The item is its own link, so pushing it allocates nothing. */
 @Queue
 @InternalIoApi
 abstract class InboxItem<T : InboxItem<T>> : InboxLink<T> {
@@ -34,6 +34,34 @@ abstract class InboxItem<T : InboxItem<T>> : InboxLink<T> {
 
     /** This item as its own type, so the inbox runs it without a cast. */
     abstract fun self(): T
+
+    /** The inbox is about to link this item: whether it may. An item made for one push always may. */
+    internal open fun claim(): Boolean = true
+
+    /** The item left the inbox (it is about to run, or the inbox refused it). */
+    internal open fun release() = Unit
+}
+
+/** Whether a [ReusableInboxItem] sits in an inbox. */
+private sealed interface Queued {
+    data object Not : Queued
+
+    data object InInbox : Queued
+}
+
+/**
+ * An item pushed again and again. The inbox links the item itself, so a push while it was queued would link it to itself and
+ * cut every item queued after it out of the chain; here the inbox does not push it twice. A push while it is queued is the
+ * queued run (the run reads its state when it runs); one made once it started is a run of its own.
+ */
+@Queue
+@InternalIoApi
+abstract class ReusableInboxItem<T : InboxItem<T>> : InboxItem<T>() {
+    private val queued = AtomicReference<Queued>(Queued.Not)
+
+    final override fun claim(): Boolean = queued.compareAndSet(Queued.Not, Queued.InInbox)
+
+    final override fun release() = queued.store(Queued.Not)
 }
 
 /** What a [WorkInbox] does with the items it took once running one of them threw. */
@@ -58,12 +86,17 @@ private enum class Ran { No, Yes }
 class WorkInbox<T : InboxItem<T>, E> {
     private val head = AtomicReference<InboxLink<T>>(InboxLink.End)
 
+    /** A reusable item that is queued already is not linked again: the queued run is the answer, [Pushed.Open]. */
     fun push(item: T): Pushed<E> {
+        if (!item.claim()) return Pushed.Open
         while (true) {
             val seen = head.load()
             // Only shut() writes a Shut into this inbox, and it writes an E.
             @Suppress("UNCHECKED_CAST")
-            if (seen is Shut<*>) return seen as Shut<E>
+            if (seen is Shut<*>) {
+                item.release()
+                return seen as Shut<E>
+            }
             item.next = seen
             if (head.compareAndSet(seen, item)) return Pushed.Open
         }
@@ -108,6 +141,7 @@ class WorkInbox<T : InboxItem<T>, E> {
             val item = oldestFirst
             oldestFirst = item.next
             item.next = InboxLink.End
+            item.release()
             count++
             var ran = Ran.No
             try {
