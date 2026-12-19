@@ -103,7 +103,8 @@ class NativeLinksJvmTests {
             first.link.close()
             val second = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
             try {
-                assertEquals(firstFd, assertIs<LinkWaits.Readiness>(second.link.waits).fd, "the second socket did not take the closed one's number")
+                val secondFd = assertIs<LinkWaits.Readiness>(second.link.waits).fd
+                assertEquals(firstFd, secondFd, "the second socket did not take the closed one's number")
                 assertEquals(SocketProbe.Closed, links.probe(first.link))
                 assertEquals(SocketProbe.Open, links.probe(second.link))
             } finally {
