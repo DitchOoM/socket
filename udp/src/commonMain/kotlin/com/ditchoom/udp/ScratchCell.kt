@@ -48,10 +48,11 @@ class ScratchCell(
                         return Acquired.Held
                     }
                 }
-                Phase.Idle -> if (phase.compareAndSet(Phase.Idle, Phase.Held)) {
-                    buffer.resetForWrite()
-                    return Acquired.Held
-                }
+                Phase.Idle ->
+                    if (phase.compareAndSet(Phase.Idle, Phase.Held)) {
+                        buffer.resetForWrite()
+                        return Acquired.Held
+                    }
             }
         }
     }
@@ -67,10 +68,11 @@ class ScratchCell(
             when (val now = phase.load()) {
                 Phase.Retired -> return
                 Phase.Unallocated, Phase.Held -> if (phase.compareAndSet(now, Phase.Retired)) return
-                Phase.Idle -> if (phase.compareAndSet(now, Phase.Retired)) {
-                    buffer.freeNativeMemory()
-                    return
-                }
+                Phase.Idle ->
+                    if (phase.compareAndSet(now, Phase.Retired)) {
+                        buffer.freeNativeMemory()
+                        return
+                    }
             }
         }
     }

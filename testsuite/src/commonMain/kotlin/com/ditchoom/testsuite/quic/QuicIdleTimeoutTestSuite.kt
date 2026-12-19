@@ -9,7 +9,6 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.IdleTimeout
@@ -34,8 +33,8 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch

@@ -54,8 +54,14 @@ class AppleReplySourceTests {
     fun theWildcardSocketAdvertisesBothHalvesOfSourceSelection() =
         runBlocking<Unit> {
             val caps = bind(null).capabilities
-            assertTrue((caps[DatagramCapability.LocalAddressReceive] == Support.Present), "each datagram must report the address it was sent to")
-            assertTrue((caps[DatagramCapability.SourceAddressSelect] == Support.Present), "a send must be able to name the source it leaves from")
+            assertTrue(
+                (caps[DatagramCapability.LocalAddressReceive] == Support.Present),
+                "each datagram must report the address it was sent to",
+            )
+            assertTrue(
+                (caps[DatagramCapability.SourceAddressSelect] == Support.Present),
+                "a send must be able to name the source it leaves from",
+            )
         }
 
     @Test

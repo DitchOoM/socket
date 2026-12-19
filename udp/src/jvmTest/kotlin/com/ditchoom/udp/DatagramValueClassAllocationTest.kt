@@ -62,7 +62,11 @@ class DatagramValueClassAllocationTest {
         val lender = DatagramLender()
 
         var blackhole = 0L
-        val handler = DatagramHandler { datagram -> blackhole += (if (datagram.hopLimit.isKnown) datagram.hopLimit.value.toLong() else 0L) + datagram.localAddress.fold({ 1L }, { 0L }) }
+        val handler =
+            DatagramHandler { datagram ->
+                blackhole +=
+                    (if (datagram.hopLimit.isKnown) datagram.hopLimit.value.toLong() else 0L) + datagram.localAddress.fold({ 1L }, { 0L })
+            }
 
         // N datagrams with fully-known control plane: HopLimit.of + LocalAddress.of + Ecn.Ce. The hop limit varies per
         // iteration so nothing can be constant-folded away.

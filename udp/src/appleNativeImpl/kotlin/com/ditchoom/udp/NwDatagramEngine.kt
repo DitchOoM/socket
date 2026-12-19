@@ -49,7 +49,13 @@ internal class NwDatagramEngine : DatagramEngine {
         val connection =
             when (required) {
                 is Required.Default ->
-                    if (spec.fragmentation == Fragmentation.DontFragment) nw_udp_create_dont_fragment(host, port) else nw_udp_create(host, port)
+                    if (spec.fragmentation ==
+                        Fragmentation.DontFragment
+                    ) {
+                        nw_udp_create_dont_fragment(host, port)
+                    } else {
+                        nw_udp_create(host, port)
+                    }
                 is Required.Type ->
                     if (spec.fragmentation == Fragmentation.DontFragment) {
                         nw_udp_create_dont_fragment_requiring(host, port, required.nwInterfaceType)

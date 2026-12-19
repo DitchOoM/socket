@@ -53,11 +53,11 @@ import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramLender
-import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.lendTo
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.receiveCopied
+import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.lendTo
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch

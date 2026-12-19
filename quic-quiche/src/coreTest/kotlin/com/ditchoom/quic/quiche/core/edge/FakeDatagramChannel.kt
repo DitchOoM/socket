@@ -12,19 +12,19 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.testkit.net.FakeDatagramPort
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.BufferMemory
+import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramCapability
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.Ecn
 import com.ditchoom.udp.HopLimit
+import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpReceive
-import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.DatagramSendOptions
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 

@@ -32,7 +32,11 @@ class UdpJvmConformanceTests {
             // libcore has not got, so the capability is reported as absent there rather than claimed.
             assertTrue((caps[DatagramCapability.EcnSend] == Support.Present), "IP_TOS should be supported")
             assertTrue((caps[DatagramCapability.DscpSend] == Support.Present), "IP_TOS should be supported")
-            assertEquals(!onAndroidRuntime, (caps[DatagramCapability.DontFragment] == Support.Present), "IP_DONTFRAGMENT is supported at the JDK-21 floor and absent on ART")
+            assertEquals(
+                !onAndroidRuntime,
+                (caps[DatagramCapability.DontFragment] == Support.Present),
+                "IP_DONTFRAGMENT is supported at the JDK-21 floor and absent on ART",
+            )
             // Receive-side ancillary data is unreachable through NIO — firmly absent (§7.1).
             assertFalse((caps[DatagramCapability.EcnReceive] == Support.Present))
             assertFalse((caps[DatagramCapability.HopLimitReceive] == Support.Present))
@@ -53,7 +57,12 @@ class UdpJvmConformanceTests {
             b.send(
                 BufferFactory.Default.wrap("cp".encodeToByteArray()),
                 to = a.localAddress,
-                options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = HopLimitPreference.Hops(55), source = SourceAddress.From(b.localAddress)),
+                options =
+                    DatagramSendOptions(
+                        ecn = EcnPreference.Ect0,
+                        hopLimit = HopLimitPreference.Hops(55),
+                        source = SourceAddress.From(b.localAddress),
+                    ),
             )
             val d = assertIs<CopiedReceive.Received>(withTimeout(5_000) { a.receiveCopied() }).datagram
             assertEquals(Ecn.Unknown, d.ecn)

@@ -28,6 +28,16 @@ internal const val SOCKADDR_IN_SIZE: Int = SockAddrWire.V4_SIZE
 /** `sizeof(sockaddr_in6)` — IPv6 wire length. */
 internal const val SOCKADDR_IN6_SIZE: Int = SockAddrWire.V6_SIZE
 
+/** How a `sockaddr` starts: BSD/Darwin prefix a one-byte length then a one-byte family; Linux and Windows have a host-order `u16` family. */
+@InternalDatagramLoopApi
+enum class SockAddrHeader {
+    /** `[len][family]`. */
+    LengthByte,
+
+    /** A host-order `u16` family, no length byte. */
+    FamilyU16,
+}
+
 /**
  * The platform-specific bits of the C `sockaddr` layout, supplied per target so [SocketAddressCodec]
  * itself stays pure-common.
@@ -40,15 +50,6 @@ internal const val SOCKADDR_IN6_SIZE: Int = SockAddrWire.V6_SIZE
  *   Windows 23. quiche compares `sa_family` against the value baked into the target it was compiled
  *   for; a mismatch makes it reject the sockaddr ("unsupported address type", ffi.rs) — a hard panic.
  */
-/** How a `sockaddr` starts: BSD/Darwin prefix a one-byte length then a one-byte family; Linux and Windows have a host-order `u16` family. */
-@InternalDatagramLoopApi
-enum class SockAddrHeader {
-    /** `[len][family]`. */
-    LengthByte,
-
-    /** A host-order `u16` family, no length byte. */
-    FamilyU16,
-}
 
 @InternalDatagramLoopApi
 data class SockAddrLayout(

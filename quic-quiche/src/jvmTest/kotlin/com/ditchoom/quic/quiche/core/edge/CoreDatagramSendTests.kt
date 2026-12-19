@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.udp.receiveCopied
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -36,6 +35,7 @@ import com.ditchoom.quic.quiche.QuicDatagramRefused
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.ConnectedDatagramChannel
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import java.lang.management.ManagementFactory

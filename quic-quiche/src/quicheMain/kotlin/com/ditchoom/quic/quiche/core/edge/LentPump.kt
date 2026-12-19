@@ -15,9 +15,9 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.ReceivedDatagram
-import com.ditchoom.udp.DatagramSendError
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

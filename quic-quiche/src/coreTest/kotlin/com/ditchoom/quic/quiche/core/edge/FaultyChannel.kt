@@ -6,19 +6,14 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.DatagramHandler
-import com.ditchoom.udp.DatagramLender
-import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.UdpReceive
-import com.ditchoom.udp.lendTo
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
-import com.ditchoom.udp.CopiedReceive
-import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.receiveCopied
+import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramSendError
 import com.ditchoom.udp.DatagramSendException
 import com.ditchoom.udp.DatagramSendOptions
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.ReceiveStep
 import kotlinx.coroutines.awaitCancellation
 
 /** What a [FaultyChannel] does with one send. */

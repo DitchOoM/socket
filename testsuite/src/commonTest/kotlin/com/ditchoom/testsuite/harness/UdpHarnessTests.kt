@@ -11,11 +11,11 @@ import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.DatagramChannel
 import com.ditchoom.udp.CopiedReceive
+import com.ditchoom.udp.DatagramChannel
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext

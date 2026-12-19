@@ -113,14 +113,20 @@ internal class MemoryDatagramCore(
 
         // Carry each control-plane field only if the capability set advertises both ends of it.
         val ecn =
-            if ((capabilities[DatagramCapability.EcnSend] == Support.Present) && (capabilities[DatagramCapability.EcnReceive] == Support.Present) && options.ecn != EcnPreference.OsDefault) {
+            if ((capabilities[DatagramCapability.EcnSend] == Support.Present) &&
+                (capabilities[DatagramCapability.EcnReceive] == Support.Present) &&
+                options.ecn != EcnPreference.OsDefault
+            ) {
                 // The stamped preference arrives as the read-side verdict — the loopback of a real stack.
                 Ecn.fromCodepoint(options.ecn.codepoint)
             } else {
                 Ecn.Unknown
             }
         val hopLimit =
-            if ((capabilities[DatagramCapability.HopLimitSend] == Support.Present) && (capabilities[DatagramCapability.HopLimitReceive] == Support.Present) && options.hopLimit is HopLimitPreference.Hops) {
+            if ((capabilities[DatagramCapability.HopLimitSend] == Support.Present) &&
+                (capabilities[DatagramCapability.HopLimitReceive] == Support.Present) &&
+                options.hopLimit is HopLimitPreference.Hops
+            ) {
                 HopLimit.of(options.hopLimit.value)
             } else {
                 HopLimit.Unknown

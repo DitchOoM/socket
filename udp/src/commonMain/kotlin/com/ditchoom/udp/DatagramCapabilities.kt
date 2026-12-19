@@ -63,7 +63,10 @@ class DatagramCapabilities private constructor(
         return DatagramCapabilities(next)
     }
 
-    override fun toString(): String = DatagramCapability.all.joinToString(prefix = "DatagramCapabilities(", postfix = ")") { "${it.name}=${values[it.index]}" }
+    override fun toString(): String =
+        DatagramCapability.all.joinToString(prefix = "DatagramCapabilities(", postfix = ")") {
+            "${it.name}=${values[it.index]}"
+        }
 
     /** Builds a [DatagramCapabilities] when an endpoint opens: every key not [set] answers its absent state. */
     @ExperimentalDatagramApi
@@ -172,6 +175,17 @@ sealed class DatagramCapability<T : Any>(
 
     internal companion object {
         val all: List<DatagramCapability<*>> =
-            listOf(EcnSend, EcnReceive, DscpSend, DontFragment, HopLimitSend, HopLimitReceive, LocalAddressReceive, SourceAddressSelect, Multicast, SendBuffers)
+            listOf(
+                EcnSend,
+                EcnReceive,
+                DscpSend,
+                DontFragment,
+                HopLimitSend,
+                HopLimitReceive,
+                LocalAddressReceive,
+                SourceAddressSelect,
+                Multicast,
+                SendBuffers,
+            )
     }
 }

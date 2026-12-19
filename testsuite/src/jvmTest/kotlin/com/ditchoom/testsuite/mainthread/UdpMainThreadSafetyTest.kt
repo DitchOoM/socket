@@ -18,8 +18,8 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.receiveCopied
 import com.ditchoom.udp.UdpSocket
+import com.ditchoom.udp.receiveCopied
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

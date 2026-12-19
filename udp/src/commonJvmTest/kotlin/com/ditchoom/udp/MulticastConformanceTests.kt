@@ -79,7 +79,10 @@ class MulticastConformanceTests {
     fun multicastChannelAdvertisesTheCapability() =
         mcTest {
             val ch = bindMc(0)
-            assertTrue((ch.capabilities[DatagramCapability.Multicast] == Support.Present), "a bindMulticast channel must advertise multicast=true")
+            assertTrue(
+                (ch.capabilities[DatagramCapability.Multicast] == Support.Present),
+                "a bindMulticast channel must advertise multicast=true",
+            )
             assertTrue(ch.isOpen)
         }
 

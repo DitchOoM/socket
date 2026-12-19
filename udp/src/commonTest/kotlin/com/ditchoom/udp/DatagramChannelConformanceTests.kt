@@ -241,14 +241,19 @@ class DatagramChannelConformanceTests {
                 DatagramSendOptions(
                     ecn = EcnPreference.Ect0,
                     hopLimit = HopLimitPreference.Hops(55),
-                    source = SourceAddress.From(addrB))
+                    source = SourceAddress.From(addrB),
+                )
             b.send(payload("cp"), to = addrA, options = opts)
             val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
 
-            if ((net.capabilities[DatagramCapability.EcnSend] == Support.Present) && (net.capabilities[DatagramCapability.EcnReceive] == Support.Present)) {
+            if ((net.capabilities[DatagramCapability.EcnSend] == Support.Present) &&
+                (net.capabilities[DatagramCapability.EcnReceive] == Support.Present)
+            ) {
                 assertEquals(Ecn.Ect0, d.ecn)
             }
-            if ((net.capabilities[DatagramCapability.HopLimitSend] == Support.Present) && (net.capabilities[DatagramCapability.HopLimitReceive] == Support.Present)) {
+            if ((net.capabilities[DatagramCapability.HopLimitSend] == Support.Present) &&
+                (net.capabilities[DatagramCapability.HopLimitReceive] == Support.Present)
+            ) {
                 assertEquals(55, d.hopLimit.value)
                 assertEquals(HopLimit.of(55), d.hopLimit)
             }
@@ -266,7 +271,12 @@ class DatagramChannelConformanceTests {
             b.send(
                 payload("cp"),
                 to = addrA,
-                options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = HopLimitPreference.Hops(55), source = SourceAddress.From(addrB)),
+                options =
+                    DatagramSendOptions(
+                        ecn = EcnPreference.Ect0,
+                        hopLimit = HopLimitPreference.Hops(55),
+                        source = SourceAddress.From(addrB),
+                    ),
             )
             val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
             // Absent read capabilities → typed absent states, never fabricated values.
