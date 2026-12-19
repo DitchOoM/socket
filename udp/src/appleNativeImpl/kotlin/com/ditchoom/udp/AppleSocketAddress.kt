@@ -58,6 +58,22 @@ internal class AppleSocketAddress(
     /** The family, read off [ip]. */
     val family: IpFamily get() = ip.family
 
+    /** The first eight bytes of an IPv6 address, as a big-endian number; 0 for IPv4. */
+    val hi: Long
+        get() =
+            when (val address = ip) {
+                is IpAddress.V4 -> 0L
+                is IpAddress.V6 -> address.hi
+            }
+
+    /** The last eight bytes of an IPv6 address, or the 32 bits of an IPv4 one, as a big-endian number. */
+    val lo: Long
+        get() =
+            when (val address = ip) {
+                is IpAddress.V4 -> address.bits.toLong() and IPV4_MASK
+                is IpAddress.V6 -> address.lo
+            }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is AppleSocketAddress) return false
@@ -142,7 +158,7 @@ internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t =
 
 /** [this] as an [AppleSocketAddress]: itself when it already is one, otherwise made of its address and port. */
 @ExperimentalDatagramApi
-internal fun SocketAddress.asAppleAddress(): AppleSocketAddress = this as? AppleSocketAddress ?: AppleSocketAddress(ip, port.number)
+internal fun SocketAddress.asAppleAddress(): AppleSocketAddress = this as? AppleSocketAddress ?: AppleSocketAddress(ip, port)
 
 /**
  * Decode a kernel/NW-filled BSD `sockaddr` (from `recvfrom`/`getsockname`/`nw_udp_copy_*_sockaddr`) into
