@@ -476,9 +476,9 @@ deletes the direct path. **QUIC runs on a `DatagramLink` on every platform and e
 | host | engine |
 |---|---|
 | JVM and Android with natives | the qnet native engine (JNI or FFM), watched by qnet's own poller |
-| JVM and Android without natives | the JDK engine; the native-first engine tells once which `udp-natives-*` artifact to add |
-| Apple | `openDatagramLink` on Network.framework (pinned radios, path-migration awareness) for clients, and a POSIX UDP link for servers |
-| Linux native | the io_uring link |
+| JVM and Android without natives, and Windows | the JDK engine; the native-first engine tells once which `udp-natives-*` artifact to add |
+| Apple | a Network.framework connection for clients (pinned radios, path awareness) and a POSIX UDP socket for servers, both through the Darwin engine |
+| Linux native | the POSIX UDP engine, one socket per link, its descriptor watched by the loop's own poller |
 
 What you may notice:
 
