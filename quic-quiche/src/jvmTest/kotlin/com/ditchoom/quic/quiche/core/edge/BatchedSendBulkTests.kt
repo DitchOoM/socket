@@ -59,7 +59,12 @@ class BatchedSendBulkTests {
         assumeNativeStack()
         val real = (testNetStack as NetStack.Native)
         val link = Kernel(impaired, calls)
-        val loops = LoopSet(1, stack = NetStack.Native(ImpairedShim(real.shim, link), real.waits), links = impairedLinks(link)).also { opened.add(it) }
+        val loops =
+            LoopSet(
+                1,
+                stack = NetStack.Native(ImpairedShim(real.shim, link), real.waits),
+                links = impairedLinks(link),
+            ).also { opened.add(it) }
         withCoreEchoServer { server ->
             val client = connectCore(server.port, loops = loops)
             try {
