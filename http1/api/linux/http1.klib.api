@@ -221,6 +221,8 @@ final class com.ditchoom.http.h1/H1Client : com.ditchoom.sansio/Machine { // com
     final fun onEnd(com.ditchoom.outcome/Failure, com.ditchoom.sansio/Nanos) // com.ditchoom.http.h1/H1Client.onEnd|onEnd(com.ditchoom.outcome.Failure;com.ditchoom.sansio.Nanos){}[0]
     final fun onFlush(com.ditchoom.sansio/Outlet, com.ditchoom.sansio/Nanos): com.ditchoom.sansio/Next // com.ditchoom.http.h1/H1Client.onFlush|onFlush(com.ditchoom.sansio.Outlet;com.ditchoom.sansio.Nanos){}[0]
     final fun readiness(): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1/H1Client.readiness|readiness(){}[0]
+    final fun requestContentSent(): kotlin/Long // com.ditchoom.http.h1/H1Client.requestContentSent|requestContentSent(){}[0]
+    final fun requestHeadSent(): kotlin/Boolean // com.ditchoom.http.h1/H1Client.requestHeadSent|requestHeadSent(){}[0]
     final fun send(com.ditchoom.http/RequestHead, com.ditchoom.http/RequestContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http.h1/ReceivedResponse>): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1/H1Client.send|send(com.ditchoom.http.RequestHead;com.ditchoom.http.RequestContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.h1.ReceivedResponse>){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h1/H1Client.toString|toString(){}[0]
     final fun upgrade(com.ditchoom.http/RequestHead, com.ditchoom.http/RequestContent, com.ditchoom.http/ResponseEvents<com.ditchoom.http.h1/ReceivedResponse>, com.ditchoom.sansio/Machine): com.ditchoom.http.h1/Begun // com.ditchoom.http.h1/H1Client.upgrade|upgrade(com.ditchoom.http.RequestHead;com.ditchoom.http.RequestContent;com.ditchoom.http.ResponseEvents<com.ditchoom.http.h1.ReceivedResponse>;com.ditchoom.sansio.Machine){}[0]

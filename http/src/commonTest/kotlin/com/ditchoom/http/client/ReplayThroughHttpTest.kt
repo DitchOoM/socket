@@ -65,7 +65,7 @@ class ReplayThroughHttpTest {
             runCurrent()
             link.feed("llo")
             assertEquals("hello", call.await().value())
-            o.http.close()
+            o.http.endNow()
             assertPlaysTheSame(calls = 1)
         }
 
@@ -82,7 +82,7 @@ class ReplayThroughHttpTest {
             link.feed(Origin.ok("one"))
             runCurrent()
             assertEquals("one", call.await().value())
-            o.http.close()
+            o.http.endNow()
             assertPlaysTheSame(calls = 1)
         }
 
@@ -102,7 +102,7 @@ class ReplayThroughHttpTest {
             link.feed(Origin.ok("two"))
             assertEquals("two", second.await().value())
             assertEquals(1, o.net.dials, "one connection carried both")
-            o.http.close()
+            o.http.endNow()
             assertPlaysTheSame(calls = 2)
         }
 
@@ -121,7 +121,7 @@ class ReplayThroughHttpTest {
             runCurrent()
             o.open().feed(Origin.ok("b"))
             assertEquals("b", next.await().value())
-            o.http.close()
+            o.http.endNow()
             assertPlaysTheSame(calls = 2)
         }
 
@@ -137,7 +137,7 @@ class ReplayThroughHttpTest {
             runCurrent()
             link.finish()
             call.await().failure()
-            o.http.close()
+            o.http.endNow()
             assertPlaysTheSame(calls = 1)
         }
 
@@ -151,7 +151,7 @@ class ReplayThroughHttpTest {
             link.requestLine()
             link.feed("HTTP/1.1 200 OK\r\ncontent-length: ten\r\n\r\n")
             call.await().failure()
-            o.http.close()
+            o.http.endNow()
             assertPlaysTheSame(calls = 1)
         }
 
@@ -166,7 +166,7 @@ class ReplayThroughHttpTest {
             link.requestLine()
             link.feed(Origin.ok("one"))
             assertEquals("one", call.await().value())
-            o.http.close()
+            o.http.endNow()
             val observed =
                 recorder.recording().all.count {
                     it.fact is com.ditchoom.sansio.Observed &&

@@ -21,50 +21,39 @@ import kotlinx.coroutines.launch
 import org.khronos.webgl.Uint8Array
 
 /**
- * The browser WebTransport provider (js). Wraps the platform's own `WebTransport` object; this source
- * set depends on **neither** http3 nor quic — the browser does HTTP/3 internally, so raw
- * QUIC is not on the classpath ("honesty by construction", §5).
- *
- * Within-session multiplexing (many streams + datagrams over one session) is fully present, via the
- * neutral [WebTransportSession]. A plain [WebTransportSupport], **not** [WebTransportSupport.Multiplexed]:
- * the browser pools connections transparently via [WebTransportOptions.allowPooling] but exposes no
- * connection handle to hold — so the explicit held-connection power is a type a browser build cannot
- * reach (the type-gate, not a throwing stub).
+ * The browser WebTransport session (js): the platform's own `WebTransport` object, which does HTTP/3 itself, so this source set pulls
+ * neither http3 nor quic. Within-session multiplexing (many streams and datagrams over one session) is fully present, through the
+ * neutral [WebTransportSession]; the browser pools connections transparently ([WebTransportOptions.allowPooling]) and exposes none to hold.
  */
-internal class BrowserWebTransportSupport : WebTransportSupport {
-    override suspend fun connect(
-        url: String,
-        options: WebTransportOptions,
-    ): WebTransportSession {
-        val init: dynamic = js("({})")
-        init.allowPooling = options.allowPooling
-        if (options.serverCertificateHashes.isNotEmpty()) {
-            // W3C WebTransport: { serverCertificateHashes: [{ algorithm, value: BufferSource }] }. The
-            // browser treats these as the sole trust check (no chain validation). The value is the one
-            // sanctioned Uint8Array boundary view; asUint8Array does not advance the source buffer.
-            init.serverCertificateHashes =
-                options.serverCertificateHashes
-                    .map { hash ->
-                        val entry: dynamic = js("({})")
-                        entry.algorithm = hash.algorithm
-                        entry.value = hash.value.asUint8Array()
-                        entry
-                    }.toTypedArray()
-        }
-        val wt = WebTransport(url, init)
-        try {
-            wt.ready.await()
-        } catch (c: CancellationException) {
-            throw c
-        } catch (t: Throwable) {
-            throw WebTransportException("WebTransport connect to $url failed: ${t.message}", t)
-        }
-        return BrowserWebTransportSession(wt)
+internal actual suspend fun openBrowserSession(
+    url: String,
+    options: WebTransportOptions,
+): WebTransportSession {
+    val init: dynamic = js("({})")
+    init.allowPooling = options.allowPooling
+    if (options.serverCertificateHashes.isNotEmpty()) {
+        // W3C WebTransport: { serverCertificateHashes: [{ algorithm, value: BufferSource }] }. The
+        // browser treats these as the sole trust check (no chain validation). The value is the one
+        // sanctioned Uint8Array boundary view; asUint8Array does not advance the source buffer.
+        init.serverCertificateHashes =
+            options.serverCertificateHashes
+                .map { hash ->
+                    val entry: dynamic = js("({})")
+                    entry.algorithm = hash.algorithm
+                    entry.value = hash.value.asUint8Array()
+                    entry
+                }.toTypedArray()
     }
+    val wt = WebTransport(url, init)
+    try {
+        wt.ready.await()
+    } catch (c: CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        throw WebTransportException("WebTransport connect to $url failed: ${t.message}", t)
+    }
+    return BrowserWebTransportSession(wt)
 }
-
-/** js: WebTransport is present but single-session (no Multiplexed type to reach). */
-actual fun webTransportSupport(): WebTransportSupport = BrowserWebTransportSupport()
 
 /**
  * A [WebTransportSession] backed by the browser `WebTransport` object. Streams/datagrams bridge the

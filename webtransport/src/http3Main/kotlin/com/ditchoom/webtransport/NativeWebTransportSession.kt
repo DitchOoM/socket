@@ -42,6 +42,7 @@ import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.asEnd
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -64,10 +65,12 @@ import com.ditchoom.http.h3.webtransport.WebTransportSession as Http3Session
 @OptIn(InternalQuicApi::class)
 internal class NativeWebTransportSession(
     private val session: Http3Session,
-    scope: CoroutineScope,
 ) : WebTransportSession {
     private val bidi = Channel<ByteStream>(Channel.UNLIMITED)
     private val uni = Channel<ByteSource>(Channel.UNLIMITED)
+
+    // Hosts the one call that hands the peer's streams over; it ends with the session, which ends with its connection at the latest.
+    private val scope = CoroutineScope(SupervisorJob())
 
     init {
         scope.launch {

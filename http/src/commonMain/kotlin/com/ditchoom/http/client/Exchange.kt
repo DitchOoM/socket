@@ -403,7 +403,7 @@ public class Exchange internal constructor(
         }
     }
 
-    private fun refused(got: Int): CallResult<Any> = CallResult.failed(if (got == Pool.BUSY) BUSY else CLOSED)
+    private fun refused(got: Int): CallResult<Any> = CallResult.failed(if (got == Pool.BUSY) BUSY else pool.refusal())
 
     /** Whether to try once more, on a fresh connection: the first try's reused connection failed in a way that allows it. */
     private fun retryFresh(): Boolean {
@@ -428,7 +428,7 @@ public class Exchange internal constructor(
         val c = conn
         if (c !is Conn) return false
         if (!reception.isReusable) reception = freshReception()
-        val turn = reception.begin(c, lease, handler, onLane)
+        val turn = reception.begin(id.raw, c, lease, handler, onLane)
         if (c.line.place(reception, turn, lease)) return true
         reception.notPlaced()
         pool.retire(c, lease).let { }

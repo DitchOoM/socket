@@ -8,7 +8,8 @@ import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
-import com.ditchoom.tcp.bind
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,9 @@ import java.nio.channels.Selector
 import java.nio.channels.SocketChannel
 import java.util.concurrent.atomic.LongAdder
 import kotlin.concurrent.thread
+
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 /**
  * Many connections echoing 64 bytes against this library's server: the server under test is `TcpListener.bind`'s
@@ -45,7 +49,7 @@ object ManyConnectionEcho {
             }
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val server: TcpListener =
-            runBlocking { TcpListener.bind(0, host = "127.0.0.1", backlog = 4096).orReturn { error("not bound: $it") } }
+            runBlocking { tcpOwner.bindTcp(0, host = "127.0.0.1", backlog = 4096).orReturn { error("not bound: $it") } }
         scope.launch {
             server.serve {
                 val peer = this
@@ -89,7 +93,7 @@ object ManyConnectionEcho {
                 .format(ops * 1e9 / wall, (cpu - gen) / 1e3 / ops, cpu / 1e3 / ops, Thread.activeCount()),
         )
         println("TOTALOPS ${count.sum()}")
-        runBlocking { server.close() }
+        runBlocking { server.stopAccepting() }
         scope.cancel()
         System.exit(0)
     }

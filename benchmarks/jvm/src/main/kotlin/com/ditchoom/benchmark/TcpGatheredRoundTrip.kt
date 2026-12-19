@@ -14,9 +14,9 @@ import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
-import com.ditchoom.tcp.allocate
-import com.ditchoom.tcp.bind
-import com.ditchoom.tcp.connect
+import com.ditchoom.tcp.bindTcp
+import com.ditchoom.tcp.connectTcp
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TcpConnection
@@ -42,6 +42,9 @@ import org.openjdk.jmh.annotations.State
 import org.openjdk.jmh.annotations.TearDown
 import java.io.File
 import java.util.concurrent.TimeUnit
+
+/** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
+private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
 
 /**
  * A request written as a header and a body in one `writeGathered` call, echoed back and read in full: the shape of an
@@ -85,9 +88,9 @@ open class TcpGatheredRoundTrip {
                 }
             val serverConfig = if (tls) plain.withServerTls(TlsServerConfig.of(identity())) else plain
             val clientConfig = if (tls) plain.withTls(TlsConfig.Insecure) else plain
-            server = TcpListener.bind(0, serverConfig, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            server = tcpOwner.bindTcp(0, serverConfig, host = "127.0.0.1").orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = TcpConnection.connect("127.0.0.1", server.port, clientConfig).orReturn { error("no connection: $it") }
+            client = tcpOwner.connectTcp("127.0.0.1", server.port, clientConfig).orReturn { error("no connection: $it") }
         }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }
@@ -101,7 +104,7 @@ open class TcpGatheredRoundTrip {
     fun tearDown() {
         runBlocking {
             client.close()
-            server.close()
+            server.stopAccepting()
         }
         serverScope.cancel()
         header.freeIfNeeded()

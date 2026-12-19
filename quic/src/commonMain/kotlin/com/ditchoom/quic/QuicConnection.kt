@@ -414,5 +414,16 @@ interface QuicLayerAbove {
     fun owed(
         at: com.ditchoom.sansio.Where.Link,
         why: UnfinishedWhy,
+        left: QuicLeft,
     ): List<com.ditchoom.transport.Unfinished>
 }
+
+/**
+ * What the connection itself left undelivered, shown to the layer above it when it gives its own account: the layer picks out
+ * the streams and the datagrams that are its own. The connection's [QuicUnfinished] lists all of them as well.
+ */
+@InternalQuicApi
+class QuicLeft(
+    val streams: List<QuicStreamUnfinished>,
+    val datagramsNotSent: Int,
+)

@@ -25,6 +25,7 @@ import com.ditchoom.http.NamedFields
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
+import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.ResponseHead
 import com.ditchoom.http.Scheme
@@ -232,7 +233,10 @@ public class H2Client(
         return H2Open.opened(id)
     }
 
-    /** Cancels [stream]: RST_STREAM(INTERNAL_ERROR) goes out, its events end with `End.WeReset(H2Code.Cancel)`. */
+    /**
+     * Cancels [stream]: RST_STREAM(CANCEL) goes out, so a request cut half way in its upload is never read as complete, and its events end
+     * with `End.WeReset(H2Code.Cancel)`. The connection and the other streams go on. (A body that throws is another end: RST_STREAM(INTERNAL_ERROR).)
+     */
     public fun cancel(stream: H2Stream) {
         val slot = find(stream.id)
         if (slot === NoSlot || slot.reset == Owed.Yes) return
@@ -269,6 +273,35 @@ public class H2Client(
             goAwayLast != Int.MAX_VALUE -> goAway
             closedInOrder == Owed.Yes -> End.WeFinished
             else -> link
+        }
+
+    /**
+     * The requests in flight that no response head has answered, in the words of [RequestUnfinished]: [RequestUnfinished.NotSent] while
+     * the request's own HEADERS never left, else [RequestUnfinished.SentNoAck] with the content bytes handed to the link. What a stream's
+     * end already told its events (a GOAWAY's refused streams, a reset) is not listed again. Read on the lane, when the connection ends.
+     */
+    public fun unfinished(): List<RequestUnfinished> {
+        if (active == 0) return emptyList()
+        val found = ArrayList<RequestUnfinished>()
+        for (slot in slots) {
+            if (slot.id == 0 || slot.receive != Receive.Head) continue
+            found.add(
+                if (slot.send == Send.Head) {
+                    RequestUnfinished.NotSent(slot.id.toLong())
+                } else {
+                    RequestUnfinished.SentNoAck(slot.id.toLong(), contentOut(slot).bytes)
+                },
+            )
+        }
+        return found
+    }
+
+    /** The content bytes of [slot]'s request that went into DATA frames: what it offered, less the part of a held piece still held back. */
+    private fun contentOut(slot: Slot): Long =
+        if (slot.hasPending == Owed.Yes) {
+            slot.offered - (byteSegmentsOf(slot.pending).size.inWholeBytes - slot.pendingSent)
+        } else {
+            slot.offered
         }
 
     /** Records a PING as owed; [onFlush] sends it, and fails the connection if its ACK takes [H2Settings.pingWait]. */

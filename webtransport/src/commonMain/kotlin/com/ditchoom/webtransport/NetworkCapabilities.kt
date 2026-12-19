@@ -17,7 +17,7 @@ enum class TransportKind {
  * jvm / android / native → all four.
  *
  * The *fine* layer — what advanced features a present transport supports — is the sealed-provider model
- * ([WebTransportSupport] and its [WebTransportSupport.Multiplexed]).
+ * (the HTTP/3 module's session API, where the platform has it).
  */
 data class NetworkCapabilities(
     val transports: Set<TransportKind>,

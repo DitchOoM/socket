@@ -20,6 +20,7 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicHandshakeFacts
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.quic.QuicLayerAbove
+import com.ditchoom.quic.QuicLeft
 import com.ditchoom.quic.QuicName
 import com.ditchoom.quic.QuicSendStream
 import com.ditchoom.quic.QuicStatsRead
@@ -324,9 +325,6 @@ internal class CoreQuicConnection(
                 is CloseOutcome.EndedFirst -> UnfinishedWhy.PeerGone(publicEndOf(outcome.end).asEnd())
                 is CloseOutcome.NotAsked -> UnfinishedWhy.PeerGone(publicEndOf(ended.end).asEnd())
             }
-        // The layer's own account of what it left, told first: it is the upper layer's word.
-        val layer = ownership.load().layer.owed(linkName(), why)
-        if (undelivered.size == 0 && datagrams == 0) return if (layer.isEmpty()) ShutdownReport.Clean else shutdownReportOf(layer)
         val streams =
             List(undelivered.size) { i ->
                 val written = undelivered.written(i)
@@ -334,6 +332,9 @@ internal class CoreQuicConnection(
                 val acked = undelivered.acked(i)
                 QuicStreamUnfinished(undelivered.stream(i), (written - sent).bytes, (sent - acked).bytes, acked.bytes)
             }
+        // The layer's own account of what it left, told first: it is the upper layer's word. It is shown what the connection holds.
+        val layer = ownership.load().layer.owed(linkName(), why, QuicLeft(streams, datagrams))
+        if (undelivered.size == 0 && datagrams == 0) return if (layer.isEmpty()) ShutdownReport.Clean else shutdownReportOf(layer)
         val quic = QuicUnfinished(linkName(), why, streams, datagrams)
         return shutdownReportOf(layer + quic)
     }
@@ -523,5 +524,6 @@ private object NoLayerAbove : QuicLayerAbove {
     override fun owed(
         at: Where.Link,
         why: UnfinishedWhy,
+        left: QuicLeft,
     ): List<Unfinished> = emptyList()
 }

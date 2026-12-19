@@ -82,7 +82,7 @@ class HttpsCutTest {
     private fun next(): Accepted = accepted.poll(10, TimeUnit.SECONDS) ?: error("no connection")
 
     private fun http(): Http =
-        Http(
+        httpForTest(
             TcpConnection.transport("127.0.0.1", origin.localPort, TransportConfig.Default.leaked().withTls(TlsConfig.Insecure)),
             Authority("127.0.0.1:${origin.localPort}"),
             BufferFactory.Default,
@@ -109,7 +109,7 @@ class HttpsCutTest {
             try {
                 get(http)
             } finally {
-                http.close()
+                http.endNow()
                 serving.join(10_000)
             }
         }
@@ -154,7 +154,7 @@ class HttpsCutTest {
                         if (round % 2 == 0) serving.join(10_000)
                     }
                 } finally {
-                    http.close()
+                    http.endNow()
                 }
             }
         }

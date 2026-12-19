@@ -3516,11 +3516,21 @@ final class com.ditchoom.http.h3.webtransport/WebTransportSessionCore { // com.d
     final val id // com.ditchoom.http.h3.webtransport/WebTransportSessionCore.id|{}id[0]
         final fun <get-id>(): com.ditchoom.quic/QuicStreamId // com.ditchoom.http.h3.webtransport/WebTransportSessionCore.id.<get-id>|<get-id>(){}[0]
 
+    final fun askDrain(): com.ditchoom.http.h3.webtransport/WebTransportDrainAsk // com.ditchoom.http.h3.webtransport/WebTransportSessionCore.askDrain|askDrain(){}[0]
     final fun connectionGoingAway() // com.ditchoom.http.h3.webtransport/WebTransportSessionCore.connectionGoingAway|connectionGoingAway(){}[0]
     final fun state(): com.ditchoom.http.h3.webtransport/SessionState // com.ditchoom.http.h3.webtransport/WebTransportSessionCore.state|state(){}[0]
     final suspend fun awaitDrain(): com.ditchoom.http.h3.webtransport/WebTransportDrain // com.ditchoom.http.h3.webtransport/WebTransportSessionCore.awaitDrain|awaitDrain(){}[0]
     final suspend fun awaitEnd(): com.ditchoom.http.h3.webtransport/WebTransportSessionEnd // com.ditchoom.http.h3.webtransport/WebTransportSessionCore.awaitEnd|awaitEnd(){}[0]
     final suspend fun notEstablished(com.ditchoom.http.h3/H3Stream) // com.ditchoom.http.h3.webtransport/WebTransportSessionCore.notEstablished|notEstablished(com.ditchoom.http.h3.H3Stream){}[0]
+}
+
+final class com.ditchoom.http.h3.webtransport/WebTransportSessionUnfinished { // com.ditchoom.http.h3.webtransport/WebTransportSessionUnfinished|null[0]
+    final val id // com.ditchoom.http.h3.webtransport/WebTransportSessionUnfinished.id|{}id[0]
+        final fun <get-id>(): com.ditchoom.http.h3.webtransport/WebTransportSessionId // com.ditchoom.http.h3.webtransport/WebTransportSessionUnfinished.id.<get-id>|<get-id>(){}[0]
+    final val streams // com.ditchoom.http.h3.webtransport/WebTransportSessionUnfinished.streams|{}streams[0]
+        final fun <get-streams>(): kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished> // com.ditchoom.http.h3.webtransport/WebTransportSessionUnfinished.streams.<get-streams>|<get-streams>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportSessionUnfinished.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http.h3.webtransport/WebTransportStream : com.ditchoom.http.h3.webtransport/WebTransportIncomingStream { // com.ditchoom.http.h3.webtransport/WebTransportStream|null[0]
@@ -3550,6 +3560,19 @@ final class com.ditchoom.http.h3.webtransport/WebTransportStream : com.ditchoom.
     final suspend fun write(com.ditchoom.buffer/ReadBuffer, com.ditchoom.quic/SendEnd = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.http.h3.webtransport/WebTransportWrite // com.ditchoom.http.h3.webtransport/WebTransportStream.write|write(com.ditchoom.buffer.ReadBuffer;com.ditchoom.quic.SendEnd;com.ditchoom.io.Deadline){}[0]
     final suspend fun write(com.ditchoom.io/Lent, com.ditchoom.quic/SendEnd = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.http.h3.webtransport/WebTransportWrite // com.ditchoom.http.h3.webtransport/WebTransportStream.write|write(com.ditchoom.io.Lent;com.ditchoom.quic.SendEnd;com.ditchoom.io.Deadline){}[0]
     final suspend inline fun <#A1: kotlin/Any?> write(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.quic/SendEnd = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.http.h3.webtransport/WebTransportWrite // com.ditchoom.http.h3.webtransport/WebTransportStream.write|write(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.quic.SendEnd;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
+}
+
+final class com.ditchoom.http.h3.webtransport/WebTransportUnfinished : com.ditchoom.transport/Unfinished { // com.ditchoom.http.h3.webtransport/WebTransportUnfinished|null[0]
+    final val at // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.at.<get-at>|<get-at>(){}[0]
+    final val datagramsNotSent // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.datagramsNotSent|{}datagramsNotSent[0]
+        final fun <get-datagramsNotSent>(): kotlin/Int // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.datagramsNotSent.<get-datagramsNotSent>|<get-datagramsNotSent>(){}[0]
+    final val sessions // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.sessions|{}sessions[0]
+        final fun <get-sessions>(): kotlin.collections/List<com.ditchoom.http.h3.webtransport/WebTransportSessionUnfinished> // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.sessions.<get-sessions>|<get-sessions>(){}[0]
+    final val why // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.why.<get-why>|<get-why>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http.h3/ConnectionAborted : com.ditchoom.http.h3/Http3Observed, com.ditchoom.sansio/Fact { // com.ditchoom.http.h3/ConnectionAborted|null[0]

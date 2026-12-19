@@ -2681,3 +2681,35 @@ gradle.projectsEvaluated {
         }
     }
 }
+
+// compileEverything: every Kotlin source set of every project this host can compile, tests, benchmarks, samples and probes
+// included, and nothing else (no test runs, no linking, no packaging). The normal gates compile only the source sets their own
+// tasks need, so a rename can leave a benchmark, a hand-driven probe or an instrumented test on the old names unseen; this is the
+// gate that sees them. It is the first half of scripts/compile-everything.sh, which adds the builds that consume the published
+// artifacts (.ci/consumer-smoke, .ci/android-minsdk-consumer, scripts/footprint).
+//
+// Picked by task name, so a project that adds a target or a custom compilation is covered with no edit here: a JVM, Android or
+// Apple (macOS, iOS) compilation, or a plain `compile...Kotlin` of a JVM or Android project. Left out: metadata compilations (the
+// per-target ones cover the same sources), the Android release twin of a debug compilation of the same sources, and the
+// targets this build runs on no host here (Linux, Windows, JS, wasm), which their own lanes compile.
+tasks.register("compileEverything") {
+    group = "verification"
+    description = "Compiles every Kotlin source set of every project for JVM, Android and Apple; no tests run."
+    dependsOn(
+        provider {
+            val hostTargets = listOf("Jvm", "MacosArm64", "IosArm64", "IosSimulatorArm64")
+            rootProject.allprojects.flatMap { p ->
+                p.tasks
+                    .withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask::class.java)
+                    .matching { t ->
+                        val n = t.name
+                        n.startsWith("compile") &&
+                            !n.contains("Metadata") &&
+                            n != "compileReleaseKotlinAndroid" &&
+                            n != "compileReleaseUnitTestKotlinAndroid" &&
+                            (hostTargets.any { n.endsWith(it) } || n.endsWith("KotlinAndroid") || n.endsWith("Kotlin"))
+                    }.toList()
+            }
+        },
+    )
+}

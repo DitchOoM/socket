@@ -214,7 +214,7 @@ class Http3ServerConnection internal constructor(
     private val goodbyeSettled = CompletableDeferred<Unit>()
 
     /** What the QUIC connection's close asks of this connection: the two GOAWAYs, then the requests in flight. */
-    internal val layer = Http3Layer(flights) { sayGoodbye() }
+    internal val layer = Http3Layer(flights, (webTransport as? WebTransportRouting.On)?.endpoint?.sessions) { sayGoodbye() }
 
     /**
      * Runs the HTTP/3 server role over its connection, and returns how the connection ended once it has. A connection

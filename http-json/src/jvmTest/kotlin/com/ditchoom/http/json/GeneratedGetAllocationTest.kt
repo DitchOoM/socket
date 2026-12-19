@@ -7,16 +7,21 @@ import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.Method
 import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Bodies
-import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Route
+import com.ditchoom.http.client.http
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.sansio.testkit.VirtualClock
 import com.ditchoom.sansio.testkit.VirtualTransport
+import com.ditchoom.transport.ConnectionScope
+import com.ditchoom.transport.Shutdown
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import java.lang.management.ManagementFactory
 import kotlin.coroutines.Continuation
@@ -39,7 +44,9 @@ class GeneratedGetAllocationTest {
     private val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
     private val net = VirtualTransport(VirtualClock())
     private val http =
-        Http(net, Authority("api.example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
+        ConnectionScope(
+            CoroutineScope(SupervisorJob()),
+        ).http(net, Authority("api.example.test"), BufferFactory.managed(), HttpSettings.Default.withDispatcher(Dispatchers.Unconfined))
     private val api = ItemApi(http, Json)
     private lateinit var link: MachineHarness
 
@@ -105,7 +112,9 @@ class GeneratedGetAllocationTest {
     }
 
     @AfterTest
-    fun close() = http.close()
+    fun close() {
+        runBlocking { http.shutdown(Shutdown.Immediate) }
+    }
 
     @Test
     fun aGeneratedGetAllocatesAtMostItsPinnedBytes() {

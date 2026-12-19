@@ -14,14 +14,19 @@ import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.PieceDelivery
 import com.ditchoom.http.client.Route
+import com.ditchoom.http.client.http
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.transport
+import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.IoTuning
+import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
@@ -72,7 +77,7 @@ fun main(args: Array<String>) {
         }
     val caller: CoroutineDispatcher = if (count) callerCounting else callerCounting.inner
     val http =
-        Http(
+        ConnectionScope(CoroutineScope(SupervisorJob())).http(
             TcpConnection.transport(host, port, TransportConfig.Default.withIo(IoTuning.Default.withNoDelay())),
             Authority(if (':' in host) "[$host]:$port" else "$host:$port"),
             BufferFactory.Default,
@@ -161,7 +166,7 @@ fun main(args: Array<String>) {
                 ),
         )
     }
-    http.close()
+    runBlocking { http.shutdown(Shutdown.Immediate) }
 }
 
 /** [inner], counting every dispatch: each is a hand-off to another turn of the scheduler, often another thread. */
