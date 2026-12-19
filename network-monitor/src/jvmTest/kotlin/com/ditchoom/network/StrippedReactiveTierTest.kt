@@ -97,7 +97,11 @@ class StrippedReactiveTierTest {
             javaClass.classLoader
                 .getResource(REACTIVE_TIER_CLASS.replace('.', '/') + ".class")
         assertTrue(
-            versionedOnly == null || versionedOnly.toString().contains("java21"),
+            // Where the tier sits depends on how the suite's classpath is built: the Java 21 source set's own directory when exploded,
+            // `META-INF/versions/21/` inside the jar on a JDK 21+ launcher that reads the packaged multi-release artifact.
+            versionedOnly == null ||
+                versionedOnly.toString().contains("java21") ||
+                versionedOnly.toString().contains("/META-INF/versions/$REACTIVE_TIER_JDK/"),
             "$REACTIVE_TIER_CLASS must ship only under META-INF/versions/$REACTIVE_TIER_JDK, " +
                 "but it resolved to $versionedOnly",
         )
