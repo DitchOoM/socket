@@ -39,6 +39,7 @@ import com.ditchoom.transport.KernelAcks
 import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.SSLHandshakeFailedException
@@ -520,7 +521,7 @@ internal open class NWSocketWrapper(
                 }
             }
             return when (errorDomain) {
-                SocketErrorTypeDns -> unknownHostOf(context, message)
+                SocketErrorTypeDns -> unknownHostOf(context, message, ResolveFailure.Os(errorCode))
                 SocketErrorTypeTls -> {
                     when {
                         context is WhileDialing.To && errorCode in SEC_TRUST_REFUSALS ->
@@ -551,7 +552,7 @@ internal open class NWSocketWrapper(
                             msgLower.contains("servname") ||
                             msgLower.contains("name or service not known") ||
                             msgLower.contains("host not found") ->
-                            unknownHostOf(context, message)
+                            unknownHostOf(context, message, ResolveFailure.NotFound)
                         // ENOMEM during establishment — a typed connect failure.
                         msgLower.contains("cannot allocate memory") || msgLower.contains("out of memory") ->
                             connectFailure(context, message) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, message) }
@@ -582,11 +583,12 @@ internal open class NWSocketWrapper(
         private fun unknownHostOf(
             context: WhileDialing,
             message: String,
+            why: ResolveFailure,
         ): SocketException =
             when (context) {
                 is WhileDialing.To ->
                     when (val target = context.dialed.dial.identity) {
-                        is Host.Name -> SocketUnknownHostException(target, Unresolved.Failed(message))
+                        is Host.Name -> SocketUnknownHostException(target, Unresolved.Failed(why), SocketIOException(message))
                         is Host.Literal -> SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, context.dialed, message)
                     }
                 WhileDialing.Not -> SocketIOException(message)
