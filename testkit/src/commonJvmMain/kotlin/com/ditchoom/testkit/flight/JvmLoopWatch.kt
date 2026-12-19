@@ -24,6 +24,7 @@ internal sealed interface MonitorOwner {
     /** A Java monitor held by a thread whose stack is [frames] (empty where the holder is not known). */
     class Held(
         val frames: List<String>,
+        val evidence: MonitorEvidence.Held = MonitorEvidence.Held("", "", emptyList()),
     ) : MonitorOwner
 }
 
@@ -119,6 +120,10 @@ internal object LoopSampler {
     private const val EVERY_NANOS = 2_000_000L
     private const val DEPTH = 40
 
+    /** A holder inside class loading can be deep in the loader's own recursion: read far, report the top. */
+    private const val HOLDER_DEPTH = 200
+    private const val REPORTED_FRAMES = 25
+
     @Synchronized
     fun add(watch: JvmLoopWatch) {
         watches += watch
@@ -165,19 +170,31 @@ internal object LoopSampler {
             }
             // className.method, without the module prefix StackTraceElement.toString adds (`java.base/`): the rules read names.
             val named = info.stackTrace.map { it.className + "." + it.methodName }
-            val call = blockingCallOf(info.threadState, named, monitorOf(info)) ?: continue
-            val block = BlockedOnLoop(byId[info.threadId] ?: info.threadName, call, info.stackTrace.map { it.toString() })
+            val monitor = monitorOf(info)
+            val call = blockingCallOf(info.threadState, named, monitor) ?: continue
+            val block = BlockedOnLoop(byId[info.threadId] ?: info.threadName, call, info.stackTrace.map { it.toString() }, evidenceOf(monitor))
             seen(block)
         }
     }
 
     private fun monitorOf(info: java.lang.management.ThreadInfo): MonitorOwner {
-        if (info.lockInfo == null) return MonitorOwner.NoJavaMonitor
+        val lock = info.lockInfo?.toString() ?: return MonitorOwner.NoJavaMonitor
         val owner = info.lockOwnerId
-        if (owner < 0) return MonitorOwner.Held(emptyList())
-        val held = threads.getThreadInfo(longArrayOf(owner), DEPTH).firstOrNull() ?: return MonitorOwner.Held(emptyList())
-        return MonitorOwner.Held(held.stackTrace.map { it.className + "." + it.methodName })
+        if (owner < 0) return MonitorOwner.Held(emptyList(), MonitorEvidence.Held(lock, "none named (owner ${info.lockOwnerName})", emptyList()))
+        val held =
+            threads.getThreadInfo(longArrayOf(owner), HOLDER_DEPTH).firstOrNull()
+                ?: return MonitorOwner.Held(emptyList(), MonitorEvidence.Held(lock, "ended before it could be read", emptyList()))
+        return MonitorOwner.Held(
+            held.stackTrace.map { it.className + "." + it.methodName },
+            MonitorEvidence.Held(lock, held.threadName, held.stackTrace.take(REPORTED_FRAMES).map { it.toString() }),
+        )
     }
+
+    private fun evidenceOf(monitor: MonitorOwner): MonitorEvidence =
+        when (monitor) {
+            MonitorOwner.NoJavaMonitor -> MonitorEvidence.Unknown
+            is MonitorOwner.Held -> monitor.evidence
+        }
 
     private fun threadIdOf(name: String): Long? =
         Thread
