@@ -70,8 +70,19 @@ class Staging(
         own?.trim()
     }
 
-    /** A chain over this memory to build one write in ([com.ditchoom.io.write] with a builder); sealed, its runs leave as they are. */
-    fun chain(): ChainedWriteBuffer = ChainedWriteBuffer(pool)
+    /**
+     * A chain over this memory to build one write in ([com.ditchoom.io.write] with a builder); sealed, its runs leave as they are.
+     * After [close] the chain is over a pool that keeps no run (a chain's runs go back to its pool, not through [giveBack]), so
+     * a write built on a link that has ended frees its memory to the factory when the write is over.
+     */
+    fun chain(): ChainedWriteBuffer =
+        if (own != null && life.load() === Life.Closed) {
+            ChainedWriteBuffer(
+                BufferPool(threadingMode = ThreadingMode.MultiThreaded, maxPoolSize = 0, defaultBufferSize = STAGING_BYTES, factory = memory),
+            )
+        } else {
+            ChainedWriteBuffer(pool)
+        }
 
     /** [value] encoded, ready to read; what [encoder] throws is thrown unchanged. */
     fun <T> encoded(

@@ -158,9 +158,14 @@ class SeatReaderUnreadTest {
     @Test
     fun aRawBufferGivenBackTwiceFailsLoudly() {
         val source = ReadBufferSource(TcpConfig.client(TransportConfig.Default.leaked()))
-        val buffer = source.takeRaw(1024.bytes)
-        source.giveBackRaw(buffer)
-        assertFailsWith<RawReleaseException> { source.giveBackRaw(buffer) }
+        try {
+            val buffer = source.takeRaw(1024.bytes)
+            source.giveBackRaw(buffer)
+            assertFailsWith<RawReleaseException> { source.giveBackRaw(buffer) }
+        } finally {
+            // The pool keeps the buffer idle until its connection ends: this source's end gives it back to the factory.
+            source.close()
+        }
     }
 
     /**
@@ -191,6 +196,8 @@ class SeatReaderUnreadTest {
         val rawPool = bytesPerRound(raw)
         val handlePool = bytesPerRound(handles)
         println("bytes per $READS reads: no pool $noPool, raw $rawPool, handles $handlePool")
+        // The pool keeps its chunks idle until its connection ends: this source's end gives them back to the factory.
+        source.close()
         assertEquals(noPool, rawPool, "bytes per $READS raw reads with an unread rest, against one reused chunk")
     }
 
