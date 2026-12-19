@@ -822,6 +822,8 @@ allprojects {
             if (leakKitOn) {
                 sourceSets.matching { it.name == "jvmTest" }.configureEach {
                     kotlin.srcDir(kit.dir("withKit/jvmTest/kotlin"))
+                    // A module's tests of what only the kit can see (a caller's pooled payload handed to a write, and what the library does with it).
+                    kotlin.srcDir(project.layout.projectDirectory.dir("src/jvmLeakKitTest/kotlin"))
                     dependencies {
                         implementation("com.ditchoom:buffer-testkit:${leakKitBufferVersion.get()}")
                         implementation("org.junit.platform:junit-platform-launcher:1.11.4")
