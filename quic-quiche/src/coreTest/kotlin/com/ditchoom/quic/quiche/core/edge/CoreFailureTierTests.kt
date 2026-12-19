@@ -52,24 +52,25 @@ class CoreFailureTierTests {
 
             val failure =
                 assertFailsWith<IllegalStateException> {
-                    val op =
-                        ReadOp(
-                            broken.streamId,
-                            connection.deadlines,
-                            rig.conn,
-                            // An edge of its own: the planted buffer the read keeps must not reach the other stream's reads.
-                            EdgeState(
-                                BufferFactory.Default.allocate(ALPN_BYTES.bytes),
-                                TraceCapture.Off,
-                                TicketHome.NotKept,
-                                ChainHome.NotKept,
-                                watch = EdgeWatch(Clocks.System.marks),
-                            ),
-                            StreamReads(),
-                            Reuse.Once,
-                        ).arm(Duration.INFINITE, ThrowingFactory(planted))
-                    rig.conn.submit(op)
-                    op.answer()
+                    // An edge of its own: the planted buffer the read keeps must not reach the other stream's reads.
+                    val own =
+                        EdgeState(
+                            BufferFactory.Default.allocate(ALPN_BYTES.bytes),
+                            TraceCapture.Off,
+                            TicketHome.NotKept,
+                            ChainHome.NotKept,
+                            watch = EdgeWatch(Clocks.System.marks),
+                        )
+                    try {
+                        val op =
+                            ReadOp(broken.streamId, connection.deadlines, rig.conn, own, StreamReads(), Reuse.Once)
+                                .arm(Duration.INFINITE, ThrowingFactory(planted))
+                        rig.conn.submit(op)
+                        op.answer()
+                    } finally {
+                        // The failed read kept its buffer on this edge for the edge's next read: the edge never ends, so it lets go.
+                        own.reads.close()
+                    }
                 }
             assertTrue(failure === planted || failure.cause === planted, "the caller got the planted exception: $failure")
 
