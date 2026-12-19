@@ -1,8 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.End
 import com.ditchoom.quic.QuicStream
@@ -100,13 +101,13 @@ class ReceiverBackpressureTests {
                     val slowStream = slow.openStream().getOrElse { fail("not opened: $it") }
                     val fastStream = fast.openStream().getOrElse { fail("not opened: $it") }
                     val slowQueued = AtomicLong()
-                    val chunk = BufferPool.io.allocate(CHUNK.bytes)
+                    val chunk = BufferFactory.Default.allocate(CHUNK.bytes)
                     val slowWriter =
                         launch(Dispatchers.Default) {
                             // The marker goes alone, acknowledged by the server's first read, so the pattern starts after it.
                             slowStream.send.seam.write(byteOf(SLOW))
                             kotlinx.coroutines.delay(MARKER_ALONE_MS)
-                            val mine = BufferPool.io.allocate(CHUNK.bytes)
+                            val mine = BufferFactory.Default.allocate(CHUNK.bytes)
                             while (slowQueued.get() < SLOW_TOTAL) {
                                 pattern(mine, slowQueued.get())
                                 if (slowStream.send.seam.write(mine) !== StreamWrite.Written) return@launch
@@ -179,7 +180,7 @@ class ReceiverBackpressureTests {
         }
 
         fun byteOf(value: Byte) =
-            BufferPool.io.allocate(1.bytes).apply {
+            BufferFactory.Default.allocate(1.bytes).apply {
                 writeByte(value)
                 resetForRead()
             }

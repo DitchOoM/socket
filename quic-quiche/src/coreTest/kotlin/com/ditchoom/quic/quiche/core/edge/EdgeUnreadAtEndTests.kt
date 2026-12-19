@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -32,7 +34,7 @@ class EdgeUnreadAtEndTests {
     fun aStreamWhoseBytesAReadStillHoldsStaysUnreadUntilTheReadReturns() {
         val edge =
             EdgeState(
-                BufferPool.io.allocate(ALPN.bytes),
+                BufferFactory.Default.allocate(ALPN.bytes),
                 TraceCapture.Off,
                 TicketHome.NotKept,
                 ChainHome.NotKept,
@@ -51,7 +53,7 @@ class EdgeUnreadAtEndTests {
     fun aReadWhoseCallerTookItsBytesBeforeTheEndWasPublishedLeavesNothingUnread() {
         val edge =
             EdgeState(
-                BufferPool.io.allocate(ALPN.bytes),
+                BufferFactory.Default.allocate(ALPN.bytes),
                 TraceCapture.Off,
                 TicketHome.NotKept,
                 ChainHome.NotKept,
@@ -76,7 +78,7 @@ class EdgeUnreadAtEndTests {
 
     private fun edgeState() =
         EdgeState(
-            BufferPool.io.allocate(ALPN.bytes),
+            BufferFactory.Default.allocate(ALPN.bytes),
             TraceCapture.Off,
             TicketHome.NotKept,
             ChainHome.NotKept,

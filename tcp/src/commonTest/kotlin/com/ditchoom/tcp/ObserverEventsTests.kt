@@ -165,9 +165,19 @@ class ObserverEventsTests {
                     ).orReturn { fail("not bound: $it") }
             try {
                 coroutineScope {
-                    val serving = launch { server.serve { throw bug } }
+                    val clients = ClientsHold()
+                    val serving =
+                        launch {
+                            server.serve {
+                                clients.awaitAClient()
+                                throw bug
+                            }
+                        }
                     repeat(2) {
-                        connectTcp(Dial(LOOPBACK, server.port)) { readEach { } }.orReturn { fail("not connected: $it") }
+                        connectTcp(Dial(LOOPBACK, server.port)) {
+                            clients.holds()
+                            readEach { }
+                        }.orReturn { fail("not connected: $it") }
                     }
                     serving.cancelAndJoin()
                 }

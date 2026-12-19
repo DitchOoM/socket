@@ -293,6 +293,10 @@ private class DemultiplexingUdpSocket(
         // Closing the socket makes the in-flight receive return Closed, which ends the reader, which
         // closes both branches. Cancelling the reader directly would race that teardown.
         channel.close()
+        // A closed channel still holds what it buffered, for a consumer to read: the socket is closed, so no consumer is
+        // owed those, and a pooled payload nobody takes is a run of the pool never returned.
+        quicInbox.closeFreeing { it.payload.freeIfNeeded() }
+        nonQuicInbox.closeFreeing { it.datagram.payload.freeIfNeeded() }
     }
 
     /**
@@ -327,13 +331,27 @@ private class DemultiplexingUdpSocket(
         ) = sendLock.withLock { channel.send(payload, to, options) }
 
         override fun close() {
-            // NOT the socket: the QUIC listener's shutdown must not take the media path down with it.
-            quicInbox.close()
+            // NOT the socket: the QUIC listener's shutdown must not take the media path down with it. What the branch
+            // buffered has no consumer once its stack detached: freed here, not left in the channel for ever.
+            quicInbox.closeFreeing { it.payload.freeIfNeeded() }
         }
     }
 
     init {
         // Last: every branch and the send lock must exist before the reader can route into them.
         scope.launch { readLoop() }
+    }
+}
+
+/**
+ * Closes this channel, then takes every element it still buffers and hands each to [free]: each element goes to exactly one of
+ * this and a consumer reading at the same time, and the reader's own later sends fail on the closed channel, so none is left.
+ */
+private inline fun <T> Channel<T>.closeFreeing(free: (T) -> Unit) {
+    close()
+    while (true) {
+        val taken = tryReceive()
+        if (!taken.isSuccess) return
+        free(taken.getOrThrow())
     }
 }

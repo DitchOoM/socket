@@ -397,7 +397,8 @@ internal open class NodeSocket(
             return
         }
         val clock = config.clocks.monotonic
-        val limit = goodbyeLimit(writePolicy)
+        // The limit counts from this close, read here: read in the coroutine it would be read whenever the timer's turn came.
+        val until = clock.now().after(goodbyeLimit(writePolicy))
         // Whatever the open socket listened for is replaced: reads have their end, and what arrives now is dropped, not kept.
         socket.removeAllListeners()
         socket.on("data") { _ -> }
@@ -407,7 +408,7 @@ internal open class NodeSocket(
         ending =
             Ending.Draining(
                 closeTimers.launch {
-                    clock.sleepUntil(clock.now().after(limit))
+                    clock.sleepUntil(until)
                     release(socket, reset = false)
                 },
             )

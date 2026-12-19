@@ -1,9 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
@@ -189,7 +190,7 @@ class WriteCancellationTests {
         }
 
     private fun buffer(size: Int): PlatformBuffer =
-        BufferPool.io.allocate(size.bytes).apply {
+        BufferFactory.Default.allocate(size.bytes).apply {
             repeat(size) { writeByte(it.toByte()) }
             resetForRead()
         }

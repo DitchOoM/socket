@@ -1,8 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeBytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.quic.Gone
@@ -329,7 +330,7 @@ class CorePublicSurfaceTests {
     }
 
     private fun bytes(content: ByteArray): ReadBuffer =
-        BufferPool.io.allocate(content.size.bytes).apply {
+        BufferFactory.Default.allocate(content.size.bytes).apply {
             writeBytes(content)
             resetForRead()
         }
