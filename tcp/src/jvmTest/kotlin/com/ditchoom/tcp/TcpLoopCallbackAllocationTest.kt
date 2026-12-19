@@ -63,7 +63,12 @@ class TcpLoopCallbackAllocationTest {
                     // The loop's thread allocates while the client's round trips drive it; the client's own bytes are not this thread's.
                     smallest = minOf(smallest, AllocationWindows.bytesOn(id) { repeat(ROUNDS) { roundTrip() } })
                 }
-                AllocationWindows.assertLoopBytes(0L, smallest, ROUNDS, "bytes the loop thread allocated over $ROUNDS echoes (smallest window)")
+                AllocationWindows.assertLoopBytes(
+                    0L,
+                    smallest,
+                    ROUNDS,
+                    "bytes the loop thread allocated over $ROUNDS echoes (smallest window)",
+                )
             } finally {
                 wire.close()
             }

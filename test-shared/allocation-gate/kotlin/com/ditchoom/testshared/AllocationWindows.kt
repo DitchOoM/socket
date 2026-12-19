@@ -86,6 +86,7 @@ object AllocationWindows {
         }
         throw AssertionError("every one of $windows windows allocated: $last", last)
     }
+
     /**
      * What the JDK's own selector allocates on a loop thread for each ready event, which no code of ours can remove: every JDK
      * selector (epoll, kqueue, wepoll; JDK 25) keys its channels by a `Map<Integer, SelectionKeyImpl>` and boxes the descriptor to
@@ -121,7 +122,9 @@ object AllocationWindows {
             SelectorBoxing.OnEveryReady -> {
                 val over = measured - expected
                 if (over < 0 || over % BOX_BYTES != 0L || over > operations * BOX_BYTES) {
-                    throw AssertionError("$what: expected <$expected> plus whole selector boxes (16 B each, at most $operations) but was <$measured>")
+                    throw AssertionError(
+                        "$what: expected <$expected> plus whole selector boxes (16 B each, at most $operations) but was <$measured>",
+                    )
                 }
             }
         }
