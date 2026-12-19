@@ -6,8 +6,6 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.DatagramLink
-import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -23,15 +21,10 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketClosed
 import com.ditchoom.quic.quiche.core.udp.toPathKey
-import com.ditchoom.quic.quiche.link.NativeLinks
-import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.udp.DatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.LinkSpec
-import com.ditchoom.udp.Opened
 import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -93,7 +86,7 @@ class CoreServeFailureTests {
         var pollerCloses = 0
         var configFrees = 0
         var fdCloses = 0
-        var linkCloses = 0
+        val links = CountingLinks()
         var ioCloses = 0
         var failConfiguring = false
         val factory =
@@ -109,7 +102,7 @@ class CoreServeFailureTests {
         }
 
         /** The server's one socket, closed through whichever lane opened it: a descriptor of the shim, or a link of the engine. */
-        val socketCloses: Int get() = fdCloses + linkCloses
+        val socketCloses: Int get() = fdCloses + links.closes
 
         private val countingShim =
             object : NetShim by shim {
@@ -121,35 +114,6 @@ class CoreServeFailureTests {
                 override fun close(fd: Int): Int {
                     fdCloses++
                     return shim.close(fd)
-                }
-            }
-
-        /** The stack's links, each of which counts its close; the engine opens as it always does. */
-        private val countingLinks: () -> NativeLinks = {
-            val real = nativeLinks()
-            if (real !is NativeLinks.Engine) {
-                real
-            } else {
-                NativeLinks.Engine(
-                    object : DatagramEngine {
-                        override fun open(spec: LinkSpec): Opened =
-                            when (val opened = real.engine.open(spec)) {
-                                is Opened.Link -> opened.copy(link = countingLink(opened.link))
-                                is Opened.Refused -> opened
-                            }
-                    },
-                    real.probe,
-                    real.watch,
-                    real.clients,
-                )
-            }
-        }
-
-        private fun countingLink(inner: DatagramLink): DatagramLink =
-            object : DatagramLink by inner {
-                override fun close(): LinkClosed {
-                    linkCloses++
-                    return inner.close()
                 }
             }
 
@@ -193,7 +157,7 @@ class CoreServeFailureTests {
                     // Address validation gives the server its token keys, which its memory hold frees with the rest.
                     config = ServerConfig(addressValidation = AddressValidation.Retry()),
                     driver = LoopDriver.Caller,
-                    links = countingLinks,
+                    links = links.links,
                     stack = NetStack.Native(countingShim, (testNetStack as NetStack.Native).waits),
                 )
             }

@@ -19,7 +19,7 @@ import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.core.testing.assumeCoreOwnsClientSocket
+import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -118,21 +118,22 @@ class CoreConnectSetupFailureTests {
                 setOf(FreeCountingFactory.Site.EdgeMemory, FreeCountingFactory.Site.SockAddr, FreeCountingFactory.Site.ConnectArgs),
             )
         private val shim: NetShim
-        private val socketCloses = AtomicInteger()
+        private val fdCloses = AtomicInteger()
+        private val links = CountingLinks()
         val loops: LoopSet
 
         init {
-            assumeCoreOwnsClientSocket()
+            assumeNativeStack()
             val native = testNetStack as NetStack.Native
             shim = native.shim
             val counting =
                 object : NetShim by shim {
                     override fun close(fd: Int): Int {
-                        socketCloses.incrementAndGet()
+                        fdCloses.incrementAndGet()
                         return shim.close(fd)
                     }
                 }
-            loops = LoopSet(LOOPS, stack = NetStack.Native(counting, native.waits))
+            loops = LoopSet(LOOPS, stack = NetStack.Native(counting, native.waits), links = links.links)
             rigs.add(this)
         }
 
@@ -188,7 +189,7 @@ class CoreConnectSetupFailureTests {
         }
 
         fun assertReleasedOnce(vararg expected: FreeCountingFactory.Site) {
-            assertEquals(ATTEMPTS, socketCloses.get(), "each connect's socket is closed once")
+            assertEquals(ATTEMPTS, fdCloses.get() + links.closes, "each connect's socket is closed once, as a descriptor of the shim or as a link of the engine")
             assertEquals(1, loops.countsOfStarted().size, "loops started: a failed connect kept its seat on the first")
             val buffers = factory.edgeBuffers()
             for (site in listOf(*expected, FreeCountingFactory.Site.EdgeMemory)) {

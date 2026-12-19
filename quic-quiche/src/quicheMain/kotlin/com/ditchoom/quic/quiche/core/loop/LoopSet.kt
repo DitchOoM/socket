@@ -76,6 +76,8 @@ internal class LoopSet(
     private val starter: (Loop, String) -> LoopStart = ::startLoop,
     /** Which loop takes a new connection. */
     private val placing: LoopPlacing = placingOfThisRuntime,
+    /** The links a socket on a loop of this set can be opened as: the platform's, which a test wraps to count what its sockets do. */
+    private val links: () -> NativeLinks = ::nativeLinks,
 ) : Loops {
     private val slots = AtomicArray(Array<Slot>(size) { Slot.Unstarted })
 
@@ -181,6 +183,7 @@ internal class LoopSet(
                             val count = if (it == 0) datagrams.sendLimits.maxDatagrams else datagrams.laneLimits.maxDatagrams
                             memory.need(NativeIo.SEND_RECORD * count) { return memory.freed(Placement.NotJdkMemory) }
                         },
+                        links,
                     )
             }
         val copies = List(LoopMemory.COPY_SLOTS) { memory.need(datagrams.bytes) { return memory.freed(Placement.NotJdkMemory) } }
