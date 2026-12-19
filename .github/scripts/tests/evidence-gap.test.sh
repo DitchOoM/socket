@@ -73,6 +73,15 @@ mkdir -p "$tmp/names/m/build/core-flight/EchoTests"
 python3 -I "$script" --root "$tmp/names" >"$tmp/out" 2>&1
 check "a [jvm] suffix finds the bundle of its method" $?
 
+# a bundle written for an unnamed test is not this test's, and the gap says where it is
+tree unnamed/m mainThreadSafetyTest com.example.MainLikeTests rounds failure
+mkdir -p "$tmp/unnamed/m/build/core-flight/unnamed"
+: >"$tmp/unnamed/m/build/core-flight/unnamed/test-0.failure.txt"
+python3 -I "$script" --root "$tmp/unnamed" >"$tmp/out" 2>&1
+[ $? -eq 1 ]; check "a bundle under unnamed/ does not cover the failed test" $?
+grep -q 'core-flight/unnamed/ holds one' "$tmp/out"
+check "the gap says the bundle is under unnamed/" $?
+
 # a JS or Native failure is not read (no listener there)
 tree js/m jsNodeTest com.example.JsTests broken failure
 tree native/m macosArm64Test com.example.NativeTests broken failure
