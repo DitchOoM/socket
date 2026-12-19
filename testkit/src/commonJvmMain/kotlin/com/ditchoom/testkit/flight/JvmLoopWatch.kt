@@ -21,6 +21,12 @@ internal sealed interface MonitorOwner {
     /** The thread is not blocked on a Java monitor, or the JVM names no object: a lock of the JVM itself. */
     data object NoJavaMonitor : MonitorOwner
 
+    /**
+     * The wait ended between the first look at the loop's thread and the read of the holder: the lock was held for an instant,
+     * and nothing can say what for. A wait that lasts is seen again by a later look.
+     */
+    data object Released : MonitorOwner
+
     /** A Java monitor held by a thread whose stack is [frames] (empty where the holder is not known). */
     class Held(
         val frames: List<String>,
@@ -116,6 +122,9 @@ internal object LoopSampler {
 
     @Volatile private var thread: Thread? = null
 
+    /** Runs between the look at a blocked loop and the read of the monitor's holder: a test forces the holder to move on here. */
+    @Volatile internal var betweenReads: () -> Unit = {}
+
     /** How often it looks: a look reads the stacks of the loops' threads only. */
     private const val EVERY_NANOS = 2_000_000L
     private const val DEPTH = 40
@@ -148,7 +157,7 @@ internal object LoopSampler {
         }
     }
 
-    private fun look(seen: (BlockedOnLoop) -> Unit) {
+    internal fun look(seen: (BlockedOnLoop) -> Unit) {
         val names = LateLoops.running().map { it.name }
         if (names.isEmpty()) return
         val idsNow = LongArray(names.size)
@@ -181,18 +190,28 @@ internal object LoopSampler {
         val lock = info.lockInfo?.toString() ?: return MonitorOwner.NoJavaMonitor
         val owner = info.lockOwnerId
         if (owner < 0) return MonitorOwner.Held(emptyList(), MonitorEvidence.Held(lock, "none named (owner ${info.lockOwnerName})", emptyList()))
-        val held =
-            threads.getThreadInfo(longArrayOf(owner), HOLDER_DEPTH).firstOrNull()
-                ?: return MonitorOwner.Held(emptyList(), MonitorEvidence.Held(lock, "ended before it could be read", emptyList()))
+        betweenReads()
+        // One read of both threads: the JVM takes every stack of a call at one safepoint, so the holder's stack is what it was
+        // while the loop's thread waited. Read apart, a holder that took the lock to load a class has gone back to its own work
+        // by the time its stack is read, and the wait looks like a lock held for work.
+        val both = threads.getThreadInfo(longArrayOf(info.threadId, owner), HOLDER_DEPTH)
+        val waiting = both[0]
+        val holder = both[1]
+        if (waiting == null || holder == null || waiting.threadState != Thread.State.BLOCKED || waiting.lockInfo?.toString() != lock ||
+            waiting.lockOwnerId != owner
+        ) {
+            return MonitorOwner.Released
+        }
         return MonitorOwner.Held(
-            held.stackTrace.map { it.className + "." + it.methodName },
-            MonitorEvidence.Held(lock, held.threadName, held.stackTrace.take(REPORTED_FRAMES).map { it.toString() }),
+            holder.stackTrace.map { it.className + "." + it.methodName },
+            MonitorEvidence.Held(lock, holder.threadName, holder.stackTrace.take(REPORTED_FRAMES).map { it.toString() }),
         )
     }
 
     private fun evidenceOf(monitor: MonitorOwner): MonitorEvidence =
         when (monitor) {
             MonitorOwner.NoJavaMonitor -> MonitorEvidence.Unknown
+            MonitorOwner.Released -> MonitorEvidence.Unknown
             is MonitorOwner.Held -> monitor.evidence
         }
 
