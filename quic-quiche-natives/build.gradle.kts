@@ -1,3 +1,5 @@
+import com.ditchoom.conventions.LayerExtension
+import com.ditchoom.conventions.LayerGroup
 import com.vanniktech.maven.publish.JavaLibrary
 import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
@@ -6,7 +8,10 @@ import com.vanniktech.maven.publish.SourcesJar
 plugins {
     alias(libs.plugins.maven.publish) apply false
     alias(libs.plugins.ktlint)
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Engines)
 
 // The quiche libraries com.ditchoom:quic loads on a JVM, one artifact per host, so an app ships the hosts it runs
 // on. Each jar holds META-INF/native/<host>/, where HostNatives (quic) looks; `quic-quiche-natives-all` depends on
@@ -30,6 +35,7 @@ subprojects {
     apply(plugin = "java-library")
     apply(plugin = "com.vanniktech.maven.publish")
     apply(plugin = "signing")
+    apply(plugin = "com.ditchoom.conventions")
 
     repositories { mavenCentral() }
 
@@ -89,6 +95,10 @@ subprojects {
 
 for (host in hosts) {
     project(":quic-quiche-natives:$host") {
+        extensions.getByType<LayerExtension>()(LayerGroup.Engines) {
+            // The datagram engine's library of the host, which QUIC runs on (runtimeOnly): its own artifact, beside quiche's.
+            if (host != "windows-x64") mayUse(":udp-natives:$host")
+        }
         // The datagram engine's library of the host, which QUIC runs on: its own artifact, beside quiche's. Windows has none.
         if (host != "windows-x64") dependencies.add("runtimeOnly", project(":udp-natives:$host"))
         val libDir = quic.projectDir.resolve("libs/quiche/$host/lib")
@@ -110,6 +120,12 @@ for (host in hosts) {
 }
 
 project(":quic-quiche-natives:all") {
+    extensions.getByType<LayerExtension>()(LayerGroup.Engines) {
+        for (host in hosts) {
+            // :all brings every host artifact (runtimeOnly), so an application ships all of them with one dependency.
+            mayUse(":quic-quiche-natives:$host")
+        }
+    }
     dependencies {
         for (host in hosts) add("runtimeOnly", project(":quic-quiche-natives:$host"))
     }

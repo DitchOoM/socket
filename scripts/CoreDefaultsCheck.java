@@ -1961,7 +1961,7 @@ public class CoreDefaultsCheck {
         if (UNPUBLISHED.contains(parts[0]) || !path.endsWith(".kt")) return false;
         int src = parts[0].equals("src") ? 0 : 1;
         if (parts[0].equals("docs") || parts[0].equals("scripts") || parts[0].equals("tools") || parts[0].startsWith(".")) return false;
-        // The same rule as align-modules.py's main_set: every source set but a test one and its few non-shipping helpers.
+        // The same source sets as the layering plugin's checkSplitPackages: every set but a test one and its few non-shipping helpers.
         return parts.length >= src + 4 && parts[src].equals("src") && parts[src + 2].equals("kotlin")
             && !parts[src + 1].contains("Test") && !NOT_SHIPPED_SETS.contains(parts[src + 1]);
     }
@@ -1985,8 +1985,9 @@ public class CoreDefaultsCheck {
     }
 
     /**
-     * package: an `.internal` or `.core` package holds no public top-level declaration, and one module owns a package. An
-     * opt-in marker does not make a declaration less public here: it is in the ABI, so its package is too.
+     * package: an `.internal` or `.core` package holds no public top-level declaration. An opt-in marker does not make a
+     * declaration less public here: it is in the ABI, so its package is too. That one module owns a package is not checked
+     * here: the layering plugin's `checkSplitPackages` task (build-logic/conventions) does, over the same source sets.
      */
     /** The files :http3 had before :socket-http3 merged into it: frames, error codes, field sections and QPACK's state. */
     static final Set<String> HTTP3_WIRE = Set.of(
@@ -1996,28 +1997,14 @@ public class CoreDefaultsCheck {
         "QpackFieldSectionPrefix.kt", "QpackHuffman.kt", "QpackInsertCount.kt", "QpackInstructions.kt",
         "QpackPrefixedInteger.kt", "QpackStaticTable.kt", "QpackStringLiteral.kt", "ReadBufferViewCodec.kt", "VarIntCodec.kt");
 
-    /**
-     * Packages two modules may hold on purpose. None: one package is one module's, and `scripts/reorg/align-modules.py --check`
-     * (the repo-shape gate, run by compile-everything.sh and CI) reads the same source sets with the same exclusions as
-     * [inPackageScope], so the two cannot disagree on what a split is.
-     */
-    static final Set<String> SPLIT_PACKAGES = Set.of();
-
     static List<Finding> rulePackage(List<Source> sources) {
         List<Finding> out = new ArrayList<>();
-        Map<String, String> owners = new HashMap<>();
         for (Source source : sources) {
             if (!inPackageScope(source.path())) continue;
             String code = strip(source.text());
             Matcher named = PACKAGE.matcher(code);
             if (!named.find()) continue;
             String pkg = named.group(1);
-            int line = 1 + (int) code.substring(0, named.start()).chars().filter(c -> c == '\n').count();
-            String module = source.path().startsWith("src/") ? "the root module" : source.path().substring(0, source.path().indexOf('/'));
-            String owner = owners.putIfAbsent(pkg, module);
-            if (owner != null && !owner.equals(module) && !SPLIT_PACKAGES.contains(pkg)) {
-                out.add(new Finding(source.path(), line, "package", pkg + " is also a package of " + owner));
-            }
             if (!HIDDEN_PACKAGE.matcher(pkg).find()) continue;
             Matcher m = TOP_LEVEL.matcher(code);
             while (m.find()) {
@@ -2040,18 +2027,7 @@ public class CoreDefaultsCheck {
             List.of(new Source(in, hidden + "@InternalSocketApi object Open")),
             List.of(new Source("src/seatShared/kotlin/A.kt", "package com.ditchoom.socket.internal\nconst val OPEN = 1")),
             List.of(new Source("network-monitor/src/appleNativeImpl/kotlin/A.kt", "package com.ditchoom.network.internal\nactual val open = 1")),
-            List.of(new Source("quic-quiche/src/quicheMain/kotlin/A.kt", "package com.ditchoom.quic.quiche.core.edge\ndata class Open(val a: Int)")),
-            List.of(new Source(in, "package com.ditchoom.socket\ninternal class A"),
-                new Source("network-monitor/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\ninternal class B")),
-            List.of(new Source("trace/src/commonMain/kotlin/A.kt", "package com.ditchoom.trace\nclass A"),
-                new Source("testkit/src/commonMain/kotlin/B.kt", "package com.ditchoom.trace\nclass B")),
-            List.of(new Source(in, "package com.ditchoom.tcp\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.tcp\nclass Other")),
-            List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
-            List.of(new Source("sans-io/src/commonMain/kotlin/com/ditchoom/sansio/Unfinished.kt", "package com.ditchoom.transport\ninterface Unfinished"),
-                new Source("src/commonMain/kotlin/com/ditchoom/transport/Owned.kt", "package com.ditchoom.transport\ninterface Owned")),
-            List.of(new Source("src/commonMain/kotlin/com/ditchoom/transport/Owned.kt", "package com.ditchoom.transport\ninterface Owned"),
-                new Source("sans-io/src/appleMain/kotlin/com/ditchoom/sansio/Unfinished.kt", "package com.ditchoom.transport\ninterface Unfinished")),
-            List.of(new Source(in, "package com.ditchoom.transport.sansio\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.transport.sansio\nclass Other")));
+            List.of(new Source("quic-quiche/src/quicheMain/kotlin/A.kt", "package com.ditchoom.quic.quiche.core.edge\ndata class Open(val a: Int)")));
         for (List<Source> sources : planted) {
             if (rulePackage(sources).stream().noneMatch(f -> f.rule().equals("package"))) {
                 System.err.println("SELFTEST: rule package missed " + sources);
@@ -2061,11 +2037,8 @@ public class CoreDefaultsCheck {
         List<List<Source>> clean = List.of(
             List.of(new Source(in, hidden + "internal class Hidden {\n    class Nested\n    fun f() = 1\n}\nprivate fun g() = 2\n@PublishedApi\ninternal val h = 3")),
             List.of(new Source(in, hidden + "/**\nclass InAComment\n*/\ninternal sealed interface Hidden\n@Suppress(\"x\") internal expect fun f(): Int")),
-            List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
             List.of(new Source(in, "package com.ditchoom.socket.internals\nclass Open")),
-            List.of(new Source("src/jvmTest/kotlin/A.kt", hidden + "class ATest")),
-            List.of(new Source("quic-quiche/src/commonMain/kotlin/A.kt", "package com.ditchoom.quic.quiche\nclass A"),
-                new Source("quic-quiche-sim/src/main/kotlin/B.kt", "package com.ditchoom.quic.quiche\nclass B")));
+            List.of(new Source("src/jvmTest/kotlin/A.kt", hidden + "class ATest")));
         for (List<Source> sources : clean) {
             List<Finding> found = rulePackage(sources);
             if (!found.isEmpty()) {

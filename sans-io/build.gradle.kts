@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,16 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Vocabulary) {
+    // End, Failure, EndCode and Limit are in the contract signatures; api
+    mayUse(":outcome")
+    // the buffer types are in the contract signatures; api
+    mayUsePublished("com.ditchoom:buffer")
+    // ByteSegments (Inlet.keep, Outlet.link) is buffer-pool owned bytes; api
+    mayUsePublished("com.ditchoom:buffer-pool")
 }
 
 // :sans-io (com.ditchoom:sans-io, package com.ditchoom.sansio): the protocol contract every machine and every transport

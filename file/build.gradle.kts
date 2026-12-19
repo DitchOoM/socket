@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,7 +7,10 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Engines)
 
 // :file (com.ditchoom:file, package com.ditchoom.file): files as a sibling of transport, on the shared I/O layer. The contract only
 // (F4 of the files-on-the-loop design): FilePath, FilePosition, FileSystem and the typed handles ReadScope / WriteScope / AppendScope, the

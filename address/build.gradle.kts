@@ -1,3 +1,5 @@
+import com.ditchoom.conventions.LayerGroup
+import com.ditchoom.conventions.RuntimeGraphPolicy
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +8,12 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Vocabulary) {
+    // The runtime graph of the published library is the Kotlin standard library and nothing else (as buffer's verifyRuntimeGraph).
+    runtimeGraph(RuntimeGraphPolicy.KotlinStdlibOnly)
 }
 
 // :address (com.ditchoom:address, package com.ditchoom.address): the one place an IP endpoint is spelled. Port, LocalPort,
@@ -92,48 +100,6 @@ kotlin {
         }
     }
 }
-
-// The runtime graph of the published library is the Kotlin standard library and nothing else (as buffer's
-// verifyRuntimeGraph). Fails on any other component in any main-source-set graph, so a dependency cannot arrive unnoticed.
-val verifyRuntimeGraph by tasks.registering {
-    group = "verification"
-    description = "Fails if any main runtime graph of :address has a dependency beyond kotlin-stdlib."
-    val mainGraphs = Regex("^(jvm|release|js|wasmJs|ios|macos|tvos|watchos|linux)\\w*(RuntimeClasspath|CompileKlibraries)$")
-    val skipped = Regex("Test|Benchmark")
-    val graphs =
-        configurations
-            .filter { it.isCanBeResolved && mainGraphs.matches(it.name) && !skipped.containsMatchIn(it.name) }
-            .map { config ->
-                config.name to
-                    provider {
-                        config.incoming.resolutionResult.allComponents
-                            .filter { it.id !is org.gradle.api.artifacts.component.ProjectComponentIdentifier }
-                            .mapNotNull { it.moduleVersion }
-                            .map { "${it.group}:${it.name}" }
-                            .sorted()
-                    }
-            }
-    doLast {
-        val violations = mutableListOf<String>()
-        graphs.forEach { (name, components) ->
-            components.get().forEach { module ->
-                // kotlin-dom-api-compat is added by the Kotlin/JS plugin itself.
-                val allowed =
-                    module.startsWith("org.jetbrains.kotlin:kotlin-stdlib") ||
-                        module == "org.jetbrains.kotlin:kotlin-dom-api-compat" ||
-                        module == "org.jetbrains:annotations"
-                if (!allowed) violations += "$name: $module"
-            }
-        }
-        check(graphs.isNotEmpty()) { "verifyRuntimeGraph found no runtime graph to check; its configuration filter is stale." }
-        check(violations.isEmpty()) {
-            "A runtime dependency beyond kotlin-stdlib reached :address:\n" +
-                violations.joinToString("\n") { "  $it" }
-        }
-        println("verifyRuntimeGraph: ${graphs.size} graphs checked (${graphs.joinToString { it.first }})")
-    }
-}
-tasks.named("check") { dependsOn(verifyRuntimeGraph) }
 
 // The allocation gates again with C2 off: a 0 B pass only C2's escape analysis earns shows here as bytes. Part of `check`.
 val jvmAllocationC1Test by tasks.registering(Test::class) {

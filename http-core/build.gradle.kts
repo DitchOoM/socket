@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,7 +7,10 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Protocols)
 
 // :http-core (com.ditchoom:http-core, package com.ditchoom.http): what every HTTP version shares. Method, Status and
 // HttpVersion as value classes with the registries' constants, well-known field names, request and response heads,

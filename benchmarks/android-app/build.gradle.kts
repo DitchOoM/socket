@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
@@ -21,7 +22,10 @@ plugins {
     kotlin("android")
     id("androidx.baselineprofile")
     alias(libs.plugins.ktlint)
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Support)
 
 repositories {
     google()

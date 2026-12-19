@@ -1,5 +1,13 @@
+import com.ditchoom.conventions.LayerGroup
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Support) {
+    // the #447 pool-recovery verdict is one decision shared with the Android probe; testkit keeps kotlin.test out of main
+    mayUse(":testkit")
 }
 
 /*

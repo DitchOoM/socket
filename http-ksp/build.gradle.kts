@@ -1,3 +1,5 @@
+import com.ditchoom.conventions.LayerGroup
+
 plugins {
     // No version: the Kotlin Gradle plugin jar is already on the build classpath (root applies the multiplatform
     // plugin, same jar), so the jvm plugin id is requested version-less.
@@ -5,7 +7,10 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Support)
 
 // :http-ksp (com.ditchoom:http-ksp, package com.ditchoom.http.ksp): the KSP2 processor that turns an annotated
 // `interface XApi` into the client `fun XApi(http, …): XApi` running on :http. Build-time only: no artifact of the app's

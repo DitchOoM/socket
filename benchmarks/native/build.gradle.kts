@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
 
 // Kotlin/Native benchmark executable: the same shapes as benchmarks/jvm (QUIC long-lived round trip at 64 B and 1 KiB, stream
@@ -11,6 +12,12 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
 // interleaved rounds of two builds. See docs/perf-log.md ("Native benchmark").
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Support) {
+    // UdpBenchmarks and WireBench use testkit CopiedReceive (receiveCopied)
+    mayUse(":testkit")
 }
 
 val appleTargets =

@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // The serialization compiler plugin at the catalog's Kotlin version (its tests declare @Serializable types). Not in
@@ -20,6 +21,12 @@ plugins {
     alias(libs.plugins.maven.publish)
     alias(libs.plugins.ksp)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.ClientsAndAdapters) {
+    // BodyDecoder / BodyEncoder and the Json strategies are in its signatures; api
+    mayUse(":http")
 }
 
 apply(plugin = "org.jetbrains.kotlin.plugin.serialization")

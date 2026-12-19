@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,7 +7,10 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Contracts)
 
 // :sans-io-call (com.ditchoom:sans-io-call, package com.ditchoom.sansio.call): what every protocol client shares on top
 // of the pure contract, and the part that needs kotlinx-coroutines: CallResult, the Interceptor chain, retry with

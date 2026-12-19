@@ -1,3 +1,5 @@
+import com.ditchoom.conventions.LayerGroup
+import com.ditchoom.conventions.RuntimeGraphPolicy
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.FileOutputStream
 
@@ -7,6 +9,12 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Vocabulary) {
+    // The runtime graph of the published library is the Kotlin standard library and nothing else (as buffer's verifyRuntimeGraph).
+    runtimeGraph(RuntimeGraphPolicy.KotlinStdlibOnly)
 }
 
 // :outcome (com.ditchoom:outcome, package com.ditchoom.outcome): the root of the error model every module returns and
@@ -93,48 +101,6 @@ kotlin {
         }
     }
 }
-
-// The runtime graph of the published library is the Kotlin standard library and nothing else (as buffer's
-// verifyRuntimeGraph). Fails on any other component in any main-source-set graph, so a dependency cannot arrive unnoticed.
-val verifyRuntimeGraph by tasks.registering {
-    group = "verification"
-    description = "Fails if any main runtime graph of :outcome has a dependency beyond kotlin-stdlib."
-    val mainGraphs = Regex("^(jvm|release|js|wasmJs|ios|macos|tvos|watchos|linux)\\w*(RuntimeClasspath|CompileKlibraries)$")
-    val skipped = Regex("Test|Benchmark")
-    val graphs =
-        configurations
-            .filter { it.isCanBeResolved && mainGraphs.matches(it.name) && !skipped.containsMatchIn(it.name) }
-            .map { config ->
-                config.name to
-                    provider {
-                        config.incoming.resolutionResult.allComponents
-                            .filter { it.id !is org.gradle.api.artifacts.component.ProjectComponentIdentifier }
-                            .mapNotNull { it.moduleVersion }
-                            .map { "${it.group}:${it.name}" }
-                            .sorted()
-                    }
-            }
-    doLast {
-        val violations = mutableListOf<String>()
-        graphs.forEach { (name, components) ->
-            components.get().forEach { module ->
-                // kotlin-dom-api-compat is added by the Kotlin/JS plugin itself.
-                val allowed =
-                    module.startsWith("org.jetbrains.kotlin:kotlin-stdlib") ||
-                        module == "org.jetbrains.kotlin:kotlin-dom-api-compat" ||
-                        module == "org.jetbrains:annotations"
-                if (!allowed) violations += "$name: $module"
-            }
-        }
-        check(graphs.isNotEmpty()) { "verifyRuntimeGraph found no runtime graph to check; its configuration filter is stale." }
-        check(violations.isEmpty()) {
-            "A runtime dependency beyond kotlin-stdlib reached :outcome:\n" +
-                violations.joinToString("\n") { "  $it" }
-        }
-        println("verifyRuntimeGraph: ${graphs.size} graphs checked (${graphs.joinToString { it.first }})")
-    }
-}
-tasks.named("check") { dependsOn(verifyRuntimeGraph) }
 
 // Pins what Kotlin's return-value checker flags when a call's result is ignored: a value-class return, a suspend return and
 // a suspend interface-method return are all flagged (checked on 2.4.21 and again on 2.5.0: the same set holds), an

@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -23,6 +24,18 @@ plugins {
     // default 0.0.6). The plugin resolves from the Gradle Plugin Portal.
     id("com.ditchoom.boringssl.provision")
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Engines) {
+    // the shared-port connect and serve take an AddressedDatagramChannel; the engine datapath is its UdpSocket; api
+    mayUse(":udp")
+    // the JNI/FFM binding of libditchoom_qnet and its load; the library ships in udp-natives-<host>
+    mayUse(":udp-natives")
+    // the owned loop shared parts: poller seam, port, inbox, deadlines
+    mayUse(":io-loop")
+    // UDP and QUIC are datagram transports: no runtime path of theirs, however long, may reach :tcp.
+    runtimeNeverReaches(":tcp")
 }
 
 // :quic-quiche is the QUIC engine: Cloudflare quiche on jvm, android, linux, macOS and iOS, the natives' build, and the

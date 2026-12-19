@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
@@ -12,6 +13,18 @@ plugins {
     // default 0.0.6). Provisions the BoringSSL headers the Linux TLS cinterop compiles against.
     id("com.ditchoom.boringssl.provision")
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Engines) {
+    // the owned selector loop the seat runs on (JVM and Android: NIO selector; Linux: epoll; Apple: the deadline heap)
+    mayUse(":io-loop")
+    // the unsent limit native calls on a JVM (TCP_NOTSENT_LOWAT, unsent bytes, the round trip)
+    mayUse(":tcp-natives")
+    // The transport, TCP, UDP and the I/O layers never depend on the network monitor: what joins the two is :transport-network,
+    // which they do not depend on either. A new edge from one of them to either is a red build.
+    runtimeNeverDependsOn(":network-monitor")
+    runtimeNeverDependsOn(":transport-network")
 }
 
 // :tcp -- TCP and its TLS on every platform: the owned selector loops (JVM, Android), Network.framework (Apple),

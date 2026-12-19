@@ -1,9 +1,13 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.ktlint)
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Support)
 
 // :io-loop-testkit (package com.ditchoom.io.loop.testkit): the contract every loop part passes, written once against the seams
 // and run against each implementation. PollerContract takes a poller factory and a source the poller can watch; LoopContract

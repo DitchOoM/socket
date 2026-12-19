@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,12 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Protocols) {
+    // the HTTP message and codec types HTTP/1.1 speaks; api
+    mayUse(":http-core")
 }
 
 // :http1 (com.ditchoom:http1, package com.ditchoom.http.h1): the HTTP/1.1 wire (RFC 9112). Request and response head

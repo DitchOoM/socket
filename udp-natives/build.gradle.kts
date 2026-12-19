@@ -1,3 +1,5 @@
+import com.ditchoom.conventions.LayerExtension
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,7 +8,10 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Engines)
 
 // :udp-natives is the datagram engine's native library, libditchoom_qnet (src/qnet): the readiness poller (kqueue on Darwin,
 // epoll on Linux and Android) and the UDP socket calls (sendmmsg/recvmmsg, GSO/GRO, DF, PKTINFO, sendmsg_x). It is a library
@@ -126,6 +131,19 @@ extra["nativesJniSource"] = projectDir.resolve("src/qnet/qnet_jni.c")
 extra["nativesTaskStem"] = "Qnet"
 extra["nativesMarker"] = ".qnet-built-"
 apply(from = rootProject.file("gradle/natives-artifacts.gradle.kts"))
+
+// The host artifacts are Engines like their parent. Their build is written once in the script above, which cannot see this plugin's
+// types, so the layer declarations are made here.
+subprojects { apply(plugin = "com.ditchoom.conventions") }
+for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64")) {
+    project(":udp-natives:$host").extensions.getByType<LayerExtension>()(LayerGroup.Engines)
+}
+project(":udp-natives:all").extensions.getByType<LayerExtension>()(LayerGroup.Engines) {
+    for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64")) {
+        // :all brings every host artifact (runtimeOnly), so an application ships all of them with one dependency.
+        mayUse(":udp-natives:$host")
+    }
+}
 
 val qnetMacosX64 = if (isMacOS) tasks.named("buildQnetMacosX64") else null
 val qnetMacosArm64 = if (isMacOS) tasks.named("buildQnetMacosArm64") else null

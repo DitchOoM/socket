@@ -1,3 +1,5 @@
+import com.ditchoom.conventions.LayerExtension
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,7 +7,10 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Engines)
 
 // :tcp-natives is the TCP connection's native library, libditchoom_tcpnat (src/tcpnat): the socket calls a JVM cannot make on a
 // connection's descriptor (the unsent limit TCP_NOTSENT_LOWAT, the kernel's unsent bytes, the round trip). A library of its own: TCP
@@ -70,6 +75,19 @@ extra["nativesJniSource"] = projectDir.resolve("src/tcpnat/tcpnat_jni.c")
 extra["nativesTaskStem"] = "Tcpnat"
 extra["nativesMarker"] = ".tcpnat-built-"
 apply(from = rootProject.file("gradle/natives-artifacts.gradle.kts"))
+
+// The host artifacts are Engines like their parent. Their build is written once in the script above, which cannot see this plugin's
+// types, so the layer declarations are made here.
+subprojects { apply(plugin = "com.ditchoom.conventions") }
+for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64")) {
+    project(":tcp-natives:$host").extensions.getByType<LayerExtension>()(LayerGroup.Engines)
+}
+project(":tcp-natives:all").extensions.getByType<LayerExtension>()(LayerGroup.Engines) {
+    for (host in listOf("linux-x64", "linux-arm64", "macos-x64", "macos-arm64")) {
+        // :all brings every host artifact (runtimeOnly), so an application ships all of them with one dependency.
+        mayUse(":tcp-natives:$host")
+    }
+}
 
 // This host's libditchoom_tcpnat as META-INF/native/<host>/ resources, for any test or jar that loads it from the classpath.
 val hostArch = if (System.getProperty("os.arch") == "aarch64") "arm64" else "x64"

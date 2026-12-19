@@ -17,12 +17,17 @@
 //
 // Results: build/outputs/connected_android_test_additional_output/releaseAndroidTest/connected/<device>/
 // *-benchmarkData.json.
+import com.ditchoom.conventions.LayerGroup
+
 plugins {
     alias(libs.plugins.android.library)
     kotlin("android")
     id("androidx.benchmark")
     alias(libs.plugins.ktlint)
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Support)
 
 repositories {
     google()

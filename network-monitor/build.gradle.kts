@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.io.File
@@ -8,7 +9,10 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Contracts)
 
 val isMainBranchGithub = System.getenv("GITHUB_REF") == "refs/heads/main"
 // K/N targets: Apple on a macOS host, Linux on a Linux host, unless `-PappleTargets=false` /
