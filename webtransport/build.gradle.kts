@@ -140,6 +140,7 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
+        all { languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi") }
         commonMain.dependencies {
             // The neutral API speaks only buffer types (the Phase-3a byte trichotomy) + coroutines.
             // No :http3 / :quic-quiche here — those would leak QUIC onto the browser classpath.
@@ -152,7 +153,6 @@ kotlin {
             // The URL a session is dialed at is the typed `Url.Https`, parsed once by its owner.
             api(project(":http-core"))
             implementation(libs.kotlinx.coroutines.core)
-            languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
