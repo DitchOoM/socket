@@ -39,15 +39,17 @@ class FailureTreeContractTest {
         override val message: String get() = failure.text
     }
 
-    private class Good : FailureTreeContract() {
-        override val leaves: List<FailureFacts> = listOf(Sample.Refused, Sample.Reset, Sample.Misuse)
+    // Anonymous, so the test runner does not pick the contract's own tests up on a deliberately bad tree.
+    private fun good(): FailureTreeContract =
+        object : FailureTreeContract() {
+            override val leaves: List<FailureFacts> = listOf(Sample.Refused, Sample.Reset, Sample.Misuse)
 
-        override fun isOpenPhase(leaf: FailureFacts): Boolean = leaf == Sample.Refused
+            override fun isOpenPhase(leaf: FailureFacts): Boolean = leaf == Sample.Refused
 
-        override fun exceptionOf(leaf: FailureFacts): Throwable = SampleException(leaf as Sample)
+            override fun exceptionOf(leaf: FailureFacts): Throwable = SampleException(leaf as Sample)
 
-        override fun messageOf(leaf: FailureFacts): String = (leaf as Sample).text
-    }
+            override fun messageOf(leaf: FailureFacts): String = (leaf as Sample).text
+        }
 
     private data object RetriedCaller : FailureFacts {
         override val state = FailureFacts.State.StillUsable(DeliveryAtFailure.NotSent)
@@ -61,19 +63,20 @@ class FailureTreeContractTest {
         override val retry = FailureFacts.Retry.Transient
     }
 
-    private class Bad : FailureTreeContract() {
-        override val leaves: List<FailureFacts> = listOf(RetriedCaller, OpenClaimedLate)
+    private fun bad(): FailureTreeContract =
+        object : FailureTreeContract() {
+            override val leaves: List<FailureFacts> = listOf(RetriedCaller, OpenClaimedLate)
 
-        override fun isOpenPhase(leaf: FailureFacts): Boolean = false
+            override fun isOpenPhase(leaf: FailureFacts): Boolean = false
 
-        override fun exceptionOf(leaf: FailureFacts): Throwable = Exception()
+            override fun exceptionOf(leaf: FailureFacts): Throwable = Exception()
 
-        override fun messageOf(leaf: FailureFacts): String = ""
-    }
+            override fun messageOf(leaf: FailureFacts): String = ""
+        }
 
     @Test
     fun aConformingTreePasses() {
-        val good = Good()
+        val good = good()
         good.theTreeHasLeaves()
         good.everyLeafHasFactsThroughItsException()
         good.callerAndDefectAreNeverRetriedAsTheyAre()
@@ -83,16 +86,16 @@ class FailureTreeContractTest {
 
     @Test
     fun aRetriedCallerFailureIsCaught() {
-        assertFailsWith<AssertionError> { Bad().callerAndDefectAreNeverRetriedAsTheyAre() }
+        assertFailsWith<AssertionError> { bad().callerAndDefectAreNeverRetriedAsTheyAre() }
     }
 
     @Test
     fun aNeverOpenedLeafOutsideTheOpenPhaseIsCaught() {
-        assertFailsWith<AssertionError> { Bad().neverOpenedIsOnlyForOpenPhaseLeaves() }
+        assertFailsWith<AssertionError> { bad().neverOpenedIsOnlyForOpenPhaseLeaves() }
     }
 
     @Test
     fun anExceptionThatDoesNotHandItsFailureBackIsCaught() {
-        assertFailsWith<AssertionError> { Bad().everyLeafHasFactsThroughItsException() }
+        assertFailsWith<AssertionError> { bad().everyLeafHasFactsThroughItsException() }
     }
 }

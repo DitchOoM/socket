@@ -126,11 +126,11 @@ class FactPrivacyTests {
         val fact =
             HandshakeRefused(443, TransportException(TlsFault.HandshakeFailed(PlatformDetail.Text("handshake refused: $marker"))), at)
         assertEquals(
-            "Warning tcp#1 HandshakeRefused(remotePort=443, failure=SSLHandshakeFailedException(reason=TlsHandshake, message=<31 B>))",
+            "Warning tcp#1 HandshakeRefused(remotePort=443, failure=TransportException(failure=HandshakeFailed, message=<31 B>))",
             Disclosure.Default.print(fact),
         )
         assertEquals(
-            "Warning tcp#1 HandshakeRefused(remotePort=443, failure=SSLHandshakeFailedException(reason=TlsHandshake, message=handshake refused: $marker))",
+            "Warning tcp#1 HandshakeRefused(remotePort=443, failure=TransportException(failure=HandshakeFailed, message=handshake refused: $marker))",
             Disclosure.Everything.print(fact),
         )
     }
@@ -144,11 +144,11 @@ class FactPrivacyTests {
             Disclosure.Default.print(refused),
         )
         assertEquals(
-            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Unknown(raw=<21 B>), dialed=api.example.com:443), timing=Timing(total=9ms))",
+            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Unclassified(raw=<21 B>), dialed=api.example.com:443), timing=Timing(total=9ms))",
             Disclosure.Default.print(unclassified),
         )
         assertEquals(
-            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Unknown(raw=errno 61 $marker), dialed=api.example.com:443), timing=Timing(total=9ms))",
+            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Unclassified(raw=errno 61 $marker), dialed=api.example.com:443), timing=Timing(total=9ms))",
             Disclosure.Everything.print(unclassified),
         )
     }
@@ -163,11 +163,11 @@ class FactPrivacyTests {
             TransportFailure.Timeout.Platform(PlatformDetail.Text("ETIMEDOUT $marker"), LocalStall.Unsupported),
         )
         assertEquals(
-            "Problem tcp#1 Defect(cause=SocketTimeoutException(reason=Timeout, dialed=api.example.com:443, deadline=5s, message=<52 B>))",
+            "Problem tcp#1 Defect(cause=TransportException(failure=Connect, dialed=api.example.com:443, deadline=5s, message=<52 B>))",
             Disclosure.Default.print(Defect(connect, at)),
         )
         assertEquals(
-            "Problem tcp#1 Defect(cause=SocketTimeoutException(reason=Timeout, platform=<22 B>, message=<22 B>))",
+            "Problem tcp#1 Defect(cause=TransportException(failure=Platform, platform=<22 B>, message=<22 B>))",
             Disclosure.Default.print(Defect(platform, at)),
         )
     }
