@@ -1,7 +1,3 @@
-public final class com/ditchoom/http/h3/BodyCollectorKt {
-	public static final fun grown (Lcom/ditchoom/buffer/pool/BufferPool;Lcom/ditchoom/buffer/PlatformBuffer;I)Lcom/ditchoom/buffer/PlatformBuffer;
-}
-
 public final class com/ditchoom/http/h3/ConnectionAborted : com/ditchoom/sansio/Fact, com/ditchoom/http/h3/Http3Observed {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun component2 ()Lcom/ditchoom/http/h3/H3Role;
