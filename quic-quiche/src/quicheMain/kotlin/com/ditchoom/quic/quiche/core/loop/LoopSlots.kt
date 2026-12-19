@@ -44,7 +44,6 @@ internal class LoopSlots {
             when (val slot = slots[ready.tokenAt(i)]) {
                 is LoopSlot.Taken -> slot.endpoint.readable(Via.Carrying)
                 is LoopSlot.Second -> slot.endpoint.readable(Via.Probing)
-                is LoopSlot.Member -> slot.seat.readable()
                 is LoopSlot.Empty -> Unit
             }
         }
@@ -67,7 +66,7 @@ internal class LoopSlots {
                         }
                         Stay.Stays -> if (slot.endpoint.hasBacklog()) backlog = Backlog.Held
                     }
-                is LoopSlot.Second, is LoopSlot.Member, is LoopSlot.Empty -> Unit
+                is LoopSlot.Second, is LoopSlot.Empty -> Unit
             }
         }
         return backlog

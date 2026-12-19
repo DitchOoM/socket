@@ -10738,9 +10738,6 @@ afterEvaluate {
         // reality. Selection is pure classpath ordering, which leaves no trace; without this a lane
         // could silently run the other backend and still report green.
         systemProperty("quiche.expectedJvmBackend", backend.id)
-        // How the client's sockets reach the network: `-PquicheClientIo=link` runs them as DatagramLinks of the JDK engine,
-        // `direct` is the core's own io. Unset, the library's default runs.
-        providers.gradleProperty("quicheClientIo").orNull?.let { systemProperty("socket.quic.client.io", it) }
         when (backend) {
             QuicheJvmBackend.FFM -> {
                 dependsOn("compileJava21KotlinJvm")

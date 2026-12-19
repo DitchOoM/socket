@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -28,14 +29,12 @@ import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.PinHandle
-import com.ditchoom.quic.quiche.core.udp.Pinning
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
-import java.io.IOException
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -60,8 +59,9 @@ class CorePinnedRadioTests {
         loops: LoopSet = jdkLoops,
     ): CoreClient = pinnedConnect(port, options, radios, loops)
 
-    /** The JDK stack's loops, whose sockets a channel pin pins, as Android's JDK stack pins with `Network.bindSocket`. */
-    private val jdkLoops = LoopSet(1, stack = jdkStackOfThisRuntime())
+    /** The JDK stack's loops, whose sockets a network-handle pin asks for the handle's network, as Android's engine pins it. */
+    private val rig = RigLinks()
+    private val jdkLoops = LoopSet(1, stack = jdkStackOfThisRuntime(), links = rig::links)
 
     @AfterTest
     fun closeLoops() = jdkLoops.close()
@@ -110,7 +110,7 @@ class CorePinnedRadioTests {
                     val radios = FakeRadios()
                     val client = connect(server.port, coreTestOptions.copy(migration = MigrationPolicy.Pinned(radio)), radios.source)
                     assertEquals(listOf<NetworkKind.Radio>(radio), radios.asked, "the connect asks for its radio once")
-                    assertEquals(listOf(true), radios.pinnedUnbound, "the first socket is pinned once, before it binds")
+                    assertEquals(NetworkBinding.Handle(RIG_HANDLE), rig.bindings.first(), "the first socket asks for the radio's network")
                     val carried = client.parts.carried.read()
                     assertIs<SocketPin.Network>(carried.pin, "the socket that carries is pinned to the radio's network")
                     assertEquals(NetworkId.Link(radio, HANDLE), carried.network)
@@ -165,13 +165,23 @@ class CorePinnedRadioTests {
             assertEquals(PinnedRadioUnavailable.NotAttached(WAIT), absent.reason)
             assertEquals(1, unattached.releases, "an unanswered request is let go with the failed connect")
 
-            val gone = IOException("network gone")
-            val refused = FakeRadios(pinning = { Pinning.Refused(Thrown(gone)) })
+            val gone = DatagramRefusal.Pin.Refused(DatagramRefusal.NoRoute.Network)
+            val refused = FakeRadios()
+            val refusing = LoopSet(1, stack = jdkStackOfThisRuntime(), links = RigLinks(gone)::links)
             val noPath =
-                assertFailsWith<PinnedRadioUnavailableException> {
-                    connect(UNUSED_PORT, coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi)), refused.source)
+                try {
+                    assertFailsWith<PinnedRadioUnavailableException> {
+                        connect(
+                            UNUSED_PORT,
+                            coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi)),
+                            refused.source,
+                            refusing,
+                        )
+                    }
+                } finally {
+                    refusing.close()
                 }
-            assertSame(gone, assertIs<PinnedRadioUnavailable.NoPath>(noPath.reason).cause)
+            assertSame(gone, assertIs<LinkSocketRefused>(assertIs<PinnedRadioUnavailable.NoPath>(noPath.reason).cause).refusal)
             assertEquals(1, refused.releases, "the radio's request is let go with the failed connect")
         }
 

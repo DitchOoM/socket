@@ -45,7 +45,7 @@ internal class EpollBatchedPassTests {
         slots: Int = 64,
         slotBytes: Int = 1500,
     ): LinkRig {
-        val engine = EpollDatagramEngine(BufferFactory.deterministic())
+        val engine = PosixDatagramEngine(BufferFactory.deterministic())
         return LinkRig(openOn(engine, specOf(local, batching = batching)), slots, slotBytes).also { rigs += it }
     }
 

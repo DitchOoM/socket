@@ -9,15 +9,17 @@ compilerOpts.linux = -D_GNU_SOURCE
 #include "qnet.c"
 
 /* The MTU of the interface that holds the address `record` names (family 4 or 6 at +0, the address at +8 and +16 as qnet's records
- * keep it), or -1 when no interface up has it. Linux only; the datagram engine's payload limit is this less the headers. */
+ * keep it), or -1 when no interface up has it. The datagram engine's payload limit is this less the headers. */
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <sys/ioctl.h>
-#if defined(__linux__)
+/* Linux asks SIOCGIFMTU; Darwin reads the interface's link entry. */
 static int32_t udp_interface_mtu(const uint8_t *record) {
     struct ifaddrs *all = NULL;
     if (getifaddrs(&all) != 0) return -1;
+#if !defined(__APPLE__)
     int probe = socket(AF_INET, SOCK_DGRAM, 0);
+#endif
     int32_t mtu = -1;
     for (struct ifaddrs *a = all; a != NULL && mtu < 0; a = a->ifa_next) {
         if (a->ifa_addr == NULL || !(a->ifa_flags & IFF_UP)) continue;
@@ -28,16 +30,27 @@ static int32_t udp_interface_mtu(const uint8_t *record) {
         uint8_t k[24];
         qn_from_sockaddr(&s, k);
         if (memcmp(k, record, 4) != 0 || memcmp(k + 8, record + 8, 16) != 0) continue;
+#if defined(__APPLE__)
+        for (struct ifaddrs *l = all; l != NULL; l = l->ifa_next) {
+            if (l->ifa_addr != NULL && l->ifa_addr->sa_family == AF_LINK && l->ifa_data != NULL &&
+                strcmp(l->ifa_name, a->ifa_name) == 0) {
+                mtu = (int)((struct if_data *)l->ifa_data)->ifi_mtu;
+                break;
+            }
+        }
+#else
         struct ifreq req;
         memset(&req, 0, sizeof req);
         strncpy(req.ifr_name, a->ifa_name, IFNAMSIZ - 1);
         if (probe >= 0 && ioctl(probe, SIOCGIFMTU, &req) == 0) mtu = req.ifr_mtu;
+#endif
     }
+#if !defined(__APPLE__)
     if (probe >= 0) close(probe);
+#endif
     freeifaddrs(all);
     return mtu;
 }
-#endif
 
 /* The host's interface MTUs, for a connection's datagram ceiling (Kotlin/Native only; the JVM reads the JDK's table).
  * One QN_MTU_RECORD per address of an interface that is up: [0] family 4|6, [1] loopback 0|1, [4..7] the interface's

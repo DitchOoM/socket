@@ -2,22 +2,18 @@ package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.nativeRefusalOf
+import com.ditchoom.transport.NetworkBinding
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-/** Each form of a JVM [PinHandle] is the pin of one stack: a channel pin is the JDK stack's, a network handle `qnet`'s. */
+/** A JVM [PinHandle] is a network handle, which a link is bound to as [NetworkBinding.Handle]. */
 class PinHandleTests {
     @Test
-    fun aNetworkHandlePinsANativeSocketToThatHandle() {
-        val pins = assertIs<NativePin.Pins>(PinHandle.NetworkHandle(HANDLE).nativePin())
-        assertEquals(HANDLE, pins.network.handle)
-    }
-
-    @Test
-    fun aChannelPinPinsNoNativeSocket() {
-        assertIs<NativePin.Unpinnable>(PinHandle.Channel { Pinning.Pinned }.nativePin())
+    fun aNetworkHandleBindsALinkToThatHandle() {
+        val binds = assertIs<PinBinding.Binds>(PinHandle.NetworkHandle(HANDLE).binding())
+        assertEquals(NetworkBinding.Handle(HANDLE), binds.binding)
     }
 
     /** `qnet.h`'s two pin codes are read as the refusals they name, not as an unmapped error. */

@@ -409,6 +409,6 @@ actual object UdpSocket {
     private const val MAX_WILDCARD_BIND_ATTEMPTS = 8
 }
 
-/** Apple, the browser and Node open `UdpSocket` over the platform's own API: there is no datagram engine, so `openDatagramLink` answers `NoDatagramEngine`. */
+/** Apple: a connected socket is a Network.framework connection and an any-peer socket a POSIX socket, both behind [DarwinDatagramEngine], over the config's factory. */
 @OptIn(InternalDatagramLoopApi::class)
-internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = null
+internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = DarwinDatagramEngine(factory)

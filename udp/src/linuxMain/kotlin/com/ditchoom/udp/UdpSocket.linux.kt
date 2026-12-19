@@ -252,4 +252,4 @@ actual object UdpSocket {
 
 /** Linux native: the epoll engine, over the config's factory (which must give native memory: the engine refuses one that does not). */
 @OptIn(InternalDatagramLoopApi::class)
-internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = EpollDatagramEngine(factory)
+internal actual fun platformLinkEngine(factory: com.ditchoom.buffer.BufferFactory): DatagramEngine? = PosixDatagramEngine(factory)

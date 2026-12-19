@@ -7,13 +7,11 @@ import com.ditchoom.io.loop.pool.MemoryHold
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.conn.SessionScratch
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
-import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.PoolSlot
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 
 /**
@@ -24,12 +22,10 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 internal const val LOOP_LANES = 8
 
 /**
- * A spare batch for a loop's [LoopSend], from the factory its first connection brought. On the JDK stack a spare the
- * channel cannot write from is refused here, so every batch a JDK socket is handed has a view.
+ * A spare batch for a loop's [LoopSend], from the factory its first connection brought.
  */
 internal fun spareOf(
     factory: BufferFactory,
-    stack: NetStack,
     datagrams: DatagramClass,
 ): SpareMade {
     val buffer = factory.allocate(datagrams.sendBytes.bytes)
@@ -41,17 +37,6 @@ internal fun spareOf(
                 return SpareMade.Refused
             }
         }
-    when (stack) {
-        is NetStack.Native -> Unit
-        is NetStack.Jdk ->
-            when (jdkViewsOf(stack, listOf(ReceiveBuffer(0, bytes)))) {
-                is JdkViewsMade.Made -> Unit
-                is JdkViewsMade.NotJdkMemory -> {
-                    bytes.free()
-                    return SpareMade.Refused
-                }
-            }
-    }
     return SpareMade.Made(SendBatch(bytes, datagrams.sendLimits))
 }
 
@@ -73,4 +58,6 @@ internal class RunningLoop(
     val sessions: FixedPool<SessionScratch>,
     /** The threads that run its connections' handlers: its set's, made by the first connection that runs any. */
     val handlers: PoolSlot,
+    /** The receive slab the link-lane sockets of this loop share; made by the first, freed with the loop. */
+    val slabs: SlabSource,
 )

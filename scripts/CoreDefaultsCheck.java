@@ -322,7 +322,6 @@ public class CoreDefaultsCheck {
     /** Why a seeded hit stands: the first reason whose piece the finding's text or file holds. */
     static String seedReason(String rule, String file, String text) {
         if (rule.equals("U")) {
-            if (file.startsWith("quic-quiche/")) return "the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)";
             if (file.startsWith("network-monitor/")) return "a route probe opens a datagram socket to ask the OS which interface it would use; it carries no data";
             return "named by the coordinator's seed; moves into the engine or goes";
         }
@@ -398,7 +397,7 @@ public class CoreDefaultsCheck {
     // ── U ──
     static final Pattern UDP_CALL = Pattern.compile(
         "\\b(recvmmsg|sendmmsg|recvmsg|sendmsg|sendmsg_x|recvmsg_x|recvfrom|sendto)\\s*\\(|\\bjava\\.nio\\.channels\\.DatagramChannel\\b"
-            + "|\\bjava\\.net\\.(DatagramSocket|DatagramPacket|MulticastSocket)\\b|\\bnw_connection_(send|receive|receive_message)\\b|\\bnw_udp_(send|receive)\\b");
+            + "|\\bDatagramChannel\\s*\\.\\s*open\\b|\\bjava\\.net\\.(DatagramSocket|DatagramPacket|MulticastSocket)\\b|\\bnw_connection_(send|receive|receive_message)\\b|\\bnw_udp_(send|receive)\\b");
     static final Pattern TCP_CALL = Pattern.compile(
         "\\bjava\\.nio\\.channels\\.(SocketChannel|ServerSocketChannel|AsynchronousSocketChannel|AsynchronousServerSocketChannel)\\b"
             + "|\\bjava\\.net\\.(Socket|ServerSocket)\\b|\\bnw_listener_create\\b");
@@ -408,9 +407,6 @@ public class CoreDefaultsCheck {
 
     static List<Finding> ruleOneImplementation(String path, String source) {
         List<Finding> out = new ArrayList<>();
-        if (path.matches("quic-quiche/src/[^/]+/kotlin/com/ditchoom/quic/quiche/core/udp/.*")) {
-            out.add(new Finding(path, 1, "U", "QUIC's own UDP I/O (the direct path) outside the DatagramLink engines"));
-        }
         boolean udpHome = UDP_ENGINE.matcher(path).matches();
         boolean tcpHome = TCP_ENGINE.matcher(path).matches();
         String[] raw = source.split("\n", -1);
@@ -679,6 +675,18 @@ public class CoreDefaultsCheck {
         if (ruleOneImplementation("quic/src/commonMain/kotlin/A.kt", "import java.nio.channels.DatagramChannel\n").isEmpty()) {
             System.err.println("SELFTEST: U missed a DatagramChannel outside the engines");
             failures++;
+        }
+        // The QUIC module's own UDP I/O used to be seeded by its directory; the rule must find it by what the code calls, wherever it sits.
+        for (String quicPath : new String[] {
+            "quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/edge/A.kt",
+            "quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/B.kt",
+            "quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/core/udp/C.kt"}) {
+            if (ruleOneImplementation(quicPath, "val c = DatagramChannel.open()\n").isEmpty()
+                || ruleOneImplementation(quicPath, "import java.nio.channels.DatagramChannel\n").isEmpty()
+                || ruleOneImplementation(quicPath, "val n = sendmsg(fd, msg, 0)\n").isEmpty()) {
+                System.err.println("SELFTEST: U missed a platform UDP call in " + quicPath);
+                failures++;
+            }
         }
         if (!ruleOneImplementation("udp/src/commonJvmMain/kotlin/A.kt", "import java.nio.channels.DatagramChannel\n").isEmpty()) {
             System.err.println("SELFTEST: U flagged a DatagramChannel inside the udp engine");
@@ -1061,13 +1069,6 @@ public class CoreDefaultsCheck {
         // second, test-only queue runs the same contract suite.
         SEAMS.put("SendOutbox", "edge");
         SEAMS.put("OutboxHost", "edge");
-        // Which sockets a server's listener holds beside itself, a strategy per implementation, and what opens and retires
-        // them: a test drives each on a virtual clock over fake sockets.
-        SEAMS.put("SocketPlanner", "udp");
-        SEAMS.put("SocketMaker", "udp");
-        // Where a listener's siblings are watched and read, and whether the host still has an address: a test fakes each.
-        SEAMS.put("SiblingHome", "udp");
-        SEAMS.put("HostAddresses", "udp");
         // Where a placed stream's steps should run, which a model checker drives with a steer that wants a move every step.
         // The slots of the process's idle read buffers, which a test drives with a pause between a thread's load and its swap.
         SEAMS.put("IdleCells", "edge");

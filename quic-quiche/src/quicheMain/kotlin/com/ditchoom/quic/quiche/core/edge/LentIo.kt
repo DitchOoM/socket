@@ -118,7 +118,7 @@ internal class LentIo(
         val arrivals = pump.arrivals
         var got = 0
         while (!arrivals.isEmpty()) {
-            val buffer = into.takeToCopyInto()
+            val buffer = into.take()
             // Only a full batch has no buffer: what is left is read in the same pass, after this batch is delivered.
             if (buffer !is ReceiveBuffer) return ReceiveBatchResult.GotWithBacklog
             val length = arrivals.headLength()

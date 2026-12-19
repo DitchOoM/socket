@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.udp
 
+import com.ditchoom.transport.InterfaceKind
+import com.ditchoom.transport.NetworkBinding
+
 /** A network as Kotlin/Native pins a socket to it. */
 internal actual sealed class PinHandle {
     /** Network.framework: a connection required to use a cellular interface, whichever one the device has. */
@@ -9,8 +12,8 @@ internal actual sealed class PinHandle {
     data object WifiInterface : PinHandle()
 }
 
-/** No `qnet` socket is pinned on Kotlin/Native: Apple pins its Network.framework connections instead. */
-internal actual fun PinHandle.nativePin(): NativePin =
+internal actual fun PinHandle.binding(): PinBinding =
     when (this) {
-        is PinHandle.CellularInterface, is PinHandle.WifiInterface -> NativePin.Unpinnable
+        is PinHandle.CellularInterface -> PinBinding.Binds(NetworkBinding.Kind(InterfaceKind.Cellular))
+        is PinHandle.WifiInterface -> PinBinding.Binds(NetworkBinding.Kind(InterfaceKind.Wifi))
     }

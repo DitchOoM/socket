@@ -40,6 +40,7 @@ import com.ditchoom.quic.quiche.core.edge.CoreConnection
 import com.ditchoom.quic.quiche.core.edge.CoreServer
 import com.ditchoom.quic.quiche.core.edge.DatagramSize
 import com.ditchoom.quic.quiche.core.edge.EdgeMemory
+import com.ditchoom.quic.quiche.core.edge.FirstPin
 import com.ditchoom.quic.quiche.core.edge.LoopDriver
 import com.ditchoom.quic.quiche.core.edge.NetworkSight
 import com.ditchoom.quic.quiche.core.edge.PathCeiling
@@ -51,18 +52,18 @@ import com.ditchoom.quic.quiche.core.edge.coreServe
 import com.ditchoom.quic.quiche.core.edge.local
 import com.ditchoom.quic.quiche.core.edge.offerPlanned
 import com.ditchoom.quic.quiche.core.edge.offeredAlpn
-import com.ditchoom.quic.quiche.core.edge.openStackSocket
+import com.ditchoom.quic.quiche.core.edge.openLinkedSocket
 import com.ditchoom.quic.quiche.core.edge.sessionPlan
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
-import com.ditchoom.quic.quiche.core.loop.JdkViewsMade
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.LoopIds
-import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.loop.LoopSend
 import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.RunningLoop
+import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.loop.SpareMade
-import com.ditchoom.quic.quiche.core.loop.jdkViewsOf
+import com.ditchoom.quic.quiche.core.loop.loopIo
+import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.sched.CallerLanes
@@ -80,7 +81,6 @@ import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.NativeIo
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -212,28 +212,15 @@ internal fun replayClient(
     val peerKey = pathKeyOf(LOCALHOST, serverPort)
     // A real socket, bound and connected on the host's own stack, so the loop has an address of its own; the replay's io
     // stands in for it, and the link, not the kernel, carries the datagrams.
-    val loopIo =
-        when (val stack = testNetStack) {
-            is NetStack.Jdk -> LoopIo.Jdk((jdkViewsOf(stack, buffers) as JdkViewsMade.Made).views)
-            is NetStack.Native ->
-                LoopIo.Native(
-                    stack.shim,
-                    memory.native(NativeIo.RECV_RECORD * NativeIo.MAX_RECEIVE),
-                    listOf(
-                        memory.native(NativeIo.SEND_RECORD * BATCH_DATAGRAMS),
-                        memory.native(NativeIo.SEND_RECORD * LANE_DATAGRAMS),
-                    ),
-                )
-        }
+    val loopIo = testNetStack.loopIo(NetStack::platformLinks)
     val socket =
-        openStackSocket(
+        openLinkedSocket(
             loopIo,
-            memory,
             pathKeyOf(LOCALHOST, 0),
             SocketPeer.Connected(peerKey),
             SocketBuffers.Default,
             UdpBatching.PublicCallsOnly,
-            BATCH_DATAGRAMS,
+            FirstPin.Default,
         )
     val local = socket.local()
     val config = api.configNew(QUIC_V1)
@@ -278,6 +265,8 @@ internal fun replayClient(
     val planned = offerPlanned(QuicheConnRef(api, handle), plan, factory)
     val offer = planned.offer
     val scope = CoroutineScope(SupervisorJob())
+    // The replay frees its loop's memory with the client's, not through the hold: the slab a link-lane client made goes with it.
+    val slabs = SlabSource(BatchLimits(1, datagram), factory).also { memory.alsoReleases(it::free) }
     val wiring =
         ClientWiring(
             api,
@@ -304,6 +293,7 @@ internal fun replayClient(
                 ),
                 FixedPool(1) { SessionScratch(it, memory.native(ClientSession.TICKET_BYTES)) },
                 PoolSlot(HandlerThreads.ByLoopCaller, "condition-replay-handler", HandlerPool.DEFAULT_STALL_BOUND),
+                slabs,
             ),
             socket,
             { opened -> io.closingAlso(opened) },

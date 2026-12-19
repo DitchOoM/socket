@@ -1,44 +1,22 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
+import com.ditchoom.quic.quiche.link.NativeLinks
+import com.ditchoom.quic.quiche.link.jdkLinks
+import com.ditchoom.quic.quiche.link.nativeLinks
 
-/** What a socket on a loop receives through, by the loop's stack. */
-internal sealed interface LoopIo {
-    /** One view per receive buffer of the loop, by the buffer's index: what a JDK socket on it reads into. */
-    class Jdk(
-        val receiveViews: JdkViews,
-    ) : LoopIo
+/** What a socket on a loop opens its links with: the links of the loop's stack. */
+internal class LoopIo(
+    /** The links a socket on this loop is opened as. */
+    val links: () -> NativeLinks,
+)
 
-    /**
-     * The loop's receive records, which a native socket on it hands `qnet` with its buffers' addresses, and its send
-     * records, one per lane ([com.ditchoom.quic.quiche.core.udp.SendBatch.lane]): a lane sends from one thread at a time,
-     * whichever of the loop's sockets it sends to.
-     */
-    class Native(
-        val shim: NetShim,
-        val receiveRecords: NativeBytes,
-        val sendRecords: List<NativeBytes>,
-    ) : LoopIo
-}
+/** The links of [this] stack as the platform has them: qnet's, epoll's, Network.framework and POSIX sockets, or the JDK's channels. */
+internal fun NetStack.platformLinks(): NativeLinks =
+    when (this) {
+        is NetStack.Native -> nativeLinks()
+        is NetStack.Jdk -> jdkLinks(this)
+    }
 
-/** The JDK views of a loop's receive buffers: made only on a JVM. */
-internal expect class JdkViews
-
-/** What making a JDK loop's views answered. */
-internal sealed interface JdkViewsMade {
-    class Made(
-        val views: JdkViews,
-    ) : JdkViewsMade
-
-    /** The factory's memory is not a JDK buffer a channel can read into. */
-    data object NotJdkMemory : JdkViewsMade
-}
-
-/** The views a JDK socket on [stack] reads [buffers] through. */
-internal expect fun jdkViewsOf(
-    stack: NetStack.Jdk,
-    buffers: List<ReceiveBuffer>,
-): JdkViewsMade
+/** The io of a loop on [this] stack, whose sockets are the links [links] makes for the stack: the platform's unless a test wraps them. */
+internal fun NetStack.loopIo(links: (NetStack) -> NativeLinks): LoopIo = LoopIo { links(this) }

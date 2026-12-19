@@ -10,7 +10,6 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.QuicheConn
@@ -19,7 +18,7 @@ import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.core.testing.assumeCoreOwnsClientSocket
+import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
@@ -117,22 +116,12 @@ class CoreConnectSetupFailureTests {
                 BufferPool.io,
                 setOf(FreeCountingFactory.Site.EdgeMemory, FreeCountingFactory.Site.SockAddr, FreeCountingFactory.Site.ConnectArgs),
             )
-        private val shim: NetShim
-        private val socketCloses = AtomicInteger()
+        private val links = CountingLinks()
         val loops: LoopSet
 
         init {
-            assumeCoreOwnsClientSocket()
-            val native = testNetStack as NetStack.Native
-            shim = native.shim
-            val counting =
-                object : NetShim by shim {
-                    override fun close(fd: Int): Int {
-                        socketCloses.incrementAndGet()
-                        return shim.close(fd)
-                    }
-                }
-            loops = LoopSet(LOOPS, stack = NetStack.Native(counting, native.waits))
+            assumeNativeStack()
+            loops = LoopSet(LOOPS, stack = testNetStack as NetStack.Native, links = links.links)
             rigs.add(this)
         }
 
@@ -188,10 +177,11 @@ class CoreConnectSetupFailureTests {
         }
 
         fun assertReleasedOnce(vararg expected: FreeCountingFactory.Site) {
-            assertEquals(ATTEMPTS, socketCloses.get(), "each connect's socket is closed once")
+            assertEquals(ATTEMPTS, links.closes, "each connect's socket (a link of the engine) is closed once")
             assertEquals(1, loops.countsOfStarted().size, "loops started: a failed connect kept its seat on the first")
             val buffers = factory.edgeBuffers()
-            for (site in listOf(*expected, FreeCountingFactory.Site.EdgeMemory)) {
+            // A link takes its receive memory from the loop, not the connect.
+            for (site in expected) {
                 assertTrue(buffers.any { it.site == site }, "the connect allocated a $site buffer through the counting factory")
             }
             val notOnce = buffers.filter { it.frees.get() != 1 }.map { it.toString() }

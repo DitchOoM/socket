@@ -34,7 +34,7 @@ private fun nativePoller(): Poller =
 class NativePollerContractTests : PollerContract() {
     override fun poller(): Poller = nativePoller()
 
-    override fun source(poller: Poller): PollSource = QnetSource(shim)
+    override fun source(poller: Poller): PollSource = QnetSource()
 }
 
 /** QUIC's loop keeps the loop contract on Kotlin/Native, blocking in the native poller. */

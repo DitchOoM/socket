@@ -28,18 +28,6 @@ internal class JdkDatagramEngineTests : SocketLinkContract() {
     // The JDK's channel reads no TOS: every mark is the platform's "cannot say".
     override fun reportedMark(sent: EcnMark): EcnMark = EcnMark.Unknown
 
-    override val portUnreachable: PortUnreachableReport =
-        if (System
-                .getProperty(
-                    "os.name",
-                ).lowercase()
-                .contains("windows")
-        ) {
-            PortUnreachableReport.OnARead
-        } else {
-            PortUnreachableReport.OnTheNextSend
-        }
-
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Channel>(link.waits)
     }
@@ -68,4 +56,9 @@ internal class JdkDatagramEngineTests : SocketLinkContract() {
             val secondChannel = (a.link.waits as LinkWaits.Channel).channel.channel()
             assertTrue(firstChannel !== secondChannel && !firstChannel.isOpen && secondChannel.isOpen)
         }
+}
+
+/** The JDK engine's channel reports a peer's answer on the next send (Linux, macOS, Android), and a later send is refused. */
+internal class JdkEarlyRefusalTests : EarlyRefusalGivenContract() {
+    override val engine = JdkDatagramEngine()
 }

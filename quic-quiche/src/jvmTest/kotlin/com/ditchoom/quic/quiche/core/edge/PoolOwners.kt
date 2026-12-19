@@ -45,6 +45,11 @@ internal sealed interface PoolOwner {
         override val label = "shared loops' own memory"
     }
 
+    /** The receive slab the link-lane sockets of a loop share, made by the first of them and kept until the loop stops: one slab, RECEIVE_SLOTS runs, a loop. */
+    data object LoopSlab : ProcessLong {
+        override val label = "shared loops' link receive slab"
+    }
+
     /** The copy slots a loop made on use past its own: at most [LoopMemory.COPY_CAP] less [LoopMemory.COPY_SLOTS] a loop, kept until it stops. */
     data object LoopCopySlots : ProcessLong {
         override val label = "shared loops' copy slots made on use"
@@ -155,6 +160,7 @@ internal class OwnedFactory private constructor(
                 inMethod("CopySlots", "take") -> PoolOwner.LoopCopySlots
                 frames.any { it.methodName.startsWith("spareOf") } -> PoolOwner.LoopSpareBatches
                 inMethod("LoopSet", "start") -> PoolOwner.LoopOwn
+                inMethod("SlabSource", "slab") -> PoolOwner.LoopSlab
                 else -> PoolOwner.Taker(factory)
             }
         }
@@ -313,6 +319,7 @@ internal class PoolOwners private constructor(
     ): Int =
         when (owner) {
             is PoolOwner.LoopOwn -> loops * LOOP_OWN_RUNS
+            is PoolOwner.LoopSlab -> loops * RECEIVE_SLOTS
             is PoolOwner.LoopCopySlots -> loops * (LoopMemory.COPY_CAP - LoopMemory.COPY_SLOTS)
             is PoolOwner.LoopSpareBatches -> connections
             is PoolOwner.IdleBank -> IdleReadBank.SLOTS
@@ -398,7 +405,7 @@ internal class PoolOwners private constructor(
 
     companion object {
         private val PROCESS_LONG: List<PoolOwner.ProcessLong> =
-            listOf(PoolOwner.LoopOwn, PoolOwner.LoopCopySlots, PoolOwner.LoopSpareBatches, PoolOwner.IdleBank)
+            listOf(PoolOwner.LoopOwn, PoolOwner.LoopSlab, PoolOwner.LoopCopySlots, PoolOwner.LoopSpareBatches, PoolOwner.IdleBank)
 
         /**
          * The most runs a started client loop holds for itself: its receive slots, its send batch, its lanes, the copy slots made

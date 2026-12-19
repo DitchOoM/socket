@@ -13,13 +13,6 @@ internal actual fun SetupLaneProof.loadNetStack(): NetStack =
     if (isWindows()) jdkStackOfThisRuntime() else NetStack.Native(loadNetShim(), MILLISECOND)
 
 /**
- * The stack a client's loops run on: the process's. A client in [ClientIo.Link] rides the process's stack too: on the native stack its
- * sockets are links of `:udp`'s qnet engine (watched by the loop's own poller, the engine for a host with natives), on the JDK stack
- * (Windows, or a process with no natives) links of the JDK engine, whose channels the JDK's selector watches.
- */
-internal actual fun SetupLaneProof.loadClientNetStack(process: NetStack): NetStack = process
-
-/**
  * The JDK stack with the key scan this runtime supports (`Selector.select(Consumer)` where it exists, Android from API
  * 33) and the step its timed waits wake on: Windows' default timer tick of 15.6 ms, a millisecond elsewhere.
  */

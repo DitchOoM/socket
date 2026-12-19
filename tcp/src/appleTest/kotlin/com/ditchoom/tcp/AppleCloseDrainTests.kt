@@ -29,9 +29,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import kotlin.concurrent.AtomicLong
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -48,18 +50,18 @@ import kotlin.time.Duration.Companion.seconds
  * has not read. The peers are raw POSIX sockets, so what is asserted is on the wire; "held" is [NwConnectionRelease.unreleased].
  */
 class AppleCloseDrainTests {
-    /** Moves only when a test moves it. */
+    /** Moves only when a test moves it; a sleeper wakes when [advance] reaches its time, never by looking again after a real delay. */
     private class SteppedClock : Clock {
-        private val time = AtomicLong(0)
+        private val time = MutableStateFlow(0L)
 
         override fun now(): Nanos = Nanos(time.value)
 
         override suspend fun sleepUntil(time: Nanos) {
-            while (now().raw < time.raw) delay(1.milliseconds)
+            this.time.first { it >= time.raw }
         }
 
         fun advance(by: Duration) {
-            time.addAndGet(by.inWholeNanoseconds)
+            time.update { it + by.inWholeNanoseconds }
         }
     }
 
@@ -193,7 +195,7 @@ class AppleCloseDrainTests {
     fun manyClosesAtOnceReturnAtOnceAndEveryConnectionGoesAtTheLimit() =
         runTestNoTimeSkipping(timeout = 120.seconds) {
             val before = NwConnectionRelease.unreleased.value
-            val descriptorsBefore = openDescriptorCount()
+            val socketsBefore = openSocketCount()
             val clock = SteppedClock()
             val listener = RawListener.open(backlog = CONNECTIONS)
             try {
@@ -212,12 +214,12 @@ class AppleCloseDrainTests {
                     assertEquals(before + CONNECTIONS, NwConnectionRelease.unreleased.value, "a connection was cancelled before the limit")
                     clock.advance(GOODBYE_LIMIT)
                     awaitHeld(before)
-                    // Nothing of a closed connection is held: its descriptors went with the cancel.
-                    withTimeout(HANG_GUARD) { while (openDescriptorCount() > descriptorsBefore + peers.size + 1) delay(5.milliseconds) }
+                    // Nothing of a closed connection is held: its sockets went with the cancel, leaving the listener and the peers' ends.
+                    withTimeout(HANG_GUARD) { while (openSocketCount() > socketsBefore + peers.size + 1) delay(5.milliseconds) }
                 } finally {
                     peers.forEach { it.close() }
                 }
-                assertTrue(openDescriptorCount() <= descriptorsBefore + peers.size + 1)
+                assertTrue(openSocketCount() <= socketsBefore + peers.size + 1)
             } finally {
                 listener.close()
             }

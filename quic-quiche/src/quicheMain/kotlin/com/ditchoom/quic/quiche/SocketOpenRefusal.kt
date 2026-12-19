@@ -25,13 +25,11 @@ internal sealed interface SocketOpenRefusal {
 
 /**
  * [thrown] read as a socket open refusal: qnet's [NativeSocketRefusal] everywhere, on the JVM the JDK's own
- * `SocketException` (a `BindException` for a port in use, say) from a stack that opens its socket through the JDK, and
- * on Apple a Network.framework connection refused for want of a descriptor.
+ * `SocketException` (a `BindException` for a port in use, say) from a stack that opens its socket through the JDK.
  */
 internal fun socketOpenRefusalOf(thrown: Throwable): SocketOpenRefusal =
     when {
         thrown is NativeSocketRefusal || platformRefusesOpen(thrown) -> SocketOpenRefusal.Refused(openFaultOf(thrown))
-        thrown is NetworkRefusal && descriptorsOf(thrown) is DescriptorErrno.Exhausted -> SocketOpenRefusal.Refused(openFaultOf(thrown))
         else -> SocketOpenRefusal.NotARefusal
     }
 
@@ -51,7 +49,6 @@ internal fun descriptorsOf(thrown: Throwable): DescriptorErrno =
                 SocketRefusal.ENFile -> DescriptorErrno.Exhausted(descriptorExhaustion(DescriptorTable.System))
                 else -> DescriptorErrno.Other
             }
-        is NetworkRefusal -> if (thrown.domain == NetworkErrorDomain.Posix) descriptorErrnoOf(thrown.code) else DescriptorErrno.Other
         is UdpConnectException ->
             when (val error = thrown.error) {
                 is UdpConnectError.SocketUnavailable -> descriptorErrnoOf(error.errno)

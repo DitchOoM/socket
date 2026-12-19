@@ -18,6 +18,7 @@ import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.LoopStart
+import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.loop.startLoop
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
 import com.ditchoom.quic.quiche.core.ready.NetStack
@@ -31,6 +32,7 @@ import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketReport
 import com.ditchoom.quic.quiche.core.udp.listForFailures
+import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CompletableDeferred
@@ -178,6 +180,8 @@ internal suspend fun coreServe(
     starter: (Loop, String) -> LoopStart = ::startLoop,
     /** The ceiling of the interface an address is on: the host's table, which a test replaces with the link it builds. */
     pathCeiling: (PathKey) -> PathCeiling = laneMtus::ceilingOf,
+    /** The links a server's socket can be opened as: the platform's, which a test wraps to count what its sockets do. */
+    links: (NetStack) -> NativeLinks = NetStack::platformLinks,
 ): CoreServer =
     coreServe(
         ServerPort.Bound(bind),
@@ -199,6 +203,7 @@ internal suspend fun coreServe(
         sends,
         starter,
         pathCeiling,
+        links,
     )
 
 /**
@@ -239,6 +244,7 @@ private suspend fun coreServe(
     sends: SendRule = sendRuleOfThisRuntime,
     starter: (Loop, String) -> LoopStart = ::startLoop,
     pathCeiling: (PathKey) -> PathCeiling = laneMtus::ceilingOf,
+    links: (NetStack) -> NativeLinks = NetStack::platformLinks,
 ): CoreServer {
     // Before the setup lane, a socket or a file: a serve whose option values cannot be honoured opens nothing.
     verdictOn(options, radios = RadioSource.None).orRefuse()
@@ -264,6 +270,7 @@ private suspend fun coreServe(
                 clock,
                 driver,
                 stack,
+                links,
                 batching,
                 mismatch,
                 sends,

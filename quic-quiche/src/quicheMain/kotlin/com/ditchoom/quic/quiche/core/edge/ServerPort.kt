@@ -33,14 +33,13 @@ internal fun ServerPort.localKey(): PathKey =
 /** The socket a server on [this] port serves on: unconnected, bound on [io]'s stack, or the lent channel. */
 internal fun ServerPort.open(
     io: LoopIo,
-    memory: EdgeMemory,
     buffers: SocketBuffers,
     ceiling: UdpBatching,
-    maxDatagrams: Int,
     factory: BufferFactory,
 ): StackSocket =
     when (this) {
-        is ServerPort.Bound -> openStackSocket(io, memory, bind, SocketPeer.Unconnected, buffers, ceiling, maxDatagrams)
+        is ServerPort.Bound ->
+            openLinkedSocket(io, bind, SocketPeer.Unconnected, buffers, ceiling, FirstPin.Default)
         is ServerPort.Lent -> StackSocket.Lent(channel, LentPeers.Every, channel.local.toPathKey(), factory)
     }
 

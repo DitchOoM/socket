@@ -6,7 +6,6 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicCloseCircumstance
-import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
@@ -57,18 +56,11 @@ internal suspend fun openClientSocket(
                     is FirstPin.Default -> routeHost(ask, access)
                 }
             val bind = UdpSocket.resolve(bindHost, 0).toPathKey()
-            openStackSocket(running.io, memory, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, CLIENT_BATCH, pin)
+            openLinkedSocket(running.io, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
         }
-        is ClientRide.NetworkFramework -> {
-            val opened = keptWithin(ask.deadline.remaining(), StackSocket::close) { ride.connector.connect(ask.host, ask.port, pin) }
-            when (opened) {
-                is Kept.Got -> opened.value
-                is Kept.Late -> {
-                    val late = ask.deadline.passedBeforeAnySend(QuicPreSendHold.OpeningSocket)
-                    raise(Raised.ConnEnded(late), QuicCloseCircumstance.HandshakeFailed)
-                }
-            }
-        }
+        // The connection follows the device's paths itself: it is opened on the wildcard of the peer's family, with no route probed.
+        is ClientRide.PathFollowing ->
+            openLinkedSocket(running.io, PathKey(ask.peerKey.family, 0, 0L, 0L), SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
         is ClientRide.Lent -> ride.socketTo(ask.peer, ask.peerKey, factory)
     }
 

@@ -3,18 +3,16 @@ package com.ditchoom.quic.quiche.core.loop
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.testing.EchoClient
+import com.ditchoom.quic.quiche.core.testing.EchoStack
 import com.ditchoom.quic.quiche.core.testing.EchoWindow
-import com.ditchoom.quic.quiche.core.testing.NativeEcho
-import com.ditchoom.quic.quiche.core.testing.NioEcho
+import com.ditchoom.quic.quiche.core.testing.LinkEcho
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.Granted
-import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketReport
-import com.ditchoom.quic.quiche.core.udp.applyTo
 import com.ditchoom.quic.quiche.core.udp.listForFailures
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.trace.LoopTally
@@ -98,7 +96,7 @@ class LoopAllocationTests {
         run: HeldRun,
     ): EchoWindow {
         val channel = DatagramChannel.open()
-        val echo = NativeEcho(HELD_NAME, stamp = stamp)
+        val echo = LinkEcho(HELD_NAME, EchoStack.Native, stamp = stamp)
         channel.connect(echo.address)
         listedForFailures(channel, QuicRole.Client)
         echo.start(channel.localAddress as InetSocketAddress)
@@ -142,12 +140,10 @@ class LoopAllocationTests {
         val echo =
             when (stack) {
                 Stack.Jdk -> {
-                    val server = DatagramChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
-                    server.configureBlocking(false)
-                    listedForFailures(server, QuicRole.Server)
-                    channel.connect(server.localAddress)
-                    val nio = NioEcho(server, channel.localAddress as InetSocketAddress, LOOP_NAME)
-                    Running(nio.loop, nio.thread)
+                    val jdk = LinkEcho(LOOP_NAME, EchoStack.Jdk)
+                    channel.connect(jdk.address)
+                    jdk.start(channel.localAddress as InetSocketAddress)
+                    Running(jdk.loop, jdk.thread)
                 }
                 Stack.Native -> {
                     val native = nativeEchoAbove127()
@@ -268,14 +264,14 @@ class LoopAllocationTests {
      * frees a low number again, and the echo takes it (112 on a JDK 17 lane). An echo that lands low is started toward
      * a discard address and stopped, so its loop releases its socket, once a fresh echo holds a number above 127.
      */
-    private fun nativeEchoAbove127(): NativeEcho {
-        val low = ArrayList<NativeEcho>()
-        var echo = NativeEcho(LOOP_NAME)
+    private fun nativeEchoAbove127(): LinkEcho {
+        val low = ArrayList<LinkEcho>()
+        var echo = LinkEcho(LOOP_NAME, EchoStack.Native)
         while (echo.descriptor <= 127) {
             System.err.println("LoopAllocationTests: the echo socket took freed descriptor ${echo.descriptor}; opening another")
             low += echo
             assertTrue(low.size < LOW_DESCRIPTOR_RETRIES, "the echo socket took a descriptor at or below 127 $LOW_DESCRIPTOR_RETRIES times")
-            echo = NativeEcho(LOOP_NAME)
+            echo = LinkEcho(LOOP_NAME, EchoStack.Native)
         }
         low.forEach { spare ->
             spare.start(InetSocketAddress("127.0.0.1", DISCARD_PORT))
@@ -292,7 +288,7 @@ class LoopAllocationTests {
         socket: DatagramChannel,
         role: QuicRole,
     ) = listForFailures(
-        SocketReport(Granted.Reported(SocketBuffers.Default.applyTo(socket)), (socket.localAddress as InetSocketAddress).port),
+        SocketReport(Granted.NotReported, (socket.localAddress as InetSocketAddress).port),
         role,
     )
 

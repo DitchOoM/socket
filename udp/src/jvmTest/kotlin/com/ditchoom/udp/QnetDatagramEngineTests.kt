@@ -11,7 +11,9 @@ import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.SendBatching
+import com.ditchoom.transport.InterfaceKind
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.natives.InternalQnetApi
 import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
 import kotlin.test.Test
@@ -106,4 +108,30 @@ internal class QnetPublicCallsOnlyEngineTests : SocketLinkContract() {
             assertIs<SendBatching.OneByOne>(a.link.capability.send)
             assertIs<ReceiveBatching.OneByOne>(a.link.capability.receive)
         }
+}
+
+/** qnet's socket reports a peer's answer, and a later send is refused. */
+internal class QnetEarlyRefusalTests : EarlyRefusalGivenContract() {
+    override val engine = nativeEngine()
+}
+
+/** Which bindings qnet opens a socket on: the default route and an Android network handle; an interface or a kind it cannot pin to. */
+internal class QnetPinBindingTests {
+    @Test
+    fun theDefaultRouteAndAHandleArePinnableAndOnlyAHandleNamesANetwork() {
+        assertTrue(pinnableByQnet(NetworkBinding.DefaultRoute))
+        assertEquals(0L, networkHandleOf(NetworkBinding.DefaultRoute))
+        assertTrue(pinnableByQnet(NetworkBinding.Handle(HANDLE)))
+        assertEquals(HANDLE, networkHandleOf(NetworkBinding.Handle(HANDLE)))
+    }
+
+    @Test
+    fun anInterfaceAndAKindAreNotPinnable() {
+        assertEquals(false, pinnableByQnet(NetworkBinding.Interface(1)))
+        assertEquals(false, pinnableByQnet(NetworkBinding.Kind(InterfaceKind.Wifi)))
+    }
+
+    private companion object {
+        const val HANDLE = 0x1_0000_0064L
+    }
 }
