@@ -3,9 +3,9 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
-import com.ditchoom.outcome.getOrElse
-import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
+import com.ditchoom.io.write
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.InternalSocketApi
@@ -37,7 +37,8 @@ class ConnectShapeAllocationTest {
     fun theBlockFormCostsNextToNothingOverTheLongLivedForm() =
         runBlocking {
             val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
-            val serving = launch { server.serve { write { writeText(readString(deadline = 5.seconds)) }.getOrElse { error("not written: $it") } } }
+            val serving =
+                launch { server.serve { write { writeText(readString(deadline = 5.seconds)) }.getOrElse { error("not written: $it") } } }
             try {
                 val port = server.port.number
 

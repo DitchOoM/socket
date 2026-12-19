@@ -4,12 +4,12 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.read
 import com.ditchoom.transport.tls.ApplicationProtocol

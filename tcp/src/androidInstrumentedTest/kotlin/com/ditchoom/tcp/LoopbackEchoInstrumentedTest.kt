@@ -1,16 +1,16 @@
 package com.ditchoom.tcp
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.ditchoom.outcome.getOrElse
-import com.ditchoom.io.write
-import com.ditchoom.buffer.writeText
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readString
@@ -44,7 +44,11 @@ class LoopbackEchoInstrumentedTest {
                                             Deadline.Within(5.seconds),
                                         ) { readString() }
                                         .orReturn { error("no data: $it") }
-                                serverToClient.write(Deadline.Within(5.seconds)) { writeText(received) }.getOrElse { error("not written: $it") }
+                                serverToClient
+                                    .write(
+                                        Deadline.Within(5.seconds),
+                                    ) { writeText(received) }
+                                    .getOrElse { error("not written: $it") }
                             }
                             serverDone.unlock()
                             return@collect

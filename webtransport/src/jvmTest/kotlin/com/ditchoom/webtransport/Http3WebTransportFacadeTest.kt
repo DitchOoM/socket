@@ -1,7 +1,5 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.outcome.Outcome
-import com.ditchoom.outcome.End
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
@@ -15,9 +13,9 @@ import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportStream
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.read
-import com.ditchoom.io.testkit.buffer
-import com.ditchoom.io.testkit.isPeerFinished
 import com.ditchoom.io.writeFully
+import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions

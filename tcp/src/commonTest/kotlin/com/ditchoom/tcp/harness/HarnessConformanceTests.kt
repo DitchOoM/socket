@@ -1,14 +1,13 @@
 package com.ditchoom.tcp.harness
 
 import com.ditchoom.address.Dial
-import com.ditchoom.io.Deadline
-import com.ditchoom.outcome.getOrElse
-import com.ditchoom.io.write
-import com.ditchoom.buffer.writeText
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost

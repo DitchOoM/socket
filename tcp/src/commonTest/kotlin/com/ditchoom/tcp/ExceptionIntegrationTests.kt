@@ -1,12 +1,12 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
-import com.ditchoom.outcome.getOrElse
-import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException

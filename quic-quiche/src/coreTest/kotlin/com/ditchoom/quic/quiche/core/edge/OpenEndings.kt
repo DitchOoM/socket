@@ -8,7 +8,6 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
-import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.testkit.bufferOrNull
@@ -21,6 +20,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.openStream
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write

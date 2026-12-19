@@ -131,7 +131,12 @@ internal class BrowserWebTransportSession(
                 return Outcome.failed(End.Lost(LossKind.Other))
             }
         if (chunk.done) return Outcome.failed(End.PeerFinished)
-        return Outcome.ok(chunk.value.unsafeCast<Uint8Array>().asReadBuffer().lentTo(block))
+        return Outcome.ok(
+            chunk.value
+                .unsafeCast<Uint8Array>()
+                .asReadBuffer()
+                .lentTo(block),
+        )
     }
 
     override suspend fun close(

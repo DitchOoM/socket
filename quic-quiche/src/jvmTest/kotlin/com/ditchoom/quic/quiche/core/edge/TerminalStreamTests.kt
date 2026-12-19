@@ -4,13 +4,13 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
-import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.QuicError
+import com.ditchoom.quic.quiche.OwnedHalfCloseable
 import com.ditchoom.quic.quiche.QuicByteStream
 import com.ditchoom.quic.quiche.ScopedReadResult
 import com.ditchoom.quic.quiche.core.conn.CallerPlace
@@ -18,11 +18,11 @@ import com.ditchoom.quic.quiche.core.conn.ConnWork
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.demux.withCoreStreamServer
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.quic.quiche.freeIfData
 import com.ditchoom.quic.quiche.read
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
-import com.ditchoom.quic.quiche.freeIfData
 import kotlinx.coroutines.CoroutineScope
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit

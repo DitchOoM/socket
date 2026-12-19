@@ -1,10 +1,9 @@
 package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.io.Lent
-import com.ditchoom.io.Resettable
 import com.ditchoom.outcome.End
+import com.ditchoom.outcome.Outcome
 import kotlinx.coroutines.flow.Flow
 
 /**

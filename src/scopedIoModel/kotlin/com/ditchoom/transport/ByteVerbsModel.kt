@@ -1,7 +1,5 @@
 package com.ditchoom.transport
 
-import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent

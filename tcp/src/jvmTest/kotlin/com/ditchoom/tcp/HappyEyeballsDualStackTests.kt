@@ -3,14 +3,14 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.BindTo
-import com.ditchoom.outcome.getOrElse
-import com.ditchoom.io.write
-import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
@@ -63,7 +63,11 @@ class HappyEyeballsDualStackTests {
             }
         val scope = CoroutineScope(Dispatchers.Default + Job())
         try {
-            scope.launch { accepted.serveEach { client -> client.write { writeText(client.readString()) }.getOrElse { error("not written: $it") } } }
+            scope.launch {
+                accepted.serveEach { client ->
+                    client.write { writeText(client.readString()) }.getOrElse { error("not written: $it") }
+                }
+            }
             body(serving.port().number)
         } finally {
             scope.cancel()
@@ -141,7 +145,11 @@ class HappyEyeballsDualStackTests {
                     }
                 val scope = CoroutineScope(Dispatchers.Default + Job())
                 try {
-                    scope.launch { accepted.serveEach { client -> client.write { writeText(client.readString()) }.getOrElse { error("not written: $it") } } }
+                    scope.launch {
+                        accepted.serveEach { client ->
+                            client.write { writeText(client.readString()) }.getOrElse { error("not written: $it") }
+                        }
+                    }
                     val took = connectAndEcho(stalled.localPort, listOf(family(v6), family(v4)))
                     println("dual-stack race, $v6 SYN dropped first: took=$took")
                     assertTrue(took >= 200.milliseconds, "a stalled first family costs the Connection Attempt Delay (250 ms): $took")

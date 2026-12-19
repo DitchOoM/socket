@@ -3,21 +3,20 @@
 package com.ditchoom.testsuite.udptoxi
 
 import com.ditchoom.address.BindTo
-import com.ditchoom.io.Deadline
-import com.ditchoom.outcome.getOrElse
-import com.ditchoom.io.write
-import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp

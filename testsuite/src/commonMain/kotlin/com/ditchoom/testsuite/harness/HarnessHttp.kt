@@ -1,11 +1,10 @@
 package com.ditchoom.testsuite.harness
 
 import com.ditchoom.address.Dial
-import com.ditchoom.io.Deadline
-import com.ditchoom.outcome.getOrElse
-import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
-import com.ditchoom.buffer.Charset
+import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.SocketClosedException

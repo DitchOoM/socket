@@ -26,7 +26,6 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.FrameKind
 import com.ditchoom.outcome.Limit
-import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Clock
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException

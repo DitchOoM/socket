@@ -18,9 +18,9 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.tcp.MemoryLink
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.asWriteException
 import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
+import com.ditchoom.transport.asWriteException
 import com.ditchoom.transport.tls.Tls
 import kotlin.time.Duration
 

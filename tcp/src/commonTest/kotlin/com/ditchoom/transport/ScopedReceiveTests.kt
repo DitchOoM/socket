@@ -14,7 +14,6 @@ import com.ditchoom.io.DecoderFindsNoFrames
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
-import com.ditchoom.io.testkit.isPeerReset
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Limit
@@ -32,7 +31,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertSame
-import kotlin.test.assertTrue
 
 /** [receive] over chunks handed out by hand: frames across them, several in one, and the ways one never comes. */
 @OptIn(InternalSocketApi::class)

@@ -13,10 +13,10 @@ import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamOrigin
+import com.ditchoom.quic.quiche.freeIfData
 import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.quic.quiche.freeIfData
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent

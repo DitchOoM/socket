@@ -12,8 +12,6 @@ import com.ditchoom.io.LocalStall
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.erased
-import com.ditchoom.io.chunk.outcomeOf
-import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.MemoryLink

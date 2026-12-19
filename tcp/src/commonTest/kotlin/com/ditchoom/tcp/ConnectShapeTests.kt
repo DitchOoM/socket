@@ -3,15 +3,15 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
-import com.ditchoom.outcome.getOrElse
-import com.ditchoom.io.write
-import com.ditchoom.buffer.writeText
 import com.ditchoom.address.IpAddress
+import com.ditchoom.buffer.writeText
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
@@ -57,7 +57,16 @@ class ConnectShapeTests {
         val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
         try {
             kotlinx.coroutines.coroutineScope {
-                val serving = launch { server.serve { write { writeText(readString(deadline = 5.seconds)) }.getOrElse { error("not written: $it") } } }
+                val serving =
+                    launch {
+                        server.serve {
+                            write {
+                                writeText(
+                                    readString(deadline = 5.seconds),
+                                )
+                            }.getOrElse { error("not written: $it") }
+                        }
+                    }
                 try {
                     block(server.port.number)
                 } finally {

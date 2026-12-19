@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.write
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.transport.ByteVerbsModel

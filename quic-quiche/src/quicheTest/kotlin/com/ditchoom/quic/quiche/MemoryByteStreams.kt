@@ -3,12 +3,12 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.quic.quiche.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.quiche.OwnedStream
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
 import com.ditchoom.quic.write

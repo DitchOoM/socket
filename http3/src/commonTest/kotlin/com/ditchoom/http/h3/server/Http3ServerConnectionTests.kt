@@ -22,6 +22,7 @@ import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.Http3StreamType
 import com.ditchoom.http.h3.Http3Violation
 import com.ditchoom.http.h3.OpenCriticalStream
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.PeerSees
 import com.ditchoom.http.h3.QpackDecoderDriver
 import com.ditchoom.http.h3.QpackDecoderInstruction
@@ -39,7 +40,6 @@ import com.ditchoom.http.h3.client.Http3ConnectionTests
 import com.ditchoom.http.h3.peerStream
 import com.ditchoom.http.h3.webtransport.read
 import com.ditchoom.http.h3.webtransport.resetCode
-import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.testkit.buffer

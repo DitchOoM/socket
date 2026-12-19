@@ -3,7 +3,6 @@
 package com.ditchoom.quic.quiche
 
 import android.os.Build
-import com.ditchoom.io.write
 import android.os.Handler
 import android.os.Looper
 import android.os.StrictMode
@@ -26,6 +25,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.io.read
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.CellularStandby
 import com.ditchoom.network.NetworkMonitor
@@ -130,7 +130,14 @@ class AndroidMainThreadSafetyTests {
             val echo =
                 launch {
                     server.serve {
-                        write { writeText("echo:" + read { readString() }.orReturn { error("no request: $it") }) }.getOrElse { error("not written: $it") }.also { served.complete(Unit) }
+                        write {
+                            writeText(
+                                "echo:" +
+                                    read {
+                                        readString()
+                                    }.orReturn { error("no request: $it") },
+                            )
+                        }.getOrElse { error("not written: $it") }.also { served.complete(Unit) }
                     }
                 }
             connectTcp(Dial("localhost", server.port)) {

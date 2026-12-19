@@ -1,17 +1,15 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.stream.EndOfStreamException
 import com.ditchoom.buffer.stream.StreamProcessor
 import com.ditchoom.buffer.stream.builder
+import com.ditchoom.outcome.End
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ScriptedChunks
 import com.ditchoom.transport.ScriptedIn
 import com.ditchoom.transport.byteStream
-import com.ditchoom.outcome.End
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

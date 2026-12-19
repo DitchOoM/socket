@@ -5,9 +5,9 @@ package com.ditchoom.tcp.sim
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.tcp.sim.OwnedStream
 import com.ditchoom.io.testkit.buffer
 import com.ditchoom.io.testkit.isPeerReset
+import com.ditchoom.tcp.sim.OwnedStream
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.SocketClosedException
 import kotlinx.coroutines.ExperimentalCoroutinesApi

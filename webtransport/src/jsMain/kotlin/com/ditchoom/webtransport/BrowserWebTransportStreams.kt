@@ -4,7 +4,6 @@ package com.ditchoom.webtransport
 
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.asUint8Array
-import com.ditchoom.io.ByteSink
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.Lent
 import com.ditchoom.io.WriteResult

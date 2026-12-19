@@ -12,6 +12,7 @@ import com.ditchoom.buffer.pool.ThreadingMode
 import com.ditchoom.http.h3.Http3StreamException
 import com.ditchoom.http.h3.Http3StreamId
 import com.ditchoom.http.h3.Http3StreamReader
+import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.http.h3.QpackDecoder
 import com.ditchoom.http.h3.QpackDecoderDriver
 import com.ditchoom.http.h3.QpackInstructionReader
@@ -19,7 +20,6 @@ import com.ditchoom.http.h3.RecordingQpackDecoderStream
 import com.ditchoom.http.h3.decoderInstructionsOver
 import com.ditchoom.http.h3.encoderInstructionsOver
 import com.ditchoom.http.h3.frameReaderOver
-import com.ditchoom.http.h3.OwnedStream
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.WriteResult
 import com.ditchoom.outcome.End

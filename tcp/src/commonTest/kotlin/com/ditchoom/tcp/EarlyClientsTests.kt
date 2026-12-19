@@ -3,11 +3,11 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
-import com.ditchoom.outcome.getOrElse
-import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.skip.SkipGate
@@ -70,7 +70,10 @@ class EarlyClientsTests {
         val open = open(tls = false) ?: return
         try {
             coroutineScope {
-                val clients = (0 until 3).map { i -> open.dial().also { it.write { writeText("early $i") }.getOrElse { error("not written: $it") } } }
+                val clients =
+                    (0 until 3).map { i ->
+                        open.dial().also { it.write { writeText("early $i") }.getOrElse { error("not written: $it") } }
+                    }
                 val taken = Channel<TcpConnection>(Channel.UNLIMITED)
                 val collecting = launch { open.accepted.collect { taken.send(it) } }
                 val first = (0 until 3).map { withTimeout(20.seconds) { taken.receive() } }
