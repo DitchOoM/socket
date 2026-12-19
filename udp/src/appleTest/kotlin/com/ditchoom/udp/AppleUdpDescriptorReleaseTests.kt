@@ -42,7 +42,7 @@ class AppleUdpDescriptorReleaseTests {
             try {
                 assertReleased("udp close under pending receive") {
                     val client = UdpSocket.connect(Dial("127.0.0.1", server.localAddress.port.number))
-                    val receiving = async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { client.receive() }
+                    val receiving = async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { client.receiveCopied() }
                     delay(2.milliseconds)
                     client.close()
                     receiving.await()

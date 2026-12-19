@@ -123,7 +123,7 @@ class AppleRequiredInterfaceConnectTests {
         runBlocking {
             val client = wifiConnectionOrNull() ?: return@runBlocking
             try {
-                val local = assertNotNull(client.localAddress.orNull(), "a ready Wi-Fi connection reported no local address")
+                val local = assertNotNull(client.localAddress.fold(known = { it }, unknown = { null }), "a ready Wi-Fi connection reported no local address")
                 assertFalse(local.isLoopback(), "a Wi-Fi-confined connection sends from ${local.ip}, a loopback address")
                 client.send(factory.allocate(4.bytes).also { it.writeInt(PAYLOAD) }.also { it.resetForRead() })
             } finally {
@@ -152,7 +152,7 @@ class AppleRequiredInterfaceConnectTests {
             val probe = wifiConnectionOrNull() ?: return@runBlocking
             val wifiAddress =
                 try {
-                    assertNotNull(probe.localAddress.orNull(), "a ready Wi-Fi connection reported no local address").ip.toString()
+                    assertNotNull(probe.localAddress.fold(known = { it }, unknown = { null }), "a ready Wi-Fi connection reported no local address").ip.toString()
                 } finally {
                     probe.close()
                 }

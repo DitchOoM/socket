@@ -73,7 +73,7 @@ class MulticastControlPlaneAdmissionTests {
                 )
             val fresh = ArrayList<Int>()
             try {
-                val control = async(Dispatchers.Default) { runCatching { bound.channel.setTimeToLive(ATTEMPTED_TTL) } }
+                val control = async(Dispatchers.Default) { runCatching { bound.channel.setTimeToLive(HopLimitPreference.Hops(ATTEMPTED_TTL)) } }
                 withTimeout(WAIT) { parked.await() }
                 bound.channel.close()
                 assertFalse(bound.channel.isOpen, "close() must refuse every later party")
@@ -125,7 +125,7 @@ class MulticastControlPlaneAdmissionTests {
                     },
                 )
             try {
-                val control = async(Dispatchers.Default) { runCatching { bound.channel.setTimeToLive(ATTEMPTED_TTL) } }
+                val control = async(Dispatchers.Default) { runCatching { bound.channel.setTimeToLive(HopLimitPreference.Hops(ATTEMPTED_TTL)) } }
                 withTimeout(WAIT) { parked.await() }
                 bound.channel.close()
                 assertFalse(bound.channel.isOpen, "close() must refuse every later party")
