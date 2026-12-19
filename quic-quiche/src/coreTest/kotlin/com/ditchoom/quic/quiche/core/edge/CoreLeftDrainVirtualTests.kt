@@ -379,7 +379,7 @@ class CoreLeftDrainVirtualTests {
         server: CoreConnection,
     ) {
         val stream = server.acceptStream()
-        stream.read(5.seconds)
+        stream.read(5.seconds).bufferOrNull()?.freeIfNeeded()
         var sent = 0
         while (sent < DOWNLOAD) {
             val chunk = minOf(CHUNK, DOWNLOAD - sent)
