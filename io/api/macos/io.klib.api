@@ -697,13 +697,6 @@ sealed interface com.ditchoom.io.datagram/LinkClosed { // com.ditchoom.io.datagr
 }
 
 sealed interface com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagram/LinkWaits|null[0]
-    final class Callbacks : com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagram/LinkWaits.Callbacks|null[0]
-        constructor <init>(com.ditchoom.io.datagram/LoopWake) // com.ditchoom.io.datagram/LinkWaits.Callbacks.<init>|<init>(com.ditchoom.io.datagram.LoopWake){}[0]
-
-        final val wake // com.ditchoom.io.datagram/LinkWaits.Callbacks.wake|{}wake[0]
-            final fun <get-wake>(): com.ditchoom.io.datagram/LoopWake // com.ditchoom.io.datagram/LinkWaits.Callbacks.wake.<get-wake>|<get-wake>(){}[0]
-    }
-
     final class Channel : com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagram/LinkWaits.Channel|null[0]
         constructor <init>(com.ditchoom.io.datagram/ChannelWait) // com.ditchoom.io.datagram/LinkWaits.Channel.<init>|<init>(com.ditchoom.io.datagram.ChannelWait){}[0]
 
@@ -718,10 +711,31 @@ sealed interface com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagra
             final fun <get-fd>(): kotlin/Int // com.ditchoom.io.datagram/LinkWaits.Readiness.fd.<get-fd>|<get-fd>(){}[0]
     }
 
+    final object Callbacks : com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagram/LinkWaits.Callbacks|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/LinkWaits.Callbacks.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/LinkWaits.Callbacks.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/LinkWaits.Callbacks.toString|toString(){}[0]
+    }
+
     final object Completions : com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagram/LinkWaits.Completions|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/LinkWaits.Completions.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/LinkWaits.Completions.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.datagram/LinkWaits.Completions.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.io.datagram/PeerAddress { // com.ditchoom.io.datagram/PeerAddress|null[0]
+    final class Endpoint : com.ditchoom.io.datagram/PeerAddress { // com.ditchoom.io.datagram/PeerAddress.Endpoint|null[0]
+        constructor <init>(com.ditchoom.address/SocketAddress) // com.ditchoom.io.datagram/PeerAddress.Endpoint.<init>|<init>(com.ditchoom.address.SocketAddress){}[0]
+
+        final val address // com.ditchoom.io.datagram/PeerAddress.Endpoint.address|{}address[0]
+            final fun <get-address>(): com.ditchoom.address/SocketAddress // com.ditchoom.io.datagram/PeerAddress.Endpoint.address.<get-address>|<get-address>(){}[0]
+    }
+
+    final object NoEndpoint : com.ditchoom.io.datagram/PeerAddress { // com.ditchoom.io.datagram/PeerAddress.NoEndpoint|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/PeerAddress.NoEndpoint.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/PeerAddress.NoEndpoint.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.io.datagram/PeerAddress.NoEndpoint.toString|toString(){}[0]
     }
 }
 
@@ -1548,13 +1562,6 @@ final class com.ditchoom.io.datagram/LinkOpened : com.ditchoom.io.datagram/UdpOb
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/LinkOpened.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.io.datagram/LoopWake { // com.ditchoom.io.datagram/LoopWake|null[0]
-    constructor <init>() // com.ditchoom.io.datagram/LoopWake.<init>|<init>(){}[0]
-
-    final fun fire() // com.ditchoom.io.datagram/LoopWake.fire|fire(){}[0]
-    final fun install(kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.datagram/LoopWake.install|install(kotlin.Function0<kotlin.Unit>){}[0]
-}
-
 final class com.ditchoom.io.datagram/PeerKey { // com.ditchoom.io.datagram/PeerKey|null[0]
     final val family // com.ditchoom.io.datagram/PeerKey.family|{}family[0]
         final fun <get-family>(): com.ditchoom.io.datagram/PeerFamily // com.ditchoom.io.datagram/PeerKey.family.<get-family>|<get-family>(){}[0]
@@ -1581,6 +1588,7 @@ final class com.ditchoom.io.datagram/PeerKey { // com.ditchoom.io.datagram/PeerK
         final val Unknown // com.ditchoom.io.datagram/PeerKey.Companion.Unknown|{}Unknown[0]
             final fun <get-Unknown>(): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/PeerKey.Companion.Unknown.<get-Unknown>|<get-Unknown>(){}[0]
 
+        final fun of(com.ditchoom.address/SocketAddress): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/PeerKey.Companion.of|of(com.ditchoom.address.SocketAddress){}[0]
         final fun v4(kotlin/Int, kotlin/Long): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/PeerKey.Companion.v4|v4(kotlin.Int;kotlin.Long){}[0]
         final fun v4(kotlin/Int, kotlin/UInt): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/PeerKey.Companion.v4|v4(kotlin.Int;kotlin.UInt){}[0]
         final fun v6(kotlin/Int, kotlin/Long, kotlin/Long, kotlin/Int = ...): com.ditchoom.io.datagram/PeerKey // com.ditchoom.io.datagram/PeerKey.Companion.v6|v6(kotlin.Int;kotlin.Long;kotlin.Long;kotlin.Int){}[0]
@@ -1598,6 +1606,13 @@ final class com.ditchoom.io.datagram/SendBlocked : com.ditchoom.io.datagram/UdpO
         final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.io.datagram/SendBlocked.level.<get-level>|<get-level>(){}[0]
 
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/SendBlocked.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.io.datagram/UnresolvedZone : kotlin/IllegalArgumentException { // com.ditchoom.io.datagram/UnresolvedZone|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.io.datagram/UnresolvedZone.<init>|<init>(kotlin.String){}[0]
+
+    final val name // com.ditchoom.io.datagram/UnresolvedZone.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.ditchoom.io.datagram/UnresolvedZone.name.<get-name>|<get-name>(){}[0]
 }
 
 final class com.ditchoom.io.decode/DecodeDemotions { // com.ditchoom.io.decode/DecodeDemotions|null[0]
@@ -2082,6 +2097,7 @@ final val com.ditchoom.io.decode/threadAllocationMeasured // com.ditchoom.io.dec
 final fun (com.ditchoom.buffer.codec/Decoder<*>).com.ditchoom.io.decode/decodeCost(): com.ditchoom.io.decode/DecodeCost // com.ditchoom.io.decode/decodeCost|decodeCost@com.ditchoom.buffer.codec.Decoder<*>(){}[0]
 final fun (com.ditchoom.buffer.codec/Decoder<*>).com.ditchoom.io.decode/keptAcross(kotlin/Any?): kotlin/Any // com.ditchoom.io.decode/keptAcross|keptAcross@com.ditchoom.buffer.codec.Decoder<*>(kotlin.Any?){}[0]
 final fun (com.ditchoom.buffer/ReadBuffer).com.ditchoom.io/copyRemainingTo(com.ditchoom.buffer/WriteBuffer) // com.ditchoom.io/copyRemainingTo|copyRemainingTo@com.ditchoom.buffer.ReadBuffer(com.ditchoom.buffer.WriteBuffer){}[0]
+final fun (com.ditchoom.io.datagram/PeerKey).com.ditchoom.io.datagram/endpoint(): com.ditchoom.io.datagram/PeerAddress // com.ditchoom.io.datagram/endpoint|endpoint@com.ditchoom.io.datagram.PeerKey(){}[0]
 final fun (com.ditchoom.outcome/Failure).com.ditchoom.io/asLoopEnd(): com.ditchoom.outcome/End // com.ditchoom.io/asLoopEnd|asLoopEnd@com.ditchoom.outcome.Failure(){}[0]
 final fun (com.ditchoom.sansio/Clock).com.ditchoom.io/asTimeSource(): kotlin.time/TimeSource.WithComparableMarks // com.ditchoom.io/asTimeSource|asTimeSource@com.ditchoom.sansio.Clock(){}[0]
 final fun (kotlinx.coroutines.flow/Flow<kotlin/String>).com.ditchoom.io/lines(): kotlinx.coroutines.flow/Flow<kotlin/String> // com.ditchoom.io/lines|lines@kotlinx.coroutines.flow.Flow<kotlin.String>(){}[0]

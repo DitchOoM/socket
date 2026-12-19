@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
@@ -35,8 +36,6 @@ import com.ditchoom.quic.session.QuicSessionTicket
 import com.ditchoom.quic.session.QuicSessionTicketState
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -94,7 +93,7 @@ class CoreEarlyFlightTests {
                     }
                 }
             try {
-                val peer = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), listener.port)), "localhost")
+                val peer = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), listener.port)), "localhost")
                 val cache = FirstTicket()
                 connectQuicOnCore(
                     peer,

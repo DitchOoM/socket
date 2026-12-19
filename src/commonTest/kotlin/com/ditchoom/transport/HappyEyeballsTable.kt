@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
@@ -53,7 +54,7 @@ internal sealed interface Dial {
 internal sealed interface Answer {
     /** These records, in the order the OS gave them, handed over as every platform resolver does ([resolvedInOrder]). */
     data class Records(
-        val records: List<ResolvedAddress>,
+        val records: List<IpAddress>,
         val after: Duration = Duration.ZERO,
     ) : Answer
 
@@ -125,11 +126,11 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
         val notDone: String? = null,
     )
 
-    private fun v6(n: Int) = ResolvedAddress("2001:db8::$n", IpFamily.V6)
+    private fun v6(n: Int) = IpAddress("2001:db8::$n")
 
-    private fun v4(n: Int) = ResolvedAddress("192.0.2.$n", IpFamily.V4)
+    private fun v4(n: Int) = IpAddress("192.0.2.$n")
 
-    private fun starts(vararg pairs: Pair<ResolvedAddress, Long>) = pairs.map { it.first.ip to it.second }
+    private fun starts(vararg pairs: Pair<IpAddress, Long>) = pairs.map { it.first.toString() to it.second }
 
     private fun row(
         section: String,
@@ -143,13 +144,13 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
     private fun raced(
         starts: List<Pair<String, Long>>,
         ended: RaceEnd = RaceEnd.Pending,
-        cancelled: List<ResolvedAddress> = emptyList(),
-        closed: List<ResolvedAddress> = emptyList(),
+        cancelled: List<IpAddress> = emptyList(),
+        closed: List<IpAddress> = emptyList(),
         observed: List<String> = emptyList(),
-    ) = Raced(starts, ended, cancelled.map { it.ip }, closed.map { it.ip }, observed)
+    ) = Raced(starts, ended, cancelled.map { it.toString() }, closed.map { it.toString() }, observed)
 
-    private val silent6 = (1..6).associate { v6(it).ip to Dial.Silent }
-    private val silent4 = (1..6).associate { v4(it).ip to Dial.Silent }
+    private val silent6 = (1..6).associate { v6(it).toString() to Dial.Silent }
+    private val silent4 = (1..6).associate { v4(it).toString() to Dial.Silent }
     private val allSilent: Map<String, Dial> = silent6 + silent4
 
     val rows: List<Row> =
@@ -237,21 +238,21 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
             row(
                 "5",
                 "the first attempt starts at once",
-                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent + mapOf(v6(1).ip to Dial.Connects(10.milliseconds))),
+                Scenario(Answer.Records(listOf(v6(1), v4(1))), allSilent + mapOf(v6(1).toString() to Dial.Connects(10.milliseconds))),
                 1.seconds,
-                raced(starts(v6(1) to 0L), ended = RaceEnd.Connected(v6(1).ip)),
+                raced(starts(v6(1) to 0L), ended = RaceEnd.Connected(v6(1).toString())),
             ),
             row(
                 "5",
                 "the next attempt starts one Connection Attempt Delay after the previous one",
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1), v6(2))),
-                    allSilent + mapOf(v6(2).ip to Dial.Connects(10.milliseconds)),
+                    allSilent + mapOf(v6(2).toString() to Dial.Connects(10.milliseconds)),
                 ),
                 1.seconds,
                 raced(
                     starts(v6(1) to 0L, v4(1) to 250L, v6(2) to 500L),
-                    ended = RaceEnd.Connected(v6(2).ip),
+                    ended = RaceEnd.Connected(v6(2).toString()),
                     cancelled = listOf(v6(1), v4(1)),
                 ),
             ),
@@ -260,17 +261,17 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 "a failed attempt starts the next at once",
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1))),
-                    mapOf(v6(1).ip to Dial.Refuses(20.milliseconds), v4(1).ip to Dial.Connects(30.milliseconds)),
+                    mapOf(v6(1).toString() to Dial.Refuses(20.milliseconds), v4(1).toString() to Dial.Connects(30.milliseconds)),
                 ),
                 1.seconds,
-                raced(starts(v6(1) to 0L, v4(1) to 20L), ended = RaceEnd.Connected(v4(1).ip)),
+                raced(starts(v6(1) to 0L, v4(1) to 20L), ended = RaceEnd.Connected(v4(1).toString())),
             ),
             row(
                 "5",
                 "the delay runs from the previous attempt's start, not from an earlier failure",
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1), v6(2))),
-                    allSilent + mapOf(v6(1).ip to Dial.Refuses(100.milliseconds)),
+                    allSilent + mapOf(v6(1).toString() to Dial.Refuses(100.milliseconds)),
                 ),
                 1.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 100L, v6(2) to 350L), cancelled = emptyList()),
@@ -280,12 +281,16 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 "the first success wins and the attempts still racing are cancelled",
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1), v6(2))),
-                    mapOf(v6(1).ip to Dial.Silent, v4(1).ip to Dial.Connects(100.milliseconds), v6(2).ip to Dial.Silent),
+                    mapOf(
+                        v6(1).toString() to Dial.Silent,
+                        v4(1).toString() to Dial.Connects(100.milliseconds),
+                        v6(2).toString() to Dial.Silent,
+                    ),
                 ),
                 1.seconds,
                 raced(
                     starts(v6(1) to 0L, v4(1) to 250L),
-                    ended = RaceEnd.Connected(v4(1).ip),
+                    ended = RaceEnd.Connected(v4(1).toString()),
                     cancelled = listOf(v6(1)),
                 ),
             ),
@@ -294,12 +299,15 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 "an attempt that connects after losing is closed, not leaked",
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1))),
-                    mapOf(v6(1).ip to Dial.ConnectsRegardless(400.milliseconds), v4(1).ip to Dial.Connects(10.milliseconds)),
+                    mapOf(
+                        v6(1).toString() to Dial.ConnectsRegardless(400.milliseconds),
+                        v4(1).toString() to Dial.Connects(10.milliseconds),
+                    ),
                 ),
                 1.seconds,
                 raced(
                     starts(v6(1) to 0L, v4(1) to 250L),
-                    ended = RaceEnd.Connected(v4(1).ip),
+                    ended = RaceEnd.Connected(v4(1).toString()),
                     cancelled = listOf(v6(1)),
                     closed = listOf(v6(1)),
                 ),
@@ -310,14 +318,14 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1))),
                     mapOf(
-                        v6(1).ip to Dial.ConnectsRegardless(400.milliseconds, closeThrows = true),
-                        v4(1).ip to Dial.Connects(10.milliseconds),
+                        v6(1).toString() to Dial.ConnectsRegardless(400.milliseconds, closeThrows = true),
+                        v4(1).toString() to Dial.Connects(10.milliseconds),
                     ),
                 ),
                 1.seconds,
                 raced(
                     starts(v6(1) to 0L, v4(1) to 250L),
-                    ended = RaceEnd.Connected(v4(1).ip),
+                    ended = RaceEnd.Connected(v4(1).toString()),
                     cancelled = listOf(v6(1)),
                     closed = listOf(v6(1)),
                 ),
@@ -377,7 +385,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 "the delay is fixed: no history shortens or lengthens it",
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1), v6(2))),
-                    allSilent + mapOf(v6(1).ip to Dial.Refuses(1.milliseconds)),
+                    allSilent + mapOf(v6(1).toString() to Dial.Refuses(1.milliseconds)),
                 ),
                 1.seconds,
                 raced(starts(v6(1) to 0L, v4(1) to 1L, v6(2) to 251L)),
@@ -392,27 +400,27 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1), v6(2))),
                     mapOf(
-                        v6(1).ip to Dial.Refuses(400.milliseconds),
-                        v4(1).ip to Dial.Refuses(10.milliseconds),
-                        v6(2).ip to Dial.Refuses(500.milliseconds),
+                        v6(1).toString() to Dial.Refuses(400.milliseconds),
+                        v4(1).toString() to Dial.Refuses(10.milliseconds),
+                        v6(2).toString() to Dial.Refuses(500.milliseconds),
                     ),
                 ),
                 2.seconds,
-                raced(starts(v6(1) to 0L, v4(1) to 250L, v6(2) to 260L), ended = RaceEnd.RefusedBy(v6(2).ip)),
+                raced(starts(v6(1) to 0L, v4(1) to 250L, v6(2) to 260L), ended = RaceEnd.RefusedBy(v6(2).toString())),
             ),
             row(
                 "5",
                 "when every attempt fails the connect's record names each one and how it ended",
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1))),
-                    mapOf(v6(1).ip to Dial.Refuses(10.milliseconds), v4(1).ip to Dial.Refuses(20.milliseconds)),
+                    mapOf(v6(1).toString() to Dial.Refuses(10.milliseconds), v4(1).toString() to Dial.Refuses(20.milliseconds)),
                     watched = true,
                 ),
                 1.seconds,
                 raced(
                     starts(v6(1) to 0L, v4(1) to 10L),
-                    ended = RaceEnd.RefusedBy(v4(1).ip),
-                    observed = listOf("${v6(1).ip}:Lost", "${v4(1).ip}:Lost"),
+                    ended = RaceEnd.RefusedBy(v4(1).toString()),
+                    observed = listOf("${v6(1)}:Lost", "${v4(1)}:Lost"),
                 ),
             ),
             // ---- pacings that are not RFC 8305, by design ----
@@ -431,20 +439,20 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 "Sequential pacing waits for each failure",
                 Scenario(
                     Answer.Records(listOf(v6(1), v4(1))),
-                    mapOf(v6(1).ip to Dial.Refuses(400.milliseconds), v4(1).ip to Dial.Connects(10.milliseconds)),
+                    mapOf(v6(1).toString() to Dial.Refuses(400.milliseconds), v4(1).toString() to Dial.Connects(10.milliseconds)),
                     pacing = { ConnectPacing.Sequential },
                 ),
                 2.seconds,
-                raced(starts(v6(1) to 0L, v4(1) to 400L), ended = RaceEnd.Connected(v4(1).ip)),
+                raced(starts(v6(1) to 0L, v4(1) to 400L), ended = RaceEnd.Connected(v4(1).toString())),
                 notDone = "an opt-in for callers that must not open a second connection while the first is pending",
             ),
             // ---- section 7: IPv6-only networks ----
             row(
                 "7",
                 "an IPv4-only answer is tried as IPv4: no NAT64 synthesis",
-                Scenario(Answer.Records(listOf(v4(1))), mapOf(v4(1).ip to Dial.Connects(10.milliseconds))),
+                Scenario(Answer.Records(listOf(v4(1))), mapOf(v4(1).toString() to Dial.Connects(10.milliseconds))),
                 1.seconds,
-                raced(starts(v4(1) to 0L), ended = RaceEnd.Connected(v4(1).ip)),
+                raced(starts(v4(1) to 0L), ended = RaceEnd.Connected(v4(1).toString())),
                 notDone =
                     "RFC 8305 section 7 has the client synthesise an IPv6 address from an IPv4 one on a DNS64/NAT64 network. " +
                         "Apple's Network.framework does that for the connects it resolves; no other platform resolver here does, and " +
@@ -512,21 +520,21 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                             }
                         },
                         attempt = { address ->
-                            starts += address.ip to scheduler.currentTime
+                            starts += address.toString() to scheduler.currentTime
                             try {
-                                when (val dial = scenario.dials.getValue(address.ip)) {
+                                when (val dial = scenario.dials.getValue(address.toString())) {
                                     Dial.Silent -> delay(3600.seconds)
                                     is Dial.Refuses -> {
                                         delay(dial.after)
-                                        throw Refusal(address.ip)
+                                        throw Refusal(address.toString())
                                     }
                                     is Dial.Connects -> delay(dial.after)
                                     is Dial.ConnectsRegardless -> withContext(NonCancellable) { delay(dial.after) }
                                 }
                             } finally {
-                                if (!currentCoroutineContext().isActive) cancelled += address.ip
+                                if (!currentCoroutineContext().isActive) cancelled += address.toString()
                             }
-                            Link(address.ip)
+                            Link(address.toString())
                         },
                     )
                 ended = RaceEnd.Connected(won.ip)
@@ -546,7 +554,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 emptyList()
             } else {
                 recorder.timing().phases.filterIsInstance<ConnectPhase.Attempt>().map {
-                    it.address.ip + ":" +
+                    it.address.toString() + ":" +
                         when (it.result) {
                             AttemptResult.Won -> "Won"
                             is AttemptResult.Lost -> "Lost"

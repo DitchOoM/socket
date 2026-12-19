@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -12,7 +15,6 @@ import com.ditchoom.quic.getOrElse
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramReadResult
@@ -78,7 +80,7 @@ class RouteProbeConcurrencyTests {
             val now = alive.incrementAndGet()
             highWater.accumulateAndGet(now, ::maxOf)
             delay(PROBE_WINDOW)
-            return CountedProbeChannel(SocketAddress.ofLiteral(remoteHost, remotePort)) { alive.decrementAndGet() }
+            return CountedProbeChannel(SocketAddress(IpAddress(remoteHost), Port(remotePort))) { alive.decrementAndGet() }
         }
     }
 
@@ -88,7 +90,7 @@ class RouteProbeConcurrencyTests {
     ) : ConnectedDatagramChannel {
         private var closed = false
         override val isOpen: Boolean get() = !closed
-        override val localAddress: LocalAddress = LocalAddress.of(SocketAddress.ofLiteral("127.0.0.1", 40000))
+        override val localAddress: LocalAddress = LocalAddress.of(SocketAddress(IpAddress("127.0.0.1"), Port(40000)))
         override val capabilities: DatagramCapabilities = DatagramCapabilities.None
         override val maxWritableSize: ByteCount = MAX_UDP_DATAGRAM_SIZE
 
@@ -112,7 +114,7 @@ class RouteProbeConcurrencyTests {
         recordedBlocking {
             for (peerPort in listOf(PEER_PORT, 9, 20_000, 20_007, 24_096)) {
                 val peer = UdpSocket.resolve("127.0.0.1", peerPort)
-                val opener = OverlapCountingOpener(peer.port)
+                val opener = OverlapCountingOpener(peer.port.number)
                 val factory = factoryFor(peer, opener)
 
                 val sources =
@@ -238,7 +240,7 @@ class RouteProbeConcurrencyTests {
         ): ConnectedDatagramChannel {
             calls++
             if (calls <= refusals) throw refusal()
-            return CountedProbeChannel(SocketAddress.ofLiteral(remoteHost, remotePort)) {}
+            return CountedProbeChannel(SocketAddress(IpAddress(remoteHost), Port(remotePort))) {}
         }
     }
 

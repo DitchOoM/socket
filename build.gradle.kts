@@ -459,6 +459,8 @@ kotlin {
             api(project(":sans-io-call"))
             // Every read and send answers an Outcome, and every loop an End: both are part of the public surface.
             api(project(":outcome"))
+            // The one IP address, host, port and endpoint types every dial, bind and resolver names.
+            api(project(":address"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -663,9 +665,9 @@ allprojects {
 
 // Every module's wasmJs tests run under the linear-memory guard (test-shared/wasm-memory-guard): wasm's linear memory is
 // not garbage collected, so a test class that keeps its buffers fails. Test sources only, so nothing of it is published.
-// :outcome and :network-monitor have no buffer on their classpath, which the guard reads the allocator of.
+// :outcome, :address and :network-monitor have no buffer on their classpath, which the guard reads the allocator of.
 allprojects {
-    if (name == "outcome" || name == "network-monitor") return@allprojects
+    if (name == "outcome" || name == "address" || name == "network-monitor") return@allprojects
     // A module with no tests of its own would be left with the guard as its only test source, and a Gradle test task
     // with sources and no tests fails.
     if (!file("src/commonTest").exists() && !file("src/wasmJsTest").exists()) return@allprojects

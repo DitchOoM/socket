@@ -1,10 +1,12 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
@@ -49,7 +51,7 @@ class CancelledSendKeepsPayloadStableTests {
                 val sender =
                     launch(start = CoroutineStart.UNDISPATCHED) {
                         try {
-                            channel.send(payload, SocketAddress.ofLiteral("127.0.0.1", 9))
+                            channel.send(payload, SocketAddress(IpAddress("127.0.0.1"), Port(9)))
                         } finally {
                             returned = true
                         }

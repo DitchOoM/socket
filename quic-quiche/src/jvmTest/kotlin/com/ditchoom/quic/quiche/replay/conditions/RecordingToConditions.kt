@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.transport.trace.TraceEvent
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -57,7 +58,7 @@ internal object RecordingToConditions {
         val sorted = ours.sortedBy { it.at }
         val sentOut = sorted.filterIsInstance<TraceEvent.DgramOut>()
         if (sentOut.isEmpty()) return Converted.Refused(Refusal.NoDatagram)
-        val family = if (sentOut.first().path?.family == V6) Family.V6 else Family.V4
+        val family = if (sentOut.first().path?.family == IpFamily.V6) Family.V6 else Family.V4
         val out = sentOut.map { Seen(it.at, it.payloadHex) }
         val received = sorted.filterIsInstance<TraceEvent.DgramIn>().map { Seen(it.at, it.payloadHex) }
         val last = (out.map { it.at } + received.map { it.at }).max()
@@ -203,7 +204,6 @@ internal object RecordingToConditions {
         return PeerSide.Recorded(received, sent)
     }
 
-    private const val V6 = 6
     private const val MIGRATED = "Migrated"
     private const val PROBING = "Probing"
     private const val FAILED = "Failed"

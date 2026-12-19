@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicPreSendHold
@@ -11,15 +13,11 @@ import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.probing
-import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.loop.RunningLoop
-import com.ditchoom.quic.quiche.core.ready.clientIoOfThisProcess
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.transport.AddressFamily
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -59,22 +57,9 @@ internal suspend fun openClientSocket(
                     is FirstPin.Default -> routeHost(ask, access)
                 }
             val bind = UdpSocket.resolve(bindHost, 0).toPathKey()
-            openStackSocket(
-                running.io,
-                memory,
-                bind,
-                SocketPeer.Connected(ask.peerKey),
-                buffers,
-                batching,
-                CLIENT_BATCH,
-                clientIoOfThisProcess(),
-                pin,
-            )
+            openStackSocket(running.io, memory, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, CLIENT_BATCH, pin)
         }
         is ClientRide.NetworkFramework -> {
-            // On the link lane the connection is a link of the platform's engine (a Network.framework connection, as the connector makes one).
-            val linked = linkedClientSocket(running.io, ask, pin, buffers)
-            if (linked is LinkedOpen.Linked) return linked.socket
             val opened = keptWithin(ask.deadline.remaining(), StackSocket::close) { ride.connector.connect(ask.host, ask.port, pin) }
             when (opened) {
                 is Kept.Got -> opened.value
@@ -85,26 +70,6 @@ internal suspend fun openClientSocket(
             }
         }
         is ClientRide.Lent -> ride.socketTo(ask.peer, ask.peerKey, factory)
-    }
-
-/** The client's first socket as a link, when [io] is a native loop's, the process runs clients on the link lane, and the first socket is not pinned to a radio. */
-private fun linkedClientSocket(
-    io: LoopIo,
-    ask: FirstSocketAsk,
-    pin: FirstPin,
-    buffers: SocketBuffers,
-): LinkedOpen =
-    when (io) {
-        is LoopIo.Native ->
-            openLinkedSocket(
-                io,
-                PathKey(ask.peerKey.family, 0, 0L, 0L),
-                SocketPeer.Connected(ask.peerKey),
-                buffers,
-                pin,
-                clientIoOfThisProcess(),
-            )
-        is LoopIo.Jdk -> LinkedOpen.NotLinked
     }
 
 /** What a bounded open came to. */
@@ -153,7 +118,7 @@ private suspend fun routeHost(
 }
 
 /** The wildcard of [peer]'s family: an IPv6 peer needs an IPv6 socket on the native stack. */
-internal fun anyHostFor(peer: SocketAddress): String = if (peer.family == AddressFamily.IPv6) "::" else "0.0.0.0"
+internal fun anyHostFor(peer: SocketAddress): String = if (peer.ip.family == IpFamily.V6) "::" else "0.0.0.0"
 
 /** The most datagrams one batch of a client socket carries. */
 internal const val CLIENT_BATCH = 64

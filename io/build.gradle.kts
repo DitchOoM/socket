@@ -94,6 +94,8 @@ kotlin {
             api(project(":sans-io"))
             // Every read and send answers an Outcome, and every loop an End: both are part of the public surface.
             api(project(":outcome"))
+            // The one IP address, port and endpoint types a datagram route converts to and from (PeerKey).
+            api(project(":address"))
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

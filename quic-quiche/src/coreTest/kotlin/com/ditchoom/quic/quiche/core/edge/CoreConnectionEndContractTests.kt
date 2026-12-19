@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -30,8 +31,6 @@ import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.readEach
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ApplicationProtocol
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -179,7 +178,7 @@ class CoreConnectionEndContractTests {
         )
     }
 
-    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(ResolvedAddress(LOOPBACK, IpFamily.V4), port)), "localhost")
+    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), port)), "localhost")
 
     private suspend fun connect(
         port: Int,

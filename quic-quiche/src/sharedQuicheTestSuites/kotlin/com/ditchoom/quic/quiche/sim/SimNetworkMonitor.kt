@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.sim
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpParse
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.MonitorCapability
@@ -7,9 +9,8 @@ import com.ditchoom.network.MonitorMechanism
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.network.NumericAddress
-import com.ditchoom.network.ParsedAddress
 import com.ditchoom.network.ReachResolution
+import com.ditchoom.network.asLinkAddress
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,7 +35,7 @@ internal class SimNetworkMonitor(
         _linkAddresses.value =
             LinkAddresses.Reported(
                 byLink.mapValues { (_, literals) ->
-                    literals.mapTo(LinkedHashSet()) { (NumericAddress.parse(it) as ParsedAddress.Address).address }
+                    literals.mapTo(LinkedHashSet()) { (IpAddress.parse(it) as IpParse.Parsed).address.asLinkAddress() }
                 },
             )
     }

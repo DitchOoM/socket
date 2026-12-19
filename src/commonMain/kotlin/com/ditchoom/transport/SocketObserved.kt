@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoopFact
@@ -376,7 +378,7 @@ sealed interface ConnectPhase {
         @InternalSocketApi
         constructor(
             val host: String,
-            val addresses: List<ResolvedAddress>,
+            val addresses: List<IpAddress>,
             override val startedAt: Instant,
             override val took: Duration,
         ) : ConnectPhase {
@@ -388,14 +390,14 @@ sealed interface ConnectPhase {
     data class Attempt
         @InternalSocketApi
         constructor(
-            val address: ResolvedAddress,
+            val address: IpAddress,
             val port: Int,
             val result: AttemptResult,
             override val startedAt: Instant,
             override val took: Duration,
         ) : ConnectPhase {
             override fun toString(): String =
-                "Attempt(${if (address.family == IpFamily.V6) "[${address.ip}]" else address.ip}:$port, $took, $result)"
+                "Attempt(${if (address.family == IpFamily.V6) "[$address]" else address}:$port, $took, $result)"
         }
 
     /** The TLS handshake over the connected socket settled [negotiated]. */
@@ -433,7 +435,7 @@ sealed interface PhaseKind {
     data class Attempt
         @InternalSocketApi
         constructor(
-            val address: ResolvedAddress,
+            val address: IpAddress,
             val port: Int,
         ) : PhaseKind
 

@@ -415,7 +415,7 @@ internal fun androidLinkAddresses(
         when (id) {
             NetworkId.Unidentified -> emptyMap()
             is NetworkId.KindOnly, is NetworkId.Link ->
-                mapOf(id to numericAddressesOf(addresses))
+                mapOf(id to linkAddressesOf(addresses))
         },
     )
 

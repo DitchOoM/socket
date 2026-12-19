@@ -2,9 +2,9 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 
 /** What one send attempt that never suspends came to. */
 @InternalDatagramLoopApi

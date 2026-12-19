@@ -2,9 +2,9 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.loop.uring.IoUringManager
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.linux.socket_bind
 import com.ditchoom.udp.linux.socket_getsockname
@@ -25,7 +25,7 @@ import platform.posix.sockaddr_storage
 import platform.posix.socket
 
 /** The loopback address, built without DNS so a test never depends on the resolver. */
-internal val loopbackV4 = LinuxSocketAddress("127.0.0.1", 0, AddressFamily.IPv4, hi = 0L, lo = 0x7F000001L)
+internal val loopbackV4 = LinuxSocketAddress(IpAddress.V4(0x7F000001), 0)
 
 /**
  * An [AddressedIoUringDatagramChannel] on a socket **this test created**, so the test knows the

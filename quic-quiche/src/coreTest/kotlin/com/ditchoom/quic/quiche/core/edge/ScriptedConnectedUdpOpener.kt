@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
@@ -11,7 +14,6 @@ import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramReadResult
@@ -80,7 +82,7 @@ internal class ScriptedConnectedUdpOpener(
         return when (probeAnswer) {
             is ProbeAnswer.Refuse -> throw probeAnswer.cause
             is ProbeAnswer.Report ->
-                ScriptedProbeChannel(SocketAddress.ofLiteral(remoteHost, remotePort), probeAnswer.localAddress)
+                ScriptedProbeChannel(SocketAddress(IpAddress(remoteHost), Port(remotePort)), probeAnswer.localAddress)
                     .also { probeChannels += it }
 
             ProbeAnswer.Serve ->

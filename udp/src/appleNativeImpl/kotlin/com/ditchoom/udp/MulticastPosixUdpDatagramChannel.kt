@@ -70,7 +70,7 @@ internal class MulticastPosixUdpDatagramChannel(
         join: Boolean,
         membership: MulticastMembership,
     ) {
-        val operation = "${if (join) "joinGroup" else "leaveGroup"} ${membership.group.host}"
+        val operation = "${if (join) "joinGroup" else "leaveGroup"} ${membership.group.ip}"
         control(
             operation = operation,
             failed = { detail ->

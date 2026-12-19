@@ -1,8 +1,6 @@
 package com.ditchoom.udp
 
 import kotlinx.coroutines.CancellableContinuation
-import platform.posix.EMFILE
-import platform.posix.ENFILE
 import kotlin.concurrent.AtomicInt
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -88,8 +86,6 @@ private fun waitingVerdict(
     if (errorDomain == NW_ERROR_DOMAIN_POSIX) {
         val error = connectErrnoToError(errorCode)
         if (error is UdpConnectError.Unreachable) return NwConnectVerdict.Failed(error)
-        // No descriptor left for the socket under the connection: nothing the connection does frees one, so it would wait for ever.
-        if (errorCode == EMFILE || errorCode == ENFILE) return NwConnectVerdict.Failed(error)
     }
     return if (pathStatus == NW_PATH_UNSATISFIED) {
         NwConnectVerdict.Failed(UdpConnectError.Unreachable(ERRNO_NOT_SURFACED))

@@ -95,11 +95,6 @@ bindQuic(Quiche, 4433, Alpn("myproto"), tls) {
 }.orReturn { return Outcome.failed(it) }   // NotBound(port, why) or QuicRejected
 ```
 
-**Handlers are concurrent and not on one thread.** Each connection's handler runs on its own, so two handlers may be running on
-different threads (and, where the platform has loops, on different loops) at the same moment, and one handler may resume on a
-different thread after each suspension. Do not keep thread-confined state or a thread-local in a handler, and guard whatever
-handlers share as you would between any two coroutines. A handler that throws ends only its own connection.
-
 `listener.accept()` is the other way to take connections, one at a time: use `accept()` or
 `serve`, not both.
 

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.trace
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TracePath
 import com.ditchoom.transport.trace.osnet.OsLink
@@ -145,9 +146,8 @@ internal object TraceAddressRedaction {
      */
     private fun addressOf(path: TracePath): InetAddress? =
         when (path.family) {
-            4 -> InetAddress.getByAddress(bytes(path.lo, 4))
-            6 -> InetAddress.getByAddress(bytes(path.hi, 8) + bytes(path.lo, 8))
-            else -> null
+            IpFamily.V4 -> InetAddress.getByAddress(bytes(path.lo, 4))
+            IpFamily.V6 -> InetAddress.getByAddress(bytes(path.hi, 8) + bytes(path.lo, 8))
         }
 
     private fun pathOf(

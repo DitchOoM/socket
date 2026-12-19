@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -9,7 +10,6 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.testkit.net.FakeDatagramPort
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramCapabilities
@@ -48,7 +48,7 @@ internal class FakeDatagramChannel private constructor(
         to: SocketAddress,
         options: DatagramSendOptions,
     ) {
-        port.send(payload, to.host, to.port)
+        port.send(payload, to.ip.toString(), to.port.number)
     }
 
     override fun close() {

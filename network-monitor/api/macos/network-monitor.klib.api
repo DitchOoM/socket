@@ -117,13 +117,13 @@ sealed interface com.ditchoom.network/InternetAccess { // com.ditchoom.network/I
 
 sealed interface com.ditchoom.network/LinkAddresses { // com.ditchoom.network/LinkAddresses|null[0]
     final class Reported : com.ditchoom.network/LinkAddresses { // com.ditchoom.network/LinkAddresses.Reported|null[0]
-        constructor <init>(kotlin.collections/Map<com.ditchoom.network/NetworkId, kotlin.collections/Set<com.ditchoom.network/NumericAddress>>) // com.ditchoom.network/LinkAddresses.Reported.<init>|<init>(kotlin.collections.Map<com.ditchoom.network.NetworkId,kotlin.collections.Set<com.ditchoom.network.NumericAddress>>){}[0]
+        constructor <init>(kotlin.collections/Map<com.ditchoom.network/NetworkId, kotlin.collections/Set<com.ditchoom.address/IpAddress>>) // com.ditchoom.network/LinkAddresses.Reported.<init>|<init>(kotlin.collections.Map<com.ditchoom.network.NetworkId,kotlin.collections.Set<com.ditchoom.address.IpAddress>>){}[0]
 
         final val byLink // com.ditchoom.network/LinkAddresses.Reported.byLink|{}byLink[0]
-            final fun <get-byLink>(): kotlin.collections/Map<com.ditchoom.network/NetworkId, kotlin.collections/Set<com.ditchoom.network/NumericAddress>> // com.ditchoom.network/LinkAddresses.Reported.byLink.<get-byLink>|<get-byLink>(){}[0]
+            final fun <get-byLink>(): kotlin.collections/Map<com.ditchoom.network/NetworkId, kotlin.collections/Set<com.ditchoom.address/IpAddress>> // com.ditchoom.network/LinkAddresses.Reported.byLink.<get-byLink>|<get-byLink>(){}[0]
 
-        final fun component1(): kotlin.collections/Map<com.ditchoom.network/NetworkId, kotlin.collections/Set<com.ditchoom.network/NumericAddress>> // com.ditchoom.network/LinkAddresses.Reported.component1|component1(){}[0]
-        final fun copy(kotlin.collections/Map<com.ditchoom.network/NetworkId, kotlin.collections/Set<com.ditchoom.network/NumericAddress>> = ...): com.ditchoom.network/LinkAddresses.Reported // com.ditchoom.network/LinkAddresses.Reported.copy|copy(kotlin.collections.Map<com.ditchoom.network.NetworkId,kotlin.collections.Set<com.ditchoom.network.NumericAddress>>){}[0]
+        final fun component1(): kotlin.collections/Map<com.ditchoom.network/NetworkId, kotlin.collections/Set<com.ditchoom.address/IpAddress>> // com.ditchoom.network/LinkAddresses.Reported.component1|component1(){}[0]
+        final fun copy(kotlin.collections/Map<com.ditchoom.network/NetworkId, kotlin.collections/Set<com.ditchoom.address/IpAddress>> = ...): com.ditchoom.network/LinkAddresses.Reported // com.ditchoom.network/LinkAddresses.Reported.copy|copy(kotlin.collections.Map<com.ditchoom.network.NetworkId,kotlin.collections.Set<com.ditchoom.address.IpAddress>>){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/LinkAddresses.Reported.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.network/LinkAddresses.Reported.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.network/LinkAddresses.Reported.toString|toString(){}[0]
@@ -371,69 +371,6 @@ sealed interface com.ditchoom.network/NetworkState { // com.ditchoom.network/Net
     }
 }
 
-sealed interface com.ditchoom.network/NumericAddress { // com.ditchoom.network/NumericAddress|null[0]
-    final class V4 : com.ditchoom.network/NumericAddress { // com.ditchoom.network/NumericAddress.V4|null[0]
-        constructor <init>(kotlin/Int) // com.ditchoom.network/NumericAddress.V4.<init>|<init>(kotlin.Int){}[0]
-
-        final val bits // com.ditchoom.network/NumericAddress.V4.bits|{}bits[0]
-            final fun <get-bits>(): kotlin/Int // com.ditchoom.network/NumericAddress.V4.bits.<get-bits>|<get-bits>(){}[0]
-
-        final fun component1(): kotlin/Int // com.ditchoom.network/NumericAddress.V4.component1|component1(){}[0]
-        final fun copy(kotlin/Int = ...): com.ditchoom.network/NumericAddress.V4 // com.ditchoom.network/NumericAddress.V4.copy|copy(kotlin.Int){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NumericAddress.V4.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.network/NumericAddress.V4.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.network/NumericAddress.V4.toString|toString(){}[0]
-    }
-
-    final class V6 : com.ditchoom.network/NumericAddress { // com.ditchoom.network/NumericAddress.V6|null[0]
-        constructor <init>(kotlin/Long, kotlin/Long) // com.ditchoom.network/NumericAddress.V6.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
-
-        final val hi // com.ditchoom.network/NumericAddress.V6.hi|{}hi[0]
-            final fun <get-hi>(): kotlin/Long // com.ditchoom.network/NumericAddress.V6.hi.<get-hi>|<get-hi>(){}[0]
-        final val lo // com.ditchoom.network/NumericAddress.V6.lo|{}lo[0]
-            final fun <get-lo>(): kotlin/Long // com.ditchoom.network/NumericAddress.V6.lo.<get-lo>|<get-lo>(){}[0]
-
-        final fun component1(): kotlin/Long // com.ditchoom.network/NumericAddress.V6.component1|component1(){}[0]
-        final fun component2(): kotlin/Long // com.ditchoom.network/NumericAddress.V6.component2|component2(){}[0]
-        final fun copy(kotlin/Long = ..., kotlin/Long = ...): com.ditchoom.network/NumericAddress.V6 // com.ditchoom.network/NumericAddress.V6.copy|copy(kotlin.Long;kotlin.Long){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NumericAddress.V6.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.network/NumericAddress.V6.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.network/NumericAddress.V6.toString|toString(){}[0]
-    }
-
-    final object Companion { // com.ditchoom.network/NumericAddress.Companion|null[0]
-        final fun parse(kotlin/String): com.ditchoom.network/ParsedAddress // com.ditchoom.network/NumericAddress.Companion.parse|parse(kotlin.String){}[0]
-    }
-}
-
-sealed interface com.ditchoom.network/ParsedAddress { // com.ditchoom.network/ParsedAddress|null[0]
-    final class Address : com.ditchoom.network/ParsedAddress { // com.ditchoom.network/ParsedAddress.Address|null[0]
-        constructor <init>(com.ditchoom.network/NumericAddress) // com.ditchoom.network/ParsedAddress.Address.<init>|<init>(com.ditchoom.network.NumericAddress){}[0]
-
-        final val address // com.ditchoom.network/ParsedAddress.Address.address|{}address[0]
-            final fun <get-address>(): com.ditchoom.network/NumericAddress // com.ditchoom.network/ParsedAddress.Address.address.<get-address>|<get-address>(){}[0]
-
-        final fun component1(): com.ditchoom.network/NumericAddress // com.ditchoom.network/ParsedAddress.Address.component1|component1(){}[0]
-        final fun copy(com.ditchoom.network/NumericAddress = ...): com.ditchoom.network/ParsedAddress.Address // com.ditchoom.network/ParsedAddress.Address.copy|copy(com.ditchoom.network.NumericAddress){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/ParsedAddress.Address.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.network/ParsedAddress.Address.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.network/ParsedAddress.Address.toString|toString(){}[0]
-    }
-
-    final class NotNumeric : com.ditchoom.network/ParsedAddress { // com.ditchoom.network/ParsedAddress.NotNumeric|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.network/ParsedAddress.NotNumeric.<init>|<init>(kotlin.String){}[0]
-
-        final val literal // com.ditchoom.network/ParsedAddress.NotNumeric.literal|{}literal[0]
-            final fun <get-literal>(): kotlin/String // com.ditchoom.network/ParsedAddress.NotNumeric.literal.<get-literal>|<get-literal>(){}[0]
-
-        final fun component1(): kotlin/String // com.ditchoom.network/ParsedAddress.NotNumeric.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.network/ParsedAddress.NotNumeric // com.ditchoom.network/ParsedAddress.NotNumeric.copy|copy(kotlin.String){}[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/ParsedAddress.NotNumeric.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.network/ParsedAddress.NotNumeric.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.network/ParsedAddress.NotNumeric.toString|toString(){}[0]
-    }
-}
-
 sealed interface com.ditchoom.network/ReachResolution { // com.ditchoom.network/ReachResolution|null[0]
     final object Asserted : com.ditchoom.network/ReachResolution { // com.ditchoom.network/ReachResolution.Asserted|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/ReachResolution.Asserted.equals|equals(kotlin.Any?){}[0]
@@ -480,12 +417,12 @@ final class com.ditchoom.network/MonitorCapability { // com.ditchoom.network/Mon
 }
 
 final class com.ditchoom.network/NetworkInterfaceInfo { // com.ditchoom.network/NetworkInterfaceInfo|null[0]
-    constructor <init>(kotlin/String, com.ditchoom.network/InterfaceIndex, com.ditchoom.network/NetworkKind, kotlin.collections/List<kotlin/String>, kotlin/Boolean, kotlin/Boolean) // com.ditchoom.network/NetworkInterfaceInfo.<init>|<init>(kotlin.String;com.ditchoom.network.InterfaceIndex;com.ditchoom.network.NetworkKind;kotlin.collections.List<kotlin.String>;kotlin.Boolean;kotlin.Boolean){}[0]
+    constructor <init>(kotlin/String, com.ditchoom.address/InterfaceIndex, com.ditchoom.network/NetworkKind, kotlin.collections/List<kotlin/String>, kotlin/Boolean, kotlin/Boolean) // com.ditchoom.network/NetworkInterfaceInfo.<init>|<init>(kotlin.String;com.ditchoom.address.InterfaceIndex;com.ditchoom.network.NetworkKind;kotlin.collections.List<kotlin.String>;kotlin.Boolean;kotlin.Boolean){}[0]
 
     final val addresses // com.ditchoom.network/NetworkInterfaceInfo.addresses|{}addresses[0]
         final fun <get-addresses>(): kotlin.collections/List<kotlin/String> // com.ditchoom.network/NetworkInterfaceInfo.addresses.<get-addresses>|<get-addresses>(){}[0]
     final val index // com.ditchoom.network/NetworkInterfaceInfo.index|{}index[0]
-        final fun <get-index>(): com.ditchoom.network/InterfaceIndex // com.ditchoom.network/NetworkInterfaceInfo.index.<get-index>|<get-index>(){}[0]
+        final fun <get-index>(): com.ditchoom.address/InterfaceIndex // com.ditchoom.network/NetworkInterfaceInfo.index.<get-index>|<get-index>(){}[0]
     final val isLoopback // com.ditchoom.network/NetworkInterfaceInfo.isLoopback|{}isLoopback[0]
         final fun <get-isLoopback>(): kotlin/Boolean // com.ditchoom.network/NetworkInterfaceInfo.isLoopback.<get-isLoopback>|<get-isLoopback>(){}[0]
     final val isUp // com.ditchoom.network/NetworkInterfaceInfo.isUp|{}isUp[0]
@@ -496,12 +433,12 @@ final class com.ditchoom.network/NetworkInterfaceInfo { // com.ditchoom.network/
         final fun <get-name>(): kotlin/String // com.ditchoom.network/NetworkInterfaceInfo.name.<get-name>|<get-name>(){}[0]
 
     final fun component1(): kotlin/String // com.ditchoom.network/NetworkInterfaceInfo.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.network/InterfaceIndex // com.ditchoom.network/NetworkInterfaceInfo.component2|component2(){}[0]
+    final fun component2(): com.ditchoom.address/InterfaceIndex // com.ditchoom.network/NetworkInterfaceInfo.component2|component2(){}[0]
     final fun component3(): com.ditchoom.network/NetworkKind // com.ditchoom.network/NetworkInterfaceInfo.component3|component3(){}[0]
     final fun component4(): kotlin.collections/List<kotlin/String> // com.ditchoom.network/NetworkInterfaceInfo.component4|component4(){}[0]
     final fun component5(): kotlin/Boolean // com.ditchoom.network/NetworkInterfaceInfo.component5|component5(){}[0]
     final fun component6(): kotlin/Boolean // com.ditchoom.network/NetworkInterfaceInfo.component6|component6(){}[0]
-    final fun copy(kotlin/String = ..., com.ditchoom.network/InterfaceIndex = ..., com.ditchoom.network/NetworkKind = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., kotlin/Boolean = ...): com.ditchoom.network/NetworkInterfaceInfo // com.ditchoom.network/NetworkInterfaceInfo.copy|copy(kotlin.String;com.ditchoom.network.InterfaceIndex;com.ditchoom.network.NetworkKind;kotlin.collections.List<kotlin.String>;kotlin.Boolean;kotlin.Boolean){}[0]
+    final fun copy(kotlin/String = ..., com.ditchoom.address/InterfaceIndex = ..., com.ditchoom.network/NetworkKind = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., kotlin/Boolean = ...): com.ditchoom.network/NetworkInterfaceInfo // com.ditchoom.network/NetworkInterfaceInfo.copy|copy(kotlin.String;com.ditchoom.address.InterfaceIndex;com.ditchoom.network.NetworkKind;kotlin.collections.List<kotlin.String>;kotlin.Boolean;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/NetworkInterfaceInfo.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.network/NetworkInterfaceInfo.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ditchoom.network/NetworkInterfaceInfo.toString|toString(){}[0]
@@ -591,17 +528,6 @@ final class com.ditchoom.network/ScriptedNetworkMonitor : com.ditchoom.network/N
     final suspend fun play() // com.ditchoom.network/ScriptedNetworkMonitor.play|play(){}[0]
 }
 
-final value class com.ditchoom.network/InterfaceIndex { // com.ditchoom.network/InterfaceIndex|null[0]
-    constructor <init>(kotlin/Long) // com.ditchoom.network/InterfaceIndex.<init>|<init>(kotlin.Long){}[0]
-
-    final val value // com.ditchoom.network/InterfaceIndex.value|{}value[0]
-        final fun <get-value>(): kotlin/Long // com.ditchoom.network/InterfaceIndex.value.<get-value>|<get-value>(){}[0]
-
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.network/InterfaceIndex.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.network/InterfaceIndex.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.network/InterfaceIndex.toString|toString(){}[0]
-}
-
 final value class com.ditchoom.network/ObservationSequence : kotlin/Comparable<com.ditchoom.network/ObservationSequence> { // com.ditchoom.network/ObservationSequence|null[0]
     constructor <init>(kotlin/Long) // com.ditchoom.network/ObservationSequence.<init>|<init>(kotlin.Long){}[0]
 
@@ -632,7 +558,8 @@ final val com.ditchoom.network/networkId // com.ditchoom.network/networkId|@com.
 final val com.ditchoom.network/supportsLinkLocal // com.ditchoom.network/supportsLinkLocal|@com.ditchoom.network.NetworkState{}supportsLinkLocal[0]
     final fun (com.ditchoom.network/NetworkState).<get-supportsLinkLocal>(): kotlin/Boolean // com.ditchoom.network/supportsLinkLocal.<get-supportsLinkLocal>|<get-supportsLinkLocal>@com.ditchoom.network.NetworkState(){}[0]
 
-final fun (com.ditchoom.network/LinkAddresses).com.ditchoom.network/ownerOf(com.ditchoom.network/NumericAddress): com.ditchoom.network/AddressOwner // com.ditchoom.network/ownerOf|ownerOf@com.ditchoom.network.LinkAddresses(com.ditchoom.network.NumericAddress){}[0]
+final fun (com.ditchoom.address/IpAddress).com.ditchoom.network/asLinkAddress(): com.ditchoom.address/IpAddress // com.ditchoom.network/asLinkAddress|asLinkAddress@com.ditchoom.address.IpAddress(){}[0]
+final fun (com.ditchoom.network/LinkAddresses).com.ditchoom.network/ownerOf(com.ditchoom.address/IpAddress): com.ditchoom.network/AddressOwner // com.ditchoom.network/ownerOf|ownerOf@com.ditchoom.network.LinkAddresses(com.ditchoom.address.IpAddress){}[0]
 final fun (com.ditchoom.network/NetworkMonitor).com.ditchoom.network/pathChanges(): kotlinx.coroutines.flow/Flow<com.ditchoom.network/NetworkId> // com.ditchoom.network/pathChanges|pathChanges@com.ditchoom.network.NetworkMonitor(){}[0]
 final fun (com.ditchoom.network/ReachResolution).com.ditchoom.network/permits(com.ditchoom.network/NetworkState): kotlin/Boolean // com.ditchoom.network/permits|permits@com.ditchoom.network.ReachResolution(com.ditchoom.network.NetworkState){}[0]
 final fun com.ditchoom.network/networkMonitorScript(com.ditchoom.network/MonitorCapability = ..., com.ditchoom.network/NetworkState = ..., kotlin/Function1<com.ditchoom.network/NetworkMonitorScriptBuilder, kotlin/Unit>): com.ditchoom.network/NetworkMonitorScript // com.ditchoom.network/networkMonitorScript|networkMonitorScript(com.ditchoom.network.MonitorCapability;com.ditchoom.network.NetworkState;kotlin.Function1<com.ditchoom.network.NetworkMonitorScriptBuilder,kotlin.Unit>){}[0]

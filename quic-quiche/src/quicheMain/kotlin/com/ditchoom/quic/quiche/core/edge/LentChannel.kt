@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.network.NetworkMonitor
@@ -11,9 +14,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.path.Silence
 import com.ditchoom.quic.quiche.toPathKey
-import com.ditchoom.transport.AddressFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
 
@@ -70,10 +71,9 @@ internal fun onePeerOn(
     key: PathKey,
 ): LentPeers.One {
     val mapped =
-        if (channel.local.family == AddressFamily.IPv6 && peer.family == AddressFamily.IPv4) {
-            SocketAddress.ofLiteral(IPV4_MAPPED + peer.host, peer.port)
-        } else {
-            peer
+        when (val ip = peer.ip) {
+            is IpAddress.V4 -> if (channel.local.ip.family == IpFamily.V6) SocketAddress(ipv4Mapped(ip), peer.port) else peer
+            is IpAddress.V6 -> peer
         }
     return LentPeers.One(mapped, peer, key)
 }
@@ -105,7 +105,11 @@ private fun v4Bits(key: PathKey): Long =
         else -> NOT_V4
     }
 
-private const val IPV4_MAPPED = "::ffff:"
+/** [ip] as the IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) a dual-stack socket names it by. */
+private fun ipv4Mapped(ip: IpAddress.V4): IpAddress = IpAddress.V6(0L, IPV4_MAPPED_PREFIX or (ip.bits.toLong() and IPV4_MASK))
+
+private const val IPV4_MAPPED_PREFIX = 0xffffL shl 32
+private const val IPV4_MASK = 0xFFFFFFFFL
 private const val V4 = 4
 private const val V6 = 6
 private const val V4_SHIFT = 32

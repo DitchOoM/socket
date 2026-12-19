@@ -22,7 +22,11 @@ import kotlin.test.fail
 internal suspend fun assertConnectOnAHeldLocalPortReportsAddressInUse() {
     val held = UdpSocket.connect(LOOPBACK, DISCARD_PORT, LOOPBACK, 0)
     try {
-        val port = held.localAddress.orNull()?.port ?: fail("the held socket reports no local port")
+        val port =
+            held.localAddress
+                .orNull()
+                ?.port
+                ?.number ?: fail("the held socket reports no local port")
         val refusal =
             try {
                 UdpSocket.connect(LOOPBACK, DISCARD_PORT, LOOPBACK, port).also { it.close() }

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.bytes
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.NetworkId
@@ -24,7 +25,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** What [RecordingToConditions] derives from recordings whose network is known. */
 class RecordingToConditionsTests {
-    private val path = TracePath(family = 4, port = 443, hi = 0L, lo = 0xC0000201L)
+    private val path = TracePath(family = IpFamily.V4, port = 443, hi = 0L, lo = 0xC0000201L)
     private val wifi = NetworkId.Link(NetworkKind.Wifi, 501L)
     private val wifiAgain = NetworkId.Link(NetworkKind.Wifi, 502L)
 

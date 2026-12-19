@@ -1,7 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.bytes
-import com.ditchoom.transport.AddressFamily
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
@@ -43,7 +43,7 @@ class AppleUnreachableConnectTests {
             }
         }
 
-    private fun hostHasIpv6Route(): Boolean = HostUnicastAddresses.firstNonLoopback(AddressFamily.IPv6) != null
+    private fun hostHasIpv6Route(): Boolean = HostUnicastAddresses.firstNonLoopback(IpFamily.V6) != null
 
     private companion object {
         /** Documentation-range IPv6 (RFC 3849): never answers, and has a route only where any v6 does. */

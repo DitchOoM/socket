@@ -36,7 +36,6 @@ import com.ditchoom.quic.quiche.core.loop.LoopStart
 import com.ditchoom.quic.quiche.core.loop.OwnBatch
 import com.ditchoom.quic.quiche.core.loop.Readiness
 import com.ditchoom.quic.quiche.core.loop.Route
-import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.loop.SocketDiedNotice
 import com.ditchoom.quic.quiche.core.loop.jdkViewsOf
 import com.ditchoom.quic.quiche.core.loop.waitsOf
@@ -66,7 +65,6 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.encodeToNative
-import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.PassCounter
 import com.ditchoom.sansio.SystemEntropy
@@ -95,7 +93,6 @@ internal class ServerSetup(
     private val clock: LoopClock,
     private val driver: LoopDriver,
     private val stack: NetStack,
-    private val links: () -> NativeLinks,
     private val batching: UdpBatching,
     private val mismatch: MismatchResponse,
     private val sends: SendRule,
@@ -144,7 +141,6 @@ internal class ServerSetup(
                         List(1 + lanes.size) {
                             memory.native(NativeIo.SEND_RECORD * if (it == 0) limits.maxDatagrams else batches.callerLimits.maxDatagrams)
                         },
-                        links,
                     )
             }
         val poller =
@@ -165,14 +161,7 @@ internal class ServerSetup(
         val sends = listOf(send.storage) + lanes.storages()
         // The plan is made before the listener's table: its slots are the sockets the bounds and descriptors left allow.
         val plan = socket.listenerPlan(config.socketBounds, config.sockets, memory)
-        val socketIo =
-            socket.ioOf(
-                sends,
-                MAX_PEERS_CACHED,
-                PeerKeys.SERVER_SETS,
-                SocketRole.Server(plan.bounds.slots, SlabSource(limits, factory).also { memory.alsoReleases(it::free) }),
-                poller::wake,
-            )
+        val socketIo = socket.ioOf(sends, MAX_PEERS_CACHED, PeerKeys.SERVER_SETS, SocketRole.Server(plan.bounds.slots), poller::wake)
         moved(SetupOwner.Opened(memory, poller, quicheConfig, socketIo.io))
         return serve(socket, socketIo, poller, quicheConfig, limits, send, lanes, batches.receive, backlog, scratch, plan, moved)
     }

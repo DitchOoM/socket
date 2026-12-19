@@ -52,7 +52,7 @@ private class UnconnectedLink(
     val forgotten = ArrayList<PeerKey>()
     var pathLimits = mapOf<PeerKey, PayloadLimit>()
     override val capability = LinkCapability(SendBatching.OneByOne, ReceiveBatching.OneByOne)
-    override val waits: LinkWaits = LinkWaits.Callbacks(LoopWake())
+    override val waits: LinkWaits = LinkWaits.Callbacks
 
     override fun maxPayload(peer: PeerKey): PayloadLimit = pathLimits[peer] ?: PayloadLimit.of(1200)
 

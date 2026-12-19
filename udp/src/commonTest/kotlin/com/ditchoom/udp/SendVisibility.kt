@@ -165,7 +165,7 @@ private suspend fun ceilingFor(mode: SendMode): Int =
         SendMode.Addressed -> UdpSocket.bind("127.0.0.1", 0).let { it.maxWritableSize.toIntOrThrow().also { _ -> it.close() } }
         SendMode.Connected -> {
             val receiver = UdpSocket.bind("127.0.0.1", 0)
-            val sender = UdpSocket.connect("127.0.0.1", receiver.localAddress.port)
+            val sender = UdpSocket.connect("127.0.0.1", receiver.localAddress.port.number)
             sender.maxWritableSize.toIntOrThrow().also {
                 sender.close()
                 receiver.close()
@@ -216,7 +216,7 @@ private suspend fun probeSend(
                 AutoCloseableChannel { s.close() }
             }
             SendMode.Connected -> {
-                val s = UdpSocket.connect("127.0.0.1", receiver.localAddress.port)
+                val s = UdpSocket.connect("127.0.0.1", receiver.localAddress.port.number)
                 reported = runCatching { s.send(payload) }.exceptionOrNull()
                 AutoCloseableChannel { s.close() }
             }

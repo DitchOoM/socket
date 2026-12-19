@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -20,8 +21,6 @@ import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.IpFamily
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.Shutdown
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,7 +52,7 @@ class ListenerStopsAcceptingTests {
                     )
                 val listener = served.value
                 val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
-                val at = QuicCandidate(ResolvedAddress(net.addressOf("chat.test"), IpFamily.V4), SERVER_PORT)
+                val at = QuicCandidate(IpAddress(net.addressOf("chat.test")), SERVER_PORT)
                 val before =
                     connectQuicOnCore(FakeDatagramChannel.over(net, first), at, "localhost", options, 30.seconds, memory = leakedMemory())
                         .getOrElse { throw AssertionError("not connected before the listener stopped: $it") }

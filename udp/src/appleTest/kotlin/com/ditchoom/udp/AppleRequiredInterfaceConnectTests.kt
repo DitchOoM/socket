@@ -2,11 +2,11 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.runBlocking
@@ -114,7 +114,7 @@ class AppleRequiredInterfaceConnectTests {
             val client = wifiConnectionOrNull() ?: return@runBlocking
             try {
                 val local = assertNotNull(client.localAddress.orNull(), "a ready Wi-Fi connection reported no local address")
-                assertFalse(local.isLoopback(), "a Wi-Fi-confined connection sends from ${local.host}, a loopback address")
+                assertFalse(local.isLoopback(), "a Wi-Fi-confined connection sends from ${local.ip}, a loopback address")
                 client.send(factory.allocate(4.bytes).also { it.writeInt(PAYLOAD) }.also { it.resetForRead() })
             } finally {
                 client.close()
@@ -142,14 +142,18 @@ class AppleRequiredInterfaceConnectTests {
             val probe = wifiConnectionOrNull() ?: return@runBlocking
             val wifiAddress =
                 try {
-                    assertNotNull(probe.localAddress.orNull(), "a ready Wi-Fi connection reported no local address").host
+                    assertNotNull(probe.localAddress.orNull(), "a ready Wi-Fi connection reported no local address").ip.toString()
                 } finally {
                     probe.close()
                 }
             val server = UdpSocket.bind(null, 0, bufferFactory = factory)
             try {
                 val outcome =
-                    runCatching { withTimeout(10.seconds) { connect(wifiAddress, server.localAddress.port, NwRequiredInterface.Wifi) } }
+                    runCatching {
+                        withTimeout(
+                            10.seconds,
+                        ) { connect(wifiAddress, server.localAddress.port.number, NwRequiredInterface.Wifi) }
+                    }
                 if (Platform.osFamily != OsFamily.MACOSX) {
                     outcome.getOrNull()?.close()
                     val error =
@@ -196,7 +200,7 @@ class AppleRequiredInterfaceConnectTests {
         }
     }
 
-    private fun SocketAddress.isLoopback(): Boolean = host == "::1" || host.startsWith("127.")
+    private fun SocketAddress.isLoopback(): Boolean = ip.toString() == "::1" || ip.toString().startsWith("127.")
 
     private suspend fun connect(
         host: String,

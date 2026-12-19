@@ -2,6 +2,9 @@
 
 package com.ditchoom.udp.sim
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
@@ -12,7 +15,6 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.DatagramReadResult
 import com.ditchoom.udp.MulticastDatagramChannel
 import com.ditchoom.udp.MulticastException
@@ -40,14 +42,14 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 @ExperimentalDatagramApi
 class MulticastFabricTests {
-    private val group = SocketAddress.ofLiteral("239.1.2.3", 5000)
-    private val otherGroup = SocketAddress.ofLiteral("239.9.9.9", 5000)
-    private val v6Group = SocketAddress.ofLiteral("ff02::1234", 5000)
+    private val group = SocketAddress(IpAddress("239.1.2.3"), Port(5000))
+    private val otherGroup = SocketAddress(IpAddress("239.9.9.9"), Port(5000))
+    private val v6Group = SocketAddress(IpAddress("ff02::1234"), Port(5000))
 
     private val eth0 = MulticastInterface.ByName("eth0")
     private val eth1 = MulticastInterface.ByName("eth1")
 
-    private fun addr(port: Int): SocketAddress = SocketAddress.ofLiteral("127.0.0.1", port)
+    private fun addr(port: Int): SocketAddress = SocketAddress(IpAddress("127.0.0.1"), Port(port))
 
     private fun payload(text: String): PlatformBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 

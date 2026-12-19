@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.getOrElse
@@ -9,7 +10,6 @@ import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.Datagram
 import com.ditchoom.udp.DatagramCapabilities
@@ -121,7 +121,7 @@ internal class PerLocalAddressServerChannel private constructor(
     init {
         for (member in members) {
             val local = member.localAddress
-            scope.launch(CoroutineName("quic-server/member-reader/${local.host}:${local.port}")) {
+            scope.launch(CoroutineName("quic-server/member-reader/${local.ip}:${local.port}")) {
                 while (true) {
                     val result =
                         try {
@@ -267,7 +267,7 @@ internal class PerLocalAddressServerChannel private constructor(
 
     private fun sourceOf(fromLocal: SocketAddress): Source {
         val address = fromLocal.inetAddress()
-        return if (address.isAnyLocalAddress) Source.Unnamed else Source.Named(address, fromLocal.host)
+        return if (address.isAnyLocalAddress) Source.Unnamed else Source.Named(address, fromLocal.ip.toString())
     }
 
     override fun close() {
@@ -296,7 +296,7 @@ internal class PerLocalAddressServerChannel private constructor(
         internal const val MAX_NAMED_SOURCES = 256
 
         /** The address a numeric [SocketAddress] names; a literal, so no lookup. Any zone suffix is dropped. */
-        private fun SocketAddress.inetAddress(): InetAddress = InetAddress.getByName(host.substringBefore('%'))
+        private fun SocketAddress.inetAddress(): InetAddress = InetAddress.getByName(ip.withoutZone().toString())
 
         private fun DatagramSendOptions.withoutFromLocal(): DatagramSendOptions =
             DatagramSendOptions(

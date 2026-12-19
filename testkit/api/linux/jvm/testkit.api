@@ -1215,39 +1215,6 @@ public final class com/ditchoom/testkit/trace/TraceBudget$Companion {
 	public final fun forWalk-8Mi8wO0 (IJI)Lcom/ditchoom/testkit/trace/TraceBudget;
 }
 
-public abstract interface class com/ditchoom/testkit/walk/AddressFamily {
-	public static final field Companion Lcom/ditchoom/testkit/walk/AddressFamily$Companion;
-	public abstract fun getLabel ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/testkit/walk/AddressFamily$Companion {
-	public final fun of (Ljava/lang/String;)Lcom/ditchoom/testkit/walk/AddressFamily;
-}
-
-public final class com/ditchoom/testkit/walk/AddressFamily$ResolverChoice : com/ditchoom/testkit/walk/AddressFamily {
-	public static final field INSTANCE Lcom/ditchoom/testkit/walk/AddressFamily$ResolverChoice;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getLabel ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/testkit/walk/AddressFamily$V4 : com/ditchoom/testkit/walk/AddressFamily {
-	public static final field INSTANCE Lcom/ditchoom/testkit/walk/AddressFamily$V4;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getLabel ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/testkit/walk/AddressFamily$V6 : com/ditchoom/testkit/walk/AddressFamily {
-	public static final field INSTANCE Lcom/ditchoom/testkit/walk/AddressFamily$V6;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getLabel ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class com/ditchoom/testkit/walk/AttemptOutcome {
 }
 
@@ -1679,6 +1646,35 @@ public final class com/ditchoom/testkit/walk/StallBounds$Expectation {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/testkit/walk/TargetFamily {
+	public static final field Companion Lcom/ditchoom/testkit/walk/TargetFamily$Companion;
+	public abstract fun getLabel ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/walk/TargetFamily$Companion {
+	public final fun of (Ljava/lang/String;)Lcom/ditchoom/testkit/walk/TargetFamily;
+}
+
+public final class com/ditchoom/testkit/walk/TargetFamily$Literal : com/ditchoom/testkit/walk/TargetFamily {
+	public fun <init> (Lcom/ditchoom/address/IpFamily;)V
+	public final fun component1 ()Lcom/ditchoom/address/IpFamily;
+	public final fun copy (Lcom/ditchoom/address/IpFamily;)Lcom/ditchoom/testkit/walk/TargetFamily$Literal;
+	public static synthetic fun copy$default (Lcom/ditchoom/testkit/walk/TargetFamily$Literal;Lcom/ditchoom/address/IpFamily;ILjava/lang/Object;)Lcom/ditchoom/testkit/walk/TargetFamily$Literal;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFamily ()Lcom/ditchoom/address/IpFamily;
+	public fun getLabel ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/testkit/walk/TargetFamily$ResolverChoice : com/ditchoom/testkit/walk/TargetFamily {
+	public static final field INSTANCE Lcom/ditchoom/testkit/walk/TargetFamily$ResolverChoice;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getLabel ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/testkit/walk/WaitEnd {
 }
 
@@ -1835,7 +1831,7 @@ public final class com/ditchoom/testkit/walk/WalkTarget {
 	public static synthetic fun copy$default (Lcom/ditchoom/testkit/walk/WalkTarget;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/testkit/walk/WalkTarget;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAuthority ()Ljava/lang/String;
-	public final fun getFamily ()Lcom/ditchoom/testkit/walk/AddressFamily;
+	public final fun getFamily ()Lcom/ditchoom/testkit/walk/TargetFamily;
 	public final fun getHost ()Ljava/lang/String;
 	public final fun getLine ()Ljava/lang/String;
 	public final fun getPort ()I

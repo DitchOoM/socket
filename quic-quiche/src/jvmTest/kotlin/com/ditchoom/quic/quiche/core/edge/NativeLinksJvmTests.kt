@@ -5,16 +5,11 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
-import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
-import com.ditchoom.quic.quiche.link.NativeLinks
-import com.ditchoom.quic.quiche.link.ReceiveSlab
-import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import com.ditchoom.udp.QnetDatagramEngine
@@ -44,7 +39,7 @@ class NativeLinksJvmTests {
         assertIs<QnetDatagramEngine>(links.engine)
         val server = peer()
         try {
-            val spec = specOf(loopback, SocketPeer.Connected(pathOf(server)), buffers, links.clients)
+            val spec = specOf(loopback, pathOf(server), buffers, links.clients)
             val opened = assertIs<Opened.Link>(links.engine.open(spec))
             try {
                 val waits = assertIs<LinkWaits.Readiness>(opened.link.waits)
@@ -64,16 +59,9 @@ class NativeLinksJvmTests {
         val links = assertIs<NativeLinks.Engine>(nativeLinks())
         val server = peer()
         try {
-            val peerPath = SocketPeer.Connected(pathOf(server))
+            val peerPath = pathOf(server)
             val opened = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
-            val io =
-                LinkedSocket(
-                    opened,
-                    links,
-                    peerPath,
-                    buffers,
-                    links.clients,
-                ).io(ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM)) {}
+            val io = LinkedSocket(opened, links, peerPath, buffers, links.clients).io()
             val firstPort = opened.local.port
             val beside = assertIs<Beside.Opened>(io.openBeside(loopback, SocketTicket(1), SocketPin.Default))
             assertNotEquals(firstPort, beside.local.port, "the second socket shares the first one's port")
@@ -84,10 +72,5 @@ class NativeLinksJvmTests {
         } finally {
             server.close()
         }
-    }
-
-    private companion object {
-        const val SLOTS = 8
-        const val DATAGRAM = 1500
     }
 }

@@ -26,11 +26,7 @@ private object DnsServiceHostResolver : HostResolver {
                     val answer =
                         when (status) {
                             STATUS_ANSWERED -> {
-                                val records =
-                                    addresses.orEmpty().map {
-                                        val literal = it as String
-                                        ResolvedAddress(literal, if (':' in literal) IpFamily.V6 else IpFamily.V4)
-                                    }
+                                val records = ipAddressesOf(addresses.orEmpty().map { it as String })
                                 resolvedInOrder(records, host)
                             }
                             STATUS_NOT_FOUND -> Resolution.Failed(host, ResolveFailure.NotFound)

@@ -49,7 +49,7 @@ class ReceiveCancellationTests {
                         val payload = BufferFactory.deterministic().allocate(4.bytes)
                         payload.writeInt(0x51554943)
                         payload.resetForRead()
-                        sender.send(payload, UdpSocket.resolve("127.0.0.1", socket.localAddress.port))
+                        sender.send(payload, UdpSocket.resolve("127.0.0.1", socket.localAddress.port.number))
                         val next = withTimeoutOrNull(2.seconds) { socket.receive() }
                         val received =
                             assertIs<DatagramReadResult.Received>(next, "the socket must still receive after a cancelled receive")

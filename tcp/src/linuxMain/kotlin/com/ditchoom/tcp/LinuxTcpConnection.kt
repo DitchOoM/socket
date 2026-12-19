@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -48,7 +49,6 @@ import com.ditchoom.transport.PresentedCertificate
 import com.ditchoom.transport.PresentedChain
 import com.ditchoom.transport.ProtocolNegotiation
 import com.ditchoom.transport.ReadBufferSource
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ScopedReads
@@ -250,7 +250,7 @@ class LinuxTcpConnection internal constructor(
 
     /** One connect attempt to a resolved literal: the connected descriptor on success, closed again on failure. */
     private suspend fun connectCandidate(
-        candidate: ResolvedAddress,
+        candidate: IpAddress,
         port: Int,
         timeout: Duration,
     ): Int =
@@ -262,11 +262,11 @@ class LinuxTcpConnection internal constructor(
             hints.ai_protocol = IPPROTO_TCP
             hints.ai_flags = AI_NUMERICHOST
             val result = allocPointerTo<addrinfo>()
-            val ret = getaddrinfo(candidate.ip, port.toString(), hints.ptr, result.ptr)
+            val ret = getaddrinfo(candidate.toString(), port.toString(), hints.ptr, result.ptr)
             if (ret != 0) {
-                throw SocketUnknownHostException(candidate.ip, gai_strerror(ret)?.toKString() ?: "Unknown DNS error")
+                throw SocketUnknownHostException(candidate.toString(), gai_strerror(ret)?.toKString() ?: "Unknown DNS error")
             }
-            val entry = result.value?.pointed ?: throw SocketUnknownHostException(candidate.ip, "No address found")
+            val entry = result.value?.pointed ?: throw SocketUnknownHostException(candidate.toString(), "No address found")
             try {
                 val fd = socket(entry.ai_family, SOCK_STREAM, 0)
                 if (fd < 0) throw mapErrnoToException(errno, "socket")

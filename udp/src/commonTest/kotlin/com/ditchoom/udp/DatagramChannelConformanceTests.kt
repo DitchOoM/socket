@@ -1,5 +1,8 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -7,7 +10,6 @@ import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,9 +28,9 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalDatagramApi::class)
 class DatagramChannelConformanceTests {
-    private val addrA = SocketAddress.ofLiteral("10.0.0.1", 1111)
-    private val addrB = SocketAddress.ofLiteral("10.0.0.2", 2222)
-    private val addrC = SocketAddress.ofLiteral("10.0.0.3", 3333)
+    private val addrA = SocketAddress(IpAddress("10.0.0.1"), Port(1111))
+    private val addrB = SocketAddress(IpAddress("10.0.0.2"), Port(2222))
+    private val addrC = SocketAddress(IpAddress("10.0.0.3"), Port(3333))
 
     private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 

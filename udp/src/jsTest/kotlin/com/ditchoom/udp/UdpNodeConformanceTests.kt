@@ -1,12 +1,12 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
@@ -115,7 +115,7 @@ class UdpNodeConformanceTests {
     fun connectedSendUsesFixedPeerBothDirections() =
         udpTest {
             val server = bind()
-            val client = UdpSocket.connect("127.0.0.1", server.addr().port, "127.0.0.1", 0).also { opened.add(it) }
+            val client = UdpSocket.connect("127.0.0.1", server.addr().port.number, "127.0.0.1", 0).also { opened.add(it) }
             client.send(payload("ping")) // connected: no destination parameter — targets the fixed peer (server)
             val atServer = assertIs<DatagramReadResult.Received>(server.recv()).datagram
             assertEquals("ping", atServer.payload.readByteArray(atServer.payload.remaining()).decodeToString())

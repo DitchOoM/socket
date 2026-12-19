@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.replay.conditions
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.network.InternetAccess
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
-import com.ditchoom.network.NumericAddress
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.RouteSource
 import kotlinx.coroutines.CompletableDeferred
@@ -35,7 +35,7 @@ internal class ScriptMonitor(
             is OsEvent.Up -> state.value = stateOf(event.up)
             is OsEvent.Route -> {
                 route = event.route
-                linkAddresses.value = LinkAddresses.Reported(mapOf(NetworkId.Unidentified to setOf(NumericAddress.V4(readings.toInt()))))
+                linkAddresses.value = LinkAddresses.Reported(mapOf(NetworkId.Unidentified to setOf(IpAddress.V4(readings.toInt()))))
             }
         }
     }

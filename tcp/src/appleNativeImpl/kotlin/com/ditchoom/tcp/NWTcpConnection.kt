@@ -110,7 +110,7 @@ internal class NWTcpConnection internal constructor(
                     pacing = config.connectPacing,
                     verdict = AttemptVerdict::of,
                     close = { it.release.abort() },
-                ) { candidate -> connectTo(candidate.ip, port, host, identity) }
+                ) { candidate -> connectTo(candidate.toString(), port, host, identity) }
         }
 
     /**

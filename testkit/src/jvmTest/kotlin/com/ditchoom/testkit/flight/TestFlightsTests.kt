@@ -1,5 +1,6 @@
 package com.ditchoom.testkit.flight
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.bytes
 import com.ditchoom.trace.EndedFlight
 import com.ditchoom.trace.EndedLoop
@@ -125,7 +126,7 @@ class TestFlightsTests {
         System.setProperty("core.capture.heavy", "some.Other.test,com.ditchoom.testkit.flight.TestFlightsTests.$method[jvm]")
         val path =
             com.ditchoom.transport.trace
-                .TracePath(4, 4433, 0L, 0x7f000001L)
+                .TracePath(IpFamily.V4, 4433, 0L, 0x7f000001L)
         val events =
             listOf(
                 TraceEvent.DgramOut(1.milliseconds, 18.bytes, path, "c0000000010102030405060708090a0b0c0d"),
@@ -160,7 +161,7 @@ class TestFlightsTests {
         System.setProperty("core.capture.heavy", "some.Other.test")
         val path =
             com.ditchoom.transport.trace
-                .TracePath(4, 4433, 0L, 0x7f000001L)
+                .TracePath(IpFamily.V4, 4433, 0L, 0x7f000001L)
         val failure =
             assertFailsWith<RecordedFailure> {
                 recordedBlocking {

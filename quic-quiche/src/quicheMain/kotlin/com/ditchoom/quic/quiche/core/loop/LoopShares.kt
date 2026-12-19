@@ -73,6 +73,4 @@ internal class RunningLoop(
     val sessions: FixedPool<SessionScratch>,
     /** The threads that run its connections' handlers: its set's, made by the first connection that runs any. */
     val handlers: PoolSlot,
-    /** The receive slab the link-lane sockets of this loop share; made by the first, freed with the loop. */
-    val slabs: SlabSource,
 )

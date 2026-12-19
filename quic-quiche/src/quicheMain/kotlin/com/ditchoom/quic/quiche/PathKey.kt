@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.IpFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.trace.TracePath
 import com.ditchoom.udp.SockAddrLayout
 import com.ditchoom.udp.SockAddrWire
 
@@ -23,6 +25,17 @@ internal data class PathKey(
     val hi: Long,
     val lo: Long,
 )
+
+/**
+ * This path as a trace records it, or null for a path of no address (family 0): a trace names a path only when it has one.
+ * The trace model is neutral of this module, so the projection is made here, where [PathKey] is known.
+ */
+internal fun PathKey.toTracePath(): TracePath? =
+    when (family) {
+        4 -> TracePath(IpFamily.V4, port, hi, lo)
+        6 -> TracePath(IpFamily.V6, port, hi, lo)
+        else -> null
+    }
 
 /**
  * Decode the sockaddr at native pointer [addr] into an allocation-free [PathKey].

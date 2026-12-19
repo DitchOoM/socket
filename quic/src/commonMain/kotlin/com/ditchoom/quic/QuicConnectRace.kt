@@ -2,13 +2,13 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.AttemptResult
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.ResolvedAddress
 import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
@@ -142,7 +142,7 @@ private data class Slot(
     val index: Int,
     val endpoint: QuicCandidate,
 ) : DialTarget {
-    override val dialAddress: ResolvedAddress get() = endpoint.address
+    override val dialAddress: IpAddress get() = endpoint.address
     override val dialPort: Int get() = endpoint.port
 }
 

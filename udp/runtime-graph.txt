@@ -15,6 +15,7 @@ jvmRuntimeElements com.ditchoom:buffer-codec
 jvmRuntimeElements io-loop
 jvmRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 jvmRuntimeElements transport
+jvmRuntimeElements udp-natives
 linuxArm64ApiElements com.ditchoom:buffer
 linuxArm64ApiElements com.ditchoom:buffer-codec
 linuxArm64ApiElements io-loop
@@ -37,6 +38,7 @@ releaseRuntimeElements com.ditchoom:buffer-codec
 releaseRuntimeElements io-loop
 releaseRuntimeElements org.jetbrains.kotlinx:kotlinx-coroutines-core
 releaseRuntimeElements transport
+releaseRuntimeElements udp-natives
 tvosArm64ApiElements com.ditchoom:buffer
 tvosArm64ApiElements com.ditchoom:buffer-codec
 tvosArm64ApiElements org.jetbrains.kotlinx:kotlinx-coroutines-core

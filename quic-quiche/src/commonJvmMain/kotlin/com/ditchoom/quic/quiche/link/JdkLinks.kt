@@ -19,7 +19,6 @@ import java.nio.channels.DatagramChannel
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 internal fun linkOver(
     channel: DatagramChannel,
-    slab: ReceiveSlab,
     maxCachedPeers: Int = MAX_CACHED_TARGETS,
 ): LinkBatchIo {
     val engine = JdkDatagramEngine()
@@ -35,7 +34,6 @@ internal fun linkOver(
             }
         },
         { link -> if (channelOf(link).isOpen) SocketProbe.Open else SocketProbe.Closed },
-        slab,
         maxCachedPeers = maxCachedPeers,
     )
 }

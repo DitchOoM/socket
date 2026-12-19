@@ -2,7 +2,6 @@ package com.ditchoom.transport
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.UnknownHostException
 
@@ -15,10 +14,7 @@ internal val JvmHostResolver: HostResolver =
     blockingLookupResolver { host ->
         try {
             val records = InetAddress.getAllByName(host)
-            resolvedInOrder(
-                records.map { ResolvedAddress(it.hostAddress, if (it is Inet6Address) IpFamily.V6 else IpFamily.V4) },
-                host,
-            )
+            resolvedInOrder(ipAddressesOf(records.map { it.hostAddress }), host)
         } catch (_: UnknownHostException) {
             Resolution.Failed(host, ResolveFailure.NotFound)
         }

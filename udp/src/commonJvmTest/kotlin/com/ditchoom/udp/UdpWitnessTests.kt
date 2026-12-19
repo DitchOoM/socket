@@ -1,9 +1,9 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -28,26 +28,24 @@ class UdpWitnessTests {
     // ---- DNS witness ----
 
     @Test
-    fun dnsResolvesHostnameAndInstallsProcessWideResolver() =
+    fun dnsResolvesHostnames() =
         runBlocking(Dispatchers.IO) {
             // Hostname resolution through the installed platform resolver (localhost is always resolvable
             // offline). The result owns its InetSocketAddress — zero-alloc reuse as a send target.
             val loopback = UdpSocket.resolve("localhost", 4711)
-            assertEquals(4711, loopback.port)
+            assertEquals(4711, loopback.port.number)
             assertIs<InternedJvmSocketAddress>(loopback)
             assertTrue(
-                InetAddress.getByName(loopback.host).isLoopbackAddress,
-                "localhost should resolve to a loopback literal, got ${loopback.host}",
+                InetAddress.getByName(loopback.ip.toString()).isLoopbackAddress,
+                "localhost should resolve to a loopback literal, got ${loopback.ip}",
             )
 
-            // Touching UdpSocket installed the resolver as [SocketAddress.resolve]'s, so SocketAddress.resolve — the
-            // canonical entry point (RFC §10.1) — now handles hostnames process-wide, not just literals.
-            val numeric = SocketAddress.resolve("127.0.0.1", 53)
-            assertEquals("127.0.0.1", numeric.host)
-            assertEquals(53, numeric.port)
+            val numeric = UdpSocket.resolve("127.0.0.1", 53)
+            assertEquals("127.0.0.1", numeric.ip.toString())
+            assertEquals(53, numeric.port.number)
 
-            val viaGlobal = SocketAddress.resolve("localhost", 80)
-            assertTrue(InetAddress.getByName(viaGlobal.host).isLoopbackAddress)
+            val again = UdpSocket.resolve("localhost", 80)
+            assertTrue(InetAddress.getByName(again.ip.toString()).isLoopbackAddress)
         }
 
     // ---- standalone STUN witness (local, deterministic) ----
@@ -69,7 +67,7 @@ class UdpWitnessTests {
                         val reqBytes = req.payload.readByteArray(req.payload.remaining())
                         assertTrue(isBindingRequest(reqBytes), "expected a STUN Binding Request")
                         val peer = req.peer // per-packet source == the client's mapped address
-                        server.send(BufferFactory.Default.wrap(bindingSuccess(txId, peer.host, peer.port)), to = peer)
+                        server.send(BufferFactory.Default.wrap(bindingSuccess(txId, peer.ip.toString(), peer.port.number)), to = peer)
                     }
 
                 client.send(BufferFactory.Default.wrap(bindingRequest(txId)), to = serverAddr)
@@ -79,7 +77,7 @@ class UdpWitnessTests {
 
                 // The server observed the client's real source — its mapped address is the client's own.
                 assertEquals("127.0.0.1", mappedHost)
-                assertEquals(client.localAddress.port, mappedPort)
+                assertEquals(client.localAddress.port.number, mappedPort)
                 assertEquals(serverAddr, resp.peer)
                 serverJob.join()
             } finally {

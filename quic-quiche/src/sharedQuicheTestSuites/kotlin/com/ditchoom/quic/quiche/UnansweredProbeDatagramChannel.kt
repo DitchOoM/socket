@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.receive
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.SocketAddress
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.DatagramReadResult
 import kotlin.concurrent.Volatile

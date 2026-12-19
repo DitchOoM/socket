@@ -1,6 +1,6 @@
 package com.ditchoom.testkit.osnet
 
-import com.ditchoom.network.InterfaceIndex
+import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.network.NetworkInterfaceInfo
 import com.ditchoom.transport.network.osLinksFrom
 import com.ditchoom.transport.trace.TraceEvent
