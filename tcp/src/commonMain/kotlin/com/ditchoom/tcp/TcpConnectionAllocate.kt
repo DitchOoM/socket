@@ -9,3 +9,7 @@ package com.ditchoom.tcp
  * [TcpClientConnection.open] does not take it.
  */
 internal expect fun TcpConnection.Companion.allocate(config: TcpConfig = TcpConfig.Default): TcpClientConnection
+
+/** [allocate] for a plain (no TLS, default options) client over [config]. */
+internal fun TcpConnection.Companion.allocate(config: com.ditchoom.transport.TransportConfig): TcpClientConnection =
+    allocate(TcpConfig.client(config))

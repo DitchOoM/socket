@@ -188,3 +188,7 @@ internal class SocketServer(
 }
 
 private enum class HandlerEnding { Returned, Cancelled, Threw }
+
+/** [allocate] for a plain (no TLS, default options) listener over [config]. */
+internal fun PlatformTcpListener.Companion.allocate(config: com.ditchoom.transport.TransportConfig): PlatformTcpListener =
+    allocate(TcpConfig.server(config))
