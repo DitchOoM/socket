@@ -55,7 +55,7 @@ class UdpNodeConformanceTests {
     // refinement's is the typed maybe-known LocalAddress (known here — every test binds loopback).
     private fun AddressedDatagramChannel.addr(): SocketAddress = localAddress
 
-    private fun ConnectedDatagramChannel.addr(): SocketAddress = localAddress.orNull()!!
+    private fun ConnectedDatagramChannel.addr(): SocketAddress = localAddress.fold({ it }, { error("no local address") })
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()
