@@ -45,6 +45,13 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
+      label: 'Migration',
+      items: [
+        'migration/alpha09',
+      ],
+    },
+    {
+      type: 'category',
       label: 'Platforms',
       items: [
         'platforms/jvm',
