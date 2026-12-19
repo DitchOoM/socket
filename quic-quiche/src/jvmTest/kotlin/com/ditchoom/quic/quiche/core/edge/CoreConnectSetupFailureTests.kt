@@ -189,7 +189,8 @@ class CoreConnectSetupFailureTests {
         }
 
         fun assertReleasedOnce(vararg expected: FreeCountingFactory.Site) {
-            assertEquals(ATTEMPTS, fdCloses.get() + links.closes, "each connect's socket is closed once, as a descriptor of the shim or as a link of the engine")
+            // A socket is closed once, as a descriptor of the shim (direct io) or as a link of the engine (link io).
+            assertEquals(ATTEMPTS, fdCloses.get() + links.closes, "each connect's socket is closed once")
             assertEquals(1, loops.countsOfStarted().size, "loops started: a failed connect kept its seat on the first")
             val buffers = factory.edgeBuffers()
             for (site in listOf(*expected, FreeCountingFactory.Site.EdgeMemory)) {

@@ -95,7 +95,8 @@ class BatchedSendBulkTests {
             if (real !is NativeLinks.Engine) {
                 real
             } else {
-                NativeLinks.Engine(QnetDatagramEngine(ImpairedCalls(qnetCallsOfThisRuntime(), kernel)), real.probe, real.watch, real.clients)
+                val engine = QnetDatagramEngine(ImpairedCalls(qnetCallsOfThisRuntime(), kernel))
+                NativeLinks.Engine(engine, real.probe, real.watch, real.clients)
             }
         }
 
