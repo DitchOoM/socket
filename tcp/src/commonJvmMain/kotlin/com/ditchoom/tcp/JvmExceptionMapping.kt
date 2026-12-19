@@ -84,7 +84,7 @@ internal fun wrapJvmException(
         is AsynchronousCloseException ->
             SocketClosedException.General("Socket closed during operation", ex)
         is ClosedChannelException ->
-            SocketClosedException.General("Socket is closed", ex)
+            SocketClosedException.General(cause = ex)
         is OutOfMemoryError ->
             reasonFailure(
                 context,
@@ -114,7 +114,7 @@ internal fun wrapJvmException(
             val msg = ex.message?.lowercase() ?: ""
             when {
                 msg.contains("broken pipe") ->
-                    SocketClosedException.BrokenPipe("Broken pipe", ex)
+                    SocketClosedException.BrokenPipe(cause = ex)
                 // Windows words WSAECONNRESET (10054) as "An existing connection was forcibly closed by
                 // the remote host" — without this arm its "closed" fell to General below.
                 // WSAECONNABORTED (10053), "An established connection was aborted by the software in your host machine", is what
@@ -122,7 +122,7 @@ internal fun wrapJvmException(
                 msg.contains("connection reset") ||
                     msg.contains("forcibly closed by the remote host") ||
                     msg.contains("established connection was aborted") ->
-                    SocketClosedException.ConnectionReset("Connection reset", ex)
+                    SocketClosedException.ConnectionReset(cause = ex)
                 // Windows can fail a refused connect with a plain IOException, not a ConnectException: the
                 // system's text for ERROR_CONNECTION_REFUSED (1225), "The remote computer refused the network connection".
                 msg.contains("refused the network connection") ->

@@ -195,7 +195,7 @@ internal class TlsRecordsTable : ConformanceTable<StreamReads>("tls-records") {
                         val into by lazy(LazyThreadSafetyMode.NONE) { room.room() }
                         when (val next = pieces.firstOrNull()) {
                             null, End.Fin -> throw SocketClosedException.EndOfStream()
-                            End.Rst -> throw SocketClosedException.ConnectionReset("reset")
+                            End.Rst -> throw SocketClosedException.ConnectionReset()
                             is ByteBuffer -> {
                                 val n = minOf(next.remaining(), into.byteBuffer.remaining())
                                 val limit = next.limit()

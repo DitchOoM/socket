@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp.nio
 
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
@@ -228,7 +230,7 @@ class SelectorTcpListener(
             Accepted.NoneQueued ->
                 when (bound.seat.awaitIncoming()) {
                     Readiness.Ready -> Unit
-                    Readiness.Closed -> throw SocketClosedException.General("The listener closed while waiting to accept")
+                    Readiness.Closed -> throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Accept))
                 }
             is Accepted.Connection -> Unit
         }

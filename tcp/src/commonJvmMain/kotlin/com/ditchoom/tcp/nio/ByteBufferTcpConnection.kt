@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp.nio
 
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -237,7 +239,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     internal fun endOfStream(detail: String): SocketClosedException =
         when (closeState.get()) {
             CloseState.Open -> SocketClosedException.EndOfStream(detail)
-            CloseState.Closing, CloseState.Closed -> SocketClosedException.General("Socket closed during read")
+            CloseState.Closing, CloseState.Closed -> SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read))
         }
 
     /** The socket's state, for a test failure that needs to say what this side was doing. */
@@ -246,7 +248,7 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /** Ends our direction after every byte written: close_notify first under TLS, then a FIN. Reads go on. */
     internal suspend fun shutdownWrite(): WriteShutdown =
         offTheAndroidMainThread {
-            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+            if (!isOpen) throw SocketClosedException.General()
             tlsHandler?.sendCloseNotify(Duration.INFINITE)
             socket.shutdownOutputNow()
         }

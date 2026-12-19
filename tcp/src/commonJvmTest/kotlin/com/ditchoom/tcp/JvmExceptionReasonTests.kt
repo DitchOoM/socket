@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.transport.ConnectionFailureReason
@@ -27,7 +29,7 @@ class JvmExceptionReasonTests {
 
     @Test
     fun sslHandshakeWithCertCause_mapsToTlsBadCertificate() {
-        val ex = SSLHandshakeException("PKIX path building failed")
+        val ex = SSLHandshakeException(TlsFault.Platform(PlatformDetail.Text("PKIX path building failed")))
         ex.initCause(CertificateException("unable to find valid certification path"))
         val mapped = wrapJvmException(ex)
         val ssl = assertIs<SSLHandshakeFailedException>(mapped)
@@ -36,7 +38,7 @@ class JvmExceptionReasonTests {
 
     @Test
     fun sslHandshakeWithoutCert_mapsToTlsHandshake() {
-        val mapped = wrapJvmException(SSLHandshakeException("Received fatal alert: handshake_failure"))
+        val mapped = wrapJvmException(SSLHandshakeException(TlsFault.Platform(PlatformDetail.Text("Received fatal alert: handshake_failure"))))
         val ssl = assertIs<SSLHandshakeFailedException>(mapped)
         // message says "handshake_failure" but no cert cause and no cert wording → generic handshake.
         assertEquals(ConnectionFailureReason.TlsHandshake, ssl.reason)

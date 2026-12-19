@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.address.Host
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -217,15 +219,15 @@ internal open class NWSocketWrapper(
      *    fires, so a gave-up caller can never free a buffer a live receive is still filling.
      */
     private suspend fun readRaw(deadline: Duration): ReadBuffer {
-        if (closedLocally) throw SocketClosedException.General("Socket is closed")
-        val conn = connection ?: throw SocketClosedException.General("Socket is closed")
+        if (closedLocally) throw SocketClosedException.General()
+        val conn = connection ?: throw SocketClosedException.General()
         // A send that failed after its write returned: this read is where the caller learns of it.
         val sendFailure = packerCell.value?.sink?.failure()
         if (sendFailure != null) throw sendFailure
         return readMutex.withLock {
             val pending = inFlightRead ?: startReceive(conn).also { inFlightRead = it }
             // The close sets its flag before it ends the read in flight, and this stores the read before it looks at the flag: one of them sees the other.
-            if (closedLocally) pending.completeExceptionally(SocketClosedException.General("Socket is closed"))
+            if (closedLocally) pending.completeExceptionally(SocketClosedException.General())
             val waited =
                 try {
                     if (deadline.isInfinite()) {
@@ -284,7 +286,7 @@ internal open class NWSocketWrapper(
                 }
                 // This side's close ended the receive: NW completes a pending receive on cancel with
                 // no data and no error, or with ECANCELED on force-cancel. Neither is the peer's EOF.
-                closedLocally -> deferred.completeExceptionally(SocketClosedException.General("Socket closed during read"))
+                closedLocally -> deferred.completeExceptionally(SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)))
                 // The error before `is_complete`: NW reports a peer's RST as is_complete together with
                 // ECONNRESET, and reading `is_complete` first turned the reset into a clean EOF.
                 errorDomain != 0 -> {
@@ -350,8 +352,8 @@ internal open class NWSocketWrapper(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
-        if (closedLocally) throw SocketClosedException.General("Socket is closed")
-        val conn = connection ?: throw SocketClosedException.General("Socket is closed")
+        if (closedLocally) throw SocketClosedException.General()
+        val conn = connection ?: throw SocketClosedException.General()
         val packer = packerFor(conn)
         // The default Deadline.UntilClosed passes an infinite deadline: suspend on back-pressure
         // (RFC_WRITE_TIMEOUT_CONTRACT §1). An opt-in Bounded(d) write that blows its own deadline is DESTRUCTIVE
@@ -381,8 +383,8 @@ internal open class NWSocketWrapper(
         deadline: Duration,
     ): Outcome<BytesWritten> {
         if (buffers.size < 2) return super.writeGathered(buffers, deadline)
-        if (closedLocally) throw SocketClosedException.General("Socket is closed")
-        val conn = connection ?: throw SocketClosedException.General("Socket is closed")
+        if (closedLocally) throw SocketClosedException.General()
+        val conn = connection ?: throw SocketClosedException.General()
         val written = packerFor(conn).writeGroupWithin(buffers, deadline)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
@@ -405,8 +407,8 @@ internal open class NWSocketWrapper(
      */
     internal suspend fun shutdownWrite(): WriteShutdown {
         if (config.tls != null) return WriteShutdown.Unsupported
-        if (closedLocally) throw SocketClosedException.General("Socket is closed")
-        val conn = connection ?: throw SocketClosedException.General("Socket is closed")
+        if (closedLocally) throw SocketClosedException.General()
+        val conn = connection ?: throw SocketClosedException.General()
         val sent = CompletableDeferred<Unit>()
         nw_helper_send_tcp_final(conn) { domain, code, description ->
             if (domain == 0) sent.complete(Unit) else sent.completeExceptionally(mapSocketException(domain, description, errorCode = code))
@@ -446,14 +448,14 @@ internal open class NWSocketWrapper(
         val held = holding
         if (held !is Holding.Connection || closedLocally) {
             closeInternal()
-            sending?.writer?.close(SocketClosedException.General("Socket is closed"))
+            sending?.writer?.close(SocketClosedException.General())
             return
         }
         closedLocally = true
         connectionReady = false
         // The connection stays up for the goodbye, so nothing cancels the receive a parked read waits on: this side's close ends it.
-        inFlightRead?.completeExceptionally(SocketClosedException.General("Socket closed during read"))
-        sending?.writer?.close(SocketClosedException.General("Socket is closed"))
+        inFlightRead?.completeExceptionally(SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)))
+        sending?.writer?.close(SocketClosedException.General())
         held.release.closeGracefully(
             owed = sending?.sink?.whenSent(),
             goodbye =
@@ -476,7 +478,7 @@ internal open class NWSocketWrapper(
         scopedSends.close()
         closedLocally = true
         connectionReady = false
-        val closed = SocketClosedException.General("Socket is closed")
+        val closed = SocketClosedException.General()
         // Before the connection's own failure for the cancel: what is parked on a send fails as closed.
         packerCell.value?.let {
             it.sink.end(closed)
@@ -502,8 +504,8 @@ internal open class NWSocketWrapper(
             // The errno decides when NW gave one; the message text is the fallback below.
             if (errorDomain == SocketErrorTypePosix) {
                 when (errorCode) {
-                    ECONNRESET, ECONNABORTED -> return SocketClosedException.ConnectionReset(message)
-                    EPIPE -> return SocketClosedException.BrokenPipe(message)
+                    ECONNRESET, ECONNABORTED -> return SocketClosedException.ConnectionReset(PlatformDetail.Text(message))
+                    EPIPE -> return SocketClosedException.BrokenPipe(PlatformDetail.Text(message))
                     EMFILE, ENFILE -> {
                         val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
                         val reason = ConnectionFailureReason.DescriptorsExhausted(exhaustion)
@@ -558,11 +560,11 @@ internal open class NWSocketWrapper(
                         msgLower.contains("timed out") || msgLower.contains("timeout") ->
                             SocketTimeoutException(message, LocalStall.Unsupported)
                         msgLower.contains("reset") || msgLower.contains("connection abort") ->
-                            SocketClosedException.ConnectionReset(message)
+                            SocketClosedException.ConnectionReset(PlatformDetail.Text(message))
                         msgLower.contains("broken pipe") ->
-                            SocketClosedException.BrokenPipe(message)
+                            SocketClosedException.BrokenPipe(PlatformDetail.Text(message))
                         msgLower.contains("not connected") || msgLower.contains("socket is not connected") ->
-                            SocketClosedException.BrokenPipe(message)
+                            SocketClosedException.BrokenPipe(PlatformDetail.Text(message))
                         msgLower.contains("network") && msgLower.contains("unreachable") ->
                             connectFailure(context, message) { SocketConnectionException.NetworkUnreachable(it, message) }
                         msgLower.contains("host") && msgLower.contains("unreachable") ->

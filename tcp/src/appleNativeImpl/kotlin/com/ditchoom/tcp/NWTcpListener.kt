@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.LocalPort
@@ -166,7 +167,7 @@ internal class NWTcpListener(
                     serverTls.createListener(port, backlog, config.options)
                 }
             )
-                ?: throw SocketIOException("Failed to configure server listener")
+                ?: throw SocketIOException(IoFault.ListenerNotConfigured)
 
         // Set new connection handler — each accepted connection gets a state handler
         // to wait until it's ready before sending to the channel.

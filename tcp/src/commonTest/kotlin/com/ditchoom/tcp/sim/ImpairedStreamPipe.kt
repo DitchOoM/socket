@@ -120,12 +120,12 @@ class ImpairedStreamPipe(
     private fun triggerReset() {
         if (wasReset) return
         wasReset = true
-        val cause = SocketClosedException.ConnectionReset("connection reset by schedule termination")
+        val cause = SocketClosedException.ConnectionReset()
         toServer.close(cause)
         toClient.close(cause)
     }
 
-    private fun resetException() = SocketClosedException.ConnectionReset("connection reset by schedule termination")
+    private fun resetException() = SocketClosedException.ConnectionReset()
 
     private inner class Endpoint(
         private val inbound: Channel<ReadBuffer>,

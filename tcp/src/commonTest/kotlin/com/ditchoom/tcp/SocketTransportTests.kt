@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.BufferFactory
@@ -94,20 +97,20 @@ class SocketTransportTests {
         val untrusted = dialEnd(ServerCertificateRejectedException(PeerCertificateRejection.NoPeerCertificate))
         assertSame(PeerCertificateRejection.NoPeerCertificate, assertIs<TrustFailure.Chain>(assertIs<Untrusted>(untrusted).why).rejection)
         assertIs<Rejected>(untrusted, "never retried")
-        val pinned = SSLHandshakeFailedException("bad certificate", reason = ConnectionFailureReason.TlsBadCertificate)
+        val pinned = SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("bad certificate")), reason = ConnectionFailureReason.TlsBadCertificate)
         assertIs<Untrusted>(dialEnd(pinned))
-        val handshake = assertIs<Unreachable>(dialEnd(SSLHandshakeFailedException("handshake_failure")))
+        val handshake = assertIs<Unreachable>(dialEnd(SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("handshake_failure")))))
         assertSame(ConnectionFailureReason.TlsHandshake, handshake.why)
         assertIs<Unavailable>(handshake, "retried as any dial that failed")
-        assertIs<Unreachable>(dialEnd(SocketIOException("an I/O failure while dialing")), "a socket's failure is retried")
+        assertIs<Unreachable>(dialEnd(SocketIOException(IoFault.Platform(PlatformDetail.Text("an I/O failure while dialing")))), "a socket's failure is retried")
         val bug = IllegalStateException("not a socket's")
         assertSame(bug, assertIs<End.Threw>(dialEnd(bug), "our own code throwing is never an unreachable peer").cause)
     }
 
     @Test
     fun aLinkThatThrowsASocketFailureIsLostAndOneThatThrowsAnythingElseIsThrew() {
-        assertIs<End.PeerReset>(linkEnd(SocketClosedException.ConnectionReset("reset by peer")))
-        assertEquals(LossKind.Other, assertIs<End.Lost>(linkEnd(SocketIOException("an I/O failure"))).why)
+        assertIs<End.PeerReset>(linkEnd(SocketClosedException.ConnectionReset()))
+        assertEquals(LossKind.Other, assertIs<End.Lost>(linkEnd(SocketIOException(IoFault.Platform(PlatformDetail.Text("an I/O failure"))))).why)
         val bug = IllegalStateException("a bug below the pump")
         assertSame(bug, assertIs<End.Threw>(linkEnd(bug), "a bug is never a lost link").cause)
     }

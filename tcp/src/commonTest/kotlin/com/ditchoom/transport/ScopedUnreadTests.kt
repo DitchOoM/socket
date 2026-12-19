@@ -125,7 +125,7 @@ internal abstract class ScopedUnreadTests(
             link.scopedReads.close()
             rig.noChunkWentBack("the bytes went back under the read that has them")
             // What every link's read does when this side closes it.
-            rig.fail(SocketClosedException.General("closed"))
+            rig.fail(SocketClosedException.General())
             assertSame<Any>(LinkFailures.weClosed, waiting.await())
             rig.everyChunkWentBack()
         }

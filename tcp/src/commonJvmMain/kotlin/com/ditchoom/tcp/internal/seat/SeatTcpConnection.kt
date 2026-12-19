@@ -135,7 +135,7 @@ internal abstract class SeatTcpConnection(
     /** Scoped reads' bytes: the seat's own buffers, with no handle, or what TLS decrypted. */
     private inner class SeatChunks : ChunkReads {
         override fun now(): Any {
-            if (!isOpen) return SocketClosedException.General("Socket is closed.")
+            if (!isOpen) return SocketClosedException.General()
             if (tlsHandler != null || onAndroidMainThread() || !readMutex.tryLock()) return NotNow
             try {
                 seat.chunks.readFor(Whose.Librarys)
@@ -155,7 +155,7 @@ internal abstract class SeatTcpConnection(
 
         override suspend fun next(deadline: Duration): Any =
             offTheAndroidMainThread<Any>(onAbandoned = { abandoned -> if (abandoned is ReadBuffer) late = abandoned }) {
-                if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+                if (!isOpen) throw SocketClosedException.General()
                 // TLS's own read, with no call between that would need a frame of its own.
                 translateRead { tlsHandler?.unwrap(deadline, Whose.Librarys) ?: lendable(deadline) }.erased()
             }
@@ -220,7 +220,7 @@ internal abstract class SeatTcpConnection(
                 for (i in 0 until buffers.size) write(buffers[i], deadline)
                 return
             }
-            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+            if (!isOpen) throw SocketClosedException.General()
             val written = seat.writer.writeGroupWithin(direct, deadline)
             if (written < 0) {
                 // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
@@ -237,7 +237,7 @@ internal abstract class SeatTcpConnection(
             val jvm = bytes.unwrapFully()
             if (tls == null || jvm !is BaseJvmBuffer || onAndroidMainThread()) return inOrder.write(bytes, deadline)
             // What write does with these, with none of the frames it needs for other links and buffers.
-            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+            if (!isOpen) throw SocketClosedException.General()
             tls.wrap(jvm, deadline)
             if (bytes.hasRemaining()) throw notTaken(deadline)
         }
@@ -291,7 +291,7 @@ internal abstract class SeatTcpConnection(
                 queued: PlatformBuffer?,
                 bytes: ReadBuffer,
             ) {
-                if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+                if (!isOpen) throw SocketClosedException.General()
                 val first = queued?.unwrapFully()
                 val second = bytes.unwrapFully()
                 if (second !is BaseJvmBuffer || (first != null && first !is BaseJvmBuffer)) {
@@ -411,7 +411,7 @@ internal abstract class SeatTcpConnection(
         deadline: Duration,
     ): WriteResult =
         offTheAndroidMainThread {
-            if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+            if (!isOpen) throw SocketClosedException.General()
             val taken = writeAny(buffer) { jvm -> tlsHandler?.wrap(jvm, deadline) ?: BytesWritten(rawSocketWrite(jvm, deadline)) }
             WriteResult.Wrote.of(taken.count, buffer.remaining())
         }
@@ -431,7 +431,7 @@ internal abstract class SeatTcpConnection(
             if (::seat.isInitialized) seat.writer.tally.split()
             return super.writeGathered(buffers, deadline)
         }
-        if (!isOpen) throw SocketClosedException.General("Socket is closed.")
+        if (!isOpen) throw SocketClosedException.General()
         val written = seat.writer.writeGroupWithin(direct, deadline)
         if (written < 0) {
             // Destructive when part of the write may be out (RFC_WRITE_TIMEOUT_CONTRACT §4): the write capacity is gone.

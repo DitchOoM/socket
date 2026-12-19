@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.IoFault
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
@@ -67,7 +70,7 @@ internal class NWTcpConnection internal constructor(
                 if (closedLocally &&
                     e !is kotlinx.coroutines.CancellationException
                 ) {
-                    throw SocketClosedException.General("Socket closed during connect")
+                    throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Connect))
                 }
                 throw e
             }
@@ -84,7 +87,7 @@ internal class NWTcpConnection internal constructor(
         // Closed after the connection was ready and before it was adopted: the close found nothing to end.
         if (closedLocally) {
             ready.release.abort()
-            throw SocketClosedException.General("Socket closed during connect")
+            throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Connect))
         }
         this.connectionReady = true
     }
@@ -184,7 +187,7 @@ internal class NWTcpConnection internal constructor(
                 keep_alive = NSNumber(bool = config.options.keepAlive),
                 alpn = tlsConfig?.applicationProtocols?.map { it.name },
                 identity = identity,
-            ) ?: throw SocketIOException("Failed to create NW connection")
+            ) ?: throw SocketIOException(IoFault.ConnectionNotCreated)
         trace.mark("created")
         // One state handler for the connection's whole life, installed before it starts: a `failed` that arrives right after
         // `ready` reaches the release however far the connect has got. It holds the continuation only until the connect settles,

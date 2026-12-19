@@ -132,7 +132,7 @@ abstract class EarlySendModel {
         if (sends.poll() == null) return
         completedCount.incrementAndGet()
         failures.incrementAndGet()
-        sink.completed(SocketClosedException.General("reset"))
+        sink.completed(SocketClosedException.General())
     }
 
     /** A close asks to wait for the sends in flight; once. */

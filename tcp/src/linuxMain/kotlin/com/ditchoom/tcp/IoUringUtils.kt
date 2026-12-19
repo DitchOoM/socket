@@ -94,8 +94,8 @@ internal fun mapErrnoToException(
     val message = "$operation failed: $errorMessage (errno=$errorCode)"
     return when (errorCode) {
         ECONNREFUSED -> connectFailure(context, message) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
-        ECONNRESET, ECONNABORTED -> SocketClosedException.ConnectionReset(message)
-        ENOTCONN, EPIPE, ESHUTDOWN -> SocketClosedException.BrokenPipe(message)
+        ECONNRESET, ECONNABORTED -> SocketClosedException.ConnectionReset(PlatformDetail.Text(message))
+        ENOTCONN, EPIPE, ESHUTDOWN -> SocketClosedException.BrokenPipe(PlatformDetail.Text(message))
         // The socket's fd is gone underneath an in-flight op — the connection is closed.
         // EBADF: the read path won the peer-close race, ran closeInternal() (fd → -1), and a
         //   concurrent send/recv then hit the closed fd. ECANCELED: io_uring cancels in-flight

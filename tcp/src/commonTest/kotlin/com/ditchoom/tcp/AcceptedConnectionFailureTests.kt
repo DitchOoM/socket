@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -70,7 +72,7 @@ class AcceptedConnectionFailureTests {
             val refused =
                 config.preparingAccepted<String>(remotePort = 4242, serverPort = { 7000 }) {
                     closed++
-                    throw SocketIOException("Invalid argument")
+                    throw SocketIOException(IoFault.Platform(PlatformDetail.Text("Invalid argument")))
                 }
             assertNull(refused)
             assertEquals(1, closed, "what failed was given the one chance to close what it held")

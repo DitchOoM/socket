@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
@@ -140,7 +143,7 @@ class WrapJvmExceptionTests {
 
     @Test
     fun sslHandshakeException_mapsToSSLHandshakeFailedException() {
-        val original = javax.net.ssl.SSLHandshakeException("certificate expired")
+        val original = javax.net.ssl.SSLHandshakeException(TlsFault.Platform(PlatformDetail.Text("certificate expired")))
         val result = wrapJvmException(original)
         assertIs<SSLHandshakeFailedException>(result)
         assertTrue(result.message.contains("certificate expired"))
@@ -216,14 +219,14 @@ class WrapJvmExceptionTests {
 
     @Test
     fun socketException_passesThrough() {
-        val original = SocketIOException("already wrapped")
+        val original = SocketIOException(IoFault.Platform(PlatformDetail.Text("already wrapped")))
         val result = wrapJvmException(original)
         assertSame(original, result, "Already-wrapped SocketException should pass through")
     }
 
     @Test
     fun socketClosedException_passesThrough() {
-        val original = SocketClosedException.General("already closed")
+        val original = SocketClosedException.General()
         val result = wrapJvmException(original)
         assertSame(original, result)
     }

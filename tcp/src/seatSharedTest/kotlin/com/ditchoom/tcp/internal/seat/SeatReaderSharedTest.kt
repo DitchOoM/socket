@@ -1,5 +1,7 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.transport.IoFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -85,7 +87,7 @@ class SeatReaderSharedTest {
     @Test
     fun aFailedChannelFailsEveryReadWithTheSameCause() =
         runTest {
-            val cause = SocketIOException("reset")
+            val cause = SocketIOException(IoFault.Platform(PlatformDetail.Text("reset")))
             val reader = SeatReader(Script(failure = cause), Chunks(), NoArms())
             assertSame(cause, assertFailsWith<SocketIOException> { reader.read { error("eof") } })
             assertSame(cause, assertFailsWith<SocketIOException> { reader.read { error("eof") } })

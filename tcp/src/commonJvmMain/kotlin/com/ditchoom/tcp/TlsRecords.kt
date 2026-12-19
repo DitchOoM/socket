@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.InternalBufferApi
@@ -114,7 +116,7 @@ internal class TlsRecords(
             // Nothing sealed and plaintext left: the engine will not seal any more (its outbound is done). Returning the empty
             // count would have a caller that writes until the buffer is empty spin on it for ever; this is a closed write side.
             if (plaintextConsumed == 0 && plainText.hasRemaining() && engine.isOutboundDone) {
-                throw SocketClosedException.General("TLS: the connection is closed for writing")
+                throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Write))
             }
             return BytesWritten(plaintextConsumed)
         } catch (e: Throwable) {

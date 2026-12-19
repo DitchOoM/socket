@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.SocketOperation
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
@@ -384,7 +386,7 @@ internal open class NodeSocket(
 
     /** A failure (a read error, a write deadline blown, the peer's close): the socket is destroyed at once, and reads already have their cause. */
     fun cleanSocket(socket: Socket) {
-        endIncoming(SocketClosedException.General("Socket closed during read"))
+        endIncoming(SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)))
         release(socket, reset = false)
     }
 
@@ -395,7 +397,7 @@ internal open class NodeSocket(
      */
     internal fun endGracefully(socket: Socket) {
         if (ending != Ending.Open) return
-        endIncoming(SocketClosedException.General("Socket closed during read"))
+        endIncoming(SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)))
         isClosed = true
         if (socket.asDynamic().destroyed == true) {
             release(socket, reset = false)
@@ -458,7 +460,7 @@ internal open class NodeSocket(
         scopedSends.close()
         val socket = netSocket ?: return
         endGracefully(socket)
-        packer?.close(SocketClosedException.General("Socket is closed"))
+        packer?.close(SocketClosedException.General())
     }
 
     /**
@@ -474,13 +476,13 @@ internal open class NodeSocket(
         // The reset comes first: failing a write whose bytes are in flight tears the socket down by a plain destroy ([NodeGatherSink]),
         // and a socket already destroyed cannot be reset any more.
         if (socket != null) {
-            endIncoming(SocketClosedException.General("Socket closed during read"))
+            endIncoming(SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Read)))
             release(socket, reset = true)
         }
         scopedReads.askedClose(CloseWaits.Immediate)
         scopedReads.close()
         scopedSends.close()
-        if (socket != null) packer?.close(SocketClosedException.General("Socket is closed"))
+        if (socket != null) packer?.close(SocketClosedException.General())
     }
 }
 
@@ -575,7 +577,7 @@ internal class NodeTcpConnection internal constructor(
         if (netSocket.resetAtConnect) {
             // Connected, then reset before the `connect` event: the connection's reads end with the reset, as after any reset.
             hadTransmissionError = true
-            endIncoming(SocketClosedException.ConnectionReset("Connection reset by the peer right after the connect"))
+            endIncoming(SocketClosedException.ConnectionReset())
             cleanSocket(netSocket)
             return
         }

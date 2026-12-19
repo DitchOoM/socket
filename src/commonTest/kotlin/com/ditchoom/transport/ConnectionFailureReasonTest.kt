@@ -31,12 +31,12 @@ class ConnectionFailureReasonTest {
 
     @Test
     fun ssl_defaultsAndOverrides() {
-        assertEquals(ConnectionFailureReason.TlsHandshake, SSLHandshakeFailedException("x").reason)
+        assertEquals(ConnectionFailureReason.TlsHandshake, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("x"))).reason)
         assertEquals(
             ConnectionFailureReason.TlsBadCertificate,
-            SSLHandshakeFailedException("x", reason = ConnectionFailureReason.TlsBadCertificate).reason,
+            SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("x")), reason = ConnectionFailureReason.TlsBadCertificate).reason,
         )
-        assertEquals(ConnectionFailureReason.TlsProtocolMismatch, SSLProtocolException("x").reason)
+        assertEquals(ConnectionFailureReason.TlsProtocolMismatch, SSLProtocolException(TlsFault.Platform(PlatformDetail.Text("x"))).reason)
     }
 
     @Test

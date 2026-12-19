@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.SocketOperation
+import com.ditchoom.transport.IoFault
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
@@ -233,7 +236,7 @@ class LinuxTcpConnection internal constructor(
             connected?.let { closeSocket(it) }
             currentCoroutineContext().ensureActive()
             if (!closeRequested.isCompleted) throw e
-            throw SocketClosedException.General("Socket closed while connecting")
+            throw SocketClosedException.General(ClosedFault.ClosedDuring(SocketOperation.Connect))
         }
         return checkNotNull(connected) { "a connect race ended without a descriptor or a failure" }
     }
@@ -381,7 +384,7 @@ class LinuxTcpConnection internal constructor(
         tls: LinuxServerTls,
         timeout: Duration,
     ) {
-        if (!tls.hold()) throw SocketClosedException.General("The server is closed")
+        if (!tls.hold()) throw SocketClosedException.General()
         serverTls = tls
         val ssl = SSL_new(tls.pointer) ?: throw SSLProtocolException("Failed to create SSL object")
         this.ssl = ssl
@@ -647,7 +650,7 @@ class LinuxTcpConnection internal constructor(
         val errorCode = -result
         if (errorCode == ETIME || errorCode == ETIMEDOUT) return Waited.TimedOut
         // A close cancels a parked poll: the socket is closed, not its handshake failed.
-        if (errorCode == ECANCELED || errorCode == EBADF) throw SocketClosedException.General("Socket is closed")
+        if (errorCode == ECANCELED || errorCode == EBADF) throw SocketClosedException.General()
         throw SSLHandshakeFailedException(Exception("Poll failed: ${strerror(errorCode)?.toKString()}"))
     }
 
@@ -685,7 +688,7 @@ class LinuxTcpConnection internal constructor(
             // Receives into the buffer's own memory, so one without it (native, or an array that can be pinned) is refused:
             // a staged copy would take the bytes and drop them.
             if (buffer.nativeMemoryAccess == null && buffer.managedMemoryAccess == null) {
-                throw SocketIOException("Buffer has no accessible memory for io_uring read")
+                throw SocketIOException(IoFault.BufferNotAddressable)
             }
             val bytesRead =
                 buffer.withNativeAddress { address, _ ->
@@ -816,7 +819,7 @@ class LinuxTcpConnection internal constructor(
             packer.value.tally.split()
             return super.writeGathered(buffers, deadline)
         }
-        if (!descriptor.isOpen) throw SocketClosedException.General("Socket is closed")
+        if (!descriptor.isOpen) throw SocketClosedException.General()
         val written = packer.value.writeGroupWithin(buffers, deadline)
         if (written < 0) {
             // Nothing of the write left (WRITE_EXPIRED_UNSENT): the link goes on; else part may be out and it ends.
@@ -844,7 +847,7 @@ class LinuxTcpConnection internal constructor(
         buffer: ReadBuffer,
         deadline: Duration,
     ): WriteResult {
-        if (!descriptor.isOpen) throw SocketClosedException.General("Socket is closed")
+        if (!descriptor.isOpen) throw SocketClosedException.General()
         // An opt-in Bounded(d) write that blows its deadline is DESTRUCTIVE (RFC_WRITE_TIMEOUT_CONTRACT §4). A socket that
         // takes the bytes at once (the inline non-blocking send) answers with nothing armed.
         val written = packer.value.writeWithin(buffer, deadline)
@@ -1041,7 +1044,7 @@ class LinuxTcpConnection internal constructor(
         releaseBuffers()
         // Told last: the end, then what the connection still holds once its pools gave their memory back.
         scopedReads.close()
-        if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
+        if (packer.isInitialized()) packer.value.close(SocketClosedException.General())
     }
 
     /** Resets the connection (see [TcpConnection.abort]): the descriptor lingers zero, then closes as [close] does. */
@@ -1053,7 +1056,7 @@ class LinuxTcpConnection internal constructor(
         releaseBuffers()
         scopedReads.close()
         closeRequested.complete(Unit)
-        if (packer.isInitialized()) packer.value.close(SocketClosedException.General("Socket is closed"))
+        if (packer.isInitialized()) packer.value.close(SocketClosedException.General())
     }
 
     /**
