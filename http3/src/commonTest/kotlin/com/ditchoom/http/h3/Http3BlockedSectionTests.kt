@@ -1,13 +1,16 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.server.Http3ServerConnection
+import com.ditchoom.io.readAll
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.QuicIncomingStream
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
@@ -171,7 +174,7 @@ class Http3BlockedSectionTests {
                 client(response, listOf(peerEncoder(silence = 1.seconds, afterSilence = insert)), liveFor = 5.seconds) { c ->
                     val r = c.request(get)
                     assertEquals(200, r.status)
-                    val b = r.readFullBody()
+                    val b = r.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
                     b.readText(b.remaining()).also { r.close() }
                 }
             assertEquals("hello", body)

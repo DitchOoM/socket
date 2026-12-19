@@ -14,6 +14,7 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -25,6 +26,7 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.io.read
+import com.ditchoom.io.readAll
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.CellularStandby
@@ -238,7 +240,10 @@ class AndroidMainThreadSafetyTests {
                     connectHttp3(Quiche, Origin.Https("localhost", port), h3Options, transport.withConnectTimeout(10.seconds)) {
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         try {
-                            response.readFullBody().freeIfNeeded()
+                            response.body
+                                .readAll(64.MiB) { it.copy() }
+                                .orReturn { throw AssertionError("body: $it") }
+                                .freeIfNeeded()
                             response.status
                         } finally {
                             response.close()

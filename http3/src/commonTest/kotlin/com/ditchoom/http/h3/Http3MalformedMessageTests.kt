@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.client.Http3Connection
@@ -9,7 +10,9 @@ import com.ditchoom.http.h3.client.Http3Response
 import com.ditchoom.http.h3.server.Http3ServerConnection
 import com.ditchoom.http.h3.server.Http3ServerRequest
 import com.ditchoom.io.read
+import com.ditchoom.io.readAll
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.testshared.FixtureBuffers
 import com.ditchoom.transport.TransportConfig
@@ -26,7 +29,7 @@ import kotlin.test.fail
 /**
  * RFC 9114 §4.1.2, §4.2, §4.3: a malformed message is a **stream** error (`H3_MESSAGE_ERROR`), both roles, and a message
  * is never reported complete with bytes missing. Each row is one rule; each is delivered whole and split in two at every
- * byte, read both by [Http3Response.readFullBody] / [Http3ServerRequest.readFullBody] and by `nextBodyChunk` to its end.
+ * byte, read both by `readAll` on [Http3Response.body] / [Http3ServerRequest.body] and by `nextBodyChunk` to its end.
  */
 class Http3MalformedMessageTests {
     /** wasm's linear memory is not garbage collected: the buffers the fixtures took go back when each test is over. */
@@ -499,7 +502,12 @@ class Http3MalformedMessageTests {
                     val response = connection.request(Http3Request(method = row.method, authority = "h.test", path = "/"))
                     try {
                         Outcome.Complete(
-                            readContent(read, { response.readFullBody() }, { response.body.read { copy() }.fold({ it }, { null }) }),
+                            readContent(read, {
+                                response.body
+                                    .readAll(64.MiB) {
+                                        it.copy()
+                                    }.orReturn { throw AssertionError("body: $it") }
+                            }, { response.body.read { copy() }.fold({ it }, { null }) }),
                         )
                     } finally {
                         response.close()
@@ -619,7 +627,12 @@ class Http3MalformedMessageTests {
                 outcome =
                     try {
                         Outcome.Complete(
-                            readContent(read, { request.readFullBody() }, { request.body.read { copy() }.fold({ it }, { null }) }),
+                            readContent(read, {
+                                request.body
+                                    .readAll(64.MiB) {
+                                        it.copy()
+                                    }.orReturn { throw AssertionError("body: $it") }
+                            }, { request.body.read { copy() }.fold({ it }, { null }) }),
                         )
                     } catch (e: Http3StreamException) {
                         Outcome.Failed(e)

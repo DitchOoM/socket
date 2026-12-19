@@ -2,13 +2,16 @@ package com.ditchoom.testsuite.mainthread
 
 import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.io.readAll
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -44,7 +47,10 @@ class Http3MainThreadSafetyTest {
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         assertOnMainLike("request")
                         try {
-                            response.readFullBody().freeIfNeeded()
+                            response.body
+                                .readAll(64.MiB) { it.copy() }
+                                .orReturn { throw AssertionError("body: $it") }
+                                .freeIfNeeded()
                             response.status
                         } finally {
                             response.close()

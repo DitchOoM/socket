@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Origin
@@ -8,8 +9,10 @@ import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.webtransport.run
+import com.ditchoom.io.readAll
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.quiche.Quiche
@@ -75,7 +78,12 @@ class Http3PublicEndpointInteropTests {
                                     // Confirm the body is readable (Huffman-coded headers were decoded
                                     // to even parse :status; the body proves the DATA path too).
                                     enter("response body (status ${response.status})")
-                                    response.readFullBody().freeIfNeeded()
+                                    response.body
+                                        .readAll(
+                                            64.MiB,
+                                        ) { it.copy() }
+                                        .orReturn { throw AssertionError("body: $it") }
+                                        .freeIfNeeded()
                                     response.status
                                 } finally {
                                     enter("close")

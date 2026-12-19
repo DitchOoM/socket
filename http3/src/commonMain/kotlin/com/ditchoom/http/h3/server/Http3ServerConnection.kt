@@ -748,7 +748,6 @@ class Http3ServerConnection internal constructor(
                     path = pseudo(fields, ":path"),
                     headers = fields.filterNot { it.name.startsWith(":") },
                     reader = reader,
-                    pool = pool,
                     readTimeout = config.readPolicy.toDuration(),
                     decodeFields = { decodeSection(it, streamId, reader) },
                     bound = bound,

@@ -1,13 +1,16 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
+import com.ditchoom.io.readAll
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -111,7 +114,10 @@ class Http3DockerInteropTests {
                                     response.headers.firstOrNull { it.name == "echo-x-recurring" }?.value,
                                     "request $i: x-recurring must survive table churn",
                                 )
-                                response.readFullBody().freeIfNeeded()
+                                response.body
+                                    .readAll(64.MiB) { it.copy() }
+                                    .orReturn { throw AssertionError("body: $it") }
+                                    .freeIfNeeded()
                             } finally {
                                 response.close()
                             }
