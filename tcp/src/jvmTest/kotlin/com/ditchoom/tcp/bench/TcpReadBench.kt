@@ -154,7 +154,7 @@ private suspend fun rtt(
             peer.close()
         }
     }
-    val client = TcpConnection.connect(Dial(host, server.port()), observed(config)).orReturn { error("no connection: $it") }
+    val client = TcpConnection.connect(Dial(host, server.port()), observed(config.transport)).orReturn { error("no connection: $it") }
     val request = BufferFactory.Default.allocate(SIZE.bytes)
     repeat(SIZE) { request.writeByte('r'.code.toByte()) }
     val lat = LongArray(trips)

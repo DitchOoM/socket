@@ -110,7 +110,7 @@ class IpLiteralTlsTests {
                 trustingTheTestCertificate { trusted ->
                     val check = CertificateCheck.Required(HostnameCheck.Required)
                     val config = anyNameIsLoopback(TlsConfig.Default.withCertificateCheck(check))
-                    assertEquals(HandshakeSeen.Full, trusted.client(config).handshakeAs("127.0.0.1", server.port))
+                    assertEquals(HandshakeSeen.Full, trusted.client(config.transport).handshakeAs("127.0.0.1", server.port))
                 }
             } finally {
                 server.close()
@@ -135,7 +135,7 @@ class IpLiteralTlsTests {
                 val server = startTrustedNameServer(TlsVersion.Tls13)
                 try {
                     trustingTheTestCertificate { trusted ->
-                        assertEquals(HandshakeSeen.Full, trusted.client(config).handshakeAs(host, server.port), host)
+                        assertEquals(HandshakeSeen.Full, trusted.client(config.transport).handshakeAs(host, server.port), host)
                     }
                 } finally {
                     server.close()

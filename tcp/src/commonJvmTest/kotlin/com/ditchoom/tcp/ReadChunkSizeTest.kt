@@ -61,7 +61,7 @@ class ReadChunkSizeTest {
         runBlocking {
             val pool = BufferPool(factory = BufferFactory.Default)
             val config = TransportConfig.Default.leaked().withBufferFactory(pool)
-            val sockets = List(CONNECTIONS) { SeatTcpClientConnection(config) }
+            val sockets = List(CONNECTIONS) { SeatTcpClientConnection(TcpConfig.client(config)) }
             try {
                 sockets.forEach { it.open(Dial("127.0.0.1", server.localPort)) }
                 val before = pool.stats().poolMisses

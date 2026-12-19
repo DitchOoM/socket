@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -78,7 +79,7 @@ open class ScopedIoAllocationTest {
                     .withBufferFactory(
                         factory,
                     ).withIo(IoTuning.Default.withReadBufferSize(readRoom))
-            val link = SeatAcceptedTcpConnection(channel, config, adaptiveReads = adaptive)
+            val link = SeatAcceptedTcpConnection(channel, TcpConfig.client(config), adaptiveReads = adaptive)
             if (observed) (link.scopedReads as TcpReads).observe(ObservedLinks.watch, LinkNames.next("tcp"))
             try {
                 server.accept().use { peer -> test(link, peer) }

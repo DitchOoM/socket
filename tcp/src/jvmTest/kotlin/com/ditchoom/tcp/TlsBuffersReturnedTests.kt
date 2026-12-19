@@ -35,7 +35,7 @@ class TlsBuffersReturnedTests {
                 TcpConfig.client(TransportConfig.Default
                     .withBufferFactory(factory)
                     .withConnectTimeout(HANG_GUARD), tls = TlsConfig.Insecure)
-            RawTlsPeer().use { peer -> block(peer, factory, config) }
+            RawTlsPeer().use { peer -> block(peer, factory, config.transport) }
         }
 
     private suspend fun CoroutineScope.connected(

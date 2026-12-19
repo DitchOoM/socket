@@ -196,7 +196,7 @@ class ConnectShapeTests {
                     TcpConfig.client(TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(10.seconds), tls = TlsConfig.Default)
-                assertTlsRefused(dialFailure(LOOPBACK, server.port, config))
+                assertTlsRefused(dialFailure(LOOPBACK, server.port, config.transport))
             } finally {
                 server.close()
             }

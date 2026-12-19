@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -57,7 +58,7 @@ class SeatCloseTests {
     private class Probe(
         channel: SocketChannel,
         chunks: ChunkSource,
-    ) : SeatTcpConnection(TransportConfig.Default.leaked()) {
+    ) : SeatTcpConnection(TcpConfig.client(TransportConfig.Default.leaked())) {
         init {
             channel.configureBlocking(false)
             seated(TcpSeat(channel, TcpSeat.loops.next(), chunks = chunks))

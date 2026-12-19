@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.bytes
 import com.ditchoom.tcp.ReadBufferSource
 import com.ditchoom.transport.TransportConfig
@@ -18,7 +19,7 @@ class SharedSeatReadsAllocationTest {
 
     @Test
     fun aSharedReadBufferCostsWhatAConnectionsOwnPoolDid() {
-        val own = ReadBufferSource(TransportConfig.Default)
+        val own = ReadBufferSource(TcpConfig.client(TransportConfig.Default))
         val shared = bytesPerRound(sharedSeatReads)
         val perConnection = bytesPerRound(own)
         assertEquals(perConnection, shared, "bytes per $TAKES takes, shared vs a connection's own pool")

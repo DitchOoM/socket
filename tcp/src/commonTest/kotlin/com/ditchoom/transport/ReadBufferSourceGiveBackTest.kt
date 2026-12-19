@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
@@ -74,7 +75,7 @@ class ReadBufferSourceGiveBackTest {
         }
     }
 
-    private fun sourceOver(factory: HandFreedFactory) = ReadBufferSource(TransportConfig.Default.leaked().withBufferFactory(factory))
+    private fun sourceOver(factory: HandFreedFactory) = ReadBufferSource(TcpConfig.client(TransportConfig.Default.leaked().withBufferFactory(factory)))
 
     @Test
     fun aBufferGivenBackAfterTheCloseGoesToTheFactoryOnce() {

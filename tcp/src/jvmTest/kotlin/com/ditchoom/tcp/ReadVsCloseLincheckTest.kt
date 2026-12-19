@@ -195,7 +195,7 @@ private fun readVsCloseOptions(
 private const val INVOCATIONS = 300
 
 /** The loop-seated client, the only JVM transport. */
-private fun nioSelector() = SeatTcpClientConnection(TransportConfig.Default.leaked())
+private fun nioSelector() = SeatTcpClientConnection(TcpConfig.client(TransportConfig.Default.leaked()))
 
 class NioSelectorSilentPeerReadVsCloseLincheckTest : ReadVsCloseModel(::nioSelector, null, false) {
     @Test

@@ -105,7 +105,7 @@ class CloseLosesNothingTests {
                 withContext(Dispatchers.IO) {
                     Socket(InetAddress.getByName("127.0.0.1"), port).use { peer ->
                         val accepted = listener.accept()
-                        val server = SeatAcceptedTcpConnection(accepted, TransportConfig.Default)
+                        val server = SeatAcceptedTcpConnection(accepted, TcpConfig.client(TransportConfig.Default))
                         peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
                         peer.getOutputStream().flush()
                         awaitUnread(server.nioChannel)
@@ -223,7 +223,7 @@ class CloseLosesNothingTests {
                 withContext(Dispatchers.IO) {
                     Socket(InetAddress.getByName("127.0.0.1"), port).use { peer ->
                         val accepted = listener.accept()
-                        val server = SeatAcceptedTcpConnection(accepted, TransportConfig.Default)
+                        val server = SeatAcceptedTcpConnection(accepted, TcpConfig.client(TransportConfig.Default))
                         peer.getOutputStream().write(ByteArray(UNREAD) { 7 })
                         peer.getOutputStream().flush()
                         awaitUnread(server.nioChannel)

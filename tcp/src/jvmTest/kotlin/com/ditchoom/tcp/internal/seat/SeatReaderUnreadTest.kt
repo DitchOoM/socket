@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -156,7 +157,7 @@ class SeatReaderUnreadTest {
 
     @Test
     fun aRawBufferGivenBackTwiceFailsLoudly() {
-        val source = ReadBufferSource(TransportConfig.Default.leaked())
+        val source = ReadBufferSource(TcpConfig.client(TransportConfig.Default.leaked()))
         val buffer = source.takeRaw(1024.bytes)
         source.giveBackRaw(buffer)
         assertFailsWith<RawReleaseException> { source.giveBackRaw(buffer) }
@@ -170,7 +171,7 @@ class SeatReaderUnreadTest {
      */
     @Test
     fun rawReadsWithUnreadRestsCostNothingBeyondTheReadersOwnFrames() {
-        val source = ReadBufferSource(TransportConfig.Default.leaked())
+        val source = ReadBufferSource(TcpConfig.client(TransportConfig.Default.leaked()))
         val raw =
             object : ChunkSource {
                 override fun take(): PlatformBuffer = source.takeRaw(CHUNK.bytes)

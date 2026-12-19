@@ -453,8 +453,8 @@ internal const val RECORD_ROOM = 0
 /** Plaintext pooled over [factory], each buffer the size the engine asks (no 64 KiB read floor): records overflow it as sized. */
 internal fun plaintextsOf(factory: BufferFactory): ReadBufferSource =
     ReadBufferSource(
-        TransportConfig.Default
+        TcpConfig.client(TransportConfig.Default
             .leaked()
             .withBufferFactory(factory)
-            .withIo(IoTuning.Default.withReadBufferSize(1.bytes)),
+            .withIo(IoTuning.Default.withReadBufferSize(1.bytes))),
     )

@@ -117,7 +117,7 @@ class TlsReconnectTests {
                     server.port,
                     TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withConnectTimeout(10.seconds), tls = TlsConfig.Default),
+                        .withConnectTimeout(10.seconds), tls = TlsConfig.Default).transport,
                 ),
             )
         }

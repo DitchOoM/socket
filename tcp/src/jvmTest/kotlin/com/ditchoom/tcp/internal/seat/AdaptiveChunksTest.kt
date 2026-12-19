@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.leakkit.leaked
@@ -30,7 +31,7 @@ class AdaptiveChunksTest {
 
     private val sources = ArrayList<ReadBufferSource>()
 
-    private fun source() = ReadBufferSource(TransportConfig.Default.leaked()).also { sources += it }
+    private fun source() = ReadBufferSource(TcpConfig.client(TransportConfig.Default.leaked())).also { sources += it }
 
     /** The pools these tests made give their idle buffers back to the factory: nothing is left held when a test ends. */
     @AfterTest

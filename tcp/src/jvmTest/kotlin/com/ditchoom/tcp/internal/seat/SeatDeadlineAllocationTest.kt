@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -39,7 +40,7 @@ class SeatDeadlineAllocationTest {
         deadline: Duration,
     ): Long {
         ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { server ->
-            val client = SeatTcpClientConnection(TransportConfig.Default)
+            val client = SeatTcpClientConnection(TcpConfig.client(TransportConfig.Default))
             val me = Thread.currentThread().threadId()
             val out = ByteArray(1)
             val sink = ByteArray(1)

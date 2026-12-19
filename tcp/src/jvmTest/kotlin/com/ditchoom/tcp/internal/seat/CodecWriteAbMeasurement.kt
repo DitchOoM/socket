@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -83,7 +84,7 @@ class CodecWriteAbMeasurement {
             ServerSocketChannel.open().use { server ->
                 server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
                 val channel = SocketChannel.open(server.localAddress)
-                val link = SeatAcceptedTcpConnection(channel, TransportConfig.Default)
+                val link = SeatAcceptedTcpConnection(channel, TcpConfig.client(TransportConfig.Default))
                 val peer = server.accept()
                 val reader =
                     Thread {

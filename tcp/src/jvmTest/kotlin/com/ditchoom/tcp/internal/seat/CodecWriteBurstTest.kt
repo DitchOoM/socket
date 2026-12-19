@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -42,7 +43,7 @@ class CodecWriteBurstTest {
         ServerSocketChannel.open().use { server ->
             server.bind(InetSocketAddress(InetAddress.getByName(LOOPBACK), 0))
             val channel = SocketChannel.open(server.localAddress)
-            val link = SeatAcceptedTcpConnection(channel, config)
+            val link = SeatAcceptedTcpConnection(channel, TcpConfig.client(config))
             try {
                 server.accept().use { peer -> test(link, peer) }
             } finally {
