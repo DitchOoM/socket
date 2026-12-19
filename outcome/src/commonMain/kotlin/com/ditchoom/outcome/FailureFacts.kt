@@ -11,7 +11,7 @@ import kotlin.time.Duration
  * - [retry]: what trying again can honestly promise ([Retry]).
  *
  * A module's failure tree (`TransportFailure`, `TcpFailure`...) is a sealed interface under this one, nested coarse to fine, and
- * its leaves are `data class` or `data object`. A caller matches the fine leaf for the detail and reads the facts for the policy:
+ * its leaves are `data class` or `data object` (the facts types here are plain objects and classes with their own `equals`, as a sans-io module requires). A caller matches the fine leaf for the detail and reads the facts for the policy:
  *
  * ```
  * when (val retry = failure.retry) {
@@ -42,64 +42,106 @@ public interface FailureFacts {
      */
     public sealed interface State {
         /** The open phase failed: no connection or exchange exists, and nothing was sent. */
-        public data object NeverOpened : State
+        public object NeverOpened : State {
+            override fun toString(): String = "FailureFacts.State.NeverOpened"
+        }
 
         /** The connection or exchange is over; [delivery] says how far what was sent got. */
-        public data class Ended(
+        public class Ended(
             public val delivery: DeliveryAtFailure,
-        ) : State
+        ) : State {
+            override fun equals(other: Any?): Boolean = other is Ended && delivery == other.delivery
+
+            override fun hashCode(): Int = delivery.hashCode()
+
+            override fun toString(): String = "FailureFacts.State.Ended($delivery)"
+        }
 
         /** The connection or exchange goes on; this call failed, and [delivery] says how far what it sent got. */
-        public data class StillUsable(
+        public class StillUsable(
             public val delivery: DeliveryAtFailure,
-        ) : State
+        ) : State {
+            override fun equals(other: Any?): Boolean = other is StillUsable && delivery == other.delivery
+
+            override fun hashCode(): Int = delivery.hashCode()
+
+            override fun toString(): String = "FailureFacts.State.StillUsable($delivery)"
+        }
     }
 
     /** Who or what is behind a failure. */
     public sealed interface Cause {
         /** The peer said no, or went away, or broke the rules. */
-        public data object Peer : Cause
+        public object Peer : Cause {
+            override fun toString(): String = "FailureFacts.Cause.Peer"
+        }
 
         /** The path between the two ends: no route, a lost link, a reset on the way. */
-        public data object Network : Cause
+        public object Network : Cause {
+            override fun toString(): String = "FailureFacts.Cause.Network"
+        }
 
         /** Trust: a certificate, a pin, an identity. */
-        public data object Trust : Cause
+        public object Trust : Cause {
+            override fun toString(): String = "FailureFacts.Cause.Trust"
+        }
 
         /** A deadline passed. */
-        public data object Time : Cause
+        public object Time : Cause {
+            override fun toString(): String = "FailureFacts.Cause.Time"
+        }
 
         /** The caller used the API in a way that cannot work (closed it, then used it; a bad configuration). */
-        public data object Caller : Cause
+        public object Caller : Cause {
+            override fun toString(): String = "FailureFacts.Cause.Caller"
+        }
 
         /** This device or process: a resource ran out, the platform refused, a setting withholds access. */
-        public data object Local : Cause
+        public object Local : Cause {
+            override fun toString(): String = "FailureFacts.Cause.Local"
+        }
 
         /** The library broke one of its own invariants. */
-        public data object Defect : Cause
+        public object Defect : Cause {
+            override fun toString(): String = "FailureFacts.Cause.Defect"
+        }
     }
 
     /** What trying again can honestly promise. A signal from the OS is a hint for these, never a reason to give up. */
     public sealed interface Retry {
         /** The same call may succeed if tried again after a backoff. */
-        public data object Transient : Retry
+        public object Transient : Retry {
+            override fun toString(): String = "FailureFacts.Retry.Transient"
+        }
 
         /** Try again when the network changes, or after a backoff, whichever comes first. */
-        public data object OnNetworkChange : Retry
+        public object OnNetworkChange : Retry {
+            override fun toString(): String = "FailureFacts.Retry.OnNetworkChange"
+        }
 
         /** The peer said what to do. */
         public sealed interface PeerSaid : Retry {
             /** Try again after [wait]. */
-            public data class After(
+            public class After(
                 public val wait: Duration,
-            ) : PeerSaid
+            ) : PeerSaid {
+                override fun equals(other: Any?): Boolean = other is After && wait == other.wait
+
+                override fun hashCode(): Int = wait.hashCode()
+
+                override fun toString(): String = "FailureFacts.Retry.PeerSaid.After($wait)"
+            }
 
             /** Try somewhere else. */
-            public data object Elsewhere : PeerSaid
+            public object Elsewhere : PeerSaid {
+                override fun toString(): String = "FailureFacts.Retry.PeerSaid.Elsewhere"
+            }
         }
 
         /** The same call fails the same way; change the call, the configuration or the trust first. */
-        public data object NotAsIs : Retry
+        public object NotAsIs : Retry {
+            override fun toString(): String = "FailureFacts.Retry.PeerSaid.NotAsIs"
+        }
     }
 }
 
@@ -109,13 +151,19 @@ public interface FailureFacts {
  */
 public sealed interface DeliveryAtFailure : Delivery {
     /** Nothing left the library; sending it again cannot duplicate it. */
-    public data object NotSent : DeliveryAtFailure, Delivery.Undelivered.NotSent
+    public object NotSent : DeliveryAtFailure, Delivery.Undelivered.NotSent {
+        override fun toString(): String = "DeliveryAtFailure.NotSent"
+    }
 
     /** It left, and may have arrived; sending it again may duplicate it. */
-    public data object SentNoAck : DeliveryAtFailure, Delivery.Undelivered.SentNoAck
+    public object SentNoAck : DeliveryAtFailure, Delivery.Undelivered.SentNoAck {
+        override fun toString(): String = "DeliveryAtFailure.SentNoAck"
+    }
 
     /** The peer's same layer acknowledged it. */
-    public data object Acked : DeliveryAtFailure, Delivery.Delivered.Acked
+    public object Acked : DeliveryAtFailure, Delivery.Delivered.Acked {
+        override fun toString(): String = "DeliveryAtFailure.Acked"
+    }
 }
 
 /**
@@ -130,12 +178,20 @@ public interface FailureException {
 /** The answer of [failureFacts]: the facts of one of our failures, or "not one of ours". */
 public sealed interface FactsOf {
     /** The throwable is one of ours, and [failure] is what it carries. */
-    public data class Ours(
+    public class Ours(
         public val failure: FailureFacts,
-    ) : FactsOf
+    ) : FactsOf {
+        override fun equals(other: Any?): Boolean = other is Ours && failure == other.failure
+
+        override fun hashCode(): Int = failure.hashCode()
+
+        override fun toString(): String = "FactsOf.Ours($failure)"
+    }
 
     /** The throwable is not one of ours (a defect elsewhere, a platform exception, or a cancellation). */
-    public data object NotOurs : FactsOf
+    public object NotOurs : FactsOf {
+        override fun toString(): String = "FactsOf.NotOurs"
+    }
 }
 
 /**

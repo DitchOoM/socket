@@ -118,12 +118,15 @@ private suspend fun dial(
         // A connect timeout inside open ends as a cancellation of its own; only the caller's cancellation leaves as one.
         if (e is CancellationException && !currentCoroutineContext().isActive) throw e
         val dialed = Dialed.Target(to)
-        val failure = (e as? TransportException)?.failure
         return Outcome.failed(
-            when {
-                e is CancellationException ->
+            when (e) {
+                is CancellationException ->
                     Unreachable(TransportFailure.Timeout.Connect(config.connectTimeout, dialed, LocalStall.Unsupported), dialed)
-                failure is TransportFailure.Tls.NoApplicationProtocol -> NoCommonProtocol(failure.offered)
+                is TransportException ->
+                    when (val failure = e.failure) {
+                        is TransportFailure.Tls.NoApplicationProtocol -> NoCommonProtocol(failure.offered)
+                        else -> dialEnd(e, dialed)
+                    }
                 else -> dialEnd(e, dialed)
             },
         )
