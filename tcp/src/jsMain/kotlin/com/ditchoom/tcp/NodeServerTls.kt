@@ -91,7 +91,7 @@ internal object NodeServerTls {
     fun refusalAfterHandshake(
         socket: dynamic,
         auth: ClientAuth,
-    ): SSLSocketException? {
+    ): TransportException? {
         if (auth !is ClientAuth.Optional) return null
         if (!presented(socket)) return null
         if (socket.authorized == true) return null
@@ -106,7 +106,7 @@ internal object NodeServerTls {
         socket: dynamic,
         config: TlsServerConfig,
         handshakeTimeout: Duration,
-    ): SSLSocketException {
+    ): TransportException {
         val code = (error?.code as? String).orEmpty()
         val message = (error?.message as? String).orEmpty()
         val said = "$code $message".lowercase()
@@ -130,7 +130,7 @@ internal object NodeServerTls {
         error: dynamic,
         config: TlsServerConfig?,
         auth: ClientAuth,
-    ): SSLSocketException? {
+    ): TransportException? {
         val verifyCode = error as? String
         val code = verifyCode ?: (error?.code as? String).orEmpty()
         val message = if (verifyCode != null) "client certificate $verifyCode" else (error?.message as? String).orEmpty()

@@ -965,3 +965,16 @@ public final class com/ditchoom/sansio/testkit/conformance/WorkMeter {
 	public final fun charge (J)V
 }
 
+public abstract class com/ditchoom/sansio/testkit/contract/FailureTreeContract {
+	public fun <init> ()V
+	public final fun callerAndDefectAreNeverRetriedAsTheyAre ()V
+	public final fun everyLeafHasFactsThroughItsException ()V
+	protected abstract fun exceptionOf (Lcom/ditchoom/outcome/FailureFacts;)Ljava/lang/Throwable;
+	protected abstract fun getLeaves ()Ljava/util/List;
+	protected abstract fun isOpenPhase (Lcom/ditchoom/outcome/FailureFacts;)Z
+	protected abstract fun messageOf (Lcom/ditchoom/outcome/FailureFacts;)Ljava/lang/String;
+	public final fun neverOpenedIsOnlyForOpenPhaseLeaves ()V
+	public final fun theMessageComesFromTheFailure ()V
+	public final fun theTreeHasLeaves ()V
+}
+

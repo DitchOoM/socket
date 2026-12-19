@@ -252,7 +252,7 @@ internal class NodeTcpListener(
     /** Ends [socket], whose handshake failed or whose client certificate is refused, and tells the observer; the listener goes on. */
     private fun refuse(
         socket: Socket,
-        failure: SSLSocketException,
+        failure: TransportException,
     ) {
         val remote = (socket.asDynamic()._parent?.ditchoomRemotePort ?: socket.asDynamic().remotePort) as? Int ?: -1
         socket.removeAllListeners()

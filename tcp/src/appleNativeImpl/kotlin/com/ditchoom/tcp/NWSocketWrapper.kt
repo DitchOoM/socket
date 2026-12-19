@@ -551,8 +551,7 @@ internal open class NWSocketWrapper(
                         msgLower.contains("cannot allocate memory") || msgLower.contains("out of memory") ->
                             reasonFailure(
                                 context,
-                                ConnectionFailureReason.OutOfMemory,
-                                PlatformDetail.Text(message),
+                                TransportFailure.Resource.OutOfMemory(PlatformDetail.Text(message)),
                             ) {
                                 TransportException(
                                     TransportFailure.Connect.OutOfMemory(it, PlatformDetail.Text(message)),
@@ -629,7 +628,7 @@ internal open class NWSocketWrapper(
                         is Host.Name ->
                             TransportException(
                                 TransportFailure.UnknownHost.ResolveFailed(target, why),
-                                SocketIOException(IoFault.Platform(PlatformDetail.Text(message))),
+                                TransportException(IoFault.Platform(PlatformDetail.Text(message))),
                             )
                         is Host.Literal ->
                             TransportException(TransportFailure.Connect.Unclassified(context.dialed, PlatformDetail.Text(message)))
