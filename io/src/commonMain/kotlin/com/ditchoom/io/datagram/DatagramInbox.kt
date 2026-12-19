@@ -66,8 +66,8 @@ class DatagramInbox(
         peers[index] = peer
         arrivals[index] = arrivedOn
         marks[index] = mark
-        stamps[index] = if (arrival.isStamped) arrival.nanos else ABSENT
-        hops[index] = if (hopLimit.isReported) hopLimit.value else ABSENT.toInt()
+        stamps[index] = arrival.fold(stamped = { it }, absent = { ABSENT })
+        hops[index] = hopLimit.fold(known = { it }, unknown = { ABSENT.toInt() })
     }
 
     /** Where slot [index]'s datagram came from. */

@@ -205,7 +205,7 @@ class UdpNativeConformanceTests {
             val caps = a.capabilities
             val d = assertIs<CopiedReceive.Received>(a.recv()).datagram
             if (!(caps[DatagramCapability.EcnReceive] == Support.Present)) assertEquals(Ecn.Unknown, d.ecn)
-            if (!(caps[DatagramCapability.HopLimitReceive] == Support.Present)) assertFalse(d.hopLimit.isKnown)
+            if (!(caps[DatagramCapability.HopLimitReceive] == Support.Present)) assertEquals(HopLimit.Unknown, d.hopLimit)
             if (!(caps[DatagramCapability.LocalAddressReceive] == Support.Present)) assertFalse(d.localAddress.fold({ true }, { false }))
         }
 

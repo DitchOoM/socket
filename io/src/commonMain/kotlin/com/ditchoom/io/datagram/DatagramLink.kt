@@ -193,21 +193,20 @@ class LoopWake {
 @InternalIoApi
 @JvmInline
 value class PayloadLimit private constructor(
-    private val raw: Int,
+    @PublishedApi internal val raw: Int,
 ) {
-    /** Whether a limit is known. */
-    val isKnown: Boolean get() = raw != UNKNOWN_RAW
+    /** [known] with the limit when the path or the link reports one, [unknown] otherwise. Inline: neither lambda is allocated. */
+    inline fun <R> fold(
+        known: (ByteCount) -> R,
+        unknown: () -> R,
+    ): R = if (raw == UNKNOWN_RAW) unknown() else known(raw.bytes)
 
-    /** The limit. @throws IllegalStateException when [isKnown] is false. */
-    val bytes: ByteCount
-        get() {
-            check(isKnown) { "no payload limit is known" }
-            return raw.bytes
-        }
+    override fun toString(): String = fold({ "PayloadLimit($it)" }, { "PayloadLimit.Unknown" })
 
     @InternalIoApi
     companion object {
-        private const val UNKNOWN_RAW = -1
+        @PublishedApi
+        internal const val UNKNOWN_RAW: Int = -1
 
         /** Neither the path nor the link reports a limit. */
         val Unknown: PayloadLimit = PayloadLimit(UNKNOWN_RAW)
@@ -228,21 +227,20 @@ value class PayloadLimit private constructor(
 @InternalIoApi
 @JvmInline
 value class KernelArrival private constructor(
-    private val raw: Long,
+    @PublishedApi internal val raw: Long,
 ) {
-    /** Whether the kernel stamped the datagram. */
-    val isStamped: Boolean get() = raw != ABSENT_RAW
+    /** [stamped] with the stamp in nanoseconds when the kernel stamped the datagram, [absent] otherwise. Inline: neither lambda is allocated. */
+    inline fun <R> fold(
+        stamped: (Long) -> R,
+        absent: () -> R,
+    ): R = if (raw == ABSENT_RAW) absent() else stamped(raw)
 
-    /** The stamp in nanoseconds. @throws IllegalStateException when [isStamped] is false. */
-    val nanos: Long
-        get() {
-            check(isStamped) { "the kernel stamped no arrival time" }
-            return raw
-        }
+    override fun toString(): String = fold({ "KernelArrival($it ns)" }, { "KernelArrival.Absent" })
 
     @InternalIoApi
     companion object {
-        private const val ABSENT_RAW = Long.MIN_VALUE
+        @PublishedApi
+        internal const val ABSENT_RAW: Long = Long.MIN_VALUE
 
         /** The platform stamped nothing. */
         val Absent: KernelArrival = KernelArrival(ABSENT_RAW)

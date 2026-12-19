@@ -197,14 +197,14 @@ class DatagramChannelConformanceTests {
     }
 
     @Test
-    fun hopLimitRejectsOutOfRangeAndGatesValueOnIsKnown() {
-        // The typed absent state's accessor contract: of() only admits a real octet, and reading
-        // value through Unknown is a caller bug surfaced eagerly — not a -1 leaking downstream.
+    fun hopLimitRejectsOutOfRangeAndFoldsUnknownToItsOwnBranch() {
+        // The typed absent state's contract: of() only admits a real octet, and Unknown takes the fold's
+        // unknown branch — there is no accessor to read a -1 through.
         assertFailsWith<IllegalArgumentException> { HopLimit.of(-1) }
         assertFailsWith<IllegalArgumentException> { HopLimit.of(256) }
-        assertEquals(0, HopLimit.of(0).value)
-        assertEquals(255, HopLimit.of(255).value)
-        assertFailsWith<IllegalStateException> { HopLimit.Unknown.value }
+        assertEquals(0, HopLimit.of(0).fold(known = { it }, unknown = { -1 }))
+        assertEquals(255, HopLimit.of(255).fold(known = { it }, unknown = { -1 }))
+        assertEquals(-1, HopLimit.Unknown.fold(known = { it }, unknown = { -1 }))
     }
 
     @Test
@@ -258,7 +258,6 @@ class DatagramChannelConformanceTests {
             if ((net.capabilities[DatagramCapability.HopLimitSend] == Support.Present) &&
                 (net.capabilities[DatagramCapability.HopLimitReceive] == Support.Present)
             ) {
-                assertEquals(55, d.hopLimit.value)
                 assertEquals(HopLimit.of(55), d.hopLimit)
             }
             if ((net.capabilities[DatagramCapability.LocalAddressReceive] == Support.Present)) {
@@ -285,7 +284,7 @@ class DatagramChannelConformanceTests {
             val d = assertIs<CopiedReceive.Received>(a.receiveCopied()).datagram
             // Absent read capabilities → typed absent states, never fabricated values.
             assertEquals(Ecn.Unknown, d.ecn)
-            assertFalse(d.hopLimit.isKnown)
+            assertEquals(HopLimit.Unknown, d.hopLimit)
             assertFalse(d.localAddress.fold({ true }, { false }))
         }
 

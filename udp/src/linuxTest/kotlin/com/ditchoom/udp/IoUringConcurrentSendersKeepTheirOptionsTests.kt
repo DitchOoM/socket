@@ -76,7 +76,7 @@ class IoUringConcurrentSendersKeepTheirOptionsTests {
                     repeat(2) {
                         val received = assertIs<CopiedReceive.Received>(withTimeout(5_000) { receiver.channel.receiveCopied() })
                         val datagram = received.datagram
-                        hopLimitOf[datagram.payload.readText(1)] = datagram.hopLimit.value
+                        hopLimitOf[datagram.payload.readText(1)] = datagram.hopLimit.fold(known = { it }, unknown = { -1 })
                     }
                     assertEquals(
                         mapOf("A" to 7, "B" to 9),

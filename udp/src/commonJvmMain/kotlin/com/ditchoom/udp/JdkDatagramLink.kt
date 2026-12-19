@@ -288,7 +288,7 @@ internal class JdkDatagramLink(
         return key
     }
 
-    private fun limitBytes(): Int = if (mtu.isKnown) mtu.bytes.inWholeBytes.toInt() else 0
+    private fun limitBytes(): Int = mtu.fold(known = { it.inWholeBytes.toInt() }, unknown = { 0 })
 
     private fun sendViewOf(memory: PlatformBuffer): ByteBuffer? = viewOf(sendViews, memory)
 

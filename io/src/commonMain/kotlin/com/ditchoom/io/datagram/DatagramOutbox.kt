@@ -162,7 +162,7 @@ class DatagramOutbox(
         from: PeerKey,
     ): PayloadLimit {
         val limit = link.maxPayload(to)
-        return if (limit.isKnown && limit.bytes.inWholeBytes <= slotBytes) limit else PayloadLimit.of(slotBytes)
+        return limit.fold(known = { if (it.inWholeBytes <= slotBytes) limit else PayloadLimit.of(slotBytes) }, unknown = { PayloadLimit.of(slotBytes) })
     }
 
     override fun pathEpoch(from: PeerKey): PathEpoch = link.pathEpoch

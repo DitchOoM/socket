@@ -483,7 +483,7 @@ internal class PosixDatagramLink(
 
     val isClosed: Boolean get() = handoff.closed
 
-    private fun limitBytes(): Int = if (mtu.isKnown) mtu.bytes.inWholeBytes.toInt() else 0
+    private fun limitBytes(): Int = mtu.fold(known = { it.inWholeBytes.toInt() }, unknown = { 0 })
 
     private companion object {
         const val MIN_RECORDS = 16

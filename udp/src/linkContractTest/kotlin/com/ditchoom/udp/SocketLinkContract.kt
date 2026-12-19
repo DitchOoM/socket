@@ -334,7 +334,7 @@ internal abstract class SocketLinkContract {
             assertWaits(opened.link)
             assertSame(RoomWake.Signalled, opened.link.roomWake)
             val limit = opened.link.maxPayload(PeerKey.Unknown)
-            assertTrue(limit.isKnown && limit.bytes.inWholeBytes >= 1000, "loopback carries at least a QUIC datagram: $limit")
+            assertTrue(limit.fold(known = { it.inWholeBytes >= 1000 }, unknown = { false }), "loopback carries at least a QUIC datagram: $limit")
         }
 
     @Test

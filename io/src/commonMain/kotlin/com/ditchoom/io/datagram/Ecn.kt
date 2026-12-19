@@ -18,7 +18,8 @@ private const val ECN_FIELD_MASK = 0x3
  * The two low bits of the IP TOS / Traffic Class octet. **Read-side only**: [Unknown] is the typed
  * absent state for a platform that cannot report the received codepoint (per the §7.2 degradation
  * policy). The send side speaks [EcnPreference], which has no unknown to misuse — "never a valid
- * send value" used to be documentation on this type; now it is a type distinction.
+ * send value" used to be documentation on this type; now it is a type distinction. On a link's send a mark of [Unknown] is
+ * treated as [NotEct]; [Unknown] is not [NotEct] when read (the sender did not mark it vs the platform cannot say).
  */
 enum class Ecn(
     val codepoint: Int,

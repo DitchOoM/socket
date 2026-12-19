@@ -162,10 +162,9 @@ class DatagramLinkGapTests {
     }
 
     @Test
-    fun anUnknownPayloadLimitSaysSoAndRefusesToBeRead() {
-        assertFalse(PayloadLimit.Unknown.isKnown)
-        assertFailsWith<IllegalStateException> { PayloadLimit.Unknown.bytes }
-        assertTrue(PayloadLimit.of(1).isKnown)
+    fun anUnknownPayloadLimitFoldsToUnknown() {
+        assertEquals("unknown", PayloadLimit.Unknown.fold(known = { "known" }, unknown = { "unknown" }))
+        assertEquals("known", PayloadLimit.of(1).fold(known = { "known" }, unknown = { "unknown" }))
         assertFailsWith<IllegalArgumentException> { PayloadLimit.of(0) }
     }
 
@@ -182,15 +181,13 @@ class DatagramLinkGapTests {
     fun aSlotCarriesTheKernelArrivalAndHopLimitOrTheirAbsence() {
         val slots = Slots()
         slots.fill(0, 0, 1, a, PeerKey.Unknown, Ecn.Ect0, KernelArrival.of(42L), HopLimit.of(255))
-        assertEquals(42L, slots.arrival!!.nanos)
-        assertEquals(255, slots.hop!!.value)
+        assertEquals(42L, slots.arrival!!.fold(stamped = { it }, absent = { -1L }))
+        assertEquals(255, slots.hop!!.fold(known = { it }, unknown = { -1 }))
         slots.fill(0, 0, 1, a, PeerKey.Unknown, Ecn.Ect0, KernelArrival.Absent, HopLimit.Unknown)
-        assertFalse(slots.arrival!!.isStamped)
-        assertFalse(slots.hop!!.isReported)
-        assertFailsWith<IllegalStateException> { slots.arrival!!.nanos }
-        assertFailsWith<IllegalStateException> { slots.hop!!.value }
+        assertEquals(-1L, slots.arrival!!.fold(stamped = { it }, absent = { -1L }))
+        assertEquals(-1, slots.hop!!.fold(known = { it }, unknown = { -1 }))
         assertFailsWith<IllegalArgumentException> { HopLimit.of(256) }
         assertFailsWith<IllegalArgumentException> { KernelArrival.of(-1L) }
-        assertEquals(0, HopLimit.of(0).value)
+        assertEquals(0, HopLimit.of(0).fold(known = { it }, unknown = { -1 }))
     }
 }

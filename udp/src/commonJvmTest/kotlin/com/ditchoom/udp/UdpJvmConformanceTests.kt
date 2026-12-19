@@ -69,7 +69,7 @@ class UdpJvmConformanceTests {
             )
             val d = assertIs<CopiedReceive.Received>(withTimeout(5_000) { a.receiveCopied() }).datagram
             assertEquals(Ecn.Unknown, d.ecn)
-            assertFalse(d.hopLimit.isKnown)
+            assertEquals(HopLimit.Unknown, d.hopLimit)
             assertFalse(d.localAddress.fold({ true }, { false }))
             a.close()
             b.close()
