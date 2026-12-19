@@ -104,6 +104,6 @@ internal class DarwinConnectedLinkTests : DarwinContract() {
 }
 
 /** A Network.framework connection keeps a peer's answer until it ends: a connected link is taken every datagram and refused none. */
-internal class DarwinNoEarlyRefusalTests : EarlyRefusalNotGivenContract() {
+internal class DarwinNoEarlyRefusalTests : EarlyRefusalContract() {
     override val engine = DarwinDatagramEngine(BufferFactory.deterministic())
 }

@@ -111,7 +111,7 @@ internal class QnetPublicCallsOnlyEngineTests : SocketLinkContract() {
 }
 
 /** qnet's socket reports a peer's answer, and a later send is refused. */
-internal class QnetEarlyRefusalTests : EarlyRefusalGivenContract() {
+internal class QnetEarlyRefusalTests : EarlyRefusalContract() {
     override val engine = nativeEngine()
 }
 

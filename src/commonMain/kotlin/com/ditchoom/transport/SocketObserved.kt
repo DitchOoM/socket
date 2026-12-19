@@ -42,7 +42,13 @@ import kotlin.time.Instant
  * }
  * ```
  */
-interface SocketObserved : Observed
+sealed interface SocketObserved : Observed
+
+/**
+ * The slot in [SocketObserved] for the facts a layer above this module owns (`:tcp`'s `TcpFact`): a layer's own sealed type
+ * extends it, so the layer's `when` is exhaustive over that sealed type, and this module's `when` names the slot once.
+ */
+interface SocketLayerFact : SocketObserved
 
 /** One phase of a TCP or QUIC connect as it happens: [PhaseStarted], then its [PhaseEnded]. */
 interface ConnectStep : Observed

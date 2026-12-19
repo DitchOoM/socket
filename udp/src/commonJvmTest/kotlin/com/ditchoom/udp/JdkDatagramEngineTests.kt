@@ -59,6 +59,6 @@ internal class JdkDatagramEngineTests : SocketLinkContract() {
 }
 
 /** The JDK engine's channel reports a peer's answer on the next send (Linux, macOS, Android), and a later send is refused. */
-internal class JdkEarlyRefusalTests : EarlyRefusalGivenContract() {
+internal class JdkEarlyRefusalTests : EarlyRefusalContract() {
     override val engine = JdkDatagramEngine()
 }

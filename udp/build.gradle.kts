@@ -339,11 +339,6 @@ afterEvaluate {
         ) {
             filter.excludeTestsMatching("com.ditchoom.udp.Qnet*EngineTests")
             filter.excludeTestsMatching("com.ditchoom.udp.QnetEarlyRefusalTests")
-            // The JDK link states OnARead here (EarlyRefusal), so the OnALaterSend contract has no link to meet.
-            filter.excludeTestsMatching("com.ditchoom.udp.JdkEarlyRefusalTests")
-        } else {
-            // The JDK link states OnALaterSend on this host; only Windows' states OnARead.
-            filter.excludeTestsMatching("com.ditchoom.udp.JdkEarlyRefusalOnAReadTests")
         }
         classpath += files(project(":udp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
         if (javaLauncher

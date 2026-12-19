@@ -221,7 +221,7 @@ internal abstract class SocketLinkContract {
     /**
      * The guarantee that a dead peer is noticed is a timeout, on every engine alike. A connected link sends to a port nobody holds; the
      * machine over it ends when its own timer falls due, on the clock the test turns the host by: not before, whatever the engine's
-     * socket told it meanwhile (that is only a hint, [EarlyRefusalGivenContract]), and exactly then.
+     * socket told it meanwhile (that is only a hint, [EarlyRefusalContract]), and exactly then.
      */
     @Test
     fun aConnectedLinkToAPortNobodyHoldsEndsByTheMachinesTimeoutOnEveryEngine() {

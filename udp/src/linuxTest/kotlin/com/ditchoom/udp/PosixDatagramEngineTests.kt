@@ -87,6 +87,6 @@ internal class EpollNewestDatagramEngineTests : SocketLinkContract() {
 }
 
 /** The epoll engine's socket reports a peer's answer, and a later send is refused. */
-internal class PosixEarlyRefusalTests : EarlyRefusalGivenContract() {
+internal class PosixEarlyRefusalTests : EarlyRefusalContract() {
     override val engine = PosixDatagramEngine(BufferFactory.deterministic())
 }
