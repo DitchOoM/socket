@@ -8,6 +8,8 @@ import com.ditchoom.io.chunk.CancelledCaller
 import com.ditchoom.io.chunk.GatherSink
 import com.ditchoom.io.chunk.PackingWriter
 import com.ditchoom.io.chunk.PendingWrite
+import com.ditchoom.transport.ClosedFault
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketClosedException
 
 /**

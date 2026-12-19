@@ -66,34 +66,40 @@ public final class com/ditchoom/tcp/natives/TcpNatLibrary {
 }
 
 public abstract class com/ditchoom/tcp/natives/TcpNatLoadRefusal : java/lang/IllegalStateException {
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getArtifact ()Ljava/lang/String;
+	public abstract fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/tcp/natives/TcpNatLoadRefusal$AbiMismatch : com/ditchoom/tcp/natives/TcpNatLoadRefusal {
 	public fun <init> (II)V
 	public final fun getActual ()I
 	public final fun getExpected ()I
+	public fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/tcp/natives/TcpNatLoadRefusal$LibraryAbsent : com/ditchoom/tcp/natives/TcpNatLoadRefusal {
 	public fun <init> (Lcom/ditchoom/tcp/natives/TcpNatHost;Ljava/lang/String;)V
 	public final fun getHost ()Lcom/ditchoom/tcp/natives/TcpNatHost;
+	public fun getMessage ()Ljava/lang/String;
 	public final fun getResource ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/tcp/natives/TcpNatLoadRefusal$LibraryUnloadable : com/ditchoom/tcp/natives/TcpNatLoadRefusal {
 	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public final fun getLibrary ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/tcp/natives/TcpNatLoadRefusal$MissingSymbol : com/ditchoom/tcp/natives/TcpNatLoadRefusal {
 	public fun <init> (Ljava/util/List;)V
+	public fun getMessage ()Ljava/lang/String;
 	public final fun getMissing ()Ljava/util/List;
 }
 
 public final class com/ditchoom/tcp/natives/TcpNatLoadRefusal$NoLibraryForHost : com/ditchoom/tcp/natives/TcpNatLoadRefusal {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun getMessage ()Ljava/lang/String;
 	public final fun getOsArch ()Ljava/lang/String;
 	public final fun getOsName ()Ljava/lang/String;
 }

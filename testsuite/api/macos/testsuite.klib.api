@@ -354,22 +354,36 @@ final class com.ditchoom.testsuite.harness/HarnessManifest { // com.ditchoom.tes
 }
 
 final class com.ditchoom.testsuite.harness/HarnessUnavailable : kotlin/IllegalStateException { // com.ditchoom.testsuite.harness/HarnessUnavailable|null[0]
-    constructor <init>(com.ditchoom.testsuite.harness/HarnessUnavailable.Reason, kotlin/String) // com.ditchoom.testsuite.harness/HarnessUnavailable.<init>|<init>(com.ditchoom.testsuite.harness.HarnessUnavailable.Reason;kotlin.String){}[0]
+    constructor <init>(com.ditchoom.testsuite.harness/HarnessUnavailable.Reason) // com.ditchoom.testsuite.harness/HarnessUnavailable.<init>|<init>(com.ditchoom.testsuite.harness.HarnessUnavailable.Reason){}[0]
 
-    final val detail // com.ditchoom.testsuite.harness/HarnessUnavailable.detail|{}detail[0]
-        final fun <get-detail>(): kotlin/String // com.ditchoom.testsuite.harness/HarnessUnavailable.detail.<get-detail>|<get-detail>(){}[0]
+    final val message // com.ditchoom.testsuite.harness/HarnessUnavailable.message|{}message[0]
+        final fun <get-message>(): kotlin/String // com.ditchoom.testsuite.harness/HarnessUnavailable.message.<get-message>|<get-message>(){}[0]
     final val reason // com.ditchoom.testsuite.harness/HarnessUnavailable.reason|{}reason[0]
         final fun <get-reason>(): com.ditchoom.testsuite.harness/HarnessUnavailable.Reason // com.ditchoom.testsuite.harness/HarnessUnavailable.reason.<get-reason>|<get-reason>(){}[0]
 
-    final enum class Reason : kotlin/Enum<com.ditchoom.testsuite.harness/HarnessUnavailable.Reason> { // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason|null[0]
-        enum entry ScenarioNotInManifest // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.ScenarioNotInManifest|null[0]
-        enum entry SidecarRejectedRequest // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.SidecarRejectedRequest|null[0]
+    sealed interface Reason { // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason|null[0]
+        abstract fun describe(): kotlin/String // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.describe|describe(){}[0]
 
-        final val entries // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.entries|#static{}entries[0]
-            final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.testsuite.harness/HarnessUnavailable.Reason> // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.entries.<get-entries>|<get-entries>#static(){}[0]
+        final class RelayStatsRejected : com.ditchoom.testsuite.harness/HarnessUnavailable.Reason { // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected|null[0]
+            constructor <init>(kotlin/Int) // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.<init>|<init>(kotlin.Int){}[0]
 
-        final fun valueOf(kotlin/String): com.ditchoom.testsuite.harness/HarnessUnavailable.Reason // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.valueOf|valueOf#static(kotlin.String){}[0]
-        final fun values(): kotlin/Array<com.ditchoom.testsuite.harness/HarnessUnavailable.Reason> // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.values|values#static(){}[0]
+            final val status // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.status|{}status[0]
+                final fun <get-status>(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.status.<get-status>|<get-status>(){}[0]
+
+            final fun component1(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.component1|component1(){}[0]
+            final fun copy(kotlin/Int = ...): com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.copy|copy(kotlin.Int){}[0]
+            final fun describe(): kotlin/String // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.describe|describe(){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.RelayStatsRejected.toString|toString(){}[0]
+        }
+
+        final object UdpToxiNotInManifest : com.ditchoom.testsuite.harness/HarnessUnavailable.Reason { // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.UdpToxiNotInManifest|null[0]
+            final fun describe(): kotlin/String // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.UdpToxiNotInManifest.describe|describe(){}[0]
+            final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.UdpToxiNotInManifest.equals|equals(kotlin.Any?){}[0]
+            final fun hashCode(): kotlin/Int // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.UdpToxiNotInManifest.hashCode|hashCode(){}[0]
+            final fun toString(): kotlin/String // com.ditchoom.testsuite.harness/HarnessUnavailable.Reason.UdpToxiNotInManifest.toString|toString(){}[0]
+        }
     }
 }
 
