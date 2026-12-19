@@ -14,6 +14,7 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.Reach
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.InternalSocketApi
@@ -39,11 +40,12 @@ import kotlin.time.Duration.Companion.seconds
 class ReadDeadlineFollowsVirtualTimeTests {
     private suspend fun TestScope.readFourBytesWhenTheRestComesAt(second: Duration): Outcome<String> {
         val net = FakeNetwork(this)
-        val config = TransportConfig.Default.withNetwork(net)
+        val config = TransportConfig.Default
+        val reach = Reach.Through(net)
         val bound = CompletableDeferred<Unit>()
         net.host("slow.test") {
             launch {
-                bindTcp(BindTo.anyAddress(Port(9100)), config) {
+                bindTcp(BindTo.anyAddress(Port(9100)), config, reach = reach) {
                     bound.complete(Unit)
                     serve {
                         delay(6.seconds)
@@ -55,7 +57,7 @@ class ReadDeadlineFollowsVirtualTimeTests {
             }
         }
         bound.await()
-        return connectTcp(Dial("slow.test", 9100), config) {
+        return connectTcp(Dial("slow.test", 9100), config, reach = reach) {
             read(Deadline.Within(10.seconds), atLeast = 4) { readString(4) }
         }.fold({ it }, { error("not connected: $it") })
     }

@@ -17,6 +17,7 @@ import com.ditchoom.network.networkId
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.LossKind
 import com.ditchoom.outcome.Outcome
+import com.ditchoom.tcp.Reach
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testkit.fault.FaultSchedule
@@ -42,11 +43,12 @@ import kotlin.time.Duration.Companion.seconds
 /** An app's server: keeps every line a client says. Its own code, run against the fake network unchanged. */
 private class ChatServer(
     private val config: TransportConfig,
+    private val reach: Reach,
 ) {
     val seen = mutableListOf<String>()
 
     suspend fun serve(port: Int) {
-        bindTcp(BindTo.anyAddress(Port(port)), config) {
+        bindTcp(BindTo.anyAddress(Port(port)), config, reach = reach) {
             serve {
                 var partial = ""
                 readEach {
@@ -64,6 +66,7 @@ private class ChatServer(
 /** An app's client: says what it is told on a connection, and dials again when the network is back after the link ended. */
 private class ChatClient(
     private val config: TransportConfig,
+    private val reach: Reach,
     private val monitor: com.ditchoom.network.NetworkMonitor,
     private val host: String,
     private val port: Int,
@@ -77,7 +80,7 @@ private class ChatClient(
     suspend fun run() {
         while (true) {
             monitor.state.first { it is NetworkState.Up }
-            connectTcp(Dial(host, port), config) {
+            connectTcp(Dial(host, port), config, reach = reach) {
                 coroutineScope {
                     val sender =
                         launch {
@@ -102,10 +105,11 @@ class FakeNetworkTests {
     fun clientRidesOutAWifiDrop() =
         runTest {
             val net = FakeNetwork(this)
-            val config = TransportConfig.Default.withNetwork(net)
-            val server = ChatServer(config)
+            val config = TransportConfig.Default
+            val reach = Reach.Through(net)
+            val server = ChatServer(config, reach)
             net.host("chat.test") { launch { server.serve(7000) } }
-            val client = ChatClient(config, net.monitor, "chat.test", 7000)
+            val client = ChatClient(config, reach, net.monitor, "chat.test", 7000)
             backgroundScope.launch { client.run() }
             net.path(oneWay = 40.milliseconds, faults = FaultSchedule { dropEvery(n = 20) })
             client.say("hi")
@@ -129,11 +133,12 @@ class FakeNetworkTests {
     fun aServerAndAClientMeetWithNoRealSocketsAndNoWaiting() =
         runTest {
             val net = FakeNetwork(this)
-            val config = TransportConfig.Default.withNetwork(net)
+            val config = TransportConfig.Default
+            val reach = Reach.Through(net)
             val bound = CompletableDeferred<Unit>()
             net.host("fixed.test") {
                 launch {
-                    bindTcp(BindTo.anyAddress(Port(9000)), config) {
+                    bindTcp(BindTo.anyAddress(Port(9000)), config, reach = reach) {
                         bound.complete(Unit)
                         serve {
                             readEach {
@@ -148,7 +153,7 @@ class FakeNetworkTests {
             }
             bound.await()
             val answer =
-                connectTcp(Dial("fixed.test", 9000), config) {
+                connectTcp(Dial("fixed.test", 9000), config, reach = reach) {
                     val ping = BufferFactory.Default.allocate(8.bytes)
                     ping.writeText("ping")
                     ping.resetForRead()
@@ -165,8 +170,9 @@ class FakeNetworkTests {
     fun aConnectFailsAsTheFaultSaysAndTheTimeoutPassesInVirtualTime() =
         runTest {
             val net = FakeNetwork(this)
-            val config = TransportConfig.Default.withNetwork(net).withConnectTimeout(5.seconds)
-            net.host("chat.test") { launch { ChatServer(config).serve(7000) } }
+            val config = TransportConfig.Default.withConnectTimeout(5.seconds)
+            val reach = Reach.Through(net)
+            net.host("chat.test") { launch { ChatServer(config, reach).serve(7000) } }
             net.host("quiet.test") { }
 
             fun why(outcome: Outcome<Unit>) = outcome.fold({ error("connected") }, { it })
@@ -174,30 +180,30 @@ class FakeNetworkTests {
             net.refuse("chat.test", 7000)
             assertEquals(
                 ConnectionFailureReason.Refused,
-                assertIs<Unreachable>(why(connectTcp(Dial("chat.test", 7000), config) { })).why,
+                assertIs<Unreachable>(why(connectTcp(Dial("chat.test", 7000), config, reach = reach) { })).why,
             )
             net.restore("chat.test")
 
             assertEquals(
                 ConnectionFailureReason.Refused,
-                assertIs<Unreachable>(why(connectTcp(Dial("quiet.test", 1), config) { })).why,
+                assertIs<Unreachable>(why(connectTcp(Dial("quiet.test", 1), config, reach = reach) { })).why,
             )
 
             net.unknown("typo.test")
             assertEquals(
                 ConnectionFailureReason.UnknownHost,
-                assertIs<Unreachable>(why(connectTcp(Dial("typo.test", 7000), config) { })).why,
+                assertIs<Unreachable>(why(connectTcp(Dial("typo.test", 7000), config, reach = reach) { })).why,
             )
 
             net.untrusted("chat.test")
-            assertIs<Untrusted>(why(connectTcp(Dial("chat.test", 7000), config) { }))
+            assertIs<Untrusted>(why(connectTcp(Dial("chat.test", 7000), config, reach = reach) { }))
             net.restore("chat.test")
 
             val before = testScheduler.currentTime
             net.noAnswer("chat.test")
             assertEquals(
                 ConnectionFailureReason.Timeout,
-                assertIs<Unreachable>(why(connectTcp(Dial("chat.test", 7000), config) { })).why,
+                assertIs<Unreachable>(why(connectTcp(Dial("chat.test", 7000), config, reach = reach) { })).why,
             )
             assertEquals(5_000, testScheduler.currentTime - before)
             net.restore("chat.test")
@@ -205,7 +211,7 @@ class FakeNetworkTests {
             net.offline()
             assertEquals(
                 ConnectionFailureReason.NetworkUnreachable,
-                assertIs<Unreachable>(why(connectTcp(Dial("chat.test", 7000), config) { })).why,
+                assertIs<Unreachable>(why(connectTcp(Dial("chat.test", 7000), config, reach = reach) { })).why,
             )
         }
 
@@ -213,11 +219,12 @@ class FakeNetworkTests {
     fun aDroppedRunCostsARetransmitAndEverythingBehindItNeverGoesMissing() =
         runTest {
             val net = FakeNetwork(this)
-            val config = TransportConfig.Default.withNetwork(net)
-            val server = ChatServer(config)
+            val config = TransportConfig.Default
+            val reach = Reach.Through(net)
+            val server = ChatServer(config, reach)
             net.host("chat.test") { launch { server.serve(7000) } }
             net.path(oneWay = 40.milliseconds, faults = FaultSchedule { drop(nth = 1) })
-            val client = ChatClient(config, net.monitor, "chat.test", 7000)
+            val client = ChatClient(config, reach, net.monitor, "chat.test", 7000)
             backgroundScope.launch { client.run() }
             client.say("a")
             advanceTimeBy(90.milliseconds)
@@ -233,10 +240,11 @@ class FakeNetworkTests {
     fun aPartitionHoldsBytesUntilItHeals() =
         runTest {
             val net = FakeNetwork(this)
-            val config = TransportConfig.Default.withNetwork(net)
-            val server = ChatServer(config)
+            val config = TransportConfig.Default
+            val reach = Reach.Through(net)
+            val server = ChatServer(config, reach)
             net.host("chat.test") { launch { server.serve(7000) } }
-            val client = ChatClient(config, net.monitor, "chat.test", 7000)
+            val client = ChatClient(config, reach, net.monitor, "chat.test", 7000)
             backgroundScope.launch { client.run() }
             advanceTimeBy(1.seconds)
             net.partition()
@@ -253,13 +261,14 @@ class FakeNetworkTests {
     fun aNetworkChangeEndsEveryLinkAndNamesANewNetwork() =
         runTest {
             val net = FakeNetwork(this)
-            val config = TransportConfig.Default.withNetwork(net)
+            val config = TransportConfig.Default
+            val reach = Reach.Through(net)
             val ended = CompletableDeferred<End>()
             net.host("chat.test") {
-                launch { bindTcp(BindTo.anyAddress(Port(7000)), config) { serve { ended.complete(readEach { }) } } }
+                launch { bindTcp(BindTo.anyAddress(Port(7000)), config, reach = reach) { serve { ended.complete(readEach { }) } } }
             }
             val before = net.monitor.state.value.networkId
-            val client = backgroundScope.launch { connectTcp(Dial("chat.test", 7000), config) { readEach { } } }
+            val client = backgroundScope.launch { connectTcp(Dial("chat.test", 7000), config, reach = reach) { readEach { } } }
             advanceTimeBy(1.seconds)
             net.changeNetwork()
             val end = assertIs<End.Lost>(ended.await())

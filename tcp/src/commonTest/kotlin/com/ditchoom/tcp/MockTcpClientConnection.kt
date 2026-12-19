@@ -29,7 +29,7 @@ import kotlin.time.Duration
  * Enqueue server responses via [enqueueRead] / [enqueueReadBytes] and
  * inspect client writes via [writtenBuffers].
  */
-@OptIn(InternalSocketApi::class)
+@OptIn(InternalSocketApi::class, com.ditchoom.sansio.ExperimentalSansIoApi::class)
 class MockTcpClientConnection(
     private val config: TransportConfig = TransportConfig.Default.leaked(),
 ) : TcpClientConnection {
