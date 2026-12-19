@@ -78,7 +78,12 @@ class Staging(
     fun chain(): ChainedWriteBuffer =
         if (own != null && life.load() === Life.Closed) {
             ChainedWriteBuffer(
-                BufferPool(threadingMode = ThreadingMode.MultiThreaded, maxPoolSize = 0, defaultBufferSize = STAGING_BYTES, factory = memory),
+                BufferPool(
+                    threadingMode = ThreadingMode.MultiThreaded,
+                    maxPoolSize = 0,
+                    defaultBufferSize = STAGING_BYTES,
+                    factory = memory,
+                ),
             )
         } else {
             ChainedWriteBuffer(pool)
