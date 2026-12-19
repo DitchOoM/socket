@@ -88,10 +88,7 @@ internal suspend fun ConnectionScope.bindOn(
             throw e
         } catch (e: Throwable) {
             withContext(NonCancellable) { server.close() }
-            return Outcome.failed(NotBound(
-                    at,
-                    (e as? TransportException)?.failure ?: TransportFailure.Connect.Unclassified(Dialed.Target(at.dial()), PlatformDetail.Text(e.toString())),
-                ),)
+            return Outcome.failed(NotBound(at, (e as? TransportException)?.failure ?: IoFault.Platform(PlatformDetail.Text(e.toString()))))
         }
     if (reach === Reach.Os) {
         budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port().number))

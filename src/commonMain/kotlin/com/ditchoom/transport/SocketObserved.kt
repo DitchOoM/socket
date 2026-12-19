@@ -190,7 +190,7 @@ data class HandshakeRefused
     @InternalSocketApi
     constructor(
         val remotePort: Int,
-        val failure: TransportFailure.Tls,
+        val failure: TransportException,
         override val at: Where,
     ) : Fact(),
         SocketObserved {
