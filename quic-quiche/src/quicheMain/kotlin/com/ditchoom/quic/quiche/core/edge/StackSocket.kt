@@ -11,6 +11,8 @@ import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.loop.LoopIo
 import com.ditchoom.quic.quiche.core.loop.Readiness
+import com.ditchoom.quic.quiche.core.loop.SlabMade
+import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.loop.SocketOwnership
 import com.ditchoom.quic.quiche.core.ready.IoLane
 import com.ditchoom.quic.quiche.core.ready.SocketRefs
@@ -33,8 +35,6 @@ import com.ditchoom.quic.quiche.core.udp.listenerTable
 import com.ditchoom.quic.quiche.isWildcard
 import com.ditchoom.quic.quiche.link.LinkSlabFailed
 import com.ditchoom.quic.quiche.link.ReceiveSlab
-import com.ditchoom.quic.quiche.link.SlabMade
-import com.ditchoom.quic.quiche.link.SlabSource
 import com.ditchoom.quic.tuning.UdpBatching
 
 /**

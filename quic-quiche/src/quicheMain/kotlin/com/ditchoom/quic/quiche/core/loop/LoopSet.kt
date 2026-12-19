@@ -36,7 +36,6 @@ import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.nativeBytes
 import com.ditchoom.quic.quiche.link.NativeLinks
-import com.ditchoom.quic.quiche.link.SlabSource
 import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.sansio.PassCounter
 import kotlinx.coroutines.CompletableDeferred

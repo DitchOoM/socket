@@ -25,6 +25,8 @@ import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
+import com.ditchoom.quic.quiche.core.loop.SlabMade
+import com.ditchoom.quic.quiche.core.loop.SlabSource
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.link.BatchNotEmpty
 import com.ditchoom.quic.quiche.link.BesideLink
@@ -32,8 +34,6 @@ import com.ditchoom.quic.quiche.link.LinkBatchIo
 import com.ditchoom.quic.quiche.link.LinkRefused
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.SlabDoesNotFit
-import com.ditchoom.quic.quiche.link.SlabMade
-import com.ditchoom.quic.quiche.link.SlabSource
 import com.ditchoom.quic.quiche.link.SlabSourceStopped
 import com.ditchoom.quic.quiche.link.udpErrorOf
 import com.ditchoom.testshared.AllocationWindows

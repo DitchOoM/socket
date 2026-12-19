@@ -15,7 +15,7 @@ import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
-import com.ditchoom.quic.quiche.link.SlabSource
+
 
 /**
  * Lanes for threads that send in place, shared by a client loop's connections. A thread that finds none free hands its
