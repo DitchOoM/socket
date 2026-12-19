@@ -223,7 +223,7 @@ class ConnectRecorder(
     /** The QUIC handshake that won: its phase, the winning attempt's span. */
     fun handshook() {
         when (val winner = won.load()) {
-            is Winner.At -> add(ConnectPhase.QuicHandshake(instant(winner.began), winner.connected - winner.began))
+            is Winner.At -> add(ConnectPhase.Handshake(instant(winner.began), winner.connected - winner.began))
             Winner.None -> Unit
         }
     }

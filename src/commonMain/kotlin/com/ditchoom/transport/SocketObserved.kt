@@ -427,11 +427,11 @@ sealed interface ConnectPhase {
 
     /** The winning QUIC attempt's handshake; what it settled is the `QuicConnected` summary's. */
     @ConsistentCopyVisibility
-    data class QuicHandshake internal constructor(
+    data class Handshake internal constructor(
         override val startedAt: Instant,
         override val took: Duration,
     ) : ConnectPhase {
-        override fun toString(): String = "QuicHandshake($took)"
+        override fun toString(): String = "Handshake($took)"
     }
 }
 

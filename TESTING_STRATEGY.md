@@ -739,7 +739,7 @@ Where: `<module>/build/core-flight/<TestClass>/<method>.<kind>`, each file named
 |---|---|
 | `<method>.failure.txt` | the failure and its stack |
 | `<method>.threads.txt` | every thread's stack at the moment of the failure |
-| `<method>.layers.txt` | the **layer facts** of the test, oldest first: the latest 2 MiB of what `Tcp`, `DatagramLayer`, `Scopes`, `Network` and `Sessions` (and `Quic` in quic-quiche) told at Debug, each with its order `#n`, its time and the loop's pass number |
+| `<method>.layers.txt` | the **layer facts** of the test, oldest first: the latest 2 MiB of what `Tcp`, `Datagram`, `Scopes`, `Network` and `Sessions` (and `Quic` in quic-quiche) told at Debug, each with its order `#n`, its time and the loop's pass number |
 | `<method>.coroutines.txt`, `.jobs.txt`, `.resumes.txt` | the coroutines alive, the job tree and each coroutine's resumes, where the test ran inside `recordedTest`/`recordedBlocking` |
 | `<method>.<connection>.trace`, `.loop` | a QUIC connection's flight recording and a loop's end (quic-quiche) |
 
@@ -750,7 +750,7 @@ facts are not in the ring. The ring is a `Recorder` that drops the oldest facts:
 nothing. The allocation and timing gates, Lincheck and the main-thread gate keep no ring (`core.flight.ring=off`), so the production path
 they measure is unchanged.
 
-**Hand-off points** (Tcp `LoopHandoff`, DatagramLayer `HostTurned` and `HostMembership`, all Debug) say which thread met the loop, in which order, and
+**Hand-off points** (Tcp `LoopHandoff`, Datagram `HostTurned` and `HostMembership`, all Debug) say which thread met the loop, in which order, and
 on which of the loop's passes: a task posted to the loop's inbox and taken from it, the system's readiness (`OsReady`), the claim a close, a
 graceful finish or an abort makes on a connection (`...ClaimWon` / `...ClaimLost`), a read deadline firing, a cancelled write arriving, the
 loop ending; and for a datagram host a turn's cause (timer fired and how late, or woken before it), a link added, a link removed, the host

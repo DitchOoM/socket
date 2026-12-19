@@ -69,7 +69,7 @@ fun FactWriter.put(
                 put("negotiated", phase.negotiated)
                 put("took", phase.took)
             }
-        is ConnectPhase.QuicHandshake -> group(name, Shown("QuicHandshake")) { put("took", phase.took) }
+        is ConnectPhase.Handshake -> group(name, Shown("Handshake")) { put("took", phase.took) }
     }
 }
 

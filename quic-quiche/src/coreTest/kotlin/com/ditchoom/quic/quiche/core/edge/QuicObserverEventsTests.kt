@@ -92,7 +92,7 @@ class QuicObserverEventsTests {
                 val attempt = assertIs<ConnectPhase.Attempt>(seen.firstOf<QuicPhaseEnded>().phase)
                 assertSame(AttemptResult.Won, attempt.result)
                 // The handshake is the winning attempt's own: no start of its own, its end as the attempt won.
-                val handshake = assertIs<ConnectPhase.QuicHandshake>(seen.firstOf<QuicPhaseEnded>().phase)
+                val handshake = assertIs<ConnectPhase.Handshake>(seen.firstOf<QuicPhaseEnded>().phase)
                 val connected = seen.firstOf<QuicConnected>()
                 assertEquals(listOf(attempt, handshake), connected.timing.phases)
                 val ended = seen.firstOf<QuicEnded>()
