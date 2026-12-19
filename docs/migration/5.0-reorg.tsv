@@ -1998,3 +1998,4 @@ type	com.ditchoom.transport.ClientCertificateRejectedException	com.ditchoom.tran
 type	com.ditchoom.transport.TlsIdentityException	com.ditchoom.transport.TransportFailure.Tls.IdentityUnusable
 type	com.ditchoom.transport.LinkLost	com.ditchoom.transport.TransportFailure.Closed.LinkLost
 type	com.ditchoom.tcp.ListenerNotBound	com.ditchoom.tcp.TcpFailure.ListenerNotBound (thrown inside com.ditchoom.tcp.TcpException)
+type	com.ditchoom.socket.SocketConnectionException.Other	com.ditchoom.transport.TransportFailure.Connect.Unclassified (and the other Connect leaves: ResetWhileConnecting, AccessDenied, OutOfMemory, DescriptorsExhausted)
