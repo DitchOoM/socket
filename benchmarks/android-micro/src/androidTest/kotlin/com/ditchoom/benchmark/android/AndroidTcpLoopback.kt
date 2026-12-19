@@ -48,7 +48,7 @@ class AndroidTcpLoopback(
     init {
         server = runBlocking { tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") } }
         serverScope.launch { server.serve { serve(this) } }
-        val port = server.port
+        val port = server.port.number
         this.clients = runBlocking { List(clients) { tcpOwner.connectTcp(Dial("127.0.0.1", port)).orReturn { error("no connection: $it") } } }
     }
 

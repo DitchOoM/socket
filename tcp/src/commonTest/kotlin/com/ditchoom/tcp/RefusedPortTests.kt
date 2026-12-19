@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketException
@@ -40,7 +41,7 @@ class RefusedPortTests {
             val outcome =
                 runCatching {
                     TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds)).also {
-                        it.open(port = REFUSED_PORT, hostname = "127.0.0.1")
+                        it.open(Dial("127.0.0.1", REFUSED_PORT))
                     }
                 }
             outcome.getOrNull()?.close()

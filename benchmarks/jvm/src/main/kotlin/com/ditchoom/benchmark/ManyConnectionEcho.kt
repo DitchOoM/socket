@@ -63,7 +63,7 @@ object ManyConnectionEcho {
                 }
             }
         }
-        val port = server.port
+        val port = server.port.number
         val count = LongAdder()
         val gens = minOf(4, conns)
         val loadThreads =

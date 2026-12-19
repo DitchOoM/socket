@@ -91,7 +91,7 @@ class TcpListenerAllocateTests {
             withTimeout(15.seconds) {
                 val server = SelectorTcpListener()
                 val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
-                val port = server.port()
+                val port = server.port().number
                 val collector = launch { flow.collect { } }
                 delay(200)
                 collector.cancel()

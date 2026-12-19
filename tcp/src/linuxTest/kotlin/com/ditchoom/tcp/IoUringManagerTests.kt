@@ -164,7 +164,7 @@ class IoUringManagerTests {
                 }
 
             delay(100.milliseconds)
-            val port = server.port()
+            val port = server.port().number
 
             // Create multiple concurrent clients
             val clientCount = 10
@@ -223,7 +223,7 @@ class IoUringManagerTests {
                 }
 
             delay(100.milliseconds)
-            val port = server.port()
+            val port = server.port().number
 
             // Rapidly open and close connections
             val cycleCount = 50
@@ -278,7 +278,7 @@ class IoUringManagerTests {
                     }
 
                 delay(100.milliseconds)
-                val port = server.port()
+                val port = server.port().number
 
                 // Do a successful operation
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
@@ -329,7 +329,7 @@ class IoUringManagerTests {
                 }
 
             delay(100.milliseconds)
-            val port = server.port()
+            val port = server.port().number
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(Dial("127.0.0.1", port))
@@ -399,7 +399,7 @@ class IoUringManagerTests {
                 }
 
             delay(100.milliseconds)
-            val port = server.port()
+            val port = server.port().number
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client.open(Dial("127.0.0.1", port))
@@ -479,7 +479,7 @@ class IoUringManagerTests {
                 }
 
             delay(100.milliseconds)
-            val port = server.port()
+            val port = server.port().number
 
             // Steady stream of connects so a submission is nearly always in flight against cleanup.
             val trafficRunning = AtomicInt(1)
@@ -555,7 +555,7 @@ class IoUringManagerTests {
                     }
 
                 delay(50.milliseconds)
-                val port = server.port()
+                val port = server.port().number
 
                 // Quick connect/disconnect
                 try {

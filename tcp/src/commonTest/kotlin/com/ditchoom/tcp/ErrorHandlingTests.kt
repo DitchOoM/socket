@@ -44,7 +44,7 @@ class ErrorHandlingTests {
             val port = REFUSED_PORT
             try {
                 val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
-                socket.open(port = port, hostname = "127.0.0.1")
+                socket.open(Dial("127.0.0.1", port))
                 // Nothing listens on REFUSED_PORT; a host where something does gets a vacuous pass
                 socket.close()
             } catch (e: SocketException) {
@@ -268,7 +268,7 @@ class ErrorHandlingTests {
             // Use 1 second timeout to complete before test framework timeout
             try {
                 val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-                socket.open(port = 80, hostname = "10.255.255.1")
+                socket.open(Dial("10.255.255.1", 80))
                 socket.close()
                 // If connection succeeded, the address was routable in this network
             } catch (e: SocketException) {
@@ -325,7 +325,7 @@ class ErrorHandlingTests {
         runTestNoTimeSkipping {
             val server1 = PlatformTcpListener.allocate()
             server1.bindLoopback()
-            val port = server1.port()
+            val port = server1.port().number
 
             // Try to bind another server to the same port
             try {

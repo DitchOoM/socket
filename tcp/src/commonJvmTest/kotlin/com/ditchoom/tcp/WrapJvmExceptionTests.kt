@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.address.Host
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.HostResolver
@@ -45,21 +48,21 @@ class WrapJvmExceptionTests {
     @Test
     fun connectException_refused_mapsToSocketConnectionRefusedException() {
         val original = ConnectException("Connection refused")
-        val result = wrapJvmException(original, "localhost", 8080)
+        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("localhost", 8080))))
         assertIs<SocketConnectionException.Refused>(result)
-        assertEquals("localhost", result.host)
-        assertEquals(8080, result.port)
+        assertEquals("localhost", result.dialedHost())
+        assertEquals(8080, result.dialedPort())
         assertSame(original, result.cause)
-        assertNotNull(result.platformError)
+        assertNotNull(result.platform)
     }
 
     @Test
     fun connectException_timedOut_mapsToSocketTimeoutException() {
         val original = ConnectException("Connection timed out")
-        val result = wrapJvmException(original, "10.0.0.1", 443)
+        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("10.0.0.1", 443))))
         assertIs<SocketTimeoutException>(result)
-        assertEquals("10.0.0.1", result.host)
-        assertEquals(443, result.port)
+        assertEquals("10.0.0.1", result.dialedHost())
+        assertEquals(443, result.dialedPort())
         assertSame(original, result.cause)
     }
 
@@ -109,9 +112,9 @@ class WrapJvmExceptionTests {
     @Test
     fun unknownHostException_mapsToSocketUnknownHostException() {
         val original = UnknownHostException("bad.host")
-        val result = wrapJvmException(original, "bad.host")
+        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("bad.host", 80))))
         assertIs<SocketUnknownHostException>(result)
-        assertEquals("bad.host", result.hostname)
+        assertEquals("bad.host", result.name.ascii)
         assertSame(original, result.cause)
     }
 
@@ -176,10 +179,10 @@ class WrapJvmExceptionTests {
         // Windows NIO2 fails a refused connect with a plain IOException carrying the system's text for
         // ERROR_CONNECTION_REFUSED (1225), not a ConnectException: CI run 47650379094, Windows JVM lanes.
         val original = java.io.IOException("The remote computer refused the network connection")
-        val result = wrapJvmException(original, "127.0.0.1", 9)
+        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("127.0.0.1", 9))))
         val refused = assertIs<SocketConnectionException.Refused>(result)
-        assertEquals("127.0.0.1", refused.host)
-        assertEquals(9, refused.port)
+        assertEquals("127.0.0.1", refused.dialedHost())
+        assertEquals(9, refused.dialedPort())
         assertSame(original, refused.cause)
     }
 
@@ -204,10 +207,10 @@ class WrapJvmExceptionTests {
     @Test
     fun javaSocketTimeoutException_mapsToSocketTimeoutException() {
         val original = java.net.SocketTimeoutException("Read timed out")
-        val result = wrapJvmException(original, "example.com", 80)
+        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertIs<SocketTimeoutException>(result)
-        assertEquals("example.com", result.host)
-        assertEquals(80, result.port)
+        assertEquals("example.com", result.dialedHost())
+        assertEquals(80, result.dialedPort())
         assertSame(original, result.cause)
     }
 
@@ -242,9 +245,9 @@ class WrapJvmExceptionTests {
     @Test
     fun jvmResolver_unknownHost_isAFailedAnswerNamingNotFound() =
         runTestNoTimeSkipping {
-            val answer = HostResolver.platform().resolve("this.host.does.not.exist.invalid")
+            val answer = HostResolver.platform().resolve(Host.Localhost.let { Host("this.host.does.not.exist.invalid") as Host.Name })
             val failed = assertIs<Resolution.Failed>(answer)
-            assertEquals("this.host.does.not.exist.invalid", failed.host)
+            assertEquals("this.host.does.not.exist.invalid", failed.name.ascii)
             assertEquals(ResolveFailure.NotFound, failed.why)
         }
 
@@ -284,3 +287,11 @@ class WrapJvmExceptionTests {
             serverJob.cancel()
         }
 }
+
+private fun SocketConnectionException.dialedHost(): String = dialed.dial.identity.toString()
+
+private fun SocketConnectionException.dialedPort(): Int = dialed.dial.primaryPort.number
+
+private fun SocketTimeoutException.dialedHost(): String = (context as TimeoutContext.Connect).dialed.dial.identity.toString()
+
+private fun SocketTimeoutException.dialedPort(): Int = (context as TimeoutContext.Connect).dialed.dial.primaryPort.number

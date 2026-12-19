@@ -173,7 +173,7 @@ class JvmHttp3EarlyDataTest {
                             }
                         }
                     try {
-                        val port = listener.port
+                        val port = listener.port.number
                         val ticket = firstConnection(port)
                         withTimeout(STEP) { handled.receive() }
                         channel.dropHandshakes()

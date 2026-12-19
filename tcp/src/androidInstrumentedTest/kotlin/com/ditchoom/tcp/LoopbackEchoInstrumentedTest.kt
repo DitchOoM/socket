@@ -51,7 +51,7 @@ class LoopbackEchoInstrumentedTest {
                         }
                     }
 
-                val port = server.port()
+                val port = server.port().number
                 assertTrue("server port should be > 0", port > 0)
 
                 val text = "loopback-echo-android-instrumented"

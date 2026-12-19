@@ -63,10 +63,7 @@ class ExceptionIntegrationTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(DNS_FAILURE_RESOLVER_BUDGET))
-                    socket.open(
-                        port = 80,
-                        hostname = "this.host.does.not.exist.invalid",
-                    )
+                    socket.open(Dial("this.host.does.not.exist.invalid", 80))
                     socket.close()
                     fail("Should have thrown for invalid hostname")
                 } catch (e: SocketException) {
@@ -94,7 +91,7 @@ class ExceptionIntegrationTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
-                    socket.open(port = port, hostname = "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown for connection refused")
                 } catch (e: SocketConnectionException) {
@@ -273,7 +270,7 @@ class ExceptionIntegrationTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
-                    socket.open(port = port, hostname = "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown")
                 } catch (e: SocketConnectionException) {
@@ -289,7 +286,7 @@ class ExceptionIntegrationTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                    socket.open(port = 80, hostname = "nonexistent.test.invalid")
+                    socket.open(Dial("nonexistent.test.invalid", 80))
                     socket.close()
                     fail("Should have thrown")
                 } catch (e: SocketException) {

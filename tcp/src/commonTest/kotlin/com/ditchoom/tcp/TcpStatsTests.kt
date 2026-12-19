@@ -44,7 +44,7 @@ class TcpStatsTests {
 
     private suspend fun roundTrip(config: TransportConfig): Pair<LinkStats, TcpConnection> {
         val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
-        val port = server.port
+        val port = server.port.number
         var during: LinkStats = LinkStats.NotCounted
         var connection: TcpConnection? = null
         try {

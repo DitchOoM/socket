@@ -35,7 +35,7 @@ class LinuxExceptionSubtypeTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
-                    socket.open(port = port, hostname = "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown for connection refused")
                 } catch (e: SocketConnectionException.Refused) {
@@ -138,10 +138,7 @@ class LinuxExceptionSubtypeTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                    socket.open(
-                        port = 80,
-                        hostname = "nonexistent.linux.test.invalid",
-                    )
+                    socket.open(Dial("nonexistent.linux.test.invalid", 80))
                     socket.close()
                     fail("Should have thrown")
                 } catch (e: SocketUnknownHostException) {

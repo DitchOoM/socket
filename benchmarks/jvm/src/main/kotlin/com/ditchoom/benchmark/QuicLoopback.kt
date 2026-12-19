@@ -81,7 +81,7 @@ internal class QuicLoopback : AutoCloseable {
                     bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), QuicLoopback.ALPN, tlsConfig(), OPTIONS) {
                         val listener = this
                         val serving = launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
-                        val port = listener.port
+                        val port = listener.port.number
                         coroutineScope {
                             launch {
                                 for (request in others) launch { holdConnection(port, request) }

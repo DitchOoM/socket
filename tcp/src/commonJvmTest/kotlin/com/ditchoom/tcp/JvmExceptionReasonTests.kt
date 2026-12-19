@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Dial
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SocketConnectionException
@@ -41,7 +43,7 @@ class JvmExceptionReasonTests {
 
     @Test
     fun refused_carriesRefusedReason() {
-        val mapped = wrapJvmException(java.net.ConnectException("Connection refused"), host = "h", port = 1)
+        val mapped = wrapJvmException(java.net.ConnectException("Connection refused"), WhileDialing.To(Dialed.Target(Dial("h", 1))))
         val refused = assertIs<SocketConnectionException.Refused>(mapped)
         assertEquals(ConnectionFailureReason.Refused, refused.reason)
     }

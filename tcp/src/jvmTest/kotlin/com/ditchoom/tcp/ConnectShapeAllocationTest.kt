@@ -38,7 +38,7 @@ class ConnectShapeAllocationTest {
             val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
             val serving = launch { server.serve { writeString(readString(deadline = 5.seconds)) } }
             try {
-                val port = server.port
+                val port = server.port.number
 
                 suspend fun block() {
                     connectTcp(Dial(LOOPBACK, port)) {

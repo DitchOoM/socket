@@ -38,10 +38,7 @@ class WrapNodeErrorTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                    socket.open(
-                        port = 80,
-                        hostname = "this.host.does.not.exist.invalid",
-                    )
+                    socket.open(Dial("this.host.does.not.exist.invalid", 80))
                     socket.close()
                     fail("Should have thrown for invalid hostname")
                 } catch (e: SocketUnknownHostException) {
@@ -59,7 +56,7 @@ class WrapNodeErrorTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
-                    socket.open(port = port, hostname = "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown for connection refused")
                 } catch (e: SocketConnectionException.Refused) {
@@ -156,7 +153,7 @@ class WrapNodeErrorTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-                    socket.open(port = 80, hostname = "10.255.255.1")
+                    socket.open(Dial("10.255.255.1", 80))
                     socket.close()
                     fail("Should have thrown")
                 } catch (e: SocketTimeoutException) {
