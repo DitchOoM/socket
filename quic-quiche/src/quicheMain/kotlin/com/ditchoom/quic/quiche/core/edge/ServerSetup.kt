@@ -142,6 +142,7 @@ internal class ServerSetup(
                         List(1 + lanes.size) {
                             memory.native(NativeIo.SEND_RECORD * if (it == 0) limits.maxDatagrams else batches.callerLimits.maxDatagrams)
                         },
+                        stack.links,
                     )
             }
         val poller =

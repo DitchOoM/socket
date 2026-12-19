@@ -181,6 +181,7 @@ internal class LoopSet(
                             val count = if (it == 0) datagrams.sendLimits.maxDatagrams else datagrams.laneLimits.maxDatagrams
                             memory.need(NativeIo.SEND_RECORD * count) { return memory.freed(Placement.NotJdkMemory) }
                         },
+                        stack.links,
                     )
             }
         val copies = List(LoopMemory.COPY_SLOTS) { memory.need(datagrams.bytes) { return memory.freed(Placement.NotJdkMemory) } }

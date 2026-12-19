@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche.core.loop
 
 import com.ditchoom.quic.quiche.NetShim
+import com.ditchoom.quic.quiche.core.edge.NativeLinks
+import com.ditchoom.quic.quiche.core.edge.nativeLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
@@ -21,6 +23,8 @@ internal sealed interface LoopIo {
         val shim: NetShim,
         val receiveRecords: NativeBytes,
         val sendRecords: List<NativeBytes>,
+        /** The links a socket on this loop can be opened as: the stack's. */
+        val links: () -> NativeLinks = ::nativeLinks,
     ) : LoopIo
 }
 

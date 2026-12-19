@@ -3,6 +3,8 @@ package com.ditchoom.quic.quiche.core.ready
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.SelectedKeys
 import com.ditchoom.quic.quiche.NetShim
+import com.ditchoom.quic.quiche.core.edge.NativeLinks
+import com.ditchoom.quic.quiche.core.edge.nativeLinks
 import com.ditchoom.quic.quiche.core.time.WaitResolution
 
 /**
@@ -17,6 +19,8 @@ internal sealed interface NetStack {
         val shim: NetShim,
         /** How finely the native poller's timed waits wake. */
         val waits: WaitResolution,
+        /** The links this stack's sockets can be opened as, asked when a socket is opened; a stack that wraps the engine counts what it opens. */
+        val links: () -> NativeLinks = ::nativeLinks,
     ) : NetStack
 
     class Jdk(

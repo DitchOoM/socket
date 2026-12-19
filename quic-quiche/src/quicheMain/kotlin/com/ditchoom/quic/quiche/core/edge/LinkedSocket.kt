@@ -92,7 +92,7 @@ internal fun openLinkedSocket(
 ): LinkedOpen {
     if (lane != IoLane.Link || pin !is FirstPin.Default) return LinkedOpen.NotLinked
     val links =
-        when (val available = nativeLinks()) {
+        when (val available = io.links()) {
             is NativeLinks.Absent -> return LinkedOpen.NotLinked
             is NativeLinks.Engine -> available
         }
