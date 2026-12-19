@@ -504,7 +504,7 @@ internal fun notOpened(answer: OpenAnswer.Failed): StreamOpen.NotOpened =
         is Raised.WriteRefused, is Raised.ReadRefused, is Raised.Thrown, is Raised.StreamClosed, is Raised.ReadInProgress,
         is Raised.NoSuchDirection, is Raised.NotNative, is Raised.FactoryNotNative, is Raised.RouteUnresolved,
         is Raised.LoopsClosed, is Raised.StreamsHandled, is Raised.SocketRefused,
-        is Raised.NetworkRefused, is Raised.RadioUnavailable, is Raised.AccessDenied, is Raised.ChainRefused,
+        is Raised.RadioUnavailable, is Raised.AccessDenied, is Raised.ChainRefused,
         -> raise(failure, answer.during)
     }
 

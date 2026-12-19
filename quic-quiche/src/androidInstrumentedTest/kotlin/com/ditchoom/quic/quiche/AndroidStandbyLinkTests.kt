@@ -21,15 +21,24 @@ import com.ditchoom.quic.quiche.core.edge.OptionVerdict
 import com.ditchoom.quic.quiche.core.edge.StandbySource
 import com.ditchoom.quic.quiche.core.edge.standbySourceOfThisRuntime
 import com.ditchoom.quic.quiche.core.edge.verdictOn
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.quic.quiche.core.edge.LinkSocketRefused
+import com.ditchoom.quic.quiche.core.edge.LinkedSocket
+import com.ditchoom.quic.quiche.core.edge.io
+import com.ditchoom.quic.quiche.core.edge.specOf
+import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
+import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.ReceiveSlab
+import com.ditchoom.quic.quiche.core.udp.SocketBuffers
+import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.Opened
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
-import com.ditchoom.quic.quiche.core.udp.NativeIo
-import com.ditchoom.quic.quiche.core.udp.NativeOpened
-import com.ditchoom.quic.quiche.core.udp.NativeSocket
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
@@ -60,6 +69,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
@@ -67,8 +77,9 @@ import kotlin.test.assertTrue
  * pinned to the cellular network's handle (`android_setsocknetwork`) before it binds and connects. On an emulator the
  * cellular network is the radio's mock, attached beside Wi-Fi by `ConnectivityManager.requestNetwork`.
  */
+@OptIn(InternalDatagramLoopApi::class)
 class AndroidStandbyLinkTests {
-    private val shim by lazy { assertIs<NetStack.Native>(testNetStack, "Android runs qnet").shim }
+    private val links by lazy { assertIs<NetStack.Native>(testNetStack, "Android runs qnet").platformLinks() }
     private val owned = ArrayList<NativeBytes>()
     private val closing = ArrayList<AutoCloseable>()
 
@@ -145,8 +156,8 @@ class AndroidStandbyLinkTests {
             val pin = SocketPin.Network(NetworkId.Link(NetworkKind.Cellular, network.networkHandle), handleOf(network))
             val toV6 = client(PathKey(6, DISCARD_PORT, TEST_NET_V6_HI, 1L), ANY_V6)
             val refused = assertIs<Beside.Refused>(toV6.openBeside(ANY_V4, SocketTicket.FIRST.next(), pin))
-            assertEquals(SocketRefusal.EAfNoSupport, assertIs<NativeSocketRefusal>(refused.thrown.throwable).refusal)
-            assertEquals(toV6.descriptor(), toV6.secondDescriptor(), "a descriptor was left for a refused move")
+            assertEquals(DatagramRefusal.Address.FamilyUnsupported, assertIs<LinkSocketRefused>(refused.thrown.throwable).refusal)
+            assertSame(toV6.carryingWaits(), toV6.secondWaits(), "a socket was left for a refused move")
         }
 
     /** A handle the platform will not pin to (no such network) is refused typed, and no socket is opened for it. */
@@ -161,8 +172,8 @@ class AndroidStandbyLinkTests {
                         .NetworkHandle(UNKNOWN_HANDLE),
                 )
             val refused = assertIs<Beside.Refused>(toReceiver.openBeside(ANY_V4, SocketTicket.FIRST.next(), pin))
-            assertEquals(SocketRefusal.EPinRefused, assertIs<NativeSocketRefusal>(refused.thrown.throwable).refusal)
-            assertEquals(toReceiver.descriptor(), toReceiver.secondDescriptor(), "a descriptor was left for a refused pin")
+            assertIs<DatagramRefusal.Pin.Refused>(assertIs<LinkSocketRefused>(refused.thrown.throwable).refusal)
+            assertSame(toReceiver.carryingWaits(), toReceiver.secondWaits(), "a socket was left for a refused pin")
         }
 
     /**
@@ -257,27 +268,18 @@ class AndroidStandbyLinkTests {
         InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(ConnectivityManager::class.java)
 
     /** A `qnet` client socket on the default route, connected to the IPv4 [peer]. */
-    private fun client(peer: InetSocketAddress): NativeIo = client(PathKey(4, peer.port, 0L, v4Long(peer.address as Inet4Address)), ANY_V4)
+    private fun client(peer: InetSocketAddress): LinkBatchIo = client(PathKey(4, peer.port, 0L, v4Long(peer.address as Inet4Address)), ANY_V4)
 
     /** A `qnet` client socket on the default route, bound to [bind]'s family and connected to [peer]. */
     private fun client(
         peer: PathKey,
         bind: PathKey,
-    ): NativeIo {
-        val socket =
-            assertIs<NativeOpened.Opened>(
-                NativeSocket.open(
-                    shim,
-                    native(NativeSocket.SPEC_BYTES),
-                    bind,
-                    SocketPeer.Connected(peer),
-                    1 shl 20,
-                    1 shl 20,
-                    UdpBatching.OneDatagramPerCall,
-                    1,
-                ),
-            ).socket
-        return NativeIo(shim, socket, listOf(native(NativeIo.SEND_RECORD)), native(NativeIo.RECV_RECORD * NativeIo.MAX_RECEIVE))
+    ): LinkBatchIo {
+        val path = SocketPeer.Connected(peer)
+        val spec = specOf(bind, path, SocketBuffers.Default, links.clients, NetworkBinding.DefaultRoute, UdpBatching.OneDatagramPerCall)
+        val opened = assertIs<Opened.Link>(links.engine.open(spec))
+        return LinkedSocket(opened, links, path, SocketBuffers.Default, UdpBatching.OneDatagramPerCall, links.clients)
+            .io(ReceiveSlab(native(DATAGRAM), 1, DATAGRAM)) {}
             .also { io -> closing += AutoCloseable { io.close() } }
     }
 

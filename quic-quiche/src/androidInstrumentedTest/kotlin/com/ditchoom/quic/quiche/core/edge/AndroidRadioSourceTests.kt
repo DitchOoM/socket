@@ -11,8 +11,6 @@ import com.ditchoom.network.RadioNetworkState
 import com.ditchoom.network.RadioRequestRefusal
 import com.ditchoom.network.installAndroidApplicationContext
 import com.ditchoom.quic.PinnedRadioUnavailable
-import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.testkit.flight.recordedBlocking
 import kotlinx.coroutines.CompletableDeferred
@@ -85,10 +83,7 @@ class AndroidRadioSourceTests {
             val attached = assertIs<RadioAnswer.Attached>(request.answer(WAIT), "an emulator's Wi-Fi attaches")
             val network = assertIs<RadioNetworkState.Attached>(platform.state.value).network
             assertEquals(NetworkId.Link(NetworkKind.Wifi, network.networkHandle), attached.pin.id)
-            when (testNetStack) {
-                is NetStack.Jdk -> assertIs<PinHandle.Channel>(attached.pin.handle)
-                is NetStack.Native -> assertEquals(network.networkHandle, assertIs<PinHandle.NetworkHandle>(attached.pin.handle).handle)
-            }
+            assertEquals(network.networkHandle, assertIs<PinHandle.NetworkHandle>(attached.pin.handle).handle)
             assertSame(RadioNow.Attached, attached.states.first())
             request.release()
             withTimeout(WAIT) { attached.states.first { it == RadioNow.Lost } }

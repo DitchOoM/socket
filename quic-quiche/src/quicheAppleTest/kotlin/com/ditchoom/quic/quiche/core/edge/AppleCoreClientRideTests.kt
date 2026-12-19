@@ -20,9 +20,9 @@ class AppleCoreClientRideTests {
     fun closeLoops() = loops.close()
 
     @Test
-    fun aClientRidesNetworkFrameworkAndEchoes() =
+    fun aClientOnApplePathFollowsAndEchoes() =
         recordedBlocking {
-            assertIs<ClientRide.NetworkFramework>(clientRideOfThisPlatform)
+            assertIs<ClientRide.PathFollowing>(clientRideOfThisPlatform)
             withCoreEchoServer { server ->
                 val client = connectCore(server.port, loops = loops)
                 try {

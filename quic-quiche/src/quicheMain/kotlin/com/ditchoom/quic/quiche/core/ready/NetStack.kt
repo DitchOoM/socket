@@ -37,11 +37,6 @@ internal expect class JdkRuntime
  */
 internal expect fun SetupLaneProof.loadNetStack(): NetStack
 
-/**
- * The stack a client's loops run on, given the process's [process] stack: the same unless the client's sockets need another
- * poller than the server's ([IoLane]). Made on the setup lane with the process's stack, and kept.
- */
-internal expect fun SetupLaneProof.loadClientNetStack(process: NetStack): NetStack
 
 /** The JDK stack's poller: NIO's selector. */
 internal expect fun jdkPoller(stack: NetStack.Jdk): Poller

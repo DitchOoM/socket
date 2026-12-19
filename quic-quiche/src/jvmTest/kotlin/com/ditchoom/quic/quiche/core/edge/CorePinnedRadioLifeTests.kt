@@ -78,7 +78,7 @@ import kotlin.time.Duration.Companion.seconds
  * default route's.
  */
 class CorePinnedRadioLifeTests {
-    private val jdkLoops = LoopSet(1, stack = jdkStackOfThisRuntime())
+    private val jdkLoops = LoopSet(1, stack = jdkStackOfThisRuntime(), links = RigLinks()::links)
 
     @AfterTest
     fun closeLoops() = jdkLoops.close()

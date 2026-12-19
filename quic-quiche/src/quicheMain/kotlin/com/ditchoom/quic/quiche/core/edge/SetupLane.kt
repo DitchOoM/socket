@@ -15,7 +15,6 @@ import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.core.observe.Landed
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.ready.SetupLaneProof
-import com.ditchoom.quic.quiche.core.ready.loadClientNetStack
 import com.ditchoom.quic.quiche.core.ready.loadNetStack
 import com.ditchoom.quic.quiche.trace.LateTraceSink
 import com.ditchoom.quic.quiche.trace.OffLoopTraceSink
@@ -156,7 +155,7 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
             is Loaded.Runtime -> now
             is Loaded.NotYet -> {
                 val process = loadNetStack()
-                Loaded.Runtime(process, loadClientNetStack(process)).also { loaded = it }
+                Loaded.Runtime(process).also { loaded = it }
             }
         }
 
@@ -165,17 +164,16 @@ internal class OnSetupLane private constructor() : SetupLaneProof() {
         data object NotYet : Loaded
 
         /**
-         * The process's stack, which a server's loops run on, and the client stack the shared loops run on: a set per
-         * [DatagramClass], each made on its first ask.
+         * The process's stack, which a server's and the shared client loops run on: a set per [DatagramClass], each made on
+         * its first ask.
          */
         class Runtime(
             val stack: NetStack,
-            private val clientStack: NetStack,
         ) : Loaded {
             private val sets = HashMap<DatagramClass, LoopSet>()
 
             fun shared(datagrams: DatagramClass): LoopSet =
-                sets.getOrPut(datagrams) { LoopSet(DEFAULT_CLIENT_LOOPS, stack = clientStack, datagrams = datagrams) }
+                sets.getOrPut(datagrams) { LoopSet(DEFAULT_CLIENT_LOOPS, stack = stack, datagrams = datagrams) }
 
             fun made(): List<LoopSet> = sets.values.toList()
         }

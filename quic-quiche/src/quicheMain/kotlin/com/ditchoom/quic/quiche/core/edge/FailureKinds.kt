@@ -8,7 +8,6 @@ import com.ditchoom.quic.QuicAppErrorCode
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.quic.QuicStreamSide
 import com.ditchoom.quic.quiche.NativeSocketRefusal
-import com.ditchoom.quic.quiche.NetworkRefusal
 import com.ditchoom.quic.quiche.RouteProbeFailure
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.observe.LoopEnd
@@ -94,11 +93,6 @@ internal sealed interface Raised : OpFailure {
     /** The native stack could not open the socket or the loop's poller. */
     class SocketRefused(
         val refusal: NativeSocketRefusal,
-    ) : Raised
-
-    /** Network.framework failed the client's connection before it was ready. */
-    class NetworkRefused(
-        val refusal: NetworkRefusal,
     ) : Raised
 
     /** The radio a pinned client asked for had no network to open its socket on, for [reason]. */

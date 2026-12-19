@@ -150,7 +150,6 @@ private fun exceptionOf(
             }
         is Raised.StreamsHandled -> QuicStreamsAlreadyHandledException()
         is Raised.SocketRefused -> failure.refusal
-        is Raised.NetworkRefused -> failure.refusal
         is Raised.RadioUnavailable -> PinnedRadioUnavailableException(failure.radio, failure.reason)
         is Raised.AccessDenied ->
             QuicCloseException(
