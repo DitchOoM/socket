@@ -1,0 +1,141 @@
+---
+sidebar_position: 0
+title: Migrating from 5.0.0-alpha09 to 5.0.0-alpha10
+---
+
+# Migrating from 5.0.0-alpha09 to 5.0.0-alpha10
+
+alpha10 changes four things you can hit: how a UDP datagram is received, how the send options and the capabilities are written, the
+multicast setters, and the failures a socket, QUIC or WebTransport call throws. Each section shows the alpha09 code and the alpha10 code.
+The compiler finds every site.
+
+**Do you need to do anything?** Yes, if your code calls `receive()` on a datagram channel, builds `DatagramSendOptions`, reads
+`channel.capabilities`, calls `setTimeToLive` or `setLoopbackEnabled`, or builds or reads the `message` of a socket, QUIC or WebTransport exception.
+
+## Receiving a datagram
+
+alpha09's `receive()` answered a `DatagramReadResult` that owned a `Datagram` and its payload buffer. alpha10 lends the datagram to a
+block: it is valid until the block returns, and a receive allocates nothing. `receive()`, `DatagramReadResult` and `Datagram` are deleted.
+
+```kotlin skip="alpha09 API: the code this page replaces"
+// alpha09
+when (val r = channel.receive()) {
+    is DatagramReadResult.Received -> handle(r.datagram.peer, r.datagram.payload)
+    is DatagramReadResult.Closed -> stop(r.reason)
+}
+```
+
+```kotlin given="channel: AddressedDatagramChannel"
+// alpha10: one datagram
+when (val r = channel.receive { datagram -> datagram.payload.readInt() }) {
+    is UdpReceive.Received -> println(r.value)
+    is UdpReceive.Closed -> println("closed: ${r.reason}")
+}
+
+// alpha10: a loop until the close, nothing allocated per datagram
+val closed = channel.receiveEach { datagram -> println("${datagram.peer}: ${datagram.payload.readInt()}") }
+println("ended: ${closed.reason}")
+```
+
+To keep a datagram past the block, `datagram.copy()` returns a buffer the garbage collector owns, and `datagram.retain()` returns
+`ByteSegments` you must close. Reading it after the block throws. A second receive started while one is under way throws
+`ConcurrentReceiveException`: confine receives to one coroutine.
+
+## Typed send options
+
+Each field of `DatagramSendOptions` is a type that says what it asks, so `-1` and `null` no longer mean "the OS default".
+
+| alpha09 | alpha10 |
+|---|---|
+| `dscp = 46`, `dscp = -1` | `dscp = Dscp.Code(46)`, `Dscp.OsDefault` |
+| `dontFragment = true` | `fragmentation = Fragmentation.DontFragment` (`Fragmentation.Allowed` is the default) |
+| `hopLimit = 64`, `hopLimit = -1` | `hopLimit = HopLimitPreference.Hops(64)`, `HopLimitPreference.OsDefault` |
+| `fromLocal = address`, `fromLocal = null` | `source = SourceAddress.From(address)`, `SourceAddress.Os` |
+| `ecn = EcnPreference.Ect0` | unchanged |
+
+```kotlin skip="alpha09 API: the code this page replaces"
+// alpha09
+DatagramSendOptions(dscp = 46, dontFragment = true, hopLimit = 64, fromLocal = reply)
+```
+
+```kotlin given="reply: SocketAddress"
+// alpha10
+DatagramSendOptions(
+    dscp = Dscp.Code(46),
+    fragmentation = Fragmentation.DontFragment,
+    hopLimit = HopLimitPreference.Hops(64),
+    source = SourceAddress.From(reply),
+)
+```
+
+The multicast setters take the same kind of value: `setTimeToLive(HopLimitPreference.Hops(ttl))` replaces `setTimeToLive(ttl)`, and
+`setLoopback(MulticastLoopback.Delivered)` or `setLoopback(MulticastLoopback.Suppressed)` replaces `setLoopbackEnabled(Boolean)`.
+The matching `MulticastOperation` entry is `SetLoopback`, not `SetLoopbackEnabled`.
+
+## Capabilities are keyed
+
+`DatagramCapabilities` was ten `Boolean` fields. It is now a keyed context: ask for a key, and the answer is a `Support` (or, for the
+send buffers, a `BufferMemory`), never a bare `Boolean`.
+
+```kotlin skip="alpha09 API: the code this page replaces"
+// alpha09
+if (channel.capabilities.ecnSend && channel.capabilities.requiresNativeMemoryBuffers) { ... }
+```
+
+```kotlin given="channel: AddressedDatagramChannel"
+// alpha10
+val capabilities = channel.capabilities
+if (capabilities[DatagramCapability.EcnSend] == Support.Present &&
+    capabilities[DatagramCapability.SendBuffers] == BufferMemory.NativeOnly
+) {
+    println("stamp ECN, and send from native memory")
+}
+```
+
+The keys are `EcnSend`, `EcnReceive`, `DscpSend`, `DontFragment`, `HopLimitSend`, `HopLimitReceive`, `LocalAddressReceive`,
+`SourceAddressSelect`, `Multicast` (each a `Support`) and `SendBuffers` (a `BufferMemory`; `requiresNativeMemoryBuffers` became `NativeOnly`).
+A test double builds one with `DatagramCapabilities { present(DatagramCapability.EcnSend) }`.
+
+## Typed failures
+
+The message-`String` constructors of the socket exceptions are gone. Each exception carries the typed fact, and `message` is derived
+from it when you read it. To handle one, read the fact; do not parse the text. A platform's own words travel in a `PlatformDetail`
+(`PlatformDetail.None` or `PlatformDetail.of(text)`), never in the message.
+
+| Exception | alpha09 | alpha10 |
+|---|---|---|
+| `SocketClosedException.General` | `General("Socket is closed")` | `General(fault = ClosedFault.Closed)`; the fault is `Closed`, `ClosedDuring(operation)`, `NotConnected`, `LoopStopped`, `WriteCancelledInFlight`, `ClosedAfterTransmissionError`, `Answered(failure)` or `Platform(detail)` |
+| `SocketClosedException.ConnectionReset`, `BrokenPipe` | `ConnectionReset("reset by peer")` | `ConnectionReset(platform = PlatformDetail.of(text))`; the default is `PlatformDetail.None` |
+| `SocketConnectionException` (`Refused`, `NetworkUnreachable`, `HostUnreachable`, `Other`) | `Other("text")` | `Other(...)` with `platform: PlatformDetail`; the text is `platform`, the reason is the subclass |
+| `SocketTimeoutException` | `SocketTimeoutException("text", localStall)` | `SocketTimeoutException(TimeoutContext.Platform(PlatformDetail.of("text")), localStall)`; read `context` |
+| `SocketIOException` | `SocketIOException("text")` | `SocketIOException(IoFault.Platform(PlatformDetail.of("text")))`; the other faults are `ConnectCancelled`, `SendAllocationFailed`, `NoEphemeralPort`, `BufferNotAddressable`, `PortUnavailable`, `InvalidAddress`, `ConnectionNotCreated`, `ListenerNotConfigured` and `StreamFailed` |
+| `SocketResourceException` | `SocketResourceException(reason, "text")` | `SocketResourceException(reason, PlatformDetail.of("text"))` |
+| `SSLHandshakeFailedException`, `SSLProtocolException` | `...("text")` | `...(TlsFault.Platform(PlatformDetail.of("text")))`; read `fault` (`IoFailed`, `HandshakeTimedOut`, `SetupFailed`, `TrustStoreNotLoaded`, ...) |
+
+```kotlin skip="alpha09 API: the code this page replaces"
+// alpha09
+catch (e: SocketClosedException.General) { if (e.message == "Socket is closed") reconnect() }
+```
+
+```kotlin given="e: SocketClosedException.General"
+// alpha10
+when (val fault = e.fault) {
+    ClosedFault.Closed -> println("closed before the call")
+    is ClosedFault.ClosedDuring -> println("closed during ${fault.operation}")
+    else -> println(fault.describe())
+}
+```
+
+**Multicast** (`MulticastException`, sealed): `JoinFailed` and `LeaveFailed` carry the `group`, the `networkInterface` and a
+`MulticastFault` (`Rejected(detail)` and the other arms) instead of text; `OptionFailed(operation: MulticastOperation, detail: PlatformDetail)`
+replaces `OptionFailed("setTimeToLive(8)", "text")`; `ChannelClosed(operation)` names the operation the closed channel refused.
+
+**QUIC:** `QuicStreamException` carries `streamId: QuicStreamId` where it carried a `Long`; `QuicNativeMemoryRequiredException` carries the
+`RejectedBuffer` that was refused (`ManagedHeap` or `NoNativeAddress`); the key-generation, signing and PEM-writing failures carry a
+`PlatformDetail` where they carried a `String`.
+
+**WebTransport:** `WebTransportFailure.SessionError` is now `PlatformFailed` or the arm that names the failure (`ConnectionEnded`, `SessionEnded`,
+`SessionLimitReached`, ...); `WebTransportFailure.TlsHandshake` is `TlsBadCertificate` or `TlsHandshakeFailed`.
+
+Every removed name has a row in [`5.0-reorg.tsv`](https://github.com/DitchOoM/socket/blob/main/docs/migration/5.0-reorg.tsv), which
+`scripts/reorg/migrate-consumer.py` reads.

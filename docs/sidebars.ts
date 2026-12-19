@@ -47,6 +47,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Migration',
       items: [
+        'migration/alpha10',
         'migration/alpha09',
       ],
     },

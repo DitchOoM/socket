@@ -341,11 +341,11 @@ type	com.ditchoom.buffer.flow.AddressedDatagramSource	com.ditchoom.udp.Addressed
 type	com.ditchoom.buffer.flow.ConnectedDatagramChannel	com.ditchoom.udp.ConnectedDatagramChannel
 type	com.ditchoom.buffer.flow.ConnectedDatagramSink	com.ditchoom.udp.ConnectedDatagramSink
 type	com.ditchoom.buffer.flow.ConnectedDatagramSource	com.ditchoom.udp.ConnectedDatagramSource
-type	com.ditchoom.buffer.flow.Datagram	com.ditchoom.udp.Datagram
+type	com.ditchoom.buffer.flow.Datagram	(deleted in alpha10: a datagram is lent to receive { } and receiveEach { } as a ReceivedDatagram valid for the block; datagram.copy() or datagram.retain() keeps it)
 type	com.ditchoom.buffer.flow.DatagramCapabilities	com.ditchoom.udp.DatagramCapabilities
 type	com.ditchoom.buffer.flow.DatagramChannel	com.ditchoom.udp.DatagramChannel
 type	com.ditchoom.buffer.flow.DatagramCloseReason	com.ditchoom.transport.DatagramCloseReason
-type	com.ditchoom.buffer.flow.DatagramReadResult	com.ditchoom.udp.DatagramReadResult
+type	com.ditchoom.buffer.flow.DatagramReadResult	(deleted in alpha10: channel.receive { datagram -> ... } answers UdpReceive.Received or UdpReceive.Closed, and channel.receiveEach { datagram -> ... } loops until the close)
 type	com.ditchoom.buffer.flow.DatagramSendOptions	com.ditchoom.udp.DatagramSendOptions
 type	com.ditchoom.buffer.flow.DatagramSink	com.ditchoom.udp.DatagramSink
 type	com.ditchoom.buffer.flow.DatagramSource	com.ditchoom.udp.DatagramSource
@@ -1205,11 +1205,11 @@ type	com.ditchoom.socket.udp.AddressedDatagramSource	com.ditchoom.udp.AddressedD
 type	com.ditchoom.socket.udp.ConnectedDatagramChannel	com.ditchoom.udp.ConnectedDatagramChannel
 type	com.ditchoom.socket.udp.ConnectedDatagramSink	com.ditchoom.udp.ConnectedDatagramSink
 type	com.ditchoom.socket.udp.ConnectedDatagramSource	com.ditchoom.udp.ConnectedDatagramSource
-type	com.ditchoom.socket.udp.Datagram	com.ditchoom.udp.Datagram
+type	com.ditchoom.socket.udp.Datagram	(deleted in alpha10: a datagram is lent to receive { } and receiveEach { } as a ReceivedDatagram valid for the block; datagram.copy() or datagram.retain() keeps it)
 type	com.ditchoom.socket.udp.DatagramCapabilities	com.ditchoom.udp.DatagramCapabilities
 type	com.ditchoom.socket.udp.DatagramChannel	com.ditchoom.udp.DatagramChannel
 type	com.ditchoom.socket.udp.DatagramCloseReason	com.ditchoom.transport.DatagramCloseReason
-type	com.ditchoom.socket.udp.DatagramReadResult	com.ditchoom.udp.DatagramReadResult
+type	com.ditchoom.socket.udp.DatagramReadResult	(deleted in alpha10: channel.receive { datagram -> ... } answers UdpReceive.Received or UdpReceive.Closed, and channel.receiveEach { datagram -> ... } loops until the close)
 type	com.ditchoom.socket.udp.DatagramSendAttempt	com.ditchoom.udp.DatagramSendAttempt
 type	com.ditchoom.socket.udp.DatagramSendError	com.ditchoom.udp.DatagramSendError
 type	com.ditchoom.socket.udp.DatagramSendException	com.ditchoom.udp.DatagramSendException
@@ -1966,3 +1966,7 @@ member	CloseWaits.PeerAcknowledgement	CloseWaits.PeerAcks
 type	com.ditchoom.http.client.Authority	com.ditchoom.http.Authority
 member	Http3Response.readFullBody	(deleted in alpha09: response.body.readAll(limit) { all -> ... }, every chunk held for the block; all.copy() keeps the bytes)
 member	Http3ServerRequest.readFullBody	(deleted in alpha09: request.body.readAll(limit) { all -> ... }, every chunk held for the block; all.copy() keeps the bytes)
+member	MulticastDatagramChannel.setTimeToLive(Int)	MulticastDatagramChannel.setTimeToLive(HopLimitPreference.Hops) (alpha10: HopLimitPreference.Hops(ttl))
+member	MulticastDatagramChannel.setLoopbackEnabled	MulticastDatagramChannel.setLoopback(MulticastLoopback) (alpha10: MulticastLoopback.Delivered or MulticastLoopback.Suppressed)
+member	DatagramSendOptions.dontFragment	DatagramSendOptions.fragmentation = Fragmentation.DontFragment (alpha10)
+member	DatagramSendOptions.fromLocal	DatagramSendOptions.source = SourceAddress.From(address) (alpha10)
