@@ -11,6 +11,7 @@ import com.ditchoom.sansio.Conformance
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Provocation
 import com.ditchoom.sansio.Violation
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.launch
@@ -50,7 +51,7 @@ fun FakeNetwork.answers(
 ) {
     host(host) {
         launch {
-            val server = this@answers.allocateServer(config)
+            val server = this@answers.allocateServer(TcpConfig.server(config))
             server.bind(BindTo.anyAddress(port)).collect { client ->
                 launch {
                     var turn = 0
