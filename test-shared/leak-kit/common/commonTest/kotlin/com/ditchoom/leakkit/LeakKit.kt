@@ -1,6 +1,10 @@
 package com.ditchoom.leakkit
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.testkit.FailureRing
+import com.ditchoom.sansio.testkit.Ring
+import com.ditchoom.sansio.Observation
 import com.ditchoom.transport.TransportConfig
 
 /**
@@ -23,8 +27,24 @@ object LeakKitHooks {
     var active: LeakKitHook? = null
 }
 
-/** This config, with the kit's tracked factory when the kit is on; unchanged otherwise. */
-fun TransportConfig.leaked(): TransportConfig = LeakKitHooks.active?.wrap(this) ?: this
+/**
+ * This config, with the kit's tracked factory when the kit is on, and with the running test's failure ring ([evidenced]) when a
+ * runner began one; unchanged otherwise.
+ */
+fun TransportConfig.leaked(): TransportConfig = (LeakKitHooks.active?.wrap(this) ?: this).evidenced()
+
+/**
+ * This config telling the running test's [FailureRing] what its connections do: the layers the runner named, kept in the ring and
+ * written only if the test fails. Unchanged when no ring runs (a task that measures the production path, a target with no
+ * runner listener) and when it joined already.
+ */
+@OptIn(ExperimentalSansIoApi::class)
+fun TransportConfig.evidenced(): TransportConfig =
+    when (val ring = FailureRing.now()) {
+        is Ring.Off -> this
+        is Ring.On ->
+            if (observing.any { it is Observation.Kept && it.recorder === ring.recorder }) this else observe(ring.layers, ring.recorder)
+    }
 
 /** The memory a listener or a channel-lent connect is given in place of its default: a tracked factory when the kit is on, the default otherwise. */
 fun leakedMemory(): BufferFactory = LeakKitHooks.active?.memory() ?: TransportConfig.Default.bufferFactory
