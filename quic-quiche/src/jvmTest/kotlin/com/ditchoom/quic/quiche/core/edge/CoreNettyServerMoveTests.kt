@@ -25,7 +25,6 @@ import com.ditchoom.quic.read
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.tls.ApplicationProtocol
-import io.netty.handler.codec.quic.QuicPathEvent
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
