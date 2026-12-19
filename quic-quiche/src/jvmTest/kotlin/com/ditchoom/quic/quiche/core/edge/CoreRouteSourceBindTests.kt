@@ -11,17 +11,19 @@ import com.ditchoom.quic.quiche.UnresolvedRouteSourceException
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
-import com.ditchoom.quic.quiche.core.loop.JdkViewsMade
 import com.ditchoom.quic.quiche.core.loop.LoopIo
-import com.ditchoom.quic.quiche.core.loop.jdkViewsOf
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
 import com.ditchoom.quic.quiche.core.testing.FakeIo
+import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.SocketView
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.toPathKey
+import com.ditchoom.quic.quiche.link.jdkLinks
+import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.quiche.loadQuicheApi
+import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.udp.ERRNO_NOT_SURFACED
@@ -145,24 +147,32 @@ class CoreRouteSourceBindTests {
      * succeed. An unnamed bind lost about 29 of 2000 such draws on macOS to EADDRINUSE.
      */
     @Test
-    fun aSocketBoundToTheRouteSourceNeverLosesADrawToTheSocketsAlreadyHeldToThePeer() {
-        val io = LoopIo.Jdk((jdkViewsOf(jdkStackOfThisRuntime(), emptyList()) as JdkViewsMade.Made).views)
+    fun aSocketBoundToTheRouteSourceNeverLosesADrawToTheSocketsAlreadyHeldToThePeerOnTheJdkStack() =
+        neverLosesADraw(LoopIo { jdkLinks(jdkStackOfThisRuntime()) })
+
+    @Test
+    fun aSocketBoundToTheRouteSourceNeverLosesADrawToTheSocketsAlreadyHeldToThePeerOnTheNativeStack() {
+        assumeNativeStack()
+        neverLosesADraw(LoopIo(::nativeLinks))
+    }
+
+    private fun neverLosesADraw(io: LoopIo) {
         val bind = InetSocketAddress(LOOPBACK, 0).toPathKey()
         val peer = SocketPeer.Connected(InetSocketAddress(LOOPBACK, UNUSED_PORT).toPathKey())
-        val held = ArrayList<StackSocket.Jdk>(HELD)
+        val held = ArrayList<StackSocket>(HELD)
         try {
-            repeat(HELD) { held += openJdkSocket(io, bind, peer, SocketBuffers.Default, FirstPin.Default) }
+            repeat(HELD) { held += openLinkedSocket(io, bind, peer, SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default) }
             val lost = ArrayList<String>()
             repeat(DRAWS) {
                 try {
-                    closeJdkSocket(openJdkSocket(io, bind, peer, SocketBuffers.Default, FirstPin.Default).socket)
-                } catch (refused: java.io.IOException) {
+                    openLinkedSocket(io, bind, peer, SocketBuffers.Default, UdpBatching.Newest, FirstPin.Default).close()
+                } catch (refused: Exception) {
                     lost += refused.toString()
                 }
             }
             assertTrue(lost.isEmpty(), "${lost.size} of $DRAWS draws lost against the $HELD sockets held to the peer: ${lost.distinct()}")
         } finally {
-            held.forEach { closeJdkSocket(it.socket) }
+            held.forEach { it.close() }
         }
     }
 

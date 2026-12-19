@@ -35,6 +35,7 @@ import com.ditchoom.udp.Peering
 import com.ditchoom.udp.PortShare
 import com.ditchoom.udp.SocketBufferSizes
 import com.ditchoom.udp.UdpBatching
+import com.ditchoom.quic.tuning.UdpBatching as QuicBatching
 
 /** A client's, or a server's, socket on the native stack that is a link of the platform's engine, which the loop's poller watches by its descriptor. */
 @OptIn(InternalDatagramLoopApi::class)
@@ -44,6 +45,8 @@ internal class LinkedSocket(
     /** The peer every socket of this connection is connected to, as a second socket's spec names it; none for a server's any-peer socket. */
     val peer: SocketPeer,
     val buffers: SocketBuffers,
+    /** What the connection's options allow its sockets to batch. */
+    val batching: QuicBatching,
     /** The sockets are unconnected, naming [peer] on each send and dropping what arrives from any other address. */
     val clients: ClientSockets,
 )
@@ -58,10 +61,11 @@ internal fun openLinkedSocket(
     bind: PathKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
+    batching: QuicBatching,
     pin: FirstPin,
 ): StackSocket.Linked {
     val links = io.links()
-    val spec = specOf(bind, peer, buffers, links.clients, pin.binding())
+    val spec = specOf(bind, peer, buffers, links.clients, pin.binding(), batching)
     return when (val opened = links.engine.open(spec)) {
         is Opened.Refused -> raise(pin.openRefusedAs(opened.refusal), QuicCloseCircumstance.HandshakeFailed)
         is Opened.Link -> {
@@ -72,8 +76,8 @@ internal fun openLinkedSocket(
                     is GrantedSocketBuffers.NotReported -> buffers.receiveBytes to buffers.sendBytes
                 }
             StackSocket.Linked(
-                LinkedSocket(opened, links, peer, buffers, links.clients),
-                SocketBound(sourceOf(links, opened, bind, peer, buffers, spec.binding), GrantedBuffers(buffers, receive, send)),
+                LinkedSocket(opened, links, peer, buffers, batching, links.clients),
+                SocketBound(sourceOf(links, opened, bind, peer, buffers, batching, spec.binding), GrantedBuffers(buffers, receive, send)),
             )
         }
     }
@@ -91,13 +95,14 @@ private fun sourceOf(
     bind: PathKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
+    batching: QuicBatching,
     binding: NetworkBinding,
 ): PathKey {
     val local = opened.local.toPathKey()
     // A server's socket is bound where it was asked to be: no route picks its address.
     if (peer !is SocketPeer.Connected) return local
     if (links.clients != ClientSockets.UnconnectedNamingPeer || local.hi != 0L || local.lo != 0L) return local
-    val routed = links.engine.open(specOf(PathKey(bind.family, 0, bind.hi, bind.lo), peer, buffers, ClientSockets.ConnectedToPeer, binding))
+    val routed = links.engine.open(specOf(PathKey(bind.family, 0, bind.hi, bind.lo), peer, buffers, ClientSockets.ConnectedToPeer, binding, batching))
     if (routed !is Opened.Link) return local
     val source = routed.local.toPathKey()
     routed.link.close()
@@ -137,6 +142,7 @@ internal fun specOf(
     buffers: SocketBuffers,
     clients: ClientSockets,
     binding: NetworkBinding = NetworkBinding.DefaultRoute,
+    batching: QuicBatching = QuicBatching.Newest,
 ): LinkSpec =
     LinkSpec(
         local =
@@ -157,9 +163,18 @@ internal fun specOf(
         binding = binding,
         share = PortShare.Alone,
         buffers = SocketBufferSizes.Sized(send = buffers.sendBytes.bytes, receive = buffers.receiveBytes.bytes),
-        batching = UdpBatching.Newest,
+        batching = batching.toEngine(),
         fragmentation = Fragmentation.Never,
     )
+
+/** The engine's name for a batching the connection's options allow. */
+private fun QuicBatching.toEngine(): UdpBatching =
+    when (this) {
+        QuicBatching.Newest -> UdpBatching.Newest
+        QuicBatching.PublicCallsOnly -> UdpBatching.PublicCallsOnly
+        QuicBatching.WithoutSegments -> UdpBatching.WithoutSegments
+        QuicBatching.OneDatagramPerCall -> UdpBatching.OneDatagramPerCall
+    }
 
 /**
  * A second socket beside [this] one's carrying socket: a link of the same engine, bound to [bind]'s address on a port of its own, connected
@@ -173,8 +188,8 @@ private fun LinkedSocket.besideOn(
     when (peer) {
         is SocketPeer.Unconnected -> BesideLink.Unsupported
         is SocketPeer.Connected ->
-            when (val made = links.engine.open(specOf(bind, peer, buffers, clients, binding))) {
-                is Opened.Link -> BesideLink.Made(made, sourceOf(links, made, bind, peer, buffers, binding))
+            when (val made = links.engine.open(specOf(bind, peer, buffers, clients, binding, batching))) {
+                is Opened.Link -> BesideLink.Made(made, sourceOf(links, made, bind, peer, buffers, batching, binding))
                 is Opened.Refused ->
                     when (made.refusal) {
                         is DatagramRefusal.Pin.Unpinnable -> BesideLink.Unpinnable

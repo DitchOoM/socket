@@ -9,6 +9,7 @@ import com.ditchoom.quic.quiche.core.sched.callerLanesOf
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.toPathKey
+import com.ditchoom.quic.tuning.UdpBatching
 
 /** Where a server's datagrams come from: a socket it binds and owns, or a channel the caller lent and keeps. */
 internal sealed interface ServerPort {
@@ -33,11 +34,12 @@ internal fun ServerPort.localKey(): PathKey =
 internal fun ServerPort.open(
     io: LoopIo,
     buffers: SocketBuffers,
+    ceiling: UdpBatching,
     factory: BufferFactory,
 ): StackSocket =
     when (this) {
         is ServerPort.Bound ->
-            openLinkedSocket(io, bind, SocketPeer.Unconnected, buffers, FirstPin.Default)
+            openLinkedSocket(io, bind, SocketPeer.Unconnected, buffers, ceiling, FirstPin.Default)
         is ServerPort.Lent -> StackSocket.Lent(channel, LentPeers.Every, channel.local.toPathKey(), factory)
     }
 

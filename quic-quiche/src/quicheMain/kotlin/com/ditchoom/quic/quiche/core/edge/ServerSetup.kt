@@ -139,7 +139,7 @@ internal class ServerSetup(
         val quicheConfig = api.configNew(QUIC_V1)
         moved(SetupOwner.Configured(memory, poller, quicheConfig))
         configureServer(api, quicheConfig, tls, options, factory, handshake, ceiling)
-        val socket = port.open(loopIo, buffers, factory)
+        val socket = port.open(loopIo, buffers, batching, factory)
         val socketIo =
             socket.ioOf(
                 SocketRole.Server(SlabSource(limits, factory).also { memory.alsoReleases(it::free) }),
