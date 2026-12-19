@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.IpAddress
@@ -70,7 +71,7 @@ class UdpJvmConformanceTests {
                 // read regardless of how many distinct destinations there are — no 1-entry cache needed.
                 val a = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 try {
-                    val peers = (0 until 64).map { UdpSocket.resolve("127.0.0.1", 20_000 + it) }
+                    val peers = (0 until 64).map { UdpSocket.resolve(Host("127.0.0.1"), Port(20_000 + it)) }
                     // All extractions hit the InternedJvmSocketAddress fast path (no exception, no DNS).
                     peers.forEach { assertIs<InternedJvmSocketAddress>(it) }
                     // And sending to each distinct (unbound) peer is a non-throwing drop.

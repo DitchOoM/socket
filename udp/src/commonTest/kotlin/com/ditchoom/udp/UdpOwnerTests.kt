@@ -118,7 +118,7 @@ class UdpOwnerTests {
     fun aLinkOpensWhereThePlatformHasAnEngineAndEndsWithItsOwner() =
         runTest {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val opened = owner.openDatagramLink(PeerKey.v4(0, 0x7F000001L))
+            val opened = owner.openDatagramLink(BindTo.loopback(LocalPort.Ephemeral))
             val link = okOf(opened)
             if (link == null) {
                 // Apple and the browser have no datagram engine: the open says so, and nothing is held.

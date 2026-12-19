@@ -38,8 +38,7 @@ class UdpBindErrorTests {
 
             val bindFailure = assertIs<UdpBindException>(refused, "a refused bind must be typed; got $refused")
             assertEquals(UdpBindError.AddressInUse(hostErrno(linux = 98, darwin = 48, windows = 10048)), bindFailure.error)
-            assertEquals("127.0.0.1", bindFailure.host)
-            assertEquals(port, bindFailure.port)
+            assertEquals(BindTo.at(IpAddress("127.0.0.1"), LocalPort.At(Port(port))), bindFailure.at)
         }
 
     @Test

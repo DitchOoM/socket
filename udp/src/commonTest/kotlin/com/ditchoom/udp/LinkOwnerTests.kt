@@ -8,6 +8,8 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -57,7 +59,7 @@ class LinkOwnerTests {
     private val config = clock.config().withBufferFactory(BufferFactory.Default)
     private val net = VirtualDatagramNet(BufferFactory.Default)
 
-    private fun end(n: Int) = PeerKey.v4(4000 + n, 0x7F000001L)
+    private fun end(n: Int) = BindTo.loopback(Port(4000 + n))
 
     private fun payload(text: String): PlatformBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 

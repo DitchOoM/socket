@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
@@ -40,7 +42,16 @@ class MulticastConformanceTests {
         opened.clear()
     }
 
-    private suspend fun bindMc(port: Int): MulticastDatagramChannel = UdpSocket.bindMulticast(port, IpFamily.V4).also { opened.add(it) }
+    /** A port nothing holds right now: multicast binds a named port, and a test that wants any asks for one first. */
+    private suspend fun freePort(): Port {
+        val probe = UdpSocket.bind(BindTo.loopback(LocalPort.Ephemeral))
+        val port = probe.localAddress.port
+        probe.close()
+        return port
+    }
+
+    private suspend fun bindMc(port: Int): MulticastDatagramChannel =
+        UdpSocket.bindMulticast(if (port == 0) freePort() else Port(port), IpFamily.V4).also { opened.add(it) }
 
     private fun payload(text: String): ReadBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
@@ -165,7 +176,7 @@ class MulticastConformanceTests {
                 usableMulticastInterface(wantV6 = true) ?: return@mcTest logSkip("no IPv6 multicast interface for e2e")
             val iface = MulticastInterface.ByName(nif.name)
             // Port 0, for the reason given on the IPv4 test above.
-            val receiver = UdpSocket.bindMulticast(0, IpFamily.V6).also { opened.add(it) }
+            val receiver = UdpSocket.bindMulticast(freePort(), IpFamily.V6).also { opened.add(it) }
             val port = receiver.localAddress.port.number
             val group = UdpSocket.resolve(Host("ff02::114"), Port(port)) // an unassigned link-local group, same-host scope
             try {
@@ -174,7 +185,7 @@ class MulticastConformanceTests {
                 return@mcTest logSkip("IPv6 join failed on ${nif.name}: ${e.message}")
             }
 
-            val sender = UdpSocket.bindMulticast(0, IpFamily.V6).also { opened.add(it) }
+            val sender = UdpSocket.bindMulticast(freePort(), IpFamily.V6).also { opened.add(it) }
             runCatching { sender.setOutboundInterface(iface) }
             sender.setTimeToLive(1)
             sender.setLoopbackEnabled(true)

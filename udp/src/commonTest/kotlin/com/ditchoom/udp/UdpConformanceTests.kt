@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.IpAddress
@@ -126,7 +127,7 @@ class UdpConformanceTests {
         udpTest {
             val server = bind()
             // Connect a client to the server's address; the destination-free send targets the fixed peer.
-            val client = UdpSocket.connect("127.0.0.1", server.addr().port.number, "127.0.0.1", 0).also { opened.add(it) }
+            val client = UdpSocket.connect(Dial.loopback(server.addr().port), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also { opened.add(it) }
             client.send(payload("ping")) // connected: routes to the fixed peer (server)
             val atServer = assertIs<DatagramReadResult.Received>(server.recv()).datagram
             assertEquals("ping", atServer.payload.readByteArray(atServer.payload.remaining()).decodeToString())
