@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Port

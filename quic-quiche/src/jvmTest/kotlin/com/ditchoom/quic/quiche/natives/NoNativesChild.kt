@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.natives
 
+import com.ditchoom.address.Dial
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
