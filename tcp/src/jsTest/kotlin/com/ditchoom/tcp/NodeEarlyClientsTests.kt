@@ -129,7 +129,7 @@ class NodeEarlyClientsTests {
     private class Bound(
         val server: NodeTcpListener,
         val accepted: Flow<TcpConnection>,
-        val client: TransportConfig,
+        val client: TcpConfig,
         val spy: AcceptSpy,
     ) {
         private val scope = CoroutineScope(SupervisorJob())
@@ -162,7 +162,7 @@ class NodeEarlyClientsTests {
         tls: Boolean,
         backlog: Int = 0,
     ): Bound {
-        val config = if (tls) TcpConfig.server(TransportConfig.Default.leaked(), tls = testServerTls()) else TransportConfig.Default.leaked()
+        val config = TcpConfig.server(TransportConfig.Default.leaked(), tls = if (tls) testServerTls() else ServerTls.Plaintext)
         val server = NodeTcpListener(config)
         val accepted =
             server.bind(
@@ -179,7 +179,7 @@ class NodeEarlyClientsTests {
             )
         val base = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
         val spy = AcceptSpy(server.port().number, if (tls) "secureConnection" else "connection")
-        return Bound(server, accepted, if (tls) TcpConfig.client(base, tls = TlsConfig.Insecure) else base, spy)
+        return Bound(server, accepted, TcpConfig.client(base, tls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext), spy)
     }
 
     private suspend fun earlyInOrder(tls: Boolean) {
