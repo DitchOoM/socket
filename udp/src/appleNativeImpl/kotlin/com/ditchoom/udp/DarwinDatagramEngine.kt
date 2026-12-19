@@ -3,7 +3,6 @@
     InternalSocketApi::class,
     InternalDatagramLoopApi::class,
     ExperimentalSansIoApi::class,
-    ExperimentalForeignApi::class,
 )
 
 package com.ditchoom.udp
