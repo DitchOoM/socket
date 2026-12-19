@@ -32,6 +32,7 @@ import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Shared **W3C `serverCertificateHashes` leaf-hash pinning + certificate-constraint** test suite. Exercises the full
@@ -118,8 +119,7 @@ abstract class QuicCertificateHashPinningTestSuite {
                         assertNull(
                             connectQuic(
                                 Quiche,
-                                "127.0.0.1",
-                                listener.port,
+                                Dial("127.0.0.1", listener.port),
                                 TEST_ALPN,
                                 pinned,
                                 within(10.seconds.scaled),
@@ -182,8 +182,7 @@ abstract class QuicCertificateHashPinningTestSuite {
                                 val connect =
                                     connectQuic(
                                         Quiche,
-                                        "127.0.0.1",
-                                        listener.port,
+                                        Dial("127.0.0.1", listener.port),
                                         TEST_ALPN,
                                         pinned,
                                         within(10.seconds.scaled),
@@ -245,7 +244,7 @@ abstract class QuicCertificateHashPinningTestSuite {
         expected: (CertificateHashPinningFailure) -> Unit,
     ) {
         var blockRan = false
-        val connect = connectQuic(Quiche, "127.0.0.1", port, TEST_ALPN, pinned, within(10.seconds.scaled)) { blockRan = true }
+        val connect = connectQuic(Quiche, Dial("127.0.0.1", port), TEST_ALPN, pinned, within(10.seconds.scaled)) { blockRan = true }
         val refused = assertIs<Untrusted>(connect.failure(), "$case must refuse the server")
         expected(assertIs<TrustFailure.Pin>(refused.why, "$case: refused by its pin").failure)
         assertEquals(false, blockRan, "$case: a refused server is never handed to the caller")

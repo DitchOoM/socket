@@ -51,6 +51,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
+import com.ditchoom.address.Dial
 
 /**
  * W6 validation of the consumer-facing harness control plane: `withNetworkHarness`
@@ -73,7 +74,7 @@ abstract class NetworkHarnessTestSuite {
         endpoint: HarnessEndpoint,
         payload: String,
     ): String =
-        connectTcp(endpoint.host, endpoint.port, TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
+        connectTcp(Dial(endpoint.host, endpoint.port), TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
             val socket = this
             socket.writeString(payload, Charset.UTF8, 5.seconds.scaled)
             socket.readText(5.seconds.scaled)
@@ -174,14 +175,13 @@ abstract class NetworkHarnessTestSuite {
                     val config = TransportConfig.Default.withNoDelay().withConnectTimeout(5.seconds.scaled)
                     val refused =
                         connectTcp(
-                            ep.host,
-                            ep.port,
+                            Dial(ep.host, ep.port),
                             config.withTls(TlsConfig.Default),
                         ) { fail("the handshake must fail") }
                     refused.fold({ fail("connected to an expired certificate") }, { why -> assertIs<Untrusted>(why) })
                     // The valid vhost speaks TLS; TlsConfig.Insecure completes the handshake without CA setup.
                     val validEp = tls(TlsScenario.VALID)
-                    connectTcp(validEp.host, validEp.port, config.withTls(TlsConfig.Insecure)) {
+                    connectTcp(Dial(validEp.host, validEp.port), config.withTls(TlsConfig.Insecure)) {
                         assertTrue(isOpen, "tls(VALID) + TlsConfig.Insecure should complete the handshake")
                         assertIs<Tls.Negotiated>(tls)
                     }.orReturn { error("no connection: $it") }
@@ -218,8 +218,7 @@ abstract class NetworkHarnessTestSuite {
                     val connect =
                         connectQuic(
                             Quiche,
-                            ep.host,
-                            ep.port,
+                            Dial(ep.host, ep.port),
                             TEST_ALPN,
                             QuicOptions.Default
                                 .withPeerVerification(
@@ -271,7 +270,7 @@ abstract class NetworkHarnessTestSuite {
                             return@withNetworkHarness
                         }
                     assertTrue(rst() == ep, "rst() must resolve the manifest's rst endpoint")
-                    connectTcp(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
+                    connectTcp(Dial(ep.host, ep.port), TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
                         coroutineScope {
                             // Park the read; UNDISPATCHED runs it up to the kernel-side read before returning.
                             val readResult =
@@ -328,7 +327,7 @@ abstract class NetworkHarnessTestSuite {
                         val deadline = 2.seconds.scaled
                         // A connect that hits its own deadline answers Unreachable(Timeout); a completed connect, or any
                         // other failure (NoRouteToHost from a blackhole that stopped answering ARP, PR #501), fails.
-                        connectTcp(ep.host, ep.port, TransportConfig.Default.withConnectTimeout(deadline)) {
+                        connectTcp(Dial(ep.host, ep.port), TransportConfig.Default.withConnectTimeout(deadline)) {
                             // unreachable: the SYN-ACK is dropped, connect times out
                         }.fold(
                             ok = {

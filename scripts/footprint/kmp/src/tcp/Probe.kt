@@ -9,10 +9,11 @@ import com.ditchoom.tcp.connectTcp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.ditchoom.address.Dial
 
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        connectTcp(s, n) {
+        connectTcp(Dial(s, n)) {
             val b = BufferFactory.Default.allocate(64.bytes)
             b.writeInt(n)
             b.resetForRead()

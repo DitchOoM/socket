@@ -32,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
+import com.ditchoom.address.Dial
 
 /**
  * The consumer [Http] client's cost per request against an external HTTP/1.1 server, driven as the Android Cronet
@@ -78,7 +79,7 @@ fun main(args: Array<String>) {
     val caller: CoroutineDispatcher = if (count) callerCounting else callerCounting.inner
     val http =
         ConnectionScope(CoroutineScope(SupervisorJob())).http(
-            TcpConnection.transport(host, port, TransportConfig.Default.withIo(IoTuning.Default.withNoDelay())),
+            TcpConnection.transport(Dial(host, port), TransportConfig.Default.withIo(IoTuning.Default.withNoDelay())),
             Authority(if (':' in host) "[$host]:$port" else "$host:$port"),
             BufferFactory.Default,
             HttpSettings.Default.withDispatcher(pool),

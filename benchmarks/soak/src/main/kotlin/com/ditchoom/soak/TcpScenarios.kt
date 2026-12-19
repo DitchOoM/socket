@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ThreadLocalRandom
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -137,7 +138,7 @@ class TcpSide(
 
     suspend fun dial(): TcpConnection? {
         var got: TcpConnection? = null
-        val r = deadlined("$kind connect", 10.seconds) { tcpOwner.connectTcp("127.0.0.1", port, cfg) }
+        val r = deadlined("$kind connect", 10.seconds) { tcpOwner.connectTcp(Dial("127.0.0.1", port), cfg) }
         r.fold({ got = it }, { f ->
             Stats.add("cli.$kind.connectFailed.${why(f)}")
             ConnectLog.add(kind, f.toString())

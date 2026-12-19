@@ -43,6 +43,7 @@ import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.linkEnd
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
+import com.ditchoom.address.Dial
 
 /**
  * A sans-io [Transport] over this platform's client socket: every [Transport.run] dials [host]:[port] with [config] (TLS
@@ -51,7 +52,7 @@ import kotlin.time.Duration
  *
  * ```
  * val session = Session(LineMachines(), Limits.Default, Reconnect.with(Reconnect.Exponential))
- * val closed = session.runOn(TcpConnection.transport("example.com", 7000, TransportConfig.Default))
+ * val closed = session.runOn(TcpConnection.transport(Dial("example.com", 7000), TransportConfig.Default))
  * ```
  *
  * While the session waits to dial again, the transport waits on [TransportConfig.redialHints]: the plan's backoff alone by

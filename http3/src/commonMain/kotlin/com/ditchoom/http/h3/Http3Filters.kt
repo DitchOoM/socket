@@ -2,6 +2,8 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
 
 /*
  * Composable server-side middleware for bindHttp3, in the http4k `Filter` style but fitted to
@@ -21,7 +23,7 @@ import com.ditchoom.http.h3.server.bindHttp3
  *       else next(this)
  *   } }
  *
- *   bindHttp3(Quiche, ..., onRequest = timing.then(requireApiKey).then { response.send(200) }) { ... }
+ *   bindHttp3(Quiche, ..., at = BindTo.Ephemeral, onRequest = timing.then(requireApiKey).then { response.send(200) }) { ... }
  *
  * Because handlers write to Http3ServerExchange.response IMPERATIVELY (zero-copy — there is no
  * materialized response *value* to transform), a filter runs *around* the inner handler. It can act

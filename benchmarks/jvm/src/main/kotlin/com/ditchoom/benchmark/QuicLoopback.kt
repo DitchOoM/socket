@@ -43,6 +43,9 @@ import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /** A stream whose first byte is this is echoed; any other stream is drained and answered with FIN alone. */
 internal const val ECHO_MARKER: Byte = 'E'.code.toByte()
@@ -75,7 +78,7 @@ internal class QuicLoopback : AutoCloseable {
         thread(name = "quic-loopback", isDaemon = true) {
             try {
                 runBlocking(Dispatchers.IO) {
-                    bindQuic(Quiche, 0, QuicLoopback.ALPN, tlsConfig(), OPTIONS, "127.0.0.1") {
+                    bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), QuicLoopback.ALPN, tlsConfig(), OPTIONS) {
                         val listener = this
                         val serving = launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
                         val port = listener.port
@@ -99,7 +102,7 @@ internal class QuicLoopback : AutoCloseable {
         port: Int,
         handed: CompletableDeferred<QuicConnection>,
     ) {
-        connectQuic(Quiche, "127.0.0.1", port, QuicLoopback.ALPN, OPTIONS, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
+        connectQuic(Quiche, Dial("127.0.0.1", port), QuicLoopback.ALPN, OPTIONS, TransportConfig.Default.withConnectTimeout(IO_TIMEOUT)) {
             val it = this
             handed.complete(it)
             stop.await()

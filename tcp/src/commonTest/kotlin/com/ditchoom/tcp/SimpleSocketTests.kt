@@ -43,6 +43,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 class SimpleSocketTests {
     /**
@@ -140,7 +141,7 @@ class SimpleSocketTests {
                     }
                 }
             repeat(clientCount) { index ->
-                connectTcp(LOOPBACK_V4, server.port()) {
+                connectTcp(Dial(LOOPBACK_V4, server.port())) {
                     val clientToServer = this
                     clientToServer.writeString(index.toString())
                     val read = clientToServer.readString()

@@ -24,6 +24,7 @@ import kotlinx.coroutines.yield
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.testkit.testTimeScale as testkitTimeScale
+import com.ditchoom.address.Dial
 
 /**
  * A QUIC test body on `Dispatchers.Default` with real time, bounded by [timeout] scaled by [testTimeScale]. It runs
@@ -157,7 +158,7 @@ internal suspend fun withLiveQuicConnection(
     reason: String = "connection never came up live (drain-storm wedge)",
     session: suspend (connection: QuicConnection, confirmLive: () -> Unit) -> Unit,
 ) = withLiveAttempts(timeout, attempts, reason) { confirmLive ->
-    connectQuic(Quiche, hostname, port, TEST_ALPN, quicOptions, within(timeout)) { session(this, confirmLive) }
+    connectQuic(Quiche, Dial(hostname, port), TEST_ALPN, quicOptions, within(timeout)) { session(this, confirmLive) }
 }
 
 /**
@@ -224,7 +225,7 @@ internal suspend fun withTracedQuicConnection(
     val traced = quicOptions.withTrace(Tracing.Captured(QuicTraceCapture(sink = TraceSink { traceLines.trySend(it.toString()) })))
     val failure: Throwable =
         try {
-            connectQuic(Quiche, hostname, port, TEST_ALPN, traced, within(timeout.scaled)) { block(this) }
+            connectQuic(Quiche, Dial(hostname, port), TEST_ALPN, traced, within(timeout.scaled)) { block(this) }
                 .fold({ return }, { AssertionError("not connected: $it") })
         } catch (t: Throwable) {
             t

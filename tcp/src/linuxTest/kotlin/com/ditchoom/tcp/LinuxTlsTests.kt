@@ -10,6 +10,7 @@ import com.ditchoom.transport.writeString
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Linux-specific TLS tests.
@@ -21,8 +22,7 @@ class LinuxTlsTests {
             // Verify that TLS connections work (implicitly tests CA loading succeeds)
             // If CA loading threw an exception, this test would fail
             connectTcp(
-                "www.google.com",
-                443,
+                Dial("www.google.com", 443),
                 (
                     TransportConfig.Default
                         .leaked()

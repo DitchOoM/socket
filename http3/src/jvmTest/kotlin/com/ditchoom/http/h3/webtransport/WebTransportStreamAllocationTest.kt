@@ -49,6 +49,9 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /**
  * What a WebTransport session's stream allocates on the caller's thread, on a real connection, beside the core's own
@@ -183,11 +186,10 @@ class WebTransportStreamAllocationTest {
                     val listener =
                         bindQuic(
                             Quiche,
-                            0,
+                            BindTo.loopback(LocalPort.Ephemeral),
                             Alpn("w2"),
                             tlsConfig(),
                             options,
-                            "127.0.0.1",
                         ).getOrElse { fail("not serving: $it") }
                     val done = CompletableDeferred<Unit>()
                     val serving =
@@ -199,7 +201,7 @@ class WebTransportStreamAllocationTest {
                             }
                         }
                     try {
-                        connectQuic(Quiche, "127.0.0.1", listener.port, Alpn("w2"), options) {
+                        connectQuic(Quiche, Dial("127.0.0.1", listener.port), Alpn("w2"), options) {
                             val connection = this
                             val link = QuicLink(connection, TransportConfig.Default)
                             val table = WebTransportSessions(WebTransportSessionLimit.WithoutFlowControl, link)

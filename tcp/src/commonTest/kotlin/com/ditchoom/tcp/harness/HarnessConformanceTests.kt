@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Phase 1 conformance suite: tests that talk to the local docker-compose
@@ -39,7 +40,7 @@ class HarnessConformanceTests {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val payload = "harness-echo-roundtrip"
             val echoed =
-                connectTcp(harnessHost(), HarnessConfig.echoPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                connectTcp(Dial(harnessHost(), HarnessConfig.echoPort), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                     val socket = this
                     socket.writeString(payload, Charset.UTF8, 2.seconds)
                     val buf = socket.readBuffer(2.seconds)
@@ -63,7 +64,7 @@ class HarnessConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val prefix =
-                connectTcp(harnessHost(), HarnessConfig.httpPort, TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
+                connectTcp(Dial(harnessHost(), HarnessConfig.httpPort), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                     val socket = this
                     val request =
                         "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"

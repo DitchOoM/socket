@@ -31,6 +31,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 
 /**
  * The single, immutable, injected-once configuration of a connection. Start from [Default] and change what differs with
@@ -38,7 +41,7 @@ import kotlin.time.Duration.Companion.seconds
  *
  * ```
  * val config = TransportConfig.Default.withTls(TlsConfig.Default).withConnectTimeout(5.seconds).withNoDelay()
- * connectTcp("example.com", 443, config) { … }
+ * connectTcp(Dial("example.com", 443), config) { … }
  * ```
  *
  * - [bufferFactory]: how read buffers are allocated (platform-aware default).
@@ -358,7 +361,7 @@ class TransportConfig private constructor(
      * that finds the limit below [LOW_DESCRIPTOR_LIMIT] tells the observer a [DescriptorLimitLow].
      *
      * ```
-     * bindTcp(7000, TransportConfig.Default.withDescriptorLimit(DescriptorLimitPolicy.LeaveAsIs))
+     * bindTcp(BindTo.anyAddress(Port(7000)), TransportConfig.Default.withDescriptorLimit(DescriptorLimitPolicy.LeaveAsIs))
      * ```
      */
     fun withDescriptorLimit(policy: DescriptorLimitPolicy): TransportConfig = with(descriptorLimit = policy)

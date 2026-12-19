@@ -41,6 +41,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * [QuicOptions.serverCertVerifiers], against a real server on every quiche backend:
@@ -124,7 +125,7 @@ abstract class ServerCertVerifierTestSuite {
                             )
                         var blockRan = false
                         val connect =
-                            connectQuic(Quiche, "127.0.0.1", listener.port, TEST_ALPN, verifying, within(10.seconds.scaled)) {
+                            connectQuic(Quiche, Dial("127.0.0.1", listener.port), TEST_ALPN, verifying, within(10.seconds.scaled)) {
                                 blockRan =
                                     true
                             }
@@ -159,7 +160,7 @@ abstract class ServerCertVerifierTestSuite {
                                 ),
                             )
                         val connect =
-                            connectQuic(Quiche, "127.0.0.1", listener.port, TEST_ALPN, rejecting, within(10.seconds.scaled)) {
+                            connectQuic(Quiche, Dial("127.0.0.1", listener.port), TEST_ALPN, rejecting, within(10.seconds.scaled)) {
                                 blockRan =
                                     true
                             }
@@ -200,8 +201,7 @@ abstract class ServerCertVerifierTestSuite {
                         val connect =
                             connectQuic(
                                 Quiche,
-                                "127.0.0.1",
-                                listener.port,
+                                Dial("127.0.0.1", listener.port),
                                 TEST_ALPN,
                                 additive,
                                 within(10.seconds.scaled),

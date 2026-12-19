@@ -20,6 +20,7 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.address.Dial
 
 /**
  * What one TLS handshake with this library's own server allocates and takes, over loopback with this library's own client
@@ -34,7 +35,7 @@ class AppleServerHandshakeGates {
         runBlocking {
             withTlsServer(AppleServerHandshakeGates::class) { port ->
                 suspend fun handshake() {
-                    connectTcp("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                    connectTcp(Dial("127.0.0.1", port), TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                         writeString("x")
                         assertTrue(readString(deadline = 10.seconds) == "x")
                     }.orReturn { error("no connection: $it") }
@@ -54,7 +55,7 @@ class AppleServerHandshakeGates {
                 )
                 // wall: 2000 echoes of 1 byte on one connection, the JVM perf test's round-trip figure
                 val trips = LongArray(TRIPS)
-                connectTcp("127.0.0.1", port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                connectTcp(Dial("127.0.0.1", port), TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                     for (i in 0 until TRIPS) {
                         val began = TimeSource.Monotonic.markNow()
                         writeString("x")

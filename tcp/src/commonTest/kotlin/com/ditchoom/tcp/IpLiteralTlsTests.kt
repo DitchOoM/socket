@@ -29,6 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * A TLS client dialling an IP literal: it sends no SNI (RFC 6066 section 3 allows a DNS name only, and a JSSE server answers
@@ -96,7 +97,7 @@ class IpLiteralTlsTests {
                         .leaked()
                         .withConnectTimeout(10.seconds)
                         .withTls(TlsConfig.Insecure)
-                connectTcp("127.0.0.1", server.port, config) {
+                connectTcp(Dial("127.0.0.1", server.port), config) {
                     writeString("hi")
                 }.orReturn { error("no connection: $it") }
             } finally {
@@ -177,7 +178,7 @@ class IpLiteralTlsTests {
                             .withTls(TlsConfig.Insecure)
                             .withNameResolution(anyNameIsLoopback(TlsConfig.Insecure).nameResolution)
                     // The server never answers, so the handshake fails; what it received is the point.
-                    connectTcp(host, server.port, config) { }
+                    connectTcp(Dial(host, server.port), config) { }
                     parseServerName(withTimeout(10.seconds) { hello.await() }.toByteArray())
                 } finally {
                     serving.cancelAndJoin()

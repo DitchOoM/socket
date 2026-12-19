@@ -20,6 +20,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.fail
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /** JS has no QUIC: every entry point is refused with [QuicRefusal.Platform.NoQuic], typed, before anything opens. */
 class JsQuicRefusalTests {
@@ -40,8 +43,7 @@ class JsQuicRefusalTests {
             val why =
                 connectQuic(
                     Quiche,
-                    "localhost",
-                    4433,
+                    Dial("localhost", 4433),
                     Alpn("test"),
                 ) { ran = true }
                     .fold({ fail("connected on JS") }, { it })
@@ -52,7 +54,7 @@ class JsQuicRefusalTests {
     @Test
     fun aBindIsRefusedAsAValue() =
         recordedTest {
-            val why = connectionScope { bindQuic(Quiche, 0, Alpn("test"), tls) }.fold({ fail("bound on JS") }, { it })
+            val why = connectionScope { bindQuic(Quiche, BindTo.Ephemeral, Alpn("test"), tls) }.fold({ fail("bound on JS") }, { it })
             assertEquals<QuicRefusal>(QuicRefusal.Platform.NoQuic, assertIs<QuicRejected>(why).refusal)
         }
 }

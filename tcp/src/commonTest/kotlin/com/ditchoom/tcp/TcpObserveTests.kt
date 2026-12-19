@@ -76,6 +76,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /** What a config's `observe` calls keep of a session over a real loopback socket, at which level, and what they never keep. */
 class TcpObserveTests {
@@ -89,7 +90,7 @@ class TcpObserveTests {
             val serving = launch { server.serve { echoUntilEnd() } }
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
-            val closed = async(Dispatchers.Default) { session.runOn(TcpConnection.transport("localhost", server.port, config)) }
+            val closed = async(Dispatchers.Default) { session.runOn(TcpConnection.transport(Dial("localhost", server.port), config)) }
             session.send(frames, body(secretBody))
             withTimeout(20.seconds) { frames.received.receive() }
             session.finish(frames)
@@ -226,7 +227,7 @@ class TcpObserveTests {
                 val frames = Frames()
                 val session = Session(frames, Limits.Default, Reconnect.Never)
                 val closed =
-                    async(Dispatchers.Default) { session.runOn(TcpConnection.transport("localhost", server.port, TransportConfig.Default)) }
+                    async(Dispatchers.Default) { session.runOn(TcpConnection.transport(Dial("localhost", server.port), TransportConfig.Default)) }
                 session.send(frames, body(secretBody))
                 withTimeout(20.seconds) { frames.received.receive() }
                 session.finish(frames)

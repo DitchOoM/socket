@@ -29,6 +29,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.ditchoom.address.Dial
 
 /**
  * The generated client against a real HTTP/1.1 server (the JDK's) over a real TCP socket: what the processor writes,
@@ -53,7 +54,7 @@ class GeneratedClientTest {
         }
     private val http =
         ConnectionScope(CoroutineScope(SupervisorJob())).http(
-            TcpConnection.transport("127.0.0.1", server.address.port, TransportConfig.Default),
+            TcpConnection.transport(Dial("127.0.0.1", server.address.port), TransportConfig.Default),
             Authority("127.0.0.1:${server.address.port}"),
             BufferFactory.managed(),
         )

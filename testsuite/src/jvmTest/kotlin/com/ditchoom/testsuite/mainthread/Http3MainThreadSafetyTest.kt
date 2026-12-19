@@ -17,6 +17,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
+import com.ditchoom.http.Origin
 
 /** An HTTP/3 server and a GET against it, both from the main-like thread, in a JVM that has never used QUIC. */
 class Http3MainThreadSafetyTest {
@@ -29,15 +32,15 @@ class Http3MainThreadSafetyTest {
         runOnMainLike {
             bindHttp3(
                 Quiche,
-                port = 0,
                 tls = QuicFixtures.tlsConfig(),
+                at = BindTo.Ephemeral,
                 quicOptions = options,
                 config = transport,
                 onRequest = { response.send(204) },
             ) {
                 assertOnMainLike("bindHttp3 bind")
                 val status =
-                    connectHttp3(Quiche, "localhost", port, options, transport.withConnectTimeout(10.seconds)) {
+                    connectHttp3(Quiche, Origin.Https("localhost", port), options, transport.withConnectTimeout(10.seconds)) {
                         assertOnMainLike("connectHttp3")
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         assertOnMainLike("request")

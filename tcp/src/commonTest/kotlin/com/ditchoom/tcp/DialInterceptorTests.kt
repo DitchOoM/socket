@@ -57,6 +57,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * `TransportConfig.withInterceptor` on a TCP dial: the interceptor wraps the dial, once per dial and never per read or
@@ -122,7 +123,7 @@ class DialInterceptorTests {
                             }
                         }
                     val end =
-                        connectTcp(LOOPBACK_V4, server.port, TransportConfig.Default.leaked().withInterceptor(probe)) { readEach { } }
+                        connectTcp(Dial(LOOPBACK_V4, server.port), TransportConfig.Default.leaked().withInterceptor(probe)) { readEach { } }
                             .orReturn { fail("not connected: $it") }
                     assertSame(End.PeerFinished, end)
                     serving.cancelAndJoin()
@@ -154,8 +155,7 @@ class DialInterceptorTests {
                 coroutineScope {
                     val serving = launch { server.serve { readString(deadline = 5.seconds) } }
                     connectTcp(
-                        LOOPBACK_V4,
-                        server.port,
+                        Dial(LOOPBACK_V4, server.port),
                         TransportConfig.Default
                             .leaked()
                             .withTls(TlsConfig.Insecure)
@@ -267,7 +267,7 @@ class DialInterceptorTests {
                     .withConnectTimeout(2.seconds)
                     .withInterceptor(inner)
                     .withInterceptor(retry(quick.withBudget(quick.budget.withMinimum(10)), MonotonicClock))
-            val closed = session.runOn(TcpConnection.transport(LOOPBACK_V4, REFUSED_PORT, config))
+            val closed = session.runOn(TcpConnection.transport(Dial(LOOPBACK_V4, REFUSED_PORT), config))
             assertSame(ConnectionFailureReason.Refused, assertIs<Unreachable>(closed.last, "was ${closed.last}").why)
             assertEquals(6, inner.runs, "two session dials, each retried to three attempts")
         }

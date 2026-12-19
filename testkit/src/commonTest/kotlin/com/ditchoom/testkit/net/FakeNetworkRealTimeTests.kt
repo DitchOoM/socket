@@ -22,6 +22,9 @@ import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 
 class FakeNetworkRealTimeTests {
     @Test
@@ -32,7 +35,7 @@ class FakeNetworkRealTimeTests {
             val bound = CompletableDeferred<Unit>()
             net.host("echo.test") {
                 launch {
-                    bindTcp(9000, config) {
+                    bindTcp(BindTo.anyAddress(Port(9000)), config) {
                         bound.complete(Unit)
                         serve {
                             readEach {
@@ -51,7 +54,7 @@ class FakeNetworkRealTimeTests {
             backgroundScope.launch { delay(FAR_TIMER_MILLIS) }
             withContext(Dispatchers.Default) { delay(20.milliseconds) }
             val answer =
-                connectTcp("echo.test", 9000, config) {
+                connectTcp(Dial("echo.test", 9000), config) {
                     val ping = BufferFactory.Default.allocate(8.bytes)
                     ping.writeText("ping")
                     ping.resetForRead()

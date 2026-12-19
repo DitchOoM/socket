@@ -58,6 +58,10 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 
 /**
  * What a QUIC connection tells of one exchange at Debug, from both ends: each fact belongs to the layer of the connection it is
@@ -99,12 +103,11 @@ class QuicFactsTests {
             val read = CompletableDeferred<Unit>()
             bindQuic(
                 Quiche,
-                0,
+                BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                 ALPN,
                 platformTlsConfig(),
                 options,
-                LOOPBACK,
-                TransportConfig.Default.observe(AllLayers.Debug, serverTap.observer),
+                config = TransportConfig.Default.observe(AllLayers.Debug, serverTap.observer),
             ) {
                 val serving =
                     launch {
@@ -123,8 +126,7 @@ class QuicFactsTests {
                     }
                 connectQuic(
                     Quiche,
-                    LOOPBACK,
-                    port,
+                    Dial(LOOPBACK, port),
                     ALPN,
                     options,
                     TransportConfig.Default.observe(AllLayers.Debug, clientTap.observer),

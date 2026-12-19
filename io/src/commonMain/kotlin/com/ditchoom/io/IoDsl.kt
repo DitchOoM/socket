@@ -1,13 +1,15 @@
 package com.ditchoom.io
 
+import com.ditchoom.address.Dial
+
 /**
  * Marks the receiver of a handle's block: a connection (`connectTcp { }`, `serve { }`, `QuicConnection.connect { }`),
  * a stream (`openStream { }`), a file scope (`fs.read(path) { }`). Inside a nested block, the outer handle's members are
  * not reachable without a label, so a call never lands on the wrong file or socket by accident.
  *
  * ```
- * connectTcp("a.example", 7000) a@{
- *     connectTcp("b.example", 7000) {
+ * connectTcp(Dial("a.example", 7000)) a@{
+ *     connectTcp(Dial("b.example", 7000)) {
  *         close()          // b, the innermost
  *         this@a.close()   // a, named on purpose
  *     }

@@ -9,10 +9,11 @@ import com.ditchoom.transport.ApplicationProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.ditchoom.address.Dial
 
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        connectQuic(Quiche, s, n, Alpn(ApplicationProtocol.Http3), QuicOptions.Default) {
+        connectQuic(Quiche, Dial(s, n), Alpn(ApplicationProtocol.Http3), QuicOptions.Default) {
             openStream { toString() }
         }
     }

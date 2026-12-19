@@ -42,6 +42,9 @@ import org.openjdk.jmh.annotations.State
 import org.openjdk.jmh.annotations.TearDown
 import java.io.File
 import java.util.concurrent.TimeUnit
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -88,9 +91,9 @@ open class TcpGatheredRoundTrip {
                 }
             val serverConfig = if (tls) plain.withServerTls(TlsServerConfig.of(identity())) else plain
             val clientConfig = if (tls) plain.withTls(TlsConfig.Insecure) else plain
-            server = tcpOwner.bindTcp(0, serverConfig, host = "127.0.0.1").orReturn { error("not bound: $it") }
+            server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), serverConfig).orReturn { error("not bound: $it") }
             serverScope.launch { server.serve { echo(this) } }
-            client = tcpOwner.connectTcp("127.0.0.1", server.port, clientConfig).orReturn { error("no connection: $it") }
+            client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port), clientConfig).orReturn { error("no connection: $it") }
         }
         header = BufferFactory.Default.allocate(HEADER.bytes)
         repeat(HEADER) { header.writeByte('h'.code.toByte()) }

@@ -25,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.http.Origin
 
 /**
  * **QPACK eviction interop** against an INDEPENDENT HTTP/3 implementation (aioquic / lsqpack) running
@@ -73,7 +74,7 @@ class Http3DockerInteropTests {
                     // `timeout` caps the WHOLE operation (handshake + all 64 round-trips + teardown), so
                     // it must absorb CI/full-suite CPU + single-process-aioquic contention, not just the
                     // handshake — 30s is generous headroom over the ~0.5s isolated run.
-                    connectHttp3(Quiche, host, port, quicOptions, connectionOptions.withConnectTimeout(30.seconds)) {
+                    connectHttp3(Quiche, Origin.Https(host, port), quicOptions, connectionOptions.withConnectTimeout(30.seconds)) {
                         // Let the server SETTINGS (its QPACK_MAX_TABLE_CAPACITY) arrive so our encoder
                         // activates its dynamic table before we start issuing requests.
                         withTimeout(15.seconds) { peerSettings() }

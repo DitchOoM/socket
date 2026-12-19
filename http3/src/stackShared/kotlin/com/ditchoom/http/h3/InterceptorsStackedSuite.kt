@@ -81,6 +81,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
+import com.ditchoom.http.Origin
 
 /**
  * `TransportConfig.withInterceptor` on every QUIC-borne entry point, over real loopback QUIC: the QUIC dial, a stream open, an
@@ -148,7 +150,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 response.send(404)
             },
         ) {
-            connectHttp3("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on, block = block)
+            connectHttp3("localhost", Origin.Https(port, clientQuicOptions), config, 15.seconds.scaled, webTransport = on, block = block)
         }
 
     @Test
@@ -161,8 +163,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                     val serving = launch { connections { awaitEnd() } }
                     connectQuic(
                         Quiche,
-                        "localhost",
-                        port,
+                        Dial("localhost", port),
                         com.ditchoom.http.h3.client.H3,
                         clientQuicOptions,
                         config.withConnectTimeout(15.seconds.scaled),
@@ -186,8 +187,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                     val opened =
                         connectQuic(
                             Quiche,
-                            "localhost",
-                            port,
+                            Dial("localhost", port),
                             com.ditchoom.http.h3.client.H3,
                             clientQuicOptions,
                             config.withConnectTimeout(15.seconds.scaled),
@@ -222,7 +222,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 val gone = withLoopbackQuicServer(0, testTlsConfig(), serverQuicOptions) { port }
                 val why =
                     connectionScope {
-                        connectQuic(Quiche, "localhost", gone, com.ditchoom.http.h3.client.H3, clientQuicOptions, config)
+                        connectQuic(Quiche, Dial("localhost", gone), com.ditchoom.http.h3.client.H3, clientQuicOptions, config)
                             .fold({ fail("connected to nothing") }, { it })
                     }
                 assertIs<Unreachable>(why, "was $why")
@@ -343,7 +343,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                     val http =
                         ConnectionScope(CoroutineScope(SupervisorJob()))
                             .http(
-                                TcpConnection.transport("127.0.0.1", port, TransportConfig.Default.withInterceptor(dial)),
+                                TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default.withInterceptor(dial)),
                                 Authority("127.0.0.1:$port"),
                             ).intercept(call)
                     try {
@@ -367,7 +367,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 val recorder: Recorder<FromStart> = Recorder(1.MiB, WhenFull.Stop)
                 val http =
                     ConnectionScope(CoroutineScope(SupervisorJob())).http(
-                        TcpConnection.transport("127.0.0.1", 1, TransportConfig.Default.withInterceptor(Breaks("Dial"))),
+                        TcpConnection.transport(Dial("127.0.0.1", 1), TransportConfig.Default.withInterceptor(Breaks("Dial"))),
                         Authority("127.0.0.1"),
                         settings = HttpSettings.Default.withReplay(recorder),
                     )

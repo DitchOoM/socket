@@ -13,6 +13,7 @@ import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import com.ditchoom.address.Dial
 
 /** What this socket's TLS handshake settled; fails the test on a plaintext socket. */
 internal val TcpConnection.negotiated: Tls.Negotiated
@@ -23,7 +24,7 @@ internal suspend fun dialFailure(
     host: String,
     port: Int,
     config: TransportConfig = TransportConfig.Default.leaked(),
-): Failure = connectTcp(host, port, config) { }.fold({ fail("connected to $host:$port") }, { it })
+): Failure = connectTcp(Dial(host, port), config) { }.fold({ fail("connected to $host:$port") }, { it })
 
 /** [why] is a TLS handshake that failed: the certificate ([Untrusted]), or the handshake itself. */
 internal fun assertTlsRefused(why: Failure) {

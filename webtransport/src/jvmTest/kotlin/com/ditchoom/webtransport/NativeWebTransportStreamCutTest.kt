@@ -37,6 +37,8 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.http.h3.webtransport.WebTransportSession as ServerSession
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
 
 /** PeerFinished is the peer's FIN read; a stream the session's end cut answers the session's end. */
 class NativeWebTransportStreamCutTest {
@@ -74,6 +76,7 @@ class NativeWebTransportStreamCutTest {
         bindHttp3(
             Quiche,
             tls = tls,
+            at = BindTo.Ephemeral,
             quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
             webTransport = WebTransportUse.On(),
             onWebTransport = { offer ->

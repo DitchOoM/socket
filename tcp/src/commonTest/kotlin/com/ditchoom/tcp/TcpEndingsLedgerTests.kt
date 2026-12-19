@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * One end told for every connection a TCP or TLS server told as accepted, over every way the connection ends: its handler
@@ -93,7 +94,7 @@ class TcpEndingsLedgerTests {
                     .leaked()
                     .withConnectTimeout(10.seconds)
                     .let { if (tls) it.withTls(TlsConfig.Insecure) else it }
-            connectTcp("127.0.0.1", server.port, client) {
+            connectTcp(Dial("127.0.0.1", server.port), client) {
                 withTimeout(10.seconds) { handling.await() }
                 if (ending == Ending.ServerStopsWhileHandlerWaits) serving.cancelAndJoin()
             }.orReturn { fail("$ending tls=$tls: no connection: $it") }

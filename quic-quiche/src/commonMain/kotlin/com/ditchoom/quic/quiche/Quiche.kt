@@ -14,12 +14,13 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.AddressedDatagramChannel
 import kotlin.time.Duration
+import com.ditchoom.address.Dial
 
 /**
  * QUIC over Cloudflare quiche, on jvm, android, linux, macOS and iOS. Pass it where the contract asks for an engine:
  *
  * ```
- * connectQuic(Quiche, "example.com", 443, Alpn(ApplicationProtocol.Http3)) { /* the connection is this */ }.orReturn { return it }
+ * connectQuic(Quiche, Dial("example.com", 443), Alpn(ApplicationProtocol.Http3)) { /* the connection is this */ }.orReturn { return it }
  * ```
  *
  * On js, wasmJs, tvOS and watchOS there is no quiche, and every call answers the typed refusal for the platform.

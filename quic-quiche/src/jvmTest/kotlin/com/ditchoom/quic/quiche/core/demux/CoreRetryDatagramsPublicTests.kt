@@ -28,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /** Retry and NEW_TOKEN address validation through the public API, with datagrams on or off at either end. */
 class CoreRetryDatagramsPublicTests {
@@ -74,7 +75,7 @@ class CoreRetryDatagramsPublicTests {
             repeat(2) {
                 connectionScope {
                     val c =
-                        connectQuic(Quiche, "127.0.0.1", server.port, Alpn("test"), options(clientDatagrams)).orReturn {
+                        connectQuic(Quiche, Dial("127.0.0.1", server.port), Alpn("test"), options(clientDatagrams)).orReturn {
                             val k = server.counts
                             fail(
                                 "not connected: $it; accepted=${k.accepted} unknown=${k.droppedUnknown} adm=${k.droppedAdmission} backlog=${k.droppedBacklog}/${k.backlogged} token=${k.droppedToken} proven=${k.tokensProven} retries=${k.retriesSent} routed=${k.routed}",

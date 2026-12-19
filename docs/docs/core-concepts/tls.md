@@ -12,7 +12,7 @@ Socket supports TLS/SSL encrypted connections on all platforms. TLS is enabled b
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val response: Outcome<String> =
-    connectTcp("example.com", 443, config) {
+    connectTcp(Dial("example.com", 443), config) {
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }  // Unreachable, Untrusted or NoCommonProtocol
@@ -36,7 +36,7 @@ TLS is a transparent layer: all streaming patterns work identically over encrypt
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    connectTcp("broker.example.com", 8883, config) {
+    connectTcp(Dial("broker.example.com", 8883), config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -51,7 +51,7 @@ The TLS settings are part of the config you open with. A graceful end sends `clo
 
 ```kotlin
 connectionScope(TransportConfig.Default.withTls(TlsConfig.Default)) {
-    val socket = connectTcp("example.com", 443).orReturn { return@connectionScope Outcome.failed(it) }
+    val socket = connectTcp(Dial("example.com", 443)).orReturn { return@connectionScope Outcome.failed(it) }
     // ... use socket ...
 }
 ```

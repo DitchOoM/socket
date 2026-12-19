@@ -21,6 +21,7 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.http.Origin
 
 /**
  * Touches the published API surface a real consumer uses, on EVERY declared target. Compiling this
@@ -38,8 +39,7 @@ object Smoke {
     suspend fun connectAndGet(host: String, port: Int): Int =
         connectHttp3(
             Quiche,
-            host,
-            port,
+            Origin.Https(host, port),
             apiSurface(),
             TransportConfig.Default.withBufferFactory(BufferFactory.deterministic()).withConnectTimeout(5.seconds),
         ) {

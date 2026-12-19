@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /** A client that closes at once in the middle of a bulk write ends the server's connection with it, not at the idle timeout. */
 class CoreImmediateCloseMidWriteTests {
@@ -69,8 +70,7 @@ class CoreImmediateCloseMidWriteTests {
                             val c =
                                 connectQuic(
                                     Quiche,
-                                    "127.0.0.1",
-                                    server.port,
+                                    Dial("127.0.0.1", server.port),
                                     Alpn("test"),
                                     options,
                                 ).orReturn { fail("not connected: $it") }

@@ -2,6 +2,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.Callable
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
+import com.ditchoom.http.Origin
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -133,7 +136,7 @@ kotlin {
             languageSettings.optIn("com.ditchoom.http.InternalHttpApi")
         }
         commonMain.dependencies {
-            // The contract only: HTTP/3 takes the engine at the call site (connectHttp3(engine, ...)).
+            // The contract only: HTTP/3 takes the engine at the call site (connectHttp3(engine, Origin.Https(...))).
             api(project(":quic"))
             api(project(":http-core"))
             api(libs.buffer)
@@ -536,7 +539,7 @@ tasks.register<JavaExec>("http3RoundTripFuzz") {
 }
 
 // --- h3spec conformance server (Phase 2 STEP 2) ------------------------------------------------
-// `h3specServer` runs the PRODUCTION bindHttp3 (H3SpecServerMain, src/jvmTest) so the external
+// `h3specServer` runs the PRODUCTION bindHttp3 (H3SpecServerMain, src/jvmTest, at = BindTo.Ephemeral) so the external
 // h3spec client (github.com/kazu-yamamoto/h3spec) can probe it and externally prove the Phase-0/STEP-1
 // typed Http3Violation error codes — the inverse of the aioquic docker-interop, where WE are the client.
 // The QUIC transport needs :quic-quiche's native lib on the classpath, so this stages it exactly

@@ -22,6 +22,9 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -56,7 +59,7 @@ object Repro {
     }
 
     private suspend fun resetOnAccept() {
-        val server = tcpOwner.bindTcp(0, TransportConfig.Default.withNoDelay(), "127.0.0.1").getOrElse { error("bind $it") }
+        val server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), TransportConfig.Default.withNoDelay()).getOrElse { error("bind $it") }
         var serveEnded: Throwable? = null
         val serving =
             kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
@@ -67,7 +70,7 @@ object Repro {
                 }
             }
         val cfg = TransportConfig.Default
-        val keeper = tcpOwner.connectTcp("127.0.0.1", server.port, cfg).getOrElse { error("connect $it") }
+        val keeper = tcpOwner.connectTcp(Dial("127.0.0.1", server.port), cfg).getOrElse { error("connect $it") }
         val first = exchange(keeper, "repro", 1, Plan.ECHO, frames = 1, maxLen = 100, sendBye = true, expectEcho = true)
         println("before: keeper echoed=${first.echoed} bye=${first.byeEchoed}")
         if (System.getProperty("soak.useLib") != null) {
@@ -76,7 +79,7 @@ object Repro {
                 repeat(8) {
                     launch(Dispatchers.Default) {
                         repeat(400) {
-                            tcpOwner.connectTcp("127.0.0.1", server.port, cfg.withConnectTimeout(5.seconds)).fold({ c ->
+                            tcpOwner.connectTcp(Dial("127.0.0.1", server.port), cfg.withConnectTimeout(5.seconds)).fold({ c ->
                                 if (how == "abort") c.abort() else c.close()
                             }, { })
                         }
@@ -102,7 +105,7 @@ object Repro {
                 skip()
             }.fold({ }, { got = "read failed $it" })
         println("after 3000 resets: keeper $res / $got; serve() ended with: ${serveEnded ?: "still serving"}")
-        val newcomer = tcpOwner.connectTcp("127.0.0.1", server.port, cfg.withConnectTimeout(3.seconds))
+        val newcomer = tcpOwner.connectTcp(Dial("127.0.0.1", server.port), cfg.withConnectTimeout(3.seconds))
         println("a new client: ${newcomer.fold({ "connected" }, { "failed $it" })}")
         serving.cancel()
     }
@@ -127,7 +130,7 @@ object Repro {
                             it
                         }
                     }.let { if (tls) it.withServerTls(identity) else it }
-            val server = tcpOwner.bindTcp(0, serverCfg, "127.0.0.1").getOrElse { error("bind $it") }
+            val server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), serverCfg).getOrElse { error("bind $it") }
             val serving =
                 kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
                     server.serve {
@@ -135,7 +138,7 @@ object Repro {
                     }
                 }
             val cfg = TransportConfig.Default.let { if (tls) it.withTls(TlsConfig.Insecure) else it }
-            val clients = List(5) { tcpOwner.connectTcp("127.0.0.1", server.port, cfg).getOrElse { error("connect $it") } }
+            val clients = List(5) { tcpOwner.connectTcp(Dial("127.0.0.1", server.port), cfg).getOrElse { error("connect $it") } }
 
             suspend fun roundTrip(
                 c: TcpConnection,
@@ -160,7 +163,7 @@ object Repro {
             server.stopAccepting()
             delay(1000)
             if (System.getProperty("soak.rebind") == "true") {
-                val again = tcpOwner.bindTcp(server.port, serverCfg, "127.0.0.1").getOrElse { error("rebind $it") }
+                val again = tcpOwner.bindTcp(BindTo.loopback(server.port), serverCfg).getOrElse { error("rebind $it") }
                 kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch { again.serve { serveLink(this, "repro", TcpEnder(this)) } }
                 delay(500)
             }
@@ -195,7 +198,7 @@ object Repro {
             )
         for (tls in listOf(false, true)) {
             val serverCfg = TransportConfig.Default.let { if (tls) it.withServerTls(identity) else it }
-            val server = tcpOwner.bindTcp(0, serverCfg, "127.0.0.1").getOrElse { error("bind $it") }
+            val server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), serverCfg).getOrElse { error("bind $it") }
             val serving = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch { server.serve { delay(30_000) } }
             val connectTimeout = System.getProperty("soak.connectTimeout")?.toLong()?.seconds
             val cfg =
@@ -210,7 +213,7 @@ object Repro {
                 }
             println("tls=$tls connectTimeout=${cfg.connectTimeout}")
             for (limit in listOf(500, 1500)) {
-                connectTcp("127.0.0.1", server.port, cfg) {
+                connectTcp(Dial("127.0.0.1", server.port), cfg) {
                     val t0 = System.nanoTime()
                     val r = read(Deadline.Within(limit.milliseconds)) { skip() }
                     println(

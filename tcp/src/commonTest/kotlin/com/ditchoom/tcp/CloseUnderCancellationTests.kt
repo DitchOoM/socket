@@ -21,6 +21,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * A close finishes its own work whoever cancels around it, on every platform with TCP: the socket is released and the
@@ -69,7 +70,7 @@ class CloseUnderCancellationTests {
                 val inside = CompletableDeferred<TcpConnection>()
                 val caller =
                     launch {
-                        connectTcp(LOOPBACK, port) {
+                        connectTcp(Dial(LOOPBACK, port)) {
                             inside.complete(this)
                             awaitCancellation()
                         }.orReturn { fail("no connection: $it") }

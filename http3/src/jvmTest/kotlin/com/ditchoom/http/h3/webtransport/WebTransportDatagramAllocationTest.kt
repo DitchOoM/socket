@@ -43,6 +43,9 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /**
  * What a session's datagrams allocate, per datagram: nothing to route one to a lent receiver or into the session's slot
@@ -165,17 +168,16 @@ class WebTransportDatagramAllocationTest {
                     val listener =
                         bindQuic(
                             Quiche,
-                            0,
+                            BindTo.loopback(LocalPort.Ephemeral),
                             Alpn("w1"),
                             tlsConfig(),
                             options,
-                            "127.0.0.1",
                         ).getOrElse { fail("not serving: $it") }
                     val done = CompletableDeferred<Unit>()
                     val serving = launch { listener.serve { done.await() } }
                     try {
                         val perRound =
-                            connectQuic(Quiche, "127.0.0.1", listener.port, Alpn("w1"), options) {
+                            connectQuic(Quiche, Dial("127.0.0.1", listener.port), Alpn("w1"), options) {
                                 val connection = this
                                 val link = QuicLink(connection, TransportConfig.Default)
                                 val demux = WebTransportDatagramDemux(link, link.bufferFactory)

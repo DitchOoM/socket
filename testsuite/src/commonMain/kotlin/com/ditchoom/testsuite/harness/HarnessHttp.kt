@@ -8,6 +8,7 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /*
  * Minimal HTTP/1.1 exchange over the library's own multiplatform `TcpConnection` —
@@ -60,7 +61,7 @@ internal suspend fun harnessHttpExchange(
             if (requestBody != null) append(requestBody)
         }
     return try {
-        connectTcp(host, port, TransportConfig.Default.withConnectTimeout(connectTimeout)) {
+        connectTcp(Dial(host, port), TransportConfig.Default.withConnectTimeout(connectTimeout)) {
             val socket = this
             socket.writeString(request, Charset.UTF8, ioTimeout)
             val full = StringBuilder()

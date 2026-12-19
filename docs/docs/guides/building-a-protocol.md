@@ -41,7 +41,7 @@ The simplest use: connect, write, read, close. The block scope handles cleanup:
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val response: Outcome<String> =
-    connectTcp("api.example.com", 443, config) {
+    connectTcp(Dial("api.example.com", 443), config) {
         write { writeText("GET /health HTTP/1.1\r\nHost: api.example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }
@@ -62,7 +62,7 @@ For connections that stay open (event streams, pub/sub, log tailing), use `readE
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    connectTcp("broker.example.com", 8883, config) {
+    connectTcp(Dial("broker.example.com", 8883), config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -78,7 +78,7 @@ Wrap the connection in a cold Flow. The socket opens when collection starts and 
 fun streamEvents(host: String): Flow<String> =
     flow {
         val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        connectTcp(host, 8883, config) {
+        connectTcp(Dial(host, 8883), config) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -122,7 +122,7 @@ Read and write simultaneously using coroutines. A write may be called from many 
 
 ```kotlin given="host: String, port: Int, commands: ReceiveChannel<String>"
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
-connectTcp(host, port, config) {
+connectTcp(Dial(host, port), config) {
     coroutineScope {
         // Writer: send commands
         launch {
@@ -212,7 +212,7 @@ suspend fun TcpConnection.receiveCompressed(): Outcome<String> {
 Process millions of records with backpressure. While a read block runs, nothing more is read, so a slow consumer slows the sender instead of filling memory:
 
 ```kotlin given="host: String, port: Int"
-connectTcp(host, port) {
+connectTcp(Dial(host, port)) {
     readEach { process(readString()) }
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -222,7 +222,7 @@ connectTcp(host, port) {
 The same APIs work for servers:
 
 ```kotlin
-bindTcp(9000) {
+bindTcp(BindTo.anyAddress(Port(9000))) {
     serve {
         readEach { write(this) }               // the bytes are lent: sent in place, never copied
     }

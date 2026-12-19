@@ -26,6 +26,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 
 /**
  * A bounded read measures its deadline on the clock its socket was given, so under `runTest` the deadline passes exactly when the
@@ -40,7 +43,7 @@ class ReadDeadlineFollowsVirtualTimeTests {
         val bound = CompletableDeferred<Unit>()
         net.host("slow.test") {
             launch {
-                bindTcp(9100, config) {
+                bindTcp(BindTo.anyAddress(Port(9100)), config) {
                     bound.complete(Unit)
                     serve {
                         delay(6.seconds)
@@ -52,7 +55,7 @@ class ReadDeadlineFollowsVirtualTimeTests {
             }
         }
         bound.await()
-        return connectTcp("slow.test", 9100, config) {
+        return connectTcp(Dial("slow.test", 9100), config) {
             read(Deadline.Within(10.seconds), atLeast = 4) { readString(4) }
         }.fold({ it }, { error("not connected: $it") })
     }

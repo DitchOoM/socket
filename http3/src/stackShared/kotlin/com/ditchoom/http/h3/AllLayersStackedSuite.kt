@@ -87,6 +87,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
+import com.ditchoom.http.Origin
 
 /**
  * Every layer's observer stacked on one config: one [Observer], one selection that names a mix of levels
@@ -163,7 +165,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
         try {
             coroutineScope {
                 val serving = launch(Dispatchers.Default) { server.serve { echoOnce(this) } }
-                connectTcp("127.0.0.1", server.port, clientConfig) {
+                connectTcp(Dial("127.0.0.1", server.port), clientConfig) {
                     client = this
                     write("hello".asBuffer()).orReturn { fail("not sent: $it") }
                     assertEquals("hello", read { readString() }.orReturn { fail("not read: $it") })
@@ -195,7 +197,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 val http =
                     ConnectionScope(
                         CoroutineScope(SupervisorJob()),
-                    ).http(TcpConnection.transport("127.0.0.1", server.port, config), Authority("127.0.0.1:${server.port}"))
+                    ).http(TcpConnection.transport(Dial("127.0.0.1", server.port), config), Authority("127.0.0.1:${server.port}"))
                 try {
                     val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
                     exchange.path("/")
@@ -232,7 +234,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
             onRequest = { response.send(404) },
         ) {
-            connectHttp3("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on) {
+            connectHttp3("localhost", Origin.Https(port, clientQuicOptions), config, 15.seconds.scaled, webTransport = on) {
                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/stack"))
                 try {
                     assertEquals(404, response.status)

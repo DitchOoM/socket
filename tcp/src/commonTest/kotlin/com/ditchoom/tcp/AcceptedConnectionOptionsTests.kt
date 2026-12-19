@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.ditchoom.address.Dial
 
 /** What the platform holds for one TCP socket's options. */
 internal data class HeldTcpOptions(
@@ -53,7 +54,7 @@ class AcceptedConnectionOptionsTests {
                 }
             }
         try {
-            return connectTcp(LOOPBACK_V4, server.port()) { held.await() }
+            return connectTcp(Dial(LOOPBACK_V4, server.port())) { held.await() }
                 .orReturn { error("no connection: $it") }
         } finally {
             release.complete(Unit)

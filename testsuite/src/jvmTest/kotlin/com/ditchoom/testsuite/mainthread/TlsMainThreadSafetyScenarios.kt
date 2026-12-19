@@ -17,6 +17,7 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import com.ditchoom.address.Dial
 
 /**
  * TCP over TLS from the main-like thread. The peer is a JDK [SSLServerSocket] on its own thread (it is
@@ -34,7 +35,7 @@ abstract class TlsMainThreadSafetyScenarios(
             runOnMainLike {
                 if (verifying) {
                     assertFails {
-                        connectTcp("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) {
+                        connectTcp(Dial("localhost", server.port), TransportConfig.Default.withNoDelay().withTls(TlsConfig.Default)) {
                             val socket = this
                             socket.writeString("hello")
                             socket.read { readString() }.orReturn { error("no reply: $it") }
@@ -42,7 +43,7 @@ abstract class TlsMainThreadSafetyScenarios(
                     }
                     assertOnMainLike("a failed TLS connect")
                 } else {
-                    connectTcp("localhost", server.port, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+                    connectTcp(Dial("localhost", server.port), TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
                         val socket = this
                         assertOnMainLike("TLS connect")
                         socket.writeString("hello")

@@ -78,6 +78,10 @@ import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
+import com.ditchoom.http.Origin
 
 /**
  * Every public operation, called from the real Android main thread, must suspend rather than block it.
@@ -128,7 +132,7 @@ class AndroidMainThreadSafetyTests {
                         ).also { served.complete(Unit) }
                     }
                 }
-            connectTcp("localhost", server.port) {
+            connectTcp(Dial("localhost", server.port)) {
                 val socket = this
                 socket.writeString("hello")
                 assertEquals("echo:hello", socket.read { readString() }.orReturn { error("no reply: $it") })
@@ -144,8 +148,7 @@ class AndroidMainThreadSafetyTests {
         try {
             onMainThread {
                 connectTcp(
-                    "localhost",
-                    server.port,
+                    Dial("localhost", server.port),
                     TransportConfig.Default
                         .leaked()
                         .withNoDelay()
@@ -159,8 +162,7 @@ class AndroidMainThreadSafetyTests {
                 // platform trust store, which is the part that must not happen on the main thread.
                 assertFails {
                     connectTcp(
-                        "localhost",
-                        server.port,
+                        Dial("localhost", server.port),
                         TransportConfig.Default
                             .leaked()
                             .withNoDelay()
@@ -224,14 +226,14 @@ class AndroidMainThreadSafetyTests {
         onMainThread {
             bindHttp3(
                 Quiche,
-                port = 0,
                 tls = tls,
+                at = BindTo.Ephemeral,
                 quicOptions = h3Options,
                 config = transport,
                 onRequest = { response.send(204) },
             ) {
                 val status =
-                    connectHttp3(Quiche, "localhost", port, h3Options, transport.withConnectTimeout(10.seconds)) {
+                    connectHttp3(Quiche, Origin.Https("localhost", port), h3Options, transport.withConnectTimeout(10.seconds)) {
                         val response = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                         try {
                             response.readFullBody().freeIfNeeded()

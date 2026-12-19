@@ -17,6 +17,7 @@ import java.security.Security
 import javax.net.ssl.SSLServerSocket
 import kotlin.concurrent.thread
 import kotlin.time.Duration
+import com.ditchoom.address.Dial
 
 /**
  * TLS round trips: a small write echoed back by a JSSE server in this process, one at a time on one connection.
@@ -52,7 +53,7 @@ fun main(args: Array<String>) {
         }
     }
     runBlocking {
-        connectTcp(host, server.localPort, TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
+        connectTcp(Dial(host, server.localPort), TransportConfig.Default.withNoDelay().withTls(TlsConfig.Insecure)) {
             val socket = this
             val message = BufferFactory.Default.allocate(size.bytes)
 

@@ -19,6 +19,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /** A TLS connection read and written at once: OpenSSL's connection is one state, which two threads must not share at once. */
 class LinuxTlsDuplexTests {
@@ -28,8 +29,7 @@ class LinuxTlsDuplexTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 connectTcp(
-                    "127.0.0.1",
-                    server.port,
+                    Dial("127.0.0.1", server.port),
                     (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                 ) {
                     val socket = this
@@ -68,8 +68,7 @@ class LinuxTlsDuplexTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 connectTcp(
-                    "127.0.0.1",
-                    server.port,
+                    Dial("127.0.0.1", server.port),
                     (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                 ) {
                     val socket = this

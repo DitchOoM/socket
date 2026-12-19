@@ -32,6 +32,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
+import com.ditchoom.http.Url
 
 /** The neutral facade over a real http3 server: [connectWebTransport] in its forms, the owner, and failures. */
 class Http3WebTransportFacadeTest {
@@ -64,6 +67,7 @@ class Http3WebTransportFacadeTest {
         bindHttp3(
             Quiche,
             tls = tls,
+            at = BindTo.Ephemeral,
             quicOptions = QuicOptions.Default.withPeerVerification(PeerVerification.Skipped),
             webTransport = WebTransportUse.On(),
             onWebTransport = { offer ->
@@ -135,7 +139,7 @@ class Http3WebTransportFacadeTest {
             echoServer { port ->
                 var seen: WebTransportSession? = null
                 val outcome =
-                    connectWebTransport("https://localhost:$port/wt", client) {
+                    connectWebTransport(Url.Https("https://localhost:$port/wt"), client) {
                         seen = this
                         echo("block")
                     }
@@ -156,7 +160,7 @@ class Http3WebTransportFacadeTest {
     fun aServerThatRejectsTheConnectIsATypedConnectRejected() =
         recordedBlocking {
             echoServer(accepting = false) { port ->
-                val failed = sessions.owner.connectWebTransport("https://localhost:$port/wt", client)
+                val failed = sessions.owner.connectWebTransport(Url.Https("https://localhost:$port/wt"), client)
                 val why = failed.fold({ fail("a rejected CONNECT made a session") }, { it })
                 assertEquals(WebTransportFailure.ConnectRejected(403), assertIs<WebTransportRejected>(why).failure)
             }
@@ -165,7 +169,7 @@ class Http3WebTransportFacadeTest {
     @Test
     fun anUnreachableServerIsASessionFailureNotAHang() =
         recordedBlocking {
-            val failed = withTimeout(30.seconds) { sessions.owner.connectWebTransport("https://localhost:1/wt", client) }
+            val failed = withTimeout(30.seconds) { sessions.owner.connectWebTransport(Url.Https("https://localhost:1/wt"), client) }
             failed.fold({ fail("an unreachable server made a session") }, { it })
             Unit
         }
@@ -176,7 +180,7 @@ class Http3WebTransportFacadeTest {
             val why =
                 sessions.owner
                     .connectWebTransport(
-                        "http://localhost:4433/wt",
+                        Url.Https("http://localhost:4433/wt"),
                         client,
                     ).fold({ fail("a non-https URL made a session") }, { it })
             assertEquals(

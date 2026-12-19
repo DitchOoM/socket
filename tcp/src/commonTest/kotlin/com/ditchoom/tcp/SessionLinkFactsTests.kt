@@ -71,6 +71,7 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /** A session over `TcpConnection.transport(...)` is a link its observer is told about, as a dialled connection is. */
 class SessionLinkFactsTests {
@@ -116,7 +117,7 @@ class SessionLinkFactsTests {
                     val serving = launch { server.serve { readEach { } } }
                     val config = TransportConfig.Default.observe(AllLayers.Info, Observer { events.trySend(it) })
                     val session = Session(quiet, Limits.Default, Reconnect.Never)
-                    launch { session.runOn(TcpConnection.transport(LOOPBACK, server.port, config)) }
+                    launch { session.runOn(TcpConnection.transport(Dial(LOOPBACK, server.port), config)) }
                     val told = ArrayList<Observed>()
                     withTimeout(5.seconds) {
                         while (told.none { it is Connected }) told += events.receive()

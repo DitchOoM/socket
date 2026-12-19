@@ -28,6 +28,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * A name stands for every address it resolves to, and a connect that stops at the first one is a
@@ -129,7 +130,7 @@ class HostResolverTests {
                     },
                 )
             try {
-                connectTcp("echo.example", server.port(), config) {
+                connectTcp(Dial("echo.example", server.port()), config) {
                     writeString("fallback")
                     assertEquals("fallback", readString())
                 }.orReturn { error("no connection: $it") }

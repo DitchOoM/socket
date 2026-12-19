@@ -26,6 +26,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /**
  * `bindUdp`, `connectUdp` and the datagram link on real sockets, on every platform: what an owner ends, and what the three forms
@@ -42,7 +45,7 @@ class UdpOwnerTests {
     fun aBoundChannelEndsWithItsOwner() =
         runTest {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val channel = assertNotNull(okOf(owner.bindUdp(localHost = "127.0.0.1")))
+            val channel = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
             assertTrue(channel.isOpen)
             assertSame(ShutdownReport.Clean, owner.shutdown())
             assertFalse(channel.isOpen, "the owner's end closed the channel")
@@ -52,8 +55,8 @@ class UdpOwnerTests {
     fun aChannelClosedOnItsOwnLeavesTheOwnerAndAnotherOneEndsWithIt() =
         runTest {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val server = assertNotNull(okOf(owner.bindUdp(localHost = "127.0.0.1")))
-            val client = assertNotNull(okOf(owner.connectUdp("127.0.0.1", server.localAddress.port.number, localHost = "127.0.0.1")))
+            val server = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
+            val client = assertNotNull(okOf(owner.connectUdp(Dial("127.0.0.1", server.localAddress.port.number), from = BindTo.loopback(LocalPort.Ephemeral))))
             assertSame(ShutdownReport.Clean, client.close(Shutdown.Graceful()))
             assertFalse(client.isOpen)
             assertSame(ShutdownReport.Clean, client.close(Shutdown.Immediate), "a second end says nothing more")
@@ -66,7 +69,7 @@ class UdpOwnerTests {
     fun channelCloseOnTheChannelItselfLeavesTheOwnerToo() =
         runTest {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val channel = assertNotNull(okOf(owner.bindUdp(localHost = "127.0.0.1")))
+            val channel = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
             channel.close()
             assertFalse(channel.isOpen)
             assertSame(ShutdownReport.Clean, owner.shutdown())
@@ -77,8 +80,8 @@ class UdpOwnerTests {
         runTest {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
             assertSame(ShutdownReport.Clean, owner.shutdown())
-            assertIs<ScopeEnded>(failureOf(owner.bindUdp(localHost = "127.0.0.1")))
-            assertIs<ScopeEnded>(failureOf(owner.connectUdp("127.0.0.1", 9, localHost = "127.0.0.1")))
+            assertIs<ScopeEnded>(failureOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
+            assertIs<ScopeEnded>(failureOf(owner.connectUdp(Dial("127.0.0.1", 9), from = BindTo.loopback(LocalPort.Ephemeral))))
         }
 
     @Test
@@ -86,7 +89,7 @@ class UdpOwnerTests {
         runTest {
             var seen: AddressedDatagramChannel? = null
             val result =
-                bindUdp(localHost = "127.0.0.1", config = config) {
+                bindUdp(BindTo.loopback(LocalPort.Ephemeral), config = config) {
                     seen = this
                     localAddress.port.number
                 }
@@ -98,10 +101,10 @@ class UdpOwnerTests {
     fun aThrowOutOfTheBlockClosesOnlyThatChannelAndGoesOnToTheCaller() =
         runTest {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val other = assertNotNull(okOf(owner.bindUdp(localHost = "127.0.0.1")))
+            val other = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
             var seen: AddressedDatagramChannel? = null
             assertFailsWith<IllegalStateException> {
-                owner.bindUdp(localHost = "127.0.0.1") {
+                owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral)) {
                     seen = this
                     error("boom")
                 }

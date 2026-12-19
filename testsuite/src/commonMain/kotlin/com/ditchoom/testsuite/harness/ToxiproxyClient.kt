@@ -5,6 +5,7 @@ import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.milliseconds
+import com.ditchoom.address.Dial
 
 /**
  * Toxiproxy 2.x control-API client over the library's own [TcpConnection] —
@@ -27,7 +28,7 @@ class ToxiproxyClient(
      */
     suspend fun isAvailable(): Boolean =
         try {
-            connectTcp(host, apiPort, TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
+            connectTcp(Dial(host, apiPort), TransportConfig.Default.withConnectTimeout(500.milliseconds)) {
                 // immediate close — we just needed to know the API is alive
             }.orReturn { error("no connection: $it") }
             true

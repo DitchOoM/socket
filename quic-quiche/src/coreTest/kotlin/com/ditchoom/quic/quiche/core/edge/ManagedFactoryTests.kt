@@ -49,6 +49,10 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 
 /**
  * A managed factory works for QUIC: it used to be refused at setup. Native code cannot read its memory, so the connection stages
@@ -73,7 +77,7 @@ class ManagedFactoryTests {
         var result: Pair<R, Int>? = null
         recordedBlocking {
             val drained = Channel<Int>(Channel.UNLIMITED)
-            bindQuic(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options) {
                 val serving =
                     launch {
                         serve {
@@ -96,7 +100,7 @@ class ManagedFactoryTests {
                         ).observe(AllLayers.Info, Observer { seen.trySend(it) })
                 // The connection stays open until the listener has drained what was sent: closing it first may drop bytes in flight.
                 result =
-                    connectQuic(Quiche, LOOPBACK, port, ALPN, options, config) {
+                    connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options, config) {
                         val value = client()
                         var got = 0
                         withTimeout(WAIT) { while (got < expected) got += drained.receive() }

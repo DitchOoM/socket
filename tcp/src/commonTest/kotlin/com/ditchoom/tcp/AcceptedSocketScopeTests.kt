@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 class AcceptedSocketScopeTests {
     private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
@@ -41,7 +42,7 @@ class AcceptedSocketScopeTests {
                     }
                 }
             try {
-                connectTcp("127.0.0.1", server.port()) {
+                connectTcp(Dial("127.0.0.1", server.port())) {
                     handling.await()
                     serverJob.cancelAndJoin()
                     assertFailsWith<SocketClosedException>("the server's close must reach the client as its stream's end") {
@@ -74,7 +75,7 @@ class AcceptedSocketScopeTests {
                     }
                 }
             try {
-                connectTcp("127.0.0.1", server.port()) {
+                connectTcp(Dial("127.0.0.1", server.port())) {
                     handling.await()
                 }.orReturn { error("no connection: $it") }
             } finally {

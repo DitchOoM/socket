@@ -42,6 +42,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.address.Dial
 
 /** The Linux TLS server and client certificates (BoringSSL), against this library's own client: what the common tests cannot reach. */
 class LinuxServerTlsTests {
@@ -68,7 +69,7 @@ class LinuxServerTlsTests {
         config: TransportConfig,
         block: suspend TcpConnection.() -> Unit,
     ) {
-        connectTcp("127.0.0.1", port, config, block = block).orReturn { error("no connection: $it") }
+        connectTcp(Dial("127.0.0.1", port), config, block = block).orReturn { error("no connection: $it") }
     }
 
     private suspend fun TcpConnection.roundTrip(text: String) {

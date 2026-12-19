@@ -25,6 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Phase 3 conformance suite: read/write-shape behavior over a TLS connection
@@ -65,8 +66,7 @@ class TlsValidPathConformanceTests {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val response =
                 connectTcp(
-                    harnessHost(),
-                    HarnessConfig.tlsValidPort,
+                    Dial(harnessHost(), HarnessConfig.tlsValidPort),
                     (
                         TransportConfig.Default
                             .leaked()
@@ -108,8 +108,7 @@ class TlsValidPathConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             connectTcp(
-                harnessHost(),
-                HarnessConfig.tlsValidPort,
+                Dial(harnessHost(), HarnessConfig.tlsValidPort),
                 (
                     TransportConfig.Default
                         .leaked()
@@ -151,8 +150,7 @@ class TlsValidPathConformanceTests {
             // read(timeout) path
             val response1 =
                 connectTcp(
-                    harnessHost(),
-                    HarnessConfig.tlsValidPort,
+                    Dial(harnessHost(), HarnessConfig.tlsValidPort),
                     (
                         TransportConfig.Default
                             .leaked()
@@ -168,8 +166,7 @@ class TlsValidPathConformanceTests {
             // read(WriteBuffer, timeout) path
             val response2 =
                 connectTcp(
-                    harnessHost(),
-                    HarnessConfig.tlsValidPort,
+                    Dial(harnessHost(), HarnessConfig.tlsValidPort),
                     (
                         TransportConfig.Default
                             .leaked()
@@ -213,8 +210,7 @@ class TlsValidPathConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             connectTcp(
-                harnessHost(),
-                HarnessConfig.tlsValidPort,
+                Dial(harnessHost(), HarnessConfig.tlsValidPort),
                 (
                     TransportConfig.Default
                         .leaked()
@@ -266,8 +262,7 @@ class TlsValidPathConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             connectTcp(
-                harnessHost(),
-                HarnessConfig.tlsTls13Port,
+                Dial(harnessHost(), HarnessConfig.tlsTls13Port),
                 (
                     TransportConfig.Default
                         .leaked()
@@ -302,8 +297,7 @@ class TlsValidPathConformanceTests {
                     (1..5).map {
                         async {
                             connectTcp(
-                                harnessHost(),
-                                HarnessConfig.tlsValidPort,
+                                Dial(harnessHost(), HarnessConfig.tlsValidPort),
                                 (
                                     TransportConfig.Default.leaked().withNoDelay().withConnectTimeout(
                                         5.seconds,
@@ -347,8 +341,7 @@ class TlsValidPathConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             connectTcp(
-                harnessHost(),
-                HarnessConfig.tlsValidPort,
+                Dial(harnessHost(), HarnessConfig.tlsValidPort),
                 (
                     TransportConfig.Default
                         .leaked()
@@ -420,8 +413,7 @@ class TlsValidPathConformanceTests {
                 "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n"
 
             connectTcp(
-                harnessHost(),
-                HarnessConfig.tlsValidPort,
+                Dial(harnessHost(), HarnessConfig.tlsValidPort),
                 (
                     TransportConfig.Default
                         .leaked()
@@ -437,8 +429,7 @@ class TlsValidPathConformanceTests {
             }.orReturn { error("no connection: $it") }
 
             connectTcp(
-                harnessHost(),
-                HarnessConfig.tlsValidPort,
+                Dial(harnessHost(), HarnessConfig.tlsValidPort),
                 (
                     TransportConfig.Default
                         .leaked()

@@ -8,6 +8,8 @@ import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
 
 /**
  * W6 harness control-plane controller (RFC_DETERMINISTIC_SIMULATION §7).
@@ -100,7 +102,7 @@ object HarnessController {
         port: Int,
     ) {
         val manifest = manifestJson()
-        bindTcp(port, host = bindHost) {
+        bindTcp(BindTo.at(IpAddress(bindHost), port)) {
             println("[HarnessController] listening on $bindHost:${this.port}")
             // A connection's failure (client hangup, malformed request, read timeout) ends only that connection.
             serve { handle(this, manifest) }

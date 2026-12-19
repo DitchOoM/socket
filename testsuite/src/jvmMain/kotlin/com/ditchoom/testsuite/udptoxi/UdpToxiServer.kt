@@ -37,6 +37,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
 
 /**
  * The `udp-toxi` relay sidecar (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §5, §11.1) — the UDP/QUIC analogue
@@ -81,7 +83,7 @@ object UdpToxiServer {
     ) {
         supervisorScope {
             val relayScope = this
-            bindTcp(controlPort, host = controlBindHost) {
+            bindTcp(BindTo.at(IpAddress(controlBindHost), controlPort)) {
                 println("[UdpToxiServer] control plane listening on $controlBindHost:$port")
                 // A connection's failure (hangup, malformed request, timeout) ends only that connection.
                 serve { handle(this, relayScope) }

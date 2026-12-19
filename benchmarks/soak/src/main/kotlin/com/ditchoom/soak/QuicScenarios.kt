@@ -23,6 +23,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ThreadLocalRandom
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /** `-Dsoak.split=true`: a QUIC stream is read through its receive half and written through its send half. */
 val SPLIT = System.getProperty("soak.split") == "true"
@@ -60,7 +61,7 @@ class QuicSide(
         }
 
         suspend fun run() {
-            connectQuic(Quiche, "127.0.0.1", port, ALPN, quicOptions(), cfg) {
+            connectQuic(Quiche, Dial("127.0.0.1", port), ALPN, quicOptions(), cfg) {
                 ok = true
                 if (held) judgeConnectTime()
                 Stats.add("cli.$kind.connected")

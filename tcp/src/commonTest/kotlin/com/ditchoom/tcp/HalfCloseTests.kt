@@ -20,6 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Half-close on real loopback TCP: a side that ends its direction ([shutdownWrite]) is read to its end by the peer,
@@ -93,8 +94,7 @@ class HalfCloseTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             try {
                 connectTcp(
-                    LOOPBACK,
-                    server.port,
+                    Dial(LOOPBACK, server.port),
                     (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                 ) {
                     val it = this

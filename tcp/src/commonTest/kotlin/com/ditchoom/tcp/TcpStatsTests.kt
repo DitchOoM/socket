@@ -30,6 +30,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /** A connection's pulled counters ([TcpConnection.stats]) on every platform with sockets: while it lives, after it ended, and unobserved. */
 class TcpStatsTests {
@@ -49,7 +50,7 @@ class TcpStatsTests {
         try {
             coroutineScope {
                 val serving = launch { server.serve { echoOnce(this) } }
-                connectTcp(LOOPBACK, port, config) {
+                connectTcp(Dial(LOOPBACK, port), config) {
                     connection = this
                     write("hello", TextCodec).orReturn { fail("not sent: $it") }
                     assertEquals("hello", read(TextCodec) { text: String -> text }.orReturn { fail("not read: $it") })

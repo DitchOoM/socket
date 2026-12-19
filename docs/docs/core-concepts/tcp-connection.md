@@ -9,14 +9,14 @@ The `TcpConnection` interface is the primary API for connecting to remote server
 
 ## Connecting
 
-`connectTcp(host, port, config)` answers an `Outcome`: the block's value, or why there is no connection (`Unreachable`,
+`connectTcp(Dial(host, port), config)` answers an `Outcome`: the block's value, or why there is no connection (`Unreachable`,
 `Untrusted`, `NoCommonProtocol`). The block form runs with the socket as its receiver and closes it when the block
 returns, throws or is cancelled. A socket exists only inside its block: there is no long-lived handle.
 
 ```kotlin
 val config = TransportConfig.Default.withConnectTimeout(15.seconds)
 val text: Outcome<String> =
-    connectTcp("example.com", 80, config) { read { readString() } }
+    connectTcp(Dial("example.com", 80), config) { read { readString() } }
         .orReturn { return Outcome.failed(it) }
 ```
 
@@ -92,7 +92,7 @@ Keep a connection open and process data as it arrives. `readEach` reads again an
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    connectTcp("broker.example.com", 8883, config) {
+    connectTcp(Dial("broker.example.com", 8883), config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -108,7 +108,7 @@ Wrap a connection in a cold Flow. The socket opens when collection starts and cl
 fun streamEvents(host: String): Flow<String> =
     flow {
         val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        connectTcp(host, 8883, config) {
+        connectTcp(Dial(host, 8883), config) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -129,7 +129,7 @@ Process millions of records without accumulating them. While a read block runs, 
 back, so a slow consumer slows the sender instead of filling memory:
 
 ```kotlin given="host: String, port: Int"
-connectTcp(host, port) {
+connectTcp(Dial(host, port)) {
     readEach { process(readString()) }
 }.orReturn { return Outcome.failed(it) }
 ```
@@ -198,7 +198,7 @@ suspend fun countedRoundTrip(host: String, port: Int): String? {
     // One observe call chooses what is seen (every layer at Info, TCP at Debug) and where it goes.
     val config = TransportConfig.Default.observe(AllLayers.Info + Tcp.Debug, Observer { fact -> println(fact) })
     var counts: LinkStats = LinkStats.NotCounted
-    connectTcp(host, port, config) {
+    connectTcp(Dial(host, port), config) {
         counts = stats()
     }
     return when (val read = counts) {
@@ -234,7 +234,7 @@ Or use the block form for automatic cleanup:
 
 ```kotlin given="host: String, port: Int"
 val result: Outcome<String> =
-    connectTcp(host, port) {
+    connectTcp(Dial(host, port)) {
         write { writeText("request") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) } // socket closed when the block returns
@@ -286,7 +286,7 @@ For more control, open the connection on an owner without a block. The owner end
 
 ```kotlin
 connectionScope {
-    val socket = connectTcp("example.com", 80).orReturn { return@connectionScope Outcome.failed(it) }
+    val socket = connectTcp(Dial("example.com", 80)).orReturn { return@connectionScope Outcome.failed(it) }
     // ... use socket ...
     socket.close(Shutdown.Graceful())   // optional: the owner's end does it too
 }

@@ -10,6 +10,7 @@ import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Regression guard for a v2 bug where the JVM TLS handler assigned an
@@ -34,8 +35,7 @@ class SniStrictHostsTest {
         runTestNoTimeSkipping {
             for (host in sniStrictHosts) {
                 connectTcp(
-                    host,
-                    443,
+                    Dial(host, 443),
                     (
                         TransportConfig.Default
                             .leaked()

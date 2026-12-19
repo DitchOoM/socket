@@ -6,10 +6,11 @@ import com.ditchoom.http.h3.client.*
 import com.ditchoom.http.h3.server.*
 import com.ditchoom.http.h3.webtransport.*
 import kotlinx.coroutines.*
+import com.ditchoom.http.Origin
 
 fun probe(n: Int, s: String): String {
     CoroutineScope(Dispatchers.Default).launch {
-        connectHttp3(Quiche, s, n) {
+        connectHttp3(Quiche, Origin.Https(s, n)) {
             val r = request(Http3Request(method = "GET", authority = s, path = "/"))
             r.close()
         }

@@ -33,6 +33,10 @@ import com.ditchoom.transport.shutdownReportOf
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 
 // UDP channels on an owner (`ConnectionScope`): `bindUdp`, `connectUdp` and `bindUdpMulticast`, each in three forms, as `connectTcp`
 // and `openDatagramLink` have. The plain form answers the channel, which ends with the owner (or at once through `close(how)`); the
@@ -141,7 +145,7 @@ private suspend fun <C : DatagramChannel> ConnectionScope.holdingChannel(
  *
  * ```
  * connectionScope {
- *     val channel = bindUdp(localHost = "127.0.0.1").orReturn { return it }
+ *     val channel = bindUdp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { return it }
  *     channel.send(payload, to = peer)
  * }
  * ```
@@ -173,7 +177,7 @@ suspend fun <R> ConnectionScope.bindUdp(
     block: @IoDsl suspend AddressedDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return bindUdp(localHost, localPort, receiveBufferSize, config, onThrow).fold(
+    return bindUdp(BindTo.at(IpAddress(localHost), localPort), receiveBufferSize = receiveBufferSize, config = config, onThrow = onThrow).fold(
         { channel -> Outcome.ok((channel as OwnedChannel).owned.runBlock(channel, block)) },
         { Outcome.failed(it) },
     )
@@ -189,7 +193,7 @@ suspend fun <R> bindUdp(
     block: @IoDsl suspend AddressedDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectionScope(config, onThrow) { bindUdp(localHost, localPort, receiveBufferSize, config, onThrow, block) }
+    return connectionScope(config, onThrow) { bindUdp(BindTo.at(IpAddress(localHost), localPort), receiveBufferSize = receiveBufferSize, config = config, onThrow = onThrow, block) }
 }
 
 /**
@@ -227,7 +231,7 @@ suspend fun <R> ConnectionScope.connectUdp(
     block: @IoDsl suspend ConnectedDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectUdp(remoteHost, remotePort, localHost, localPort, receiveBufferSize, config, onThrow).fold(
+    return connectUdp(Dial(remoteHost, remotePort), from = BindTo.at(IpAddress(localHost), localPort), receiveBufferSize = receiveBufferSize, config = config, onThrow = onThrow).fold(
         { channel -> Outcome.ok((channel as OwnedChannel).owned.runBlock(channel, block)) },
         { Outcome.failed(it) },
     )
@@ -246,7 +250,7 @@ suspend fun <R> connectUdp(
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return connectionScope(config, onThrow) {
-        connectUdp(remoteHost, remotePort, localHost, localPort, receiveBufferSize, config, onThrow, block)
+        connectUdp(Dial(remoteHost, remotePort), from = BindTo.at(IpAddress(localHost), localPort), receiveBufferSize = receiveBufferSize, config = config, onThrow = onThrow, block)
     }
 }
 
@@ -281,7 +285,7 @@ suspend fun <R> ConnectionScope.bindUdpMulticast(
     block: @IoDsl suspend MulticastDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return bindUdpMulticast(port, family, receiveBufferSize, config, onThrow).fold(
+    return bindUdpMulticast(port, family, receiveBufferSize = receiveBufferSize, config = config, onThrow = onThrow).fold(
         { channel -> Outcome.ok((channel as OwnedChannel).owned.runBlock(channel, block)) },
         { Outcome.failed(it) },
     )
@@ -297,5 +301,5 @@ suspend fun <R> bindUdpMulticast(
     block: @IoDsl suspend MulticastDatagramChannel.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectionScope(config, onThrow) { bindUdpMulticast(port, family, receiveBufferSize, config, onThrow, block) }
+    return connectionScope(config, onThrow) { bindUdpMulticast(port, family, receiveBufferSize = receiveBufferSize, config = config, onThrow = onThrow, block) }
 }

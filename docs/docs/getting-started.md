@@ -33,7 +33,7 @@ Connect, write a request, read the response, close. Every call answers an `Outco
 
 ```kotlin
 val reply: Outcome<String> =
-    connectTcp("example.com", 80) {      // this: TcpConnection, closed when the block ends
+    connectTcp(Dial("example.com", 80)) {      // this: TcpConnection, closed when the block ends
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }       // why there is no connection
@@ -49,7 +49,7 @@ For connections that stay open and emit data continuously, use `readEach`. It re
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    connectTcp("broker.example.com", 8883, config) {
+    connectTcp(Dial("broker.example.com", 8883), config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) }
@@ -64,7 +64,7 @@ Or return a cold Flow. The socket opens when collection starts:
 fun streamEvents(host: String): Flow<String> =
     flow {
         val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        connectTcp(host, 8883, config) {
+        connectTcp(Dial(host, 8883), config) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -82,7 +82,7 @@ streamEvents("broker.example.com")
 ## Echo Server
 
 ```kotlin
-bindTcp(7000) {                  // this: TcpListener; unbound when the block returns
+bindTcp(BindTo.anyAddress(Port(7000))) {                  // this: TcpListener; unbound when the block returns
     serve {                                // this: TcpConnection, one per accepted connection
         readEach { write(this) }           // echo each read back, in place
     }                                      // a handler that throws ends only its own connection

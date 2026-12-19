@@ -37,6 +37,7 @@ import kotlin.contracts.contract
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Owns connections, servers, links and pools. Everything opened on it ends when it ends: [shutdown], the end of the
@@ -44,7 +45,7 @@ import kotlin.time.Duration.Companion.seconds
  * able to open on its owner.
  *
  * ```
- * connectionScope { connectTcp(host, port) }               // ends with the block, gracefully, and waits
+ * connectionScope { connectTcp(Dial(host, port)) }               // ends with the block, gracefully, and waits
  * val net = ConnectionScope(serviceScope)                  // a stored owner
  * net.shutdown(Shutdown.Graceful(5.seconds))               // Clean, or Incomplete with what did not arrive
  * ```

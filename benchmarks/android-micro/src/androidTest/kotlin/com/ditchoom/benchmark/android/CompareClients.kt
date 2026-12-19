@@ -86,6 +86,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
+import com.ditchoom.http.Origin
 
 /** The protocol a comparison runs: both stacks speak the same one to the same server. */
 internal enum class Proto(
@@ -170,8 +172,7 @@ internal class OursH3Client(
                     val outcome =
                         connectHttp3(
                             Quiche,
-                            CompareTarget.NAME,
-                            target.port,
+                            Origin.Https(CompareTarget.NAME, target.port),
                             QuicOptions.Default.withTrustedCaCertificatesPem(listOf(anchorPem)).withSessionStore(store),
                             TransportConfig.Default.withNameResolution(target.resolution()).withConnectTimeout(24.hours),
                         ) {
@@ -219,7 +220,7 @@ internal class OursH1Client(
     private val route = Route(Method.Get, ReplaySafety.Safe)
     private val http =
         ConnectionScope(CoroutineScope(SupervisorJob())).http(
-            TcpConnection.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http1)),
+            TcpConnection.transport(Dial(CompareTarget.NAME, target.port), target.config(ApplicationProtocol.Http1)),
             Authority(target.authority),
             BufferFactory.Default,
         )
@@ -320,7 +321,7 @@ internal class OursH2Client(
     private val closed =
         scope.async {
             session.runOn(
-                TcpConnection.transport(CompareTarget.NAME, target.port, target.config(ApplicationProtocol.Http2)),
+                TcpConnection.transport(Dial(CompareTarget.NAME, target.port), target.config(ApplicationProtocol.Http2)),
             )
         }
 

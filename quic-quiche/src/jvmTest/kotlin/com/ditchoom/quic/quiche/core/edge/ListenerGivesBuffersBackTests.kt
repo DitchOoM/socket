@@ -52,6 +52,9 @@ import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 
 /**
  * A listener, and a client socket the caller owns, give the process's I/O pool every run back once they are closed, however
@@ -116,7 +119,7 @@ class ListenerGivesBuffersBackTests {
         coroutineScope {
             connectionScope {
                 val listener =
-                    bindQuic(Quiche, 0, ALPN, platformTlsConfig(), options(), "::").orReturn { fail("not bound: $it") }
+                    bindQuic(Quiche, BindTo.Ephemeral, ALPN, platformTlsConfig(), options()).orReturn { fail("not bound: $it") }
                 val serving = launch { listener.serve { awaitEnd().let { } } }
                 try {
                     block(listener)
@@ -204,7 +207,7 @@ class ListenerGivesBuffersBackTests {
                 step("listening")
                 connectionScope {
                     val connection =
-                        connectQuic(Quiche, dialled, listener.port, ALPN, options()).orReturn { fail("no connection: $it") }
+                        connectQuic(Quiche, Dial(dialled, listener.port), ALPN, options()).orReturn { fail("no connection: $it") }
                     step("connected")
                     connection.close().let { }
                     step("connectionClosed")

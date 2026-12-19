@@ -7,6 +7,9 @@ import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.flow.Flow
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
 
 /**
  * The address a test's clients dial, and so the address its server binds.
@@ -38,4 +41,4 @@ internal suspend fun <R> TcpListener.Companion.bindLoopback(
     config: TransportConfig = TransportConfig.Default.leaked(),
     backlog: Int = 0,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R> = bindTcp(port, config, LOOPBACK_V4, backlog, block = block)
+): Outcome<R> = bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), port), config, backlog = Backlog.AtMost(backlog))

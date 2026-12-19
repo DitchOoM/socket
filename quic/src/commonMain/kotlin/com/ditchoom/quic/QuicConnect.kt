@@ -41,6 +41,9 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
 
 // QUIC opens on an owner (`ConnectionScope`): `connectQuic` and `bindQuic`, each in three forms. The plain form answers the
 // connection or the listener, which ends with the owner (or at once through its own `close(how)`); the block form on the owner
@@ -69,7 +72,7 @@ suspend fun ConnectionScope.connectQuic(
     options: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<QuicConnection> = connectQuic(engine, QuicPeer.Named(host, port), alpn, options, config, onThrow)
+): Outcome<QuicConnection> = connectQuic(engine, Dial(host, port), alpn, options, config, onThrow)
 
 /** [connectQuic] to [peer]: a name, or an explicit candidate set for one identity, paced by [TransportConfig.connectPacing]. */
 suspend fun ConnectionScope.connectQuic(
@@ -102,7 +105,7 @@ suspend fun <R> ConnectionScope.connectQuic(
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     block: @IoDsl suspend QuicConnection.() -> R,
-): Outcome<R> = connectQuic(engine, QuicPeer.Named(host, port), alpn, options, config, onThrow, block)
+): Outcome<R> = connectQuic(engine, Dial(host, port), alpn, options, config, onThrow, block)
 
 /** [connectQuic]'s block form on this owner, to [peer]. */
 suspend fun <R> ConnectionScope.connectQuic(
@@ -132,7 +135,7 @@ suspend fun <R> connectQuic(
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend QuicConnection.() -> R,
-): Outcome<R> = connectQuic(engine, QuicPeer.Named(host, port), alpn, options, config, onThrow, block)
+): Outcome<R> = connectQuic(engine, Dial(host, port), alpn, options, config, onThrow, block)
 
 /** [connectQuic] with an owner of its own, to [peer]. */
 suspend fun <R> connectQuic(
@@ -343,7 +346,7 @@ suspend fun <R> ConnectionScope.bindQuic(
     config: TransportConfig = this.config,
     block: @IoDsl suspend QuicListener.() -> R,
 ): Outcome<R> =
-    bindQuic(engine, port, alpn, tls, options, host, config).fold(
+    bindQuic(engine, BindTo.at(IpAddress(host), port), alpn, tls, options, config = config).fold(
         { listener ->
             try {
                 Outcome.ok(listener.block())
@@ -364,7 +367,7 @@ suspend fun <R> bindQuic(
     host: String = ANY_ADDRESS,
     config: TransportConfig = TransportConfig.Default,
     block: @IoDsl suspend QuicListener.() -> R,
-): Outcome<R> = connectionScope(config) { bindQuic(engine, port, alpn, tls, options, host, config, block) }
+): Outcome<R> = connectionScope(config) { bindQuic(engine, BindTo.at(IpAddress(host), port), alpn, tls, options, config = config, block) }
 
 /** The context a serve runs in: it carries the watch, when there is one, so the server's connections tell their facts to it. */
 private fun TransportConfig.serveContext(): CoroutineContext =

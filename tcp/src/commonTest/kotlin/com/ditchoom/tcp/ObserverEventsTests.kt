@@ -47,6 +47,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * What a TCP connect, its end and a server's handler tell the observer of their config, in order, on every platform: a
@@ -107,7 +108,7 @@ class ObserverEventsTests {
                             }
                         }
                     val end =
-                        connectTcp("observed.test", port, named.observe(AllLayers.Info, seen.observer)) { readEach { } }
+                        connectTcp(Dial("observed.test", port), named.observe(AllLayers.Info, seen.observer)) { readEach { } }
                             .orReturn { fail("not connected: $it") }
                     assertSame(End.PeerFinished, end)
                     serving.cancelAndJoin()
@@ -138,8 +139,7 @@ class ObserverEventsTests {
             val seen = Seen()
             val why =
                 connectTcp(
-                    "observed.test",
-                    REFUSED_PORT,
+                    Dial("observed.test", REFUSED_PORT),
                     named.observe(AllLayers.Info, seen.observer),
                 ) { }
                     .fold({ fail("connected") }, { it })
@@ -168,7 +168,7 @@ class ObserverEventsTests {
                 coroutineScope {
                     val serving = launch { server.serve { throw bug } }
                     repeat(2) {
-                        connectTcp(LOOPBACK, server.port) { readEach { } }.orReturn { fail("not connected: $it") }
+                        connectTcp(Dial(LOOPBACK, server.port)) { readEach { } }.orReturn { fail("not connected: $it") }
                     }
                     serving.cancelAndJoin()
                 }

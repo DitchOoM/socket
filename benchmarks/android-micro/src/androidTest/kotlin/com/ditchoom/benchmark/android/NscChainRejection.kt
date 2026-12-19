@@ -35,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.ditchoom.address.Dial
 
 /**
  * The platform's trust decides the chain (network security config included), and a chain it refuses is a
@@ -59,7 +60,7 @@ class NscChainRejection {
         val target = target("trustedPort")
         assumeTrue("no host/trustedPort argument", target != null)
         runBlocking {
-            connectTcp(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
+            connectTcp(Dial(CompareTarget.NAME, target!!.port), target.config(ApplicationProtocol.Http1)) { }
                 .orReturn {
                     error("no connection: $it")
                 }
@@ -72,7 +73,7 @@ class NscChainRejection {
         assumeTrue("no host/untrustedPort argument", target != null)
         val refused =
             runBlocking {
-                connectTcp(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)) { }
+                connectTcp(Dial(CompareTarget.NAME, target!!.port), target.config(ApplicationProtocol.Http1)) { }
                     .fold({ null }, { it })
             }
         assertTrue("connected to an untrusted server", refused is Untrusted)
@@ -88,7 +89,7 @@ class NscChainRejection {
         assumeTrue("no host/untrustedPort argument", target != null)
         val http =
             ConnectionScope(CoroutineScope(SupervisorJob())).http(
-                TcpConnection.transport(CompareTarget.NAME, target!!.port, target.config(ApplicationProtocol.Http1)),
+                TcpConnection.transport(Dial(CompareTarget.NAME, target!!.port), target.config(ApplicationProtocol.Http1)),
                 Authority(target.authority),
                 BufferFactory.Default,
             )

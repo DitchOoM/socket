@@ -62,7 +62,7 @@ import com.ditchoom.transport.network.withNetworkMonitor
 val config = TransportConfig.Default.withNetworkMonitor()
 
 @OptIn(ExperimentalSansIoApi::class)
-val transport = TcpConnection.transport("broker.example.com", 1883, config)
+val transport = TcpConnection.transport(Dial("broker.example.com", 1883), config)
 ```
 
 ### Sister modules: `quic` and `quic-quiche`
@@ -79,7 +79,7 @@ dependencies {
 
 ```kotlin given="certChainPath: String, privKeyPath: String"
 // Client: the handshake completes before the block runs (this: QuicConnection); the connection closes on block exit.
-val reply = connectQuic(Quiche, "example.com", 443, Alpn("myproto")) {
+val reply = connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
     openStream {
         write { writeText("hello") }                    // built in the stream's own memory: nothing to free
             .fold({ finish() }, { Outcome.failed(it) }) // our FIN: the request is complete
@@ -90,7 +90,7 @@ val reply = connectQuic(Quiche, "example.com", 443, Alpn("myproto")) {
 reply.fold({ opened -> println(opened) }, { why -> println(why) }) // QuicRejected, Untrusted, NoCommonProtocol, Unreachable
 
 // Server: the UDP socket is bound for the block's lifetime (this: QuicListener).
-bindQuic(Quiche, 4433, Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
+bindQuic(Quiche, BindTo.anyAddress(Port(4433)), Alpn("myproto"), QuicTlsConfig(certChainPath, privKeyPath)) {
     serve {                                   // this: QuicConnection, one per connection
         handleStreams {
             if (this is QuicStream) readEach { write(this) } // echo
@@ -121,7 +121,7 @@ val out = File("captured.trace").bufferedWriter()
 val opts = QuicOptions.Default.withTrace(
     Tracing.Captured(QuicTraceCapture(sink = TraceSink { event -> out.write(event.toString() + "\n") })),
 )
-connectQuic(Quiche, "example.com", 443, Alpn("myproto"), opts) { /* … every packet is recorded … */ }
+connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto"), opts) { /* … every packet is recorded … */ }
 ```
 
 On a minified release build (R8/ProGuard, Android **or** JVM), the class names in `STATE`/`ERROR` lines are obfuscated — capture uses **qualified** names precisely so they can be mapped back afterward (no keep-rules; keep your `mapping.txt`). The `quic-trace-tools` artifact retraces them offline:
@@ -151,14 +151,14 @@ import com.ditchoom.http.h3.webtransport.WebTransportRequest
 import com.ditchoom.http.h3.webtransport.WebTransportUse
 
 // HTTP/3 client request/response
-connectHttp3(Quiche, "example.com", 443) {
+connectHttp3(Quiche, Origin.Https("example.com", 443)) {
     request(Http3Request(method = "GET", authority = "example.com", path = "/")) {
         body.readEach { readInto(out) } // `this` is the response; it is released when the block ends
     }
 }
 
 // WebTransport session with its own multiplexed streams + datagrams
-connectHttp3(Quiche, "example.com", 443, webTransport = WebTransportUse.On(WebTransportLimits(sessions = 4u))) {
+connectHttp3(Quiche, Origin.Https("example.com", 443), webTransport = WebTransportUse.On(WebTransportLimits(sessions = 4u))) {
     connectWebTransport(WebTransportRequest(authority = "example.com", path = "/wt")) { // this: WebTransportSession
         openStream {
             write(Ping(1), PingEncoder, SendEnd.Finish)
@@ -176,7 +176,7 @@ See the [QUIC][quic-docs] and [HTTP/3 & WebTransport][http3-docs] guides for the
 // Same code on JVM, Android, iOS/macOS, Linux and Node.js.
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val response: Outcome<String> =
-    connectTcp("example.com", 443, config) {          // this: TcpConnection
+    connectTcp(Dial("example.com", 443), config) {          // this: TcpConnection
         write { writeText("GET / HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n") }
             .fold({ read { readString() } }, { Outcome.failed(it) })
     }.orReturn { return Outcome.failed(it) }                    // Unreachable, Untrusted, NoCommonProtocol
@@ -192,7 +192,7 @@ The block form's failure is only the dial's; what the block returns is its own v
 
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
-connectTcp("example.com", 443, config) { read { readString() } }.fold(
+connectTcp(Dial("example.com", 443), config) { read { readString() } }.fold(
     { text -> println(text) },
     { why ->
         when (why) {
@@ -213,7 +213,7 @@ TLS is a setting of the config, `TransportConfig.withTls(TlsConfig)`. Every sock
 ```kotlin
 val config = TransportConfig.Default.withTls(TlsConfig.Default)
 val ended: Failure =
-    connectTcp("broker.example.com", 8883, config) {
+    connectTcp(Dial("broker.example.com", 8883), config) {
         write { writeText("SUBSCRIBE events\n") }
             .fold({ readEach { println(readString()) } }, { it })
     }.orReturn { return Outcome.failed(it) } // socket closed automatically
@@ -227,7 +227,7 @@ Return a cold Flow: the socket opens on collection and closes when done:
 fun streamEvents(host: String): Flow<String> =
     flow {
         val config = TransportConfig.Default.withTls(TlsConfig.Default)
-        connectTcp(host, 8883, config) {
+        connectTcp(Dial(host, 8883), config) {
             write { writeText("SUBSCRIBE events\n") }
                 .fold({ readEach { emit(readString()) } }, { it })
         }.orReturn { error("no connection: $it") }
@@ -248,7 +248,7 @@ socket.write {
 ## Server Example
 
 ```kotlin
-bindTcp(7000) {                       // this: TcpListener; unbound when the block returns
+bindTcp(BindTo.anyAddress(Port(7000))) {                       // this: TcpListener; unbound when the block returns
     println("listening on $port")
     serve {                                     // this: TcpConnection, one per accepted connection
         readEach { write(this) }                // echo each read back, in place

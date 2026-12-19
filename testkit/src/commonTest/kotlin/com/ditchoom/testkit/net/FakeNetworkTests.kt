@@ -35,6 +35,9 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 
 /** An app's server: keeps every line a client says. Its own code, run against the fake network unchanged. */
 private class ChatServer(
@@ -43,7 +46,7 @@ private class ChatServer(
     val seen = mutableListOf<String>()
 
     suspend fun serve(port: Int) {
-        bindTcp(port, config) {
+        bindTcp(BindTo.anyAddress(port), config) {
             serve {
                 var partial = ""
                 readEach {
@@ -74,7 +77,7 @@ private class ChatClient(
     suspend fun run() {
         while (true) {
             monitor.state.first { it is NetworkState.Up }
-            connectTcp(host, port, config) {
+            connectTcp(Dial(host, port), config) {
                 coroutineScope {
                     val sender =
                         launch {
@@ -130,7 +133,7 @@ class FakeNetworkTests {
             val bound = CompletableDeferred<Unit>()
             net.host("fixed.test") {
                 launch {
-                    bindTcp(9000, config) {
+                    bindTcp(BindTo.anyAddress(Port(9000)), config) {
                         bound.complete(Unit)
                         serve {
                             readEach {
@@ -145,7 +148,7 @@ class FakeNetworkTests {
             }
             bound.await()
             val answer =
-                connectTcp("fixed.test", 9000, config) {
+                connectTcp(Dial("fixed.test", 9000), config) {
                     val ping = BufferFactory.Default.allocate(8.bytes)
                     ping.writeText("ping")
                     ping.resetForRead()
@@ -171,30 +174,30 @@ class FakeNetworkTests {
             net.refuse("chat.test", 7000)
             assertEquals(
                 ConnectionFailureReason.Refused,
-                assertIs<Unreachable>(why(connectTcp("chat.test", 7000, config) { })).why,
+                assertIs<Unreachable>(why(connectTcp(Dial("chat.test", 7000), config) { })).why,
             )
             net.restore("chat.test")
 
             assertEquals(
                 ConnectionFailureReason.Refused,
-                assertIs<Unreachable>(why(connectTcp("quiet.test", 1, config) { })).why,
+                assertIs<Unreachable>(why(connectTcp(Dial("quiet.test", 1), config) { })).why,
             )
 
             net.unknown("typo.test")
             assertEquals(
                 ConnectionFailureReason.UnknownHost,
-                assertIs<Unreachable>(why(connectTcp("typo.test", 7000, config) { })).why,
+                assertIs<Unreachable>(why(connectTcp(Dial("typo.test", 7000), config) { })).why,
             )
 
             net.untrusted("chat.test")
-            assertIs<Untrusted>(why(connectTcp("chat.test", 7000, config) { }))
+            assertIs<Untrusted>(why(connectTcp(Dial("chat.test", 7000), config) { }))
             net.restore("chat.test")
 
             val before = testScheduler.currentTime
             net.noAnswer("chat.test")
             assertEquals(
                 ConnectionFailureReason.Timeout,
-                assertIs<Unreachable>(why(connectTcp("chat.test", 7000, config) { })).why,
+                assertIs<Unreachable>(why(connectTcp(Dial("chat.test", 7000), config) { })).why,
             )
             assertEquals(5_000, testScheduler.currentTime - before)
             net.restore("chat.test")
@@ -202,7 +205,7 @@ class FakeNetworkTests {
             net.offline()
             assertEquals(
                 ConnectionFailureReason.NetworkUnreachable,
-                assertIs<Unreachable>(why(connectTcp("chat.test", 7000, config) { })).why,
+                assertIs<Unreachable>(why(connectTcp(Dial("chat.test", 7000), config) { })).why,
             )
         }
 
@@ -253,10 +256,10 @@ class FakeNetworkTests {
             val config = TransportConfig.Default.withNetwork(net)
             val ended = CompletableDeferred<End>()
             net.host("chat.test") {
-                launch { bindTcp(7000, config) { serve { ended.complete(readEach { }) } } }
+                launch { bindTcp(BindTo.anyAddress(Port(7000)), config) { serve { ended.complete(readEach { }) } } }
             }
             val before = net.monitor.state.value.networkId
-            val client = backgroundScope.launch { connectTcp("chat.test", 7000, config) { readEach { } } }
+            val client = backgroundScope.launch { connectTcp(Dial("chat.test", 7000), config) { readEach { } } }
             advanceTimeBy(1.seconds)
             net.changeNetwork()
             val end = assertIs<End.Lost>(ended.await())

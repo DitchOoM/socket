@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Phase 2 conformance suite: drives the TLS-cert matrix served by
@@ -73,8 +74,7 @@ class TlsConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             connectTcp(
-                harnessHost(),
-                HarnessConfig.tlsValidPort,
+                Dial(harnessHost(), HarnessConfig.tlsValidPort),
                 (
                     TransportConfig.Default
                         .leaked()
@@ -100,8 +100,7 @@ class TlsConformanceTests {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             val prefix =
                 connectTcp(
-                    harnessHost(),
-                    HarnessConfig.tlsValidPort,
+                    Dial(harnessHost(), HarnessConfig.tlsValidPort),
                     (
                         TransportConfig.Default
                             .leaked()
@@ -149,8 +148,7 @@ class TlsConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             connectTcp(
-                harnessHost(),
-                HarnessConfig.tlsSelfSignedPort,
+                Dial(harnessHost(), HarnessConfig.tlsSelfSignedPort),
                 (
                     TransportConfig.Default
                         .leaked()
@@ -188,8 +186,7 @@ class TlsConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             connectTcp(
-                harnessHost(),
-                HarnessConfig.tlsExpiredPort,
+                Dial(harnessHost(), HarnessConfig.tlsExpiredPort),
                 (
                     TransportConfig.Default
                         .leaked()
@@ -232,8 +229,7 @@ class TlsConformanceTests {
             // hostname-verify-only relaxation API isn't exposed on SocketOptions today;
             // the full TlsConfig.Insecure preset is the only available knob for this scenario.
             connectTcp(
-                harnessHost(),
-                HarnessConfig.tlsWrongHostPort,
+                Dial(harnessHost(), HarnessConfig.tlsWrongHostPort),
                 (
                     TransportConfig.Default
                         .leaked()
@@ -271,8 +267,7 @@ class TlsConformanceTests {
         runTestNoTimeSkipping {
             if (!isHarnessAvailable()) return@runTestNoTimeSkipping
             connectTcp(
-                harnessHost(),
-                HarnessConfig.tlsUntrustedPort,
+                Dial(harnessHost(), HarnessConfig.tlsUntrustedPort),
                 (
                     TransportConfig.Default
                         .leaked()

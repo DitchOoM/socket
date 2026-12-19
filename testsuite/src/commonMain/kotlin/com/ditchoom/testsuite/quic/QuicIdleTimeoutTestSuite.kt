@@ -41,6 +41,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Shared **idle-timeout** test suite, on the real clock and a real socket on every platform: an idle connection times
@@ -103,7 +104,7 @@ abstract class QuicIdleTimeoutTestSuite {
                             try {
                                 val server = QuicCandidate(IpAddress("127.0.0.1"), listener.port)
                                 connectionScope {
-                                    connectQuic(Quiche, channel, server, "localhost", TEST_ALPN, opts, connectBound).fold(
+                                    connectQuic(Quiche, Dial(channel, server), "localhost", TEST_ALPN, opts, connectBound).fold(
                                         { connection ->
                                             try {
                                                 idleOut(connection, channel, confirmLive)
@@ -182,8 +183,7 @@ abstract class QuicIdleTimeoutTestSuite {
                         withTimeout(parentDeadline) {
                             connectQuic(
                                 Quiche,
-                                "127.0.0.1",
-                                silent.localAddress.port.number,
+                                Dial("127.0.0.1", silent.localAddress.port.number),
                                 TEST_ALPN,
                                 options(STALLED_HANDSHAKE_IDLE),
                                 within(bound),

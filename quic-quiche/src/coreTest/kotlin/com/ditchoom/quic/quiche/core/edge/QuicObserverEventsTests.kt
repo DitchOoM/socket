@@ -49,6 +49,10 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 
 /** What a QUIC connect, its end and a listener's handler tell the observer of their config, in order. */
 class QuicObserverEventsTests {
@@ -73,12 +77,11 @@ class QuicObserverEventsTests {
     fun aConnectTellsItsAttempt_thenItsHandshakeSummary_thenItsEnd() =
         recordedBlocking {
             val seen = Seen()
-            bindQuic(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options) {
                 val serving = launch { serve { awaitEnd() } }
                 connectQuic(
                     Quiche,
-                    LOOPBACK,
-                    port,
+                    Dial(LOOPBACK, port),
                     ALPN,
                     options,
                     TransportConfig.Default.leaked().observe(AllLayers.Info, seen.observer),
@@ -107,12 +110,11 @@ class QuicObserverEventsTests {
     fun aClientConnectionTellsWhatItsMemoryCameToRightAfterItsEnd() =
         recordedBlocking {
             val seen = Seen()
-            bindQuic(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options) {
                 val serving = launch { serve { awaitEnd() } }
                 connectQuic(
                     Quiche,
-                    LOOPBACK,
-                    port,
+                    Dial(LOOPBACK, port),
                     ALPN,
                     options,
                     TransportConfig.Default.leaked().observe(AllLayers.Info + Buffers.Info, seen.observer),
@@ -132,15 +134,14 @@ class QuicObserverEventsTests {
             val bug = IllegalStateException("handler bug")
             bindQuic(
                 Quiche,
-                0,
+                BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                 ALPN,
                 platformTlsConfig(),
                 options,
-                LOOPBACK,
-                TransportConfig.Default.leaked().observe(AllLayers.Info + Buffers.Info, seen.observer),
+                config = TransportConfig.Default.leaked().observe(AllLayers.Info + Buffers.Info, seen.observer),
             ) {
                 val serving = launch { serve { throw bug } }
-                connectQuic(Quiche, LOOPBACK, port, ALPN, options) { withTimeout(WAIT) { awaitEnd() } }
+                connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) { withTimeout(WAIT) { awaitEnd() } }
                     .orReturn { fail("not connected: $it") }
                 val accepted = seen.firstOf<QuicAccepted>()
                 val ended = seen.firstOf<QuicEnded>()
@@ -155,12 +156,11 @@ class QuicObserverEventsTests {
     fun aCloseTheAppAsksIsToldWithWhoAskedHowAndWhatItWaitsFor() =
         recordedBlocking {
             val seen = Seen()
-            bindQuic(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK) {
+            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options) {
                 val serving = launch { serve { awaitEnd() } }
                 connectQuic(
                     Quiche,
-                    LOOPBACK,
-                    port,
+                    Dial(LOOPBACK, port),
                     ALPN,
                     options,
                     TransportConfig.Default.leaked().observe(AllLayers.Info, seen.observer),
@@ -181,18 +181,16 @@ class QuicObserverEventsTests {
             val bug = IllegalStateException("handler bug")
             bindQuic(
                 Quiche,
-                0,
+                BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
                 ALPN,
                 platformTlsConfig(),
                 options,
-                LOOPBACK,
-                TransportConfig.Default.leaked().observe(AllLayers.Info, seen.observer),
+                config = TransportConfig.Default.leaked().observe(AllLayers.Info, seen.observer),
             ) {
                 val serving = launch { serve { throw bug } }
                 connectQuic(
                     Quiche,
-                    LOOPBACK,
-                    port,
+                    Dial(LOOPBACK, port),
                     ALPN,
                     options,
                 ) { withTimeout(WAIT) { awaitEnd() } }
@@ -216,7 +214,7 @@ class QuicObserverEventsTests {
                         AllLayers.Info,
                         seen.observer,
                     ).withSlowStep(SlowStep.Over(20.milliseconds))
-            bindQuic(Quiche, 0, ALPN, platformTlsConfig(), options, LOOPBACK, config) {
+            bindQuic(Quiche, BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), ALPN, platformTlsConfig(), options, config = config) {
                 val serving =
                     launch {
                         serve {
@@ -229,7 +227,7 @@ class QuicObserverEventsTests {
                     }
                 // The client leaves once the held step is told, not when the server's connection idles out.
                 val (accepted, held) =
-                    connectQuic(Quiche, LOOPBACK, port, ALPN, options) {
+                    connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) {
                         openStream().orFail().send.finishOrFail()
                         seen.firstOf<QuicAccepted>() to seen.firstOf<QuicStepHeld>()
                     }.orReturn { fail("not connected: $it") }

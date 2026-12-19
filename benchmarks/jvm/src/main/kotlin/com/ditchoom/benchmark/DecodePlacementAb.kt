@@ -47,6 +47,9 @@ import kotlinx.coroutines.yield
 import java.lang.management.ManagementFactory
 import java.net.InetAddress
 import kotlin.concurrent.thread
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -228,7 +231,7 @@ private fun tcpServer(
     port: Int,
 ) = runBlocking<Unit> {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val echo = tcpOwner.bindTcp(port, host = host).orReturn { error("echo bind: $it") }
+    val echo = tcpOwner.bindTcp(BindTo.at(IpAddress(host), port)).orReturn { error("echo bind: $it") }
     val codec = PingCodec()
     scope.launch {
         echo.serve {
@@ -256,7 +259,7 @@ private fun tcpSuspendServer(
     arm: String,
 ) = runBlocking<Unit> {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val echo = tcpOwner.bindTcp(port, host = host).orReturn { error("echo bind: $it") }
+    val echo = tcpOwner.bindTcp(BindTo.at(IpAddress(host), port)).orReturn { error("echo bind: $it") }
     val viewCodec = PingViewCodec()
     var seen = 0L
     val handler: TcpFrameHandler<Ping> =
@@ -325,7 +328,7 @@ private fun tcpClient(
 ) = runBlocking<Unit> {
     val codec = PingCodec()
     val answer = if (arm == "tcp-reply") PingCodec(REPLY) else codec
-    val c = tcpOwner.connectTcp(host, port + 1).orReturn { error("connect: $it") }
+    val c = tcpOwner.connectTcp(Dial(host, port + 1)).orReturn { error("connect: $it") }
     val ping = Ping(1)
 
     suspend fun trip() {
@@ -352,7 +355,7 @@ private fun quicServer(
 ) = runBlocking<Unit>(Dispatchers.IO) {
     val codec = PingCodec()
     val viewCodec = PingViewCodec()
-    bindQuic(Quiche, udpPort, QuicLoopback.ALPN, QuicLoopback.tlsConfig(), QuicLoopback.OPTIONS, host) {
+    bindQuic(Quiche, BindTo.at(IpAddress(host), udpPort), QuicLoopback.ALPN, QuicLoopback.tlsConfig(), QuicLoopback.OPTIONS) {
         val listener = this
         launch {
             listener.serve {
@@ -387,8 +390,7 @@ private fun quicClient(
     val codec = PingCodec()
     connectQuic(
         Quiche,
-        host,
-        port + 1,
+        Dial(host, port + 1),
         QuicLoopback.ALPN,
         QuicLoopback.OPTIONS,
         TransportConfig.Default.withConnectTimeout(IO_TIMEOUT),

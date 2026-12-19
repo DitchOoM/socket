@@ -69,7 +69,7 @@ The block form, whose receiver is the connection, owns the connection's lifetime
 closes when the block exits — on normal return, exception, or cancellation.
 
 ```kotlin
-connectQuic(Quiche, "example.com", 443, Alpn("myproto")) {
+connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
     // open streams, send datagrams…
     openStream {
         // …
@@ -93,7 +93,7 @@ the bytes in the stream's own memory, so there is nothing to free. When you do a
 `finally`:
 
 ```kotlin
-connectQuic(Quiche, "example.com", 443, Alpn("myproto")) {
+connectQuic(Quiche, Dial("example.com", 443), Alpn("myproto")) {
     val connection = this
     openStream {
         // Build in place: the library frees it.

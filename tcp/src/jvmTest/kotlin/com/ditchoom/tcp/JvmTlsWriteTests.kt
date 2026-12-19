@@ -28,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * A TLS [TcpConnection.write] reports the PLAINTEXT bytes it consumed from the caller's buffer, as the
@@ -147,8 +148,7 @@ open class JvmTlsWriteTests {
          */
         suspend fun connectClient(writes: suspend (TcpConnection) -> Unit) =
             connectTcp(
-                LOOPBACK,
-                port,
+                Dial(LOOPBACK, port),
                 TransportConfig.Default
                     .leaked()
                     .withNoDelay()

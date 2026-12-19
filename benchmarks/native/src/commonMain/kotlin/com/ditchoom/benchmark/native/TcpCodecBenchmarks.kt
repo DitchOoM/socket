@@ -30,6 +30,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -91,9 +95,9 @@ internal class TcpCodecEcho(
     private val message = Blob(1, payload)
 
     override suspend fun setUp(config: Config) {
-        server = tcpOwner.bindTcp(0, host = "127.0.0.1").orReturn { error("not bound: $it") }
+        server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
         serverScope.launch { server.serve { echo(this) } }
-        client = tcpOwner.connectTcp("127.0.0.1", server.port).orReturn { error("no connection: $it") }
+        client = tcpOwner.connectTcp(Dial("127.0.0.1", server.port)).orReturn { error("no connection: $it") }
     }
 
     override suspend fun tearDown() {
@@ -130,7 +134,7 @@ internal class WireTcpCodecEcho(
 
     override suspend fun setUp(config: Config) {
         val (host, port) = config.peer()
-        client = tcpOwner.connectTcp(host, port + 3).orReturn { error("no tcp connection: $it") }
+        client = tcpOwner.connectTcp(Dial(host, port + 3)).orReturn { error("no tcp connection: $it") }
     }
 
     override suspend fun tearDown() {
@@ -148,7 +152,7 @@ internal suspend fun serveCodecEcho(
     bind: String?,
     port: Int,
 ) {
-    val tcp = tcpOwner.bindTcp(port, host = bind ?: "::").orReturn { error("tcp codec echo not bound: $it") }
+    val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), port)).orReturn { error("tcp codec echo not bound: $it") }
     tcp.serve {
         val peer = this
         try {

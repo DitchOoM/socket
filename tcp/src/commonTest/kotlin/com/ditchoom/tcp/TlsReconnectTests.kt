@@ -19,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial
 
 /**
  * Reconnecting to a TLS server resumes the session, and only to the same port under the same trust: resuming skips the
@@ -148,7 +149,7 @@ internal suspend fun handshakeWith(
     port: Int,
     tls: TlsConfig,
 ): Pair<HandshakeSeen, ProtocolNegotiation> =
-    connectTcp("127.0.0.1", port, (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)) {
+    connectTcp(Dial("127.0.0.1", port), (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)) {
         val socket = this
         socket.writeString("hi")
         HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.negotiated.alpn
@@ -157,8 +158,7 @@ internal suspend fun handshakeWith(
 /** What the server saw of a connection to [port], and what the client says of it. */
 private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption> =
     connectTcp(
-        "127.0.0.1",
-        port,
+        Dial("127.0.0.1", port),
         TransportConfig.Default
             .leaked()
             .withConnectTimeout(10.seconds)
