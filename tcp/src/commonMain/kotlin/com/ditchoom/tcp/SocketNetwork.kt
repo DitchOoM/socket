@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.InternalSocketApi
 
 /**
  * Where a connect and a bind get their sockets, in place of the operating system: a `reach` of [Reach.Through] sets one.
@@ -10,7 +9,6 @@ import com.ditchoom.transport.InternalSocketApi
  * process, so an app's client and server run together with no real sockets. Only [TcpConnection.Companion.connect],
  * [bindTcp] and [TcpConnection.Companion.transport] read it.
  */
-@InternalSocketApi
 interface SocketNetwork {
     /** The socket a connect with [config] opens, not yet connected. */
     fun allocateClient(config: TcpConfig): TcpClientConnection

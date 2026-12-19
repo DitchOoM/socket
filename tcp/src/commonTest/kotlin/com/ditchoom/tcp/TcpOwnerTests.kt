@@ -369,7 +369,7 @@ class TcpOwnerTests {
                             .bindTcp(
                                 BindTo.anyAddress(Port(7000)),
                                 TransportConfig.Default.leaked(),
-                                reach = net.reach,
+                                reach = Reach.Through(net),
                             ).orReturn { fail("not bound: $it") }
                     server.serve { awaitCancellation() }
                 }
@@ -383,7 +383,7 @@ class TcpOwnerTests {
                         .connect(
                             Dial("owned.test", 7000),
                             config,
-                            reach = net.reach,
+                            reach = Reach.Through(net),
                         ).orReturn { fail("no connection: $it") }
                 val stuck = StuckGoodbye(dialed as FakeTcpConnection, gate)
                 owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }

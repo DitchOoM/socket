@@ -106,7 +106,7 @@ class FakeNetworkTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default
-            val reach = net.reach
+            val reach = Reach.Through(net)
             val server = ChatServer(config, reach)
             net.host("chat.test") { launch { server.serve(7000) } }
             val client = ChatClient(config, reach, net.monitor, "chat.test", 7000)
@@ -134,7 +134,7 @@ class FakeNetworkTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default
-            val reach = net.reach
+            val reach = Reach.Through(net)
             val bound = CompletableDeferred<Unit>()
             net.host("fixed.test") {
                 launch {
@@ -171,7 +171,7 @@ class FakeNetworkTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default.withConnectTimeout(5.seconds)
-            val reach = net.reach
+            val reach = Reach.Through(net)
             net.host("chat.test") { launch { ChatServer(config, reach).serve(7000) } }
             net.host("quiet.test") { }
 
@@ -220,7 +220,7 @@ class FakeNetworkTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default
-            val reach = net.reach
+            val reach = Reach.Through(net)
             val server = ChatServer(config, reach)
             net.host("chat.test") { launch { server.serve(7000) } }
             net.path(oneWay = 40.milliseconds, faults = FaultSchedule { drop(nth = 1) })
@@ -241,7 +241,7 @@ class FakeNetworkTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default
-            val reach = net.reach
+            val reach = Reach.Through(net)
             val server = ChatServer(config, reach)
             net.host("chat.test") { launch { server.serve(7000) } }
             val client = ChatClient(config, reach, net.monitor, "chat.test", 7000)
@@ -262,7 +262,7 @@ class FakeNetworkTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default
-            val reach = net.reach
+            val reach = Reach.Through(net)
             val ended = CompletableDeferred<End>()
             net.host("chat.test") {
                 launch { bindTcp(BindTo.anyAddress(Port(7000)), config, reach = reach) { serve { ended.complete(readEach { }) } } }

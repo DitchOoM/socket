@@ -9,10 +9,8 @@ import com.ditchoom.transport.TransportConfig
 /**
  * Where a connect and a bind get their sockets: the operating system ([Os], the default), or a test's [SocketNetwork]
  * ([Through]) such as `:testkit`'s `FakeNetwork`, whose sockets have peers in the same process. A `reach` parameter of
- * `connectTcp`, `bindTcp` and `TcpConnection.transport`. It is a test seam, not a way to bind a connection to one of the
- * device's networks: tests take it from `FakeNetwork.reach`.
+ * `connectTcp`, `bindTcp` and `TcpConnection.transport`.
  */
-@InternalSocketApi
 sealed interface Reach {
     /** The operating system's sockets. */
     data object Os : Reach

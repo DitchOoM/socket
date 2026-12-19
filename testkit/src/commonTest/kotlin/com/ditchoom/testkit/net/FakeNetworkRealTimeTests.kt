@@ -33,7 +33,7 @@ class FakeNetworkRealTimeTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default
-            val reach = net.reach
+            val reach = Reach.Through(net)
             val bound = CompletableDeferred<Unit>()
             net.host("echo.test") {
                 launch {
