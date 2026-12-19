@@ -5870,13 +5870,6 @@ final class com.ditchoom.quic/QuicUnfinishedTold : com.ditchoom.quic/QuicObserve
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicUnfinishedTold.write|write(com.ditchoom.sansio.FactWriter){}[0]
 }
 
-final class com.ditchoom.quic/QuicVarIntOutOfRange : kotlin/IllegalArgumentException { // com.ditchoom.quic/QuicVarIntOutOfRange|null[0]
-    constructor <init>(kotlin/Long) // com.ditchoom.quic/QuicVarIntOutOfRange.<init>|<init>(kotlin.Long){}[0]
-
-    final val value // com.ditchoom.quic/QuicVarIntOutOfRange.value|{}value[0]
-        final fun <get-value>(): kotlin/Long // com.ditchoom.quic/QuicVarIntOutOfRange.value.<get-value>|<get-value>(){}[0]
-}
-
 final class com.ditchoom.quic/ServeWatch : kotlin.coroutines/AbstractCoroutineContextElement { // com.ditchoom.quic/ServeWatch|null[0]
     constructor <init>(com.ditchoom.sansio/Watch.On) // com.ditchoom.quic/ServeWatch.<init>|<init>(com.ditchoom.sansio.Watch.On){}[0]
 
@@ -6441,16 +6434,6 @@ final object com.ditchoom.quic/Bytes : com.ditchoom.quic/SizedEncoder<com.ditcho
 
 final object com.ditchoom.quic/Quic : com.ditchoom.sansio/Layer<com.ditchoom.quic/QuicObserved> // com.ditchoom.quic/Quic|null[0]
 
-final object com.ditchoom.quic/QuicLinkFacts : com.ditchoom.transport/LinkFacts { // com.ditchoom.quic/QuicLinkFacts|null[0]
-    final fun connected(com.ditchoom.transport/ConnectTiming, com.ditchoom.transport/Tls, com.ditchoom.sansio/Where): com.ditchoom.sansio/Fact // com.ditchoom.quic/QuicLinkFacts.connected|connected(com.ditchoom.transport.ConnectTiming;com.ditchoom.transport.Tls;com.ditchoom.sansio.Where){}[0]
-    final fun descriptorLimitLow(com.ditchoom.io/DescriptorLimits, com.ditchoom.io/DescriptorRaise, kotlin/Long, com.ditchoom.sansio/Where): com.ditchoom.sansio/Fact // com.ditchoom.quic/QuicLinkFacts.descriptorLimitLow|descriptorLimitLow(com.ditchoom.io.DescriptorLimits;com.ditchoom.io.DescriptorRaise;kotlin.Long;com.ditchoom.sansio.Where){}[0]
-    final fun ended(com.ditchoom.outcome/End, com.ditchoom.transport/LinkTotals, kotlin.time/Duration, com.ditchoom.sansio/Where): com.ditchoom.sansio/Fact // com.ditchoom.quic/QuicLinkFacts.ended|ended(com.ditchoom.outcome.End;com.ditchoom.transport.LinkTotals;kotlin.time.Duration;com.ditchoom.sansio.Where){}[0]
-    final fun failed(com.ditchoom.outcome/Failure, com.ditchoom.transport/ConnectTiming, com.ditchoom.sansio/Where): com.ditchoom.sansio/Fact // com.ditchoom.quic/QuicLinkFacts.failed|failed(com.ditchoom.outcome.Failure;com.ditchoom.transport.ConnectTiming;com.ditchoom.sansio.Where){}[0]
-    final fun phaseEnded(com.ditchoom.transport/ConnectPhase, com.ditchoom.sansio/Where): com.ditchoom.sansio/Fact // com.ditchoom.quic/QuicLinkFacts.phaseEnded|phaseEnded(com.ditchoom.transport.ConnectPhase;com.ditchoom.sansio.Where){}[0]
-    final fun phaseStarted(com.ditchoom.transport/PhaseKind, kotlin.time/Instant, com.ditchoom.sansio/Where): com.ditchoom.sansio/Fact // com.ditchoom.quic/QuicLinkFacts.phaseStarted|phaseStarted(com.ditchoom.transport.PhaseKind;kotlin.time.Instant;com.ditchoom.sansio.Where){}[0]
-    final fun stillWaiting(com.ditchoom.transport/WaitKind, kotlin.time/Duration, com.ditchoom.sansio/Where): com.ditchoom.sansio/Fact // com.ditchoom.quic/QuicLinkFacts.stillWaiting|stillWaiting(com.ditchoom.transport.WaitKind;kotlin.time.Duration;com.ditchoom.sansio.Where){}[0]
-}
-
 final object com.ditchoom.quic/QuicLoss { // com.ditchoom.quic/QuicLoss|null[0]
     final val AccessDenied // com.ditchoom.quic/QuicLoss.AccessDenied|{}AccessDenied[0]
         final fun <get-AccessDenied>(): com.ditchoom.outcome/LossKind // com.ditchoom.quic/QuicLoss.AccessDenied.<get-AccessDenied>|<get-AccessDenied>(){}[0]
@@ -6518,7 +6501,6 @@ final val com.ditchoom.quic/serverCertificateConstraintSupport // com.ditchoom.q
 final val com.ditchoom.quic/tlsAlert // com.ditchoom.quic/tlsAlert|@com.ditchoom.transport.TrustFailure{}tlsAlert[0]
     final fun (com.ditchoom.transport/TrustFailure).<get-tlsAlert>(): kotlin/Int // com.ditchoom.quic/tlsAlert.<get-tlsAlert>|<get-tlsAlert>@com.ditchoom.transport.TrustFailure(){}[0]
 
-final fun (com.ditchoom.quic/QuicConnection).com.ditchoom.quic/interceptedBy(com.ditchoom.transport/TransportConfig): com.ditchoom.quic/QuicConnection // com.ditchoom.quic/interceptedBy|interceptedBy@com.ditchoom.quic.QuicConnection(com.ditchoom.transport.TransportConfig){}[0]
 final fun (com.ditchoom.quic/QuicConnection).com.ditchoom.quic/streamTransport(com.ditchoom.sansio/Clock = ...): com.ditchoom.sansio/Transport // com.ditchoom.quic/streamTransport|streamTransport@com.ditchoom.quic.QuicConnection(com.ditchoom.sansio.Clock){}[0]
 final fun (com.ditchoom.quic/QuicConnection).com.ditchoom.quic/withoutInterceptors(): com.ditchoom.quic/QuicConnection // com.ditchoom.quic/withoutInterceptors|withoutInterceptors@com.ditchoom.quic.QuicConnection(){}[0]
 final fun (com.ditchoom.quic/QuicConnectionEnd).com.ditchoom.quic/asEnd(): com.ditchoom.outcome/End // com.ditchoom.quic/asEnd|asEnd@com.ditchoom.quic.QuicConnectionEnd(){}[0]

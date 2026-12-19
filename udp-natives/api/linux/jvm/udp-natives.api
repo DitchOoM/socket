@@ -27,35 +27,6 @@ public final class com/ditchoom/udp/natives/JniQnet {
 	public static final fun udpSetGro (I)I
 }
 
-public final class com/ditchoom/udp/natives/JniQnetCalls : com/ditchoom/udp/natives/QnetCalls {
-	public static final field Companion Lcom/ditchoom/udp/natives/JniQnetCalls$Companion;
-	public fun close (I)I
-	public fun fdBudget ()I
-	public fun getBinding ()Lcom/ditchoom/udp/natives/QnetBinding;
-	public fun hostHas (J)I
-	public fun pollerAdd (JII)I
-	public fun pollerClose (J)V
-	public fun pollerModify (JIII)I
-	public fun pollerOpen (I)J
-	public fun pollerReadyAt (JI)I
-	public fun pollerRemove (JI)I
-	public fun pollerWait (JIJ)I
-	public fun pollerWake (J)I
-	public fun specLayout ()I
-	public fun udpCapabilities (I)I
-	public fun udpError (I)I
-	public fun udpOpenSocket (J)I
-	public fun udpRecv (IIJII)J
-	public fun udpRecvCoalesced (IJII)J
-	public fun udpSend (IIIJIJII)J
-	public fun udpSetDontFragment (II)I
-	public fun udpSetGro (I)I
-}
-
-public final class com/ditchoom/udp/natives/JniQnetCalls$Companion {
-	public final fun load ()Lcom/ditchoom/udp/natives/JniQnetCalls;
-}
-
 public final class com/ditchoom/udp/natives/QnetBinding : java/lang/Enum {
 	public static final field Ffm Lcom/ditchoom/udp/natives/QnetBinding;
 	public static final field Jni Lcom/ditchoom/udp/natives/QnetBinding;
