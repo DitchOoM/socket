@@ -384,36 +384,18 @@ internal class TcpSeat(
 
     private fun wrapIo(e: Exception): Throwable = channel.failureOf(e)
 
-    /** Whether a [SeatTask] sits in the loop's inbox. */
-    private sealed interface Queued {
-        data object Not : Queued
-
-        data object InInbox : Queued
-    }
-
     /**
-     * One job's task, in the loop's inbox at most once: the inbox links the task itself, so a task pushed while it was queued
-     * would cut every item queued after its first push out of the chain. A request made while it is queued is that queued run;
-     * one made once it started is a run of its own, as the job reads the seat's state when it runs.
+     * One job's task. The loop's inbox queues it at most once: a request made while it is queued is that queued run, one made
+     * once it started is a run of its own, as the job reads the seat's state when it runs.
      */
     private inner class SeatTask(
         private val job: Job,
     ) : LoopTask() {
-        private val queued = AtomicReference<Queued>(Queued.Not)
+        fun request() = loop.submit(this)
 
-        fun request() {
-            if (queued.compareAndSet(Queued.Not, Queued.InInbox)) loop.submit(this)
-        }
+        override fun run(loop: ChannelLoop) = this@TcpSeat.run(job)
 
-        override fun run(loop: ChannelLoop) {
-            queued.store(Queued.Not)
-            this@TcpSeat.run(job)
-        }
-
-        override fun gone(end: LoopStopped) {
-            queued.store(Queued.Not)
-            loopStopped(end)
-        }
+        override fun gone(end: LoopStopped) = loopStopped(end)
     }
 
     private inner class Sides : WriteInterest {

@@ -12,25 +12,38 @@ internal actual fun loopGuardDefault(): Boolean = jvmSetting("core.loop.guard", 
 
 internal actual fun beginLoopWatch(onFound: (BlockedOnLoop) -> Unit): LoopWatch = JvmLoopWatch(onFound).also { LoopSampler.add(it) }
 
+/**
+ * Who holds the monitor a sampled thread is blocked on. A thread the JVM lists as blocked but that names no object waits on a lock
+ * of the JVM itself (resolving a class another thread is loading, say), which no code of ours can take; one that names an object
+ * waits on a monitor some thread holds, and that thread's stack tells whether it holds it for work or for loading a class.
+ */
+internal sealed interface MonitorOwner {
+    /** The thread is not blocked on a Java monitor, or the JVM names no object: a lock of the JVM itself. */
+    data object NoJavaMonitor : MonitorOwner
+
+    /** A Java monitor held by a thread whose stack is [frames] (empty where the holder is not known). */
+    class Held(
+        val frames: List<String>,
+    ) : MonitorOwner
+}
+
+/** Frames of the JVM loading or initialising a class: a one-time cost of the runtime, not blocking work the code chose. */
+private fun loadingAClass(frames: List<String>): Boolean =
+    frames.any {
+        it.startsWith("jdk.internal.loader.") || it.startsWith("java.lang.ClassLoader.") || it.endsWith(".<clinit>")
+    }
+
 /** What one sample of a loop's thread means: the blocking call it is in, or null when it runs or waits in its poller. */
 internal fun blockingCallOf(
     state: Thread.State,
     frames: List<String>,
+    monitor: MonitorOwner,
 ): BlockingCall? {
     if (frames.isEmpty()) return null
     if (frames.any(::isPollerFrame)) return null
     // Named, narrow exemption: the JVM loading a class (a monitor the first user of a class waits on) is a one-time cost of the
     // runtime, not blocking work the code chose.
-    if (frames.any {
-            it.startsWith(
-                "jdk.internal.loader.",
-            ) ||
-                it.startsWith("java.lang.ClassLoader.") ||
-                it.endsWith(".<clinit>")
-        }
-    ) {
-        return null
-    }
+    if (loadingAClass(frames)) return null
     // Likewise the coroutine debug probes' own table, and the JDK seeding its random generator on first use.
     if (frames.any {
             it.startsWith(
@@ -49,7 +62,10 @@ internal fun blockingCallOf(
         frames.any { it.startsWith("java.lang.Object.wait") || it.startsWith("java.lang.Thread.join") } -> BlockingCall.Wait
         // A monitor the runtime's own code holds for an instant (the coroutine scheduler creating a worker, the JDK seeding a
         // generator) is not a lock the code under test chose; one taken in the code's own frames is.
-        state == Thread.State.BLOCKED && !runtimeOwned(frames.first()) -> BlockingCall.Monitor
+        // The frame that waits is the code's own, and the monitor is a Java one held by a thread that is not loading a class: the
+        // JVM resolving a class another thread is loading shows as BLOCKED in the resolving frame, with the class loader's lock held.
+        state == Thread.State.BLOCKED && !runtimeOwned(frames.first()) && monitor is MonitorOwner.Held && !loadingAClass(monitor.frames) ->
+            BlockingCall.Monitor
         frames.any { it.startsWith("sun.nio.ch.NioSocketImpl.") || it.startsWith("java.net.SocketInputStream.socketRead0") } ->
             if (frames.any { it.endsWith(".read") || it.endsWith(".accept") || it.endsWith(".park") }) BlockingCall.BlockingRead else null
         (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING) &&
@@ -149,10 +165,18 @@ internal object LoopSampler {
             }
             // className.method, without the module prefix StackTraceElement.toString adds (`java.base/`): the rules read names.
             val named = info.stackTrace.map { it.className + "." + it.methodName }
-            val call = blockingCallOf(info.threadState, named) ?: continue
+            val call = blockingCallOf(info.threadState, named, monitorOf(info)) ?: continue
             val block = BlockedOnLoop(byId[info.threadId] ?: info.threadName, call, info.stackTrace.map { it.toString() })
             seen(block)
         }
+    }
+
+    private fun monitorOf(info: java.lang.management.ThreadInfo): MonitorOwner {
+        if (info.lockInfo == null) return MonitorOwner.NoJavaMonitor
+        val owner = info.lockOwnerId
+        if (owner < 0) return MonitorOwner.Held(emptyList())
+        val held = threads.getThreadInfo(longArrayOf(owner), DEPTH).firstOrNull() ?: return MonitorOwner.Held(emptyList())
+        return MonitorOwner.Held(held.stackTrace.map { it.className + "." + it.methodName })
     }
 
     private fun threadIdOf(name: String): Long? =
