@@ -270,7 +270,7 @@ class TcpOwnerTests {
 
     // ---- the report, per connection, on the fake network and a hand clock -------------------------------------------
 
-    private class Blob(
+    internal class Blob(
         val size: Int,
     ) : Codec<Int> {
         override val wireSize: WireSize = WireSize.exact(size.bytes)
@@ -291,14 +291,18 @@ class TcpOwnerTests {
     }
 
     /** A connection whose goodbye never finishes on its own: its graceful close waits on [gate], which the test never opens. */
-    private class StuckGoodbye(
+    internal class StuckGoodbye(
         val inner: FakeTcpConnection,
         private val gate: CompletableDeferred<Unit>,
     ) : TcpConnection by inner {
         /** Sends that never complete: what is written to this connection stays owed, as on a peer that stopped reading. */
         override val scopedSends: ScopedSends = ScopedSends { _, _ -> awaitCancellation() }
 
+        /** Completes when the goodbye was asked for: from then on the owner's limit for this connection is armed. */
+        val closeAsked = CompletableDeferred<Unit>()
+
         override suspend fun close() {
+            closeAsked.complete(Unit)
             gate.await()
             inner.close()
         }

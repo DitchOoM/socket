@@ -32,6 +32,7 @@ import com.ditchoom.quic.quiche.core.edge.public
 import com.ditchoom.quic.takenOnto
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
@@ -174,6 +175,28 @@ class Http3OwnerVirtualTest {
                 assertEquals(200, slowStatus)
                 assertEquals("finished", slowBody, "the request in flight finished whole")
                 assertEquals(ShutdownReport.Clean, ending.await(), "nothing was left")
+            }
+        }
+
+    @Test
+    fun aDrainSaysGoAwayTwiceLikeAnyGracefulEndAndLetsTheRequestInFlightFinish() =
+        VirtualPair.with(options, oneWay = 5.milliseconds) { pair ->
+            drained(pair) {
+                pair.runUntil(within = 30.seconds) { handlerStarted.isCompleted }
+                // A rolling deploy's drain: opens are refused at once, and the connection's own graceful end follows, with its goodbye.
+                val draining = async { owner.drain(over = 10.seconds, each = Shutdown.Graceful(60.seconds)) }
+                pair.runUntil(within = 30.seconds) { h3.goAway.value != null && clock.sleepingWithin(1.seconds) }
+                assertEquals((1L shl 62) - 4, h3.goAway.value, "the first GOAWAY names the largest client-initiated stream id")
+                assertEquals(ScopeEnd.Drained, owner.refusal()?.by, "the drain refuses opens")
+                clock.advance(10.seconds)
+                pair.runUntil(within = 30.seconds) { h3.goAway.value == 4L }
+                assertEquals(4L, h3.goAway.value, "the second GOAWAY names the first stream id the server did not see")
+                pair.runFor(1.seconds)
+                assertFalse(draining.isCompleted, "the drain waits for the request in flight")
+                release.complete(Unit)
+                pair.runUntil(within = 30.seconds) { slowStatus != -1 && draining.isCompleted }
+                assertEquals("finished", slowBody, "the request in flight finished whole")
+                assertEquals(ShutdownReport.Clean, draining.await())
             }
         }
 

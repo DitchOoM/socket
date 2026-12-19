@@ -17,10 +17,13 @@ import com.ditchoom.transport.Placed
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.transport.isDrain
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -35,6 +38,7 @@ internal class OwnedQuic(
     private val connection: QuicConnection,
     override val at: Where.Link,
     override val onThrow: OnThrow,
+    private val onDrain: (suspend QuicConnection.() -> Unit)? = null,
 ) : Owned {
     private val placed = AtomicReference<Placed?>(null)
 
@@ -48,7 +52,21 @@ internal class OwnedQuic(
     override suspend fun endGracefully(
         by: ScopeEnd,
         within: Duration,
-    ): OwnedEnd = connection.closeAs(Shutdown.Graceful(within), CloseAsker.Owner(by), UnfinishedWhy.LimitReached).ownedEnd()
+    ): OwnedEnd {
+        if (onDrain != null && by.isDrain()) runDrain(onDrain)
+        return connection.closeAs(Shutdown.Graceful(within), CloseAsker.Owner(by), UnfinishedWhy.LimitReached).ownedEnd()
+    }
+
+    /** Our own "please move": runs once, right before a drain's graceful end; what it throws never stops the end. */
+    private suspend fun runDrain(onDrain: suspend QuicConnection.() -> Unit) {
+        try {
+            connection.onDrain()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // The goodbye comes next either way.
+        }
+    }
 
     override suspend fun endImmediately(
         by: ScopeEnd,
@@ -126,41 +144,59 @@ internal class OwnedQuicListener(
         while (true) {
             when (val next = inner.accept()) {
                 is QuicAccept.Closed -> return next
-                is QuicAccept.Accepted -> if (adopted(next.connection)) return next
+                is QuicAccept.Accepted -> if (adopted(next.connection, scope, onThrow, null)) return next
             }
         }
     }
 
-    override suspend fun serve(handler: suspend QuicConnection.() -> Unit) =
+    override suspend fun serve(
+        group: ((QuicArrival) -> ConnectionScope)?,
+        onThrow: OnThrow?,
+        onDrain: (suspend QuicConnection.() -> Unit)?,
+        handler: suspend QuicConnection.() -> Unit,
+    ) {
+        val numbers = AtomicLong(0L)
+        val own = scope
+        val ownThrow = this.onThrow
         inner.serve {
             val connection = this
-            if (this@OwnedQuicListener.adopted(connection)) {
+            val at = connection.linkName()
+            val chosen = group?.invoke(QuicArrival(numbers.fetchAndAdd(1L), at)) ?: own
+            val throws = onThrow ?: if (chosen === own) ownThrow else chosen.onThrow
+            if (this@OwnedQuicListener.adopted(connection, chosen, throws, onDrain, at)) {
                 try {
                     handler()
-                } catch (e: kotlinx.coroutines.CancellationException) {
+                } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
                     // A throw out of a handler cuts its connection as the owner says: the default, a close with an error, is the library's.
-                    if (this@OwnedQuicListener.onThrow == OnThrow.Finish) connection.close(Shutdown.Graceful())
+                    if (throws == OnThrow.Finish) connection.close(Shutdown.Graceful())
                     throw t
                 }
             }
         }
+    }
 
-    /** [connection] is the owner's; false when the owner already ended, and the connection was closed. */
-    private suspend fun adopted(connection: QuicConnection): Boolean {
+    /** [connection] is [owner]'s; false when the owner already ended, and the connection was closed. */
+    private suspend fun adopted(
+        connection: QuicConnection,
+        owner: ConnectionScope,
+        throws: OnThrow,
+        onDrain: (suspend QuicConnection.() -> Unit)?,
+        at: Where.Link = connection.linkName(),
+    ): Boolean {
         live.addAndFetch(1)
-        val owned = OwnedQuic(connection, connection.linkName(), onThrow)
-        val place = scope.admit(owned)
+        val owned = OwnedQuic(connection, at, throws, onDrain)
+        val place = owner.admit(owned)
         if (place == null) {
-            scope.refuse(owned)
+            owner.refuse(owned)
             connection.onEnded { left() }
             return false
         }
         owned.placed(place)
-        connection.ownedWith(onThrow)
+        connection.ownedWith(throws)
         connection.onEnded {
-            scope.leave(place)
+            owner.leave(place)
             left()
         }
         return true

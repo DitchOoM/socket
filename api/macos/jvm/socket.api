@@ -1618,6 +1618,10 @@ public final class com/ditchoom/transport/OwnedEnd$Companion {
 	public final fun unseen ()Lcom/ditchoom/transport/OwnedEnd;
 }
 
+public final class com/ditchoom/transport/OwnedKt {
+	public static final fun isDrain (Lcom/ditchoom/sansio/ScopeEnd;)Z
+}
+
 public abstract interface class com/ditchoom/transport/PeerCertificateRejection {
 	public abstract fun getDescription ()Ljava/lang/String;
 }

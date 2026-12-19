@@ -31,6 +31,7 @@ import com.ditchoom.transport.Unfinished
 import com.ditchoom.transport.UnfinishedWhy
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.inBackground
+import com.ditchoom.transport.isDrain
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -212,13 +213,6 @@ internal class OwnedTcp(
         held.load()?.let { it.owner.leave(it.place) }
         return shutdownReportOf(end.unfinished, end.unseen)
     }
-
-    private fun ScopeEnd.isDrain(): Boolean =
-        when (this) {
-            ScopeEnd.Drained -> true
-            is ScopeEnd.ParentEnded -> parent.isDrain()
-            else -> false
-        }
 
     override fun toString(): String = "OwnedTcp($at)"
 }
