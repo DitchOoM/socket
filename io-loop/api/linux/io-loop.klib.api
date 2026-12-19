@@ -321,7 +321,7 @@ abstract class com.ditchoom.io.loop/DeadlineNode : com.ditchoom.io.loop/Deadline
     open fun release() // com.ditchoom.io.loop/DeadlineNode.release|release(){}[0]
 }
 
-abstract class com.ditchoom.io.loop/LoopTask : com.ditchoom.io.loop/InboxItem<com.ditchoom.io.loop/LoopTask> { // com.ditchoom.io.loop/LoopTask|null[0]
+abstract class com.ditchoom.io.loop/LoopTask : com.ditchoom.io.loop/ReusableInboxItem<com.ditchoom.io.loop/LoopTask> { // com.ditchoom.io.loop/LoopTask|null[0]
     constructor <init>() // com.ditchoom.io.loop/LoopTask.<init>|<init>(){}[0]
 
     abstract fun gone(com.ditchoom.io.loop/LoopStopped) // com.ditchoom.io.loop/LoopTask.gone|gone(com.ditchoom.io.loop.LoopStopped){}[0]
