@@ -2,6 +2,9 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
@@ -195,7 +198,7 @@ class AppleReplySourceTests {
     private fun skip(what: String) = println("[AppleReplySourceTests] SKIP $what: this host has no non-loopback $what address")
 
     private suspend fun bind(host: String?): AddressedDatagramChannel =
-        UdpSocket.bind(host, 0, bufferFactory = factory).also { opened += it }
+        UdpSocket.bind(if (host == null) BindTo.Ephemeral else BindTo.at(IpAddress(host), LocalPort.Ephemeral), bufferFactory = factory).also { opened += it }
 
     private suspend fun resolve(
         host: String,

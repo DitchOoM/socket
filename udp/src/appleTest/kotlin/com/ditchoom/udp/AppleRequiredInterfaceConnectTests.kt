@@ -2,6 +2,9 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -64,7 +67,7 @@ class AppleRequiredInterfaceConnectTests {
             val outcome =
                 runCatching {
                     withTimeout(CALLERS_TIMEOUT) {
-                        UdpSocket.connectRequiring(DOC_PEER, 9, 1500.bytes, factory, NwRequiredInterface.Cellular, trace)
+                        UdpSocket.connectRequiring(Dial.HostPort(Host(DOC_PEER), Port(9)), 1500.bytes, factory, NwRequiredInterface.Cellular, trace)
                     }
                 }
             val took = started.elapsedNow()
@@ -147,7 +150,7 @@ class AppleRequiredInterfaceConnectTests {
                 } finally {
                     probe.close()
                 }
-            val server = UdpSocket.bind(null, 0, bufferFactory = factory)
+            val server = UdpSocket.bind(BindTo.Ephemeral, bufferFactory = factory)
             try {
                 val outcome =
                     runCatching {
@@ -191,7 +194,7 @@ class AppleRequiredInterfaceConnectTests {
         val outcome =
             runCatching {
                 withTimeout(10.seconds) {
-                    UdpSocket.connectRequiring(DOC_PEER, 9, 1500.bytes, factory, NwRequiredInterface.Wifi, trace)
+                    UdpSocket.connectRequiring(Dial.HostPort(Host(DOC_PEER), Port(9)), 1500.bytes, factory, NwRequiredInterface.Wifi, trace)
                 }
             }
         println("NW-FIRST-REPORT: Wi-Fi-required connect took ${started.elapsedNow()}; ${trace.firstReportSummary()}")
@@ -207,7 +210,7 @@ class AppleRequiredInterfaceConnectTests {
         host: String,
         port: Int,
         requirement: NwRequiredInterface,
-    ) = UdpSocket.connect(Dial(host, port), null, 0, 1500.bytes, factory, requirement)
+    ) = UdpSocket.connect(Dial.HostPort(Host(host), Port(port)), BindTo.Ephemeral, 1500.bytes, factory, requirement)
 
     private companion object {
         /** Long enough that only NW's own report, never the caller's timeout, ends a correct connect. */

@@ -125,7 +125,7 @@ class AppleWildcardBindCollisionTests {
 
             val bindFailure = assertIs<UdpBindException>(refused, "a refused bind must be typed; got $refused")
             assertEquals(UdpBindError.AddressInUse(EADDRINUSE), bindFailure.error)
-            assertEquals(taken, bindFailure.port)
+            assertEquals(LocalPort.At(Port(taken)), bindFailure.at.port)
             assertEquals(1, probes, "a port the caller named is theirs to change, never redrawn")
         }
 
@@ -139,8 +139,7 @@ class AppleWildcardBindCollisionTests {
 
             val bindFailure = assertIs<UdpBindException>(refused, "a refused bind must be typed; got $refused")
             assertEquals(UdpBindError.AddressInUse(EADDRINUSE), bindFailure.error)
-            assertEquals("127.0.0.1", bindFailure.host)
-            assertEquals(port, bindFailure.port)
+            assertEquals(BindTo.at(IpAddress("127.0.0.1"), LocalPort.At(Port(port))), bindFailure.at)
         }
 
     @Test

@@ -2,6 +2,9 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.bytes
 import com.ditchoom.udp.nw.nw_udp_create
 import kotlinx.coroutines.delay
@@ -26,8 +29,7 @@ class NwReadyConnectionOwnershipTests {
             val outcome =
                 runCatching {
                     UdpSocket.connectNw(
-                        "127.0.0.1",
-                        44431,
+                        Dial.HostPort(Host("127.0.0.1"), Port(44431)),
                         1500.bytes,
                         defaultDatagramBufferFactory,
                         trace,

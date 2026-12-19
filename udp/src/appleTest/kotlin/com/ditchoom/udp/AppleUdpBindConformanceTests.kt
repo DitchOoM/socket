@@ -37,10 +37,18 @@ class AppleUdpBindConformanceTests {
         opened.clear()
     }
 
+    /** A port nothing holds now: bound ephemeral, read back, released. */
+    private suspend fun freePort(): Port {
+        val probe = UdpSocket.bind(BindTo.Ephemeral)
+        val port = probe.localAddress.port
+        probe.close()
+        return port
+    }
+
     private suspend fun bind(
         host: String?,
         port: Int = 0,
-    ): AddressedDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress(host), LocalPort.At(Port(port)))).also { opened.add(it) }
+    ): AddressedDatagramChannel = UdpSocket.bind(if (host == null) BindTo.anyAddress(LocalPort.At(Port(port))) else BindTo.at(IpAddress(host), LocalPort.At(Port(port)))).also { opened.add(it) }
 
     @Test
     fun wildcardBind_isNotStolenByALaterSpecificV4Bind() =
@@ -118,10 +126,10 @@ class AppleUdpBindConformanceTests {
         runBlocking {
             // The other side of the contract: several multicast receivers on one host DO share the group
             // port, so the fix must not have stripped SO_REUSEADDR from the multicast path.
-            val first = UdpSocket.bindMulticast(0, IpFamily.V4)
+            val first = UdpSocket.bindMulticast(freePort(), IpFamily.V4)
             opened.add(first)
             val port = first.localAddress.port.number
-            val second = UdpSocket.bindMulticast(port, IpFamily.V4)
+            val second = UdpSocket.bindMulticast(Port(port), IpFamily.V4)
             opened.add(second)
             assertEquals(port, second.localAddress.port.number, "multicast listeners must still be able to share a port")
         }
