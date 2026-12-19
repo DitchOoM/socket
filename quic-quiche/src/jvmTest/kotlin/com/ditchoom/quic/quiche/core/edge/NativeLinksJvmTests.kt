@@ -90,7 +90,11 @@ class NativeLinksJvmTests {
 
     /**
      * A closed link's descriptor number is the next socket's: the kernel hands out the lowest free one. The closed link must still
-     * probe as closed, never as the socket that took its number (another test's, in a process that runs tests in parallel).
+     * probe as closed, never as the socket that took its number.
+     *
+     * The process runs other tests' sockets on other threads, so the number can be taken between the close and the next open.
+     * Each round therefore opens sockets until one holds the closed number (the kernel's lowest-free order reaches it, or passes
+     * it when another thread holds it, which starts a fresh round). The assertion is only made while one of ours holds it.
      */
     @Test
     fun aClosedLinkProbesClosedWhileAnotherSocketHoldsItsDescriptorNumber() {
@@ -98,18 +102,32 @@ class NativeLinksJvmTests {
         val server = peer()
         try {
             val peerPath = SocketPeer.Connected(pathOf(server))
-            val first = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
-            val firstFd = assertIs<LinkWaits.Readiness>(first.link.waits).fd
-            first.link.close()
-            val second = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
-            try {
-                val secondFd = assertIs<LinkWaits.Readiness>(second.link.waits).fd
-                assertEquals(firstFd, secondFd, "the second socket did not take the closed one's number")
-                assertEquals(SocketProbe.Closed, links.probe(first.link))
-                assertEquals(SocketProbe.Open, links.probe(second.link))
-            } finally {
-                second.link.close()
+            var provedOnce = false
+            var round = 0
+            while (!provedOnce && round < ROUNDS) {
+                round++
+                val first = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
+                val firstFd = assertIs<LinkWaits.Readiness>(first.link.waits).fd
+                first.link.close()
+                val held = ArrayList<Opened.Link>()
+                try {
+                    while (true) {
+                        val next = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
+                        held += next
+                        val fd = assertIs<LinkWaits.Readiness>(next.link.waits).fd
+                        if (fd == firstFd) {
+                            assertEquals(SocketProbe.Closed, links.probe(first.link))
+                            assertEquals(SocketProbe.Open, links.probe(next.link))
+                            provedOnce = true
+                            break
+                        }
+                        if (fd > firstFd) break
+                    }
+                } finally {
+                    held.forEach { it.link.close() }
+                }
             }
+            assertTrue(provedOnce, "no round of $ROUNDS got a socket of ours onto the closed link's descriptor number")
         } finally {
             server.close()
         }
@@ -117,6 +135,7 @@ class NativeLinksJvmTests {
 
     private companion object {
         const val SLOTS = 8
+        const val ROUNDS = 64
         const val DATAGRAM = 1500
     }
 }
