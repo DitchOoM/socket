@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.test.Test
@@ -224,11 +225,15 @@ class LinkOwnerTests {
             val finishing = owner.open(engine, 1, OnThrow.Finish)
             engine.links[0].blocked = true
             assertEquals(Queued.Taken, finishing.queue(end(7), payload("stuck")))
-            val thrown = async(start = CoroutineStart.UNDISPATCHED) { assertFailsWith<IllegalStateException> { finishing.owned.runBlock(finishing) { error("x") } } }
+            // Its own scope: an uncancellable end that never finishes must fail the assertions below, not hold the test open.
+            val thrown = CoroutineScope(Job() + StandardTestDispatcher(testScheduler)).async(start = CoroutineStart.UNDISPATCHED) { assertFailsWith<IllegalStateException> { finishing.owned.runBlock(finishing) { error("x") } } }
             engine.links[0].firstBlocked.await()
             // Uncancellable and the socket never takes the queue: only the limit, sleeping on the config's clock, ends it.
-            clock.awaitSleeperUntil(Shutdown.Graceful().within)
+            testScheduler.advanceUntilIdle()
+            assertFalse(thrown.isCompleted, "nothing but the limit can end it")
             clock.advance(Shutdown.Graceful().within)
+            testScheduler.advanceUntilIdle()
+            assertTrue(thrown.isCompleted, "the limit on the config's clock ended the uncancellable end")
             thrown.await()
             assertTrue(finishing.owned.isEnded)
             assertTrue(engine.links[0].inner.isClosed)
