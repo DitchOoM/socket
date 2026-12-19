@@ -211,24 +211,6 @@ class MemoryLink(
         resumeSends()
     }
 
-    /** The deprecated owned read, over the same bytes. */
-    suspend fun read(deadline: Duration): Outcome<ReadBuffer> =
-        linkReads.owned {
-            try {
-                outcomeOf(reads.next(deadline)).also { read -> read.fold({ linkReads.counted(it) }, {}) }
-            } catch (cancelled: CancellationException) {
-                val late = reads.late()
-                if (late.hasRemaining()) linkReads.keep(late)
-                throw cancelled
-            }
-        }
-
-    /** The deprecated owned write, over the same sink. */
-    suspend fun write(
-        bytes: ReadBuffer,
-        deadline: Duration,
-    ): WriteResult = writes.take(bytes, deadline)
-
     private fun ends(
         end: Outcome<ReadBuffer>,
         gone: SocketException?,

@@ -33,23 +33,6 @@ interface DatagramSource {
 
     /** Receives the next datagram, or [DatagramReadResult.Closed] once the source ends. */
     suspend fun receive(): DatagramReadResult
-
-    /**
-     * Batching hook: receive up to [max] datagrams (recvmmsg / GRO where the platform offers it).
-     * The default fans out to [receive], blocking until [max] datagrams have arrived or the source
-     * closes; the returned list ends at the first [DatagramReadResult.Closed]. Real actuals override
-     * with a single syscall.
-     */
-    suspend fun receiveBatch(max: Int): List<DatagramReadResult> {
-        require(max > 0) { "max must be positive: $max" }
-        val out = ArrayList<DatagramReadResult>(max)
-        repeat(max) {
-            val r = receive()
-            out.add(r)
-            if (r is DatagramReadResult.Closed) return out
-        }
-        return out
-    }
 }
 
 /**

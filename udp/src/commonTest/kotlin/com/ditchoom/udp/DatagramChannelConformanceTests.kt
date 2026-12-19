@@ -334,32 +334,6 @@ class DatagramChannelConformanceTests {
             assertEquals("2", b.receive().text())
             assertEquals("3", b.receive().text())
         }
-
-    @Test
-    fun receiveBatchDefaultLoops() =
-        runTest {
-            val net = MemoryDatagramNetwork()
-            val a = net.bind(addrA)
-            val b = net.bind(addrB)
-            repeat(3) { b.send(payload("m$it"), to = addrA) }
-            val batch = a.receiveBatch(3)
-            assertEquals(3, batch.size)
-            assertEquals(listOf("m0", "m1", "m2"), batch.map { it.text() })
-        }
-
-    @Test
-    fun receiveBatchStopsAtClose() =
-        runTest {
-            val net = MemoryDatagramNetwork()
-            val a = net.bind(addrA)
-            net.bind(addrB).send(payload("only"), to = addrA)
-            a.close()
-            val batch = a.receiveBatch(5)
-            // First the buffered datagram, then Closed terminates the batch early.
-            assertEquals("only", batch.first().text())
-            assertIs<DatagramReadResult.Closed>(batch.last())
-            assertTrue(batch.size <= 2)
-        }
 }
 
 /**

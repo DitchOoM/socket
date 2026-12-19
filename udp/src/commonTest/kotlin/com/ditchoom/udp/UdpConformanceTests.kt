@@ -219,30 +219,4 @@ class UdpConformanceTests {
             // Every datagram of the batch arrives whole; arrival order is not part of the UDP contract.
             assertEquals(listOf("1", "2", "3"), List(3) { b.recv().text() }.sorted())
         }
-
-    @Test
-    fun receiveBatchDefaultLoops() =
-        udpTest {
-            val a = bind()
-            val b = bind()
-            repeat(3) { b.send(payload("m$it"), to = a.addr()) }
-            val batch = a.receiveBatch(3)
-            assertEquals(3, batch.size)
-            // receiveBatch hands back what arrived, in arrival order; UDP does not promise send order.
-            assertEquals(listOf("m0", "m1", "m2"), batch.map { it.text() }.sorted())
-        }
-
-    @Test
-    fun receiveBatchStopsAtClose() =
-        udpTest {
-            // On a real socket close() discards the kernel buffer, so the batch terminates at the first
-            // Closed (a datagram queued before close is gone). The contract point — Closed ends the
-            // batch early — still holds.
-            val a = bind()
-            a.close()
-            val batch = a.receiveBatch(5)
-            assertTrue(batch.isNotEmpty())
-            assertIs<DatagramReadResult.Closed>(batch.last())
-            assertTrue(batch.size <= 1)
-        }
 }

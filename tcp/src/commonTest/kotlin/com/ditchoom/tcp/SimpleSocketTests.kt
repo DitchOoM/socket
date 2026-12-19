@@ -4,7 +4,11 @@ import com.ditchoom.address.BindTo
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.io.write
+import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.stream.StreamProcessor
+import com.ditchoom.buffer.stream.builder
 import com.ditchoom.buffer.writeText
+import com.ditchoom.transport.byteStream
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -285,14 +289,11 @@ class SimpleSocketTests {
         clientToServer.open(Dial("localhost", serverPort))
         val clientToServerPort = clientToServer.localPort()
         assertTrue(clientToServerPort > 0, "No port number from clientToServerPort")
-        val inputStream = SuspendingSocketInputStream(1.seconds, clientToServer)
-        var buffer = inputStream.ensureBufferSize(text.length)
+        val stream = clientToServer.byteStream(StreamProcessor.builder(BufferPool()).buildSuspending(), Deadline.Within(1.seconds))
         serverToClientMutex.lockWithTimeout()
-        val utf8 = buffer.readText(text.length)
-        assertEquals(utf8, text)
-        buffer = inputStream.ensureBufferSize(text2.length)
-        val utf8v2 = buffer.readText(text2.length)
-        assertEquals(utf8v2, text2)
+        assertEquals(text, stream.readBufferScoped(text.length) { readText(text.length) })
+        assertEquals(text2, stream.readBufferScoped(text2.length) { readText(text2.length) })
+        stream.release()
         clientToServer.close()
         server.close()
         assertSocketsClosed(clientToServer, acceptedSocket, server)
