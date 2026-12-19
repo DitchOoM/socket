@@ -566,7 +566,7 @@ abstract interface com.ditchoom.quic/QuicConnection { // com.ditchoom.quic/QuicC
     open fun layerAbove(com.ditchoom.quic/QuicLayerAbove) // com.ditchoom.quic/QuicConnection.layerAbove|layerAbove(com.ditchoom.quic.QuicLayerAbove){}[0]
     open fun onEnded(kotlin/Function0<kotlin/Unit>) // com.ditchoom.quic/QuicConnection.onEnded|onEnded(kotlin.Function0<kotlin.Unit>){}[0]
     open fun ownedWith(com.ditchoom.transport/OnThrow) // com.ditchoom.quic/QuicConnection.ownedWith|ownedWith(com.ditchoom.transport.OnThrow){}[0]
-    open suspend fun closeAs(com.ditchoom.transport/Shutdown, com.ditchoom.sansio/CloseAsker, com.ditchoom.transport/UnfinishedWhy): com.ditchoom.transport/ShutdownReport // com.ditchoom.quic/QuicConnection.closeAs|closeAs(com.ditchoom.transport.Shutdown;com.ditchoom.sansio.CloseAsker;com.ditchoom.transport.UnfinishedWhy){}[0]
+    open suspend fun closeAs(com.ditchoom.transport/Shutdown, com.ditchoom.sansio/CloseAsker, com.ditchoom.sansio/UnfinishedWhy): com.ditchoom.transport/ShutdownReport // com.ditchoom.quic/QuicConnection.closeAs|closeAs(com.ditchoom.transport.Shutdown;com.ditchoom.sansio.CloseAsker;com.ditchoom.sansio.UnfinishedWhy){}[0]
 
     final object Companion // com.ditchoom.quic/QuicConnection.Companion|null[0]
 }
@@ -597,7 +597,7 @@ abstract interface com.ditchoom.quic/QuicEngine { // com.ditchoom.quic/QuicEngin
 }
 
 abstract interface com.ditchoom.quic/QuicLayerAbove { // com.ditchoom.quic/QuicLayerAbove|null[0]
-    abstract fun owed(com.ditchoom.sansio/Where.Link, com.ditchoom.transport/UnfinishedWhy, com.ditchoom.quic/QuicLeft): kotlin.collections/List<com.ditchoom.transport/Unfinished> // com.ditchoom.quic/QuicLayerAbove.owed|owed(com.ditchoom.sansio.Where.Link;com.ditchoom.transport.UnfinishedWhy;com.ditchoom.quic.QuicLeft){}[0]
+    abstract fun owed(com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/UnfinishedWhy, com.ditchoom.quic/QuicLeft): kotlin.collections/List<com.ditchoom.sansio/Unfinished> // com.ditchoom.quic/QuicLayerAbove.owed|owed(com.ditchoom.sansio.Where.Link;com.ditchoom.sansio.UnfinishedWhy;com.ditchoom.quic.QuicLeft){}[0]
     abstract suspend fun finish() // com.ditchoom.quic/QuicLayerAbove.finish|finish(){}[0]
 }
 
@@ -5802,8 +5802,8 @@ final class com.ditchoom.quic/QuicTlsConfig { // com.ditchoom.quic/QuicTlsConfig
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicTlsConfig.toString|toString(){}[0]
 }
 
-final class com.ditchoom.quic/QuicUnfinished : com.ditchoom.transport/Unfinished { // com.ditchoom.quic/QuicUnfinished|null[0]
-    constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.transport/UnfinishedWhy, kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished>, kotlin/Int) // com.ditchoom.quic/QuicUnfinished.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.transport.UnfinishedWhy;kotlin.collections.List<com.ditchoom.quic.QuicStreamUnfinished>;kotlin.Int){}[0]
+final class com.ditchoom.quic/QuicUnfinished : com.ditchoom.sansio/Unfinished { // com.ditchoom.quic/QuicUnfinished|null[0]
+    constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/UnfinishedWhy, kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished>, kotlin/Int) // com.ditchoom.quic/QuicUnfinished.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.sansio.UnfinishedWhy;kotlin.collections.List<com.ditchoom.quic.QuicStreamUnfinished>;kotlin.Int){}[0]
 
     final val at // com.ditchoom.quic/QuicUnfinished.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.quic/QuicUnfinished.at.<get-at>|<get-at>(){}[0]
@@ -5812,25 +5812,25 @@ final class com.ditchoom.quic/QuicUnfinished : com.ditchoom.transport/Unfinished
     final val streams // com.ditchoom.quic/QuicUnfinished.streams|{}streams[0]
         final fun <get-streams>(): kotlin.collections/List<com.ditchoom.quic/QuicStreamUnfinished> // com.ditchoom.quic/QuicUnfinished.streams.<get-streams>|<get-streams>(){}[0]
     final val why // com.ditchoom.quic/QuicUnfinished.why|{}why[0]
-        final fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.quic/QuicUnfinished.why.<get-why>|<get-why>(){}[0]
+        final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.quic/QuicUnfinished.why.<get-why>|<get-why>(){}[0]
 
     final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
     final fun toString(): kotlin/String // com.ditchoom.quic/QuicUnfinished.toString|toString(){}[0]
 }
 
 final class com.ditchoom.quic/QuicUnfinishedTold : com.ditchoom.quic/QuicObserved, com.ditchoom.sansio/Fact { // com.ditchoom.quic/QuicUnfinishedTold|null[0]
-    constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.transport/Unfinished) // com.ditchoom.quic/QuicUnfinishedTold.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.transport.Unfinished){}[0]
+    constructor <init>(com.ditchoom.sansio/Where.Link, com.ditchoom.sansio/Unfinished) // com.ditchoom.quic/QuicUnfinishedTold.<init>|<init>(com.ditchoom.sansio.Where.Link;com.ditchoom.sansio.Unfinished){}[0]
 
     final val at // com.ditchoom.quic/QuicUnfinishedTold.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.quic/QuicUnfinishedTold.at.<get-at>|<get-at>(){}[0]
     final val level // com.ditchoom.quic/QuicUnfinishedTold.level|{}level[0]
         final fun <get-level>(): com.ditchoom.sansio/Level // com.ditchoom.quic/QuicUnfinishedTold.level.<get-level>|<get-level>(){}[0]
     final val unfinished // com.ditchoom.quic/QuicUnfinishedTold.unfinished|{}unfinished[0]
-        final fun <get-unfinished>(): com.ditchoom.transport/Unfinished // com.ditchoom.quic/QuicUnfinishedTold.unfinished.<get-unfinished>|<get-unfinished>(){}[0]
+        final fun <get-unfinished>(): com.ditchoom.sansio/Unfinished // com.ditchoom.quic/QuicUnfinishedTold.unfinished.<get-unfinished>|<get-unfinished>(){}[0]
 
     final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.quic/QuicUnfinishedTold.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.transport/Unfinished // com.ditchoom.quic/QuicUnfinishedTold.component2|component2(){}[0]
-    final fun copy(com.ditchoom.sansio/Where.Link = ..., com.ditchoom.transport/Unfinished = ...): com.ditchoom.quic/QuicUnfinishedTold // com.ditchoom.quic/QuicUnfinishedTold.copy|copy(com.ditchoom.sansio.Where.Link;com.ditchoom.transport.Unfinished){}[0]
+    final fun component2(): com.ditchoom.sansio/Unfinished // com.ditchoom.quic/QuicUnfinishedTold.component2|component2(){}[0]
+    final fun copy(com.ditchoom.sansio/Where.Link = ..., com.ditchoom.sansio/Unfinished = ...): com.ditchoom.quic/QuicUnfinishedTold // com.ditchoom.quic/QuicUnfinishedTold.copy|copy(com.ditchoom.sansio.Where.Link;com.ditchoom.sansio.Unfinished){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.quic/QuicUnfinishedTold.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.quic/QuicUnfinishedTold.hashCode|hashCode(){}[0]
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.quic/QuicUnfinishedTold.write|write(com.ditchoom.sansio.FactWriter){}[0]

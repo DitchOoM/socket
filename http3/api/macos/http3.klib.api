@@ -3559,7 +3559,7 @@ final class com.ditchoom.http.h3.webtransport/WebTransportStream : com.ditchoom.
     final suspend inline fun <#A1: kotlin/Any?> write(#A1, com.ditchoom.buffer.codec/Encoder<#A1>, com.ditchoom.quic/SendEnd = ..., com.ditchoom.io/Deadline = ...): com.ditchoom.http.h3.webtransport/WebTransportWrite // com.ditchoom.http.h3.webtransport/WebTransportStream.write|write(0:0;com.ditchoom.buffer.codec.Encoder<0:0>;com.ditchoom.quic.SendEnd;com.ditchoom.io.Deadline){0§<kotlin.Any?>}[0]
 }
 
-final class com.ditchoom.http.h3.webtransport/WebTransportUnfinished : com.ditchoom.transport/Unfinished { // com.ditchoom.http.h3.webtransport/WebTransportUnfinished|null[0]
+final class com.ditchoom.http.h3.webtransport/WebTransportUnfinished : com.ditchoom.sansio/Unfinished { // com.ditchoom.http.h3.webtransport/WebTransportUnfinished|null[0]
     final val at // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.at.<get-at>|<get-at>(){}[0]
     final val datagramsNotSent // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.datagramsNotSent|{}datagramsNotSent[0]
@@ -3567,7 +3567,7 @@ final class com.ditchoom.http.h3.webtransport/WebTransportUnfinished : com.ditch
     final val sessions // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.sessions|{}sessions[0]
         final fun <get-sessions>(): kotlin.collections/List<com.ditchoom.http.h3.webtransport/WebTransportSessionUnfinished> // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.sessions.<get-sessions>|<get-sessions>(){}[0]
     final val why // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.why|{}why[0]
-        final fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.why.<get-why>|<get-why>(){}[0]
+        final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.why.<get-why>|<get-why>(){}[0]
 
     final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3.webtransport/WebTransportUnfinished.toString|toString(){}[0]
@@ -3688,13 +3688,13 @@ final class com.ditchoom.http.h3/Http3TransportException : kotlin/Exception { //
         final fun <get-failure>(): com.ditchoom.http.h3/Http3TransportFailure // com.ditchoom.http.h3/Http3TransportException.failure.<get-failure>|<get-failure>(){}[0]
 }
 
-final class com.ditchoom.http.h3/Http3Unfinished : com.ditchoom.transport/Unfinished { // com.ditchoom.http.h3/Http3Unfinished|null[0]
+final class com.ditchoom.http.h3/Http3Unfinished : com.ditchoom.sansio/Unfinished { // com.ditchoom.http.h3/Http3Unfinished|null[0]
     final val at // com.ditchoom.http.h3/Http3Unfinished.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.http.h3/Http3Unfinished.at.<get-at>|<get-at>(){}[0]
     final val requests // com.ditchoom.http.h3/Http3Unfinished.requests|{}requests[0]
         final fun <get-requests>(): kotlin.collections/List<com.ditchoom.http.h3/Http3RequestUnfinished> // com.ditchoom.http.h3/Http3Unfinished.requests.<get-requests>|<get-requests>(){}[0]
     final val why // com.ditchoom.http.h3/Http3Unfinished.why|{}why[0]
-        final fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.http.h3/Http3Unfinished.why.<get-why>|<get-why>(){}[0]
+        final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.http.h3/Http3Unfinished.why.<get-why>|<get-why>(){}[0]
 
     final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.http.h3/Http3Unfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
     final fun toString(): kotlin/String // com.ditchoom.http.h3/Http3Unfinished.toString|toString(){}[0]

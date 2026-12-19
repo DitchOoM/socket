@@ -131,6 +131,7 @@ public class com/ditchoom/io/ChunkedSends : com/ditchoom/io/ScopedSends {
 	public final fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
 	public final fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
+	public final fun chainDone ()V
 	public final fun close ()V
 	public final fun closeAfterFlush (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Z
 	protected fun counted (J)V
@@ -665,6 +666,7 @@ public abstract class com/ditchoom/io/ScopedSends {
 	public fun appendNow (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lkotlin/coroutines/CoroutineContext;)Ljava/lang/Object;
 	public fun appendWaiting (Lcom/ditchoom/buffer/codec/Codec;Ljava/lang/Object;Lcom/ditchoom/io/Deadline;Lkotlin/coroutines/CoroutineContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
+	public fun chainDone ()V
 	public fun close ()V
 	public fun closeAfterFlush (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)Z
 	public static synthetic fun closeAfterFlush$default (Lcom/ditchoom/io/ScopedSends;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Z
@@ -948,12 +950,18 @@ public final class com/ditchoom/io/chunk/SendBudget$Companion {
 }
 
 public final class com/ditchoom/io/chunk/Staging {
+	public static final field Companion Lcom/ditchoom/io/chunk/Staging$Companion;
 	public fun <init> (Lcom/ditchoom/buffer/BufferFactory;)V
 	public final fun chain ()Lcom/ditchoom/buffer/pool/ChainedWriteBuffer;
 	public final fun close ()V
 	public final fun encoded (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Lcom/ditchoom/buffer/PlatformBuffer;
 	public final fun giveBack (Lcom/ditchoom/buffer/PlatformBuffer;)V
+	public final fun settled ()V
 	public final fun take (I)Lcom/ditchoom/buffer/PlatformBuffer;
+}
+
+public final class com/ditchoom/io/chunk/Staging$Companion {
+	public final fun ended (Lcom/ditchoom/buffer/BufferFactory;)Lcom/ditchoom/io/chunk/Staging;
 }
 
 public final class com/ditchoom/io/chunk/TallySnapshot {

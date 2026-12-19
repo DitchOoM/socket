@@ -6,6 +6,7 @@ import com.ditchoom.http.Url
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
@@ -14,7 +15,6 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Owned
 import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.UnfinishedWhy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch

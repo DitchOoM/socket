@@ -35,43 +35,102 @@ interface PoolBackedMemory {
  */
 @OptIn(ExperimentalAtomicApi::class)
 @InternalIoApi
-class Staging(
+class Staging private constructor(
     private val memory: BufferFactory,
+    start: Life,
 ) {
-    /** The pool staging made over a plain factory is its own: a pool it was given belongs to whoever gave it. */
-    private val own: BufferPool? =
-        if (memory is BufferPool || memory is PoolBackedMemory) {
-            null
-        } else {
-            BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = STAGING_BYTES, factory = memory)
+    /** Staging over [memory], open: a link that is running. */
+    constructor(memory: BufferFactory) : this(memory, Life.opened(memory))
+
+    /**
+     * Where staging's buffers come from and whether it still keeps them. A pool staging was given is [Lent] and belongs to
+     * whoever gave it; one made over a plain factory is staging's own, [OwnOpen] until the link ends and [OwnClosed] after.
+     */
+    private sealed interface Life {
+        val pool: BufferPool
+
+        class Lent(
+            override val pool: BufferPool,
+        ) : Life
+
+        class OwnOpen(
+            override val pool: BufferPool,
+        ) : Life
+
+        class OwnClosed(
+            override val pool: BufferPool,
+        ) : Life
+
+        companion object {
+            fun opened(memory: BufferFactory): Life =
+                when (memory) {
+                    is BufferPool -> Lent(memory)
+                    is PoolBackedMemory -> Lent(memory.pool)
+                    else -> OwnOpen(ownPoolOver(memory))
+                }
+
+            fun ended(memory: BufferFactory): Life =
+                when (memory) {
+                    is BufferPool -> Lent(memory)
+                    is PoolBackedMemory -> Lent(memory.pool)
+                    else -> OwnClosed(ownPoolOver(memory))
+                }
+
+            private fun ownPoolOver(memory: BufferFactory): BufferPool =
+                BufferPool(threadingMode = ThreadingMode.MultiThreaded, defaultBufferSize = STAGING_BYTES, factory = memory)
         }
+    }
 
-    private val pool: BufferPool = own ?: memory as? BufferPool ?: (memory as PoolBackedMemory).pool
-
-    /** Whether staging still keeps buffers for reuse: after [close] it keeps none of its own pool's. */
-    private enum class Life { Open, Closed }
-
-    private val life = AtomicReference(Life.Open)
+    private val life = AtomicReference(start)
 
     /** A write-ready buffer of at least [size] bytes; back with [giveBack], once. */
-    fun take(size: Int): PlatformBuffer = pool.acquireRaw(size.bytes)
+    fun take(size: Int): PlatformBuffer = life.load().pool.acquireRaw(size.bytes)
 
+    /** Gives [buffer] back to the pool it was taken from; a link that has ended keeps nothing of it. */
     fun giveBack(buffer: PlatformBuffer) {
-        pool.releaseRaw(buffer)
-        if (own != null && life.load() === Life.Closed) own.trim()
+        life.load().pool.releaseRaw(buffer)
+        settled()
+    }
+
+    /**
+     * A write that built on [chain] is over (its runs went back to the pool): when the link ended while it ran, what the run
+     * left idle goes to the factory. The one place a returned run meets the link's state.
+     */
+    fun settled() {
+        val now = life.load()
+        if (now is Life.OwnClosed) now.pool.trim()
     }
 
     /**
      * The link ended: what its own pool keeps idle goes back to the factory, and a buffer still out is freed when it is given
-     * back. Nothing for a pool staging was given. Safe to call again.
+     * back ([giveBack], [settled]). Nothing for a pool staging was given. Safe to call again.
      */
     fun close() {
-        life.store(Life.Closed)
-        own?.trim()
+        while (true) {
+            val now = life.load()
+            if (now !is Life.OwnOpen || life.compareAndSet(now, Life.OwnClosed(now.pool))) break
+        }
+        settled()
     }
 
-    /** A chain over this memory to build one write in ([com.ditchoom.io.write] with a builder); sealed, its runs leave as they are. */
-    fun chain(): ChainedWriteBuffer = ChainedWriteBuffer(pool)
+    /**
+     * A chain over this memory to build one write in ([com.ditchoom.io.write] with a builder); sealed, its runs leave as they are.
+     * Its runs go back to the pool, not through [giveBack]: the write ends with [settled]. A chain made after the link ended
+     * is over a pool that keeps no run, so its memory goes to the factory when the write is over.
+     */
+    fun chain(): ChainedWriteBuffer =
+        when (val now = life.load()) {
+            is Life.OwnClosed ->
+                ChainedWriteBuffer(
+                    BufferPool(
+                        threadingMode = ThreadingMode.MultiThreaded,
+                        maxPoolSize = 0,
+                        defaultBufferSize = STAGING_BYTES,
+                        factory = memory,
+                    ),
+                )
+            else -> ChainedWriteBuffer(now.pool)
+        }
 
     /** [value] encoded, ready to read; what [encoder] throws is thrown unchanged. */
     fun <T> encoded(
@@ -103,8 +162,11 @@ class Staging(
         }
     }
 
-    private companion object {
-        const val LARGEST = 1 shl 30
-        val STAGING_BYTES = 4.KiB
+    companion object {
+        private const val LARGEST = 1 shl 30
+        private val STAGING_BYTES = 4.KiB
+
+        /** Staging over [memory] for a link that has already ended: it keeps nothing of its own. */
+        fun ended(memory: BufferFactory): Staging = Staging(memory, Life.ended(memory))
     }
 }

@@ -14,12 +14,12 @@ import com.ditchoom.io.chunk.Leases
 import com.ditchoom.quic.trust.CertificateHash
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.StreamOnThrow
-import com.ditchoom.transport.UnfinishedWhy
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.contracts.ExperimentalContracts
@@ -410,12 +410,12 @@ interface QuicLayerAbove {
      */
     suspend fun finish()
 
-    /** What the layer still owed when the connection ended, as its own [com.ditchoom.transport.Unfinished] entries; empty when nothing. */
+    /** What the layer still owed when the connection ended, as its own [com.ditchoom.sansio.Unfinished] entries; empty when nothing. */
     fun owed(
         at: com.ditchoom.sansio.Where.Link,
         why: UnfinishedWhy,
         left: QuicLeft,
-    ): List<com.ditchoom.transport.Unfinished>
+    ): List<com.ditchoom.sansio.Unfinished>
 }
 
 /**

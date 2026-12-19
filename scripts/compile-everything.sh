@@ -5,8 +5,12 @@
 #
 #   scripts/compile-everything.sh                 both parts
 #   SKIP_PUBLISHED=1 scripts/compile-everything.sh   part 1 only (no publish, no consumer builds)
+#   SKIP_ROOT=1 scripts/compile-everything.sh        part 2 only: publish to a temporary repository, then compile the consumer smoke,
+#                                                    android-minsdk-consumer and footprint builds (a consumer-facing change, e.g. an
+#                                                    @Experimental opt-in, is only visible here: part 1 compiles with the opt-ins the modules set)
 #   LINUX_HOST=alien scripts/compile-everything.sh   adds part 3 (Linux ktlint + ABI check over ssh); skipped when unset
 #
+# Part 0  Always: `scripts/reorg/align-modules.py --check` (a package declared by two modules fails the CI build-linux job before any Gradle task).
 # Part 1  `./gradlew compileEverything` (root build.gradle.kts): every Kotlin source set of every project of this
 #         build, for JVM, Android and, on macOS, macOS and iOS, and the metadata compilation of every shared source set
 #         (what several targets share is type-checked once, apart from their own compilations): libraries, tests, instrumented tests, benchmarks
@@ -51,8 +55,13 @@ start=$(date +%s)
 step() { echo; echo "==== $*"; }
 run() { local name=$1; shift; if ! "$@"; then failed+=("$name"); fi; }
 
+step "part 0: repo shape (no package is declared by two modules)"
+run "split packages (align-modules.py --check)" python3 scripts/reorg/align-modules.py --check
+
 step "part 1: compileEverything"
-run "compileEverything" ./gradlew compileEverything --continue "${host_flags[@]}" "${flags[@]}"
+if [ "${SKIP_ROOT:-0}" = "1" ]; then echo "skipped: SKIP_ROOT=1"; else
+  run "compileEverything" ./gradlew compileEverything --continue "${host_flags[@]}" "${flags[@]}"
+fi
 t1=$(date +%s)
 
 if [ "${SKIP_PUBLISHED:-0}" != "1" ]; then

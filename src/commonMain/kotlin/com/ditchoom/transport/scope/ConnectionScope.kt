@@ -9,6 +9,8 @@ import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Unfinished
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import kotlinx.coroutines.CancellationException

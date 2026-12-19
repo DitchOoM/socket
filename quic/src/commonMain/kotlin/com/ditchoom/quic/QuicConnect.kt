@@ -11,6 +11,7 @@ import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.call.Interceptors
@@ -32,7 +33,6 @@ import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.UnfinishedWhy
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope

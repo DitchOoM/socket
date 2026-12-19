@@ -19,6 +19,8 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import com.ditchoom.udp.QnetDatagramEngine
+import org.junit.Assume.assumeTrue
+import java.lang.invoke.MethodHandle
 import java.net.InetSocketAddress
 import java.nio.channels.DatagramChannel
 import kotlin.test.Test
@@ -89,29 +91,124 @@ class NativeLinksJvmTests {
     }
 
     /**
-     * A closed link's descriptor number is the next socket's: the kernel hands out the lowest free one. The closed link must still
-     * probe as closed, never as the socket that took its number (another test's, in a process that runs tests in parallel).
+     * A closed link's descriptor number may be another socket's by the time the link is asked about. The closed link must still
+     * probe as closed, never as the socket that holds its number.
+     *
+     * The reuse is forced, not waited for: after the close, `dup2` puts one of our own sockets onto exactly the closed number.
+     * Where `dup2` cannot be called the test is skipped by name ([Dup2.Unavailable]), never passed.
      */
     @Test
     fun aClosedLinkProbesClosedWhileAnotherSocketHoldsItsDescriptorNumber() {
+        val dup2 =
+            when (val reach = Dup2.reach()) {
+                is Dup2.Available -> reach
+                is Dup2.Unavailable -> {
+                    assumeTrue("dup2 is not reachable on this lane: ${reach.reason}", false)
+                    return
+                }
+            }
         val links = assertIs<NativeLinks>(nativeLinks())
         val server = peer()
         try {
             val peerPath = SocketPeer.Connected(pathOf(server))
             val first = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
             val firstFd = assertIs<LinkWaits.Readiness>(first.link.waits).fd
-            first.link.close()
-            val second = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
+            val ours = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
             try {
-                val secondFd = assertIs<LinkWaits.Readiness>(second.link.waits).fd
-                assertEquals(firstFd, secondFd, "the second socket did not take the closed one's number")
-                assertEquals(SocketProbe.Closed, links.probe(first.link))
-                assertEquals(SocketProbe.Open, links.probe(second.link))
+                val oursFd = assertIs<LinkWaits.Readiness>(ours.link.waits).fd
+                first.link.close()
+                assertEquals(firstFd, dup2.dup2(oursFd, firstFd), "dup2 did not put our socket on the closed link's number")
+                try {
+                    assertEquals(SocketProbe.Closed, links.probe(first.link))
+                    assertEquals(SocketProbe.Open, links.probe(ours.link))
+                } finally {
+                    // The copy of our socket on the closed number: ours to close, the original closes with its link.
+                    dup2.close(firstFd)
+                }
             } finally {
-                second.link.close()
+                ours.link.close()
             }
         } finally {
             server.close()
+        }
+    }
+
+    /** Whether libc's `dup2` can be called from this test JVM, and the calls if so. */
+    private sealed interface Dup2 {
+        class Available(
+            private val dup2: MethodHandle,
+            private val close: MethodHandle,
+        ) : Dup2 {
+            fun dup2(
+                from: Int,
+                to: Int,
+            ): Int = dup2.invokeWithArguments(from, to) as Int
+
+            fun close(fd: Int): Int = close.invokeWithArguments(fd) as Int
+        }
+
+        class Unavailable(
+            val reason: String,
+        ) : Dup2
+
+        companion object {
+            /**
+             * libc through the JDK's foreign linker, reached by reflection because the test classes target JDK 17: the JNI lanes on
+             * JDK 21 and newer reach it the same way as the FFM lanes. A launcher older than 21 has no such linker.
+             */
+            fun reach(): Dup2 {
+                val linker =
+                    try {
+                        Class.forName("java.lang.foreign.Linker")
+                    } catch (_: ClassNotFoundException) {
+                        return Unavailable("the launcher (JDK ${Runtime.version().feature()}) has no java.lang.foreign (JDK 21+)")
+                    }
+                val symbolLookup = Class.forName("java.lang.foreign.SymbolLookup")
+                val descriptor = Class.forName("java.lang.foreign.FunctionDescriptor")
+                val layout = Class.forName("java.lang.foreign.MemoryLayout")
+                val memorySegment = Class.forName("java.lang.foreign.MemorySegment")
+                val int = Class.forName("java.lang.foreign.ValueLayout").getField("JAVA_INT").get(null)
+                val nativeLinker = linker.getMethod("nativeLinker").invoke(null)
+                val lookup = linker.getMethod("defaultLookup").invoke(nativeLinker)
+                val find = symbolLookup.getMethod("find", String::class.java)
+                val option = Class.forName("java.lang.foreign.Linker\$Option")
+                val optionNone =
+                    java.lang.reflect.Array
+                        .newInstance(option, 0)
+                val handle = linker.getMethod("downcallHandle", memorySegment, descriptor, optionNone.javaClass)
+                val of =
+                    descriptor.getMethod(
+                        "of",
+                        layout,
+                        java.lang.reflect.Array
+                            .newInstance(layout, 0)
+                            .javaClass,
+                    )
+
+                fun bind(
+                    name: String,
+                    arguments: Int,
+                ): MethodHandle {
+                    val symbol =
+                        (find.invoke(lookup, name) as java.util.Optional<*>).orElse(null)
+                            ?: error("libc has no $name")
+                    val layouts =
+                        java.lang.reflect.Array
+                            .newInstance(layout, arguments)
+                    for (i in 0 until arguments) {
+                        java.lang.reflect.Array
+                            .set(layouts, i, int)
+                    }
+                    return handle.invoke(nativeLinker, symbol, of.invoke(null, int, layouts), optionNone) as MethodHandle
+                }
+                return try {
+                    Available(bind("dup2", 2), bind("close", 1))
+                } catch (refused: ReflectiveOperationException) {
+                    Unavailable("the foreign linker is there but refused: $refused")
+                } catch (refused: IllegalStateException) {
+                    Unavailable("libc's dup2 is not found: ${refused.message}")
+                }
+            }
         }
     }
 

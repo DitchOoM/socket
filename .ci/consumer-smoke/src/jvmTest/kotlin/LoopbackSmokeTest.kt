@@ -39,6 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  * handshake, and round-trip an HTTP/3 request+response — none of which dependency resolution exercises.
  * This is the lane that would have caught the FFM-packaging and native-load classes of artifact bugs.
  */
+@OptIn(com.ditchoom.http.ExperimentalHttpApi::class)
 class LoopbackSmokeTest {
     private val serverOpts =
         QuicOptions.Default.withPeerVerification(PeerVerification.Skipped).withIdleTimeout(IdleTimeout.After(10.seconds))

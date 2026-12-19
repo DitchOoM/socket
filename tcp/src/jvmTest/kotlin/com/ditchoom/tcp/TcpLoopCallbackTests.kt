@@ -278,9 +278,25 @@ class TcpLoopCallbackTests {
                             reply.send(big)
                             log += "1:sent:${name()}"
                         }
-                        // Resumed by a thread that is not the loop's: a worker.
+                        // Resumed by a thread that is not the loop's: a worker. The worker resumes only once the loop's thread has left the
+                        // handler (it is suspended), because a resume that lands before the suspension returns inline on the loop and the
+                        // continuation is never handed anywhere: that race, not the loop, decided the answer when an empty
+                        // `withContext(Dispatchers.IO) {}` stood here.
                         2 -> {
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {}
+                            val handlerThread = Thread.currentThread()
+                            kotlinx.coroutines.suspendCancellableCoroutine<Unit> { parked ->
+                                Thread({
+                                    while (handlerThread.stackTrace.any {
+                                            it.className.startsWith(
+                                                "com.ditchoom.tcp.TcpLoopCallbackTests",
+                                            )
+                                        }
+                                    ) {
+                                        Thread.yield()
+                                    }
+                                    parked.resumeWith(Result.success(Unit))
+                                }, "foreign-worker").start()
+                            }
                             log += "2:foreign:${name()}"
                         }
                         // The loop's own dispatcher resumes it: the loop.

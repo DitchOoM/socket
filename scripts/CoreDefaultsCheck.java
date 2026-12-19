@@ -1954,11 +1954,16 @@ public class CoreDefaultsCheck {
         "^((?:@[\\w.:]+(?:\\([^()\\n]*\\))?\\s+|[a-z]+\\s+)*)(?:class|interface|object|fun|val|var|typealias)\\b.*$", Pattern.MULTILINE);
 
     /** The production sources of every published module: *Main, and the sets some modules add by directory (*Impl, *Shared). */
+    static final Set<String> NOT_SHIPPED_SETS = Set.of("commonTestSupport", "loopbackShared", "seamFakes", "image");
+
     static boolean inPackageScope(String path) {
         String[] parts = path.split("/");
         if (UNPUBLISHED.contains(parts[0]) || !path.endsWith(".kt")) return false;
         int src = parts[0].equals("src") ? 0 : 1;
-        return parts.length >= src + 3 && parts[src].equals("src") && parts[src + 1].matches(".*Main|main|.*Impl|.*Shared");
+        if (parts[0].equals("docs") || parts[0].equals("scripts") || parts[0].equals("tools") || parts[0].startsWith(".")) return false;
+        // The same rule as align-modules.py's main_set: every source set but a test one and its few non-shipping helpers.
+        return parts.length >= src + 4 && parts[src].equals("src") && parts[src + 2].equals("kotlin")
+            && !parts[src + 1].contains("Test") && !NOT_SHIPPED_SETS.contains(parts[src + 1]);
     }
 
     static List<Source> packageScope(Path root) throws IOException {
@@ -1983,7 +1988,6 @@ public class CoreDefaultsCheck {
      * package: an `.internal` or `.core` package holds no public top-level declaration, and one module owns a package. An
      * opt-in marker does not make a declaration less public here: it is in the ABI, so its package is too.
      */
-    /** The one package two modules hold on purpose: `com.ditchoom.transport`, shared by the root module and :tcp. */
     /** The files :http3 had before :socket-http3 merged into it: frames, error codes, field sections and QPACK's state. */
     static final Set<String> HTTP3_WIRE = Set.of(
         "CriticalStreamGuard.kt", "Http3ErrorCode.kt", "Http3Fault.kt", "Http3Frame.kt", "Http3FrameHead.kt",
@@ -1992,7 +1996,12 @@ public class CoreDefaultsCheck {
         "QpackFieldSectionPrefix.kt", "QpackHuffman.kt", "QpackInsertCount.kt", "QpackInstructions.kt",
         "QpackPrefixedInteger.kt", "QpackStaticTable.kt", "QpackStringLiteral.kt", "ReadBufferViewCodec.kt", "VarIntCodec.kt");
 
-    static final Set<String> SPLIT_PACKAGES = Set.of("com.ditchoom.transport");
+    /**
+     * Packages two modules may hold on purpose. None: one package is one module's, and `scripts/reorg/align-modules.py --check`
+     * (the repo-shape gate, run by compile-everything.sh and CI) reads the same source sets with the same exclusions as
+     * [inPackageScope], so the two cannot disagree on what a split is.
+     */
+    static final Set<String> SPLIT_PACKAGES = Set.of();
 
     static List<Finding> rulePackage(List<Source> sources) {
         List<Finding> out = new ArrayList<>();
@@ -2038,6 +2047,10 @@ public class CoreDefaultsCheck {
                 new Source("testkit/src/commonMain/kotlin/B.kt", "package com.ditchoom.trace\nclass B")),
             List.of(new Source(in, "package com.ditchoom.tcp\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.tcp\nclass Other")),
             List.of(new Source(in, "package com.ditchoom.socket\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.socket\nclass Other")),
+            List.of(new Source("sans-io/src/commonMain/kotlin/com/ditchoom/sansio/Unfinished.kt", "package com.ditchoom.transport\ninterface Unfinished"),
+                new Source("src/commonMain/kotlin/com/ditchoom/transport/Owned.kt", "package com.ditchoom.transport\ninterface Owned")),
+            List.of(new Source("src/commonMain/kotlin/com/ditchoom/transport/Owned.kt", "package com.ditchoom.transport\ninterface Owned"),
+                new Source("sans-io/src/appleMain/kotlin/com/ditchoom/sansio/Unfinished.kt", "package com.ditchoom.transport\ninterface Unfinished")),
             List.of(new Source(in, "package com.ditchoom.transport.sansio\nclass Open"), new Source("tcp/src/jsMain/kotlin/B.kt", "package com.ditchoom.transport.sansio\nclass Other")));
         for (List<Source> sources : planted) {
             if (rulePackage(sources).stream().noneMatch(f -> f.rule().equals("package"))) {

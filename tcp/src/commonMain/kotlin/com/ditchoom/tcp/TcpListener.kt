@@ -6,6 +6,7 @@ import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
@@ -19,7 +20,6 @@ import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.UnfinishedWhy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable

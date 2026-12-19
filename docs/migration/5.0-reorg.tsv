@@ -1970,3 +1970,5 @@ member	MulticastDatagramChannel.setTimeToLive(Int)	MulticastDatagramChannel.setT
 member	MulticastDatagramChannel.setLoopbackEnabled	MulticastDatagramChannel.setLoopback(MulticastLoopback) (alpha10: MulticastLoopback.Delivered or MulticastLoopback.Suppressed)
 member	DatagramSendOptions.dontFragment	DatagramSendOptions.fragmentation = Fragmentation.DontFragment (alpha10)
 member	DatagramSendOptions.fromLocal	DatagramSendOptions.source = SourceAddress.From(address) (alpha10)
+type	com.ditchoom.transport.Unfinished	com.ditchoom.sansio.Unfinished
+type	com.ditchoom.transport.UnfinishedWhy	com.ditchoom.sansio.UnfinishedWhy

@@ -214,6 +214,29 @@ class LoopGuardTests {
         )
     }
 
+    /** The second malloc-check red: the same first `typeOf`, met on the module-data build's synchronized block, not the storage lock. */
+    @Test
+    fun kotlinReflectBuildingItsModuleDataIsNotBlockingWork() {
+        val monitor =
+            listOf(
+                "kotlin.reflect.jvm.internal.impl.load.kotlin.DeserializationComponentsForJava\$Companion.createModuleData",
+                "kotlin.reflect.jvm.internal.ClassValueCache.get",
+                "kotlin.jvm.internal.Reflection.typeOf",
+                "x.Block.run",
+                "x.Loop.run",
+            )
+        val holder = MonitorOwner.Held(listOf("kotlin.reflect.jvm.internal.ClassValueCache.get", "x.OtherLoop.run"))
+        assertNull(blockingCallOf(Thread.State.BLOCKED, monitor, holder))
+        assertEquals(
+            BlockingCall.Monitor,
+            blockingCallOf(
+                Thread.State.BLOCKED,
+                monitor.filterNot { it.startsWith("kotlin.reflect") }.let { listOf("x.Own.sync") + it },
+                holder,
+            ),
+        )
+    }
+
     @Test
     fun aLiftedGuardLetsAnIntendedBlockPass() {
         val release = CountDownLatch(1)

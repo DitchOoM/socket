@@ -778,7 +778,11 @@ allprojects {
         }
     }
     tasks.withType<Test>().configureEach {
-        if (name.startsWith("jvm") || name == "lincheckTest" || name == "retainedMemoryTest") useJUnitPlatform()
+        // mainThreadSafetyTest too: on the JUnit 4 runner the module's listener never runs, and a red test there left its bundle
+        // under core-flight/unnamed, which the evidence gap check does not find.
+        if (name.startsWith("jvm") || name == "lincheckTest" || name == "retainedMemoryTest" || name == "mainThreadSafetyTest") {
+            useJUnitPlatform()
+        }
     }
 }
 
@@ -2258,7 +2262,9 @@ allprojects {
 // a JVM or Android host test through system properties, a host Kotlin/Native test through the environment, and a
 // simulator test through the same variables passed as SIMCTL_CHILD_.
 val flightJob = providers.environmentVariable("GITHUB_JOB").orElse("local")
-val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest", "http3AllocationTest", "jvmAllocationTest")
+// jvmAllocationC1Test is the same gates with C2 off: it runs with no ring, no probes and no coroutine debug mode, as jvmAllocationTest
+// does (with them on, kotlinx.coroutines' CoroutineId renamed the thread on every resume: ~88 B per echo on :tcp's loop thread).
+val probeFreeTasks = setOf("coreAllocationTest", "timingSensitiveTest", "http3AllocationTest", "jvmAllocationTest", "jvmAllocationC1Test")
 // -PcoroutineDump=off runs every test task without the probes, to time a suite with and without them.
 val coroutineDump = providers.gradleProperty("coroutineDump").getOrElse("on")
 allprojects {
@@ -2280,6 +2286,8 @@ allprojects {
             systemProperty("core.flight.spill", "off")
             // No failure ring either (testkit's FailureBundles): the facts it keeps are allocation on the path being measured.
             systemProperty("core.flight.ring", "off")
+            // Assertions turn coroutine debug mode on, which renames the resuming thread per step: not the production path.
+            systemProperty("kotlinx.coroutines.debug", "off")
         }
         // A failed recorded test dumps every coroutine (DebugProbes, which allocates per coroutine) and the JVM names
         // threads after their coroutine. The allocation and timing gates stay off both: they measure the production path.

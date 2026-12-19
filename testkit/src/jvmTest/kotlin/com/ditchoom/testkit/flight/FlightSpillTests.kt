@@ -72,6 +72,36 @@ class FlightSpillTests {
             it.name
         }
 
+    /**
+     * Ends handed over by many threads at once all reach disk once the writer is flushed, and the hand-over never parks a calling
+     * thread: it takes no lock, so a loop that ends a thousand connections together is not read as blocking by the loop guard.
+     */
+    @Test
+    fun endsHandedOverByManyThreadsAtOnceAllReachDiskWithoutAnyThreadParking() {
+        val spill = JvmFlightSpill("$directory/SpillTest", "herd")
+        val threads = 8
+        val each = 200
+        val start = java.util.concurrent.CountDownLatch(1)
+        val parked =
+            java.util.concurrent.atomic
+                .AtomicInteger(0)
+        val workers =
+            List(threads) { t ->
+                Thread {
+                    start.await()
+                    repeat(each) { i ->
+                        spill.write((t * each + i).toLong(), FlightSide.Client, "x", false)
+                        if (Thread.currentThread().state == Thread.State.WAITING) parked.incrementAndGet()
+                    }
+                }.also { it.start() }
+            }
+        start.countDown()
+        workers.forEach { it.join() }
+        spill.flush()
+        assertEquals(threads * each, filesOf("herd").size)
+        assertEquals(0, parked.get())
+    }
+
     @Test
     fun manyEndsStayUnderTheLimitInMemoryAndOnDiskAndTheDropsAreCounted() {
         val unit = unitBytes()

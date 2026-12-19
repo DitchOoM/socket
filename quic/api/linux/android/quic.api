@@ -1805,7 +1805,7 @@ public abstract interface class com/ditchoom/quic/QuicConnection {
 	public fun changeStandbyLink (Lcom/ditchoom/quic/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
 	public abstract fun close (Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun close$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public fun closeAs (Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/transport/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun closeAs (Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getBufferFactory ()Lcom/ditchoom/buffer/BufferFactory;
 	public abstract fun getDatagrams ()Lcom/ditchoom/quic/QuicDatagrams;
 	public abstract fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
@@ -1830,7 +1830,7 @@ public final class com/ditchoom/quic/QuicConnection$DefaultImpls {
 	public static fun blockEnded (Lcom/ditchoom/quic/QuicConnection;)V
 	public static fun changeStandbyLink (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/StandbyLink;)Lcom/ditchoom/quic/StandbyLinkChange;
 	public static synthetic fun close$default (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static fun closeAs (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/transport/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun closeAs (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/Shutdown;Lcom/ditchoom/sansio/CloseAsker;Lcom/ditchoom/sansio/UnfinishedWhy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun layerAbove (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/quic/QuicLayerAbove;)V
 	public static fun onEnded (Lcom/ditchoom/quic/QuicConnection;Lkotlin/jvm/functions/Function0;)V
 	public static fun ownedWith (Lcom/ditchoom/quic/QuicConnection;Lcom/ditchoom/transport/OnThrow;)V
@@ -2718,7 +2718,7 @@ public abstract interface class com/ditchoom/quic/QuicIncomingStream {
 
 public abstract interface class com/ditchoom/quic/QuicLayerAbove {
 	public abstract fun finish (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun owed (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/UnfinishedWhy;Lcom/ditchoom/quic/QuicLeft;)Ljava/util/List;
+	public abstract fun owed (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/UnfinishedWhy;Lcom/ditchoom/quic/QuicLeft;)Ljava/util/List;
 }
 
 public final class com/ditchoom/quic/QuicLeft {
@@ -3910,27 +3910,27 @@ public final class com/ditchoom/quic/QuicTransportError$DefaultImpls {
 	public static fun describe (Lcom/ditchoom/quic/QuicTransportError;)Ljava/lang/String;
 }
 
-public final class com/ditchoom/quic/QuicUnfinished : com/ditchoom/transport/Unfinished {
-	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/UnfinishedWhy;Ljava/util/List;I)V
+public final class com/ditchoom/quic/QuicUnfinished : com/ditchoom/sansio/Unfinished {
+	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/UnfinishedWhy;Ljava/util/List;I)V
 	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun getDatagramsNotSent ()I
 	public final fun getStreams ()Ljava/util/List;
-	public fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
+	public fun getWhy ()Lcom/ditchoom/sansio/UnfinishedWhy;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/quic/QuicUnfinishedTold : com/ditchoom/sansio/Fact, com/ditchoom/quic/QuicObserved {
-	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/Unfinished;)V
+	public fun <init> (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/Unfinished;)V
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/transport/Unfinished;
-	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/Unfinished;)Lcom/ditchoom/quic/QuicUnfinishedTold;
-	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicUnfinishedTold;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/transport/Unfinished;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicUnfinishedTold;
+	public final fun component2 ()Lcom/ditchoom/sansio/Unfinished;
+	public final fun copy (Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/Unfinished;)Lcom/ditchoom/quic/QuicUnfinishedTold;
+	public static synthetic fun copy$default (Lcom/ditchoom/quic/QuicUnfinishedTold;Lcom/ditchoom/sansio/Where$Link;Lcom/ditchoom/sansio/Unfinished;ILjava/lang/Object;)Lcom/ditchoom/quic/QuicUnfinishedTold;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
 	public fun getLevel-al5wPf0 ()I
-	public final fun getUnfinished ()Lcom/ditchoom/transport/Unfinished;
+	public final fun getUnfinished ()Lcom/ditchoom/sansio/Unfinished;
 	public fun hashCode ()I
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
