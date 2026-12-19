@@ -277,7 +277,8 @@ internal fun replayClient(
     val planned = offerPlanned(QuicheConnRef(api, handle), plan, factory)
     val offer = planned.offer
     val scope = CoroutineScope(SupervisorJob())
-    val slabs = SlabSource(BatchLimits(1, datagram), factory)
+    // The replay frees its loop's memory with the client's, not through the hold: the slab a link-lane client made goes with it.
+    val slabs = SlabSource(BatchLimits(1, datagram), factory).also { memory.alsoReleases(it::free) }
     val wiring =
         ClientWiring(
             api,
@@ -289,7 +290,7 @@ internal fun replayClient(
                 loop,
                 loopIo,
                 replayLoopMemory(memory, datagram),
-                MemoryHold(Runnable { slabs.free() }),
+                MemoryHold(Runnable { }),
                 WaitResolution(1_000_000L),
                 LoopSend(replayBatch(memory, datagram)) { SpareMade.Made(replayBatch(memory, datagram)) },
                 CallerLanes.Of(
