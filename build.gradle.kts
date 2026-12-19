@@ -2691,9 +2691,10 @@ gradle.projectsEvaluated {
 // artifacts (.ci/consumer-smoke, .ci/android-minsdk-consumer, scripts/footprint).
 //
 // Picked by task name, so a project that adds a target or a custom compilation is covered with no edit here: a JVM, Android or
-// Apple (macOS, iOS) compilation, or a plain `compile...Kotlin` of a JVM or Android project. Left out: metadata compilations (the
-// per-target ones cover the same sources), the Android release twin of a debug compilation of the same sources, and the
-// targets this build runs on no host here (Linux, Windows, JS, wasm), which their own lanes compile.
+// Apple (macOS, iOS) compilation, a plain `compile...Kotlin` of a JVM or Android project, or the metadata compilation of a source
+// set (`compile<Set>KotlinMetadata`): a source set shared by several targets is type-checked once against what ALL of them share,
+// which no per-target compilation does (a class only the leaf targets see, :udp's Apple engine, failed there on CI and nowhere
+// else). Left out: the Android release twin of a debug compilation of the same sources, and the targets this build runs on no host here (Linux, Windows, JS, wasm), which their own lanes compile.
 tasks.register("compileEverything") {
     group = "verification"
     description = "Compiles every Kotlin source set of every project for JVM, Android and Apple; no tests run."
@@ -2706,10 +2707,14 @@ tasks.register("compileEverything") {
                     .matching { t ->
                         val n = t.name
                         n.startsWith("compile") &&
-                            !n.contains("Metadata") &&
                             n != "compileReleaseKotlinAndroid" &&
                             n != "compileReleaseUnitTestKotlinAndroid" &&
-                            (hostTargets.any { n.endsWith(it) } || n.endsWith("KotlinAndroid") || n.endsWith("Kotlin"))
+                            (
+                                hostTargets.any { n.endsWith(it) } ||
+                                    n.endsWith("KotlinAndroid") ||
+                                    n.endsWith("Kotlin") ||
+                                    n.endsWith("KotlinMetadata")
+                            )
                     }.toList()
             }
         },

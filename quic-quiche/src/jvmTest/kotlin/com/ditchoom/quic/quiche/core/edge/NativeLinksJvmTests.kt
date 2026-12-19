@@ -88,6 +88,33 @@ class NativeLinksJvmTests {
         }
     }
 
+    /**
+     * A closed link's descriptor number is the next socket's: the kernel hands out the lowest free one. The closed link must still
+     * probe as closed, never as the socket that took its number (another test's, in a process that runs tests in parallel).
+     */
+    @Test
+    fun aClosedLinkProbesClosedWhileAnotherSocketHoldsItsDescriptorNumber() {
+        val links = assertIs<NativeLinks>(nativeLinks())
+        val server = peer()
+        try {
+            val peerPath = SocketPeer.Connected(pathOf(server))
+            val first = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
+            val firstFd = assertIs<LinkWaits.Readiness>(first.link.waits).fd
+            first.link.close()
+            val second = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
+            try {
+                val secondFd = assertIs<LinkWaits.Readiness>(second.link.waits).fd
+                assertEquals(firstFd, secondFd, "the second socket did not take the closed one's number")
+                assertEquals(SocketProbe.Closed, links.probe(first.link))
+                assertEquals(SocketProbe.Open, links.probe(second.link))
+            } finally {
+                second.link.close()
+            }
+        } finally {
+            server.close()
+        }
+    }
+
     private companion object {
         const val SLOTS = 8
         const val DATAGRAM = 1500

@@ -10598,6 +10598,14 @@ afterEvaluate {
     tasks.named<Test>("jvmTest").configure {
         dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources", buildPoolTapJar)
         classpath = files(layout.buildDirectory.file("pool-tap/buffer-pool-tapped.jar")) + classpath
+        // libditchoom_qnet is built for Linux and macOS (QnetHost); on Windows the JDK engine is the stack, and NativeLinksJvmTests, which
+        // is about the qnet engine's links, has no engine to open (the same exclusion :udp makes for its Qnet*EngineTests).
+        if (org.gradle.internal.os.OperatingSystem
+                .current()
+                .isWindows
+        ) {
+            filter.excludeTestsMatching("com.ditchoom.quic.quiche.core.edge.NativeLinksJvmTests")
+        }
         // Put staged natives on the test runtime classpath so NativeLibLoader
         // can extract them as classloader resources.
         classpath += files(stagedNativeResourcesDir)
@@ -12558,6 +12566,13 @@ kotlin {
             }
             macosArm64Test.get().dependsOn(quicheAppleTest)
             iosTest.get().dependsOn(quicheAppleTest)
+            // What names :udp's Apple engine (DarwinDatagramEngine) is compiled per target, not in quicheAppleMain: :udp adds its
+            // appleNativeImpl to each leaf target, so its metadata has no such class, and a shared source set's metadata
+            // compilation (compileQuicheAppleMainKotlinMetadata) could not resolve it. A leaf target sees all of :udp.
+            for (leaf in listOf("macosArm64", "iosArm64", "iosSimulatorArm64")) {
+                findByName("${leaf}Main")?.kotlin?.srcDir("src/appleEngineMain/kotlin")
+                findByName("${leaf}Test")?.kotlin?.srcDir("src/appleEngineTest/kotlin")
+            }
         }
         // Canonical BoringSSL owner klib on the Linux K/N link. The base :socket: module already exposes
         // it as `api` on its linuxMain (propagated transitively via commonMain's api(project(":"))), but

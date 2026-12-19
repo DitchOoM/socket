@@ -192,6 +192,28 @@ class LoopGuardTests {
         )
     }
 
+    /**
+     * The malloc-check red: two loops' first `typeOf` (kotlin.test's `assertIs` in a stream block) met on kotlin-reflect's storage lock,
+     * and one parked in it. That lock is the library's own one-time cost; a lock taken in our frames is not exempt.
+     */
+    @Test
+    fun kotlinReflectBuildingItsFirstDescriptorIsNotBlockingWork() {
+        val lock =
+            listOf(
+                "jdk.internal.misc.Unsafe.park",
+                "java.util.concurrent.locks.ReentrantLock.lock",
+                "kotlin.reflect.jvm.internal.impl.storage.LockBasedStorageManager\$LockBasedLazyValue.invoke",
+                "kotlin.jvm.internal.Reflection.typeOf",
+                "x.Block.run",
+                "x.Loop.run",
+            )
+        assertNull(blockingCallOf(Thread.State.WAITING, lock, MonitorOwner.NoJavaMonitor))
+        assertEquals(
+            BlockingCall.Park,
+            blockingCallOf(Thread.State.WAITING, lock.filterNot { it.startsWith("kotlin.reflect") }, MonitorOwner.NoJavaMonitor),
+        )
+    }
+
     @Test
     fun aLiftedGuardLetsAnIntendedBlockPass() {
         val release = CountDownLatch(1)

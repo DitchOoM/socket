@@ -51,12 +51,15 @@ internal fun blockingCallOf(
     // Named, narrow exemption: the JVM loading a class (a monitor the first user of a class waits on) is a one-time cost of the
     // runtime, not blocking work the code chose.
     if (loadingAClass(frames)) return null
-    // Likewise the coroutine debug probes' own table, and the JDK seeding its random generator on first use.
+    // Likewise the coroutine debug probes' own table, the JDK seeding its random generator on first use, and kotlin-reflect building
+    // its descriptors for a type the first time any code asks (`typeOf`, as kotlin.test's `assertIs` does): that lock is its own
+    // storage manager's, one for the process, and two threads' first asks meet on it once.
     if (frames.any {
             it.startsWith(
                 "kotlinx.coroutines.debug.internal.",
             ) ||
-                it.startsWith("sun.security.provider.AbstractDrbg.")
+                it.startsWith("sun.security.provider.AbstractDrbg.") ||
+                it.startsWith("kotlin.reflect.jvm.internal.impl.storage.")
         }
     ) {
         return null

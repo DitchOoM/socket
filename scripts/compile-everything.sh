@@ -8,7 +8,8 @@
 #   LINUX_HOST=alien scripts/compile-everything.sh   adds part 3 (Linux ktlint + ABI check over ssh); skipped when unset
 #
 # Part 1  `./gradlew compileEverything` (root build.gradle.kts): every Kotlin source set of every project of this
-#         build, for JVM, Android and, on macOS, macOS and iOS: libraries, tests, instrumented tests, benchmarks
+#         build, for JVM, Android and, on macOS, macOS and iOS, and the metadata compilation of every shared source set
+#         (what several targets share is type-checked once, apart from their own compilations): libraries, tests, instrumented tests, benchmarks
 #         (jvm, soak, native, android-micro, android-app, baselineprofile), docs-samples, ios-probe, hprof-suspended.
 # Part 2  The builds that are not part of this one and consume the PUBLISHED artifacts: .ci/consumer-smoke,
 #         .ci/android-minsdk-consumer and scripts/footprint (app and kmp, probes tcp http quic h3). The host's

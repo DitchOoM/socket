@@ -8,7 +8,9 @@ import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -63,8 +65,9 @@ abstract class QuicPassiveMigrationTestSuite {
                                     assertEquals("before", receive.readExactly("before".length, BOUNDED_READ))
 
                                     // Passive rebind: the proxy's source toward the server changes, and the client does
-                                    // nothing. The server must keep the stream alive.
-                                    proxy.rebind()
+                                    // nothing. The server must keep the stream alive. The swap waits for the proxy's own thread, and
+                                    // this block runs on the connection's loop thread: a worker waits for it.
+                                    withContext(Dispatchers.Default) { proxy.rebind() }
 
                                     // The post-rebind round trip absorbs migration recovery (retransmit + path
                                     // validation), bounded well under the 10 s idle timeout so "never recovers" fails.
