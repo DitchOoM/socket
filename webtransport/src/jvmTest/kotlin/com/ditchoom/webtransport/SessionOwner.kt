@@ -16,7 +16,7 @@ internal class SessionOwner {
     suspend fun connect(
         url: String,
         config: Http3WebTransportConfig,
-    ): WebTransportSession = owner.connectWebTransport(Url.Https(url), config).getOrElse { fail("no session to $url: $it") }
+    ): WebTransportSession = owner.connectWebTransport(com.ditchoom.http.Url.Https(url), config).getOrElse { fail("no session to $url: $it") }
 
     suspend fun end() {
         owner.shutdown(Shutdown.Immediate)
