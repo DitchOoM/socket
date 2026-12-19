@@ -8,12 +8,17 @@ import com.ditchoom.buffer.bytes
  * error a body that disagrees with its length is, so a message short of its length can never read as complete.
  */
 internal sealed interface BodyBound {
+    /** The content's length when the message declared it, else 0. */
+    val expected: Long
+
     fun accept(bytes: Int)
 
     fun end()
 
     /** No length to hold the content to: none declared, or a message that has no content whatever it declares. */
     data object Unbounded : BodyBound {
+        override val expected: Long get() = 0
+
         override fun accept(bytes: Int) = Unit
 
         override fun end() = Unit
@@ -25,6 +30,8 @@ internal sealed interface BodyBound {
     ) : BodyBound {
         private val settled by lazy(LazyThreadSafetyMode.NONE) { settle() }
 
+        override val expected: Long get() = settled.expected
+
         override fun accept(bytes: Int) = settled.accept(bytes)
 
         override fun end() = settled.end()
@@ -33,6 +40,8 @@ internal sealed interface BodyBound {
     class Exactly(
         private val declared: Long,
     ) : BodyBound {
+        override val expected: Long get() = declared
+
         private var received = 0L
 
         override fun accept(bytes: Int) {

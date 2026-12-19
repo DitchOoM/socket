@@ -8,6 +8,7 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.h3.BodyBound
 import com.ditchoom.http.h3.H3Body
 import com.ditchoom.http.h3.Http3Frame
+import com.ditchoom.http.h3.collectBody
 import com.ditchoom.http.h3.Http3FrameContext
 import com.ditchoom.http.h3.Http3MessageRules
 import com.ditchoom.http.h3.Http3StreamException
@@ -125,32 +126,7 @@ class Http3ServerRequest internal constructor(
      * reader buffer, so the result is independent of the reader's lifetime. The caller owns the
      * returned buffer (release via `freeIfNeeded()`).
      */
-    suspend fun readFullBody(): ReadBuffer {
-        val chunks = mutableListOf<ReadBuffer>()
-        var total = 0
-        try {
-            while (true) {
-                val chunk = pullChunk() ?: break
-                val n = chunk.remaining()
-                val copy = pool.allocate((n.coerceAtLeast(1)).bytes)
-                if (n > 0) copy.write(chunk)
-                copy.resetForRead()
-                chunks += copy
-                total += n
-            }
-        } catch (t: Throwable) {
-            // A body that failed is not returned short: what was copied goes back.
-            for (chunk in chunks) chunk.freeIfNeeded()
-            throw t
-        }
-        val out = pool.allocate((total.coerceAtLeast(1)).bytes)
-        for (chunk in chunks) {
-            if (chunk.remaining() > 0) out.write(chunk)
-            chunk.freeIfNeeded()
-        }
-        out.resetForRead()
-        return out
-    }
+    suspend fun readFullBody(): ReadBuffer = pool.collectBody(bound.expected) { pullChunk() }
 
     /** Drains any unread body so the request stream reaches its end before the response FIN. */
     internal suspend fun drain() {

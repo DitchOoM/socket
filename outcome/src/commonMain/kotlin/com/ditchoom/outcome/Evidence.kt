@@ -73,6 +73,16 @@ public class Evidence private constructor(
         return bytes.decodeToString()
     }
 
+    /**
+     * Hands the kept bytes to [sink] as the array that holds them and how many of its leading bytes are the evidence, in one
+     * call: for copying them into a buffer whole. The array is this evidence's own: [sink] reads it and neither keeps it nor
+     * writes to it. Throws [EvidenceReleased] once released.
+     */
+    public fun writeTo(sink: EvidenceSink) {
+        ensureLive()
+        sink.accept(bytes, bytes.size)
+    }
+
     /** An owned copy that holds no budget and stays valid after this one is released. Take it inside the block. */
     public fun copy(): Evidence {
         ensureLive()
@@ -129,6 +139,16 @@ public class Evidence private constructor(
         @Suppress("NoByteArrayInProd") // the empty owned copy
         public val None: Evidence = Evidence(ByteArray(0), 0, Hold.Unbudgeted)
     }
+}
+
+/** Takes the bytes of an [Evidence] in one piece: [Evidence.writeTo]. */
+public fun interface EvidenceSink {
+    /** The evidence's first [length] bytes are in [bytes]; read them here and keep neither the array nor a view of it. */
+    @Suppress("NoByteArrayInProd") // the evidence is held as an array; this hands it over for one bulk copy into a buffer
+    public fun accept(
+        bytes: ByteArray,
+        length: Int,
+    )
 }
 
 /**
