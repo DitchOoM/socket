@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
@@ -7,6 +8,20 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Engines) {
+    // the owned selector loops a channel waits for readiness on, shared with TCP
+    mayUse(":io-loop")
+    // the datagram engine native library (qnet): its JNI and FFM bindings and the load that checks them
+    mayUse(":udp-natives")
+    // The transport, TCP, UDP and the I/O layers never depend on the network monitor: what joins the two is :transport-network,
+    // which they do not depend on either. A new edge from one of them to either is a red build.
+    runtimeNeverDependsOn(":network-monitor")
+    runtimeNeverDependsOn(":transport-network")
+    // UDP and QUIC are datagram transports: no runtime path of theirs, however long, may reach :tcp.
+    runtimeNeverReaches(":tcp")
 }
 
 val isMainBranchGithub = System.getenv("GITHUB_REF") == "refs/heads/main"

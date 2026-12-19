@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,12 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Contracts) {
+    // TraceEvent variants carry the root contract connectivity types (NetworkId, NetworkAvailability, Liveness) in their public surface; api
+    mayUse(":")
 }
 
 // :trace — the trace MODEL: TraceSink / TraceEvent (+ TracePath, TracePathStats, the migration

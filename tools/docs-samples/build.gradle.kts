@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
@@ -11,6 +12,16 @@ plugins {
     // No version: the Kotlin Gradle plugin jar is already on the build classpath (root applies the multiplatform plugin).
     id("org.jetbrains.kotlin.jvm")
     alias(libs.plugins.ktlint)
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Support) {
+    // the samples of the test kits compile against them
+    mayUse(":testkit")
+    // the samples of the test kits compile against them
+    mayUse(":testsuite")
+    // the samples of the test kits compile against them
+    mayUse(":sans-io-testkit")
 }
 
 // :docs-samples compiles every ```kotlin block of the guide (docs/docs) and the READMEs against the modules a user depends on,

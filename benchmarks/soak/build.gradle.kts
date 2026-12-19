@@ -2,9 +2,17 @@
 // long-lived connections echoing mixed sizes, and churn that ends connections in every way there is. It never publishes and nothing
 // depends on it. See SoakClient.kt for what it checks and how a run is started (the `soakClasspath` task writes the class path
 // the two programs run from, so a run can use any JDK the classes were built for: they target Java 17).
+import com.ditchoom.conventions.LayerGroup
+
 plugins {
     kotlin("jvm")
     alias(libs.plugins.ktlint)
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Support) {
+    // Common.kt tracks every buffer a transport holds (TrackingBufferFactory) with the buffer repo test kit; a published kit is Support.
+    mayUsePublished("com.ditchoom:buffer-testkit")
 }
 
 repositories {

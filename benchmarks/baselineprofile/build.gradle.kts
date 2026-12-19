@@ -12,13 +12,18 @@
 //       -Pandroid.testInstrumentationRunnerArguments.class=com.ditchoom.benchmark.baselineprofile.FirstRequestBenchmark
 //
 // Emulator numbers are regression signals only; see the device work queue for real-device runs.
+import com.ditchoom.conventions.LayerGroup
+
 plugins {
     // No version: AGP is already on the build classpath through the root project's com.android.library.
     id("com.android.test")
     kotlin("android")
     id("androidx.baselineprofile")
     alias(libs.plugins.ktlint)
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Support)
 
 repositories {
     google()

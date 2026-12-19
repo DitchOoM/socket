@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.gradle.kotlin.dsl.support.serviceOf
 import org.gradle.process.ExecOperations
 
@@ -31,7 +32,10 @@ plugins {
     kotlin("jvm")
     id("org.jetbrains.kotlinx.benchmark")
     alias(libs.plugins.ktlint)
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Support)
 
 repositories {
     google()

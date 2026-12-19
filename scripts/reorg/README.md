@@ -64,7 +64,7 @@ files and the memory streams run the same engines as the sockets.
 
 `packages.tsv` / `packages-5.0.tsv` (5.0 rename, `rename5.py`), `quic-split.tsv` (`split-quic.py`), `tcp-contract-packages.tsv`,
 `quic-cut-packages.tsv`, `trace-model-packages.tsv` (`trace-model.py`), `quic-renames.tsv` (`rename-types.py`),
-`align-modules.py` (one module per package; `--check` lists the packages two modules share). `hop2/3/5.tsv` are the migration
+`align-modules.py` (moves a package's files to the module that owns it; the "no package in two modules" check is the layering plugin's `checkSplitPackages`). `hop2/3/5.tsv` are the migration
 hops of those steps.
 
 ## S2 of the QUIC sans-io design: the test safety net

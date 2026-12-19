@@ -1,8 +1,13 @@
+import com.ditchoom.conventions.LayerGroup
+
 plugins {
     // No version: the Kotlin Gradle plugin jar is already on the build classpath (root applies the multiplatform plugin).
     id("org.jetbrains.kotlin.jvm")
     alias(libs.plugins.ktlint)
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Support)
 
 // :hprof-suspended — a CI tool, never published and no published module's dependency. A failed instrumented test on an
 // Android device dumps its heap (testkit's TestFlights); after the lane pulls it, this tool lists every coroutine

@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,18 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Contracts) {
+    // the transport contract the QUIC contract specializes; api
+    mayUse(":")
+    // MigrationPolicy, QuicOptions and NetworkAtClose carry NetworkMonitor, NetworkState and NetworkId; api (owner O5: transport-network is Contracts)
+    mayUse(":transport-network")
+    // QuicObserved facts and the trace sink a connection tells: the trace model; api
+    mayUse(":trace")
+    // UDP and QUIC are datagram transports: no runtime path of theirs, however long, may reach :tcp.
+    runtimeNeverReaches(":tcp")
 }
 
 // :quic is the QUIC contract: what an application and the protocols above it program against (connections, streams,

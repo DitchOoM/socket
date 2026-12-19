@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -7,6 +8,12 @@ plugins {
     alias(libs.plugins.maven.publish)
     id("org.jetbrains.kotlinx.benchmark")
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Protocols) {
+    // the HTTP message and codec types HTTP/2 speaks; api
+    mayUse(":http-core")
 }
 
 // :http2 (com.ditchoom:http2, package com.ditchoom.http.h2): the HTTP/2 wire (RFC 9113) and HPACK (RFC 7541), client

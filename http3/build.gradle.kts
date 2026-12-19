@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URI
 import java.security.MessageDigest
@@ -10,6 +11,12 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Protocols) {
+    // the HTTP message and codec types HTTP/3 speaks; api
+    mayUse(":http-core")
 }
 
 // :http3 (com.ditchoom:http3, package com.ditchoom.http.h3): HTTP/3 (RFC 9114) and QPACK (RFC 9204). The wire (frames,

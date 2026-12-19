@@ -1,7 +1,14 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Support) {
+    // FaultSchedule, which the fixture FakeDatagramLink is built on; api
+    mayUse(":testkit")
 }
 
 // :quic-quiche-testfixture is the shared QUIC test fixture: VirtualPair (a real quiche client and server on one thread and one

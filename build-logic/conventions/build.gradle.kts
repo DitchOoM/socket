@@ -5,6 +5,7 @@
 // publishing; publishing for the other repos waits for the owner (alpha10 plan C8/O8).
 plugins {
     `kotlin-dsl`
+    id("org.jlleitschuh.gradle.ktlint")
 }
 
 gradlePlugin {
@@ -26,5 +27,11 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
     // TestKit runs real Gradle builds: keep them off the parent build's output and cache.
-    systemProperty("conventions.testkit.dir", layout.buildDirectory.dir("testkit").get().asFile.path)
+    systemProperty(
+        "conventions.testkit.dir",
+        layout.buildDirectory
+            .dir("testkit")
+            .get()
+            .asFile.path,
+    )
 }

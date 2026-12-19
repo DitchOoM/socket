@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -13,6 +14,14 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Protocols) {
+    // the HTTP message types the Extended CONNECT handshake uses; api
+    mayUse(":http-core")
+    // Extended CONNECT over HTTP/3 on JVM, Android and native (the http3Main source set only)
+    mayUse(":http3")
 }
 
 // K/N targets: Apple on a macOS host, Linux on a Linux host, unless `-PappleTargets=false` /

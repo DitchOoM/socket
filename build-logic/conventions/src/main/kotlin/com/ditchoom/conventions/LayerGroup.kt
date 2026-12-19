@@ -22,6 +22,12 @@ enum class LayerGroup {
 
     /** Clients and adapters an application uses directly. */
     ClientsAndAdapters,
+
+    /**
+     * Test kits, benchmarks, tools and code generators. May use anything below it; no MAIN dependency of any of the six
+     * groups below may point at it (tests are exempt). A published kit is still Support.
+     */
+    Support,
     ;
 
     /** The group name as written in messages. */

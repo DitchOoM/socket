@@ -28,6 +28,7 @@ internal object LayerCheck {
     }
 
     private val ditchoomGroup = "com.ditchoom"
+    private const val SAME_GROUP_ONLY = "mayUse names same-group peers only"
 
     fun violations(root: Project): List<String> {
         val participants = root.allprojects.filter { it.extensions.findByType(LayerExtension::class.java) != null }
@@ -77,7 +78,8 @@ internal object LayerCheck {
         val toGroup = to.group
         if (toGroup == null) {
             return when (to) {
-                is Target.Local -> "$where via '$configuration': ${to.path} has no layer declared (apply com.ditchoom.conventions and declare a group)"
+                is Target.Local ->
+                    "$where via '$configuration': ${to.path} has no layer declared (apply com.ditchoom.conventions and declare a group)"
                 is Target.Published ->
                     if (published.unplaced == UnplacedPublished.Fail) {
                         "$where via '$configuration': published ${to.module} has no group (place it in publishedLayers)"
@@ -118,7 +120,7 @@ internal object LayerCheck {
             when {
                 group == null -> out += "${project.path} mayUse(\"$path\"): no such module with a layer declared"
                 group != declaration.group ->
-                    out += "${project.path} (${declaration.group.label}) mayUse(\"$path\") but it is in ${group.label}; mayUse names same-group peers only"
+                    out += "${project.path} (${declaration.group.label}) mayUse(\"$path\") but it is in ${group.label}; $SAME_GROUP_ONLY"
             }
         }
         declaration.publishedPeers.forEach { module ->
@@ -126,7 +128,8 @@ internal object LayerCheck {
             when {
                 group == null -> out += "${project.path} mayUsePublished(\"$module\"): not placed in publishedLayers"
                 group != declaration.group ->
-                    out += "${project.path} (${declaration.group.label}) mayUsePublished(\"$module\") but it is in ${group.label}; mayUse names same-group peers only"
+                    out +=
+                        "${project.path} (${declaration.group.label}) mayUsePublished(\"$module\") but it is in ${group.label}; $SAME_GROUP_ONLY"
             }
         }
         return out
@@ -141,6 +144,8 @@ internal object LayerCheck {
     private fun isMainBucket(configuration: Configuration): Boolean {
         if (!configuration.isCanBeDeclared || configuration.isCanBeResolved || configuration.isCanBeConsumed) return false
         val name = configuration.name
-        return !Regex("(?i)test|benchmark").containsMatchIn(name) && !Regex("^(ksp|kapt)").containsMatchIn(name)
+        // swiftPM...: the Kotlin plugin's own bucket in the ROOT project that lists every project for the lock-file metadata;
+        // it is not a dependency anything declares.
+        return !Regex("(?i)test|benchmark").containsMatchIn(name) && !Regex("^(ksp|kapt|swiftPM)").containsMatchIn(name)
     }
 }

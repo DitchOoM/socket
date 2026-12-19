@@ -1,3 +1,5 @@
+import com.ditchoom.conventions.LayerGroup
+
 plugins {
     // No version: the Kotlin Gradle plugin jar is already on the build classpath (root applies the
     // multiplatform plugin, same jar) so the jvm plugin id must be requested version-less.
@@ -5,7 +7,10 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.TransportAddOns)
 
 // :quic-trace-tools — a JVM-only developer tool that deobfuscates a captured QUIC v1 trace
 // against a ProGuard/R8 `mapping.txt`. Published so a consumer can retrace their OWN app's traces:

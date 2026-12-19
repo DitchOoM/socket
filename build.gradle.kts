@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import java.net.URI
@@ -14,6 +15,34 @@ plugins {
     alias(libs.plugins.maven.publish)
     alias(libs.plugins.dokka)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Contracts) {
+    // the byte layer (ByteIn/ByteOut, Deadline, ByteLink) the transports implement; api
+    mayUse(":io")
+    // the interceptors and retry policy a transport config wraps its dials and opens in; api
+    mayUse(":sans-io-call")
+    // The transport, TCP, UDP and the I/O layers never depend on the network monitor: what joins the two is :transport-network,
+    // which they do not depend on either. A new edge from one of them to either is a red build.
+    runtimeNeverDependsOn(":network-monitor")
+    runtimeNeverDependsOn(":transport-network")
+}
+
+// The published com.ditchoom artifacts this build depends on (the buffer repo's), placed by the owner's O5 decision: the buffer family is
+// Vocabulary, its test kit is Support. A com.ditchoom coordinate missing here fails the layering check on the build that first uses it.
+publishedLayers {
+    place("com.ditchoom:buffer", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-android", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-codec", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-codec-processor", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-compression", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-crypto", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-crypto-android", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-kotlinx-io", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-pool", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-text", LayerGroup.Vocabulary)
+    place("com.ditchoom:buffer-testkit", LayerGroup.Support)
 }
 
 apply(from = "gradle/setup.gradle.kts")
@@ -932,6 +961,10 @@ ktlint {
         exclude("**/generated/**")
     }
 }
+
+// build-logic (the layering plugin) is an included build: its sources are linted by its own ktlintCheck, which this one runs, so
+// `ktlintCheck` anywhere in CI or a local gate covers it.
+tasks.named("ktlintCheck") { dependsOn(gradle.includedBuild("conventions").task(":ktlintCheck")) }
 
 // A lint task reads checked-in sources only. Generated source dirs (KSP output, generated configs) live
 // under build/; as lint inputs they made every lint task depend on its producer, and KSP's classpath
@@ -2707,16 +2740,13 @@ allprojects {
     tasks.withType<AbstractPublishToMaven>().configureEach { dependsOn(checkSimNeverPublished) }
 }
 
-// Per published artifact, the checked-in list of its published runtime dependencies, run by `check`.
-apply(from = "gradle/runtime-graph.gradle.kts")
-
 // ─── reportSplitPackages ────────────────────────────────────────────────────────────────────────
 //
 // A read-only report of the Java packages that more than one published module's jvm jar ships. A split
 // package is a JPMS no-go (the module path cannot merge two jars that own the same package), so this is
 // the standing inventory of what a future `module-info` move has to untangle. It is a report, not a gate:
-// it always exits 0 and is deliberately NOT wired into `check`. The gate is `scripts/reorg/align-modules.py --check`
-// (build-linux.yaml): it fails when the sources of two modules declare one package.
+// it always exits 0 and is deliberately NOT wired into `check`. The gate is `checkSplitPackages` (the layering plugin,
+// build-linux.yaml and `check`): it fails when the sources of two modules declare one package.
 //
 // It reads the jvmJar outputs (the jar files) and so depends on those tasks; it builds nothing of its own.
 val reportSplitPackages =

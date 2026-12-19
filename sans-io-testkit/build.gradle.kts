@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,7 +7,10 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Support)
 
 // :sans-io-testkit (com.ditchoom:sans-io-testkit, package com.ditchoom.sansio.testkit): the executable spec of the
 // sans-io contract. VirtualClock, MachineHarness (a scripted link: bytes split at any offset, room in any amounts, any

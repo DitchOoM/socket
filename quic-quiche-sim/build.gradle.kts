@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,7 +6,10 @@ plugins {
     // multiplatform plugin, same jar) so the jvm plugin id must be requested version-less.
     id("org.jetbrains.kotlin.jvm")
     alias(libs.plugins.ktlint)
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Support)
 
 // :quic-quiche-sim is the simulation flavour of quiche, for tests only. It is NEVER published: it applies no
 // publishing plugin, and the root build's `checkSimNeverPublished` fails if a published module can reach it

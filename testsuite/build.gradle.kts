@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,12 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Support) {
+    // the test helpers (TestHelpers capture helpers, trace model) the suites are written over; api
+    mayUse(":testkit")
 }
 
 // :testsuite holds the stack's cross-module conformance suites (the abstract `*TestSuite`

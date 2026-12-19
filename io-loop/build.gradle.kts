@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
@@ -7,6 +8,14 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Engines) {
+    // The transport, TCP, UDP and the I/O layers never depend on the network monitor: what joins the two is :transport-network,
+    // which they do not depend on either. A new edge from one of them to either is a red build.
+    runtimeNeverDependsOn(":network-monitor")
+    runtimeNeverDependsOn(":transport-network")
 }
 
 // :io-loop (com.ditchoom:io-loop, package com.ditchoom.io.loop): the owned I/O loop the transports share.

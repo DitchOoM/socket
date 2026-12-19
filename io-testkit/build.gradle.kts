@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,7 +7,10 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.Support)
 
 // :io-testkit (com.ditchoom:io-testkit, package com.ditchoom.io.testkit): the fixtures a byte-level or file-level test stands on,
 // with no network: in-memory ByteLink / ByteIn / ByteOut fakes, FakeFileSystem (in memory, with scriptable faults) and the

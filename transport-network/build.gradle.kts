@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,16 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Contracts) {
+    // the connectivity types (NetworkId, NetworkState) it adapts live in the root contract; api
+    mayUse(":")
+    // the platform network monitor it adapts to the contract; api
+    mayUse(":network-monitor")
+    // TracedNetworkConversions: the trace model projections of a network; api
+    mayUse(":trace")
 }
 
 // :transport-network: the one module that depends on both the transport (root) and :network-monitor. The transport, :tcp,

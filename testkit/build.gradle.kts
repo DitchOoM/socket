@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,14 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
+}
+
+layer(LayerGroup.Support) {
+    // the network-free fixtures (echo harness, ReadOutcomes) testkit users keep on their classpath; api
+    mayUse(":io-testkit")
+    // CaseId: a conformance case id and seed go into a failed test flight bundle; api
+    mayUse(":sans-io-testkit")
 }
 
 // :testkit — the transport-NEUTRAL test/replay core (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §3).

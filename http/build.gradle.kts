@@ -1,3 +1,4 @@
+import com.ditchoom.conventions.LayerGroup
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,7 +7,10 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.maven.publish)
     signing
+    id("com.ditchoom.conventions")
 }
+
+layer(LayerGroup.ClientsAndAdapters)
 
 // :http (com.ditchoom:http, package com.ditchoom.http.client): the HTTP client named after its protocol. `Http(transport)`:
 // pooled HTTP/1.1 connections (http1's machine, one sans-io Session each) on any sans-io Transport, typed results
