@@ -6,10 +6,10 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.testkit.fault.FaultSchedule
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.DatagramChannel
-import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest

@@ -11,6 +11,10 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
+import com.ditchoom.testkit.udp.CopiedDatagram
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.lendAndFree
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first

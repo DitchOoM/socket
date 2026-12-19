@@ -52,6 +52,9 @@ import com.ditchoom.quic.write
 import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
+import com.ditchoom.testkit.udp.CopiedDatagram
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.Shutdown
@@ -59,15 +62,12 @@ import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.CopiedDatagram
-import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.MultiplexedProtocol
 import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
-import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel

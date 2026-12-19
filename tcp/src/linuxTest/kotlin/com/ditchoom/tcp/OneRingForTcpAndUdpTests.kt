@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -17,10 +19,8 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

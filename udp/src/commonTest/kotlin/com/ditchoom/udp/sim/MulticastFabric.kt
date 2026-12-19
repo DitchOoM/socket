@@ -11,10 +11,11 @@ import com.ditchoom.testkit.fault.ByteEdit
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
+import com.ditchoom.testkit.udp.CopiedDatagram
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.lendAndFree
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.udp.CopiedDatagram
-import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramCapability
 import com.ditchoom.udp.DatagramHandler
@@ -31,7 +32,6 @@ import com.ditchoom.udp.MulticastLoopback
 import com.ditchoom.udp.MulticastMembership
 import com.ditchoom.udp.ReceiveStep
 import com.ditchoom.udp.UdpReceive
-import com.ditchoom.udp.lendAndFree
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.channels.Channel

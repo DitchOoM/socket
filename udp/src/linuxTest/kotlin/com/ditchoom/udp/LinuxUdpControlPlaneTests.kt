@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host

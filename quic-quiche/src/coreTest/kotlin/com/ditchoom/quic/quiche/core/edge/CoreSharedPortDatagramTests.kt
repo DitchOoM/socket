@@ -17,13 +17,13 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
 import com.ditchoom.quic.session.QuicSessionStore
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
 import com.ditchoom.udp.demultiplex
-import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertContentEquals

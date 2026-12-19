@@ -14,8 +14,9 @@ import com.ditchoom.buffer.InternalBufferApi
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.testkit.fault.FaultSchedule
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.DatagramCapability
 import com.ditchoom.udp.HopLimitPreference
 import com.ditchoom.udp.MulticastDatagramChannel
@@ -25,7 +26,6 @@ import com.ditchoom.udp.MulticastLoopback
 import com.ditchoom.udp.MulticastMembership
 import com.ditchoom.udp.OutboundDatagram
 import com.ditchoom.udp.Support
-import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest

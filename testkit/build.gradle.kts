@@ -100,6 +100,8 @@ kotlin {
             api(project(":trace"))
             // FakeNetwork and FakeTcpConnection stand in for the TCP engine's sockets: :tcp's own types.
             api(project(":tcp"))
+            // CopiedReceive: the test-only snapshot helpers over :udp's block-form receive (kept out of :udp's published main).
+            api(project(":udp"))
             // The fixtures that need no network (the echo harness, ReadOutcomes) live in :io-testkit; testkit users keep them
             // on their classpath, under package com.ditchoom.io.testkit.
             api(project(":io-testkit"))

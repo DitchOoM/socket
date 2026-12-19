@@ -4,15 +4,15 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.receive
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.lendTo
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.DatagramHandler
 import com.ditchoom.udp.DatagramLender
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.ReceiveStep
-import com.ditchoom.udp.lendTo
-import com.ditchoom.udp.receiveCopied
 import kotlin.concurrent.Volatile
 
 /**

@@ -51,14 +51,14 @@ import com.ditchoom.tcp.bind
 import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.tls.ApplicationProtocol
-import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.UdpSocket
-import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher

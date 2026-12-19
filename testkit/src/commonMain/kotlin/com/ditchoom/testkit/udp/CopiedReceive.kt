@@ -1,4 +1,6 @@
-package com.ditchoom.udp
+@file:OptIn(InternalDatagramLoopApi::class)
+
+package com.ditchoom.testkit.udp
 
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -8,13 +10,21 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.transport.DatagramCloseReason
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
+import com.ditchoom.udp.DatagramHandler
+import com.ditchoom.udp.DatagramLender
+import com.ditchoom.udp.DatagramSource
+import com.ditchoom.udp.Ecn
+import com.ditchoom.udp.HopLimit
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.ReceiveStep
+import com.ditchoom.udp.UdpReceive
+import com.ditchoom.udp.receive
 
 /**
  * A received datagram copied out of the endpoint's receive memory into a buffer of the caller's own: a snapshot for tests and
  * benchmarks, which hold datagrams across receives to assert on them. Not part of the supported API; production receives with
  * [receive] / [receiveEach] and keeps only what it must ([ReceivedDatagram.copy], [ReceivedDatagram.retain]).
  */
-@InternalDatagramLoopApi
 @ExperimentalDatagramApi
 class CopiedDatagram(
     val payload: PlatformBuffer,
@@ -25,7 +35,6 @@ class CopiedDatagram(
 )
 
 /** What [receiveCopied] came to. */
-@InternalDatagramLoopApi
 @ExperimentalDatagramApi
 sealed interface CopiedReceive {
     /** A datagram was received. */
@@ -40,7 +49,6 @@ sealed interface CopiedReceive {
 }
 
 /** Lends [datagram] to [handler] as a received one, then frees its payload: a test double's queue delivers through this. */
-@InternalDatagramLoopApi
 @ExperimentalDatagramApi
 fun DatagramLender.lendAndFree(
     datagram: CopiedDatagram,
@@ -53,7 +61,6 @@ fun DatagramLender.lendAndFree(
     }
 
 /** This receive's datagram lent to [handler] (and freed after), or the end: a test double that decides on copies delivers through this. */
-@InternalDatagramLoopApi
 @ExperimentalDatagramApi
 fun CopiedReceive.lendTo(
     lender: DatagramLender,
@@ -65,7 +72,6 @@ fun CopiedReceive.lendTo(
     }
 
 /** One [receive] whose datagram is copied into a buffer from [factory], readable, which the caller owns. For tests and benchmarks. */
-@InternalDatagramLoopApi
 @ExperimentalDatagramApi
 suspend fun DatagramSource.receiveCopied(factory: BufferFactory = BufferFactory.Default): CopiedReceive =
     when (

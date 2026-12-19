@@ -4,6 +4,8 @@ package com.ditchoom.udp
 
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.readText
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.UIntVar

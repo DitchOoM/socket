@@ -17,10 +17,10 @@ import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.Termination
 import com.ditchoom.testkit.fault.UnitDecision
+import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.LocalAddress
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.DatagramCapabilities
 import com.ditchoom.udp.DatagramChannel
 import com.ditchoom.udp.DatagramHandler

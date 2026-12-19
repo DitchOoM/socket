@@ -13,12 +13,12 @@ import com.ditchoom.quic.quiche.core.testing.cleanWindow
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.testing.withDescriptorsAbove127
 import com.ditchoom.testkit.flight.recordedBlocking
+import com.ditchoom.testkit.udp.CopiedReceive
+import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.ConnectedDatagramChannel
-import com.ditchoom.udp.CopiedReceive
 import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.receiveCopied
 import kotlinx.coroutines.Job
 import java.lang.management.ManagementFactory
 import java.util.concurrent.CompletableFuture

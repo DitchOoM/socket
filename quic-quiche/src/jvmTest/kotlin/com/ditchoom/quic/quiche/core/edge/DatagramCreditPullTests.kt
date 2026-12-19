@@ -29,6 +29,7 @@ import com.ditchoom.quic.quiche.core.conn.Datagrams
 import com.ditchoom.quic.quiche.core.conn.Inside
 import com.ditchoom.quic.quiche.core.conn.LEND_WINDOW
 import com.ditchoom.quic.quiche.core.life.ConnEnd
+import com.ditchoom.testkit.udp.lendTo
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
