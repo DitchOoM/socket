@@ -1870,11 +1870,7 @@ public class CoreDefaultsCheck {
      * package: an `.internal` or `.core` package holds no public top-level declaration, and one module owns a package. An
      * opt-in marker does not make a declaration less public here: it is in the ABI, so its package is too.
      */
-    /**
-     * Packages two modules hold on purpose until the multiplexed-connection design step: TcpConnection, TcpListener and TLS
-     * are `tcp` by name but sit in the root module because TransportConfig (transport) names TlsConfig, TcpOption and
-     * KernelBuffer; the SocketAddress family is `transport` by name and sits in the udp module.
-     */
+    /** The one package two modules hold on purpose: `com.ditchoom.transport`, shared by the root module and :tcp. */
     /** The files :http3 had before :socket-http3 merged into it: frames, error codes, field sections and QPACK's state. */
     static final Set<String> HTTP3_WIRE = Set.of(
         "CriticalStreamGuard.kt", "Http3ErrorCode.kt", "Http3Fault.kt", "Http3Frame.kt", "Http3FrameHead.kt",
@@ -1883,7 +1879,7 @@ public class CoreDefaultsCheck {
         "QpackFieldSectionPrefix.kt", "QpackHuffman.kt", "QpackInsertCount.kt", "QpackInstructions.kt",
         "QpackPrefixedInteger.kt", "QpackStaticTable.kt", "QpackStringLiteral.kt", "ReadBufferViewCodec.kt", "VarIntCodec.kt");
 
-    static final Set<String> SPLIT_PACKAGES = Set.of("com.ditchoom.tcp", "com.ditchoom.transport");
+    static final Set<String> SPLIT_PACKAGES = Set.of("com.ditchoom.transport");
 
     static List<Finding> rulePackage(List<Source> sources) {
         List<Finding> out = new ArrayList<>();
