@@ -2,8 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.io.loop.uring.IoUringManager
-import com.ditchoom.transport.TransportException
-import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.isClosedFailure
 import com.ditchoom.transport.readBuffer
 import kotlinx.coroutines.CompletableDeferred

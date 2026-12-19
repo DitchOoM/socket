@@ -42,7 +42,10 @@ class LinuxExceptionSubtypeTests {
                     if (e.failure !is TransportFailure.Connect.Refused) throw e
                     e
                 }
-            assertTrue(assertIs<TransportFailure.Connect.Refused>(ex.failure).platform is PlatformDetail.Text, "the platform detail should be set on Linux")
+            assertTrue(
+                assertIs<TransportFailure.Connect.Refused>(ex.failure).platform is PlatformDetail.Text,
+                "the platform detail should be set on Linux",
+            )
         }
 
     @Test
