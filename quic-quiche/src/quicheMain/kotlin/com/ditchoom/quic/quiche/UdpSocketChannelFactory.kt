@@ -3,6 +3,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Host
 import com.ditchoom.address.Dial
@@ -198,7 +199,7 @@ internal open class UdpSocketChannelFactory(
             try {
                 probe =
                     openChannel.open(
-                        Dial.HostPort(Host.Literal(peer.ip), RouteProbePort.next(avoiding = peer.port.number)),
+                        Dial.HostPort(Host.Literal(peer.ip), RouteProbePort.next(avoiding = peer.port.number).number.let { Port(it) }),
                         BindTo.Ephemeral,
                         receiveBufferSize,
                         recvBufferFactory,
