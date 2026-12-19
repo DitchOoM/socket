@@ -204,7 +204,7 @@ class Http3ServerConnection internal constructor(
     private val flights = RequestsInFlight()
 
     // The server's control stream, once it is open: where GOAWAY goes.
-    private val controlOut = CompletableDeferred<H3Stream>()
+    private val controlOut = CompletableDeferred<ControlOut>()
 
     // The largest client-initiated bidirectional stream id that arrived, and the first id this server's last GOAWAY names
     // unprocessed (RFC 9114 §5.2): requests below it run, at or above it are refused. Max until that GOAWAY.
@@ -212,6 +212,15 @@ class Http3ServerConnection internal constructor(
     private val goAwayId = AtomicLong(Long.MAX_VALUE)
     private val goodbyeStarted = AtomicInt(0)
     private val goodbyeSettled = CompletableDeferred<Unit>()
+
+    /** The server's control stream: open, or never opened because the role ended first. */
+    private sealed interface ControlOut {
+        class Open(
+            val stream: H3Stream,
+        ) : ControlOut
+
+        data object NeverOpened : ControlOut
+    }
 
     /** What the QUIC connection's close asks of this connection: the two GOAWAYs, then the requests in flight. */
     internal val layer = Http3Layer(flights, webTransport) { sayGoodbye() }
@@ -225,7 +234,7 @@ class Http3ServerConnection internal constructor(
         try {
             link.openUniStream().also {
                 writeControlStreamHeader(it)
-                controlOut.complete(it)
+                controlOut.complete(ControlOut.Open(it))
             }
             if (qpackCapacity > ByteCount.ZERO) {
                 qpackEncoderStream = link.openUniStream().also { writeStreamType(it, Http3StreamType.QPACK_ENCODER) }
@@ -265,12 +274,16 @@ class Http3ServerConnection internal constructor(
     private suspend fun sayGoodbye() {
         if (!goodbyeStarted.compareAndSet(0, 1)) return goodbyeSettled.await()
         try {
-            val control = controlOut.await()
-            Http3StreamWriter.writeFrame(control, Http3Frame.GoAway(LARGEST_REQUEST_ID))
-            roundTrip()
-            val first = lastRequestId.load() + STREAM_ID_STEP
-            goAwayId.store(first)
-            Http3StreamWriter.writeFrame(control, Http3Frame.GoAway(first))
+            when (val control = controlOut.await()) {
+                ControlOut.NeverOpened -> Unit
+                is ControlOut.Open -> {
+                    Http3StreamWriter.writeFrame(control.stream, Http3Frame.GoAway(LARGEST_REQUEST_ID))
+                    roundTrip()
+                    val first = lastRequestId.load() + STREAM_ID_STEP
+                    goAwayId.store(first)
+                    Http3StreamWriter.writeFrame(control.stream, Http3Frame.GoAway(first))
+                }
+            }
         } catch (_: Http3TransportException) {
             // The connection ended under the goodbye: there is nobody left to tell.
         } finally {
@@ -284,6 +297,11 @@ class Http3ServerConnection internal constructor(
         val path = (read as? QuicStatsRead.Read)?.stats?.activePath as? QuicActivePathStats.Measured ?: return
         val clock = config.clock
         clock.sleepUntil(Nanos(clock.now().raw + path.smoothedRtt.inWholeNanoseconds))
+    }
+
+    /** The role is over, however it ended: a goodbye still waiting for a control stream that never opened has nobody to tell, and ends. */
+    internal fun roleEnded() {
+        controlOut.complete(ControlOut.NeverOpened)
     }
 
     /** Says the goodbye alone, as a server's `stopAccepting` does: the requests in flight go on. */

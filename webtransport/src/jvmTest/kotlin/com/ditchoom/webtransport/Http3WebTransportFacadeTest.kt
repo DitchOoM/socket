@@ -221,31 +221,34 @@ class Http3WebTransportFacadeTest {
     @Test
     fun aDatagramTheServerSendsArrivesOnTheDatagramsFlowWithItsBytes() =
         recordedBlocking {
-            echoServer(
-                onSession = { session ->
-                    // Datagrams are unreliable: the server repeats until the client has read one.
-                    kotlinx.coroutines.coroutineScope {
-                        val sender =
-                            launch {
-                                while (true) {
-                                    val out = text("dgram")
-                                    session.datagrams.send(out)
-                                    out.freeIfNeeded()
-                                    kotlinx.coroutines.delay(50)
+            // The whole body is bounded, the server's end included: a stuck end fails here with the flight bundle, not at the run's outer kill.
+            withTimeout(60.seconds) {
+                echoServer(
+                    onSession = { session ->
+                        // Datagrams are unreliable: the server repeats until the client has read one.
+                        kotlinx.coroutines.coroutineScope {
+                            val sender =
+                                launch {
+                                    while (true) {
+                                        val out = text("dgram")
+                                        session.datagrams.send(out)
+                                        out.freeIfNeeded()
+                                        kotlinx.coroutines.delay(50)
+                                    }
                                 }
+                            launch {
+                                session.awaitEnd()
+                                sender.cancel()
                             }
-                        launch {
-                            session.awaitEnd()
-                            sender.cancel()
                         }
+                    },
+                ) { port ->
+                    val session = sessions.connect("https://localhost:$port/wt", client)
+                    try {
+                        assertEquals("dgram", withTimeout(10.seconds) { session.datagrams.first() }.string())
+                    } finally {
+                        session.close()
                     }
-                },
-            ) { port ->
-                val session = sessions.connect("https://localhost:$port/wt", client)
-                try {
-                    assertEquals("dgram", withTimeout(10.seconds) { session.datagrams.first() }.string())
-                } finally {
-                    session.close()
                 }
             }
         }
