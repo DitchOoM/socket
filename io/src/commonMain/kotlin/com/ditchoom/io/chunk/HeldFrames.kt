@@ -7,7 +7,6 @@ import com.ditchoom.buffer.codec.Decoder
 import com.ditchoom.buffer.codec.FrameDetector
 import com.ditchoom.buffer.codec.FrameTooLargeException
 import com.ditchoom.io.DecoderFindsNoFrames
-import com.ditchoom.io.InternalIoApi
 import kotlin.coroutines.cancellation.CancellationException
 
 /** The frames in the bytes a link holds. Touched only by whoever has the link's reading turn. */

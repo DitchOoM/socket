@@ -1,7 +1,5 @@
 package com.ditchoom.io.chunk
 
-import com.ditchoom.io.InternalIoApi
-
 /**
  * What the last read's block did with its bytes, so that one that used none is not run again on the same bytes: it waits
  * for more ([needed]), and once no more can come it runs one last time ([LastRun]). Touched only by whoever has the

@@ -51,11 +51,8 @@ public final class com/ditchoom/io/loop/ChannelLoopGroup$Companion {
 
 public final class com/ditchoom/io/loop/ChannelLoopSeam_jvmKt {
 	public static final fun attach (Lcom/ditchoom/io/loop/ChannelLoop;Ljava/nio/channels/SelectableChannel;ILcom/ditchoom/io/loop/ChannelSeat;)Lcom/ditchoom/io/loop/SeatKey;
-	public static final fun hostProcessors ()I
 	public static final fun hostSetting (Ljava/lang/String;)Lcom/ditchoom/io/loop/HostSetting;
 	public static final fun monotonicNanos ()J
-	public static final fun newSeatPoller ()Lcom/ditchoom/io/loop/SelectorPoller;
-	public static final fun selectedKeysOfThisRuntime ()Lcom/ditchoom/io/loop/SelectedKeys;
 }
 
 public abstract interface class com/ditchoom/io/loop/ChannelSeat {
@@ -69,13 +66,6 @@ public final class com/ditchoom/io/loop/ChannelSeat$DefaultImpls {
 }
 
 public abstract interface annotation class com/ditchoom/io/loop/Confined : java/lang/annotation/Annotation {
-}
-
-public final class com/ditchoom/io/loop/ConsumerScan {
-	public fun <init> (Ljava/nio/channels/Selector;Ljava/util/function/Consumer;)V
-	public final fun forever ()I
-	public final fun now ()I
-	public final fun timed (J)I
 }
 
 public final class com/ditchoom/io/loop/Counter {
@@ -98,10 +88,6 @@ public abstract class com/ditchoom/io/loop/DeadlineNode : com/ditchoom/io/loop/S
 	protected abstract fun fire ()V
 	public final fun getDueNanos ()J
 	protected fun release ()V
-}
-
-public final class com/ditchoom/io/loop/DeadlineNodeKt {
-	public static final fun runGuarded (Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class com/ditchoom/io/loop/DeadlineQueue {
@@ -133,25 +119,6 @@ public final class com/ditchoom/io/loop/DeadlineQueue$Inbox$End : com/ditchoom/i
 	public static final field INSTANCE Lcom/ditchoom/io/loop/DeadlineQueue$Inbox$End;
 }
 
-public final class com/ditchoom/io/loop/HeapSlot {
-	public static final field Companion Lcom/ditchoom/io/loop/HeapSlot$Companion;
-	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/loop/HeapSlot;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (ILjava/lang/Object;)Z
-	public static final fun equals-impl0 (II)Z
-	public final fun getIndex ()I
-	public fun hashCode ()I
-	public static fun hashCode-impl (I)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (I)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()I
-}
-
-public final class com/ditchoom/io/loop/HeapSlot$Companion {
-	public final fun at-pbKyHmI (I)I
-	public final fun getUnqueued-KKLYC6w ()I
-}
-
 public abstract interface class com/ditchoom/io/loop/HostSetting {
 }
 
@@ -170,16 +137,6 @@ public final class com/ditchoom/io/loop/HostSetting$Unset : com/ditchoom/io/loop
 public abstract class com/ditchoom/io/loop/InboxItem : com/ditchoom/io/loop/InboxLink {
 	public fun <init> ()V
 	public abstract fun self ()Lcom/ditchoom/io/loop/InboxItem;
-}
-
-public abstract interface class com/ditchoom/io/loop/InboxLink {
-}
-
-public final class com/ditchoom/io/loop/InboxLink$End : com/ditchoom/io/loop/InboxLink {
-	public static final field INSTANCE Lcom/ditchoom/io/loop/InboxLink$End;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/io/loop/LatenessCell {
@@ -396,16 +353,6 @@ public abstract interface class com/ditchoom/io/loop/PortWork {
 	public abstract fun run (Lcom/ditchoom/io/loop/InboxItem;Lcom/ditchoom/io/loop/LoopPort;)V
 }
 
-public abstract interface class com/ditchoom/io/loop/PostLink {
-}
-
-public final class com/ditchoom/io/loop/PostLink$End : com/ditchoom/io/loop/PostLink {
-	public static final field INSTANCE Lcom/ditchoom/io/loop/PostLink$End;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface annotation class com/ditchoom/io/loop/Published : java/lang/annotation/Annotation {
 }
 
@@ -430,15 +377,6 @@ public final class com/ditchoom/io/loop/Readiness : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/loop/Readiness;
 }
 
-public final class com/ditchoom/io/loop/ReadinessWait {
-	public fun <init> (Lkotlin/jvm/functions/Function2;)V
-	public final fun abandon (Ljava/lang/Object;)V
-	public final fun begin (Ljava/lang/Object;)Lcom/ditchoom/io/loop/Began;
-	public final fun getNow ()Lcom/ditchoom/io/loop/WaitState;
-	public final fun ready ()V
-	public final fun shut ()V
-}
-
 public final class com/ditchoom/io/loop/ReadyTokens {
 	public fun <init> (I)V
 	public final fun add (I)V
@@ -453,18 +391,6 @@ public final class com/ditchoom/io/loop/Rearmable : com/ditchoom/io/loop/PostLin
 	public final fun arm (J)V
 	public final fun disarm ()V
 	public final fun wanted-MjLRHZI ()J
-}
-
-public final class com/ditchoom/io/loop/Rearmables {
-	public fun <init> ()V
-	public fun <init> (Lcom/ditchoom/io/loop/LatenessCell;)V
-	public synthetic fun <init> (Lcom/ditchoom/io/loop/LatenessCell;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun fireDue (J)V
-	public final fun getPostsTaken ()J
-	public final fun getSize ()I
-	public final fun hasInbox ()Z
-	public final fun make (Lcom/ditchoom/io/loop/DeadlineFired;)Lcom/ditchoom/io/loop/Rearmable;
-	public final fun nextDue-QVqEeE8 ()J
 }
 
 public final class com/ditchoom/io/loop/ReportOnThisThread_jvmKt {
@@ -503,13 +429,6 @@ public final class com/ditchoom/io/loop/SelectorPoller : com/ditchoom/io/loop/Po
 	public final fun seat (Lcom/ditchoom/io/loop/SocketRef;II)Lcom/ditchoom/io/loop/SeatKey;
 	public final fun unseat (Lcom/ditchoom/io/loop/SeatKey;)I
 	public fun wake ()V
-}
-
-public final class com/ditchoom/io/loop/SetScan {
-	public fun <init> (Ljava/nio/channels/Selector;Ljava/util/function/Consumer;)V
-	public final fun forever ()I
-	public final fun now ()I
-	public final fun timed (J)I
 }
 
 public final class com/ditchoom/io/loop/Shut : com/ditchoom/io/loop/InboxLink, com/ditchoom/io/loop/Pushed {
@@ -624,35 +543,6 @@ public abstract class com/ditchoom/io/loop/StateCell : java/util/concurrent/atom
 	protected final fun swapState (Lcom/ditchoom/io/loop/NodeState;Lcom/ditchoom/io/loop/NodeState;)Z
 }
 
-public abstract interface class com/ditchoom/io/loop/WaitState {
-}
-
-public final class com/ditchoom/io/loop/WaitState$Abandoned : com/ditchoom/io/loop/WaitState {
-	public static final field INSTANCE Lcom/ditchoom/io/loop/WaitState$Abandoned;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/loop/WaitState$Idle : com/ditchoom/io/loop/WaitState {
-	public static final field INSTANCE Lcom/ditchoom/io/loop/WaitState$Idle;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/loop/WaitState$Shut : com/ditchoom/io/loop/WaitState {
-	public static final field INSTANCE Lcom/ditchoom/io/loop/WaitState$Shut;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/loop/WaitState$Waiting : com/ditchoom/io/loop/WaitState {
-	public fun <init> (Ljava/lang/Object;)V
-	public final fun getWaiter ()Ljava/lang/Object;
-}
-
 public final class com/ditchoom/io/loop/WakeCause : java/lang/Enum {
 	public static final field Deadline Lcom/ditchoom/io/loop/WakeCause;
 	public static final field Readable Lcom/ditchoom/io/loop/WakeCause;
@@ -703,10 +593,6 @@ public final class com/ditchoom/io/loop/WriteInterest : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/loop/WriteInterest;
 	public static fun values ()[Lcom/ditchoom/io/loop/WriteInterest;
-}
-
-public final class com/ditchoom/io/loop/edge/ConcurrentWait : java/lang/IllegalStateException {
-	public fun <init> ()V
 }
 
 public final class com/ditchoom/io/loop/edge/ReadinessSeat : com/ditchoom/io/loop/ChannelSeat {

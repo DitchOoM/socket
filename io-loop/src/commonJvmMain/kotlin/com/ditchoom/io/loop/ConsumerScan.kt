@@ -1,6 +1,5 @@
 package com.ditchoom.io.loop
 
-import com.ditchoom.io.InternalIoApi
 import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.util.function.Consumer

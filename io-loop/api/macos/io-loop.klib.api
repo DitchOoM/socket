@@ -180,14 +180,6 @@ sealed interface <#A: out kotlin/Any?> com.ditchoom.io.loop.pool/Hold { // com.d
     }
 }
 
-sealed interface <#A: out kotlin/Any?> com.ditchoom.io.loop/InboxLink { // com.ditchoom.io.loop/InboxLink|null[0]
-    final object End : com.ditchoom.io.loop/InboxLink<kotlin/Nothing> { // com.ditchoom.io.loop/InboxLink.End|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/InboxLink.End.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/InboxLink.End.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.loop/InboxLink.End.toString|toString(){}[0]
-    }
-}
-
 sealed interface <#A: out kotlin/Any?> com.ditchoom.io.loop/Pushed { // com.ditchoom.io.loop/Pushed|null[0]
     final object Open : com.ditchoom.io.loop/Pushed<kotlin/Nothing> { // com.ditchoom.io.loop/Pushed.Open|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/Pushed.Open.equals|equals(kotlin.Any?){}[0]
@@ -222,14 +214,6 @@ sealed interface com.ditchoom.io.loop/PollHandle { // com.ditchoom.io.loop/PollH
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/PollHandle.NotPolled.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/PollHandle.NotPolled.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.io.loop/PollHandle.NotPolled.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.io.loop/PostLink { // com.ditchoom.io.loop/PostLink|null[0]
-    final object End : com.ditchoom.io.loop/PostLink { // com.ditchoom.io.loop/PostLink.End|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/PostLink.End.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/PostLink.End.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.loop/PostLink.End.toString|toString(){}[0]
     }
 }
 
@@ -515,41 +499,10 @@ final class com.ditchoom.io.loop/Rearmable : com.ditchoom.io.loop/PostLink { // 
     final fun wanted(): com.ditchoom.io.loop/Wanted // com.ditchoom.io.loop/Rearmable.wanted|wanted(){}[0]
 }
 
-final class com.ditchoom.io.loop/Rearmables { // com.ditchoom.io.loop/Rearmables|null[0]
-    constructor <init>(com.ditchoom.io.loop/LatenessCell = ...) // com.ditchoom.io.loop/Rearmables.<init>|<init>(com.ditchoom.io.loop.LatenessCell){}[0]
-
-    final val size // com.ditchoom.io.loop/Rearmables.size|{}size[0]
-        final fun <get-size>(): kotlin/Int // com.ditchoom.io.loop/Rearmables.size.<get-size>|<get-size>(){}[0]
-
-    final var postsTaken // com.ditchoom.io.loop/Rearmables.postsTaken|{}postsTaken[0]
-        final fun <get-postsTaken>(): kotlin/Long // com.ditchoom.io.loop/Rearmables.postsTaken.<get-postsTaken>|<get-postsTaken>(){}[0]
-
-    final fun fireDue(kotlin/Long) // com.ditchoom.io.loop/Rearmables.fireDue|fireDue(kotlin.Long){}[0]
-    final fun hasInbox(): kotlin/Boolean // com.ditchoom.io.loop/Rearmables.hasInbox|hasInbox(){}[0]
-    final fun make(com.ditchoom.io.loop/DeadlineFired): com.ditchoom.io.loop/Rearmable // com.ditchoom.io.loop/Rearmables.make|make(com.ditchoom.io.loop.DeadlineFired){}[0]
-    final fun nextDue(): com.ditchoom.io.loop/NextDue // com.ditchoom.io.loop/Rearmables.nextDue|nextDue(){}[0]
-}
-
 final class com.ditchoom.io.loop/SocketRef { // com.ditchoom.io.loop/SocketRef|null[0]
     constructor <init>(kotlin/Function0<com.ditchoom.io.loop/PollHandle>) // com.ditchoom.io.loop/SocketRef.<init>|<init>(kotlin.Function0<com.ditchoom.io.loop.PollHandle>){}[0]
 
     final fun handle(): com.ditchoom.io.loop/PollHandle // com.ditchoom.io.loop/SocketRef.handle|handle(){}[0]
-}
-
-final value class com.ditchoom.io.loop/HeapSlot { // com.ditchoom.io.loop/HeapSlot|null[0]
-    final val index // com.ditchoom.io.loop/HeapSlot.index|{}index[0]
-        final fun <get-index>(): kotlin/Int // com.ditchoom.io.loop/HeapSlot.index.<get-index>|<get-index>(){}[0]
-
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.loop/HeapSlot.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.io.loop/HeapSlot.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.io.loop/HeapSlot.toString|toString(){}[0]
-
-    final object Companion { // com.ditchoom.io.loop/HeapSlot.Companion|null[0]
-        final val Unqueued // com.ditchoom.io.loop/HeapSlot.Companion.Unqueued|{}Unqueued[0]
-            final fun <get-Unqueued>(): com.ditchoom.io.loop/HeapSlot // com.ditchoom.io.loop/HeapSlot.Companion.Unqueued.<get-Unqueued>|<get-Unqueued>(){}[0]
-
-        final fun at(kotlin/Int): com.ditchoom.io.loop/HeapSlot // com.ditchoom.io.loop/HeapSlot.Companion.at|at(kotlin.Int){}[0]
-    }
 }
 
 final value class com.ditchoom.io.loop/Nanos { // com.ditchoom.io.loop/Nanos|null[0]
@@ -616,4 +569,3 @@ final fun <#A: kotlin/Any?> (kotlinx.coroutines/CancellableContinuation<#A>).com
 final fun com.ditchoom.io.loop/notPolledRef(): com.ditchoom.io.loop/SocketRef // com.ditchoom.io.loop/notPolledRef|notPolledRef(){}[0]
 final fun com.ditchoom.io.loop/reportOnThisThread(kotlin/Throwable) // com.ditchoom.io.loop/reportOnThisThread|reportOnThisThread(kotlin.Throwable){}[0]
 final fun com.ditchoom.io.loop/socketRefOf(kotlin/Function0<com.ditchoom.io.loop/PollHandle>): com.ditchoom.io.loop/SocketRef // com.ditchoom.io.loop/socketRefOf|socketRefOf(kotlin.Function0<com.ditchoom.io.loop.PollHandle>){}[0]
-final inline fun com.ditchoom.io.loop/runGuarded(kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.loop/runGuarded|runGuarded(kotlin.Function0<kotlin.Unit>){}[0]

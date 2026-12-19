@@ -3,7 +3,6 @@ package com.ditchoom.io.chunk
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
-import com.ditchoom.io.InternalIoApi
 
 /**
  * The bytes a link's reader holds, in one piece: the link's own buffer while one read is enough, and a staged one the

@@ -1,6 +1,5 @@
 package com.ditchoom.io.chunk
 
-import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.OurSide
 import com.ditchoom.io.ReadInProgress
 import kotlin.concurrent.atomics.AtomicReference

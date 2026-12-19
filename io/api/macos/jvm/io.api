@@ -330,10 +330,6 @@ public final class com/ditchoom/io/DescriptorLimit$Unreadable : com/ditchoom/io/
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/io/DescriptorLimitRaiseKt {
-	public static final fun raisedSoftLimit (JLcom/ditchoom/io/DescriptorCeiling;J)Ljava/lang/Long;
-}
-
 public final class com/ditchoom/io/DescriptorLimit_jvmKt {
 	public static final fun descriptorErrnoOf (Ljava/lang/Throwable;)Lcom/ditchoom/io/DescriptorErrno;
 	public static final fun raiseDescriptorLimit ()Lcom/ditchoom/io/DescriptorRaise;
@@ -676,16 +672,6 @@ public final class com/ditchoom/io/OurSide : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/OurSide;
 }
 
-public final class com/ditchoom/io/OutcomeWrites : com/ditchoom/io/ThrownFailures, com/ditchoom/io/chunk/WriteRoute {
-	public fun <init> (Lkotlin/jvm/functions/Function3;)V
-	public fun failure (Ljava/lang/Throwable;)Lcom/ditchoom/outcome/Failure;
-	public fun now (Lcom/ditchoom/buffer/ReadBuffer;)Ljava/lang/Object;
-	public fun nowGroup (Ljava/util/List;)Ljava/lang/Object;
-	public fun nowRuns (Ljava/util/List;)Ljava/lang/Object;
-	public fun write-8Mi8wO0 (Lcom/ditchoom/buffer/ReadBuffer;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public fun writeGroup-8Mi8wO0 (Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-}
-
 public final class com/ditchoom/io/OutcomeWritesKt {
 	public static final fun ScopedSends (Lkotlin/jvm/functions/Function3;)Lcom/ditchoom/io/ChunkedSends;
 }
@@ -741,7 +727,6 @@ public abstract class com/ditchoom/io/ScopedSends {
 
 public final class com/ditchoom/io/SharedReadsKt {
 	public static final fun copyRemainingTo (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/WriteBuffer;)V
-	public static final fun readView (Lcom/ditchoom/buffer/ReadBuffer;Lkotlin/jvm/functions/Function1;)Ljava/lang/Object;
 }
 
 public abstract class com/ditchoom/io/Spin : com/ditchoom/outcome/End$Violated {
@@ -844,16 +829,6 @@ public final class com/ditchoom/io/chunk/ChunkReadsKt {
 	public static final fun outcomeOf (Ljava/lang/Object;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/io/chunk/CountingTally : com/ditchoom/io/chunk/WriteTally {
-	public fun <init> ()V
-	public fun copied (J)V
-	public fun osCall (IJ)V
-	public fun shortWrite ()V
-	public final fun snapshot ()Lcom/ditchoom/io/chunk/TallySnapshot;
-	public fun split ()V
-	public fun writeCall (I)V
-}
-
 public final class com/ditchoom/io/chunk/EarlyRuns : java/lang/Enum {
 	public static final field FirstRun Lcom/ditchoom/io/chunk/EarlyRuns;
 	public static final field Never Lcom/ditchoom/io/chunk/EarlyRuns;
@@ -898,37 +873,6 @@ public final class com/ditchoom/io/chunk/GatherStart : java/lang/Enum {
 	public static fun values ()[Lcom/ditchoom/io/chunk/GatherStart;
 }
 
-public final class com/ditchoom/io/chunk/HeldChunk {
-	public fun <init> (Lcom/ditchoom/io/chunk/ChunkReads;Lcom/ditchoom/io/chunk/Staging;)V
-	public final fun add (Lcom/ditchoom/buffer/ReadBuffer;)V
-	public final fun drop ()V
-	public final fun dropIfRead ()V
-	public final fun getBytes ()Lcom/ditchoom/buffer/ReadBuffer;
-	public final fun getRemaining ()I
-	public final fun handOver-ejUEn9I ()Lcom/ditchoom/buffer/pool/ByteSegments;
-}
-
-public final class com/ditchoom/io/chunk/HeldFrames {
-	public fun <init> ()V
-	public final fun adopt (Ljava/lang/Object;)V
-	public final fun decode (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/Decoder;J)V
-	public final fun enter (Lcom/ditchoom/buffer/ReadBuffer;)V
-	public final fun find-7y6eFX0 (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/codec/FrameDetector;J)Lcom/ditchoom/io/chunk/HeldFrames$Next;
-	public final fun getSize ()I
-	public final fun getValue ()Ljava/lang/Object;
-	public final fun leave (Lcom/ditchoom/buffer/ReadBuffer;)V
-}
-
-public final class com/ditchoom/io/chunk/HeldFrames$Next : java/lang/Enum {
-	public static final field Endless Lcom/ditchoom/io/chunk/HeldFrames$Next;
-	public static final field Partial Lcom/ditchoom/io/chunk/HeldFrames$Next;
-	public static final field TooLong Lcom/ditchoom/io/chunk/HeldFrames$Next;
-	public static final field Whole Lcom/ditchoom/io/chunk/HeldFrames$Next;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/chunk/HeldFrames$Next;
-	public static fun values ()[Lcom/ditchoom/io/chunk/HeldFrames$Next;
-}
-
 public final class com/ditchoom/io/chunk/LeaseTable {
 	public fun <init> (I)V
 	public final fun bytes (J)Lcom/ditchoom/buffer/ReadBuffer;
@@ -945,7 +889,6 @@ public final class com/ditchoom/io/chunk/LeaseTable {
 }
 
 public final class com/ditchoom/io/chunk/LeasesKt {
-	public static final fun getCopiesLent ()Lcom/ditchoom/io/chunk/LentKeeper;
 	public static final fun getLeases ()Lcom/ditchoom/io/chunk/LeaseTable;
 }
 
@@ -1032,26 +975,6 @@ public abstract interface class com/ditchoom/io/chunk/PoolBackedMemory {
 public abstract class com/ditchoom/io/chunk/QueueTop {
 }
 
-public final class com/ditchoom/io/chunk/ReadTurn {
-	public fun <init> (Lcom/ditchoom/io/chunk/HeldChunk;)V
-	public final fun close ()V
-	public final fun finish ()V
-	public final fun getNow ()Lcom/ditchoom/io/chunk/ReadTurn$State;
-	public final fun getOurSide ()Lcom/ditchoom/io/OurSide;
-	public final fun start ()Z
-}
-
-public final class com/ditchoom/io/chunk/ReadTurn$State : java/lang/Enum {
-	public static final field Closed Lcom/ditchoom/io/chunk/ReadTurn$State;
-	public static final field Ending Lcom/ditchoom/io/chunk/ReadTurn$State;
-	public static final field Free Lcom/ditchoom/io/chunk/ReadTurn$State;
-	public static final field Keeping Lcom/ditchoom/io/chunk/ReadTurn$State;
-	public static final field Reading Lcom/ditchoom/io/chunk/ReadTurn$State;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/chunk/ReadTurn$State;
-	public static fun values ()[Lcom/ditchoom/io/chunk/ReadTurn$State;
-}
-
 public final class com/ditchoom/io/chunk/SendBudget {
 	public static final field Companion Lcom/ditchoom/io/chunk/SendBudget$Companion;
 	public static final field RUN_BYTES I
@@ -1103,17 +1026,6 @@ public final class com/ditchoom/io/chunk/TallySnapshot {
 	public fun hashCode ()I
 	public final fun toJson ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/io/chunk/UnusedBytes {
-	public fun <init> ()V
-	public final fun getLastRunIsLeft ()Z
-	public final fun getNeeded ()I
-	public final fun lend (I)V
-	public final fun lendLast (I)V
-	public final fun over (I)V
-	public final fun threw ()V
-	public final fun used ()V
 }
 
 public final class com/ditchoom/io/chunk/WriteCounting {
@@ -1189,16 +1101,6 @@ public final class com/ditchoom/io/datagram/BatchCall : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/io/datagram/BatchCall;
 	public static fun values ()[Lcom/ditchoom/io/datagram/BatchCall;
-}
-
-public final class com/ditchoom/io/datagram/BatchingSteppedDown : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
-	public fun <init> (Lcom/ditchoom/io/datagram/SendBatching;Lcom/ditchoom/io/datagram/ReceiveBatching;Lcom/ditchoom/sansio/Where$Link;)V
-	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public fun getLevel-al5wPf0 ()I
-	public final fun getReceive ()Lcom/ditchoom/io/datagram/ReceiveBatching;
-	public final fun getSend ()Lcom/ditchoom/io/datagram/SendBatching;
-	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public final class com/ditchoom/io/datagram/ChannelWait {
@@ -1559,16 +1461,6 @@ public final class com/ditchoom/io/datagram/DatagramWake$Companion {
 	public final fun getIdle-o_BUS9c ()J
 }
 
-public final class com/ditchoom/io/datagram/DatagramsReceived : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
-	public synthetic fun <init> (IJLcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getBytes-6dmygjs ()J
-	public final fun getCount ()I
-	public fun getLevel-al5wPf0 ()I
-	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
-}
-
 public final class com/ditchoom/io/datagram/DatagramsSent : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
 	public synthetic fun <init> (IJLcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
@@ -1576,16 +1468,6 @@ public final class com/ditchoom/io/datagram/DatagramsSent : com/ditchoom/sansio/
 	public final fun getBytes-6dmygjs ()J
 	public final fun getCount ()I
 	public fun getLevel-al5wPf0 ()I
-	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
-}
-
-public final class com/ditchoom/io/datagram/DatagramsTruncated : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
-	public synthetic fun <init> (JJLcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getCount ()J
-	public fun getLevel-al5wPf0 ()I
-	public final fun getSlot-6dmygjs ()J
 	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
@@ -1777,15 +1659,6 @@ public final class com/ditchoom/io/datagram/PathEpoch$Companion {
 	public final fun getFirst-kroWggw ()I
 }
 
-public final class com/ditchoom/io/datagram/PathEpochChanged : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
-	public synthetic fun <init> (ILcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getEpoch-kroWggw ()I
-	public fun getLevel-al5wPf0 ()I
-	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
-}
-
 public final class com/ditchoom/io/datagram/PayloadLimit {
 	public static final field Companion Lcom/ditchoom/io/datagram/PayloadLimit$Companion;
 	public static final synthetic fun box-impl (I)Lcom/ditchoom/io/datagram/PayloadLimit;
@@ -1836,17 +1709,6 @@ public final class com/ditchoom/io/datagram/PeerKey$Companion {
 	public final fun v4-Qn1smSk (II)Lcom/ditchoom/io/datagram/PeerKey;
 	public final fun v6 (IJJI)Lcom/ditchoom/io/datagram/PeerKey;
 	public static synthetic fun v6$default (Lcom/ditchoom/io/datagram/PeerKey$Companion;IJJIILjava/lang/Object;)Lcom/ditchoom/io/datagram/PeerKey;
-}
-
-public final class com/ditchoom/io/datagram/PeerRefused : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
-	public fun <init> (Lcom/ditchoom/io/datagram/PeerKey;Lcom/ditchoom/io/datagram/DatagramRefusal;ZLcom/ditchoom/sansio/Where$Link;)V
-	public final fun getAgain ()Z
-	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public fun getLevel-al5wPf0 ()I
-	public final fun getPeer ()Lcom/ditchoom/io/datagram/PeerKey;
-	public final fun getWhy ()Lcom/ditchoom/io/datagram/DatagramRefusal;
-	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public final class com/ditchoom/io/datagram/PlatformDomain : java/lang/Enum {
@@ -2003,17 +1865,6 @@ public final class com/ditchoom/io/datagram/SendResult$Took : com/ditchoom/io/da
 	public final fun getCount ()I
 }
 
-public final class com/ditchoom/io/datagram/SendUnblocked : com/ditchoom/sansio/Fact, com/ditchoom/io/datagram/UdpObserved {
-	public synthetic fun <init> (Lcom/ditchoom/io/datagram/SendWait;JJLcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getAfter-UwyO8pc ()J
-	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public final fun getBy ()Lcom/ditchoom/io/datagram/SendWait;
-	public fun getLevel-al5wPf0 ()I
-	public final fun getRetries ()J
-	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
-}
-
 public final class com/ditchoom/io/datagram/SendWait : java/lang/Enum {
 	public static final field Open Lcom/ditchoom/io/datagram/SendWait;
 	public static final field QueueFull Lcom/ditchoom/io/datagram/SendWait;
@@ -2025,24 +1876,6 @@ public final class com/ditchoom/io/datagram/SendWait : java/lang/Enum {
 
 public final class com/ditchoom/io/datagram/Udp : com/ditchoom/sansio/Layer {
 	public static final field INSTANCE Lcom/ditchoom/io/datagram/Udp;
-}
-
-public final class com/ditchoom/io/datagram/UdpLoopLate : com/ditchoom/sansio/Fact, com/ditchoom/io/LateLoopFact, com/ditchoom/io/datagram/UdpObserved {
-	public synthetic fun <init> (JJLcom/ditchoom/sansio/Where$Link;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1-UwyO8pc ()J
-	public final fun component2-UwyO8pc ()J
-	public final fun component3 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun copy-NqJ4yvY (JJLcom/ditchoom/sansio/Where$Link;)Lcom/ditchoom/io/datagram/UdpLoopLate;
-	public static synthetic fun copy-NqJ4yvY$default (Lcom/ditchoom/io/datagram/UdpLoopLate;JJLcom/ditchoom/sansio/Where$Link;ILjava/lang/Object;)Lcom/ditchoom/io/datagram/UdpLoopLate;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
-	public synthetic fun getAt ()Lcom/ditchoom/sansio/Where;
-	public fun getBound-UwyO8pc ()J
-	public fun getLate-UwyO8pc ()J
-	public fun getLevel-al5wPf0 ()I
-	public fun getWaitedOn ()Lcom/ditchoom/io/LoopWaitedOn;
-	public fun hashCode ()I
-	public fun write (Lcom/ditchoom/sansio/FactWriter;)V
 }
 
 public abstract interface class com/ditchoom/io/datagram/UdpObserved : com/ditchoom/sansio/Observed {
