@@ -91,7 +91,7 @@ class CoreClientSniTests {
                                     mismatch = MismatchResponse.Fail,
                                     host = peer,
                                     port = silent.localPort,
-                                    serverName = serverName,
+                                    identity = Host(serverName),
                                     options = coreTestOptions,
                                     factory = leakedMemory(),
                                     api = platformQuicheApi(),

@@ -2,12 +2,13 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAccept
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
@@ -52,7 +53,7 @@ class ListenerStopsAcceptingTests {
                     )
                 val listener = served.value
                 val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
-                val at = QuicCandidate(IpAddress(net.addressOf("chat.test")), SERVER_PORT)
+                val at = SocketAddress(IpAddress(net.addressOf("chat.test")), Port(SERVER_PORT))
                 val before =
                     connectQuicOnCore(FakeDatagramChannel.over(net, first), at, "localhost", options, 30.seconds, memory = leakedMemory())
                         .getOrElse { throw AssertionError("not connected before the listener stopped: $it") }

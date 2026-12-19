@@ -54,7 +54,7 @@ class CoreClientIpHostCertificateTests {
         bindIpv6: Boolean = false,
     ) = recordedBlocking {
         withIdentityServer(identity, bindIpv6) { port, options ->
-            val client = connectCore(port, host = host, serverName = serverName, options = options)
+            val client = connectCore(port, host = host, identity = Host(serverName), options = options)
             assertIs<EdgeEnd.Open>(client.connection.end(), "$serverName matches the $identity certificate")
             client.connection.close(QuicError.NoError)
         }
@@ -67,7 +67,7 @@ class CoreClientIpHostCertificateTests {
     ) = recordedBlocking {
         withIdentityServer(identity, bindIpv6 = false) { port, options ->
             // BoringSSL's own name check fails the handshake: the client ends it with the bad_certificate alert.
-            val end = assertFailsWith<QuicCloseException> { connectCore(port, host = host, serverName = serverName, options = options) }.end
+            val end = assertFailsWith<QuicCloseException> { connectCore(port, host = host, identity = Host(serverName), options = options) }.end
             assertEquals(
                 QuicConnectionEnd.ByASide.ByLocal(QuicError.CryptoError(BAD_CERTIFICATE)),
                 end,

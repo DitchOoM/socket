@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -26,7 +28,7 @@ import kotlin.time.TestTimeSource
 /** The library's ticket store: one use per ticket, newest wins, bounded in age and in servers, and lock-free. */
 class SessionMemoryTests {
     private val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
-    private val key = QuicSessionKey.of("example.test", 443, options)
+    private val key = QuicSessionKey.of(Host("example.test"), Port(443), options)
 
     @Test
     fun aTicketIsTakenOnceAndTheNewestReplacesTheOlder() {
@@ -78,21 +80,21 @@ class SessionMemoryTests {
 
     @Test
     fun aKeyIsTheServerItsProtocolsAndHowItsCertificateIsChecked() {
-        assertEquals(key, QuicSessionKey.of("example.test", 443, options.copy(idleTimeout = IdleTimeout.After(1.minutes))))
-        assertNotEquals(key, QuicSessionKey.of("example.test", 8443, options))
-        assertNotEquals(key, QuicSessionKey.of("other.test", 443, options))
-        assertNotEquals(key, QuicSessionKey.of("example.test", 443, options.copy(applicationProtocols = listOf(ApplicationProtocol.Http3))))
+        assertEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.copy(idleTimeout = IdleTimeout.After(1.minutes))))
+        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(8443), options))
+        assertNotEquals(key, QuicSessionKey.of(Host("other.test"), Port(443), options))
+        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.copy(applicationProtocols = listOf(ApplicationProtocol.Http3))))
         // Resuming skips the certificate: a ticket from an unchecked connection is not one a checked connection offers.
-        assertNotEquals(key, QuicSessionKey.of("example.test", 443, options.copy(peerVerification = PeerVerification.Skipped)))
+        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.copy(peerVerification = PeerVerification.Skipped)))
         val memory = QuicSessionMemory(Clocks.System)
-        memory.keep(QuicSessionKey.of("example.test", 443, options.copy(peerVerification = PeerVerification.Skipped)), ticket(1))
+        memory.keep(QuicSessionKey.of(Host("example.test"), Port(443), options.copy(peerVerification = PeerVerification.Skipped)), ticket(1))
         assertEquals(QuicSessionTicketState.NotIssued, memory.take(key))
     }
 
     @Test
     fun theLeastRecentlyKeptServerLeavesWhenTheMemoryIsFull() {
         val memory = QuicSessionMemory(Clocks.System)
-        val keys = List(QuicSessionMemory.SERVERS + 1) { QuicSessionKey.of("s$it.test", 443, options) }
+        val keys = List(QuicSessionMemory.SERVERS + 1) { QuicSessionKey.of(Host("s$it.test"), Port(443), options) }
         keys.forEachIndexed { i, k -> memory.keep(k, ticket(i)) }
         assertEquals(QuicSessionTicketState.NotIssued, memory.take(keys.first()))
         assertEquals(QuicSessionTicketState.Issued(ticket(keys.size - 1)), memory.take(keys.last()))
@@ -113,7 +115,7 @@ class SessionMemoryTests {
                         start.await()
                         if (memory.take(key) is QuicSessionTicketState.Issued) got.incrementAndGet()
                         // Keeps racing takes: a keep never resurrects a taken ticket.
-                        memory.keep(QuicSessionKey.of("t$it.test", 443, options), ticket(it))
+                        memory.keep(QuicSessionKey.of(Host("t$it.test"), Port(443), options), ticket(it))
                         done.countDown()
                     }
                 }

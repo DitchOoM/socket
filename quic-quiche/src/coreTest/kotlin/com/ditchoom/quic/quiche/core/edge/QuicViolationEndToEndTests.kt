@@ -70,7 +70,7 @@ class QuicViolationEndToEndTests {
             config: QuicheConfig,
         ): QuicheConn =
             inner
-                .connect(Dial(serverNameAddr, serverNameLen), scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
+                .connect(serverNameAddr, serverNameLen, scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
                 .also { check(inner.connSetKeylogPath(it, path)) { "keylog path refused" } }
     }
 

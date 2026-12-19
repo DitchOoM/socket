@@ -253,7 +253,7 @@ class CoreConnectSetupFailureTests {
             if (failConnect) {
                 throw InjectedFailure()
             } else {
-                inner.connect(Dial(serverNameAddr, serverNameLen), scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
+                inner.connect(serverNameAddr, serverNameLen, scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
             }
 
         override fun connFree(conn: QuicheConn) {

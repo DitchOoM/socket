@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Host
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.conn.FlightSize
@@ -35,7 +36,7 @@ internal suspend fun connectCoreClient(
     coreConnect(
         host = host,
         port = port,
-        serverName = serverName,
+        identity = Host(serverName),
         options = options,
         factory = leakedMemory(),
         api = OnSetupLane.run { quicheApi },

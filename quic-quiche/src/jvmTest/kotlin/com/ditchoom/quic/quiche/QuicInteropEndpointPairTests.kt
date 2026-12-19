@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.ServerEarlyData
@@ -91,7 +95,7 @@ class QuicInteropEndpointPairTests {
                 )
             val printed = ByteArrayOutputStream()
             val served =
-                serveQuicOnCore(0, "127.0.0.1", platformTlsConfig(), options, memory = leakedMemory()) { listener ->
+                serveQuicOnCore(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), platformTlsConfig(), options, memory = leakedMemory()) { listener ->
                     val serving =
                         launch {
                             listener.serve {

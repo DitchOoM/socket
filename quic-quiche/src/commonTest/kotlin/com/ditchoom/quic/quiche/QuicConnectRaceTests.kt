@@ -6,8 +6,8 @@ import com.ditchoom.address.Port
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.quic.SocketAddressLoss
-import com.ditchoom.quic.SocketAddressRace
+import com.ditchoom.quic.QuicCandidateLoss
+import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicCloseCircumstance
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnectionEnd
@@ -193,7 +193,7 @@ class QuicConnectRaceTests {
         engine: ScriptedEngine,
         winner: QuicRacedConnect<Dialled>,
     ) {
-        val expected = listOf((winner.candidateRace as SocketAddressRace.Raced).winner)
+        val expected = listOf((winner.candidateRace as QuicCandidateRace.Raced).winner)
         assertEquals(
             expected,
             engine.open(),
@@ -217,7 +217,7 @@ class QuicConnectRaceTests {
                     "must not cost the whole budget",
             )
             assertEquals(
-                SocketAddressRace.Raced(live, listOf(SocketAddressLoss.Abandoned(dark))),
+                QuicCandidateRace.Raced(live, listOf(QuicCandidateLoss.Abandoned(dark))),
                 connection.candidateRace,
             )
             assertNothingLeaked(engine, connection)
@@ -231,7 +231,7 @@ class QuicConnectRaceTests {
             val (connection, engine) = race(dark to Answer.Silent, live to Answer.Completes(120.milliseconds))
 
             assertEquals(370L, testScheduler.currentTime, "the race is not a function of which family is first")
-            assertEquals(live, (connection.candidateRace as SocketAddressRace.Raced).winner)
+            assertEquals(live, (connection.candidateRace as QuicCandidateRace.Raced).winner)
             assertNothingLeaked(engine, connection)
         }
 
@@ -275,7 +275,7 @@ class QuicConnectRaceTests {
                 race(late to Answer.CompletesRegardless(600.milliseconds), live to Answer.Completes(120.milliseconds))
 
             assertEquals(
-                SocketAddressRace.Raced(live, listOf(SocketAddressLoss.ClosedAsLate(late))),
+                QuicCandidateRace.Raced(live, listOf(QuicCandidateLoss.ClosedAsLate(late))),
                 connection.candidateRace,
                 "a handshake that completes after the race is a second live connection to the peer, and " +
                     "the outcome has to say so — it is the one loss that leaves something to release",
@@ -293,7 +293,7 @@ class QuicConnectRaceTests {
 
             assertEquals(listOf(0L), engine.startedAt, "the winner answered inside the attempt delay")
             assertEquals(
-                SocketAddressRace.Raced(fast, listOf(SocketAddressLoss.NeverAttempted(untouched))),
+                QuicCandidateRace.Raced(fast, listOf(QuicCandidateLoss.NeverAttempted(untouched))),
                 connection.candidateRace,
             )
             assertNothingLeaked(engine, connection)
@@ -391,7 +391,7 @@ class QuicConnectRaceTests {
                     30.seconds,
                 )
 
-            assertEquals(SocketAddressRace.Unopposed(only), connection.candidateRace)
+            assertEquals(QuicCandidateRace.Unopposed(only), connection.candidateRace)
             assertEquals(120L, testScheduler.currentTime)
         }
 
@@ -465,15 +465,15 @@ class QuicConnectRaceTests {
                 "both peers punched all three candidates at once, so each paid one handshake — " +
                     "staggering would have put the working pair two attempt delays out",
             )
-            val nominated = toBob.candidateRace as SocketAddressRace.Raced
+            val nominated = toBob.candidateRace as QuicCandidateRace.Raced
             assertEquals(bob[2], nominated.winner, "the nominated pair is the candidate that answered")
             assertEquals(
-                listOf(SocketAddressLoss.Abandoned(bob[0]), bob[1]),
-                listOf(nominated.lost[0], (nominated.lost[1] as SocketAddressLoss.HandshakeFailed).endpoint),
+                listOf(QuicCandidateLoss.Abandoned(bob[0]), bob[1]),
+                listOf(nominated.lost[0], (nominated.lost[1] as QuicCandidateLoss.HandshakeFailed).endpoint),
                 "each losing candidate says why it is not the connection: the dark one was abandoned, " +
                     "the stale pair failed. Lost: ${nominated.lost}",
             )
-            assertEquals(alice[2], (toAlice.candidateRace as SocketAddressRace.Raced).winner)
+            assertEquals(alice[2], (toAlice.candidateRace as QuicCandidateRace.Raced).winner)
             assertNothingLeaked(aliceEngine, toBob)
             assertNothingLeaked(bobEngine, toAlice)
         }

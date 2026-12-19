@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -181,7 +183,7 @@ class CoreNewTokenTests {
 
     @Test
     fun aTokenHandedBackIsOfferedAgainUnlessANewerOneWasKept() {
-        val key = QuicSessionKey.of("example.test", 443, coreTestOptions)
+        val key = QuicSessionKey.of(Host("example.test"), Port(443), coreTestOptions)
         memory.keep(key, bytes(1, 2, 3))
         val first = assertIs<KeptToken.Held>(memory.take(key))
         assertSame(KeptToken.None, memory.take(key), "lent, not offered")
@@ -252,7 +254,7 @@ class CoreNewTokenTests {
     @Test
     fun aKeptTokenIsTakenOnce() {
         val memory = AddressTokenMemory(Clocks.System)
-        val key = QuicSessionKey.of("example.test", 443, coreTestOptions)
+        val key = QuicSessionKey.of(Host("example.test"), Port(443), coreTestOptions)
         val token = BufferFactory.Default.allocate(3.bytes)
         token.writeBytes(byteArrayOf(1, 2, 3))
         token.resetForRead()
@@ -262,7 +264,7 @@ class CoreNewTokenTests {
         assertSame(KeptToken.None, memory.take(key), "a token is offered to one connection attempt only")
     }
 
-    private fun keyOf(port: Int) = QuicSessionKey.of("localhost", port, coreTestOptions)
+    private fun keyOf(port: Int) = QuicSessionKey.of(Host("localhost"), Port(port), coreTestOptions)
 
     private fun bytes(vararg values: Byte) =
         BufferFactory.Default.allocate(values.size.bytes).apply {

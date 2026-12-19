@@ -905,7 +905,7 @@ class CoreRecordingReplayTests {
             holdingALoopOnPurpose(
                 "the replayed stall is a real block on the loop, the thing under test",
             ) { Thread.sleep(SETUP.inWholeMilliseconds) }
-            return real.connect(Dial(serverNameAddr, serverNameLen), scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
+            return real.connect(serverNameAddr, serverNameLen, scidAddr, scidLen, localAddr, localAddrLen, peerAddr, peerAddrLen, config)
         }
     }
 

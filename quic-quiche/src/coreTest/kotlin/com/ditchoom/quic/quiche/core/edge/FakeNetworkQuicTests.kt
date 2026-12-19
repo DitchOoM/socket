@@ -2,11 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
@@ -74,7 +75,7 @@ class FakeNetworkQuicTests {
             )
         val listener = served.value
         val handlers = backgroundScope.launch { listener.serve { handleStreams(::sharedPortEcho) } }
-        val at = QuicCandidate(IpAddress(net.addressOf("chat.test")), SERVER_PORT)
+        val at = SocketAddress(IpAddress(net.addressOf("chat.test")), Port(SERVER_PORT))
         val connection =
             connectQuicOnCore(FakeDatagramChannel.over(net, clientPort), at, "localhost", options, 30.seconds, memory = leakedMemory())
                 .getOrElse { throw AssertionError("not connected across the fake network: $it") }

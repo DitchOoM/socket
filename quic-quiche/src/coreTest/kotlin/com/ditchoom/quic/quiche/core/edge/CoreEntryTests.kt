@@ -422,7 +422,7 @@ class CoreEntryTests {
     fun aListenerOnTheDualStackWildcardIsReachedOverBothFamilies() =
         recordedBlocking {
             val served =
-                serveQuicOnCore(0, "::", platformTlsConfig(), serverOptions, memory = leakedMemory()) { listener ->
+                serveQuicOnCore(BindTo.at(IpAddress("::"), LocalPort.Ephemeral), platformTlsConfig(), serverOptions, memory = leakedMemory()) { listener ->
                     val serving = launch { listener.serve { handleStreams(::echo) } }
                     for (address in listOf(IpAddress(LOOPBACK), IpAddress("::1"))) {
                         val endpoint = SocketAddress(address, Port(listener.port))
