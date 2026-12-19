@@ -4,7 +4,7 @@ package com.ditchoom.transport
 
 import com.ditchoom.address.Host
 import com.ditchoom.address.Dialed
-import com.ditchoom.address.Dial
+import com.ditchoom.address.Dial as DialTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -514,7 +514,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
                 val won =
                     connectRace(
                         candidates = candidates,
-                        dialedOf = { Dialed.Target(Dial("example.test", 443)) },
+                        dialedOf = { Dialed.Target(DialTo("example.test", 443)) },
                         pacing = pacing,
                         verdict = AttemptVerdict::of,
                         close = { connection: Link ->

@@ -8,6 +8,7 @@ import com.ditchoom.sansio.testkit.conformance.LedgerSuite
 import com.ditchoom.sansio.testkit.conformance.ledger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
