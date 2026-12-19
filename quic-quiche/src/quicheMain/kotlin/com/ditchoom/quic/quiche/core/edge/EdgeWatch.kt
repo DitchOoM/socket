@@ -14,12 +14,12 @@ import com.ditchoom.quic.QuicEnded
 import com.ditchoom.quic.QuicPeerViolated
 import com.ditchoom.quic.QuicUnfinishedTold
 import com.ditchoom.quic.QuicViolation
+import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkTotals
-import com.ditchoom.transport.Unfinished
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration

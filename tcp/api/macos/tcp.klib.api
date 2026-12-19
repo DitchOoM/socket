@@ -770,7 +770,7 @@ final class com.ditchoom.tcp/TcpOptions { // com.ditchoom.tcp/TcpOptions|null[0]
     }
 }
 
-final class com.ditchoom.tcp/TcpUnfinished : com.ditchoom.transport/Unfinished { // com.ditchoom.tcp/TcpUnfinished|null[0]
+final class com.ditchoom.tcp/TcpUnfinished : com.ditchoom.sansio/Unfinished { // com.ditchoom.tcp/TcpUnfinished|null[0]
     final val at // com.ditchoom.tcp/TcpUnfinished.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/TcpUnfinished.at.<get-at>|<get-at>(){}[0]
     final val notSent // com.ditchoom.tcp/TcpUnfinished.notSent|{}notSent[0]
@@ -778,10 +778,10 @@ final class com.ditchoom.tcp/TcpUnfinished : com.ditchoom.transport/Unfinished {
     final val sentNoAck // com.ditchoom.tcp/TcpUnfinished.sentNoAck|{}sentNoAck[0]
         final fun <get-sentNoAck>(): com.ditchoom.transport/Counted // com.ditchoom.tcp/TcpUnfinished.sentNoAck.<get-sentNoAck>|<get-sentNoAck>(){}[0]
     final val why // com.ditchoom.tcp/TcpUnfinished.why|{}why[0]
-        final fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.tcp/TcpUnfinished.why.<get-why>|<get-why>(){}[0]
+        final fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.tcp/TcpUnfinished.why.<get-why>|<get-why>(){}[0]
 
     final fun component1(): com.ditchoom.sansio/Where.Link // com.ditchoom.tcp/TcpUnfinished.component1|component1(){}[0]
-    final fun component2(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.tcp/TcpUnfinished.component2|component2(){}[0]
+    final fun component2(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.tcp/TcpUnfinished.component2|component2(){}[0]
     final fun component3(): com.ditchoom.buffer/ByteCount // com.ditchoom.tcp/TcpUnfinished.component3|component3(){}[0]
     final fun component4(): com.ditchoom.transport/Counted // com.ditchoom.tcp/TcpUnfinished.component4|component4(){}[0]
     final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.tcp/TcpUnfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]

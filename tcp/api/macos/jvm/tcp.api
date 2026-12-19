@@ -842,9 +842,9 @@ public abstract interface class com/ditchoom/tcp/TcpReply {
 	public abstract fun trySend-ogkYw7w (Ljava/lang/Object;Lcom/ditchoom/buffer/codec/Encoder;)Ljava/lang/Object;
 }
 
-public final class com/ditchoom/tcp/TcpUnfinished : com/ditchoom/transport/Unfinished {
+public final class com/ditchoom/tcp/TcpUnfinished : com/ditchoom/sansio/Unfinished {
 	public final fun component1 ()Lcom/ditchoom/sansio/Where$Link;
-	public final fun component2 ()Lcom/ditchoom/transport/UnfinishedWhy;
+	public final fun component2 ()Lcom/ditchoom/sansio/UnfinishedWhy;
 	public final fun component3-6dmygjs ()J
 	public final fun component4 ()Lcom/ditchoom/transport/Counted;
 	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
@@ -852,7 +852,7 @@ public final class com/ditchoom/tcp/TcpUnfinished : com/ditchoom/transport/Unfin
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun getNotSent-6dmygjs ()J
 	public final fun getSentNoAck ()Lcom/ditchoom/transport/Counted;
-	public fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
+	public fun getWhy ()Lcom/ditchoom/sansio/UnfinishedWhy;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

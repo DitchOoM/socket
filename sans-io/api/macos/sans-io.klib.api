@@ -227,6 +227,15 @@ abstract interface com.ditchoom.sansio/Transport : com.ditchoom.sansio/LinkMemor
     open suspend fun idle(com.ditchoom.sansio/Nanos, com.ditchoom.sansio/Redial) // com.ditchoom.sansio/Transport.idle|idle(com.ditchoom.sansio.Nanos;com.ditchoom.sansio.Redial){}[0]
 }
 
+abstract interface com.ditchoom.sansio/Unfinished { // com.ditchoom.sansio/Unfinished|null[0]
+    abstract val at // com.ditchoom.sansio/Unfinished.at|{}at[0]
+        abstract fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.sansio/Unfinished.at.<get-at>|<get-at>(){}[0]
+    abstract val why // com.ditchoom.sansio/Unfinished.why|{}why[0]
+        abstract fun <get-why>(): com.ditchoom.sansio/UnfinishedWhy // com.ditchoom.sansio/Unfinished.why.<get-why>|<get-why>(){}[0]
+
+    abstract fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.sansio/Unfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+}
+
 abstract interface com.ditchoom.sansio/UploadSource { // com.ditchoom.sansio/UploadSource|null[0]
     abstract fun next(): com.ditchoom.sansio/UploadStep // com.ditchoom.sansio/UploadSource.next|next(){}[0]
     abstract fun refused() // com.ditchoom.sansio/UploadSource.refused|refused(){}[0]
@@ -239,15 +248,6 @@ abstract interface com.ditchoom.sansio/UploadSource { // com.ditchoom.sansio/Upl
 }
 
 abstract interface com.ditchoom.sansio/Violation : com.ditchoom.outcome/End.Violated // com.ditchoom.sansio/Violation|null[0]
-
-abstract interface com.ditchoom.transport/Unfinished { // com.ditchoom.transport/Unfinished|null[0]
-    abstract val at // com.ditchoom.transport/Unfinished.at|{}at[0]
-        abstract fun <get-at>(): com.ditchoom.sansio/Where.Link // com.ditchoom.transport/Unfinished.at.<get-at>|<get-at>(){}[0]
-    abstract val why // com.ditchoom.transport/Unfinished.why|{}why[0]
-        abstract fun <get-why>(): com.ditchoom.transport/UnfinishedWhy // com.ditchoom.transport/Unfinished.why.<get-why>|<get-why>(){}[0]
-
-    abstract fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/Unfinished.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
-}
 
 sealed interface <#A: com.ditchoom.sansio/Kept> com.ditchoom.sansio/WhenFull { // com.ditchoom.sansio/WhenFull|null[0]
     final class HandOver : com.ditchoom.sansio/WhenFull<com.ditchoom.sansio/HandedOver> { // com.ditchoom.sansio/WhenFull.HandOver|null[0]
@@ -771,6 +771,46 @@ sealed interface com.ditchoom.sansio/SessionState { // com.ditchoom.sansio/Sessi
 
 sealed interface com.ditchoom.sansio/SessionUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.sansio/SessionUnavailable|null[0]
 
+sealed interface com.ditchoom.sansio/UnfinishedWhy { // com.ditchoom.sansio/UnfinishedWhy|null[0]
+    final class CloseFailed : com.ditchoom.sansio/UnfinishedWhy { // com.ditchoom.sansio/UnfinishedWhy.CloseFailed|null[0]
+        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.sansio/UnfinishedWhy.CloseFailed.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
+
+        final val failure // com.ditchoom.sansio/UnfinishedWhy.CloseFailed.failure|{}failure[0]
+            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.sansio/UnfinishedWhy.CloseFailed.failure.<get-failure>|<get-failure>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/UnfinishedWhy.CloseFailed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio/UnfinishedWhy.CloseFailed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/UnfinishedWhy.CloseFailed.toString|toString(){}[0]
+    }
+
+    final class PeerGone : com.ditchoom.sansio/UnfinishedWhy { // com.ditchoom.sansio/UnfinishedWhy.PeerGone|null[0]
+        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.sansio/UnfinishedWhy.PeerGone.<init>|<init>(com.ditchoom.outcome.End){}[0]
+
+        final val end // com.ditchoom.sansio/UnfinishedWhy.PeerGone.end|{}end[0]
+            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.sansio/UnfinishedWhy.PeerGone.end.<get-end>|<get-end>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.sansio/UnfinishedWhy.PeerGone.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.sansio/UnfinishedWhy.PeerGone.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/UnfinishedWhy.PeerGone.toString|toString(){}[0]
+    }
+
+    final object Cut : com.ditchoom.sansio/UnfinishedWhy { // com.ditchoom.sansio/UnfinishedWhy.Cut|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/UnfinishedWhy.Cut.toString|toString(){}[0]
+    }
+
+    final object Immediate : com.ditchoom.sansio/UnfinishedWhy { // com.ditchoom.sansio/UnfinishedWhy.Immediate|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/UnfinishedWhy.Immediate.toString|toString(){}[0]
+    }
+
+    final object LimitReached : com.ditchoom.sansio/UnfinishedWhy { // com.ditchoom.sansio/UnfinishedWhy.LimitReached|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/UnfinishedWhy.LimitReached.toString|toString(){}[0]
+    }
+
+    final object Overtaken : com.ditchoom.sansio/UnfinishedWhy { // com.ditchoom.sansio/UnfinishedWhy.Overtaken|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.sansio/UnfinishedWhy.Overtaken.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.sansio/UploadStep { // com.ditchoom.sansio/UploadStep|null[0]
     final class End : com.ditchoom.sansio/UploadStep { // com.ditchoom.sansio/UploadStep.End|null[0]
         final val trailers // com.ditchoom.sansio/UploadStep.End.trailers|{}trailers[0]
@@ -851,46 +891,6 @@ sealed interface com.ditchoom.sansio/Where { // com.ditchoom.sansio/Where|null[0
 
     final object Network : com.ditchoom.sansio/Where { // com.ditchoom.sansio/Where.Network|null[0]
         final fun toString(): kotlin/String // com.ditchoom.sansio/Where.Network.toString|toString(){}[0]
-    }
-}
-
-sealed interface com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy|null[0]
-    final class CloseFailed : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.CloseFailed|null[0]
-        constructor <init>(com.ditchoom.outcome/Failure) // com.ditchoom.transport/UnfinishedWhy.CloseFailed.<init>|<init>(com.ditchoom.outcome.Failure){}[0]
-
-        final val failure // com.ditchoom.transport/UnfinishedWhy.CloseFailed.failure|{}failure[0]
-            final fun <get-failure>(): com.ditchoom.outcome/Failure // com.ditchoom.transport/UnfinishedWhy.CloseFailed.failure.<get-failure>|<get-failure>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/UnfinishedWhy.CloseFailed.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/UnfinishedWhy.CloseFailed.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.CloseFailed.toString|toString(){}[0]
-    }
-
-    final class PeerGone : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.PeerGone|null[0]
-        constructor <init>(com.ditchoom.outcome/End) // com.ditchoom.transport/UnfinishedWhy.PeerGone.<init>|<init>(com.ditchoom.outcome.End){}[0]
-
-        final val end // com.ditchoom.transport/UnfinishedWhy.PeerGone.end|{}end[0]
-            final fun <get-end>(): com.ditchoom.outcome/End // com.ditchoom.transport/UnfinishedWhy.PeerGone.end.<get-end>|<get-end>(){}[0]
-
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/UnfinishedWhy.PeerGone.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.transport/UnfinishedWhy.PeerGone.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.PeerGone.toString|toString(){}[0]
-    }
-
-    final object Cut : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.Cut|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.Cut.toString|toString(){}[0]
-    }
-
-    final object Immediate : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.Immediate|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.Immediate.toString|toString(){}[0]
-    }
-
-    final object LimitReached : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.LimitReached|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.LimitReached.toString|toString(){}[0]
-    }
-
-    final object Overtaken : com.ditchoom.transport/UnfinishedWhy { // com.ditchoom.transport/UnfinishedWhy.Overtaken|null[0]
-        final fun toString(): kotlin/String // com.ditchoom.transport/UnfinishedWhy.Overtaken.toString|toString(){}[0]
     }
 }
 

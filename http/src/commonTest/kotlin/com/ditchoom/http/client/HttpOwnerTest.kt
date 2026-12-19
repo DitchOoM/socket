@@ -5,11 +5,11 @@ import com.ditchoom.buffer.managed
 import com.ditchoom.http.HttpUnfinished
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.outcome.End
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.transport.UnfinishedWhy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob

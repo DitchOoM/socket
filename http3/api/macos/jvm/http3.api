@@ -1037,11 +1037,11 @@ public final class com/ditchoom/http/h3/Http3TransportFailure$ReadRefused : com/
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h3/Http3Unfinished : com/ditchoom/transport/Unfinished {
+public final class com/ditchoom/http/h3/Http3Unfinished : com/ditchoom/sansio/Unfinished {
 	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun getRequests ()Ljava/util/List;
-	public fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
+	public fun getWhy ()Lcom/ditchoom/sansio/UnfinishedWhy;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -4556,12 +4556,12 @@ public final class com/ditchoom/http/h3/webtransport/WebTransportSubprotocolReso
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/h3/webtransport/WebTransportUnfinished : com/ditchoom/transport/Unfinished {
+public final class com/ditchoom/http/h3/webtransport/WebTransportUnfinished : com/ditchoom/sansio/Unfinished {
 	public fun describe (Lcom/ditchoom/sansio/FactWriter;)V
 	public fun getAt ()Lcom/ditchoom/sansio/Where$Link;
 	public final fun getDatagramsNotSent ()I
 	public final fun getSessions ()Ljava/util/List;
-	public fun getWhy ()Lcom/ditchoom/transport/UnfinishedWhy;
+	public fun getWhy ()Lcom/ditchoom/sansio/UnfinishedWhy;
 	public fun toString ()Ljava/lang/String;
 }
 

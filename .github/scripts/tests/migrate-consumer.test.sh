@@ -122,6 +122,14 @@ suspend fun quic(host: String, port: Int, peer: QuicPeer) {
     val d = QuicPeer.Named("example.com", 443)
 }
 K
+cat > "$tmp/app/src/U.kt" <<'K'
+package app
+
+import com.ditchoom.transport.Unfinished
+import com.ditchoom.transport.UnfinishedWhy
+
+fun owed(u: Unfinished, why: UnfinishedWhy) = u
+K
 cat > "$tmp/app/src/G.kt" <<'K'
 package app
 
@@ -285,6 +293,9 @@ expect "H2Code.Unrecognized is Unknown" "$out" "G.kt:30: by hand: H2Code.Unrecog
 expect "orThrow is gone" "$out" "G.kt:31: by hand: .orThrow(: deleted: HttpResult and its orThrow are gone"
 expect "around( is intercept(" "$out" "G.kt:32: by hand: around(: use intercept("
 expect "a NIO client class is gone" "$out" "G.kt:14: by hand: com.ditchoom.socket.nio.NioClientSocket: deleted: the JVM TCP transport is the owned selector loops"
+u=$(cat "$tmp/app/src/U.kt")
+expect "Unfinished moved to sansio" "$u" "import com.ditchoom.sansio.Unfinished"
+expect "UnfinishedWhy moved to sansio" "$u" "import com.ditchoom.sansio.UnfinishedWhy"
 # Every alpha05 name in the sample is gone from the result or on a line that says so: nothing is left silently.
 for old in FailureKind ResetCode Around Arounds HttpFailure HttpException H2Rule NioClientSocket "End.ByPeer.Finished" "H1Violation.BareCr" "H2Code.Unrecognized" ".orThrow(" "End.Failed.Link.Refused"; do
     if grep -qF -- "$old" "$tmp/app/src/G.kt" && ! grep -F -- "/G.kt:" <<<"$out" | grep -qF -- "$old"; then

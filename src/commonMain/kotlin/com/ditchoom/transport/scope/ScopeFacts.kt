@@ -10,6 +10,8 @@ import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Shown
+import com.ditchoom.sansio.Unfinished
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
 import kotlin.time.Duration

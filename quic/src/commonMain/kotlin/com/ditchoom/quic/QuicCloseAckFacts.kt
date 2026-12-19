@@ -8,8 +8,8 @@ import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
 import com.ditchoom.sansio.Shown
+import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.Unfinished
 
 // What a close leaves unacknowledged, told so a report that is not Clean explains itself from one run: when the close was
 // handed to quiche (the acknowledgements as they stood) and what the connection's report held at its end.

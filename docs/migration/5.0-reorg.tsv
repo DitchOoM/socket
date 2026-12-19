@@ -1964,3 +1964,5 @@ member	CloseWaits.PeerAcknowledgement	CloseWaits.PeerAcks
 type	com.ditchoom.http.client.Authority	com.ditchoom.http.Authority
 member	Http3Response.readFullBody	(deleted in alpha09: response.body.readAll(limit) { all -> ... }, every chunk held for the block; all.copy() keeps the bytes)
 member	Http3ServerRequest.readFullBody	(deleted in alpha09: request.body.readAll(limit) { all -> ... }, every chunk held for the block; all.copy() keeps the bytes)
+type	com.ditchoom.transport.Unfinished	com.ditchoom.sansio.Unfinished
+type	com.ditchoom.transport.UnfinishedWhy	com.ditchoom.sansio.UnfinishedWhy

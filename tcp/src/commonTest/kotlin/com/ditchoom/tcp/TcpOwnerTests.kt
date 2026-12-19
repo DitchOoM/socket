@@ -25,6 +25,7 @@ import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.testkit.net.FakeNetwork
 import com.ditchoom.testkit.net.bindTcp
@@ -44,7 +45,6 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.UnfinishedWhy
 import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import kotlinx.coroutines.CompletableDeferred
