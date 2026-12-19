@@ -32,7 +32,7 @@ import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IoTuning
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.tcp.TcpReads
 import com.ditchoom.transport.askedClose
@@ -211,13 +211,13 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     }
 
     /**
-     * The most bytes one read takes, and so what a pending read holds: [IoTuning.readBufferSize], never the socket's
+     * The most bytes one read takes, and so what a pending read holds: [com.ditchoom.transport.IoTuning.readBufferSize], never the socket's
      * SO_RCVBUF. Each connection with a read outstanding pins its buffer, and SO_RCVBUF is the kernel's window, not a
      * read's size: 2 MB on a Pixel, where ART keeps direct buffers in the Java heap, ran 128 connections out of memory.
      */
     internal val readChunk: Int get() = config.io.readBufferSize.toIntClamped()
 
-    protected fun applySocketOptions(io: IoTuning) = socket.applyTcpOptions(io)
+    protected fun applySocketOptions(options: TcpOptions) = socket.applyTcpOptions(options)
 
     private sealed interface CloseState {
         data object Open : CloseState
@@ -355,15 +355,15 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     }
 }
 
-/** The TCP options of [io] on this channel: a connecting socket's, and an accepted one's (`withNoDelay` is a server's too). */
-internal fun NetworkChannel.applyTcpOptions(io: IoTuning) {
-    for (option in io.options) {
+/** The TCP [options] on this channel: a connecting socket's, and an accepted one's (`withNoDelay` is a server's too). */
+internal fun NetworkChannel.applyTcpOptions(options: TcpOptions) {
+    for (option in options.enabled) {
         when (option) {
             TcpOption.NoDelay -> setOption(StandardSocketOptions.TCP_NODELAY, true)
             TcpOption.ReuseAddress -> setOption(StandardSocketOptions.SO_REUSEADDR, true)
             TcpOption.KeepAlive -> setOption(StandardSocketOptions.SO_KEEPALIVE, true)
         }
     }
-    (io.receiveBuffer as? KernelBuffer.Bytes)?.let { setOption(StandardSocketOptions.SO_RCVBUF, it.size.toIntClamped()) }
-    (io.sendBuffer as? KernelBuffer.Bytes)?.let { setOption(StandardSocketOptions.SO_SNDBUF, it.size.toIntClamped()) }
+    (options.receiveBuffer as? KernelBuffer.Bytes)?.let { setOption(StandardSocketOptions.SO_RCVBUF, it.size.toIntClamped()) }
+    (options.sendBuffer as? KernelBuffer.Bytes)?.let { setOption(StandardSocketOptions.SO_SNDBUF, it.size.toIntClamped()) }
 }

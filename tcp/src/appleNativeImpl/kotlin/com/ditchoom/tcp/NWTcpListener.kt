@@ -18,7 +18,7 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.forAccepted
+import com.ditchoom.tcp.forAccepted
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.channels.Channel
@@ -161,9 +161,9 @@ internal class NWTcpListener(
                 if (serverTls ==
                     null
                 ) {
-                    nw_helper_create_listener(port, backlog, config.io.noDelay, config.io.keepAlive)
+                    nw_helper_create_listener(port, backlog, config.options.noDelay, config.options.keepAlive)
                 } else {
-                    serverTls.createListener(port, backlog, config.io)
+                    serverTls.createListener(port, backlog, config.options)
                 }
             )
                 ?: throw SocketIOException("Failed to configure server listener")

@@ -18,7 +18,7 @@ import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.forAccepted
+import com.ditchoom.tcp.forAccepted
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.awaitClose
@@ -167,7 +167,7 @@ internal class NodeTcpListener(
         nodeSocket.acceptedTls = negotiated
         nodeSocket.isClosed = false
         nodeSocket.netSocket = clientSocket
-        clientSocket.applyTcpOptions(config.io)
+        clientSocket.applyTcpOptions(config.options)
         // The first `data` listener starts the flow: what the peer sent, and its end, while the connection waited come now.
         clientSocket.on("data") { data ->
             val buffer = PlatformBuffer.wrapNodeBuffer(data)

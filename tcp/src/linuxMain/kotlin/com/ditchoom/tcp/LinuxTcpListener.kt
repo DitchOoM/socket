@@ -21,7 +21,7 @@ import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.transport.forAccepted
+import com.ditchoom.tcp.forAccepted
 import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -162,7 +162,7 @@ class LinuxTcpListener internal constructor(
         val wrapper =
             orClosed(fd) {
                 setNonBlocking(fd)
-                applySocketOptions(fd, config.io)
+                applySocketOptions(fd, config.options)
                 LinuxSocketWrapper(config.forAccepted())
             }
         wrapper.adopt(fd)
@@ -201,7 +201,7 @@ class LinuxTcpListener internal constructor(
                         config.preparingAccepted(getRemotePort(fd), { boundPort }) {
                             orClosed(fd) {
                                 setNonBlocking(fd)
-                                applySocketOptions(fd, config.io)
+                                applySocketOptions(fd, config.options)
                                 AcceptedFd(fd, getRemotePort(fd))
                             }
                         }

@@ -180,8 +180,8 @@ internal class NWTcpConnection internal constructor(
                     },
                 timeout_seconds = config.connectTimeout.inWholeSeconds.toInt(),
                 // TcpOption.NoDelay and KeepAlive, as the JVM/Node/Linux paths apply them; a listener's accepted connections take the same.
-                no_delay = NSNumber(bool = config.io.noDelay),
-                keep_alive = NSNumber(bool = config.io.keepAlive),
+                no_delay = NSNumber(bool = config.options.noDelay),
+                keep_alive = NSNumber(bool = config.options.keepAlive),
                 alpn = tlsConfig?.applicationProtocols?.map { it.name },
                 identity = identity,
             ) ?: throw SocketIOException("Failed to create NW connection")

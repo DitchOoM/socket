@@ -272,7 +272,7 @@ class LinuxTcpConnection internal constructor(
                 if (fd < 0) throw mapErrnoToException(errno, "socket", context)
                 try {
                     setNonBlocking(fd)
-                    applySocketOptions(fd, config.io)
+                    applySocketOptions(fd, config.options)
                     connectWithIoUring(fd, entry.ai_addr!!, entry.ai_addrlen, timeout, context)
                     fd
                 } catch (e: Throwable) {

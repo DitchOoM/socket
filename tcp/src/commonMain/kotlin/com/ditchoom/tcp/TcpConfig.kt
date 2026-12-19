@@ -10,6 +10,7 @@ import com.ditchoom.io.chunk.SendBudget
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Watch
+import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.DescriptorLimitPolicy
 import com.ditchoom.transport.InternalSocketApi
@@ -87,4 +88,13 @@ class TcpConfig private constructor(
         /** The defaults: plaintext, no option. */
         val Default: TcpConfig = client(TransportConfig.Default)
     }
+}
+
+/**
+ * This config for one accepted connection: with `Buffers` observed at any level, a seat of its own over its factory, named when
+ * the server tells the accept; otherwise this config itself. Every platform's server calls it where it makes the accepted socket.
+ */
+internal fun TcpConfig.forAccepted(): TcpConfig {
+    val memory = BufferSeat.unnamed(bufferFactory, watch)
+    return if (memory === bufferFactory) this else withBufferFactory(memory)
 }

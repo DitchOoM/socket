@@ -34,7 +34,7 @@ import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.transport.forAccepted
+import com.ditchoom.tcp.forAccepted
 import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress
 import kotlinx.coroutines.Dispatchers

@@ -29,7 +29,6 @@ import com.ditchoom.tcp.internal.seat.goodbyeLimit
 import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SocketClosedException
@@ -579,7 +578,7 @@ internal class NodeTcpConnection internal constructor(
             cleanSocket(netSocket)
             return
         }
-        netSocket.applyTcpOptions(config.io)
+        netSocket.applyTcpOptions(config.options)
         netSocket.on("data") { data ->
             val buffer = PlatformBuffer.wrapNodeBuffer(data)
             received(netSocket, buffer, buffer.remaining())
@@ -665,8 +664,8 @@ private sealed interface NodeEndpoint {
 }
 
 /** The TCP options of [io] on this socket: a dialled one's, and an accepted one's (`withNoDelay` is a server's too). */
-internal fun Socket.applyTcpOptions(io: IoTuning) {
-    if (TcpOption.NoDelay in io.options) setNoDelay(true)
+internal fun Socket.applyTcpOptions(options: TcpOptions) {
+    if (TcpOption.NoDelay in options.enabled) setNoDelay(true)
     // Not on the public `Socket` external, to keep the library's API as it was.
-    if (TcpOption.KeepAlive in io.options) asDynamic().setKeepAlive(true)
+    if (TcpOption.KeepAlive in options.enabled) asDynamic().setKeepAlive(true)
 }

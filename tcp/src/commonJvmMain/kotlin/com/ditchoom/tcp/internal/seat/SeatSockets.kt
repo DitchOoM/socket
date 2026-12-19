@@ -66,7 +66,7 @@ internal class SeatTcpClientConnection(
             }
         seated(won)
         try {
-            applySocketOptions(config.io)
+            applySocketOptions(config.options)
             config.tls?.let { initTls(to.identity, to.primaryPort, it, timeout) }
         } catch (e: Throwable) {
             won.close()
@@ -89,7 +89,7 @@ internal class SeatAcceptedTcpConnection(
 ) : SeatTcpConnection(config, adaptiveReads) {
     init {
         channel.configureBlocking(false)
-        channel.applyTcpOptions(config.io)
+        channel.applyTcpOptions(config.options)
         seated(
             TcpSeat(
                 channel,

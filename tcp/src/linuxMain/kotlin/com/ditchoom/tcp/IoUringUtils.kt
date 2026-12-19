@@ -10,7 +10,6 @@ import com.ditchoom.io.loop.uring.linux.socklen_tVar
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
@@ -217,14 +216,14 @@ internal fun setReuseAddr(sockfd: Int) {
 }
 
 /**
- * Apply [IoTuning] TCP options to a socket fd.
+ * Apply [TcpOptions] to a socket fd.
  */
 @OptIn(ExperimentalForeignApi::class)
 internal fun applySocketOptions(
     sockfd: Int,
-    options: IoTuning,
+    options: TcpOptions,
 ) {
-    for (option in options.options) {
+    for (option in options.enabled) {
         when (option) {
             TcpOption.NoDelay -> setTcpNoDelay(sockfd)
             TcpOption.ReuseAddress -> setReuseAddr(sockfd)

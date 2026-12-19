@@ -1,9 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.IoTuning
 
 /** Whether [TcpOption.NoDelay] is asked for: one reading, for the dialled connection and the listener alike. */
-internal val IoTuning.noDelay: Boolean get() = TcpOption.NoDelay in options
+internal val TcpOptions.noDelay: Boolean get() = TcpOption.NoDelay in enabled
 
 /** Whether [TcpOption.KeepAlive] is asked for. */
-internal val IoTuning.keepAlive: Boolean get() = TcpOption.KeepAlive in options
+internal val TcpOptions.keepAlive: Boolean get() = TcpOption.KeepAlive in enabled

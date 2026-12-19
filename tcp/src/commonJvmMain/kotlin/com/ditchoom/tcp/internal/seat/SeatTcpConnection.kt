@@ -7,6 +7,7 @@
 package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.transport.TransportConfig
 import com.ditchoom.tcp.TcpReads
 
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -557,5 +558,5 @@ internal val sharedSeatReads: ReadBufferSource by lazy { ReadBufferSource(TcpCon
  * the part of a record a connection waits with is about that part's size, not a read's (64 KiB).
  */
 internal val sharedPartialRecords: ReadBufferSource by lazy {
-    ReadBufferSource(TcpConfig.Default.withIo(TcpConfig.Default.io.withReadBufferSize(4_096.bytes)))
+    ReadBufferSource(TcpConfig.client(TransportConfig.Default.withIo(TransportConfig.Default.io.withReadBufferSize(4_096.bytes))))
 }
