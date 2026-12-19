@@ -10,6 +10,8 @@ import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.atDescriptorLimit
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.TransportException
+import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

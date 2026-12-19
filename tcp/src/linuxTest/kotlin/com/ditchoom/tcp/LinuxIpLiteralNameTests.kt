@@ -7,6 +7,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.transport.TransportFailure
 import com.ditchoom.transport.assertFailsWithFailure
 import com.ditchoom.transport.orThrow

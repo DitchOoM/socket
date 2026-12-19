@@ -1,6 +1,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.outcome.FailureFacts
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformVerifyError
@@ -43,7 +44,7 @@ class LinuxTlsChainRejectionTests {
                 assertTrue(store.roots > 0, "the system CA file holds roots: ${store.description}")
                 val presented = assertIs<PresentedChain.Certificates>(chain.chain, chain.chain.description)
                 assertEquals(listOf(PresentedCertificate("/CN=localhost", "/CN=localhost")), presented.certificates)
-                assertTrue(refused.message.orEmpty().contains("/CN=localhost"), "the message names the chain: ${refused.message}")
+                assertTrue(refused.description.contains("/CN=localhost"), "the message names the chain: ${refused.description}")
             } finally {
                 server.close()
             }

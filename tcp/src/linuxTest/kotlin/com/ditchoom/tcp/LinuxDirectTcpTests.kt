@@ -335,8 +335,7 @@ class LinuxDirectTcpTests {
                 raw.reset()
                 val ended = assertFailsWithFailure<TransportFailure.Closed>("a reset peer ends the read") { side.readBuffer(5.seconds) }
                 assertTrue(
-                    (ended is TransportException && ended.failure is TransportFailure.Closed.ConnectionReset) ||
-                        (ended is TransportException && ended.failure is TransportFailure.Closed.EndOfStream),
+                    ended is TransportFailure.Closed.ConnectionReset || ended is TransportFailure.Closed.EndOfStream,
                     "a reset peer: $ended",
                 )
             } finally {

@@ -42,8 +42,7 @@ class LinuxExceptionSubtypeTests {
                     if (e.failure !is TransportFailure.Connect.Refused) throw e
                     e
                 }
-            assertIs<TransportFailure.Connect.Refused>(assertIs<TransportException>(ex).failure)
-            assertTrue(ex.platform is PlatformDetail.Text, "the platform detail should be set on Linux")
+            assertTrue(assertIs<TransportFailure.Connect.Refused>(ex.failure).platform is PlatformDetail.Text, "the platform detail should be set on Linux")
         }
 
     @Test
@@ -148,10 +147,10 @@ class LinuxExceptionSubtypeTests {
                     if (e.failure !is TransportFailure.UnknownHost) throw e
                     e
                 }
-            assertIs<TransportFailure.UnknownHost>(assertIs<TransportException>(ex).failure)
+            val unknown = assertIs<TransportFailure.UnknownHost>(ex.failure)
             assertTrue(
-                ex.name.ascii == "nonexistent.linux.test.invalid",
-                "hostname should be preserved, got: ${ex.name}",
+                unknown.name.ascii == "nonexistent.linux.test.invalid",
+                "hostname should be preserved, got: ${unknown.name}",
             )
         }
 }
