@@ -40,6 +40,16 @@ private fun loadingAClass(frames: List<String>): Boolean =
         it.startsWith("jdk.internal.loader.") || it.startsWith("java.lang.ClassLoader.") || it.endsWith(".<clinit>")
     }
 
+/**
+ * Whether the monitor is the JVM's own lock for initialising a class. HotSpot (JDK 21 and before) guards each class's initialisation
+ * with a monitor on a zero-length `int[]` that no code of ours can name, so a thread that is the first to use a class, while another
+ * thread is the first too, is listed BLOCKED on an `[I` object for as long as the other holds it to start the initialisation. The two
+ * threads then stand at the same instruction, which has no monitor of its own (the report of a loop that waited on such a lock
+ * showed both loops at the one `getstatic` that first used a class). A lock on an `int[]` is not one the code under test took:
+ * the quiche memory fence and every other lock of ours are on the object they guard.
+ */
+private fun classInitLock(monitor: MonitorOwner.Held): Boolean = monitor.evidence.lock.startsWith("[I@")
+
 /** What one sample of a loop's thread means: the blocking call it is in, or null when it runs or waits in its poller. */
 internal fun blockingCallOf(
     state: Thread.State,
@@ -75,7 +85,11 @@ internal fun blockingCallOf(
         // generator) is not a lock the code under test chose; one taken in the code's own frames is.
         // The frame that waits is the code's own, and the monitor is a Java one held by a thread that is not loading a class: the
         // JVM resolving a class another thread is loading shows as BLOCKED in the resolving frame, with the class loader's lock held.
-        state == Thread.State.BLOCKED && !runtimeOwned(frames.first()) && monitor is MonitorOwner.Held && !loadingAClass(monitor.frames) ->
+        state == Thread.State.BLOCKED &&
+            !runtimeOwned(frames.first()) &&
+            monitor is MonitorOwner.Held &&
+            !loadingAClass(monitor.frames) &&
+            !classInitLock(monitor) ->
             BlockingCall.Monitor
         frames.any { it.startsWith("sun.nio.ch.NioSocketImpl.") || it.startsWith("java.net.SocketInputStream.socketRead0") } ->
             if (frames.any { it.endsWith(".read") || it.endsWith(".accept") || it.endsWith(".park") }) BlockingCall.BlockingRead else null
