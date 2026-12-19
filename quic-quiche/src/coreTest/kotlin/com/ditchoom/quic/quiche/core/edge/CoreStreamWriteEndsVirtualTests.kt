@@ -83,7 +83,7 @@ class CoreStreamWriteEndsVirtualTests {
             launch { failure = runCatching { while (true) stopped.writeAvailableAndFree(bytes(64), 1.hours) }.exceptionOrNull() }
             pair.runUntil { failure != null }
             val error = assertIs<QuicStreamException>(failure, "a stopped stream is not a closed connection: $failure")
-            assertEquals(stopped.streamId.id, error.streamId, "the failure names the affected stream")
+            assertEquals(stopped.streamId, error.streamId, "the failure names the affected stream")
             assertEquals(QuicStreamAbort.StopSending(CODE), error.abort)
             assertEquals(CODE, error.abort.applicationErrorCode)
             assertTrue((failure as Any) !is QuicCloseException)

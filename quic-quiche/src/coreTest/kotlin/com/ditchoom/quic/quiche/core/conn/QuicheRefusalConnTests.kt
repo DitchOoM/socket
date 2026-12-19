@@ -72,7 +72,7 @@ class QuicheRefusalConnTests {
     private class Refusing(
         val stub: StubQuicheApi,
     ) : QuicheApi by stub {
-        val error = QuicError.TransportParameterError("refused")
+        val error = QuicError.TransportParameterError
         var onRefusal = { }
         private var owed = 0
         private var draining = false
