@@ -4,7 +4,6 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.SelectorPoller
 import com.ditchoom.io.loop.pool.FixedPool
-import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.ReplySource
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.StubQuicheApi
@@ -33,16 +32,16 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.toPathKey
-import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.jdkLinks
 import com.ditchoom.quic.quiche.link.nativeLinks
 import com.ditchoom.quic.quiche.toInetSocketAddress
+import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.quiche.trace.TraceCapture
-import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import kotlinx.coroutines.Runnable
 import java.net.InetSocketAddress
@@ -83,7 +82,12 @@ internal class LinkEcho(
     private val opened =
         assertIs<Opened.Link>(
             links.engine.open(
-                specOf(InetSocketAddress("127.0.0.1", 0).toPathKey(), SocketPeer.Unconnected, SocketBuffers.Default, ClientSockets.ConnectedToPeer),
+                specOf(
+                    InetSocketAddress("127.0.0.1", 0).toPathKey(),
+                    SocketPeer.Unconnected,
+                    SocketBuffers.Default,
+                    ClientSockets.ConnectedToPeer,
+                ),
             ),
         )
 

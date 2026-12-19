@@ -3,23 +3,22 @@ package com.ditchoom.quic.quiche.core.edge
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.core.conn.AccessGuard
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.loop.platformLinks
+import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.quic.quiche.core.loop.platformLinks
-import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.loadQuicheApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.DatagramEngine
-import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.LinkSpec
 import com.ditchoom.udp.Opened
 import kotlinx.coroutines.channels.Channel
@@ -115,7 +114,17 @@ internal class RigLinks(
                     if (spec.binding !is NetworkBinding.Handle) return real.engine.open(spec)
                     if (refusal != null) return Opened.Refused(refusal)
                     return real.engine.open(
-                        LinkSpec(spec.local, spec.peering, NetworkBinding.DefaultRoute, spec.share, spec.buffers, spec.batching, spec.fragmentation, spec.watch, spec.at),
+                        LinkSpec(
+                            spec.local,
+                            spec.peering,
+                            NetworkBinding.DefaultRoute,
+                            spec.share,
+                            spec.buffers,
+                            spec.batching,
+                            spec.fragmentation,
+                            spec.watch,
+                            spec.at,
+                        ),
                     )
                 }
             },

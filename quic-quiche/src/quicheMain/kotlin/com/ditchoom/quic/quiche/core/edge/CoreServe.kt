@@ -18,9 +18,9 @@ import com.ditchoom.quic.quiche.core.demux.ServerConfig
 import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.loop.Loop
 import com.ditchoom.quic.quiche.core.loop.LoopStart
+import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.loop.startLoop
 import com.ditchoom.quic.quiche.core.observe.ServerCounts
-import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
 import com.ditchoom.quic.quiche.core.sched.LoopWork

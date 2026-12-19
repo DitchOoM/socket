@@ -12,28 +12,22 @@ import android.telephony.TelephonyManager
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.StandbyLink
 import com.ditchoom.quic.forEach
-import com.ditchoom.quic.quiche.core.edge.OptionVerdict
-import com.ditchoom.quic.quiche.core.edge.StandbySource
-import com.ditchoom.quic.quiche.core.edge.standbySourceOfThisRuntime
-import com.ditchoom.quic.quiche.core.edge.verdictOn
-import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.quic.quiche.core.edge.LinkSocketRefused
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
+import com.ditchoom.quic.quiche.core.edge.OptionVerdict
+import com.ditchoom.quic.quiche.core.edge.StandbySource
 import com.ditchoom.quic.quiche.core.edge.io
 import com.ditchoom.quic.quiche.core.edge.specOf
+import com.ditchoom.quic.quiche.core.edge.standbySourceOfThisRuntime
+import com.ditchoom.quic.quiche.core.edge.verdictOn
 import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.ready.NetStack
-import com.ditchoom.quic.quiche.link.LinkBatchIo
-import com.ditchoom.quic.quiche.link.ReceiveSlab
-import com.ditchoom.quic.quiche.core.udp.SocketBuffers
-import com.ditchoom.transport.NetworkBinding
-import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.Opened
 import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.udp.Addressed
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
@@ -41,10 +35,13 @@ import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
+import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.core.udp.handleOf
+import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.receive
 import com.ditchoom.quic.send
 import com.ditchoom.quic.tuning.UdpBatching
@@ -53,6 +50,9 @@ import com.ditchoom.testkit.skip.SkipGate
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.NetworkBinding
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.Opened
 import org.junit.Assume.assumeTrue
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -268,7 +268,8 @@ class AndroidStandbyLinkTests {
         InstrumentationRegistry.getInstrumentation().targetContext.getSystemService(ConnectivityManager::class.java)
 
     /** A `qnet` client socket on the default route, connected to the IPv4 [peer]. */
-    private fun client(peer: InetSocketAddress): LinkBatchIo = client(PathKey(4, peer.port, 0L, v4Long(peer.address as Inet4Address)), ANY_V4)
+    private fun client(peer: InetSocketAddress): LinkBatchIo =
+        client(PathKey(4, peer.port, 0L, v4Long(peer.address as Inet4Address)), ANY_V4)
 
     /** A `qnet` client socket on the default route, bound to [bind]'s family and connected to [peer]. */
     private fun client(

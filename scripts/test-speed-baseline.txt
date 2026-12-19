@@ -24,7 +24,6 @@ outcome/src/jvmTest/kotlin/com/ditchoom/outcome/OutcomeAllocationTest.kt|allocat
 quic-quiche/src/androidInstrumentedTest/kotlin/com/ditchoom/quic/quiche/DeviceHandoffProbe.kt|check(fields.size == 2 && fields[1] > now) {
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/demux/CoreServerMemoryTests.kt|delay(100.milliseconds)  // then assertTrue(perConnection <= MAX_BYTES, "an established server connection took $perConnection B from the factory")
 quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePacingClockTests.kt|assertTrue(read in before..after, "the loop's clock read $read ns, the platform's monotonic clock read $before..$after ns")
-quic-quiche/src/coreDeviceTest/kotlin/com/ditchoom/quic/quiche/core/udp/NativeIoTests.kt|for (b in 0 until length) assertEquals(first, bytes.byteAt(b), "datagram ${got.size} is torn at $b")
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CoreDispatcherTests.kt|delay(10)  // then assertEquals(loop, currentThreadId())
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/CorePeerClosesAtOnceTests.kt|delay(CLOSE_LANDS)  // then assertFalse(ran, "the early-data block never ran against a server that failed its check")
 quic-quiche/src/coreTest/kotlin/com/ditchoom/quic/quiche/core/edge/FrameReceiveTests.kt|delay(PAUSE)  // then }.also { assertEquals(listOf("a frame that arrives in two writes", "second", "tail", "PeerFinished"), it) }
@@ -59,7 +58,6 @@ quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/ReceiverAlloca
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/StreamValueAllocationTests.kt|allocation read outside AllocationWindows: val counter = Allocated { threads.getThreadAllocatedBytes(self) }
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/edge/WriteCopyAllocationTests.kt|allocation read outside AllocationWindows: val callerBytes = mx.getThreadAllocatedBytes(me)
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/loop/LoopAllocationTests.kt|allocation read outside AllocationWindows: val before = threads.getThreadAllocatedBytes(echo.thread.id)
-quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/udp/BatchedCallRefusedTests.kt|for (b in 0 until length) assertEquals(first, bytes.byteAt(b), "datagram ${got.size} is torn at $b")
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/udp/ChainWriterRangeAllocationTests.kt|allocation read outside AllocationWindows: val before = threads.getThreadAllocatedBytes(self)
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/core/udp/TextWriteAllocationTests.kt|allocation read outside AllocationWindows: val before = threads.getThreadAllocatedBytes(self)
 quic-quiche/src/jvmTest/kotlin/com/ditchoom/quic/quiche/replay/CoreRecordingReplayTests.kt|assertEquals( link[0]!!.sent, clientRecording.count { it is TraceEvent.DgramOut }, "the client's recording holds every datagram it sent; receive calls returned ${link[0]!!.received}; " + unrecorded(link[0]!!, clientRecor

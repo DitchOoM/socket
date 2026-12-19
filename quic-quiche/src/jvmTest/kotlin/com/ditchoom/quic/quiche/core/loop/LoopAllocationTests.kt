@@ -3,8 +3,8 @@ package com.ditchoom.quic.quiche.core.loop
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.quic.quiche.QuicRole
 import com.ditchoom.quic.quiche.core.testing.EchoClient
-import com.ditchoom.quic.quiche.core.testing.EchoWindow
 import com.ditchoom.quic.quiche.core.testing.EchoStack
+import com.ditchoom.quic.quiche.core.testing.EchoWindow
 import com.ditchoom.quic.quiche.core.testing.LinkEcho
 import com.ditchoom.quic.quiche.core.testing.allocationSamples
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack

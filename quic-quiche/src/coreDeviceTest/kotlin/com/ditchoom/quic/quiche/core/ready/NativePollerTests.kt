@@ -8,16 +8,16 @@ import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.WakeCause
 import com.ditchoom.io.loop.WriteInterest
 import com.ditchoom.quic.quiche.NetBinding
+import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.core.testing.assumeNativeStack
 import com.ditchoom.quic.quiche.core.testing.nativeShim
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
 import com.ditchoom.quic.quiche.core.udp.toPathKey
-import com.ditchoom.quic.quiche.toPathKey
-import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.link.ClientSockets
 import com.ditchoom.quic.quiche.link.nativeLinks
+import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
 import java.net.InetSocketAddress
@@ -29,8 +29,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 /** The native poller against the kernel: it wakes when woken, times out no earlier than asked, and reports a socket. */
+@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
 class NativePollerTests {
     private val shim by lazy { nativeShim(NativePollerTests::class) }
 

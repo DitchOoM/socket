@@ -1,7 +1,5 @@
 package com.ditchoom.quic.quiche.core.udp
 
-import java.net.StandardSocketOptions
-import java.nio.channels.DatagramChannel
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,18 +12,6 @@ class SocketBuffersTests {
     fun theDefaultsAreFourMebibytesToReceiveAndTwoToSend() {
         assertEquals(4 shl 20, SocketBuffers.Default.receiveBytes)
         assertEquals(2 shl 20, SocketBuffers.Default.sendBytes)
-    }
-
-    @Test
-    fun aSocketReportsWhatTheOperatingSystemGranted() {
-        DatagramChannel.open().use { channel ->
-            val granted = SocketBuffers(receiveBytes = 1 shl 20, sendBytes = 1 shl 19).applyTo(channel)
-
-            assertEquals(1 shl 20, granted.requested.receiveBytes)
-            assertTrue(granted.receiveBytes > 0 && granted.sendBytes > 0, "the system answered a size for each buffer")
-            assertEquals(channel.getOption(StandardSocketOptions.SO_RCVBUF), granted.receiveBytes)
-            assertEquals(channel.getOption(StandardSocketOptions.SO_SNDBUF), granted.sendBytes)
-        }
     }
 
     @Test

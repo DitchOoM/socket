@@ -49,8 +49,6 @@ import com.ditchoom.quic.quiche.core.sched.CallerLanes
 import com.ditchoom.quic.quiche.core.sched.Entrant
 import com.ditchoom.quic.quiche.core.sched.SendPort
 import com.ditchoom.quic.quiche.core.sched.SendRule
-import com.ditchoom.quic.quiche.core.sched.size
-import com.ditchoom.quic.quiche.core.sched.storages
 import com.ditchoom.quic.quiche.core.time.LoopClock
 import com.ditchoom.quic.quiche.core.time.QuicheTime
 import com.ditchoom.quic.quiche.core.udp.Addressed

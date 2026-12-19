@@ -1,19 +1,13 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.io.loop.testkit.PollSource
-import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.quic.quiche.SendTarget
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
 import com.ditchoom.quic.quiche.core.edge.io
 import com.ditchoom.quic.quiche.core.edge.specOf
-import com.ditchoom.quic.quiche.link.LinkBatchIo
-import com.ditchoom.quic.quiche.link.ReceiveSlab
-import com.ditchoom.quic.quiche.link.nativeLinks
-import com.ditchoom.quic.quiche.toPathKey
-import com.ditchoom.udp.InternalDatagramLoopApi
-import com.ditchoom.udp.Opened
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.pathKeyOf
 import com.ditchoom.quic.quiche.core.udp.BatchLimits
@@ -24,7 +18,13 @@ import com.ditchoom.quic.quiche.core.udp.SendBatch
 import com.ditchoom.quic.quiche.core.udp.SendBatchResult
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
+import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.ReceiveSlab
+import com.ditchoom.quic.quiche.link.nativeLinks
+import com.ditchoom.quic.quiche.toPathKey
 import com.ditchoom.quic.tuning.UdpBatching
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.Opened
 
 /**
  * A `qnet` UDP socket on loopback as a [PollSource]: readable once its connected twin has sent it a datagram, always

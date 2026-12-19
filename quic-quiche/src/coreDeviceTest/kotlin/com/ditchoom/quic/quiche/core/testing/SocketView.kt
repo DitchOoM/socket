@@ -29,7 +29,7 @@ internal sealed interface SocketView {
 
         override fun local(): Any =
             when (val waits = io.carryingWaits()) {
-                is LinkWaits.Channel -> (channelOf(waits).localAddress as java.net.InetSocketAddress).toPathKey()
+                is LinkWaits.Channel -> ((channelOf(waits) as java.nio.channels.NetworkChannel).localAddress as java.net.InetSocketAddress).toPathKey()
                 else -> io.carryingLocal()
             }
 

@@ -48,7 +48,14 @@ class CoreSocketGroTests {
     private fun open(batching: UdpBatching): Opened.Link {
         assumeNativeStack()
         val links = nativeLinks()
-        val spec = specOf(InetSocketAddress("::1", 0).toPathKey(), SocketPeer.Unconnected, SocketBuffers.Default, ClientSockets.ConnectedToPeer, batching = batching)
+        val spec =
+            specOf(
+                InetSocketAddress("::1", 0).toPathKey(),
+                SocketPeer.Unconnected,
+                SocketBuffers.Default,
+                ClientSockets.ConnectedToPeer,
+                batching = batching,
+            )
         return assertIs<Opened.Link>(links.engine.open(spec))
     }
 }

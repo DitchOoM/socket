@@ -10,7 +10,7 @@ import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.JdkDatagramEngine
-import java.nio.channels.DatagramChannel
+import java.nio.channels.SelectableChannel
 import java.util.function.Supplier
 
 /**
@@ -25,7 +25,7 @@ internal actual fun jdkLinks(stack: NetStack.Jdk): NativeLinks =
     )
 
 /** The channel under a link of the JDK engine: the one its selector watches. */
-internal fun channelOf(link: DatagramLink): DatagramChannel = channelOf(link.waits)
+internal fun channelOf(link: DatagramLink): SelectableChannel = channelOf(link.waits)
 
 /** The channel [waits] names: a JDK link waits on its channel. */
-internal fun channelOf(waits: LinkWaits): DatagramChannel = (waits as LinkWaits.Channel).channel.channel() as DatagramChannel
+internal fun channelOf(waits: LinkWaits): SelectableChannel = (waits as LinkWaits.Channel).channel.channel()

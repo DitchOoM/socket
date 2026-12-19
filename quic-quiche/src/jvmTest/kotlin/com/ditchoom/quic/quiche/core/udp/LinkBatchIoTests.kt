@@ -1,15 +1,15 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.quic.quiche.PathKey
-import com.ditchoom.quic.quiche.core.testing.nativeBytes
-import com.ditchoom.quic.quiche.link.ReceiveSlab
-import com.ditchoom.quic.quiche.link.channelOf
-import com.ditchoom.quic.quiche.link.LinkBatchIo
-import com.ditchoom.quic.quiche.link.jdkLinks
 import com.ditchoom.quic.quiche.core.edge.LinkedSocket
 import com.ditchoom.quic.quiche.core.edge.io
 import com.ditchoom.quic.quiche.core.edge.specOf
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
+import com.ditchoom.quic.quiche.core.testing.nativeBytes
+import com.ditchoom.quic.quiche.link.LinkBatchIo
+import com.ditchoom.quic.quiche.link.ReceiveSlab
+import com.ditchoom.quic.quiche.link.channelOf
+import com.ditchoom.quic.quiche.link.jdkLinks
 import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
@@ -51,7 +51,7 @@ class LinkBatchIoTests {
     fun aSecondSocketIsALinkOnAPortOfItsOwnAndThePromotionLeavesTheOldOneReadUntilItIsClosed() {
         val io = client(server().localAddress as InetSocketAddress)
         val first = channelOf(io.carryingWaits())
-        val firstPort = (first.localAddress as InetSocketAddress).port
+        val firstPort = ((first as java.nio.channels.NetworkChannel).localAddress as InetSocketAddress).port
         val beside = assertIs<Beside.Opened>(io.openBeside(LOOPBACK_ANY, SocketTicket(1), SocketPin.Default))
         assertNotEquals(firstPort, beside.local.port, "the second socket shares the first one's port")
         val second = channelOf(io.secondWaits())

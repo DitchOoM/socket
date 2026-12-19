@@ -16,12 +16,12 @@ import com.ditchoom.quic.quiche.core.conn.MoveAsk
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.PinBinding
+import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.binding
+import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.InterfaceKind
 import com.ditchoom.transport.NetworkBinding
-import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.udp.NwRequiredInterface
 import com.ditchoom.udp.UdpConnectException
 import com.ditchoom.udp.UdpSocket

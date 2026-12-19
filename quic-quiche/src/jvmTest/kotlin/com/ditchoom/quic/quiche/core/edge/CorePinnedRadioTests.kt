@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
@@ -29,13 +30,11 @@ import com.ditchoom.quic.quiche.core.testing.testNetStack
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.PinHandle
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.testsuite.quic.skipOnMissingNativeLib
 import com.ditchoom.transport.ApplicationProtocol
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.transport.TransportConfig
-import java.io.IOException
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -172,7 +171,12 @@ class CorePinnedRadioTests {
             val noPath =
                 try {
                     assertFailsWith<PinnedRadioUnavailableException> {
-                        connect(UNUSED_PORT, coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi)), refused.source, refusing)
+                        connect(
+                            UNUSED_PORT,
+                            coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi)),
+                            refused.source,
+                            refusing,
+                        )
                     }
                 } finally {
                     refusing.close()

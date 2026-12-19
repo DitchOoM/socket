@@ -37,7 +37,6 @@ internal expect class JdkRuntime
  */
 internal expect fun SetupLaneProof.loadNetStack(): NetStack
 
-
 /** The JDK stack's poller: NIO's selector. */
 internal expect fun jdkPoller(stack: NetStack.Jdk): Poller
 

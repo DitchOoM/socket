@@ -70,7 +70,7 @@ class QnetDatagramEngine(
     override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
 
     private fun openSocket(spec: LinkSpec): Opened {
-        if (networkOf(spec.binding) == null) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
+        if (!pinnableByQnet(spec.binding)) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
         val peering = spec.peering
         if (peering is Peering.Connected && peering.peer.family == PeerFamily.Unknown) {
@@ -130,13 +130,15 @@ sealed interface QnetEngineLoad {
     ) : QnetEngineLoad
 }
 
-/** The network handle qnet pins a socket to for [binding]: 0 for the default route, the Android handle; none for a binding qnet cannot make. */
-internal fun networkOf(binding: NetworkBinding): Long? =
+/** Whether qnet can open a socket on [binding]: on the default route, or pinned to an Android network handle. */
+internal fun pinnableByQnet(binding: NetworkBinding): Boolean =
     when (binding) {
-        is NetworkBinding.DefaultRoute -> 0L
-        is NetworkBinding.Handle -> binding.value
-        is NetworkBinding.Interface, is NetworkBinding.Kind -> null
+        is NetworkBinding.DefaultRoute, is NetworkBinding.Handle -> true
+        is NetworkBinding.Interface, is NetworkBinding.Kind -> false
     }
+
+/** The network handle qnet pins a socket to for [binding]: the Android handle, or 0 for the default route (and for a binding qnet cannot pin). */
+internal fun networkHandleOf(binding: NetworkBinding): Long = if (binding is NetworkBinding.Handle) binding.value else 0L
 
 /** What opening one socket came to. */
 internal sealed interface MadeSocket {
@@ -212,7 +214,7 @@ private fun makeSocketOn(
     try {
         block.clear()
         block.putKey(QN_SPEC_BIND, bind)
-        block.putLong(QN_SPEC_NET, networkOf(spec.binding) ?: 0L)
+        block.putLong(QN_SPEC_NET, networkHandleOf(spec.binding))
         when (val peering = spec.peering) {
             Peering.Unconnected -> Unit
             is Peering.Connected -> block.putKey(QN_SPEC_PEER, peering.peer)

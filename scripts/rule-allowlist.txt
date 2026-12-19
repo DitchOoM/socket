@@ -173,7 +173,6 @@ network-monitor/src/jvm21Main/kotlin/com/ditchoom/network/FfmRoutingSocketNetwor
 network-monitor/src/jvmMain/kotlin/com/ditchoom/network/JvmNetworkMonitorSelector.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/linuxMain/kotlin/com/ditchoom/network/LinuxNetworkMonitor.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
 outcome/src/commonMain/kotlin/com/ditchoom/outcome/Outcome.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/Ipv4Half.jvm.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JcaPeerCertificateBackend.kt|N|1|(b) OnSetupLane.run removes temp files on the setup lane: local file deletes, no peer wait
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
@@ -186,8 +185,6 @@ quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/RecvInfoLifecycleG
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/Sha256.commonJvm.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/SockAddrUtil.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/TrustAnchors.commonJvm.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketBuffers.jvm.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/link/JdkLinks.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
 quic-quiche/src/jvm21Main/kotlin/com/ditchoom/quic/quiche/FfmQuicheApi.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/jvm21Main/kotlin/com/ditchoom/quic/quiche/FfmQuicheApi.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/jvm21Main/kotlin/com/ditchoom/quic/quiche/QuicheApiLoader.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields

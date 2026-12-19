@@ -7,8 +7,8 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
-import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.InterfaceKind
+import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.nw.nw_udp_create
 import com.ditchoom.udp.nw.nw_udp_create_dont_fragment
