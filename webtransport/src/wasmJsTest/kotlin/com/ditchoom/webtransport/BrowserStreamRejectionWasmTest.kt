@@ -2,8 +2,8 @@
 
 package com.ditchoom.webtransport
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome
@@ -85,7 +85,7 @@ class BrowserStreamRejectionWasmTest {
     @Test
     fun read_sessionClosedWithNoEndWithinTheDeadline_isLostNotFinished() =
         onEventLoop {
-            val end = readEndOf(BrowserReceiveStream(rejectingReader(sessionClosedError())).read(50.milliseconds))
+            val end = readEndOf(BrowserReceiveStream(rejectingReader(sessionClosedError())).read(Deadline.Within(50.milliseconds)) { })
             assertTrue(end is End.Lost, "a rejected read is not the peer finishing: $end")
         }
 
@@ -95,7 +95,7 @@ class BrowserStreamRejectionWasmTest {
             val sessionEnd = End.PeerClosed(EndCode.None, PeerReason.None)
             val ended = CompletableDeferred<End>()
             coroutineScope {
-                val read = async { BrowserReceiveStream(rejectingReader(sessionClosedError()), ended).read() }
+                val read = async { BrowserReceiveStream(rejectingReader(sessionClosedError()), ended).read { } }
                 ended.complete(sessionEnd)
                 assertSame(sessionEnd, readEndOf(read.await()))
             }
@@ -106,7 +106,7 @@ class BrowserStreamRejectionWasmTest {
         onEventLoop {
             val sessionEnd = End.PeerClosed(EndCode.None, PeerReason.None)
             val ended = CompletableDeferred<End>().also { it.complete(sessionEnd) }
-            val end = readEndOf(BrowserReceiveStream(rejectingReader(sessionClosedError()), ended).read())
+            val end = readEndOf(BrowserReceiveStream(rejectingReader(sessionClosedError()), ended).read { })
             assertSame(sessionEnd, end)
         }
 
@@ -120,15 +120,15 @@ class BrowserStreamRejectionWasmTest {
     @Test
     fun read_doneIsTheOnlyPeerFinished() =
         onEventLoop {
-            assertTrue(readEndOf(BrowserReceiveStream(doneReader()).read()) is End.PeerFinished)
+            assertTrue(readEndOf(BrowserReceiveStream(doneReader()).read { }) is End.PeerFinished)
         }
 
     @Test
     fun read_afterAFailure_repeatsTheFailure() =
         onEventLoop {
             val stream = BrowserReceiveStream(rejectingReader(resetStreamError(487)))
-            val first = readEndOf(stream.read())
-            val second = readEndOf(stream.read())
+            val first = readEndOf(stream.read { })
+            val second = readEndOf(stream.read { })
             assertEquals(487L, ((second as End.PeerReset).code as WireCode).wire)
             assertSame(first, second)
         }
@@ -137,19 +137,19 @@ class BrowserStreamRejectionWasmTest {
     fun bidiRead_afterAFailure_repeatsTheFailureNotFinished() =
         onEventLoop {
             val stream = BrowserBidiStream(bidiOf(rejectingReader(sessionClosedError())))
-            val first = readEndOf(stream.read(50.milliseconds))
-            val second = readEndOf(stream.read(50.milliseconds))
+            val first = readEndOf(stream.read(Deadline.Within(50.milliseconds)) { })
+            val second = readEndOf(stream.read(Deadline.Within(50.milliseconds)) { })
             assertTrue(second is End.Lost, "a read after a failure repeats it: $second")
             assertSame(first, second)
         }
 
-    private fun readEndOf(read: Outcome<ReadBuffer>): End = read.fold({ error("expected an end, read bytes") }, { it as End })
+    private fun readEndOf(read: Outcome<Unit>): End = read.fold({ error("expected an end, read bytes") }, { it as End })
 
     private suspend fun writeRejectedWith(reason: JsAny) {
         BrowserSendStream(rejectingWriter(reason)).writeAvailable("x".toReadBuffer())
     }
 
-    private suspend fun readRejectedWith(reason: JsAny): Outcome<ReadBuffer> = BrowserReceiveStream(rejectingReader(reason)).read()
+    private suspend fun readRejectedWith(reason: JsAny): Outcome<Unit> = BrowserReceiveStream(rejectingReader(reason)).read { }
 }
 
 private fun onEventLoop(block: suspend () -> Unit): TestResult = recordedTest { withContext(Dispatchers.Default) { block() } }

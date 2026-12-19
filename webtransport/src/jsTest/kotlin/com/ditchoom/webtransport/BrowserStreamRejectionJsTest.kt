@@ -2,8 +2,8 @@
 
 package com.ditchoom.webtransport
 
-import com.ditchoom.io.Deadline
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.EndCode
 import com.ditchoom.outcome.Outcome

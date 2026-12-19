@@ -51,7 +51,6 @@ public final class com/ditchoom/webtransport/TransportKind : java/lang/Enum {
 
 public abstract interface class com/ditchoom/webtransport/WebTransportBidi : com/ditchoom/webtransport/WebTransportIn, com/ditchoom/webtransport/WebTransportOut {
 	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun isOpen ()Z
 }
 
 public final class com/ditchoom/webtransport/WebTransportBidi$DefaultImpls {
@@ -193,7 +192,6 @@ public final class com/ditchoom/webtransport/WebTransportFailure$TlsHandshake : 
 
 public abstract interface class com/ditchoom/webtransport/WebTransportIn : com/ditchoom/io/Resettable {
 	public abstract fun getReadPolicy ()Lcom/ditchoom/io/Deadline;
-	public abstract fun isOpen ()Z
 	public abstract fun read-lPfEYJk (Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun read-lPfEYJk$default (Lcom/ditchoom/webtransport/WebTransportIn;Lcom/ditchoom/io/Deadline;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }

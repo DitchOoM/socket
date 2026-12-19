@@ -21,15 +21,10 @@ final enum class com.ditchoom.webtransport/TransportKind : kotlin/Enum<com.ditch
 }
 
 abstract interface com.ditchoom.webtransport/WebTransportBidi : com.ditchoom.webtransport/WebTransportIn, com.ditchoom.webtransport/WebTransportOut { // com.ditchoom.webtransport/WebTransportBidi|null[0]
-    abstract val isOpen // com.ditchoom.webtransport/WebTransportBidi.isOpen|{}isOpen[0]
-        abstract fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.webtransport/WebTransportBidi.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
-
     abstract suspend fun close() // com.ditchoom.webtransport/WebTransportBidi.close|close(){}[0]
 }
 
 abstract interface com.ditchoom.webtransport/WebTransportIn : com.ditchoom.io/Resettable { // com.ditchoom.webtransport/WebTransportIn|null[0]
-    abstract val isOpen // com.ditchoom.webtransport/WebTransportIn.isOpen|{}isOpen[0]
-        abstract fun <get-isOpen>(): kotlin/Boolean // com.ditchoom.webtransport/WebTransportIn.isOpen.<get-isOpen>|<get-isOpen>(){}[0]
     abstract val readPolicy // com.ditchoom.webtransport/WebTransportIn.readPolicy|{}readPolicy[0]
         abstract fun <get-readPolicy>(): com.ditchoom.io/Deadline // com.ditchoom.webtransport/WebTransportIn.readPolicy.<get-readPolicy>|<get-readPolicy>(){}[0]
 
