@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.ArrivedHopLimit
 import com.ditchoom.io.datagram.DatagramLink
