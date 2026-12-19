@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
+import com.ditchoom.transport.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.OwnedChunks
 import com.ditchoom.leakkit.leaked

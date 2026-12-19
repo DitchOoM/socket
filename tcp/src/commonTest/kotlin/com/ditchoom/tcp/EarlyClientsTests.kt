@@ -38,13 +38,13 @@ class EarlyClientsTests {
     private class Open(
         val server: PlatformTcpListener,
         val accepted: Flow<TcpConnection>,
-        val client: TransportConfig,
+        val client: TcpConfig,
     )
 
     /** Binds loopback without collecting; null where the platform cannot terminate TLS (recorded as a skip). */
     private suspend fun open(tls: Boolean): Open? {
-        val config = if (tls) TcpConfig.server(TransportConfig.Default.leaked(), tls = testServerTls()) else TransportConfig.Default.leaked()
-        val server = PlatformTcpListener.allocate(config)
+        val config = TransportConfig.Default.leaked()
+        val server = PlatformTcpListener.allocate(TcpConfig.server(config, tls = if (tls) testServerTls() else ServerTls.Plaintext))
         if (tls && server !is TlsTerminatingServer) {
             server.close()
             recordSkip(
@@ -56,7 +56,7 @@ class EarlyClientsTests {
         }
         val accepted = server.bindLoopback()
         val base = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
-        return Open(server, accepted, if (tls) TcpConfig.client(base, tls = TlsConfig.Insecure) else base)
+        return Open(server, accepted, TcpConfig.client(base, tls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext))
     }
 
     private suspend fun Open.dial(): TcpConnection =
