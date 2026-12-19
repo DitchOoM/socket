@@ -409,7 +409,7 @@ class MulticastFabricTests {
         runTest {
             val fabric = MulticastFabric(BufferFactory.Default, scope = this)
             val e = fabric.open(addr(1))
-            assertTrue(e.capabilities.multicast)
+            assertTrue((e.capabilities[DatagramCapability.Multicast] == Support.Present))
             e.setTimeToLive(4)
             e.setOutboundInterface(MulticastInterface.ByName("lo"))
             assertFailsWith<IllegalArgumentException> { e.setTimeToLive(999) }

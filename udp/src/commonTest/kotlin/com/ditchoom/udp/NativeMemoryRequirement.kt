@@ -56,7 +56,7 @@ internal suspend fun assertNativeMemoryRequirementMatchesSendPath() {
     val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
     val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
     try {
-        val requiresNative = sender.capabilities.requiresNativeMemoryBuffers
+        val requiresNative = (sender.capabilities[DatagramCapability.SendBuffers] == BufferMemory.NativeOnly)
 
         // GC heap on every platform — see the KDoc on why this is not BufferFactory.Default.
         val payload = BufferFactory.managed().allocate(5.bytes)
@@ -68,14 +68,14 @@ internal suspend fun assertNativeMemoryRequirementMatchesSendPath() {
         if (requiresNative) {
             assertTrue(
                 outcome.isFailure,
-                "capabilities.requiresNativeMemoryBuffers is true, so a heap payload must be " +
+                "(capabilities[DatagramCapability.SendBuffers] == BufferMemory.NativeOnly) is true, so a heap payload must be " +
                     "rejected — if this send succeeded the flag is over-claiming and pushes " +
                     "consumers onto explicit-free buffers they do not need",
             )
         } else {
             assertTrue(
                 outcome.isSuccess,
-                "capabilities.requiresNativeMemoryBuffers is false, so a heap payload must send — " +
+                "(capabilities[DatagramCapability.SendBuffers] == BufferMemory.NativeOnly) is false, so a heap payload must send — " +
                     "a consumer that believed that claim would fail at transmit time: " +
                     "${outcome.exceptionOrNull()}",
             )

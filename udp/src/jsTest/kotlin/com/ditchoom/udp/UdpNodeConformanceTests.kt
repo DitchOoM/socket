@@ -189,16 +189,16 @@ class UdpNodeConformanceTests {
         udpTest {
             val caps = bind().capabilities
             // Node `dgram` exposes only setTTL — hopLimitSend is the sole supported knob.
-            assertTrue(caps.hopLimitSend, "dgram.setTTL should be supported")
+            assertTrue((caps[DatagramCapability.HopLimitSend] == Support.Present), "dgram.setTTL should be supported")
             // Everything else is absent (§7.1 Node column): no ECN/DSCP/DF send, no recv ancillary data.
-            assertFalse(caps.ecnSend)
-            assertFalse(caps.ecnReceive)
-            assertFalse(caps.dscpSend)
-            assertFalse(caps.dontFragment)
-            assertFalse(caps.hopLimitReceive)
-            assertFalse(caps.localAddressReceive)
-            assertFalse(caps.sourceAddressSelect)
-            assertFalse(caps.multicast)
+            assertFalse((caps[DatagramCapability.EcnSend] == Support.Present))
+            assertFalse((caps[DatagramCapability.EcnReceive] == Support.Present))
+            assertFalse((caps[DatagramCapability.DscpSend] == Support.Present))
+            assertFalse((caps[DatagramCapability.DontFragment] == Support.Present))
+            assertFalse((caps[DatagramCapability.HopLimitReceive] == Support.Present))
+            assertFalse((caps[DatagramCapability.LocalAddressReceive] == Support.Present))
+            assertFalse((caps[DatagramCapability.SourceAddressSelect] == Support.Present))
+            assertFalse((caps[DatagramCapability.Multicast] == Support.Present))
         }
 
     @Test
@@ -209,13 +209,13 @@ class UdpNodeConformanceTests {
             b.send(
                 payload("cp"),
                 to = a.addr(),
-                options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = 55, fromLocal = b.addr()),
+                options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = HopLimitPreference.Hops(55), source = SourceAddress.From(b.addr())),
             )
             val caps = a.capabilities
             val d = assertIs<DatagramReadResult.Received>(a.recv()).datagram
-            if (!caps.ecnReceive) assertEquals(Ecn.Unknown, d.ecn)
-            if (!caps.hopLimitReceive) assertFalse(d.hopLimit.isKnown)
-            if (!caps.localAddressReceive) assertFalse(d.localAddress.isKnown)
+            if (!(caps[DatagramCapability.EcnReceive] == Support.Present)) assertEquals(Ecn.Unknown, d.ecn)
+            if (!(caps[DatagramCapability.HopLimitReceive] == Support.Present)) assertFalse(d.hopLimit.isKnown)
+            if (!(caps[DatagramCapability.LocalAddressReceive] == Support.Present)) assertFalse(d.localAddress.fold({ true }, { false }))
         }
 
     @Test
@@ -228,7 +228,7 @@ class UdpNodeConformanceTests {
             b.send(
                 payload("opts"),
                 to = a.addr(),
-                options = DatagramSendOptions(ecn = EcnPreference.Ect0, dscp = 46, dontFragment = true, hopLimit = 10),
+                options = DatagramSendOptions(ecn = EcnPreference.Ect0, dscp = Dscp.Code(46), fragmentation = Fragmentation.DontFragment, hopLimit = HopLimitPreference.Hops(10)),
             )
             assertEquals("opts", a.recv().text())
         }

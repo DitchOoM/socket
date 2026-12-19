@@ -76,7 +76,7 @@ class DatagramValueClassAllocationTest {
                         hopLimit = HopLimit.of(i % 256),
                     )
                 blackhole += d.hopLimit.value.toLong()
-                if (d.localAddress.isKnown) blackhole++
+                if (d.localAddress.fold({ true }, { false })) blackhole++
             }
         }
 
@@ -96,7 +96,7 @@ class DatagramValueClassAllocationTest {
                         hopLimit = HopLimit.Unknown,
                     )
                 if (d.hopLimit.isKnown) blackhole++
-                if (d.localAddress.isKnown) blackhole++
+                if (d.localAddress.fold({ true }, { false })) blackhole++
             }
         }
 

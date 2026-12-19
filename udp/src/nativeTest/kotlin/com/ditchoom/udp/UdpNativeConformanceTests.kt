@@ -192,13 +192,13 @@ class UdpNativeConformanceTests {
             b.send(
                 payload("cp"),
                 to = a.addr(),
-                options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = 55, fromLocal = b.addr()),
+                options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = HopLimitPreference.Hops(55), source = SourceAddress.From(b.addr())),
             )
             val caps = a.capabilities
             val d = assertIs<DatagramReadResult.Received>(a.recv()).datagram
-            if (!caps.ecnReceive) assertEquals(Ecn.Unknown, d.ecn)
-            if (!caps.hopLimitReceive) assertFalse(d.hopLimit.isKnown)
-            if (!caps.localAddressReceive) assertFalse(d.localAddress.isKnown)
+            if (!(caps[DatagramCapability.EcnReceive] == Support.Present)) assertEquals(Ecn.Unknown, d.ecn)
+            if (!(caps[DatagramCapability.HopLimitReceive] == Support.Present)) assertFalse(d.hopLimit.isKnown)
+            if (!(caps[DatagramCapability.LocalAddressReceive] == Support.Present)) assertFalse(d.localAddress.fold({ true }, { false }))
         }
 
     @Test
@@ -209,7 +209,7 @@ class UdpNativeConformanceTests {
             b.send(
                 payload("opts"),
                 to = a.addr(),
-                options = DatagramSendOptions(ecn = EcnPreference.Ect0, dscp = 46, dontFragment = true, hopLimit = 10),
+                options = DatagramSendOptions(ecn = EcnPreference.Ect0, dscp = Dscp.Code(46), fragmentation = Fragmentation.DontFragment, hopLimit = HopLimitPreference.Hops(10)),
             )
             assertEquals("opts", a.recv().text())
         }

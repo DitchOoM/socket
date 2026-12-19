@@ -241,20 +241,19 @@ class DatagramChannelConformanceTests {
             val opts =
                 DatagramSendOptions(
                     ecn = EcnPreference.Ect0,
-                    hopLimit = 55,
-                    fromLocal = addrB,
-                )
+                    hopLimit = HopLimitPreference.Hops(55),
+                    source = SourceAddress.From(addrB))
             b.send(payload("cp"), to = addrA, options = opts)
             val d = assertIs<DatagramReadResult.Received>(a.receive()).datagram
 
-            if (net.capabilities.ecnSend && net.capabilities.ecnReceive) {
+            if ((net.capabilities[DatagramCapability.EcnSend] == Support.Present) && (net.capabilities[DatagramCapability.EcnReceive] == Support.Present)) {
                 assertEquals(Ecn.Ect0, d.ecn)
             }
-            if (net.capabilities.hopLimitSend && net.capabilities.hopLimitReceive) {
+            if ((net.capabilities[DatagramCapability.HopLimitSend] == Support.Present) && (net.capabilities[DatagramCapability.HopLimitReceive] == Support.Present)) {
                 assertEquals(55, d.hopLimit.value)
                 assertEquals(HopLimit.of(55), d.hopLimit)
             }
-            if (net.capabilities.localAddressReceive) {
+            if ((net.capabilities[DatagramCapability.LocalAddressReceive] == Support.Present)) {
                 assertEquals(addrB, d.localAddress.orNull())
                 assertEquals(LocalAddress.of(addrB), d.localAddress)
             }
@@ -269,13 +268,13 @@ class DatagramChannelConformanceTests {
             b.send(
                 payload("cp"),
                 to = addrA,
-                options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = 55, fromLocal = addrB),
+                options = DatagramSendOptions(ecn = EcnPreference.Ect0, hopLimit = HopLimitPreference.Hops(55), source = SourceAddress.From(addrB)),
             )
             val d = assertIs<DatagramReadResult.Received>(a.receive()).datagram
             // Absent read capabilities → typed absent states, never fabricated values.
             assertEquals(Ecn.Unknown, d.ecn)
             assertFalse(d.hopLimit.isKnown)
-            assertFalse(d.localAddress.isKnown)
+            assertFalse(d.localAddress.fold({ true }, { false }))
         }
 
     @Test
@@ -283,8 +282,8 @@ class DatagramChannelConformanceTests {
         runTest {
             // Correctness-critical: an endpoint that can't set DF must advertise it absent, so a
             // consumer (quiche) holds its MTU floor instead of mis-fragmenting.
-            assertFalse(MemoryDatagramNetwork(DatagramCapabilities.None).capabilities.dontFragment)
-            assertTrue(MemoryDatagramNetwork(FullMemoryCapabilities).capabilities.dontFragment)
+            assertFalse(MemoryDatagramNetwork(DatagramCapabilities.None).(capabilities[DatagramCapability.DontFragment] == Support.Present))
+            assertTrue(MemoryDatagramNetwork(FullMemoryCapabilities).(capabilities[DatagramCapability.DontFragment] == Support.Present))
         }
 
     @Test
@@ -295,7 +294,7 @@ class DatagramChannelConformanceTests {
             // Defaulted false, so an endpoint that doesn't need a raw address says nothing.
             assertFalse(DatagramCapabilities.None.requiresNativeMemoryBuffers)
             // Full control-plane capability does not imply the requirement: an in-memory send copies.
-            assertFalse(MemoryDatagramNetwork(FullMemoryCapabilities).capabilities.requiresNativeMemoryBuffers)
+            assertFalse(MemoryDatagramNetwork(FullMemoryCapabilities).(capabilities[DatagramCapability.SendBuffers] == BufferMemory.NativeOnly))
             // ...and the requirement does not imply any control-plane capability either.
             val rawAddressOnly = DatagramCapabilities(requiresNativeMemoryBuffers = true)
             assertTrue(rawAddressOnly.requiresNativeMemoryBuffers)

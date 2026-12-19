@@ -56,9 +56,9 @@ class IoUringConcurrentSendersKeepTheirOptionsTests {
                 val receiver = boundLoopbackIoUringChannel()
                 try {
                     val to = receiver.channel.localAddress
-                    val a = async(Dispatchers.Default) { sender.channel.send(payload("A"), to, DatagramSendOptions(hopLimit = 7)) }
+                    val a = async(Dispatchers.Default) { sender.channel.send(payload("A"), to, DatagramSendOptions(hopLimit = HopLimitPreference.Hops(7))) }
                     firstParked.await()
-                    val b = async(Dispatchers.Default) { sender.channel.send(payload("B"), to, DatagramSendOptions(hopLimit = 9)) }
+                    val b = async(Dispatchers.Default) { sender.channel.send(payload("B"), to, DatagramSendOptions(hopLimit = HopLimitPreference.Hops(9))) }
                     // B may finish while A is parked, or wait for it; either is correct.
                     withTimeoutOrNull(500) { b.await() }
                     release.complete(Unit)
