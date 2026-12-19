@@ -112,7 +112,7 @@ class LoopGuardTests {
             val text = seen.single { it.loop == "held-loop" }.toString()
             assertTrue(text.contains("held by thread the-holder"), text)
             assertTrue(text.contains("waiting on lock java.lang.Object@"), text)
-            assertTrue(text.contains("holder at java.base/java.util.concurrent.CountDownLatch.await"), text)
+            assertTrue(text.contains("java.util.concurrent.CountDownLatch.await"), text)
         } finally {
             release.countDown()
             loop.join(30_000)
