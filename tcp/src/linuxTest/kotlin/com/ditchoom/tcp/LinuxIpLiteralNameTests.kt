@@ -2,14 +2,14 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
-import com.ditchoom.io.write
-import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
+import com.ditchoom.buffer.writeText
+import com.ditchoom.io.write
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.SSLSocketException
+import com.ditchoom.transport.orThrow
 import com.ditchoom.transport.readString
 import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.HostnameCheck
