@@ -47,7 +47,7 @@ class FactPrivacyTests {
             ConnectFailed(closedWithText, timing, at),
             Ended(threw, totals, 1.seconds, at),
             Ended(closedWithText, totals, 1.seconds, at),
-            HandshakeRefused(443, SSLHandshakeFailedException("handshake refused: $marker"), at),
+            HandshakeRefused(443, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("handshake refused: $marker"))), at),
             Defect(IllegalStateException("token=$marker"), at),
             StillWaiting(WaitKind.Close, 2.seconds, at),
             StepHeld(StepSite.Unnamed, 3.seconds, 1.seconds, at),
@@ -123,7 +123,7 @@ class FactPrivacyTests {
 
     @Test
     fun aRefusedHandshakeInProductionNamesItsTypedPartsAndTheSizeOfItsMessage() {
-        val fact = HandshakeRefused(443, SSLHandshakeFailedException("handshake refused: $marker"), at)
+        val fact = HandshakeRefused(443, SSLHandshakeFailedException(TlsFault.Platform(PlatformDetail.Text("handshake refused: $marker"))), at)
         assertEquals(
             "Warning tcp#1 HandshakeRefused(remotePort=443, failure=SSLHandshakeFailedException(reason=TlsHandshake, message=<31 B>))",
             Disclosure.Default.print(fact),

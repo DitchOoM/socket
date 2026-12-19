@@ -143,7 +143,7 @@ class WrapJvmExceptionTests {
 
     @Test
     fun sslHandshakeException_mapsToSSLHandshakeFailedException() {
-        val original = javax.net.ssl.SSLHandshakeException(TlsFault.Platform(PlatformDetail.Text("certificate expired")))
+        val original = javax.net.ssl.SSLHandshakeException("certificate expired")
         val result = wrapJvmException(original)
         assertIs<SSLHandshakeFailedException>(result)
         assertTrue(result.message.contains("certificate expired"))

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.TlsFault
 import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.address.Backlog
@@ -103,7 +104,7 @@ class AcceptedConnectionFailureTests {
                 SocketConnectionException.Other(
                     ConnectionFailureReason.DescriptorsExhausted(descriptorExhaustion(DescriptorTable.Process)),
                     Dialed.Target(Dial("localhost", 7000)),
-                    "no descriptor left",
+                    PlatformDetail.Text("no descriptor left"),
                 )
             val thrown =
                 assertFailsWith<SocketConnectionException.Other> {

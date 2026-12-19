@@ -26,7 +26,7 @@ private fun Failure.asClosedException(): SocketException =
     when (this) {
         End.PeerFinished -> SocketClosedException.EndOfStream()
         is End.PeerReset -> SocketClosedException.ConnectionReset()
-        is End -> SocketClosedException.General(ClosedFault.Ended(this))
+        is End -> SocketClosedException.General(ClosedFault.Answered(this))
         else -> SocketIOException(IoFault.StreamFailed(this))
     }
 

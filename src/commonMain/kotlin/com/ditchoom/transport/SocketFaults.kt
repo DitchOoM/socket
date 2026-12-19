@@ -2,7 +2,6 @@ package com.ditchoom.transport
 
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
 import kotlin.time.Duration
 
@@ -56,11 +55,11 @@ sealed interface ClosedFault {
         override fun describe() = "A write was cancelled with its bytes in flight: the socket closed"
     }
 
-    /** The stream ended as [end] says. */
-    data class Ended(
-        val end: End,
+    /** A read or write answered [failure]. */
+    data class Answered(
+        val failure: Failure,
     ) : ClosedFault {
-        override fun describe() = "The stream ended: $end"
+        override fun describe() = "The operation answered $failure"
     }
 
     /** The platform closed the socket and said [detail]. */

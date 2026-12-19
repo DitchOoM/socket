@@ -5,6 +5,7 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.transport.ClosedFault
 import com.ditchoom.transport.SocketClosedException
 import kotlin.time.Duration
 
@@ -17,6 +18,6 @@ suspend fun TcpConnection.readText(deadline: Duration): String =
         throw when (why) {
             End.PeerFinished -> SocketClosedException.EndOfStream()
             is End.PeerReset -> SocketClosedException.ConnectionReset()
-            else -> SocketClosedException.General("A read answered $why")
+            else -> SocketClosedException.General(ClosedFault.Answered(why))
         }
     }

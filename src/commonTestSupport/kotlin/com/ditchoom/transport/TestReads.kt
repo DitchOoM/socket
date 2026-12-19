@@ -39,7 +39,7 @@ suspend fun ByteIn.readBuffer(deadline: Duration = defaultDeadline()): PlatformB
             is End.PeerReset -> throw SocketClosedException.ConnectionReset()
             is DeadlinePassed -> throw SocketTimeoutException(TimeoutContext.Read(deadline), LocalStall.Unsupported)
             is End.WeClosed -> throw LocalCloseEndedRead(why)
-            else -> throw SocketClosedException.General(ClosedFault.Ended(why))
+            else -> throw SocketClosedException.General(ClosedFault.Answered(why))
         }
     }
 
