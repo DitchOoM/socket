@@ -6,15 +6,18 @@ import org.junit.Assume.assumeTrue
 import kotlin.test.Test
 
 /**
- * The proof that [PoolOutListener] fails a class that leaves more than [PoolOutListener.CLASS_LIMIT] runs of the I/O pool out: with `-PpoolOutPlant` this class
- * takes one more than the limit and keeps them, and the run of `:quic-quiche:jvmTest` fails naming this class and the count. Without the flag the test
- * is skipped, so the suite is green.
+ * The proof that [PoolOutListener] fails a leak. With `-PpoolOutPlant` this class takes one more than [PoolOutListener.CLASS_LIMIT]
+ * runs of the I/O pool and keeps them, and the run of `:quic-quiche:jvmTest` fails naming this class and the count. With
+ * `-PpoolOutPlant=3` it keeps three: under the class limit, so only the end-of-run check ([EndOfRun]) fails the run, saying how many
+ * runs it ended with above the resident ones. Without the flag the test is skipped, so the suite is green.
  */
 class PoolOutPlantedLeakTests {
     @Test
     fun aPlantedLeakFailsTheRunByTheNameOfItsClass() {
         assumeTrue("planted only with -PpoolOutPlant", System.getProperty("quiche.poolOut.plant") == "true")
-        kept = List(PoolOutListener.CLASS_LIMIT + 1) { BufferPool.io.allocate(64.bytes) }
+        // `-PpoolOutPlant=<n>` plants n runs: a few, under the class limit, are what only the end-of-run check ([EndOfRun]) catches.
+        val runs = System.getProperty("quiche.poolOut.plant.runs")?.toIntOrNull() ?: (PoolOutListener.CLASS_LIMIT + 1)
+        kept = List(runs) { BufferPool.io.allocate(64.bytes) }
     }
 
     private companion object {
