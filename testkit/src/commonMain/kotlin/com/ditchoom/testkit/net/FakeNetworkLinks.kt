@@ -11,7 +11,7 @@ import com.ditchoom.transport.ListenerNotBound
 import com.ditchoom.address.Port
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Dialed
-import com.ditchoom.address.Dial
+import com.ditchoom.address.Dial as DialTo
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Backlog
 import com.ditchoom.buffer.ReadBuffer
@@ -176,7 +176,7 @@ internal class NetSocket private constructor(
     var local: Int = 0
     var remote: Int = 0
 
-    override suspend fun open(to: Dial) {
+    override suspend fun open(to: DialTo) {
         net.dial(this, currentHost(), to, config)
     }
 
@@ -222,7 +222,7 @@ internal class NetServer(
         if (!net.bound(here, chosen, made)) {
             throw SocketConnectionException.Other(
                 ConnectionFailureReason.Unknown("address in use"),
-                Dialed.Target(Dial.loopback(Port(chosen))),
+                Dialed.Target(DialTo.loopback(Port(chosen))),
                 "$here:$chosen is already bound on the fake network.",
             )
         }

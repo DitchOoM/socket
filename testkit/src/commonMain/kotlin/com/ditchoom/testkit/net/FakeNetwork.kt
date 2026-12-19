@@ -11,7 +11,7 @@ package com.ditchoom.testkit.net
 import com.ditchoom.transport.Unresolved
 import com.ditchoom.address.Host
 import com.ditchoom.address.Dialed
-import com.ditchoom.address.Dial
+import com.ditchoom.address.Dial as DialTo
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.network.InternetAccess
@@ -234,7 +234,7 @@ class FakeNetwork(
     internal suspend fun dial(
         client: NetSocket,
         from: String,
-        to: Dial,
+        to: DialTo,
         config: TransportConfig,
     ) {
         val host = to.identity.certificateHost
