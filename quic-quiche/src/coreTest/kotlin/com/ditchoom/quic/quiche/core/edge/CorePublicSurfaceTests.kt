@@ -246,16 +246,9 @@ class CorePublicSurfaceTests {
         recordedBlocking {
             withCoreServer(onConnection = { core ->
                 val connection = core.public()
-                // The close comes only once the whole payload is in: quiche sends no ACK inside a close, so a close that
-                // overtook the last datagrams would leave the client's tail unacknowledged, and its report Incomplete.
-                connection.handleStreams {
-                    var seen = 0
-                    val receive = if (this is QuicStream) this.receive else this as QuicReceiveStream
-                    receive.seam.readEach {
-                        seen += it.remaining()
-                        if (seen == PAYLOAD) connection.abort(QuicError.ApplicationError(CLOSE_CODE))
-                    }
-                }
+                // The close comes on the first arrival; what the client's close then reports depends on whether the
+                // server's ACKs got there first, so that report is pinned in PeerAbortReportVirtualTests, not here.
+                connection.handleStreams { connection.abort(QuicError.ApplicationError(CLOSE_CODE)) }
             }) { server ->
                 val client = connect(server.port)
                 val (send, receive) = client.openStream().orFail()
@@ -267,7 +260,7 @@ class CorePublicSurfaceTests {
                 assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(refused.end)
                 assertSame<StreamWrite>(refused, send.seam.writeEnd())
                 assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(withTimeout(WAIT) { client.awaitEnd() })
-                assertEquals(ShutdownReport.Clean, client.close())
+                client.close()
                 val notOpened = client.openStream().fold({ throw AssertionError("opened on an ended connection") }, { it })
                 assertIs<QuicConnectionEnd.ByASide.ByPeerApplication>(assertIs<StreamOpen.NotOpened.ConnectionEnded>(notOpened).end)
                 var ran = 0
