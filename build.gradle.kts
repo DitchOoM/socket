@@ -724,14 +724,19 @@ allprojects {
 // `manifest.jsonl`. quic-quiche lists a listener of its own (it adds the QUIC layer and the leak kit's naming). A task that measures the
 // production path (the allocation and timing gates, Lincheck) keeps no ring (`core.flight.ring=off`, below), and still writes the failure
 // and thread files. CI fails a lane whose failed test has no bundle (.github/scripts/evidence-gap.sh).
-val evidenceModules = setOf("tcp", "udp", "io", "io-loop", "tcp-natives", "udp-natives", "http", "http3")
+val evidenceModules =
+    setOf(
+        "tcp", "udp", "io", "io-loop", "tcp-natives", "udp-natives", "http", "http1", "http2", "http3", "http-core",
+        "network-monitor", "transport-network", "webtransport", "file", "testsuite", "testkit",
+    )
 allprojects {
     if (this != rootProject && name !in evidenceModules) return@allprojects
     pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
         extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension> {
             sourceSets.matching { it.name == "jvmTest" }.configureEach {
                 dependencies {
-                    implementation(project(":testkit"))
+                    // testkit's own tests list the listener from the module they test.
+                    if (project.name != "testkit") implementation(project(":testkit"))
                     implementation("org.junit.platform:junit-platform-launcher:1.11.4")
                     // JUnit 4 tests run on the Platform through the vintage engine; kotlin.test keeps its JUnit 4 flavour for them.
                     runtimeOnly("org.junit.vintage:junit-vintage-engine:5.11.4")
