@@ -20,13 +20,13 @@ import com.ditchoom.transport.TransportFailure
  * ```
  *
  * - a non-empty buffer  → the buffer
- * - an empty buffer / [SocketClosedException.EndOfStream] (the peer's graceful close) → [End.PeerFinished]
- * - [SocketClosedException.ConnectionReset] → [End.PeerReset]
+ * - an empty buffer / [TransportFailure.Closed.EndOfStream] (the peer's graceful close) → [End.PeerFinished]
+ * - [TransportFailure.Closed.ConnectionReset] → [End.PeerReset]
  * - a read deadline that passed → `DeadlinePassed`, the stream still open
- * - any other [SocketClosedException] is thrown as it is ([SocketClosedException.EndUnconfirmed] for a TLS stream cut short).
+ * - any other [TransportFailure.Closed] is thrown as it is ([TransportFailure.Closed.EndUnconfirmed] for a TLS stream cut short).
  *
  * [End.PeerFinished] promises the peer closed gracefully. A read cut short by this side's own close
- * ([SocketClosedException.General]), a broken pipe, or a transport's typed close are not that, and
+ * ([ClosedFault]), a broken pipe, or a transport's typed close are not that, and
  * reporting them as `End` let a caller take a failed connection for a finished exchange.
  */
 internal suspend inline fun translateRead(read: () -> ReadBuffer): Outcome<ReadBuffer> =
@@ -39,12 +39,10 @@ internal suspend inline fun translateRead(read: () -> ReadBuffer): Outcome<ReadB
             Outcome.ok(buffer)
         }
     } catch (thrown: TransportException) {
-        if (thrown.failure !is TransportFailure.Closed.ConnectionReset) throw thrown
-        Outcome.failed(LinkFailures.peerReset)
-    } catch (thrown: TransportException) {
-        if (thrown.failure !is TransportFailure.Closed.EndOfStream) throw thrown
-        Outcome.failed(End.PeerFinished)
-    } catch (expired: TransportException) {
-        if (expired.failure !is TransportFailure.Timeout) throw expired
-        if (expired.context is TimeoutContext.Read) Outcome.failed(LinkFailures.deadline) else throw expired
+        when (thrown.failure) {
+            is TransportFailure.Closed.ConnectionReset -> Outcome.failed(LinkFailures.peerReset)
+            TransportFailure.Closed.EndOfStream -> Outcome.failed(End.PeerFinished)
+            is TransportFailure.Timeout.Read -> Outcome.failed(LinkFailures.deadline)
+            else -> throw thrown
+        }
     }

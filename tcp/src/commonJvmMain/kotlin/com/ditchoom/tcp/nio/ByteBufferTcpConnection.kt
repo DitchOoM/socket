@@ -235,9 +235,9 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     /**
      * What a read that saw end of stream failed with. Closing shuts the input down first, which ends a parked
      * read exactly as a peer's FIN does; the state is set before that shutdown, so only a FIN that arrived
-     * while the socket was still open is [SocketClosedException.EndOfStream].
+     * while the socket was still open is [TransportFailure.Closed.EndOfStream].
      */
-    internal fun endOfStream(): SocketClosedException =
+    internal fun endOfStream(): TransportException =
         when (closeState.get()) {
             CloseState.Open -> TransportException(TransportFailure.Closed.EndOfStream)
             CloseState.Closing, CloseState.Closed -> TransportException(ClosedFault.ClosedDuring(SocketOperation.Read))

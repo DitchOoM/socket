@@ -151,7 +151,7 @@ internal class JvmTlsHandler(
         }
 
     /** A refused chain as this end's typed rejection, or null when [failure] is not one. */
-    private suspend fun refusedChain(failure: Throwable): SSLSocketException? =
+    private suspend fun refusedChain(failure: Throwable): TransportException? =
         when (side) {
             is TlsSide.Client -> chainRejection(failure, side.host)
             is TlsSide.Server -> clientChainRejection(failure, side.tls.clientTrust)
@@ -161,7 +161,7 @@ internal class JvmTlsHandler(
     private suspend fun clientChainRejection(
         failure: Throwable,
         clientTrust: TrustStoreUsed?,
-    ): ClientCertificateRejectedException? {
+    ): TransportException? {
         val causes = generateSequence(failure) { it.cause?.takeIf { next -> next !== it } }.take(MAX_CAUSES)
         if (causes.any { it.message?.contains("Empty client certificate chain", ignoreCase = true) == true }) {
             return TransportException(
@@ -199,7 +199,7 @@ internal class JvmTlsHandler(
      * [failure] as the server's `no_application_protocol` alert (RFC 7301 §3.2), or null when it is another
      * failure. JSSE and Conscrypt type no alert, so the alert's name in their message is what tells it apart.
      */
-    private fun alpnRefusal(failure: Throwable): NoApplicationProtocolException? {
+    private fun alpnRefusal(failure: Throwable): TransportException? {
         var cause: Throwable? = failure
         while (cause != null) {
             if (cause.message?.contains("no_application_protocol", ignoreCase = true) == true ||
@@ -219,11 +219,11 @@ internal class JvmTlsHandler(
     private suspend fun chainRejection(
         failure: Throwable,
         host: Host,
-    ): ServerCertificateRejectedException? =
+    ): TransportException? =
         withContext(Dispatchers.IO) {
             JvmChainRejection
                 .of(failure, host.toString())
-                ?.let(::ServerCertificateRejectedException)
+                ?.let { TransportException(TransportFailure.Tls.ServerCertificateRejected(it), failure) }
         }
 
     private fun negotiation(): ProtocolNegotiation =

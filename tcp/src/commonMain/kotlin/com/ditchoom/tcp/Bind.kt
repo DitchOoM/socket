@@ -10,10 +10,13 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.DescriptorBudget
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.IoFault
 import com.ditchoom.transport.NotBound
 import com.ditchoom.transport.OnThrow
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -85,7 +88,10 @@ internal suspend fun ConnectionScope.bindOn(
             throw e
         } catch (e: Throwable) {
             withContext(NonCancellable) { server.close() }
-            return Outcome.failed(NotBound(at, (e as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(e.toString())))
+            return Outcome.failed(NotBound(
+                    at,
+                    (e as? TransportException)?.failure ?: TransportFailure.Connect.Unclassified(Dialed.Target(at.dial()), PlatformDetail.Text(e.toString())),
+                ),)
         }
     if (reach === Reach.Os) {
         budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port().number))

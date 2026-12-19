@@ -41,10 +41,9 @@ internal fun wrapJvmException(
     if (ex is java.io.IOException) {
         val read = descriptorErrnoOf(ex)
         if (read is DescriptorErrno.Exhausted) {
-            val reason = ConnectionFailureReason.DescriptorsExhausted(read.exhaustion)
-            val text = "${ex.message}: ${read.exhaustion.description}"
-            return reasonFailure(context, reason, PlatformDetail.Text(text), ex) {
-                SocketConnectionException.Other(reason, it, PlatformDetail.Text(text), ex)
+            val detail = PlatformDetail.Text("${ex.message}: ${read.exhaustion.description}")
+            return reasonFailure(context, TransportFailure.Resource.DescriptorsExhausted(read.exhaustion, detail), ex) {
+                TransportException(TransportFailure.Connect.DescriptorsExhausted(it, read.exhaustion, detail), ex)
             }
         }
     }
@@ -64,9 +63,8 @@ internal fun wrapJvmException(
                     ) }
                 msg.contains("timed out") || msg.contains("timeout") ->
                     connectFailure(context, PlatformDetail.of(ex.message), ex) {
-                        com.ditchoom.transport.SocketTimeoutException(
-                            TimeoutContext.Platform(PlatformDetail.Text("Connection timed out: $it")),
-                            LocalStall.Unsupported,
+                        TransportException(
+                            TransportFailure.Timeout.Platform(PlatformDetail.Text("Connection timed out: $it"), LocalStall.Unsupported),
                             ex,
                         )
                     }
@@ -76,9 +74,8 @@ internal fun wrapJvmException(
         }
         is UnknownHostException -> unknownHostOf(context, ex)
         is SocketTimeoutException ->
-            com.ditchoom.transport.SocketTimeoutException(
-                TimeoutContext.Platform(PlatformDetail.of(ex.message)),
-                LocalStall.Unsupported,
+            TransportException(
+                TransportFailure.Timeout.Platform(PlatformDetail.of(ex.message), LocalStall.Unsupported),
                 ex,
             )
         is AsynchronousCloseException ->
@@ -88,8 +85,7 @@ internal fun wrapJvmException(
         is OutOfMemoryError ->
             reasonFailure(
                 context,
-                ConnectionFailureReason.OutOfMemory,
-                PlatformDetail.of(ex.message),
+                TransportFailure.Resource.OutOfMemory(PlatformDetail.of(ex.message)),
                 ex,
             ) {
                 TransportException(
@@ -101,10 +97,13 @@ internal fun wrapJvmException(
             // Distinguish a certificate rejection from a generic handshake failure: JSSE
             // surfaces cert problems as an SSLHandshakeException whose cause chain holds a
             // CertificateException / CertPathValidatorException, or whose message names the cert path.
-            SSLHandshakeFailedException(
-                TlsFault.Platform(PlatformDetail.of(ex.message)),
+            TransportException(
+                if (isCertificateFailure(ex)) {
+                    TlsFault.CertificateInvalid(PlatformDetail.of(ex.message))
+                } else {
+                    TlsFault.HandshakeFailed(PlatformDetail.of(ex.message))
+                },
                 ex,
-                reason = if (isCertificateFailure(ex)) ConnectionFailureReason.TlsBadCertificate else ConnectionFailureReason.TlsHandshake,
             )
         is javax.net.ssl.SSLException ->
             TransportException(TlsFault.Platform(PlatformDetail.of(ex.message)), ex)
@@ -154,12 +153,7 @@ private fun unknownHostOf(
             when (val target = context.dialed.dial.identity) {
                 is Host.Name -> TransportException(TransportFailure.UnknownHost.NoAddress(target), ex)
                 is Host.Literal ->
-                    SocketConnectionException.Other(
-                        ConnectionFailureReason.UnknownHost,
-                        context.dialed,
-                        PlatformDetail.of(ex.message),
-                        ex,
-                    )
+                    TransportException(TransportFailure.Connect.Unclassified(context.dialed, PlatformDetail.of(ex.message)), ex)
             }
         WhileDialing.Not -> TransportException(IoFault.Platform(PlatformDetail.of(ex.message)), ex)
     }
@@ -190,7 +184,7 @@ private fun unreachableOf(
 
 /**
  * True if [ex]'s cause chain (or message) indicates a certificate-validation failure rather than a
- * generic handshake failure — used to pick [ConnectionFailureReason.TlsBadCertificate].
+ * generic handshake failure — used to pick [TlsFault.CertificateInvalid].
  */
 private fun isCertificateFailure(ex: Throwable): Boolean {
     var cur: Throwable? = ex
