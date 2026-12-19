@@ -162,6 +162,34 @@ public final class com/ditchoom/trace/HandOffReport {
 	public static synthetic fun of$default (Lcom/ditchoom/trace/HandOffReport;Ljava/util/List;IILjava/lang/Object;)Ljava/lang/String;
 }
 
+public abstract interface class com/ditchoom/trace/HandOffTag {
+	public static final field Companion Lcom/ditchoom/trace/HandOffTag$Companion;
+	public static final field UNKNOWN_TEXT Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/HandOffTag$Companion {
+	public static final field UNKNOWN_TEXT Ljava/lang/String;
+	public final fun of (Ljava/lang/String;)Lcom/ditchoom/trace/HandOffTag;
+}
+
+public final class com/ditchoom/trace/HandOffTag$Known : com/ditchoom/trace/HandOffTag {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/trace/HandOffTag$Known;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/HandOffTag$Known;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/HandOffTag$Known;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHex ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/HandOffTag$Unknown : com/ditchoom/trace/HandOffTag {
+	public static final field INSTANCE Lcom/ditchoom/trace/HandOffTag$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/trace/KeepStart {
 }
 
@@ -515,7 +543,1158 @@ public final class com/ditchoom/trace/StartedLoop : com/ditchoom/trace/KeptRecor
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/trace/TraceDirection : java/lang/Enum {
+	public static final field In Lcom/ditchoom/trace/TraceDirection;
+	public static final field Out Lcom/ditchoom/trace/TraceDirection;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/trace/TraceDirection;
+	public static fun values ()[Lcom/ditchoom/trace/TraceDirection;
+}
+
+public abstract interface class com/ditchoom/trace/TraceEvent {
+	public static final field Companion Lcom/ditchoom/trace/TraceEvent$Companion;
+	public abstract fun getAt-UwyO8pc ()J
+	public fun isInput ()Z
+}
+
+public final class com/ditchoom/trace/TraceEvent$AcksAtClose : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun component6 ()J
+	public final fun component7 ()J
+	public final fun copy-ABIMYHs (JLjava/lang/String;Ljava/lang/String;JJJJ)Lcom/ditchoom/trace/TraceEvent$AcksAtClose;
+	public static synthetic fun copy-ABIMYHs$default (Lcom/ditchoom/trace/TraceEvent$AcksAtClose;JLjava/lang/String;Ljava/lang/String;JJJJILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$AcksAtClose;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAckInClose ()Ljava/lang/String;
+	public fun getAt-UwyO8pc ()J
+	public final fun getBytesAcked ()J
+	public final fun getPacketNumbers ()Ljava/lang/String;
+	public final fun getPacketsLost ()J
+	public final fun getPacketsReceived ()J
+	public final fun getPacketsSent ()J
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$CloseAsked : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun copy-KLykuaI (JLjava/lang/String;J)Lcom/ditchoom/trace/TraceEvent$CloseAsked;
+	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/trace/TraceEvent$CloseAsked;JLjava/lang/String;JILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$CloseAsked;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getCode ()J
+	public final fun getSpace ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Companion {
+	public final fun parse (Ljava/lang/String;)Lcom/ditchoom/trace/TraceEvent;
+	public final fun parseAll (Ljava/lang/String;)Ljava/util/List;
+	public final fun parseAll (Ljava/util/List;)Ljava/util/List;
+}
+
+public final class com/ditchoom/trace/TraceEvent$DefaultImpls {
+	public static fun isInput (Lcom/ditchoom/trace/TraceEvent;)Z
+}
+
+public final class com/ditchoom/trace/TraceEvent$DgramIn : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JJLcom/ditchoom/trace/TracePath;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2-6dmygjs ()J
+	public final fun component3 ()Lcom/ditchoom/trace/TracePath;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy-c-UaSPU (JJLcom/ditchoom/trace/TracePath;Ljava/lang/String;)Lcom/ditchoom/trace/TraceEvent$DgramIn;
+	public static synthetic fun copy-c-UaSPU$default (Lcom/ditchoom/trace/TraceEvent$DgramIn;JJLcom/ditchoom/trace/TracePath;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$DgramIn;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getLen-6dmygjs ()J
+	public final fun getPath ()Lcom/ditchoom/trace/TracePath;
+	public final fun getPayloadHex ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$DgramOut : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JJLcom/ditchoom/trace/TracePath;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2-6dmygjs ()J
+	public final fun component3 ()Lcom/ditchoom/trace/TracePath;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy-c-UaSPU (JJLcom/ditchoom/trace/TracePath;Ljava/lang/String;)Lcom/ditchoom/trace/TraceEvent$DgramOut;
+	public static synthetic fun copy-c-UaSPU$default (Lcom/ditchoom/trace/TraceEvent$DgramOut;JJLcom/ditchoom/trace/TracePath;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$DgramOut;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getLen-6dmygjs ()J
+	public final fun getPath ()Lcom/ditchoom/trace/TracePath;
+	public final fun getPayloadHex ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$DgramOverwritten : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLcom/ditchoom/trace/TraceDirection;JLcom/ditchoom/trace/TracePath;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Lcom/ditchoom/trace/TraceDirection;
+	public final fun component3-6dmygjs ()J
+	public final fun component4 ()Lcom/ditchoom/trace/TracePath;
+	public final fun copy-xU5r14E (JLcom/ditchoom/trace/TraceDirection;JLcom/ditchoom/trace/TracePath;)Lcom/ditchoom/trace/TraceEvent$DgramOverwritten;
+	public static synthetic fun copy-xU5r14E$default (Lcom/ditchoom/trace/TraceEvent$DgramOverwritten;JLcom/ditchoom/trace/TraceDirection;JLcom/ditchoom/trace/TracePath;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$DgramOverwritten;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getDirection ()Lcom/ditchoom/trace/TraceDirection;
+	public final fun getLen-6dmygjs ()J
+	public final fun getPath ()Lcom/ditchoom/trace/TracePath;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Drop : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy-KLykuaI (JLjava/lang/String;Ljava/lang/String;)Lcom/ditchoom/trace/TraceEvent$Drop;
+	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/trace/TraceEvent$Drop;JLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$Drop;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Error : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy-KLykuaI (JLjava/lang/String;Ljava/lang/String;)Lcom/ditchoom/trace/TraceEvent$Error;
+	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/trace/TraceEvent$Error;JLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$Error;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$HandOff : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JJLjava/lang/String;JLcom/ditchoom/trace/HandOffTag;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2-6dmygjs ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4-UwyO8pc ()J
+	public final fun component5 ()Lcom/ditchoom/trace/HandOffTag;
+	public final fun copy-N430A1s (JJLjava/lang/String;JLcom/ditchoom/trace/HandOffTag;)Lcom/ditchoom/trace/TraceEvent$HandOff;
+	public static synthetic fun copy-N430A1s$default (Lcom/ditchoom/trace/TraceEvent$HandOff;JJLjava/lang/String;JLcom/ditchoom/trace/HandOffTag;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$HandOff;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getHeldFor-UwyO8pc ()J
+	public final fun getLen-6dmygjs ()J
+	public final fun getOutcome ()Ljava/lang/String;
+	public final fun getTag ()Lcom/ditchoom/trace/HandOffTag;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$IdIssued : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JJLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy-KLykuaI (JJLjava/lang/String;)Lcom/ditchoom/trace/TraceEvent$IdIssued;
+	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/trace/TraceEvent$IdIssued;JJLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$IdIssued;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getAtLimit ()Ljava/lang/String;
+	public final fun getSeq ()J
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Liveness : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLcom/ditchoom/transport/Liveness$Result;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Lcom/ditchoom/transport/Liveness$Result;
+	public final fun copy-VtjQ1oo (JLcom/ditchoom/transport/Liveness$Result;)Lcom/ditchoom/trace/TraceEvent$Liveness;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/trace/TraceEvent$Liveness;JLcom/ditchoom/transport/Liveness$Result;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$Liveness;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getResult ()Lcom/ditchoom/transport/Liveness$Result;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Migration : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLcom/ditchoom/trace/TraceMigrationTrigger;ILcom/ditchoom/trace/TraceMigrationOutcome;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Lcom/ditchoom/trace/TraceMigrationTrigger;
+	public final fun component3 ()I
+	public final fun component4 ()Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public final fun copy-rnQQ1Ag (JLcom/ditchoom/trace/TraceMigrationTrigger;ILcom/ditchoom/trace/TraceMigrationOutcome;)Lcom/ditchoom/trace/TraceEvent$Migration;
+	public static synthetic fun copy-rnQQ1Ag$default (Lcom/ditchoom/trace/TraceEvent$Migration;JLcom/ditchoom/trace/TraceMigrationTrigger;ILcom/ditchoom/trace/TraceMigrationOutcome;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$Migration;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getAttempt ()I
+	public final fun getOutcome ()Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public final fun getTrigger ()Lcom/ditchoom/trace/TraceMigrationTrigger;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Net : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLcom/ditchoom/trace/net/TracedNetworkState;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Lcom/ditchoom/trace/net/TracedNetworkState;
+	public final fun copy-VtjQ1oo (JLcom/ditchoom/trace/net/TracedNetworkState;)Lcom/ditchoom/trace/TraceEvent$Net;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/trace/TraceEvent$Net;JLcom/ditchoom/trace/net/TracedNetworkState;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$Net;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getState ()Lcom/ditchoom/trace/net/TracedNetworkState;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$NetCapability : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLcom/ditchoom/trace/net/TracedCapability;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Lcom/ditchoom/trace/net/TracedCapability;
+	public final fun copy-VtjQ1oo (JLcom/ditchoom/trace/net/TracedCapability;)Lcom/ditchoom/trace/TraceEvent$NetCapability;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/trace/TraceEvent$NetCapability;JLcom/ditchoom/trace/net/TracedCapability;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$NetCapability;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getCapability ()Lcom/ditchoom/trace/net/TracedCapability;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$NetGap : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()J
+	public final fun copy-VtjQ1oo (JJ)Lcom/ditchoom/trace/TraceEvent$NetGap;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/trace/TraceEvent$NetGap;JJILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$NetGap;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getDropped ()J
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Op : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;IJLjava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()I
+	public final fun component5 ()J
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()J
+	public final fun copy-ABIMYHs (JLjava/lang/String;Ljava/lang/String;IJLjava/lang/String;J)Lcom/ditchoom/trace/TraceEvent$Op;
+	public static synthetic fun copy-ABIMYHs$default (Lcom/ditchoom/trace/TraceEvent$Op;JLjava/lang/String;Ljava/lang/String;IJLjava/lang/String;JILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$Op;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getId ()I
+	public final fun getOperation ()Ljava/lang/String;
+	public final fun getStage ()Ljava/lang/String;
+	public final fun getStreamId ()J
+	public final fun getValue ()J
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$OsNet : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLcom/ditchoom/trace/osnet/OsNetworkFacts;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Lcom/ditchoom/trace/osnet/OsNetworkFacts;
+	public final fun copy-VtjQ1oo (JLcom/ditchoom/trace/osnet/OsNetworkFacts;)Lcom/ditchoom/trace/TraceEvent$OsNet;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/trace/TraceEvent$OsNet;JLcom/ditchoom/trace/osnet/OsNetworkFacts;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$OsNet;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getFacts ()Lcom/ditchoom/trace/osnet/OsNetworkFacts;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Pass : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JILjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy-KLykuaI (JILjava/lang/String;)Lcom/ditchoom/trace/TraceEvent$Pass;
+	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/trace/TraceEvent$Pass;JILjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$Pass;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getDatagrams ()I
+	public final fun getEnded ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$PathState : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;Lcom/ditchoom/address/SocketAddress;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
+	public final fun copy-pYr3MhA (JLjava/lang/String;Lcom/ditchoom/address/SocketAddress;)Lcom/ditchoom/trace/TraceEvent$PathState;
+	public static synthetic fun copy-pYr3MhA$default (Lcom/ditchoom/trace/TraceEvent$PathState;JLjava/lang/String;Lcom/ditchoom/transport/LocalAddress;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$PathState;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getLocal-RZe26oI ()Lcom/ditchoom/address/SocketAddress;
+	public final fun getPhase ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$QlogRefused : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy-VtjQ1oo (JLjava/lang/String;)Lcom/ditchoom/trace/TraceEvent$QlogRefused;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/trace/TraceEvent$QlogRefused;JLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$QlogRefused;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$QlogUnavailable : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy-VtjQ1oo (JLjava/lang/String;)Lcom/ditchoom/trace/TraceEvent$QlogUnavailable;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/trace/TraceEvent$QlogUnavailable;JLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$QlogUnavailable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$SendGate : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun copy-KLykuaI (JLjava/lang/String;I)Lcom/ditchoom/trace/TraceEvent$SendGate;
+	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/trace/TraceEvent$SendGate;JLjava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$SendGate;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getPending ()I
+	public final fun getState ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Silence : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLcom/ditchoom/trace/TraceSilencePhase;JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Lcom/ditchoom/trace/TraceSilencePhase;
+	public final fun component3 ()J
+	public final fun component4-UwyO8pc ()J
+	public final fun copy-A4u-v98 (JLcom/ditchoom/trace/TraceSilencePhase;JJ)Lcom/ditchoom/trace/TraceEvent$Silence;
+	public static synthetic fun copy-A4u-v98$default (Lcom/ditchoom/trace/TraceEvent$Silence;JLcom/ditchoom/trace/TraceSilencePhase;JJILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$Silence;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getElapsed-UwyO8pc ()J
+	public final fun getExpiries ()J
+	public final fun getPhase ()Lcom/ditchoom/trace/TraceSilencePhase;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$State : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy-KLykuaI (JLjava/lang/String;Ljava/lang/String;)Lcom/ditchoom/trace/TraceEvent$State;
+	public static synthetic fun copy-KLykuaI$default (Lcom/ditchoom/trace/TraceEvent$State;JLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$State;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Stats : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLcom/ditchoom/trace/TracePathStats;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Lcom/ditchoom/trace/TracePathStats;
+	public final fun copy-VtjQ1oo (JLcom/ditchoom/trace/TracePathStats;)Lcom/ditchoom/trace/TraceEvent$Stats;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/trace/TraceEvent$Stats;JLcom/ditchoom/trace/TracePathStats;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$Stats;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getStats ()Lcom/ditchoom/trace/TracePathStats;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$StreamLoss : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JJJLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()J
+	public final fun component3-6dmygjs ()J
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy-xU5r14E (JJJLjava/lang/String;)Lcom/ditchoom/trace/TraceEvent$StreamLoss;
+	public static synthetic fun copy-xU5r14E$default (Lcom/ditchoom/trace/TraceEvent$StreamLoss;JJJLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$StreamLoss;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getBytes-6dmygjs ()J
+	public final fun getCause ()Ljava/lang/String;
+	public final fun getStreamId ()J
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$StreamOwed : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;JJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun component6 ()J
+	public final fun copy-bz6L7rs (JLjava/lang/String;JJJJ)Lcom/ditchoom/trace/TraceEvent$StreamOwed;
+	public static synthetic fun copy-bz6L7rs$default (Lcom/ditchoom/trace/TraceEvent$StreamOwed;JLjava/lang/String;JJJJILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$StreamOwed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAcked ()J
+	public fun getAt-UwyO8pc ()J
+	public final fun getMoment ()Ljava/lang/String;
+	public final fun getSent ()J
+	public final fun getStreamId ()J
+	public final fun getWritten ()J
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$StreamWrite : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JJIILjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()J
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy-gRj5Bb8 (JJIILjava/lang/String;)Lcom/ditchoom/trace/TraceEvent$StreamWrite;
+	public static synthetic fun copy-gRj5Bb8$default (Lcom/ditchoom/trace/TraceEvent$StreamWrite;JJIILjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$StreamWrite;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getEnd ()Ljava/lang/String;
+	public final fun getOffered ()I
+	public final fun getStreamId ()J
+	public final fun getTaken ()I
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$TimerFired : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lcom/ditchoom/trace/TraceEvent$TimerFired;
+	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/trace/TraceEvent$TimerFired;JILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$TimerFired;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$TrafficSecretsRefused : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy-VtjQ1oo (JLjava/lang/String;)Lcom/ditchoom/trace/TraceEvent$TrafficSecretsRefused;
+	public static synthetic fun copy-VtjQ1oo$default (Lcom/ditchoom/trace/TraceEvent$TrafficSecretsRefused;JLjava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$TrafficSecretsRefused;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceEvent$Wake : com/ditchoom/trace/TraceEvent {
+	public synthetic fun <init> (JLjava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3-UwyO8pc ()J
+	public final fun copy-GfyngbY (JLjava/lang/String;J)Lcom/ditchoom/trace/TraceEvent$Wake;
+	public static synthetic fun copy-GfyngbY$default (Lcom/ditchoom/trace/TraceEvent$Wake;JLjava/lang/String;JILjava/lang/Object;)Lcom/ditchoom/trace/TraceEvent$Wake;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt-UwyO8pc ()J
+	public final fun getCause ()Ljava/lang/String;
+	public final fun getWaited-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun isInput ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceMigrationOutcome : java/lang/Enum {
+	public static final field AlreadyInProgress Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field BackendCannotMigrate Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field ConnectionClosed Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field EndpointNotSelectable Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field HandshakeNotConfirmed Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field LocalPathOpenTimedOut Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field LocalPathUnavailable Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field NoSpareConnectionId Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field PathNotValidated Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field PeerForbids Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field PolicyForbids Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field ProbeRejected Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field ServerConnection Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field Succeeded Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static final field SwitchRejected Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/trace/TraceMigrationOutcome;
+	public static fun values ()[Lcom/ditchoom/trace/TraceMigrationOutcome;
+}
+
+public final class com/ditchoom/trace/TraceMigrationTrigger : java/lang/Enum {
+	public static final field LinkChanged Lcom/ditchoom/trace/TraceMigrationTrigger;
+	public static final field PathStoppedAnswering Lcom/ditchoom/trace/TraceMigrationTrigger;
+	public static final field ReturnFromStandby Lcom/ditchoom/trace/TraceMigrationTrigger;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/trace/TraceMigrationTrigger;
+	public static fun values ()[Lcom/ditchoom/trace/TraceMigrationTrigger;
+}
+
+public final class com/ditchoom/trace/TracePath {
+	public fun <init> (Lcom/ditchoom/address/IpFamily;IJJ)V
+	public final fun component1 ()Lcom/ditchoom/address/IpFamily;
+	public final fun component2 ()I
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun copy (Lcom/ditchoom/address/IpFamily;IJJ)Lcom/ditchoom/trace/TracePath;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/TracePath;Lcom/ditchoom/address/IpFamily;IJJILjava/lang/Object;)Lcom/ditchoom/trace/TracePath;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFamily ()Lcom/ditchoom/address/IpFamily;
+	public final fun getHi ()J
+	public final fun getLo ()J
+	public final fun getPort ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TracePathStats {
+	public synthetic fun <init> (JZJJJJJJJJJJJJJJJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component10-UwyO8pc ()J
+	public final fun component11-UwyO8pc ()J
+	public final fun component12 ()J
+	public final fun component13-6dmygjs ()J
+	public final fun component14-6dmygjs ()J
+	public final fun component15-6dmygjs ()J
+	public final fun component16-6dmygjs ()J
+	public final fun component17-6dmygjs ()J
+	public final fun component18 ()J
+	public final fun component2 ()Z
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun component6 ()J
+	public final fun component7 ()J
+	public final fun component8-UwyO8pc ()J
+	public final fun component9-UwyO8pc ()J
+	public final fun copy-d4oFVpY (JZJJJJJJJJJJJJJJJJ)Lcom/ditchoom/trace/TracePathStats;
+	public static synthetic fun copy-d4oFVpY$default (Lcom/ditchoom/trace/TracePathStats;JZJJJJJJJJJJJJJJJJILjava/lang/Object;)Lcom/ditchoom/trace/TracePathStats;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActive ()Z
+	public final fun getCwnd ()J
+	public final fun getDeliveryRate ()J
+	public final fun getLost ()J
+	public final fun getLostBytes-6dmygjs ()J
+	public final fun getMaxRtt-UwyO8pc ()J
+	public final fun getMinRtt-UwyO8pc ()J
+	public final fun getPmtu-6dmygjs ()J
+	public final fun getRecv ()J
+	public final fun getRecvBytes-6dmygjs ()J
+	public final fun getRetrans ()J
+	public final fun getRtt-UwyO8pc ()J
+	public final fun getRttvar-UwyO8pc ()J
+	public final fun getSent ()J
+	public final fun getSentBytes-6dmygjs ()J
+	public final fun getStreamRetransBytes-6dmygjs ()J
+	public final fun getTotalPtoCount ()J
+	public final fun getValidationState ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/TraceSilencePhase : java/lang/Enum {
+	public static final field Building Lcom/ditchoom/trace/TraceSilencePhase;
+	public static final field Declared Lcom/ditchoom/trace/TraceSilencePhase;
+	public static final field None Lcom/ditchoom/trace/TraceSilencePhase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/trace/TraceSilencePhase;
+	public static fun values ()[Lcom/ditchoom/trace/TraceSilencePhase;
+}
+
+public abstract interface class com/ditchoom/trace/TraceSink {
+	public abstract fun emit (Lcom/ditchoom/trace/TraceEvent;)V
+}
+
 public abstract interface class com/ditchoom/trace/WatchedSocket {
 	public abstract fun read ()Lcom/ditchoom/trace/SocketRead;
+}
+
+public abstract interface class com/ditchoom/trace/net/TracedBlockReason {
+}
+
+public final class com/ditchoom/trace/net/TracedBlockReason$CaptivePortal : com/ditchoom/trace/net/TracedBlockReason {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedBlockReason$CaptivePortal;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedBlockReason$Suspended : com/ditchoom/trace/net/TracedBlockReason {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedBlockReason$Suspended;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedCapability {
+	public fun <init> (Lcom/ditchoom/trace/net/TracedMechanism;Lcom/ditchoom/trace/net/TracedResolution;)V
+	public final fun component1 ()Lcom/ditchoom/trace/net/TracedMechanism;
+	public final fun component2 ()Lcom/ditchoom/trace/net/TracedResolution;
+	public final fun copy (Lcom/ditchoom/trace/net/TracedMechanism;Lcom/ditchoom/trace/net/TracedResolution;)Lcom/ditchoom/trace/net/TracedCapability;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/net/TracedCapability;Lcom/ditchoom/trace/net/TracedMechanism;Lcom/ditchoom/trace/net/TracedResolution;ILjava/lang/Object;)Lcom/ditchoom/trace/net/TracedCapability;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMechanism ()Lcom/ditchoom/trace/net/TracedMechanism;
+	public final fun getResolution ()Lcom/ditchoom/trace/net/TracedResolution;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/trace/net/TracedInternetAccess {
+}
+
+public abstract interface class com/ditchoom/trace/net/TracedInternetAccess$Observed : com/ditchoom/trace/net/TracedInternetAccess {
+}
+
+public final class com/ditchoom/trace/net/TracedInternetAccess$Observed$Blocked : com/ditchoom/trace/net/TracedInternetAccess$Observed {
+	public fun <init> (Lcom/ditchoom/trace/net/TracedBlockReason;)V
+	public final fun component1 ()Lcom/ditchoom/trace/net/TracedBlockReason;
+	public final fun copy (Lcom/ditchoom/trace/net/TracedBlockReason;)Lcom/ditchoom/trace/net/TracedInternetAccess$Observed$Blocked;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/net/TracedInternetAccess$Observed$Blocked;Lcom/ditchoom/trace/net/TracedBlockReason;ILjava/lang/Object;)Lcom/ditchoom/trace/net/TracedInternetAccess$Observed$Blocked;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Lcom/ditchoom/trace/net/TracedBlockReason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedInternetAccess$Observed$Confirmed : com/ditchoom/trace/net/TracedInternetAccess$Observed {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedInternetAccess$Observed$Confirmed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedInternetAccess$Observed$Limited : com/ditchoom/trace/net/TracedInternetAccess$Observed {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedInternetAccess$Observed$Limited;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedInternetAccess$Observed$Pending : com/ditchoom/trace/net/TracedInternetAccess$Observed {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedInternetAccess$Observed$Pending;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedInternetAccess$Unobserved : com/ditchoom/trace/net/TracedInternetAccess {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedInternetAccess$Unobserved;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/trace/net/TracedMechanism {
+}
+
+public final class com/ditchoom/trace/net/TracedMechanism$PlatformSignalled : com/ditchoom/trace/net/TracedMechanism {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedMechanism$PlatformSignalled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedMechanism$Polled : com/ditchoom/trace/net/TracedMechanism {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-UwyO8pc ()J
+	public final fun copy-LRDsOJo (J)Lcom/ditchoom/trace/net/TracedMechanism$Polled;
+	public static synthetic fun copy-LRDsOJo$default (Lcom/ditchoom/trace/net/TracedMechanism$Polled;JILjava/lang/Object;)Lcom/ditchoom/trace/net/TracedMechanism$Polled;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getInterval-UwyO8pc ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedMechanism$Static : com/ditchoom/trace/net/TracedMechanism {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedMechanism$Static;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedMechanism$Unknown : com/ditchoom/trace/net/TracedMechanism {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedMechanism$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/trace/net/TracedNetworkId {
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkId$KindOnly : com/ditchoom/trace/net/TracedNetworkId {
+	public fun <init> (Lcom/ditchoom/trace/net/TracedNetworkKind;)V
+	public final fun component1 ()Lcom/ditchoom/trace/net/TracedNetworkKind;
+	public final fun copy (Lcom/ditchoom/trace/net/TracedNetworkKind;)Lcom/ditchoom/trace/net/TracedNetworkId$KindOnly;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/net/TracedNetworkId$KindOnly;Lcom/ditchoom/trace/net/TracedNetworkKind;ILjava/lang/Object;)Lcom/ditchoom/trace/net/TracedNetworkId$KindOnly;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKind ()Lcom/ditchoom/trace/net/TracedNetworkKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkId$Link : com/ditchoom/trace/net/TracedNetworkId {
+	public fun <init> (Lcom/ditchoom/trace/net/TracedNetworkKind;J)V
+	public final fun component1 ()Lcom/ditchoom/trace/net/TracedNetworkKind;
+	public final fun component2 ()J
+	public final fun copy (Lcom/ditchoom/trace/net/TracedNetworkKind;J)Lcom/ditchoom/trace/net/TracedNetworkId$Link;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/net/TracedNetworkId$Link;Lcom/ditchoom/trace/net/TracedNetworkKind;JILjava/lang/Object;)Lcom/ditchoom/trace/net/TracedNetworkId$Link;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHandle ()J
+	public final fun getKind ()Lcom/ditchoom/trace/net/TracedNetworkKind;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkId$Unidentified : com/ditchoom/trace/net/TracedNetworkId {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedNetworkId$Unidentified;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/trace/net/TracedNetworkKind {
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkKind$Cellular : com/ditchoom/trace/net/TracedNetworkKind {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedNetworkKind$Cellular;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkKind$Ethernet : com/ditchoom/trace/net/TracedNetworkKind {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedNetworkKind$Ethernet;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkKind$Other : com/ditchoom/trace/net/TracedNetworkKind {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/trace/net/TracedNetworkKind$Other;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/net/TracedNetworkKind$Other;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/net/TracedNetworkKind$Other;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRaw ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkKind$Vpn : com/ditchoom/trace/net/TracedNetworkKind {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Set;)V
+	public synthetic fun <init> (Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun copy (Ljava/util/Set;)Lcom/ditchoom/trace/net/TracedNetworkKind$Vpn;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/net/TracedNetworkKind$Vpn;Ljava/util/Set;ILjava/lang/Object;)Lcom/ditchoom/trace/net/TracedNetworkKind$Vpn;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTransports ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkKind$Wifi : com/ditchoom/trace/net/TracedNetworkKind {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedNetworkKind$Wifi;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/trace/net/TracedNetworkState {
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkState$LinkLocal : com/ditchoom/trace/net/TracedNetworkState$Up {
+	public fun <init> (Lcom/ditchoom/trace/net/TracedNetworkId;)V
+	public final fun component1 ()Lcom/ditchoom/trace/net/TracedNetworkId;
+	public final fun copy (Lcom/ditchoom/trace/net/TracedNetworkId;)Lcom/ditchoom/trace/net/TracedNetworkState$LinkLocal;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/net/TracedNetworkState$LinkLocal;Lcom/ditchoom/trace/net/TracedNetworkId;ILjava/lang/Object;)Lcom/ditchoom/trace/net/TracedNetworkState$LinkLocal;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getId ()Lcom/ditchoom/trace/net/TracedNetworkId;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkState$Offline : com/ditchoom/trace/net/TracedNetworkState {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedNetworkState$Offline;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkState$Routable : com/ditchoom/trace/net/TracedNetworkState$Up {
+	public fun <init> (Lcom/ditchoom/trace/net/TracedNetworkId;Lcom/ditchoom/trace/net/TracedInternetAccess;)V
+	public final fun component1 ()Lcom/ditchoom/trace/net/TracedNetworkId;
+	public final fun component2 ()Lcom/ditchoom/trace/net/TracedInternetAccess;
+	public final fun copy (Lcom/ditchoom/trace/net/TracedNetworkId;Lcom/ditchoom/trace/net/TracedInternetAccess;)Lcom/ditchoom/trace/net/TracedNetworkState$Routable;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/net/TracedNetworkState$Routable;Lcom/ditchoom/trace/net/TracedNetworkId;Lcom/ditchoom/trace/net/TracedInternetAccess;ILjava/lang/Object;)Lcom/ditchoom/trace/net/TracedNetworkState$Routable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getId ()Lcom/ditchoom/trace/net/TracedNetworkId;
+	public final fun getInternet ()Lcom/ditchoom/trace/net/TracedInternetAccess;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedNetworkState$Unknown : com/ditchoom/trace/net/TracedNetworkState {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedNetworkState$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/trace/net/TracedNetworkState$Up : com/ditchoom/trace/net/TracedNetworkState {
+	public abstract fun getId ()Lcom/ditchoom/trace/net/TracedNetworkId;
+}
+
+public abstract interface class com/ditchoom/trace/net/TracedResolution {
+}
+
+public final class com/ditchoom/trace/net/TracedResolution$Asserted : com/ditchoom/trace/net/TracedResolution {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedResolution$Asserted;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedResolution$LinkOnly : com/ditchoom/trace/net/TracedResolution {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedResolution$LinkOnly;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedResolution$RouteAndInternet : com/ditchoom/trace/net/TracedResolution {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedResolution$RouteAndInternet;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/net/TracedResolution$RouteOnly : com/ditchoom/trace/net/TracedResolution {
+	public static final field INSTANCE Lcom/ditchoom/trace/net/TracedResolution$RouteOnly;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/AddressScope : java/lang/Enum {
+	public static final field Absent Lcom/ditchoom/trace/osnet/AddressScope;
+	public static final field Global Lcom/ditchoom/trace/osnet/AddressScope;
+	public static final field LinkLocal Lcom/ditchoom/trace/osnet/AddressScope;
+	public static final field SiteLocal Lcom/ditchoom/trace/osnet/AddressScope;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/trace/osnet/AddressScope;
+	public static fun values ()[Lcom/ditchoom/trace/osnet/AddressScope;
+}
+
+public abstract interface class com/ditchoom/trace/osnet/CellularBearer {
+}
+
+public final class com/ditchoom/trace/osnet/CellularBearer$Cdma : com/ditchoom/trace/osnet/CellularBearer {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularBearer$Cdma;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularBearer$Gsm : com/ditchoom/trace/osnet/CellularBearer {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularBearer$Gsm;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularBearer$Lte : com/ditchoom/trace/osnet/CellularBearer {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularBearer$Lte;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularBearer$None : com/ditchoom/trace/osnet/CellularBearer {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularBearer$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularBearer$NotReported : com/ditchoom/trace/osnet/CellularBearer {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularBearer$NotReported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularBearer$Nr : com/ditchoom/trace/osnet/CellularBearer {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularBearer$Nr;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularBearer$Other : com/ditchoom/trace/osnet/CellularBearer {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/trace/osnet/CellularBearer$Other;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/osnet/CellularBearer$Other;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/osnet/CellularBearer$Other;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRaw ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularBearer$Umts : com/ditchoom/trace/osnet/CellularBearer {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularBearer$Umts;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularData : java/lang/Enum {
+	public static final field Connected Lcom/ditchoom/trace/osnet/CellularData;
+	public static final field Connecting Lcom/ditchoom/trace/osnet/CellularData;
+	public static final field Disconnected Lcom/ditchoom/trace/osnet/CellularData;
+	public static final field NotReported Lcom/ditchoom/trace/osnet/CellularData;
+	public static final field Suspended Lcom/ditchoom/trace/osnet/CellularData;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/trace/osnet/CellularData;
+	public static fun values ()[Lcom/ditchoom/trace/osnet/CellularData;
+}
+
+public abstract interface class com/ditchoom/trace/osnet/CellularLine {
+}
+
+public final class com/ditchoom/trace/osnet/CellularLine$None : com/ditchoom/trace/osnet/CellularLine {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularLine$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularLine$NotReported : com/ditchoom/trace/osnet/CellularLine {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularLine$NotReported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularLine$Service : com/ditchoom/trace/osnet/CellularLine {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ditchoom/trace/osnet/CellularLine$Service;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/osnet/CellularLine$Service;Ljava/lang/String;ILjava/lang/Object;)Lcom/ditchoom/trace/osnet/CellularLine$Service;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularRegistration : java/lang/Enum {
+	public static final field EmergencyOnly Lcom/ditchoom/trace/osnet/CellularRegistration;
+	public static final field InService Lcom/ditchoom/trace/osnet/CellularRegistration;
+	public static final field NotReported Lcom/ditchoom/trace/osnet/CellularRegistration;
+	public static final field OutOfService Lcom/ditchoom/trace/osnet/CellularRegistration;
+	public static final field PowerOff Lcom/ditchoom/trace/osnet/CellularRegistration;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/trace/osnet/CellularRegistration;
+	public static fun values ()[Lcom/ditchoom/trace/osnet/CellularRegistration;
+}
+
+public final class com/ditchoom/trace/osnet/CellularRoaming : java/lang/Enum {
+	public static final field Home Lcom/ditchoom/trace/osnet/CellularRoaming;
+	public static final field NotReported Lcom/ditchoom/trace/osnet/CellularRoaming;
+	public static final field Roaming Lcom/ditchoom/trace/osnet/CellularRoaming;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/trace/osnet/CellularRoaming;
+	public static fun values ()[Lcom/ditchoom/trace/osnet/CellularRoaming;
+}
+
+public abstract interface class com/ditchoom/trace/osnet/CellularSignal {
+}
+
+public final class com/ditchoom/trace/osnet/CellularSignal$NotReported : com/ditchoom/trace/osnet/CellularSignal {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularSignal$NotReported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularSignal$Sampled : com/ditchoom/trace/osnet/CellularSignal {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularSignal$Sampled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularSignal$Signalled : com/ditchoom/trace/osnet/CellularSignal {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularSignal$Signalled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/trace/osnet/CellularStatus {
+}
+
+public final class com/ditchoom/trace/osnet/CellularStatus$NotReported : com/ditchoom/trace/osnet/CellularStatus {
+	public static final field INSTANCE Lcom/ditchoom/trace/osnet/CellularStatus$NotReported;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/CellularStatus$Reported : com/ditchoom/trace/osnet/CellularStatus {
+	public fun <init> (Lcom/ditchoom/trace/osnet/SimState;Lcom/ditchoom/trace/osnet/CellularRegistration;Lcom/ditchoom/trace/osnet/CellularData;Lcom/ditchoom/trace/osnet/CellularRoaming;Lcom/ditchoom/trace/osnet/CellularBearer;Lcom/ditchoom/trace/osnet/CellularLine;)V
+	public synthetic fun <init> (Lcom/ditchoom/trace/osnet/SimState;Lcom/ditchoom/trace/osnet/CellularRegistration;Lcom/ditchoom/trace/osnet/CellularData;Lcom/ditchoom/trace/osnet/CellularRoaming;Lcom/ditchoom/trace/osnet/CellularBearer;Lcom/ditchoom/trace/osnet/CellularLine;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ditchoom/trace/osnet/SimState;
+	public final fun component2 ()Lcom/ditchoom/trace/osnet/CellularRegistration;
+	public final fun component3 ()Lcom/ditchoom/trace/osnet/CellularData;
+	public final fun component4 ()Lcom/ditchoom/trace/osnet/CellularRoaming;
+	public final fun component5 ()Lcom/ditchoom/trace/osnet/CellularBearer;
+	public final fun component6 ()Lcom/ditchoom/trace/osnet/CellularLine;
+	public final fun copy (Lcom/ditchoom/trace/osnet/SimState;Lcom/ditchoom/trace/osnet/CellularRegistration;Lcom/ditchoom/trace/osnet/CellularData;Lcom/ditchoom/trace/osnet/CellularRoaming;Lcom/ditchoom/trace/osnet/CellularBearer;Lcom/ditchoom/trace/osnet/CellularLine;)Lcom/ditchoom/trace/osnet/CellularStatus$Reported;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/osnet/CellularStatus$Reported;Lcom/ditchoom/trace/osnet/SimState;Lcom/ditchoom/trace/osnet/CellularRegistration;Lcom/ditchoom/trace/osnet/CellularData;Lcom/ditchoom/trace/osnet/CellularRoaming;Lcom/ditchoom/trace/osnet/CellularBearer;Lcom/ditchoom/trace/osnet/CellularLine;ILjava/lang/Object;)Lcom/ditchoom/trace/osnet/CellularStatus$Reported;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBearer ()Lcom/ditchoom/trace/osnet/CellularBearer;
+	public final fun getData ()Lcom/ditchoom/trace/osnet/CellularData;
+	public final fun getDataLine ()Lcom/ditchoom/trace/osnet/CellularLine;
+	public final fun getRegistration ()Lcom/ditchoom/trace/osnet/CellularRegistration;
+	public final fun getRoaming ()Lcom/ditchoom/trace/osnet/CellularRoaming;
+	public final fun getSim ()Lcom/ditchoom/trace/osnet/SimState;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/OsLink {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lcom/ditchoom/trace/osnet/OsLink;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/osnet/OsLink;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/trace/osnet/OsLink;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddresses ()Ljava/util/List;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getV4 ()Lcom/ditchoom/trace/osnet/AddressScope;
+	public final fun getV6 ()Lcom/ditchoom/trace/osnet/AddressScope;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/OsNetworkFacts {
+	public fun <init> (Lcom/ditchoom/trace/net/TracedNetworkState;Lcom/ditchoom/trace/osnet/CellularStatus;Ljava/util/List;)V
+	public final fun component1 ()Lcom/ditchoom/trace/net/TracedNetworkState;
+	public final fun component2 ()Lcom/ditchoom/trace/osnet/CellularStatus;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Lcom/ditchoom/trace/net/TracedNetworkState;Lcom/ditchoom/trace/osnet/CellularStatus;Ljava/util/List;)Lcom/ditchoom/trace/osnet/OsNetworkFacts;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/osnet/OsNetworkFacts;Lcom/ditchoom/trace/net/TracedNetworkState;Lcom/ditchoom/trace/osnet/CellularStatus;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/trace/osnet/OsNetworkFacts;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCellular ()Lcom/ditchoom/trace/osnet/CellularStatus;
+	public final fun getLine ()Ljava/lang/String;
+	public final fun getLinks ()Ljava/util/List;
+	public final fun getState ()Lcom/ditchoom/trace/net/TracedNetworkState;
+	public final fun getV4 ()Lcom/ditchoom/trace/osnet/AddressScope;
+	public final fun getV6 ()Lcom/ditchoom/trace/osnet/AddressScope;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/trace/osnet/OsNetworkReading {
+	public fun <init> (Lcom/ditchoom/trace/osnet/CellularStatus;Ljava/util/List;)V
+	public final fun component1 ()Lcom/ditchoom/trace/osnet/CellularStatus;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Lcom/ditchoom/trace/osnet/CellularStatus;Ljava/util/List;)Lcom/ditchoom/trace/osnet/OsNetworkReading;
+	public static synthetic fun copy$default (Lcom/ditchoom/trace/osnet/OsNetworkReading;Lcom/ditchoom/trace/osnet/CellularStatus;Ljava/util/List;ILjava/lang/Object;)Lcom/ditchoom/trace/osnet/OsNetworkReading;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCellular ()Lcom/ditchoom/trace/osnet/CellularStatus;
+	public final fun getLinks ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/trace/osnet/OsNetworkSource {
+	public static final field Companion Lcom/ditchoom/trace/osnet/OsNetworkSource$Companion;
+	public abstract fun getCellularSignal ()Lcom/ditchoom/trace/osnet/CellularSignal;
+	public abstract fun read ()Lcom/ditchoom/trace/osnet/OsNetworkReading;
+}
+
+public final class com/ditchoom/trace/osnet/OsNetworkSource$Companion {
+	public final fun getNone ()Lcom/ditchoom/trace/osnet/OsNetworkSource;
+}
+
+public final class com/ditchoom/trace/osnet/SimState : java/lang/Enum {
+	public static final field Absent Lcom/ditchoom/trace/osnet/SimState;
+	public static final field Locked Lcom/ditchoom/trace/osnet/SimState;
+	public static final field NotReported Lcom/ditchoom/trace/osnet/SimState;
+	public static final field Ready Lcom/ditchoom/trace/osnet/SimState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/trace/osnet/SimState;
+	public static fun values ()[Lcom/ditchoom/trace/osnet/SimState;
 }
 

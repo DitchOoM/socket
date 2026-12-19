@@ -5,7 +5,7 @@ public final class com/ditchoom/quic/trace/tools/RetraceCliKt {
 public final class com/ditchoom/quic/trace/tools/TraceDeobfuscator {
 	public static final field Companion Lcom/ditchoom/quic/trace/tools/TraceDeobfuscator$Companion;
 	public fun <init> (Lkotlin/jvm/functions/Function1;)V
-	public final fun deobfuscate (Lcom/ditchoom/transport/trace/TraceEvent;)Lcom/ditchoom/transport/trace/TraceEvent;
+	public final fun deobfuscate (Lcom/ditchoom/trace/TraceEvent;)Lcom/ditchoom/trace/TraceEvent;
 	public final fun deobfuscateAll (Ljava/util/List;)Ljava/util/List;
 	public final fun deobfuscateLine (Ljava/lang/String;)Ljava/lang/String;
 }

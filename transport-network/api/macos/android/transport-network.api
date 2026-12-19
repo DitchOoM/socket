@@ -11,6 +11,20 @@ public final class com/ditchoom/transport/network/Bindable$To : com/ditchoom/tra
 	public final fun getBinding ()Lcom/ditchoom/transport/NetworkBinding;
 }
 
+public final class com/ditchoom/transport/network/BindingPlatform : java/lang/Enum {
+	public static final field Android Lcom/ditchoom/transport/network/BindingPlatform;
+	public static final field Apple Lcom/ditchoom/transport/network/BindingPlatform;
+	public static final field None Lcom/ditchoom/transport/network/BindingPlatform;
+	public static final field Posix Lcom/ditchoom/transport/network/BindingPlatform;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/transport/network/BindingPlatform;
+	public static fun values ()[Lcom/ditchoom/transport/network/BindingPlatform;
+}
+
+public final class com/ditchoom/transport/network/BindingPlatform_androidKt {
+	public static final fun getBindingPlatform ()Lcom/ditchoom/transport/network/BindingPlatform;
+}
+
 public final class com/ditchoom/transport/network/BindingRefusal : java/lang/Enum {
 	public static final field HandleOutOfRange Lcom/ditchoom/transport/network/BindingRefusal;
 	public static final field KindNotBindable Lcom/ditchoom/transport/network/BindingRefusal;
@@ -44,25 +58,25 @@ public abstract interface class com/ditchoom/transport/network/NetworkObserved :
 }
 
 public final class com/ditchoom/transport/network/TracedNetworkConversionsKt {
-	public static final fun netCapabilityEvent-VtjQ1oo (JLcom/ditchoom/network/MonitorCapability;)Lcom/ditchoom/transport/trace/TraceEvent$NetCapability;
-	public static final fun netEvent-VtjQ1oo (JLcom/ditchoom/network/NetworkState;)Lcom/ditchoom/transport/trace/TraceEvent$Net;
+	public static final fun netCapabilityEvent-VtjQ1oo (JLcom/ditchoom/network/MonitorCapability;)Lcom/ditchoom/trace/TraceEvent$NetCapability;
+	public static final fun netEvent-VtjQ1oo (JLcom/ditchoom/network/NetworkState;)Lcom/ditchoom/trace/TraceEvent$Net;
 	public static final fun osLinksFrom (Ljava/util/List;)Ljava/util/List;
-	public static final fun toBlockReason (Lcom/ditchoom/transport/trace/net/TracedBlockReason;)Lcom/ditchoom/network/BlockReason;
-	public static final fun toInternetAccess (Lcom/ditchoom/transport/trace/net/TracedInternetAccess;)Lcom/ditchoom/network/InternetAccess;
-	public static final fun toMechanism (Lcom/ditchoom/transport/trace/net/TracedMechanism;)Lcom/ditchoom/network/MonitorMechanism;
-	public static final fun toMonitorCapability (Lcom/ditchoom/transport/trace/net/TracedCapability;)Lcom/ditchoom/network/MonitorCapability;
-	public static final fun toNetworkId (Lcom/ditchoom/transport/trace/net/TracedNetworkId;)Lcom/ditchoom/network/NetworkId;
-	public static final fun toNetworkKind (Lcom/ditchoom/transport/trace/net/TracedNetworkKind;)Lcom/ditchoom/network/NetworkKind;
-	public static final fun toNetworkState (Lcom/ditchoom/transport/trace/net/TracedNetworkState;)Lcom/ditchoom/network/NetworkState;
-	public static final fun toResolution (Lcom/ditchoom/transport/trace/net/TracedResolution;)Lcom/ditchoom/network/ReachResolution;
-	public static final fun toTraced (Lcom/ditchoom/network/BlockReason;)Lcom/ditchoom/transport/trace/net/TracedBlockReason;
-	public static final fun toTraced (Lcom/ditchoom/network/InternetAccess;)Lcom/ditchoom/transport/trace/net/TracedInternetAccess;
-	public static final fun toTraced (Lcom/ditchoom/network/MonitorCapability;)Lcom/ditchoom/transport/trace/net/TracedCapability;
-	public static final fun toTraced (Lcom/ditchoom/network/MonitorMechanism;)Lcom/ditchoom/transport/trace/net/TracedMechanism;
-	public static final fun toTraced (Lcom/ditchoom/network/NetworkId;)Lcom/ditchoom/transport/trace/net/TracedNetworkId;
-	public static final fun toTraced (Lcom/ditchoom/network/NetworkKind;)Lcom/ditchoom/transport/trace/net/TracedNetworkKind;
-	public static final fun toTraced (Lcom/ditchoom/network/NetworkState;)Lcom/ditchoom/transport/trace/net/TracedNetworkState;
-	public static final fun toTraced (Lcom/ditchoom/network/ReachResolution;)Lcom/ditchoom/transport/trace/net/TracedResolution;
+	public static final fun toBlockReason (Lcom/ditchoom/trace/net/TracedBlockReason;)Lcom/ditchoom/network/BlockReason;
+	public static final fun toInternetAccess (Lcom/ditchoom/trace/net/TracedInternetAccess;)Lcom/ditchoom/network/InternetAccess;
+	public static final fun toMechanism (Lcom/ditchoom/trace/net/TracedMechanism;)Lcom/ditchoom/network/MonitorMechanism;
+	public static final fun toMonitorCapability (Lcom/ditchoom/trace/net/TracedCapability;)Lcom/ditchoom/network/MonitorCapability;
+	public static final fun toNetworkId (Lcom/ditchoom/trace/net/TracedNetworkId;)Lcom/ditchoom/network/NetworkId;
+	public static final fun toNetworkKind (Lcom/ditchoom/trace/net/TracedNetworkKind;)Lcom/ditchoom/network/NetworkKind;
+	public static final fun toNetworkState (Lcom/ditchoom/trace/net/TracedNetworkState;)Lcom/ditchoom/network/NetworkState;
+	public static final fun toResolution (Lcom/ditchoom/trace/net/TracedResolution;)Lcom/ditchoom/network/ReachResolution;
+	public static final fun toTraced (Lcom/ditchoom/network/BlockReason;)Lcom/ditchoom/trace/net/TracedBlockReason;
+	public static final fun toTraced (Lcom/ditchoom/network/InternetAccess;)Lcom/ditchoom/trace/net/TracedInternetAccess;
+	public static final fun toTraced (Lcom/ditchoom/network/MonitorCapability;)Lcom/ditchoom/trace/net/TracedCapability;
+	public static final fun toTraced (Lcom/ditchoom/network/MonitorMechanism;)Lcom/ditchoom/trace/net/TracedMechanism;
+	public static final fun toTraced (Lcom/ditchoom/network/NetworkId;)Lcom/ditchoom/trace/net/TracedNetworkId;
+	public static final fun toTraced (Lcom/ditchoom/network/NetworkKind;)Lcom/ditchoom/trace/net/TracedNetworkKind;
+	public static final fun toTraced (Lcom/ditchoom/network/NetworkState;)Lcom/ditchoom/trace/net/TracedNetworkState;
+	public static final fun toTraced (Lcom/ditchoom/network/ReachResolution;)Lcom/ditchoom/trace/net/TracedResolution;
 }
 
 public final class com/ditchoom/transport/network/WithNetworkMonitorKt {
