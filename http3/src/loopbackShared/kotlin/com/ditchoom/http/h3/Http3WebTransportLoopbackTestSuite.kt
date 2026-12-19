@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.address.Dial
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.http.h3.client.Http3Connection
@@ -43,7 +44,9 @@ import com.ditchoom.http.h3.webtransport.WebTransportUse
 import com.ditchoom.http.h3.webtransport.WebTransportVersion
 import com.ditchoom.http.h3.webtransport.WebTransportWrite
 import com.ditchoom.http.h3.webtransport.read
+import com.ditchoom.io.readAll
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
@@ -738,7 +741,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/shared"))
                                 val plain =
                                     try {
-                                        val body = response.readFullBody()
+                                        val body = response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
                                         val text = body.readText(body.remaining())
                                         body.freeIfNeeded()
                                         response.status to text

@@ -1,6 +1,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -9,6 +10,8 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
+import com.ditchoom.io.readAll
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -79,7 +82,7 @@ class Http3BodyAtCloseVirtualTest {
                     server.serveHttp3 {
                         handlerStarted = true
                         if (!parked) lateGate.await()
-                        val body = request.readFullBody()
+                        val body = request.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
                         got = body.readText(body.remaining())
                         body.freeIfNeeded()
                         runCatching { response.send(200) }
@@ -176,7 +179,7 @@ class Http3BodyAtCloseVirtualTest {
                                         .Http3Request("GET", "localhost", "/dl"),
                                 )
                             if (!parked) lateGate.await()
-                            val body = response.readFullBody()
+                            val body = response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
                             got = body.readText(body.remaining())
                             body.freeIfNeeded()
                         }

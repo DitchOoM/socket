@@ -1,17 +1,23 @@
 package consumer.smoke
 
-import com.ditchoom.quic.quiche.Quiche
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
+import com.ditchoom.io.readAll
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicTlsConfig
+import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -25,9 +31,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.LocalPort
-import com.ditchoom.http.Origin
 
 /**
  * Behavioural smoke against the PUBLISHED artifacts: a real bindHttp3 and connectHttp3
@@ -68,7 +71,7 @@ class LoopbackSmokeTest {
                             val r = request(Http3Request(method = "GET", authority = "localhost", path = "/"))
                             phase("response headers read")
                             try {
-                                r.readFullBody().freeIfNeeded()
+                                r.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded()
                                 phase("response body read")
                                 r.status
                             } finally {

@@ -9,6 +9,7 @@
 package com.ditchoom.http.h3
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -20,6 +21,8 @@ import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.overHttp3
 import com.ditchoom.http.h3.server.serveHttp3
 import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.readAll
+import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.InternalQuicApi
@@ -138,7 +141,7 @@ class Http3OwnerVirtualTest {
                     drain.connection.complete(this)
                     try {
                         val response = request(Http3Request("GET", "localhost", "/slow"))
-                        val full = response.readFullBody()
+                        val full = response.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }
                         drain.slowStatus = response.status
                         drain.slowBody = full.readText(full.remaining())
                         full.freeIfNeeded()
@@ -308,7 +311,7 @@ class Http3OwnerVirtualTest {
                 launch {
                     server.serveHttp3 {
                         handlerStarted.complete(Unit)
-                        serverSaw.complete(runCatching { request.readFullBody().freeIfNeeded() }.exceptionOrNull())
+                        serverSaw.complete(runCatching { request.body.readAll(64.MiB) { it.copy() }.orReturn { throw AssertionError("body: $it") }.freeIfNeeded() }.exceptionOrNull())
                     }
                 }
             val partWritten = CompletableDeferred<Unit>()
