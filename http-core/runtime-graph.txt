@@ -6,7 +6,9 @@ jsRuntimeElements address
 jsRuntimeElements sans-io
 jvmRuntimeElements address
 jvmRuntimeElements sans-io
+linuxArm64ApiElements address
 linuxArm64ApiElements sans-io
+linuxX64ApiElements address
 linuxX64ApiElements sans-io
 macosArm64ApiElements address
 macosArm64ApiElements sans-io

@@ -11,8 +11,10 @@ jvmRuntimeElements network-monitor
 jvmRuntimeElements trace
 jvmRuntimeElements transport
 linuxArm64ApiElements network-monitor
+linuxArm64ApiElements trace
 linuxArm64ApiElements transport
 linuxX64ApiElements network-monitor
+linuxX64ApiElements trace
 linuxX64ApiElements transport
 macosArm64ApiElements network-monitor
 macosArm64ApiElements trace
