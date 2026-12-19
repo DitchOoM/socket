@@ -175,10 +175,22 @@ kotlin {
             configureNwUdpCinterop()
             configureQnetCinterop()
         }
-        tvosArm64 { configureNwUdpCinterop() }
-        tvosSimulatorArm64 { configureNwUdpCinterop() }
-        watchosDeviceArm64 { configureNwUdpCinterop() }
-        watchosSimulatorArm64 { configureNwUdpCinterop() }
+        tvosArm64 {
+            configureNwUdpCinterop()
+            configureQnetCinterop()
+        }
+        tvosSimulatorArm64 {
+            configureNwUdpCinterop()
+            configureQnetCinterop()
+        }
+        watchosDeviceArm64 {
+            configureNwUdpCinterop()
+            configureQnetCinterop()
+        }
+        watchosSimulatorArm64 {
+            configureNwUdpCinterop()
+            configureQnetCinterop()
+        }
     }
 
     applyDefaultHierarchyTemplate()
@@ -243,21 +255,30 @@ kotlin {
                 "watchosSimulatorArm64Main",
             ).forEach { sourceSetName ->
                 findByName(sourceSetName)?.kotlin?.srcDir(appleNativeImplDir)
+                // The datagram engine over qnet's sockets, shared with Linux.
+                findByName(sourceSetName)?.kotlin?.srcDir(file("src/qnetNativeImpl/kotlin"))
             }
         }
 
         if (linuxTargets) {
             // The process's one io_uring ring: the engine (IoUringManager) and the liburing binding are :io-loop's, shared with :tcp.
-            named("linuxMain") { dependencies { implementation(project(":io-loop")) } }
+            named("linuxMain") {
+                // The datagram engine over qnet's sockets, shared with Apple.
+                kotlin.srcDir(file("src/qnetNativeImpl/kotlin"))
+                dependencies { implementation(project(":io-loop")) }
+            }
         }
 
         // The link contract (LinkRig, SocketLinkContract) and what it needs from a platform (a waiter, native or JDK memory), written once
-        // for the targets that have a datagram engine: JVM, Android and Linux. Apple, JS and wasm have none, so they do not compile it.
+        // for the targets that have a datagram engine: JVM, Android, Linux and Apple. JS and wasm have none, so they do not compile it.
         val linkContractTest by creating {
             dependsOn(commonTest.get())
         }
         if (linuxTargets) {
             named("linuxTest") { dependsOn(linkContractTest) }
+        }
+        if (appleTargets) {
+            named("appleTest") { dependsOn(linkContractTest) }
         }
         val commonJvmTest by creating {
             dependsOn(linkContractTest)

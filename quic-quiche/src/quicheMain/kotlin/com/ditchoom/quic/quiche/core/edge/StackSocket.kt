@@ -1,6 +1,9 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.GrantedSocketBuffers
+import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.notPolledRef
 import com.ditchoom.quic.QuicCloseCircumstance
@@ -118,11 +121,17 @@ internal fun StackSocket.local(): PathKey =
         is StackSocket.Lent -> local
     }
 
+@OptIn(InternalIoApi::class)
 internal fun StackSocket.granted(): Granted =
     when (this) {
         is StackSocket.Jdk -> Granted.Reported(bound.granted)
         is StackSocket.Native -> Granted.Reported(bound.granted)
-        is StackSocket.Linked -> Granted.Reported(bound.granted)
+        is StackSocket.Linked ->
+            when (socket.opened.granted) {
+                is GrantedSocketBuffers.Granted -> Granted.Reported(bound.granted)
+                // A Network.framework connection says nothing of its buffers: no sizes are reported for what the loop did not ask the kernel for.
+                is GrantedSocketBuffers.NotReported -> Granted.NotReported
+            }
         is StackSocket.Network, is StackSocket.Lent -> Granted.NotReported
     }
 
@@ -140,8 +149,19 @@ internal fun StackSocket.close() {
 /** When the loop reads this socket: when its poller says so, or every pass for one that reports by completion. */
 internal fun StackSocket.readiness(): Readiness =
     when (this) {
-        is StackSocket.Jdk, is StackSocket.Native, is StackSocket.Linked -> Readiness.Polled
+        is StackSocket.Jdk, is StackSocket.Native -> Readiness.Polled
+        is StackSocket.Linked ->
+            socket.opened.link.waits
+                .readiness()
         is StackSocket.Network, is StackSocket.Lent -> Readiness.EveryPass
+    }
+
+/** When the loop reads a link: when its poller says so, or every pass for one that calls back or reports by completion. */
+@OptIn(InternalIoApi::class)
+private fun LinkWaits.readiness(): Readiness =
+    when (this) {
+        is LinkWaits.Readiness, is LinkWaits.Channel -> Readiness.Polled
+        is LinkWaits.Callbacks, is LinkWaits.Completions -> Readiness.EveryPass
     }
 
 /** Whose socket an io serves: a client's connection, or a server's listener, whose sends a [SocketTable] routes. */
@@ -202,7 +222,7 @@ internal fun StackSocket.ioOf(
             SocketIo(native, SocketRefs(descriptorRef(native), secondDescriptorRef(native)))
         }
         is StackSocket.Linked -> {
-            val link = socket.io(role.slab())
+            val link = socket.io(role.slab(), wake)
             SocketIo(link, SocketRefs(socket.links.watch { link.carryingWaits() }, socket.links.watch { link.secondWaits() }))
         }
         is StackSocket.Network -> nwSocketIo(this, wake)

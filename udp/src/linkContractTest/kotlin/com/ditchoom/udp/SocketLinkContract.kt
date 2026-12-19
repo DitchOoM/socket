@@ -41,6 +41,15 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+/** How a connected link learns that its peer's port is dead (the peer's host answered ICMP port unreachable). */
+internal enum class DeadPeerReport {
+    /** A send after the answer is refused as [DatagramRefusal.PortUnreachable]. */
+    RefusedOnALaterSend,
+
+    /** The platform tells the sender nothing while the link is open (Network.framework keeps the error until its connection ends): every datagram is taken. */
+    OnlyWhenTheLinkEnds,
+}
+
 /** Runs [block] on a thread of its own and returns when it has finished. */
 internal expect fun onAnotherThread(block: () -> Unit)
 
@@ -59,6 +68,9 @@ internal abstract class SocketLinkContract {
     protected abstract fun assertWaits(link: DatagramLink)
 
     protected open val batching: UdpBatching = UdpBatching.OneDatagramPerCall
+
+    /** How [link], which is connected to a port nobody holds, tells its sender that the peer is not there. */
+    protected open fun deadPeerReport(link: DatagramLink): DeadPeerReport = DeadPeerReport.RefusedOnALaterSend
 
     private val rigs = ArrayList<LinkRig>()
 
@@ -129,7 +141,7 @@ internal abstract class SocketLinkContract {
     @Test
     fun aDatagramToTheSameAddressInIpv6Works() =
         tidy {
-            if (!hostHasIpv6Loopback()) return@tidy
+            if (!hostHasIpv6Loopback()) return@tidy assertIpv6BindRefused()
             val a = rig(loopback6())
             val b = rig(loopback6())
             assertEquals(PeerFamily.V6, a.local.family)
@@ -143,18 +155,27 @@ internal abstract class SocketLinkContract {
     @Test
     fun aSocketOfNoFamilyTakesDatagramsFromBothAddressFamilies() =
         tidy {
-            if (!hostHasIpv6Loopback()) return@tidy
             val any = rig(PeerKey.Unknown)
             val four = rig()
-            val six = rig(loopback6())
             four.queue(PeerKey.v4(any.local.port, 0x7F000001L), bytesOf(4))
             four.flush()
+            val heard = any.receive(1)[0]
+            assertEquals(four.local, heard.first, "an IPv4 sender is keyed as IPv4 on a dual-stack socket")
+            assertEquals(listOf<Byte>(4), heard.second)
+            // A host with no IPv6 loopback gives the socket of no family an IPv4 one, and refuses an IPv6 bind: it is IPv6 that is missing, not a skipped test.
+            if (!hostHasIpv6Loopback()) return@tidy assertIpv6BindRefused()
+            val six = rig(loopback6())
             six.queue(PeerKey.v6(any.local.port, 0L, 1L), bytesOf(6))
             six.flush()
-            val got = any.receive(2).sortedBy { it.second[0] }
-            assertEquals(four.local, got[0].first, "an IPv4 sender is keyed as IPv4 on a dual-stack socket")
-            assertEquals(six.local, got[1].first)
+            val fromSix = any.receive(1)[0]
+            assertEquals(six.local, fromSix.first)
+            assertEquals(listOf<Byte>(6), fromSix.second)
         }
+
+    /** What a host with no IPv6 loopback must do: refuse to open a socket there, by a refusal, and never hand out one that cannot carry. */
+    private fun assertIpv6BindRefused() {
+        assertIs<Opened.Refused>(engine.open(spec(loopback6())), "a host with no IPv6 loopback opened an IPv6 loopback socket")
+    }
 
     @Test
     fun aRecordForAKeyThatNamesNoAddressIsRefusedAndTheNextOneStillGoes() =
@@ -199,7 +220,7 @@ internal abstract class SocketLinkContract {
         }
 
     @Test
-    fun aConnectedLinkToAPortNobodyHoldsIsRefusedAsPortUnreachableOnALaterSend() =
+    fun aConnectedLinkToAPortNobodyHoldsLearnsItAsTheEngineSaysItDoes() =
         tidy {
             val dead = rig()
             val deadKey = dead.local
@@ -207,11 +228,23 @@ internal abstract class SocketLinkContract {
             val a = rig(peering = Peering.Connected(deadKey))
             a.queue(PeerKey.Unknown, bytesOf(1))
             assertSame(RecordOutcome.Sent, a.flush()[0])
-            // The error of the first datagram arrives as the socket becoming readable: that is the wait, not a sleep.
-            a.awaitReadable()
-            a.queue(PeerKey.Unknown, bytesOf(2))
-            val refused = assertIs<RecordOutcome.Refused>(a.flush()[0])
-            assertSame(DatagramRefusal.PortUnreachable, refused.reason)
+            when (deadPeerReport(a.link)) {
+                DeadPeerReport.RefusedOnALaterSend -> {
+                    // The error of the first datagram arrives as the socket becoming readable: that is the wait, not a sleep.
+                    a.awaitReadable()
+                    a.queue(PeerKey.Unknown, bytesOf(2))
+                    val refused = assertIs<RecordOutcome.Refused>(a.flush()[0])
+                    assertSame(DatagramRefusal.PortUnreachable, refused.reason)
+                }
+                DeadPeerReport.OnlyWhenTheLinkEnds -> {
+                    // The platform keeps the error to itself while the link is open: each datagram is taken, none is refused, and a read has nothing.
+                    repeat(3) {
+                        a.queue(PeerKey.Unknown, bytesOf(2 + it))
+                        assertSame(RecordOutcome.Sent, a.flush()[0])
+                    }
+                    assertSame(ReceiveResult.Empty, a.link.receive(a.inbox))
+                }
+            }
         }
 
     @Test
@@ -326,7 +359,7 @@ internal abstract class SocketLinkContract {
     @Test
     fun theMarkOfAnIpv6DatagramIsReportedAsTheEngineReadsIt() =
         tidy {
-            if (!hostHasIpv6Loopback()) return@tidy
+            if (!hostHasIpv6Loopback()) return@tidy assertIpv6BindRefused()
             val a = rig(loopback6())
             val b = rig(loopback6())
             val marks = listOf(EcnMark.Ect0, EcnMark.CongestionExperienced)

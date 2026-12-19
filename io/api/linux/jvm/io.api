@@ -1732,10 +1732,8 @@ public abstract interface class com/ditchoom/io/datagram/LinkWaits {
 }
 
 public final class com/ditchoom/io/datagram/LinkWaits$Callbacks : com/ditchoom/io/datagram/LinkWaits {
-	public static final field INSTANCE Lcom/ditchoom/io/datagram/LinkWaits$Callbacks;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
+	public fun <init> (Lcom/ditchoom/io/datagram/LoopWake;)V
+	public final fun getWake ()Lcom/ditchoom/io/datagram/LoopWake;
 }
 
 public final class com/ditchoom/io/datagram/LinkWaits$Channel : com/ditchoom/io/datagram/LinkWaits {
@@ -1753,6 +1751,12 @@ public final class com/ditchoom/io/datagram/LinkWaits$Completions : com/ditchoom
 public final class com/ditchoom/io/datagram/LinkWaits$Readiness : com/ditchoom/io/datagram/LinkWaits {
 	public fun <init> (I)V
 	public final fun getFd ()I
+}
+
+public final class com/ditchoom/io/datagram/LoopWake {
+	public fun <init> ()V
+	public final fun fire ()V
+	public final fun install (Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class com/ditchoom/io/datagram/PathEpoch {

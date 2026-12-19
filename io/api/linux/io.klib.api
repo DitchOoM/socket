@@ -695,6 +695,13 @@ sealed interface com.ditchoom.io.datagram/LinkClosed { // com.ditchoom.io.datagr
 }
 
 sealed interface com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagram/LinkWaits|null[0]
+    final class Callbacks : com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagram/LinkWaits.Callbacks|null[0]
+        constructor <init>(com.ditchoom.io.datagram/LoopWake) // com.ditchoom.io.datagram/LinkWaits.Callbacks.<init>|<init>(com.ditchoom.io.datagram.LoopWake){}[0]
+
+        final val wake // com.ditchoom.io.datagram/LinkWaits.Callbacks.wake|{}wake[0]
+            final fun <get-wake>(): com.ditchoom.io.datagram/LoopWake // com.ditchoom.io.datagram/LinkWaits.Callbacks.wake.<get-wake>|<get-wake>(){}[0]
+    }
+
     final class Channel : com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagram/LinkWaits.Channel|null[0]
         constructor <init>(com.ditchoom.io.datagram/ChannelWait) // com.ditchoom.io.datagram/LinkWaits.Channel.<init>|<init>(com.ditchoom.io.datagram.ChannelWait){}[0]
 
@@ -707,12 +714,6 @@ sealed interface com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagra
 
         final val fd // com.ditchoom.io.datagram/LinkWaits.Readiness.fd|{}fd[0]
             final fun <get-fd>(): kotlin/Int // com.ditchoom.io.datagram/LinkWaits.Readiness.fd.<get-fd>|<get-fd>(){}[0]
-    }
-
-    final object Callbacks : com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagram/LinkWaits.Callbacks|null[0]
-        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.io.datagram/LinkWaits.Callbacks.equals|equals(kotlin.Any?){}[0]
-        final fun hashCode(): kotlin/Int // com.ditchoom.io.datagram/LinkWaits.Callbacks.hashCode|hashCode(){}[0]
-        final fun toString(): kotlin/String // com.ditchoom.io.datagram/LinkWaits.Callbacks.toString|toString(){}[0]
     }
 
     final object Completions : com.ditchoom.io.datagram/LinkWaits { // com.ditchoom.io.datagram/LinkWaits.Completions|null[0]
@@ -1682,6 +1683,13 @@ final class com.ditchoom.io.datagram/LinkOpened : com.ditchoom.io.datagram/UdpOb
         final fun <get-send>(): com.ditchoom.io.datagram/SendBatching // com.ditchoom.io.datagram/LinkOpened.send.<get-send>|<get-send>(){}[0]
 
     final fun write(com.ditchoom.sansio/FactWriter) // com.ditchoom.io.datagram/LinkOpened.write|write(com.ditchoom.sansio.FactWriter){}[0]
+}
+
+final class com.ditchoom.io.datagram/LoopWake { // com.ditchoom.io.datagram/LoopWake|null[0]
+    constructor <init>() // com.ditchoom.io.datagram/LoopWake.<init>|<init>(){}[0]
+
+    final fun fire() // com.ditchoom.io.datagram/LoopWake.fire|fire(){}[0]
+    final fun install(kotlin/Function0<kotlin/Unit>) // com.ditchoom.io.datagram/LoopWake.install|install(kotlin.Function0<kotlin.Unit>){}[0]
 }
 
 final class com.ditchoom.io.datagram/PathEpochChanged : com.ditchoom.io.datagram/UdpObserved, com.ditchoom.sansio/Fact { // com.ditchoom.io.datagram/PathEpochChanged|null[0]

@@ -14,6 +14,7 @@ import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
 import com.ditchoom.io.datagram.LinkWaits
+import com.ditchoom.io.datagram.LoopWake
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.PayloadLimit
 import com.ditchoom.io.datagram.PeerFamily
@@ -131,7 +132,7 @@ class VirtualDatagramLink internal constructor(
     private val tooks = Array(MAX_SEND + 1) { SendResult.Took(it) }
 
     override val capability = LinkCapability(SendBatching.Multi(16), ReceiveBatching.Multi(16))
-    override val waits: LinkWaits = LinkWaits.Callbacks
+    override val waits: LinkWaits = LinkWaits.Callbacks(LoopWake())
 
     /** The payload the route carries now. Lowering it is free; raising it takes a new route ([changeRoute]), which is a new epoch. */
     var mtu: Int = 1200

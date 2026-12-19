@@ -4,6 +4,8 @@ import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.InternalIoApi
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.jvm.JvmInline
 
 /**
@@ -150,8 +152,36 @@ sealed interface LinkWaits {
     /** The link's completion ring wakes the loop. */
     data object Completions : LinkWaits
 
-    /** The platform calls back, and the link wakes the loop itself. */
-    data object Callbacks : LinkWaits
+    /** The platform calls back, and the link wakes the loop itself, through [wake]: the loop installs what waking it means. */
+    class Callbacks(
+        val wake: LoopWake,
+    ) : LinkWaits
+}
+
+/**
+ * The loop's side of a [LinkWaits.Callbacks] link. The link [fire]s it from whatever thread the platform calls back on, whenever the
+ * callback has news for the loop (a datagram arrived, a send completed, the socket ended); the loop [install]s what waking it is,
+ * once, before it first passes over the link. A fire before an install is lost, which costs nothing: a loop passes over a link when
+ * it installs.
+ */
+@InternalIoApi
+@OptIn(ExperimentalAtomicApi::class)
+class LoopWake {
+    private val target = AtomicReference<() -> Unit>(NOBODY)
+
+    /** The loop: what firing does from now on. */
+    fun install(wake: () -> Unit) {
+        target.store(wake)
+    }
+
+    /** The link, on any thread: the loop has news to read. */
+    fun fire() {
+        target.load().invoke()
+    }
+
+    private companion object {
+        val NOBODY: () -> Unit = {}
+    }
 }
 
 /**

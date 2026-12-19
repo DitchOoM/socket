@@ -5,8 +5,9 @@ import kotlinx.cinterop.toKString
 import platform.posix.getenv
 
 /**
- * `SOCKET_QUIC_CLIENT_IO=link` runs a client's sockets as links of the epoll engine, `SOCKET_QUIC_SERVER_IO=link` a server's; anything
- * else is [IoLane.Direct], until the release's comparison decides.
+ * `SOCKET_QUIC_CLIENT_IO=link` runs a client's sockets as links of the platform's engine (epoll on Linux; Network.framework and POSIX
+ * sockets on Apple), `SOCKET_QUIC_SERVER_IO=link` a server's; anything else is [IoLane.Direct], until the release's comparison decides.
+ * The test lanes set both with `-PquicheIo=link`.
  */
 @OptIn(ExperimentalForeignApi::class)
 private fun laneOf(variable: String): IoLane =

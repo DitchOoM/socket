@@ -53,12 +53,7 @@ import com.ditchoom.udp.qnet.qn_close
 import com.ditchoom.udp.qnet.qn_udp_recv
 import com.ditchoom.udp.qnet.qn_udp_recv_coalesced
 import com.ditchoom.udp.qnet.qn_udp_send
-import com.ditchoom.udp.qnet.udp_interface_mtu
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.UByteVar
-import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.toLong
 import kotlin.concurrent.Volatile
 
 /**
@@ -77,7 +72,7 @@ import kotlin.concurrent.Volatile
  * Any thread may [close]; the descriptor is released by whichever party is last out ([LastOutHandoff]), so a call never meets
  * a descriptor number the process has reused. Everything else is one thread at a time, the loop's.
  */
-internal class EpollDatagramLink(
+internal class PosixDatagramLink(
     first: MadeSocket.Ready,
     private val spec: LinkSpec,
     private val factory: BufferFactory,
@@ -492,26 +487,9 @@ internal class EpollDatagramLink(
         const val MAX_BATCH = 64
         const val RECORD_DESTINATION = 40
 
-        const val IPV4_UDP_HEADER = 28
-        const val IPV6_UDP_HEADER = 48
-        const val MAX_UDP_PAYLOAD = 65_507
-
         fun PeerKey.isWildcard(): Boolean = hi == 0L && lo == 0L
 
-        /** The payload the bound address's interface carries: its MTU less the IP and UDP headers; unknown for a wildcard or an unlisted interface. */
-        fun limitOf(local: PeerKey): PayloadLimit {
-            if (local.family == PeerFamily.Unknown || local.isWildcard()) return PayloadLimit.Unknown
-            val mtu =
-                memScoped {
-                    val record = allocArray<UByteVar>(RECORD_ADDRESS_BYTES)
-                    putKey(record.toLong(), local)
-                    udp_interface_mtu(record)
-                }
-            val header = if (local.family == PeerFamily.V6) IPV6_UDP_HEADER else IPV4_UDP_HEADER
-            return if (mtu > header) PayloadLimit.of(minOf(mtu - header, MAX_UDP_PAYLOAD)) else PayloadLimit.Unknown
-        }
-
-        const val RECORD_ADDRESS_BYTES = 24
+        fun limitOf(local: PeerKey): PayloadLimit = payloadLimitOf(local)
     }
 }
 

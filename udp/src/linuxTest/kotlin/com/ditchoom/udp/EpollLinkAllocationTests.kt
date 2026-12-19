@@ -45,7 +45,7 @@ internal class EpollLinkAllocationTests {
     }
 
     private fun pair(batching: UdpBatching): Pair<LinkRig, LinkRig> {
-        val engine = EpollDatagramEngine(BufferFactory.deterministic())
+        val engine = PosixDatagramEngine(BufferFactory.deterministic())
 
         fun open() = LinkRig(openOn(engine, specOf(loopback4(), batching = batching)), slots = 32, slotBytes = 1500).also { rigs += it }
         return open() to open()

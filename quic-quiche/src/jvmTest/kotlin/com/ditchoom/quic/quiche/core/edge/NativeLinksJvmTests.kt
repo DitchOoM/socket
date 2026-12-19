@@ -71,7 +71,7 @@ class NativeLinksJvmTests {
                     peerPath,
                     buffers,
                     links.clients,
-                ).io(ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM))
+                ).io(ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM)) {}
             val firstPort = opened.local.port
             val beside = assertIs<Beside.Opened>(io.openBeside(loopback, SocketTicket(1), SocketPin.Default))
             assertNotEquals(firstPort, beside.local.port, "the second socket shares the first one's port")

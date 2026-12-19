@@ -18,8 +18,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** The epoll engine on real loopback sockets, one datagram per call: the contract every engine meets. */
-internal class EpollDatagramEngineTests : SocketLinkContract() {
-    override val engine = EpollDatagramEngine(BufferFactory.deterministic())
+internal class PosixDatagramEngineTests : SocketLinkContract() {
+    override val engine = PosixDatagramEngine(BufferFactory.deterministic())
 
     override fun reportedMark(sent: EcnMark): EcnMark = sent
 
@@ -40,7 +40,7 @@ internal class EpollDatagramEngineTests : SocketLinkContract() {
 
 /** The same contract with several datagrams per call (`sendmmsg`, `recvmmsg`), and with what the kernel offers beyond that. */
 internal class EpollMultiDatagramEngineTests : SocketLinkContract() {
-    override val engine = EpollDatagramEngine(BufferFactory.deterministic())
+    override val engine = PosixDatagramEngine(BufferFactory.deterministic())
     override val batching = UdpBatching.WithoutSegments
 
     override fun reportedMark(sent: EcnMark): EcnMark = sent
@@ -59,7 +59,7 @@ internal class EpollMultiDatagramEngineTests : SocketLinkContract() {
 }
 
 internal class EpollNewestDatagramEngineTests : SocketLinkContract() {
-    override val engine = EpollDatagramEngine(BufferFactory.deterministic())
+    override val engine = PosixDatagramEngine(BufferFactory.deterministic())
     override val batching = UdpBatching.Newest
 
     override fun reportedMark(sent: EcnMark): EcnMark = sent

@@ -31,7 +31,7 @@ import kotlin.test.assertSame
 /** What the epoll link does at the edges of the kernel's answers, each case forced by the socket's own state. */
 internal class EpollLinkEdgeTests {
     private val rigs = ArrayList<LinkRig>()
-    private val engine = EpollDatagramEngine(BufferFactory.deterministic())
+    private val engine = PosixDatagramEngine(BufferFactory.deterministic())
 
     @AfterTest
     fun closeAll() = rigs.forEach { it.close() }

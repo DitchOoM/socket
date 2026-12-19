@@ -61,7 +61,7 @@ internal sealed interface NativeLinks {
     ) : NativeLinks
 }
 
-/** The links this platform's native stack can open: Kotlin/Native Linux's epoll engine; no other native stack has one. */
+/** The links this platform's native stack can open: Kotlin/Native Linux's epoll engine, and Apple's Network.framework and POSIX engine. */
 internal expect fun nativeLinks(): NativeLinks
 
 /** A client's, or a server's, socket on the native stack that is a link of the platform's engine, which the loop's poller watches by its descriptor. */
@@ -200,7 +200,10 @@ internal fun specOf(
 
 /** The io of a linked socket: a second socket is a link of the same engine, on a port of its own, connected to the same peer. */
 @OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
-internal fun LinkedSocket.io(slab: ReceiveSlab): LinkBatchIo =
+internal fun LinkedSocket.io(
+    slab: ReceiveSlab,
+    wake: () -> Unit,
+): LinkBatchIo =
     LinkBatchIo(
         opened,
         { _, bind, pin ->
@@ -221,6 +224,7 @@ internal fun LinkedSocket.io(slab: ReceiveSlab): LinkBatchIo =
         },
         links.probe,
         slab,
+        wake = wake,
         unconnectedTo =
             when (peer) {
                 is SocketPeer.Connected -> if (clients == ClientSockets.UnconnectedNamingPeer) peer.peer else null

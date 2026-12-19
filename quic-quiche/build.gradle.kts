@@ -13175,6 +13175,27 @@ tasks.register("verifyGeneratedTestCerts") {
     }
 }
 
+// --- The io lane of Kotlin/Native test binaries ---
+//
+// `-PquicheClientIo=link` runs a client's sockets as DatagramLinks of the platform's engine, `-PquicheServerIo=link` a server's,
+// `-PquicheIo=link` both (the specific one wins), as the JVM tests' system properties do. A native binary reads them from its environment
+// (SOCKET_QUIC_CLIENT_IO, SOCKET_QUIC_SERVER_IO); a simulator binary only receives a variable named SIMCTL_CHILD_<NAME>.
+run {
+    val both = providers.gradleProperty("quicheIo").orNull
+    val client = providers.gradleProperty("quicheClientIo").orNull ?: both
+    val server = providers.gradleProperty("quicheServerIo").orNull ?: both
+    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+        client?.let {
+            environment("SOCKET_QUIC_CLIENT_IO", it)
+            environment("SIMCTL_CHILD_SOCKET_QUIC_CLIENT_IO", it)
+        }
+        server?.let {
+            environment("SOCKET_QUIC_SERVER_IO", it)
+            environment("SIMCTL_CHILD_SOCKET_QUIC_SERVER_IO", it)
+        }
+    }
+}
+
 // --- Allocation gates on Android devices and Kotlin/Native ---
 //
 // The gates (src/allocationGateTest) count what one operation of the core allocates: on ART with its allocation
