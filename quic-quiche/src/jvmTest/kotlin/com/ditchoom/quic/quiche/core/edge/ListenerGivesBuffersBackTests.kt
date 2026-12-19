@@ -31,6 +31,7 @@ import com.ditchoom.quic.quiche.core.loop.Placement
 import com.ditchoom.quic.quiche.core.sched.LoopWork
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.core.testing.testNetStack
+import com.ditchoom.testkit.flight.holdingALoopOnPurpose
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
@@ -276,7 +277,9 @@ class ListenerGivesBuffersBackTests {
     ) : LoopWork() {
         override fun run(port: LoopPort<LoopWork, ConnEnd>) {
             entered.countDown()
-            open.await(30, TimeUnit.SECONDS)
+            holdingALoopOnPurpose("the loop is held so the cancel and the socket's close reach it in one pass") {
+                open.await(30, TimeUnit.SECONDS)
+            }
         }
 
         override fun gone(end: ConnEnd) = Unit
