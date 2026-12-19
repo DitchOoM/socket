@@ -1,4 +1,10 @@
-@file:OptIn(ExperimentalSansIoApi::class, InternalSocketApi::class, InternalIoApi::class, com.ditchoom.http.client.HttpBindingApi::class)
+@file:OptIn(
+    ExperimentalSansIoApi::class,
+    InternalSocketApi::class,
+    InternalIoApi::class,
+    com.ditchoom.io.ExperimentalIoApi::class,
+    com.ditchoom.http.client.HttpBindingApi::class,
+)
 
 package com.ditchoom.http.h3
 

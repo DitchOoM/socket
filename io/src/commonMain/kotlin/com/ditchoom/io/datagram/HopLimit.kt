@@ -1,5 +1,6 @@
 package com.ditchoom.io.datagram
 
+import com.ditchoom.io.ExperimentalIoApi
 import kotlin.jvm.JvmInline
 
 /** Absent-state raw encoding for [HopLimit] (the type is the contract; only `fold` reads it). */
@@ -17,6 +18,7 @@ private const val HOP_LIMIT_MAX = 255
  * Zero-alloc by construction: `@JvmInline` over the raw octet, stored as a bare `Int` field. Never use `HopLimit?` or put it
  * in a generic position: that boxes.
  */
+@ExperimentalIoApi
 @JvmInline
 value class HopLimit private constructor(
     @PublishedApi internal val raw: Int,

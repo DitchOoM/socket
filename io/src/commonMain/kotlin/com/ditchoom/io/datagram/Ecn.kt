@@ -1,5 +1,6 @@
 package com.ditchoom.io.datagram
 
+import com.ditchoom.io.ExperimentalIoApi
 // File-level so the [Ecn] entry constructors can reference them (an enum's entries are initialized
 // before its companion object, so companion consts are off-limits in entry arguments).
 
@@ -21,6 +22,7 @@ private const val ECN_FIELD_MASK = 0x3
  * send value" used to be documentation on this type; now it is a type distinction. On a link's send a mark of [Unknown] is
  * treated as [NotEct]; [Unknown] is not [NotEct] when read (the sender did not mark it vs the platform cannot say).
  */
+@ExperimentalIoApi
 enum class Ecn(
     val codepoint: Int,
 ) {

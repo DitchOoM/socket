@@ -1,4 +1,4 @@
-@file:OptIn(InternalDatagramLoopApi::class)
+@file:OptIn(InternalDatagramLoopApi::class, ExperimentalIoApi::class)
 
 package com.ditchoom.testkit.udp
 
@@ -7,6 +7,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.transport.DatagramCloseReason

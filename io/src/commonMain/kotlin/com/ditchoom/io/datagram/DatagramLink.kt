@@ -3,6 +3,7 @@ package com.ditchoom.io.datagram
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
+import com.ditchoom.io.ExperimentalIoApi
 import com.ditchoom.io.InternalIoApi
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -190,6 +191,7 @@ class LoopWake {
 }
 
 /** How much payload one datagram carries: a byte count, or [Unknown] where neither the path nor the link says. */
+@ExperimentalIoApi
 @InternalIoApi
 @JvmInline
 value class PayloadLimit private constructor(
@@ -224,6 +226,7 @@ value class PayloadLimit private constructor(
  * link converts it to, or [Absent] where the platform stamps nothing and the loop's reading of its pass is all there is.
  * Holds a bare `Long`, so a slot costs no object.
  */
+@ExperimentalIoApi
 @InternalIoApi
 @JvmInline
 value class KernelArrival private constructor(
