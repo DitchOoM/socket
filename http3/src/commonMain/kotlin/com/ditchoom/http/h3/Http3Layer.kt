@@ -9,8 +9,8 @@ import com.ditchoom.quic.QuicLayerAbove
 import com.ditchoom.quic.QuicLeft
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Where
-import com.ditchoom.transport.Unfinished
-import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.sansio.Unfinished
+import com.ditchoom.sansio.UnfinishedWhy
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 

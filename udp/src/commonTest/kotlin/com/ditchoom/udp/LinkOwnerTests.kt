@@ -29,7 +29,7 @@ import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.ScopeState
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.connectionScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart

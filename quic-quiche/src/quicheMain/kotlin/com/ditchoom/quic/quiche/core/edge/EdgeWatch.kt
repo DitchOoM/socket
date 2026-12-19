@@ -19,7 +19,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.transport.BufferSeat
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkTotals
-import com.ditchoom.transport.Unfinished
+import com.ditchoom.sansio.Unfinished
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration

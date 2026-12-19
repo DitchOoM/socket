@@ -32,7 +32,7 @@ import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.SlowStep
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import com.ditchoom.transport.connectionScope

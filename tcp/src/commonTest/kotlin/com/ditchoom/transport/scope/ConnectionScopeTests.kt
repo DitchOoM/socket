@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.buffer.MiB
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.CloseAsker

@@ -17,7 +17,7 @@ import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.isDrain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred

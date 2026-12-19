@@ -8,8 +8,8 @@ import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
-import com.ditchoom.transport.Unfinished
-import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.sansio.Unfinished
+import com.ditchoom.sansio.UnfinishedWhy
 
 /**
  * What one stream's sending side still owed the peer when its connection ended, in the stream's own delivery words

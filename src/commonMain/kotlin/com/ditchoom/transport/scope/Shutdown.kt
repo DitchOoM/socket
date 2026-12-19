@@ -2,6 +2,7 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.sansio.Unfinished
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.sansio.ExperimentalSansIoApi

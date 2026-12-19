@@ -1,15 +1,9 @@
 @file:OptIn(ExperimentalSansIoApi::class)
 
-// The package stays `com.ditchoom.transport`, where these were declared: the transports' owners (root module) and every
-// protocol's own `Unfinished` (tcp, quic, udp, http-core) name them, and http-core cannot see the root module.
-
-package com.ditchoom.transport
+package com.ditchoom.sansio
 
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
-import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.sansio.FactWriter
-import com.ditchoom.sansio.Where
 
 /**
  * One connection, server or link that ended with something missing. Each protocol has its own type, in its own module and

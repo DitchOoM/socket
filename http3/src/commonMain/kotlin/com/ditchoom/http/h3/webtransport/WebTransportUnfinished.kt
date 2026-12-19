@@ -8,8 +8,8 @@ import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
-import com.ditchoom.transport.Unfinished
-import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.sansio.Unfinished
+import com.ditchoom.sansio.UnfinishedWhy
 
 /**
  * One WebTransport session that had not ended when its connection did: its [id], and the [streams] it still had a direction open on

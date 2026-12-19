@@ -9,8 +9,8 @@ import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
-import com.ditchoom.transport.Unfinished
-import com.ditchoom.transport.UnfinishedWhy
+import com.ditchoom.sansio.Unfinished
+import com.ditchoom.sansio.UnfinishedWhy
 
 /**
  * Where an HTTP/3 request stands when its connection ends, in the shared [Delivery] words. A request has no peer refusal at
