@@ -254,7 +254,7 @@ abstract interface com.ditchoom.transport/Owned { // com.ditchoom.transport/Owne
     open suspend fun endAfterThrow(com.ditchoom.sansio/ScopeEnd): com.ditchoom.transport/OwnedEnd // com.ditchoom.transport/Owned.endAfterThrow|endAfterThrow(com.ditchoom.sansio.ScopeEnd){}[0]
 }
 
-abstract interface com.ditchoom.transport/SocketObserved : com.ditchoom.sansio/Observed // com.ditchoom.transport/SocketObserved|null[0]
+abstract interface com.ditchoom.transport/SocketLayerFact : com.ditchoom.transport/SocketObserved // com.ditchoom.transport/SocketLayerFact|null[0]
 
 sealed interface com.ditchoom.transport.tls/CertificateCheck { // com.ditchoom.transport.tls/CertificateCheck|null[0]
     final class Required : com.ditchoom.transport.tls/CertificateCheck { // com.ditchoom.transport.tls/CertificateCheck.Required|null[0]
@@ -1645,6 +1645,8 @@ sealed interface com.ditchoom.transport/SlowStep { // com.ditchoom.transport/Slo
         final fun toString(): kotlin/String // com.ditchoom.transport/SlowStep.Allowed.toString|toString(){}[0]
     }
 }
+
+sealed interface com.ditchoom.transport/SocketObserved : com.ditchoom.sansio/Observed // com.ditchoom.transport/SocketObserved|null[0]
 
 sealed interface com.ditchoom.transport/StepSite { // com.ditchoom.transport/StepSite|null[0]
     final class Stream : com.ditchoom.transport/StepSite { // com.ditchoom.transport/StepSite.Stream|null[0]
