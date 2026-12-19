@@ -44,7 +44,7 @@ interface DatagramMachine {
         from: PeerKey,
         on: PeerKey,
         payload: ReadBuffer,
-        mark: EcnMark,
+        mark: Ecn,
         now: Nanos,
     )
 
@@ -100,7 +100,7 @@ interface DatagramOutlet {
      */
     fun cut(
         to: PeerKey,
-        mark: EcnMark = EcnMark.NotEct,
+        mark: Ecn = Ecn.NotEct,
     ): Put
 
     /**
@@ -112,7 +112,7 @@ interface DatagramOutlet {
         to: PeerKey,
         from: PeerKey,
         payload: ReadBuffer,
-        mark: EcnMark = EcnMark.NotEct,
+        mark: Ecn = Ecn.NotEct,
     ): Put
 
     /** The most payload a datagram to [to] from [from] carries now: the link's [DatagramLink.maxPayload], held to the slot size. */

@@ -70,7 +70,7 @@ class DatagramLateTests {
             from: PeerKey,
             on: PeerKey,
             payload: ReadBuffer,
-            mark: EcnMark,
+            mark: Ecn,
             now: Nanos,
         ) = Unit
 

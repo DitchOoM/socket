@@ -2,8 +2,8 @@ package com.ditchoom.quic.quiche.link
 
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.ArrivedHopLimit
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.HopLimit
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveRecords
@@ -103,9 +103,9 @@ internal class SlabRecords(
         length: Int,
         peer: PeerKey,
         arrivedOn: PeerKey,
-        mark: EcnMark,
+        mark: Ecn,
         arrival: KernelArrival,
-        hopLimit: ArrivedHopLimit,
+        hopLimit: HopLimit,
     ) {
         if (index >= slots) return
         at[index] = offset / slab.slotBytes

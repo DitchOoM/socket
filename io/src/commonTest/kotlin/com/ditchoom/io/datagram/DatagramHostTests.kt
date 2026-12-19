@@ -355,7 +355,7 @@ class DatagramHostTests {
             from: PeerKey,
             on: PeerKey,
             payload: ReadBuffer,
-            mark: EcnMark,
+            mark: Ecn,
             now: Nanos,
         ) = Unit
 
@@ -387,7 +387,7 @@ class DatagramHostTests {
             from: PeerKey,
             on: PeerKey,
             payload: ReadBuffer,
-            mark: EcnMark,
+            mark: Ecn,
             now: Nanos,
         ) = Unit
 
@@ -415,7 +415,7 @@ class DatagramHostTests {
             from: PeerKey,
             on: PeerKey,
             payload: ReadBuffer,
-            mark: EcnMark,
+            mark: Ecn,
             now: Nanos,
         ) {
             lengths += payload.remaining()

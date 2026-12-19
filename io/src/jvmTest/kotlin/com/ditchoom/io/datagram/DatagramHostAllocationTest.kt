@@ -40,7 +40,7 @@ class DatagramHostAllocationTest {
             from: PeerKey,
             on: PeerKey,
             payload: ReadBuffer,
-            mark: EcnMark,
+            mark: Ecn,
             now: Nanos,
         ) {
             if (queued == CAPACITY) return
@@ -94,7 +94,7 @@ class DatagramHostAllocationTest {
             from: PeerKey,
             on: PeerKey,
             payload: ReadBuffer,
-            mark: EcnMark,
+            mark: Ecn,
             now: Nanos,
         ) {
             if (payload.readLong() >= 0) returned++

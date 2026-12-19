@@ -4,7 +4,7 @@ package com.ditchoom.udp
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.SendWait
 import com.ditchoom.transport.InternalSocketApi
@@ -26,7 +26,7 @@ internal class JdkDatagramEngineTests : SocketLinkContract() {
     override val engine = JdkDatagramEngine()
 
     // The JDK's channel reads no TOS: every mark is the platform's "cannot say".
-    override fun reportedMark(sent: EcnMark): EcnMark = EcnMark.Unknown
+    override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Channel>(link.waits)

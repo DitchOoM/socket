@@ -4,62 +4,8 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlin.jvm.JvmInline
-
-// File-level so the [Ecn] entry constructors can reference them (an enum's entries are initialized
-// before its companion object, so companion consts are off-limits in entry arguments).
-
-/** Congestion Experienced (11) — the only in-range ECN codepoint above the ignore-listed 0/1/2. */
-private const val CE_CODEPOINT = 3
-
-/** Read-side sentinel codepoint for an unreported ECN value. */
-private const val UNKNOWN_CODEPOINT = -1
-
-/** Mask selecting the ECN field — the low 2 bits — of a TOS / Traffic-Class octet. */
-private const val ECN_FIELD_MASK = 0x3
-
-/** Read-side absent-state raw encoding for [HopLimit] (kept private; the type is the contract). */
-private const val HOP_LIMIT_UNKNOWN_RAW = -1
-
-/** Largest value of a TTL / Hop Limit octet. */
-private const val HOP_LIMIT_MAX = 255
-
-/**
- * The ECN (Explicit Congestion Notification) codepoint of a datagram — RFC 3168 / RFC 9331 (L4S).
- *
- * The two low bits of the IP TOS / Traffic Class octet. **Read-side only**: [Unknown] is the typed
- * absent state for a platform that cannot report the received codepoint (per the §7.2 degradation
- * policy). The send side speaks [EcnPreference], which has no unknown to misuse — "never a valid
- * send value" used to be documentation on this type; now it is a type distinction.
- */
-@ExperimentalDatagramApi
-enum class Ecn(
-    val codepoint: Int,
-) {
-    /** Not ECN-Capable Transport (00). */
-    NotEct(0),
-
-    /** ECN-Capable Transport, ECT(1) (01). */
-    Ect1(1),
-
-    /** ECN-Capable Transport, ECT(0) (10). */
-    Ect0(2),
-
-    /** Congestion Experienced (11). */
-    Ce(CE_CODEPOINT),
-
-    /** The received codepoint is unavailable on this platform (read-side sentinel only). */
-    Unknown(UNKNOWN_CODEPOINT),
-    ;
-
-    @ExperimentalDatagramApi
-    companion object {
-        /** Map the low 2 bits of a TOS/TClass octet to an [Ecn]; [Unknown] for out-of-range input. */
-        fun fromCodepoint(value: Int): Ecn {
-            val field = value and ECN_FIELD_MASK
-            return entries.firstOrNull { it.codepoint == field } ?: Unknown
-        }
-    }
-}
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 
 /**
  * The send-side ECN request — what to ask the OS to stamp on an outgoing datagram, distinct from the
@@ -107,42 +53,6 @@ enum class EcnPreference {
                 Ect0 -> Ecn.Ect0.codepoint
                 Ce -> Ecn.Ce.codepoint
             }
-}
-
-/**
- * A received TTL / hop limit (RFC 791 §3.1 TTL / RFC 8200 §3 Hop Limit), or the typed absent state
- * [Unknown] when the platform cannot report it (the §7.2 degradation policy — availability is
- * advertised by [DatagramCapabilities.hopLimitReceive]).
- *
- * Zero-alloc by construction: `@JvmInline` over the raw octet, stored as a bare `Int` field in
- * [ReceivedDatagram]. Never use `HopLimit?` or put it in a generic position — that boxes.
- */
-@ExperimentalDatagramApi
-@JvmInline
-value class HopLimit private constructor(
-    private val raw: Int,
-) {
-    /** Whether the platform reported a hop limit for this datagram. */
-    val isKnown: Boolean get() = raw != HOP_LIMIT_UNKNOWN_RAW
-
-    /** The reported hop limit (0..255). @throws IllegalStateException when [isKnown] is false. */
-    val value: Int
-        get() {
-            check(isKnown) { "hop limit was not reported by the platform" }
-            return raw
-        }
-
-    @ExperimentalDatagramApi
-    companion object {
-        /** The platform did not report a hop limit — the §7.2 typed absent state. */
-        val Unknown: HopLimit = HopLimit(HOP_LIMIT_UNKNOWN_RAW)
-
-        /** A reported hop limit; [value] must be a valid octet (0..255). */
-        fun of(value: Int): HopLimit {
-            require(value in 0..HOP_LIMIT_MAX) { "hop limit must be 0..255: $value" }
-            return HopLimit(value)
-        }
-    }
 }
 
 /**

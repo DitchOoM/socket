@@ -33,7 +33,7 @@ private class Records(
 
     override fun source(index: Int) = PeerKey.Unknown
 
-    override fun mark(index: Int) = EcnMark.NotEct
+    override fun mark(index: Int) = Ecn.NotEct
 
     override fun settle(
         index: Int,
@@ -87,9 +87,9 @@ private class Slots : ReceiveRecords {
     override val capacity = 1
     override val slotBytes = 8
     override val memory: PlatformBuffer = BufferFactory.Default.allocate(8.bytes)
-    var mark: EcnMark? = null
+    var mark: Ecn? = null
     var arrival: KernelArrival? = null
-    var hop: ArrivedHopLimit? = null
+    var hop: HopLimit? = null
     var cut = 0
 
     override fun truncated() {
@@ -102,9 +102,9 @@ private class Slots : ReceiveRecords {
         length: Int,
         peer: PeerKey,
         arrivedOn: PeerKey,
-        mark: EcnMark,
+        mark: Ecn,
         arrival: KernelArrival,
-        hopLimit: ArrivedHopLimit,
+        hopLimit: HopLimit,
     ) {
         this.mark = mark
         this.arrival = arrival
@@ -171,26 +171,26 @@ class DatagramLinkGapTests {
 
     @Test
     fun ecnUnknownIsNotNotEct() {
-        assertNotEquals(EcnMark.NotEct, EcnMark.Unknown)
-        assertEquals(5, EcnMark.entries.size)
+        assertNotEquals(Ecn.NotEct, Ecn.Unknown)
+        assertEquals(5, Ecn.entries.size)
         val slots = Slots()
-        slots.fill(0, 0, 1, a, PeerKey.Unknown, EcnMark.Unknown, KernelArrival.Absent, ArrivedHopLimit.Absent)
-        assertEquals(EcnMark.Unknown, slots.mark)
+        slots.fill(0, 0, 1, a, PeerKey.Unknown, Ecn.Unknown, KernelArrival.Absent, HopLimit.Unknown)
+        assertEquals(Ecn.Unknown, slots.mark)
     }
 
     @Test
     fun aSlotCarriesTheKernelArrivalAndHopLimitOrTheirAbsence() {
         val slots = Slots()
-        slots.fill(0, 0, 1, a, PeerKey.Unknown, EcnMark.Ect0, KernelArrival.of(42L), ArrivedHopLimit.of(255))
+        slots.fill(0, 0, 1, a, PeerKey.Unknown, Ecn.Ect0, KernelArrival.of(42L), HopLimit.of(255))
         assertEquals(42L, slots.arrival!!.nanos)
         assertEquals(255, slots.hop!!.value)
-        slots.fill(0, 0, 1, a, PeerKey.Unknown, EcnMark.Ect0, KernelArrival.Absent, ArrivedHopLimit.Absent)
+        slots.fill(0, 0, 1, a, PeerKey.Unknown, Ecn.Ect0, KernelArrival.Absent, HopLimit.Unknown)
         assertFalse(slots.arrival!!.isStamped)
         assertFalse(slots.hop!!.isReported)
         assertFailsWith<IllegalStateException> { slots.arrival!!.nanos }
         assertFailsWith<IllegalStateException> { slots.hop!!.value }
-        assertFailsWith<IllegalArgumentException> { ArrivedHopLimit.of(256) }
+        assertFailsWith<IllegalArgumentException> { HopLimit.of(256) }
         assertFailsWith<IllegalArgumentException> { KernelArrival.of(-1L) }
-        assertEquals(0, ArrivedHopLimit.of(0).value)
+        assertEquals(0, HopLimit.of(0).value)
     }
 }

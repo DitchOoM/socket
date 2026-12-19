@@ -13,7 +13,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramHost
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.LinkAdded
 import com.ditchoom.io.datagram.LinkBindRefused
@@ -54,8 +54,8 @@ internal expect fun onAnotherThread(block: () -> Unit)
 internal abstract class SocketLinkContract {
     protected abstract val engine: DatagramEngine
 
-    /** What this engine reports for a datagram that was sent with [sent]: the mark itself where the engine reads it, else [EcnMark.Unknown]. */
-    protected abstract fun reportedMark(sent: EcnMark): EcnMark
+    /** What this engine reports for a datagram that was sent with [sent]: the mark itself where the engine reads it, else [Ecn.Unknown]. */
+    protected abstract fun reportedMark(sent: Ecn): Ecn
 
     /** What the link says it waits on. */
     protected abstract fun assertWaits(link: DatagramLink)
@@ -342,7 +342,7 @@ internal abstract class SocketLinkContract {
         tidy {
             val a = rig()
             val b = rig()
-            val marks = listOf(EcnMark.NotEct, EcnMark.Ect0, EcnMark.Ect1, EcnMark.CongestionExperienced)
+            val marks = listOf(Ecn.NotEct, Ecn.Ect0, Ecn.Ect1, Ecn.Ce)
             for (mark in marks) {
                 val buffer = a.outbox.buffer(PeerKey.Unknown)
                 buffer.writeByte(1)
@@ -359,7 +359,7 @@ internal abstract class SocketLinkContract {
             withIpv6Loopback {
                 val a = rig(loopback6())
                 val b = rig(loopback6())
-                val marks = listOf(EcnMark.Ect0, EcnMark.CongestionExperienced)
+                val marks = listOf(Ecn.Ect0, Ecn.Ce)
                 for (mark in marks) {
                     a.outbox.buffer(PeerKey.Unknown).writeByte(1)
                     a.outbox.cut(b.local, mark)

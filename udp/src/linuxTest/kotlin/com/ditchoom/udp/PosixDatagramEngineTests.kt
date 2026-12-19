@@ -6,7 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.ReceiveBatching
 import com.ditchoom.io.datagram.SendBatching
@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 internal class PosixDatagramEngineTests : SocketLinkContract() {
     override val engine = PosixDatagramEngine(BufferFactory.deterministic())
 
-    override fun reportedMark(sent: EcnMark): EcnMark = sent
+    override fun reportedMark(sent: Ecn): Ecn = sent
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)
@@ -43,7 +43,7 @@ internal class EpollMultiDatagramEngineTests : SocketLinkContract() {
     override val engine = PosixDatagramEngine(BufferFactory.deterministic())
     override val batching = UdpBatching.WithoutSegments
 
-    override fun reportedMark(sent: EcnMark): EcnMark = sent
+    override fun reportedMark(sent: Ecn): Ecn = sent
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)
@@ -62,7 +62,7 @@ internal class EpollNewestDatagramEngineTests : SocketLinkContract() {
     override val engine = PosixDatagramEngine(BufferFactory.deterministic())
     override val batching = UdpBatching.Newest
 
-    override fun reportedMark(sent: EcnMark): EcnMark = sent
+    override fun reportedMark(sent: Ecn): Ecn = sent
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)

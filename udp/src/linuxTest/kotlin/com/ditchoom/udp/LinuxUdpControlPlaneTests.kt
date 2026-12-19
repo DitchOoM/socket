@@ -30,6 +30,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import com.ditchoom.io.datagram.Ecn
 
 /**
  * The Linux row of the §7.1 control-plane matrix, asserted against real io_uring sockets: capability

@@ -4,10 +4,10 @@ package com.ditchoom.udp
 
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.ArrivedHopLimit
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
@@ -94,7 +94,7 @@ private sealed interface Arming {
  * One Network.framework UDP connection as a [DatagramLink], connected to one peer. It is the code the direct Apple client runs on
  * (one `nw_connection_t`, `nw_connection_batch` around a run of sends, one receive armed at a time) reached through the datagram seam,
  * and it keeps what the connection gives: the path awareness (the device's Wi-Fi to cellular moves are Network.framework's), no packet
- * info and no ECN, so a received mark is [EcnMark.Unknown].
+ * info and no ECN, so a received mark is [Ecn.Unknown].
  *
  * A send hands a datagram to `nw_connection_send` while fewer than [MAX_IN_FLIGHT] await their completion; at the cap the rest wait,
  * [sendWait] says [SendWait.SocketFull], and a completion wakes the loop ([roomWake] is [RoomWake.Signalled]). Receiving is
@@ -274,7 +274,7 @@ internal class NwDatagramLink(
                 continue
             }
             memcpy((memory + got.toLong() * slot).toCPointer<ByteVar>(), content.bytes, length.convert())
-            into.fill(got, got * slot, length, peer, PeerKey.Unknown, EcnMark.Unknown, KernelArrival.Absent, ArrivedHopLimit.Absent)
+            into.fill(got, got * slot, length, peer, PeerKey.Unknown, Ecn.Unknown, KernelArrival.Absent, HopLimit.Unknown)
             arrivals.pop()
             got++
         }

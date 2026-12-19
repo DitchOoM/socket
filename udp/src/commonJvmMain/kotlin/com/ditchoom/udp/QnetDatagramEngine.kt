@@ -52,7 +52,7 @@ import com.ditchoom.udp.natives.qnetCallsOfThisRuntime
  *
  * What it does not do, and says so when asked: any other [NetworkBinding] than the default route and a handle ([DatagramRefusal.Pin.Unpinnable]),
  * [PortShare.BesideWildcard] ([DatagramRefusal.Unsupported]: a wildcard listener's siblings are a server's, a later step), and a second socket beside the first ([Beside.Unsupported]: a user of the link opens its second as
- * a link of its own). Receive reports no ECN mark ([com.ditchoom.io.datagram.EcnMark.Unknown]): qnet reads the mark when the
+ * a link of its own). Receive reports no ECN mark ([com.ditchoom.io.datagram.Ecn.Unknown]): qnet reads the mark when the
  * socket asks the kernel for it, and no call of the bindings sets that option.
  *
  * Memory comes from [factory], which must give native memory (as [BufferFactory.deterministic] does): the link's scratch is made

@@ -33,7 +33,7 @@ import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkEnded
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.Udp
@@ -288,7 +288,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
             from: PeerKey,
             on: PeerKey,
             payload: ReadBuffer,
-            mark: EcnMark,
+            mark: Ecn,
             now: Nanos,
         ) = Unit
 

@@ -5,10 +5,10 @@ package com.ditchoom.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.ArrivedHopLimit
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
@@ -178,7 +178,7 @@ internal class QnetDatagramLink(
         if (count == 0) return took(0)
         val memory = (records.memory.nativeMemoryAccess ?: return SendResult.Refused(DatagramRefusal.Invalid)).nativeAddress.toLong()
         var marked = false
-        for (i in 0 until count) if (records.mark(i) != EcnMark.NotEct && records.mark(i) != EcnMark.Unknown) marked = true
+        for (i in 0 until count) if (records.mark(i) != Ecn.NotEct && records.mark(i) != Ecn.Unknown) marked = true
         var at = 0
         while (at < count) {
             if (!addressable(records, at)) {
@@ -293,12 +293,12 @@ internal class QnetDatagramLink(
         room.putKey(at + QN_SEND_SOURCE, records.source(index))
     }
 
-    private fun ecnCodepoint(mark: EcnMark): Int =
+    private fun ecnCodepoint(mark: Ecn): Int =
         when (mark) {
-            EcnMark.NotEct, EcnMark.Unknown -> 0
-            EcnMark.Ect1 -> 1
-            EcnMark.Ect0 -> 2
-            EcnMark.CongestionExperienced -> 3
+            Ecn.NotEct, Ecn.Unknown -> 0
+            Ecn.Ect1 -> 1
+            Ecn.Ect0 -> 2
+            Ecn.Ce -> 3
         }
 
     private fun stepSendDown(to: Int) {
@@ -401,8 +401,8 @@ internal class QnetDatagramLink(
                     )
                 }
             val mark =
-                if (word and QN_RECV_ECN_REPORTED != 0) EcnMark.entries[(word shr QN_RECV_ECN_SHIFT) and 3] else EcnMark.Unknown
-            into.fill(got, i * slot, length, from, arrived, mark, KernelArrival.Absent, ArrivedHopLimit.Absent)
+                if (word and QN_RECV_ECN_REPORTED != 0) Ecn.entries[(word shr QN_RECV_ECN_SHIFT) and 3] else Ecn.Unknown
+            into.fill(got, i * slot, length, from, arrived, mark, KernelArrival.Absent, HopLimit.Unknown)
             got++
         }
         if (got + cut == 0) return ReceiveResult.Empty

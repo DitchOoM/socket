@@ -189,14 +189,6 @@ class LoopWake {
     }
 }
 
-/**
- * The explicit congestion notification bits of a datagram. [Unknown] is a receive-side answer only: the platform cannot
- * report the bits of this datagram, which is not the same as [NotEct] (the sender did not mark it). On a send a link
- * treats [Unknown] as [NotEct].
- */
-@InternalIoApi
-enum class EcnMark { NotEct, Ect1, Ect0, CongestionExperienced, Unknown }
-
 /** How much payload one datagram carries: a byte count, or [Unknown] where neither the path nor the link says. */
 @InternalIoApi
 @JvmInline
@@ -263,40 +255,6 @@ value class KernelArrival private constructor(
     }
 }
 
-/**
- * The TTL or hop limit a datagram arrived with (RFC 791, RFC 8200), or [Absent] where the platform does not report it.
- * Holds a bare `Int`, so a slot costs no object.
- */
-@InternalIoApi
-@JvmInline
-value class ArrivedHopLimit private constructor(
-    private val raw: Int,
-) {
-    /** Whether the platform reported it. */
-    val isReported: Boolean get() = raw != ABSENT_RAW
-
-    /** The hop limit, 0 to 255. @throws IllegalStateException when [isReported] is false. */
-    val value: Int
-        get() {
-            check(isReported) { "the platform reported no hop limit" }
-            return raw
-        }
-
-    @InternalIoApi
-    companion object {
-        private const val ABSENT_RAW = -1
-
-        /** The platform reported none. */
-        val Absent: ArrivedHopLimit = ArrivedHopLimit(ABSENT_RAW)
-
-        /** A reported limit; [value] is an octet. */
-        fun of(value: Int): ArrivedHopLimit {
-            require(value in 0..255) { "a hop limit is 0..255: $value" }
-            return ArrivedHopLimit(value)
-        }
-    }
-}
-
 /** What happened to one record of a send pass, written by the link into the caller's storage with [SendRecords.settle]. */
 @InternalIoApi
 sealed interface RecordOutcome {
@@ -346,7 +304,7 @@ interface SendRecords {
     /** The local end record [index] leaves from, or [PeerKey.Unknown] where the kernel chooses. */
     fun source(index: Int): PeerKey
 
-    fun mark(index: Int): EcnMark
+    fun mark(index: Int): Ecn
 
     /**
      * The link says what became of record [index]. Records are settled in order, each at most once a pass, into storage the
@@ -386,9 +344,9 @@ interface ReceiveRecords {
         length: Int,
         peer: PeerKey,
         arrivedOn: PeerKey,
-        mark: EcnMark,
+        mark: Ecn,
         arrival: KernelArrival,
-        hopLimit: ArrivedHopLimit,
+        hopLimit: HopLimit,
     )
 }
 

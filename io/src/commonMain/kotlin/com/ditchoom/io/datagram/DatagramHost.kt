@@ -494,7 +494,7 @@ class DatagramHost(
 
         override fun cut(
             to: PeerKey,
-            mark: EcnMark,
+            mark: Ecn,
         ): Put {
             val entry = lent ?: return Put.Full
             lent = null
@@ -505,7 +505,7 @@ class DatagramHost(
             to: PeerKey,
             from: PeerKey,
             payload: ReadBuffer,
-            mark: EcnMark,
+            mark: Ecn,
         ): Put {
             val entry = route(from)
             if (entry == null) {

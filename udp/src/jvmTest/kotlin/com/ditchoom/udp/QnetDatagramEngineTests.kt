@@ -6,7 +6,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.ReceiveBatching
@@ -30,7 +30,7 @@ internal class QnetDatagramEngineTests : SocketLinkContract() {
     override val engine = nativeEngine()
 
     // qnet reads a mark when the socket asked the kernel for it, and no binding call sets that: every mark is "cannot say".
-    override fun reportedMark(sent: EcnMark): EcnMark = EcnMark.Unknown
+    override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)
@@ -52,7 +52,7 @@ internal class QnetMultiDatagramEngineTests : SocketLinkContract() {
     override val engine = nativeEngine()
     override val batching = UdpBatching.WithoutSegments
 
-    override fun reportedMark(sent: EcnMark): EcnMark = EcnMark.Unknown
+    override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)
@@ -72,7 +72,7 @@ internal class QnetNewestDatagramEngineTests : SocketLinkContract() {
     override val engine = nativeEngine()
     override val batching = UdpBatching.Newest
 
-    override fun reportedMark(sent: EcnMark): EcnMark = EcnMark.Unknown
+    override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)
@@ -94,7 +94,7 @@ internal class QnetPublicCallsOnlyEngineTests : SocketLinkContract() {
     override val engine = nativeEngine()
     override val batching = UdpBatching.PublicCallsOnly
 
-    override fun reportedMark(sent: EcnMark): EcnMark = EcnMark.Unknown
+    override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)

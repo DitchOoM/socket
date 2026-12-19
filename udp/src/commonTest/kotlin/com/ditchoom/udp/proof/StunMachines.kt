@@ -8,7 +8,7 @@ import com.ditchoom.io.datagram.DatagramMachine
 import com.ditchoom.io.datagram.DatagramOutlet
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
@@ -27,7 +27,7 @@ internal fun DatagramOutlet.sendBytes(
     val room = buffer(from)
     if (room.remaining() < bytes.size) return false
     for (b in bytes) room.writeByte(b)
-    return cut(to, EcnMark.NotEct) == Put.Taken
+    return cut(to, Ecn.NotEct) == Put.Taken
 }
 
 internal const val MS = 1_000_000L
@@ -85,7 +85,7 @@ internal class StunClientMachine(
         from: PeerKey,
         on: PeerKey,
         payload: ReadBuffer,
-        mark: EcnMark,
+        mark: Ecn,
         now: Nanos,
     ) {
         val message = MiniStun.decode(payload.copyOut()) ?: return
@@ -163,7 +163,7 @@ internal class StunServerMachine : DatagramMachine {
         from: PeerKey,
         on: PeerKey,
         payload: ReadBuffer,
-        mark: EcnMark,
+        mark: Ecn,
         now: Nanos,
     ) {
         val message = MiniStun.decode(payload.copyOut()) ?: return

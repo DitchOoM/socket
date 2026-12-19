@@ -3,10 +3,10 @@ package com.ditchoom.quic.quiche.core.udp
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.ArrivedHopLimit
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
@@ -559,9 +559,9 @@ private class ScriptedLink(
                     100,
                     peer,
                     PeerKey.Unknown,
-                    EcnMark.Unknown,
+                    Ecn.Unknown,
                     KernelArrival.Absent,
-                    ArrivedHopLimit.Absent,
+                    HopLimit.Unknown,
                 )
             }
             return got[taken]
@@ -585,9 +585,9 @@ private class ScriptedLink(
                 length,
                 read.peers?.get(slot) ?: peer,
                 read.arrivals?.get(slot) ?: PeerKey.Unknown,
-                EcnMark.Unknown,
+                Ecn.Unknown,
                 KernelArrival.Absent,
-                ArrivedHopLimit.Absent,
+                HopLimit.Unknown,
             )
             filled++
         }

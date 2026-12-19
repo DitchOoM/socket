@@ -6,11 +6,11 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.ArrivedHopLimit
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.ChannelWait
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
@@ -212,7 +212,7 @@ internal class JdkDatagramLink(
                 buffer.limit(offset + length).position(offset)
                 view.put(target)
             }
-            into.fill(got, offset, length, keyOf(from), PeerKey.Unknown, EcnMark.Unknown, KernelArrival.Absent, ArrivedHopLimit.Absent)
+            into.fill(got, offset, length, keyOf(from), PeerKey.Unknown, Ecn.Unknown, KernelArrival.Absent, HopLimit.Unknown)
             got++
         }
         if (got + cut == 0) return ReceiveResult.Empty

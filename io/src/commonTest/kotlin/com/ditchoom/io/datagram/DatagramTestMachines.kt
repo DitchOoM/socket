@@ -56,7 +56,7 @@ internal class StunLikeServer : Recording() {
         from: PeerKey,
         on: PeerKey,
         payload: ReadBuffer,
-        mark: EcnMark,
+        mark: Ecn,
         now: Nanos,
     ) {
         if (payload.remaining() != REQUEST || queued == CAPACITY || from.family != PeerFamily.V4) return
@@ -122,7 +122,7 @@ internal class StunLikeClient(
         from: PeerKey,
         on: PeerKey,
         payload: ReadBuffer,
-        mark: EcnMark,
+        mark: Ecn,
         now: Nanos,
     ) {
         if (from != server || payload.remaining() != StunLikeServer.REPLY) return

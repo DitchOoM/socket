@@ -26,6 +26,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import com.ditchoom.io.datagram.Ecn
 
 /**
  * The datagram trichotomy conformance contract run against **real** native sockets (Linux io_uring;

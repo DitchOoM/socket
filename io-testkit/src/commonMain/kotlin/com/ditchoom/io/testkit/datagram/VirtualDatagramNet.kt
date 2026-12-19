@@ -5,11 +5,11 @@ package com.ditchoom.io.testkit.datagram
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
-import com.ditchoom.io.datagram.ArrivedHopLimit
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.DatagramWake
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.KernelArrival
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkClosed
@@ -211,7 +211,7 @@ class VirtualDatagramLink internal constructor(
             } else {
                 val offset = n * into.slotBytes
                 copy(block, head * slotBytes, length, into.memory, offset)
-                into.fill(n, offset, length, from[head], local, EcnMark.NotEct, KernelArrival.Absent, ArrivedHopLimit.Absent)
+                into.fill(n, offset, length, from[head], local, Ecn.NotEct, KernelArrival.Absent, HopLimit.Unknown)
                 n++
             }
             from[head] = PeerKey.Unknown

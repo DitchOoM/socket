@@ -12,7 +12,7 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramInbox
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramOutbox
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.io.datagram.ReceiveResult
 import com.ditchoom.io.datagram.RecordOutcome
@@ -145,8 +145,8 @@ internal class LinkRig(
     }
 
     /** Waits until the link has [count] datagrams for the inbox, collecting the mark each came with. */
-    fun receiveMarks(count: Int): List<EcnMark> {
-        val got = ArrayList<EcnMark>()
+    fun receiveMarks(count: Int): List<Ecn> {
+        val got = ArrayList<Ecn>()
         while (got.size < count) {
             when (val result = link.receive(inbox)) {
                 is ReceiveResult.Got -> for (i in 0 until result.count) got += inbox.mark(i)

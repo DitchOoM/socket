@@ -39,7 +39,7 @@ class DatagramInbox(
 
     private val peers = Array(capacity) { PeerKey.Unknown }
     private val arrivals = Array(capacity) { PeerKey.Unknown }
-    private val marks = Array(capacity) { EcnMark.Unknown }
+    private val marks = Array(capacity) { Ecn.Unknown }
 
     // The two value types are kept as the numbers they hold: an array of them would box each one stored.
     private val stamps = LongArray(capacity) { ABSENT }
@@ -53,9 +53,9 @@ class DatagramInbox(
         length: Int,
         peer: PeerKey,
         arrivedOn: PeerKey,
-        mark: EcnMark,
+        mark: Ecn,
         arrival: KernelArrival,
-        hopLimit: ArrivedHopLimit,
+        hopLimit: HopLimit,
     ) {
         check(index in 0 until capacity) { "slot $index is not one of $capacity" }
         check(length in 0..slotBytes && offset >= 0 && offset + length <= memory.capacity) {
@@ -76,11 +76,11 @@ class DatagramInbox(
     /** The local end slot [index]'s datagram arrived on, or [PeerKey.Unknown] where the link did not tell. */
     fun arrivedOn(index: Int): PeerKey = arrivals[index]
 
-    fun mark(index: Int): EcnMark = marks[index]
+    fun mark(index: Int): Ecn = marks[index]
 
     fun arrival(index: Int): KernelArrival = if (stamps[index] == ABSENT) KernelArrival.Absent else KernelArrival.of(stamps[index])
 
-    fun hopLimit(index: Int): ArrivedHopLimit = if (hops[index] < 0) ArrivedHopLimit.Absent else ArrivedHopLimit.of(hops[index])
+    fun hopLimit(index: Int): HopLimit = if (hops[index] < 0) HopLimit.Unknown else HopLimit.of(hops[index])
 
     /** The payload length of slot [index]. */
     fun length(index: Int): Int = lengths[index]

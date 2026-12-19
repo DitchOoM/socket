@@ -7,7 +7,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PathEpoch
 import com.ditchoom.io.datagram.PeerKey
@@ -26,7 +26,7 @@ internal abstract class DarwinContract : SocketLinkContract() {
     override val engine = DarwinDatagramEngine(BufferFactory.deterministic())
 
     // Darwin's engine does not ask the kernel for the TOS, and a Network.framework connection has none to give: every mark is "cannot say".
-    override fun reportedMark(sent: EcnMark): EcnMark = EcnMark.Unknown
+    override fun reportedMark(sent: Ecn): Ecn = Ecn.Unknown
 
     override fun assertWaits(link: DatagramLink) {
         assertIs<LinkWaits.Readiness>(link.waits)

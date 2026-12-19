@@ -88,6 +88,8 @@ import platform.posix.sockaddr_storage
 import platform.posix.socket
 import kotlin.concurrent.AtomicLong
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 
 /** 65535 − 8 (UDP header) − 20 (IPv4 header). Large enough that no real datagram is truncated. */
 private val MAX_UDP_PAYLOAD: ByteCount = 65507.bytes

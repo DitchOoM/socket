@@ -39,7 +39,7 @@ class DatagramOutbox(
     private val targets = Array(capacity) { PeerKey.Unknown }
     private val sources = Array(capacity) { PeerKey.Unknown }
     private val lengths = IntArray(capacity)
-    private val marks = Array(capacity) { EcnMark.NotEct }
+    private val marks = Array(capacity) { Ecn.NotEct }
 
     // A record not settled yet stays for the next pass, which is what WouldBlock says: so it is what a slot starts as.
     private val outcomes = Array<RecordOutcome>(capacity) { RecordOutcome.WouldBlock }
@@ -67,7 +67,7 @@ class DatagramOutbox(
 
     override fun source(index: Int): PeerKey = sources[slot(index)]
 
-    override fun mark(index: Int): EcnMark = marks[slot(index)]
+    override fun mark(index: Int): Ecn = marks[slot(index)]
 
     override fun settle(
         index: Int,
@@ -113,7 +113,7 @@ class DatagramOutbox(
 
     override fun cut(
         to: PeerKey,
-        mark: EcnMark,
+        mark: Ecn,
     ): Put {
         val start = lentAt
         if (start == NONE) return Put.Full
@@ -128,7 +128,7 @@ class DatagramOutbox(
         to: PeerKey,
         from: PeerKey,
         payload: ReadBuffer,
-        mark: EcnMark,
+        mark: Ecn,
     ): Put {
         val length = payload.remaining()
         if (isFull || length <= 0 || length > slotBytes) return Put.Full
@@ -143,7 +143,7 @@ class DatagramOutbox(
     private fun place(
         to: PeerKey,
         from: PeerKey,
-        mark: EcnMark,
+        mark: Ecn,
         length: Int,
     ) {
         val at = (head + pending) % capacity

@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 
 /** Datagrams buffered per branch before the oldest is dropped (see [MultiplexedDropCounts]). */
 private const val DEFAULT_BRANCH_CAPACITY = 64

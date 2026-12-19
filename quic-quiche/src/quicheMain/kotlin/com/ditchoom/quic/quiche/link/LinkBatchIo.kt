@@ -4,7 +4,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.DatagramRefusal
-import com.ditchoom.io.datagram.EcnMark
+import com.ditchoom.io.datagram.Ecn
 import com.ditchoom.io.datagram.LinkCapability
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerFamily
@@ -340,7 +340,7 @@ internal class LinkBatchIo(
 
         override fun source(index: Int): PeerKey = sourceOf(batch, from + index)
 
-        override fun mark(index: Int): EcnMark = EcnMark.NotEct
+        override fun mark(index: Int): Ecn = Ecn.NotEct
 
         override fun settle(
             index: Int,
@@ -619,7 +619,7 @@ private class OneRecord : SendRecords {
 
     override fun source(index: Int): PeerKey = leavingFrom
 
-    override fun mark(index: Int): EcnMark = EcnMark.NotEct
+    override fun mark(index: Int): Ecn = Ecn.NotEct
 
     override fun settle(
         index: Int,
