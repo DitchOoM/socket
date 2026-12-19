@@ -100,7 +100,13 @@ class LoopGuardTests {
         val held = CountDownLatch(1)
         val release = CountDownLatch(1)
         val monitor = Any()
-        val holder = Thread({ synchronized(monitor) { held.countDown(); release.await() } }, "the-holder").apply { isDaemon = true }
+        val holder =
+            Thread({
+                synchronized(monitor) {
+                    held.countDown()
+                    release.await()
+                }
+            }, "the-holder").apply { isDaemon = true }
         holder.start()
         held.await()
         val (loop, ticket) = loopThread("held-loop") { synchronized(monitor) { } }

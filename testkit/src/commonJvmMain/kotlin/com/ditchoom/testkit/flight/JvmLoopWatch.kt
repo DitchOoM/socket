@@ -181,7 +181,8 @@ internal object LoopSampler {
             val named = info.stackTrace.map { it.className + "." + it.methodName }
             val monitor = monitorOf(info)
             val call = blockingCallOf(info.threadState, named, monitor) ?: continue
-            val block = BlockedOnLoop(byId[info.threadId] ?: info.threadName, call, info.stackTrace.map { it.toString() }, evidenceOf(monitor))
+            val block =
+                BlockedOnLoop(byId[info.threadId] ?: info.threadName, call, info.stackTrace.map { it.toString() }, evidenceOf(monitor))
             seen(block)
         }
     }
@@ -189,7 +190,11 @@ internal object LoopSampler {
     private fun monitorOf(info: java.lang.management.ThreadInfo): MonitorOwner {
         val lock = info.lockInfo?.toString() ?: return MonitorOwner.NoJavaMonitor
         val owner = info.lockOwnerId
-        if (owner < 0) return MonitorOwner.Held(emptyList(), MonitorEvidence.Held(lock, "none named (owner ${info.lockOwnerName})", emptyList()))
+        if (owner <
+            0
+        ) {
+            return MonitorOwner.Held(emptyList(), MonitorEvidence.Held(lock, "none named (owner ${info.lockOwnerName})", emptyList()))
+        }
         betweenReads()
         // One read of both threads: the JVM takes every stack of a call at one safepoint, so the holder's stack is what it was
         // while the loop's thread waited. Read apart, a holder that took the lock to load a class has gone back to its own work
@@ -197,7 +202,10 @@ internal object LoopSampler {
         val both = threads.getThreadInfo(longArrayOf(info.threadId, owner), HOLDER_DEPTH)
         val waiting = both[0]
         val holder = both[1]
-        if (waiting == null || holder == null || waiting.threadState != Thread.State.BLOCKED || waiting.lockInfo?.toString() != lock ||
+        if (waiting == null ||
+            holder == null ||
+            waiting.threadState != Thread.State.BLOCKED ||
+            waiting.lockInfo?.toString() != lock ||
             waiting.lockOwnerId != owner
         ) {
             return MonitorOwner.Released

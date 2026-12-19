@@ -319,6 +319,14 @@ sealed interface com.ditchoom.testkit.flight/MonitorEvidence { // com.ditchoom.t
             final fun <get-holderStack>(): kotlin.collections/List<kotlin/String> // com.ditchoom.testkit.flight/MonitorEvidence.Held.holderStack.<get-holderStack>|<get-holderStack>(){}[0]
         final val lock // com.ditchoom.testkit.flight/MonitorEvidence.Held.lock|{}lock[0]
             final fun <get-lock>(): kotlin/String // com.ditchoom.testkit.flight/MonitorEvidence.Held.lock.<get-lock>|<get-lock>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.testkit.flight/MonitorEvidence.Held.component1|component1(){}[0]
+        final fun component2(): kotlin/String // com.ditchoom.testkit.flight/MonitorEvidence.Held.component2|component2(){}[0]
+        final fun component3(): kotlin.collections/List<kotlin/String> // com.ditchoom.testkit.flight/MonitorEvidence.Held.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/List<kotlin/String> = ...): com.ditchoom.testkit.flight/MonitorEvidence.Held // com.ditchoom.testkit.flight/MonitorEvidence.Held.copy|copy(kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.testkit.flight/MonitorEvidence.Held.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.testkit.flight/MonitorEvidence.Held.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.testkit.flight/MonitorEvidence.Held.toString|toString(){}[0]
     }
 
     final object Unknown : com.ditchoom.testkit.flight/MonitorEvidence { // com.ditchoom.testkit.flight/MonitorEvidence.Unknown|null[0]
