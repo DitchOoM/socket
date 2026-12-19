@@ -1,7 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Resettable
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
@@ -236,7 +237,7 @@ class StreamFinWithDataVirtualTests {
     }
 
     private fun request() =
-        BufferPool.io.allocate(REQUEST.bytes).apply {
+        BufferFactory.Default.allocate(REQUEST.bytes).apply {
             repeat(REQUEST) { writeByte(1) }
             resetForRead()
         }

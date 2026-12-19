@@ -2,8 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
-import com.ditchoom.buffer.pool.BufferPool
+import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.writeFully
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.IdleTimeout
@@ -211,7 +213,11 @@ class CoreOfferedWhenEndedVirtualTests {
                     break
                 }
             when (result) {
-                is DatagramReadResult.Received -> datagrams += result.datagram.payload.remaining()
+                is DatagramReadResult.Received -> {
+                    datagrams += result.datagram.payload.remaining()
+                    // The received datagram is the taker's: given back once counted.
+                    result.datagram.payload.freeIfNeeded()
+                }
                 is DatagramReadResult.Closed -> break
             }
         }
@@ -240,7 +246,7 @@ class CoreOfferedWhenEndedVirtualTests {
     }
 
     private fun payload(size: Int) =
-        BufferPool.io.allocate(size.bytes).also {
+        BufferFactory.Default.allocate(size.bytes).also {
             it.position(size)
             it.resetForRead()
         }

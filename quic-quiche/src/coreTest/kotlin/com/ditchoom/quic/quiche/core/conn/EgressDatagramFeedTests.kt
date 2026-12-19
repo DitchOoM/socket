@@ -9,8 +9,10 @@ import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConn
 import com.ditchoom.quic.quiche.QuicheSendInfo
 import com.ditchoom.quic.quiche.StubQuicheApi
+import com.ditchoom.quic.quiche.core.life.ConnEnd
 import com.ditchoom.quic.quiche.core.life.QuicheConnRef
 import com.ditchoom.quic.quiche.core.observe.ConnCounts
+import com.ditchoom.quic.quiche.core.testing.FixtureGiveBack
 import com.ditchoom.quic.quiche.core.testing.nativeBytes
 import com.ditchoom.quic.quiche.core.testing.stubClientPaths
 import com.ditchoom.quic.quiche.core.time.MonotonicClock
@@ -114,6 +116,8 @@ class EgressDatagramFeedTests {
             sender.queue.offer(payload, PAYLOAD)
         }
         payload.freeIfNeeded()
+        // The queue took pooled runs for the datagrams it holds: the test ends it, as a connection's end does.
+        FixtureGiveBack.register { sender.queue.close(ConnEnd.Released) }
         return Datagrams.On(DatagramBox(q, 16, AgeBound.Unbounded, BufferPool.io, counts, DatagramGate.Open), sender)
     }
 

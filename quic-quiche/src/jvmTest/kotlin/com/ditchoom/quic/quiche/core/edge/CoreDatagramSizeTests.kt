@@ -135,7 +135,8 @@ class CoreDatagramSizeTests {
             echoed =
                 withTimeoutOrNull(bound) { echoOver(client.connection.openStream(), Random(5).nextBytes(64 * 1024)) } != null
             // A close that waits for what the link never carried to be acknowledged is the wait this test does not measure.
-            if (echoed) client.connection.close(QuicError.NoError) else client.connection.closeNow(QuicError.NoError)
+            // Nothing reads the connection again, so it is abandoned: closeNow keeps what no read took for a caller that still reads.
+            if (echoed) client.connection.close(QuicError.NoError) else client.connection.abandon(QuicError.NoError)
         }
         return echoed
     }
