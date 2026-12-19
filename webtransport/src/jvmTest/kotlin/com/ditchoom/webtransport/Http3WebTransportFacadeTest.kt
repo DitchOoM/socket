@@ -28,7 +28,6 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -174,8 +173,16 @@ class Http3WebTransportFacadeTest {
     @Test
     fun aNonHttpsUrlIsRefusedBeforeAnythingIsDialed() =
         recordedBlocking {
-            assertFailsWith<IllegalArgumentException> { sessions.connect("http://localhost:4433/wt", client) }
-            Unit
+            val why =
+                sessions.owner
+                    .connectWebTransport(
+                        "http://localhost:4433/wt",
+                        client,
+                    ).fold({ fail("a non-https URL made a session") }, { it })
+            assertEquals(
+                WebTransportFailure.InvalidUrl("http://localhost:4433/wt", WebTransportUrlProblem.NotHttps),
+                assertIs<WebTransportRejected>(why).failure,
+            )
         }
 
     @Test

@@ -99,6 +99,7 @@ public class CoreDefaultsCheck {
             if (arg.equals("--selftest")) selftest = true;
             else if (arg.equals("--write-speed-baseline")) speedBaseline = true;
             else if (arg.equals("--write-allowlist")) writeAllowlist = true;
+            else if (arg.equals("--allow-growth")) allowGrowth = true;
             else if (arg.equals("--rules=all")) all = true;
             else if (arg.equals("--rules=legacy")) all = false;
             else if (root == null && !arg.startsWith("--")) root = arg;
@@ -280,6 +281,18 @@ public class CoreDefaultsCheck {
 
     static final String ALLOWLIST = "scripts/rule-allowlist.txt";
     static boolean writeAllowlist = false;
+    static boolean allowGrowth = false;
+
+    /** What a rewrite would add or raise: an entry the list does not hold, or a count above the listed one. Empty when the list only shrinks. */
+    static List<String> allowListGrowth(Map<String, Allowed> allowed, Map<String, Integer> counts) {
+        List<String> growth = new ArrayList<>();
+        for (var e : counts.entrySet()) {
+            Allowed kept = allowed.get(e.getKey());
+            if (kept == null) growth.add("new entry " + e.getKey() + " (" + e.getValue() + ")");
+            else if (e.getValue() > kept.count()) growth.add(e.getKey() + " raised from " + kept.count() + " to " + e.getValue());
+        }
+        return growth;
+    }
 
     record Allowed(String file, String rule, int count, String reason) {}
 
@@ -542,6 +555,14 @@ public class CoreDefaultsCheck {
         if (writeAllowlist) {
             Map<String, List<Finding>> byKey = new TreeMap<>();
             for (Finding h : hits) byKey.computeIfAbsent(h.file() + "|" + h.rule(), k -> new ArrayList<>()).add(h);
+            Map<String, Integer> sizes = new TreeMap<>();
+            for (var e : byKey.entrySet()) sizes.put(e.getKey(), e.getValue().size());
+            List<String> growth = allowListGrowth(allowed, sizes);
+            if (!growth.isEmpty() && !allowGrowth) {
+                System.err.println("CoreDefaultsCheck: refusing to write an allow-list that grows (the list only shrinks; fix the code, or pass --allow-growth for a deliberate seed):");
+                for (String g : growth) System.err.println("  " + g);
+                System.exit(1);
+            }
             List<String> lines = new ArrayList<>();
             lines.add("# One line per file and rule: file|rule|count|reason. A file holds at most `count` hits of the rule and fewer fails too (lower it),");
             lines.add("# so the list only shrinks. Rules: S (a test skipped per platform), U (a platform UDP/TCP call outside its engine),");
@@ -569,6 +590,20 @@ public class CoreDefaultsCheck {
 
     static int selfTestAllowList() {
         int failures = 0;
+        Map<String, Allowed> held = new LinkedHashMap<>();
+        held.put("a/A.kt|Z:nullable", new Allowed("a/A.kt", "Z:nullable", 3, "r"));
+        if (!allowListGrowth(held, Map.of("a/A.kt|Z:nullable", 3)).isEmpty() || !allowListGrowth(held, Map.of("a/A.kt|Z:nullable", 2)).isEmpty()) {
+            System.err.println("SELFTEST: the allow-list writer called a same or lower count growth");
+            failures++;
+        }
+        if (allowListGrowth(held, Map.of("a/A.kt|Z:nullable", 4)).size() != 1) {
+            System.err.println("SELFTEST: the allow-list writer let a count be raised");
+            failures++;
+        }
+        if (allowListGrowth(held, Map.of("a/A.kt|Z:nullable", 3, "b/B.kt|Z:lock", 1)).size() != 1) {
+            System.err.println("SELFTEST: the allow-list writer let an entry be added");
+            failures++;
+        }
         String prod = "tcp/src/commonMain/kotlin/A.kt";
         if (ruleOneImplementation("quic/src/commonMain/kotlin/A.kt", "import java.nio.channels.DatagramChannel\n").isEmpty()) {
             System.err.println("SELFTEST: U missed a DatagramChannel outside the engines");

@@ -2,7 +2,7 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.http.h3.webtransport.WebTransportSessions
+import com.ditchoom.http.h3.webtransport.WebTransportRouting
 import com.ditchoom.http.h3.webtransport.WebTransportUnfinished
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicLayerAbove
@@ -22,8 +22,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 internal class Http3Layer(
     val flights: RequestsInFlight,
-    /** The connection's WebTransport sessions, when it carries any: they are told to wind down, waited for, and listed. */
-    private val sessions: WebTransportSessions?,
+    /** Whether the connection carries WebTransport sessions: when it does, they are told to wind down, waited for, and listed. */
+    private val webTransport: WebTransportRouting,
     private val goodbye: suspend () -> Unit,
 ) : QuicLayerAbove {
     private val account = AtomicReference<Account>(Account.Unasked)
@@ -40,15 +40,23 @@ internal class Http3Layer(
     override suspend fun finish() {
         sayGoodbye()
         flights.awaitNone()
-        sessions?.awaitNoneLive()
+        when (webTransport) {
+            WebTransportRouting.Off -> Unit
+            is WebTransportRouting.On -> webTransport.endpoint.sessions.awaitNoneLive()
+        }
     }
 
     /** Says the goodbye alone, as a server does at `stopAccepting`: the requests and sessions in flight go on, the sessions asked to wind down. */
     suspend fun sayGoodbye() {
         // The sessions are asked first, as the upper layer; the ones a peer's CONNECT admitted while the goodbye took its round trip are asked after.
-        sessions?.askAll()
-        goodbye()
-        sessions?.drainAll()
+        when (webTransport) {
+            WebTransportRouting.Off -> goodbye()
+            is WebTransportRouting.On -> {
+                webTransport.endpoint.sessions.askAll()
+                goodbye()
+                webTransport.endpoint.sessions.drainAll()
+            }
+        }
     }
 
     override fun owed(
@@ -59,7 +67,11 @@ internal class Http3Layer(
         val seen = account.load()
         if (seen is Account.Told) return seen.unfinished
         val requests = flights.owed()
-        val running = sessions?.owed(left).orEmpty()
+        val running =
+            when (webTransport) {
+                WebTransportRouting.Off -> emptyList()
+                is WebTransportRouting.On -> webTransport.endpoint.sessions.owed(left)
+            }
         val made =
             Account.Told(
                 buildList {

@@ -214,7 +214,7 @@ class Http3ServerConnection internal constructor(
     private val goodbyeSettled = CompletableDeferred<Unit>()
 
     /** What the QUIC connection's close asks of this connection: the two GOAWAYs, then the requests in flight. */
-    internal val layer = Http3Layer(flights, (webTransport as? WebTransportRouting.On)?.endpoint?.sessions) { sayGoodbye() }
+    internal val layer = Http3Layer(flights, webTransport) { sayGoodbye() }
 
     /**
      * Runs the HTTP/3 server role over its connection, and returns how the connection ended once it has. A connection
@@ -715,7 +715,7 @@ class Http3ServerConnection internal constructor(
             // CONNECT, plain (RFC 9114 §4.4) or extended (RFC 9220): this server is no proxy, advertises no
             // SETTINGS_ENABLE_CONNECT_PROTOCOL and serves no protocol over CONNECT, WebTransport included. A CONNECT
             // names its target in :authority, else it is malformed; either way it is answered 501, the stream ended.
-            if (pseudoOrNull(fields, ":method") == "CONNECT") {
+            if (hasPseudo(fields, ":method", "CONNECT")) {
                 stream.leaveFlight()
                 pseudo(fields, ":authority")
                 awaitHandshakeConfirmed(stream)
@@ -848,7 +848,11 @@ class Http3ServerConnection internal constructor(
         fields: List<QpackHeaderField>,
     ): ConnectServed {
         val wt = webTransport as? WebTransportRouting.On ?: return ConnectServed.NotWebTransport
-        val protocol = pseudoOrNull(fields, ":protocol") ?: return ConnectServed.NotWebTransport
+        val protocol =
+            when (val named = pseudoNamed(fields, ":protocol")) {
+                Pseudo.Absent -> return ConnectServed.NotWebTransport
+                is Pseudo.Present -> named.value
+            }
         return WebTransportServing(wt.endpoint, config, clientSettings, onWebTransport)
             .serve(stream, reader, fields, protocol) { encodeSection(it, stream.streamId.toHttp3StreamId()) }
     }
@@ -1089,11 +1093,29 @@ class Http3ServerConnection internal constructor(
         fields.firstOrNull { it.name == name }?.value
             ?: throw Http3StreamException(Http3Violation.MissingPseudoHeader(name, inPushPromise = false))
 
-    /** Like [pseudo] but returns null instead of throwing when the pseudo-header is absent. */
-    private fun pseudoOrNull(
+    /** A pseudo-header a section may or may not carry. */
+    private sealed interface Pseudo {
+        data object Absent : Pseudo
+
+        class Present(
+            val value: String,
+        ) : Pseudo
+    }
+
+    /** Like [pseudo] but answers [Pseudo.Absent] instead of throwing when the pseudo-header is missing. */
+    private fun pseudoNamed(
         fields: List<QpackHeaderField>,
         name: String,
-    ): String? = fields.firstOrNull { it.name == name }?.value
+    ): Pseudo {
+        for (field in fields) if (field.name == name) return Pseudo.Present(field.value)
+        return Pseudo.Absent
+    }
+
+    private fun hasPseudo(
+        fields: List<QpackHeaderField>,
+        name: String,
+        value: String,
+    ): Boolean = fields.any { it.name == name && it.value == value }
 
     companion object {
         /** The largest client-initiated bidirectional stream id: the first GOAWAY names it, so it refuses nothing (RFC 9114 §5.2). */

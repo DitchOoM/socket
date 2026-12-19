@@ -202,7 +202,7 @@ class Http3Connection private constructor(
     private val flights = RequestsInFlight()
 
     // What the QUIC connection's close asks of this connection: stop taking requests, then wait for the ones in flight.
-    private val layer = Http3Layer(flights, (webTransport as? WebTransportRouting.On)?.endpoint?.sessions) { flights.refuseNew() }
+    private val layer = Http3Layer(flights, webTransport) { flights.refuseNew() }
 
     /**
      * The [BufferFactory] this connection allocates from: the QUIC connection's own, whose memory a stream
@@ -1453,7 +1453,11 @@ class Http3Connection private constructor(
                 entry?.let { if (!it.responseDeferred.isCompleted) it.responseDeferred.completeExceptionally(e) }
                 throw e
             }
-            val ex = e as? Http3StreamException ?: Http3StreamException(Http3Violation.PushStreamError(e))
+            val ex =
+                when (e) {
+                    is Http3StreamException -> e
+                    else -> Http3StreamException(Http3Violation.PushStreamError(e))
+                }
             // Past its Push ID a push stream's violation is answered as a request stream's (§4.1, §7.1); a stream that
             // ended inside its header is tolerated (§6.2).
             entry?.let {
