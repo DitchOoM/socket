@@ -59,16 +59,15 @@ import com.ditchoom.address.Dial as DialTo
 
 /**
  * A whole network in one test: an app's client and its server run together with no real sockets and no wall-clock waits,
- * on the virtual clock of the [TestScope] that made it. Hand it to the app's own code as `Reach.Through(net)`, the `reach` of `connectTcp` and `bindTcp`; the app calls
- * `connect` and `bind` as it does in production.
+ * on the virtual clock of the [TestScope] that made it. Open the app's connections and servers on it with its own `connectTcp` and `bindTcp`
+ * (`net.connectTcp(...)`, `net.bindTcp(...)`), or hand it to the app's own code as the network it takes.
  *
  * ```
  * @Test fun clientRidesOutAWifiDrop() = runTest {
  *     val net = FakeNetwork(this)
- *     val reach = Reach.Through(net)
- *     net.host("chat.test") { launch { ChatServer(reach).serve(7000) } }
+ *     net.host("chat.test") { launch { ChatServer(net).serve(7000) } }
  *     net.path(oneWay = 40.milliseconds, faults = FaultSchedule { dropEvery(n = 20) })
- *     val client = ChatClient(reach, "chat.test", 7000).also { launch { it.run() } }
+ *     val client = ChatClient(net, "chat.test", 7000).also { launch { it.run() } }
  *     net.offline()                 // links end Lost(NetworkGone), the monitor says Offline
  *     advanceTimeBy(30.seconds)
  *     net.online()                  // the monitor says Routable again; the client dials again

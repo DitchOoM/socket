@@ -291,7 +291,3 @@ connectionScope {
     socket.close(Shutdown.Graceful())   // optional: the owner's end does it too
 }
 ```
-
-## Testing without sockets: `reach`
-
-`TcpConnection.connect`, `bindTcp` and `TcpConnection.transport` take a `reach` parameter. It is `Reach.Os` (the operating system's sockets) unless a test passes `Reach.Through(network)`, such as `:testkit`'s `FakeNetwork`, whose client and server sockets live in one process on a virtual clock. It does not choose which device network a connection uses; production code leaves it alone, and an app that wants to be testable takes a `reach` and passes it on.

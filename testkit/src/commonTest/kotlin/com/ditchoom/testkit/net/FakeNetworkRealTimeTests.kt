@@ -12,9 +12,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
-import com.ditchoom.tcp.Reach
-import com.ditchoom.tcp.bindTcp
-import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -33,11 +30,10 @@ class FakeNetworkRealTimeTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default
-            val reach = Reach.Through(net)
             val bound = CompletableDeferred<Unit>()
             net.host("echo.test") {
                 launch {
-                    bindTcp(BindTo.anyAddress(Port(9000)), config, reach = reach) {
+                    net.bindTcp(BindTo.anyAddress(Port(9000)), config) {
                         bound.complete(Unit)
                         serve {
                             readEach {
@@ -56,15 +52,16 @@ class FakeNetworkRealTimeTests {
             backgroundScope.launch { delay(FAR_TIMER_MILLIS) }
             withContext(Dispatchers.Default) { delay(20.milliseconds) }
             val answer =
-                connectTcp(Dial("echo.test", 9000), config, reach = reach) {
-                    val ping = BufferFactory.Default.allocate(8.bytes)
-                    ping.writeText("ping")
-                    ping.resetForRead()
-                    write(ping)
-                    var text = ""
-                    read(atLeast = 4) { text = readString(4) }
-                    text
-                }.fold({ it }, { error("not connected: $it") })
+                net
+                    .connectTcp(Dial("echo.test", 9000), config) {
+                        val ping = BufferFactory.Default.allocate(8.bytes)
+                        ping.writeText("ping")
+                        ping.resetForRead()
+                        write(ping)
+                        var text = ""
+                        read(atLeast = 4) { text = readString(4) }
+                        text
+                    }.fold({ it }, { error("not connected: $it") })
             assertEquals("pong", answer)
         }
 }

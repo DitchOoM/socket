@@ -431,7 +431,7 @@ What came out of it becomes a typed argument of `connectTcp`, `bindTcp` and `Tcp
 | `withTls(TlsConfig.Default)`, `withoutTls()` | `tls: ClientTls = ClientTls.Plaintext`; pass a `TlsConfig` |
 | `withServerTls(TlsServerConfig(...))` | `tls: ServerTls = ServerTls.Plaintext` on `bindTcp`; pass a `TlsServerConfig` |
 | `withNoDelay()`, the socket options of `IoTuning` | `options: TcpOptions = TcpOptions.Default`, then `.withNoDelay()`, `.withKeepAlive()`, `.withReceiveBuffer(...)` |
-| `withNetwork(fakeNetwork)` | `reach: Reach = Reach.Os`; pass `Reach.Through(fakeNetwork)` |
+| `withNetwork(fakeNetwork)` | not a parameter: call `fakeNetwork.connectTcp(...)` / `fakeNetwork.bindTcp(...)` from `:testkit` |
 
 ```kotlin skip="alpha08 API: the code this page replaces"
 // alpha08
@@ -460,8 +460,8 @@ bindTcp(BindTo.anyAddress(Port(8443)), tls = tlsServer, options = TcpOptions.Def
 
 A test against the in-process network:
 
-```kotlin given="network: SocketNetwork"
-connectTcp(Dial("example.com", 80), reach = Reach.Through(network)) { read { readString() } }
+```kotlin skip="needs :testkit, which the docs samples do not build against"
+network.connectTcp(Dial("example.com", 80)) { read { readString() } }
     .orReturn { return Outcome.failed(it) }
 ```
 
@@ -545,7 +545,7 @@ imports it adds are not sorted.
 | `<config>.withTls(<tls>)` | pass `tls = <tls>` to the connect |
 | `<config>.withServerTls(<tls>)` | pass `tls = <tls>` to the bind |
 | `<config>.withNoDelay()` / `.withIo(IoTuning...withNoDelay())` | `options = TcpOptions.Default.withNoDelay()` |
-| `<config>.withNetwork(<net>)` | `reach = Reach.Through(<net>)` |
+| `<config>.withNetwork(<net>)` | `<net>.connectTcp(...)` / `<net>.bindTcp(...)` from `:testkit`'s `FakeNetwork` |
 | `BoundServer` | `TcpListener` |
 | `server.close()` (TCP, QUIC) | `server.stopAccepting()`, and `owner.shutdown(...)` to end its connections |
 | `QuicConnection.connect(<engine>, <host>, <port>, <alpn>)` | `connectQuic(<engine>, Dial(<host>, <port>), <alpn>)` |
