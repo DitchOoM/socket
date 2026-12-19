@@ -24,7 +24,7 @@ internal expect sealed class PinHandle
 
 /** What a [PinHandle] is to a datagram engine: the binding that puts a socket on its network, or none. */
 internal sealed interface PinBinding {
-    class Binds(
+    data class Binds(
         val binding: NetworkBinding,
     ) : PinBinding
 

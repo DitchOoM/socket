@@ -173,7 +173,6 @@ network-monitor/src/jvm21Main/kotlin/com/ditchoom/network/FfmRoutingSocketNetwor
 network-monitor/src/jvmMain/kotlin/com/ditchoom/network/JvmNetworkMonitorSelector.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
 network-monitor/src/linuxMain/kotlin/com/ditchoom/network/LinuxNetworkMonitor.kt|Z:nullable|6|burn-down: predates the rule, not a measured performance exception
 outcome/src/commonMain/kotlin/com/ditchoom/outcome/Outcome.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-quic-quiche/src/androidMain/kotlin/com/ditchoom/quic/quiche/core/udp/NetworkPin.android.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/Ipv4Half.jvm.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JcaPeerCertificateBackend.kt|N|1|(b) OnSetupLane.run removes temp files on the setup lane: local file deletes, no peer wait
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/JniQuicheApi.kt|Z:message-exception|4|burn-down: predates the rule, not a measured performance exception
@@ -187,19 +186,7 @@ quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/RecvInfoLifecycleG
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/Sha256.commonJvm.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/SockAddrUtil.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/TrustAnchors.commonJvm.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/edge/JdkSockets.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/ChannelCell.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/ChannelConnect.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/DontFragmentJdk.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/InterfaceMtus.jvm.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/JdkBytes.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/JdkErrors.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/JdkInterfaces.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/NioOneByOne.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/PinHandle.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/SiblingRef.jvm.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketBuffers.jvm.kt|U|2|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketReport.jvm.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
 quic-quiche/src/commonJvmMain/kotlin/com/ditchoom/quic/quiche/link/JdkLinks.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
 quic-quiche/src/jvm21Main/kotlin/com/ditchoom/quic/quiche/FfmQuicheApi.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/jvm21Main/kotlin/com/ditchoom/quic/quiche/FfmQuicheApi.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
@@ -208,18 +195,11 @@ quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/BoringSslPeerCertifica
 quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/PeerTrust.linux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/PinnedLeafFields.linux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/linuxMain/kotlin/com/ditchoom/quic/quiche/QlogEnv.linux.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
-quic-quiche/src/qnetMain/kotlin/com/ditchoom/quic/quiche/core/udp/InterfaceMtus.native.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
 quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/AppleSystemChainTrust.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/NwConnection.kt|U|4|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/NwConnection.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/PeerTrust.apple.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/QlogEnv.apple.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/SecurityFrameworkPeerCertificateBackend.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/Sha256.apple.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
-quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/core/udp/NwArrivals.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/core/udp/NwIo.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/core/udp/NwLife.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheAppleMain/kotlin/com/ditchoom/quic/quiche/core/udp/NwWire.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/ConnectionStatsReading.kt|Z:boolean-property|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/DatagramBatchIndex.kt|Z:bare-exception|1|burn-down: a bare precondition or a generic JDK/Kotlin exception; becomes a sealed outcome or a named exception type with typed fields
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/LegacyStreamDeadline.kt|Z:throwing-timeout|2|burn-down: predates the rule, not a measured performance exception
@@ -240,53 +220,6 @@ quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/StreamRecvStep.kt|Z:m
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/StreamSendResult.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/StreamSendStep.kt|Z:message-exception|2|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/UdpSocketChannelFactory.kt|Z:nullable|3|burn-down: predates the rule, not a measured performance exception
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/AddressReach.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/BatchLimits.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/CapabilityCell.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ChainLinks.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ChainWriter.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ConnectErrors.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/DatagramBatchIo.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/DescriptorCell.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/FactoryMemory.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/InterfaceMtus.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/LentDrops.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeBytes.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeErrors.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeIo.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativePair.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeReceive.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeResult.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeSend.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/NativeSocket.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/PastEndWriter.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/PathSockets.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/PeerKeys.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/PerLocalAddress.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/QuietClose.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ReceiveBatch.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ReceiveBuffer.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ReceiveSlots.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SendBatch.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SendCalls.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SiblingMaker.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/Siblings.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SockAddr.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketBuffers.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketErrors.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketMaker.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketOpening.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketOptions.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketPin.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketPlanner.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketReport.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketScope.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketTable.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketTicket.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/SpecLayout.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/Thrown.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/UdpError.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/core/udp/ValueWriter.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/link/LinkBatchIo.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/QuicTraceRecorder.kt|Z:message-exception|1|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheMain/kotlin/com/ditchoom/quic/quiche/trace/QuicTraceRecorder.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
@@ -294,10 +227,6 @@ quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/CinteropQuicheA
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/CinteropQuicheApi.kt|Z:nullable|8|burn-down: predates the rule, not a measured performance exception
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/PemFiles.native.kt|N|1|(b) OnSetupLane.run removes temp files on the setup lane: local file deletes, no peer wait
 quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/TrustAnchors.native.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception
-quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/core/udp/AddressReach.native.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/core/udp/PinHandle.native.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/core/udp/SiblingRef.native.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
-quic-quiche/src/quicheNativeMain/kotlin/com/ditchoom/quic/quiche/core/udp/SocketReport.native.kt|U|1|the old QUIC direct path: leaves when QUIC moves onto the DatagramLink (b3/quic-on-link)
 quic-quiche/src/quicheTest/kotlin/com/ditchoom/quic/quiche/OpenFaultTests.kt|S|1|a test switch: a platform divergence the common test works around; make the divergence a contract or fix it
 quic/src/commonMain/kotlin/com/ditchoom/quic/BlockingWork.kt|Z:nullable|1|burn-down: predates the rule, not a measured performance exception
 quic/src/commonMain/kotlin/com/ditchoom/quic/NextFrame.kt|Z:nullable|2|burn-down: predates the rule, not a measured performance exception

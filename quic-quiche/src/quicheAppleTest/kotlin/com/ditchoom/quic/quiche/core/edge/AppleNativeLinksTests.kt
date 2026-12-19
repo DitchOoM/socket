@@ -15,6 +15,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketTicket
 import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.nativeLinks
+import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.udp.DarwinDatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.Opened
@@ -63,7 +64,7 @@ class AppleNativeLinksTests {
             val peerPath = SocketPeer.Connected(PathKey(4, server.local.port, 0L, 0x7F000001L))
             val opened = assertIs<Opened.Link>(links.engine.open(specOf(loopback, peerPath, buffers, links.clients)))
             val io =
-                LinkedSocket(opened, links, peerPath, buffers, links.clients)
+                LinkedSocket(opened, links, peerPath, buffers, UdpBatching.Newest, links.clients)
                     .io(ReceiveSlab(nativeBytes(SLOTS * DATAGRAM), SLOTS, DATAGRAM)) {}
             val firstPort = opened.local.port
             val beside = assertIs<Beside.Opened>(io.openBeside(loopback, SocketTicket(1), SocketPin.Default))

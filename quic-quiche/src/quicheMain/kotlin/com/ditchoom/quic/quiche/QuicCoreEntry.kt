@@ -23,7 +23,8 @@ import com.ditchoom.quic.quiche.core.edge.connectOnTheCore
 import com.ditchoom.quic.quiche.core.edge.connectOverLent
 import com.ditchoom.quic.quiche.core.edge.serveOnTheCore
 import com.ditchoom.quic.quiche.core.edge.serveOverLent
-import com.ditchoom.quic.quiche.core.edge.setupLane
+import com.ditchoom.quic.quiche.core.edge.OnSetupLane
+import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -32,7 +33,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.stagedIfManaged
 import com.ditchoom.udp.AddressedDatagramChannel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 
 // The core's entry for connectQuic and serveQuic, which applications call. Each connection and
@@ -87,7 +87,7 @@ private suspend fun servedOnBothHalves(
     var draws = if (port == 0) WILDCARD_DRAWS else 1
     while (true) {
         val bindPort =
-            when (val half = withContext(setupLane) { ipv4HalfOf(port) }) {
+            when (val half = OnSetupLane.run { ipv4HalfOf(netStack.platformLinks(), port) }) {
                 is Ipv4Half.Free -> half.port
                 is Ipv4Half.NotProbed -> half.port
                 is Ipv4Half.Held -> return QuicServe.Failed(QuicSocketFault.OpenRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse)))

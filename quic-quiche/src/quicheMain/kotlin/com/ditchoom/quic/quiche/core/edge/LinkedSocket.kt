@@ -16,6 +16,7 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.PinBinding
 import com.ditchoom.quic.quiche.core.udp.binding
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
+import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.isWildcard
@@ -26,6 +27,7 @@ import com.ditchoom.quic.quiche.link.NativeLinks
 import com.ditchoom.quic.quiche.link.ReceiveSlab
 import com.ditchoom.quic.quiche.link.toPathKey
 import com.ditchoom.quic.quiche.link.toPeerKey
+import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.Fragmentation
 import com.ditchoom.udp.InternalDatagramLoopApi
@@ -34,8 +36,6 @@ import com.ditchoom.udp.Opened
 import com.ditchoom.udp.Peering
 import com.ditchoom.udp.PortShare
 import com.ditchoom.udp.SocketBufferSizes
-import com.ditchoom.udp.UdpBatching
-import com.ditchoom.quic.tuning.UdpBatching as QuicBatching
 
 /** A client's, or a server's, socket on the native stack that is a link of the platform's engine, which the loop's poller watches by its descriptor. */
 @OptIn(InternalDatagramLoopApi::class)
@@ -46,7 +46,7 @@ internal class LinkedSocket(
     val peer: SocketPeer,
     val buffers: SocketBuffers,
     /** What the connection's options allow its sockets to batch. */
-    val batching: QuicBatching,
+    val batching: UdpBatching,
     /** The sockets are unconnected, naming [peer] on each send and dropping what arrives from any other address. */
     val clients: ClientSockets,
 )
@@ -61,7 +61,7 @@ internal fun openLinkedSocket(
     bind: PathKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
-    batching: QuicBatching,
+    batching: UdpBatching,
     pin: FirstPin,
 ): StackSocket.Linked {
     val links = io.links()
@@ -95,7 +95,7 @@ private fun sourceOf(
     bind: PathKey,
     peer: SocketPeer,
     buffers: SocketBuffers,
-    batching: QuicBatching,
+    batching: UdpBatching,
     binding: NetworkBinding,
 ): PathKey {
     val local = opened.local.toPathKey()
@@ -118,14 +118,8 @@ internal fun FirstPin.openRefusedAs(refusal: DatagramRefusal): Raised {
     if (refusal is DatagramRefusal.Address.InUse) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse))
     if (refusal is DatagramRefusal.Descriptors.Process) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.EMFile))
     if (refusal is DatagramRefusal.Descriptors.System) return Raised.SocketRefused(NativeSocketRefusal(SocketRefusal.ENFile))
-    return when (this) {
-        is FirstPin.Default -> Raised.Thrown(LinkSocketRefused(refusal))
-        is FirstPin.Radio ->
-            when (refusal) {
-                is DatagramRefusal.Pin, is DatagramRefusal.NoRoute -> noPath(LinkSocketRefused(refusal))
-                else -> Raised.Thrown(LinkSocketRefused(refusal))
-            }
-    }
+    val offersNoPath = this is FirstPin.Radio && (refusal is DatagramRefusal.Pin || refusal is DatagramRefusal.NoRoute)
+    return if (offersNoPath) noPath(LinkSocketRefused(refusal)) else Raised.Thrown(LinkSocketRefused(refusal))
 }
 
 private fun ByteCount.toInt(): Int = inWholeBytes.toInt()
@@ -142,7 +136,7 @@ internal fun specOf(
     buffers: SocketBuffers,
     clients: ClientSockets,
     binding: NetworkBinding = NetworkBinding.DefaultRoute,
-    batching: QuicBatching = QuicBatching.Newest,
+    batching: UdpBatching = UdpBatching.Newest,
 ): LinkSpec =
     LinkSpec(
         local =
@@ -168,12 +162,12 @@ internal fun specOf(
     )
 
 /** The engine's name for a batching the connection's options allow. */
-private fun QuicBatching.toEngine(): UdpBatching =
+private fun UdpBatching.toEngine(): com.ditchoom.udp.UdpBatching =
     when (this) {
-        QuicBatching.Newest -> UdpBatching.Newest
-        QuicBatching.PublicCallsOnly -> UdpBatching.PublicCallsOnly
-        QuicBatching.WithoutSegments -> UdpBatching.WithoutSegments
-        QuicBatching.OneDatagramPerCall -> UdpBatching.OneDatagramPerCall
+        UdpBatching.Newest -> com.ditchoom.udp.UdpBatching.Newest
+        UdpBatching.PublicCallsOnly -> com.ditchoom.udp.UdpBatching.PublicCallsOnly
+        UdpBatching.WithoutSegments -> com.ditchoom.udp.UdpBatching.WithoutSegments
+        UdpBatching.OneDatagramPerCall -> com.ditchoom.udp.UdpBatching.OneDatagramPerCall
     }
 
 /**
@@ -191,9 +185,10 @@ private fun LinkedSocket.besideOn(
             when (val made = links.engine.open(specOf(bind, peer, buffers, clients, binding, batching))) {
                 is Opened.Link -> BesideLink.Made(made, sourceOf(links, made, bind, peer, buffers, batching, binding))
                 is Opened.Refused ->
-                    when (made.refusal) {
-                        is DatagramRefusal.Pin.Unpinnable -> BesideLink.Unpinnable
-                        else -> BesideLink.Refused(Thrown(LinkSocketRefused(made.refusal)))
+                    if (made.refusal is DatagramRefusal.Pin.Unpinnable) {
+                        BesideLink.Unpinnable
+                    } else {
+                        BesideLink.Refused(Thrown(LinkSocketRefused(made.refusal)))
                     }
             }
     }

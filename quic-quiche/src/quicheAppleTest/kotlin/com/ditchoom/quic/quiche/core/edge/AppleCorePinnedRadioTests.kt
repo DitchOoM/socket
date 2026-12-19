@@ -11,14 +11,16 @@ import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioUnavailable
 import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.quiche.NwInterface
 import com.ditchoom.quic.quiche.PathKey
 import com.ditchoom.quic.quiche.core.conn.MoveAsk
 import com.ditchoom.quic.quiche.core.conn.MoveRefusal
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.SocketPin
-import com.ditchoom.quic.quiche.core.udp.nwInterface
+import com.ditchoom.quic.quiche.core.udp.PinBinding
+import com.ditchoom.quic.quiche.core.udp.binding
+import com.ditchoom.transport.InterfaceKind
+import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.testkit.flight.recordedBlocking
 import com.ditchoom.udp.NwRequiredInterface
 import com.ditchoom.udp.UdpConnectException
@@ -46,10 +48,10 @@ class AppleCorePinnedRadioTests {
         recordedBlocking {
             val source = assertIs<RadioSource.Pinnable>(radioSourceOfThisRuntime)
             assertEquals(setOf<NetworkKind.Radio>(NetworkKind.Wifi, NetworkKind.Cellular), source.radios)
-            for ((radio, required) in listOf(NetworkKind.Wifi to NwInterface.Wifi, NetworkKind.Cellular to NwInterface.Cellular)) {
+            for ((radio, required) in listOf(NetworkKind.Wifi to InterfaceKind.Wifi, NetworkKind.Cellular to InterfaceKind.Cellular)) {
                 val taken = assertIs<RadioAnswer.Attached>(source.open(radio).answer(1.seconds))
                 assertEquals(NetworkId.KindOnly(radio), taken.pin.id)
-                assertSame(required, taken.pin.nwInterface())
+                assertEquals(PinBinding.Binds(NetworkBinding.Kind(required)), taken.pin.handle.binding())
             }
         }
 
@@ -82,7 +84,10 @@ class AppleCorePinnedRadioTests {
                 val client = connectCore(server.port, host = wifiAddress, options = pinnedOptions(NetworkKind.Wifi))
                 try {
                     val carried = client.parts.carried.read()
-                    assertSame(NwInterface.Wifi, assertIs<SocketPin.Network>(carried.pin).nwInterface())
+                    assertEquals(
+                        PinBinding.Binds(NetworkBinding.Kind(InterfaceKind.Wifi)),
+                        assertIs<SocketPin.Network>(carried.pin).handle.binding(),
+                    )
                     val payload = Random(5).nextBytes(16 * 1024)
                     assertContentEquals(payload, echoOver(client.connection.openStream(), payload))
                     val asked = client.parts.migrate(PathKey(4, 0, 0L, 0L), RttPrior.CONFIGURED, NetworkId.Unidentified)

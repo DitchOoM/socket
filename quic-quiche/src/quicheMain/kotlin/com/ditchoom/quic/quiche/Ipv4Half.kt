@@ -1,7 +1,16 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.io.InternalIoApi
+import com.ditchoom.io.datagram.DatagramRefusal
+import com.ditchoom.quic.quiche.core.edge.specOf
+import com.ditchoom.quic.quiche.core.udp.SocketBuffers
+import com.ditchoom.quic.quiche.core.udp.SocketPeer
+import com.ditchoom.quic.quiche.link.NativeLinks
+import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.Opened
+
 /**
- * Where the IPv4 half of a dual-stack wildcard port stands, asked of an `AF_INET` probe before the dual-stack bind. On
+ * Where the IPv4 half of a dual-stack wildcard port stands, asked of an IPv4 wildcard link (the engine's) before the dual-stack bind. On
  * Darwin a `[::]:P` bind succeeds while an `AF_INET` wildcard socket holds `0.0.0.0:P`, which then receives every IPv4
  * datagram for P (#450): so the port is drawn from the IPv4 table first, and a requested port whose IPv4 half is held
  * is refused as in use, as Linux's own bind refuses it.
@@ -21,5 +30,16 @@ internal sealed interface Ipv4Half {
     ) : Ipv4Half
 }
 
-/** The IPv4 half of the wildcard [port], probed on the platforms whose dual-stack bind does not own it; blocks briefly. */
-internal expect fun ipv4HalfOf(port: Int): Ipv4Half
+/**
+ * The IPv4 half of the wildcard [port], asked of an IPv4 wildcard link of [links]' engine, opened and closed for the answer; blocks
+ * briefly. A refusal other than the port being held is no answer: nothing was probed, and the dual-stack bind decides alone.
+ */
+@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
+internal fun ipv4HalfOf(
+    links: NativeLinks,
+    port: Int,
+): Ipv4Half =
+    when (val probe = links.engine.open(specOf(PathKey(4, port, 0L, 0L), SocketPeer.Unconnected, SocketBuffers.Default, links.clients))) {
+        is Opened.Link -> Ipv4Half.Free(probe.local.toPathKey().port).also { probe.link.close() }
+        is Opened.Refused -> if (probe.refusal is DatagramRefusal.Address.InUse) Ipv4Half.Held else Ipv4Half.NotProbed(port)
+    }

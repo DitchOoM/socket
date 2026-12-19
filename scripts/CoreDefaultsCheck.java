@@ -408,9 +408,6 @@ public class CoreDefaultsCheck {
 
     static List<Finding> ruleOneImplementation(String path, String source) {
         List<Finding> out = new ArrayList<>();
-        if (path.matches("quic-quiche/src/[^/]+/kotlin/com/ditchoom/quic/quiche/core/udp/.*")) {
-            out.add(new Finding(path, 1, "U", "QUIC's own UDP I/O (the direct path) outside the DatagramLink engines"));
-        }
         boolean udpHome = UDP_ENGINE.matcher(path).matches();
         boolean tcpHome = TCP_ENGINE.matcher(path).matches();
         String[] raw = source.split("\n", -1);
