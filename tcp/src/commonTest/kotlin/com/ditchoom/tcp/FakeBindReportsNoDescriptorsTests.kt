@@ -30,7 +30,7 @@ class FakeBindReportsNoDescriptorsTests {
             val net = FakeNetwork(this)
             val config = TcpConfig.server(TransportConfig.Default.leaked())
             var bound: Outcome<TcpListener>? = null
-            backgroundScope.launch { bound = bindOn(DescriptorBudget(), BindTo.anyAddress(Port(7000)), config, net.reach) }
+            backgroundScope.launch { bound = bindOn(DescriptorBudget(), BindTo.anyAddress(Port(7000)), config, Reach.Through(net)) }
             runCurrent()
             val answer = assertNotNull(bound, "the bind is still waiting on a real dispatcher after the scheduler ran every task")
             assertTrue(answer.fold({ true }, { false }), "bound: $answer")
