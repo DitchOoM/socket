@@ -6,7 +6,9 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.PeerFamily
+import com.ditchoom.io.datagram.PeerAddress
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.io.datagram.endpoint
 import com.ditchoom.transport.InterfaceKind
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
@@ -117,7 +119,11 @@ private fun requiredOf(binding: NetworkBinding): Required =
     }
 
 /** The text of [peer]'s address that Network.framework takes as a host. */
-private fun hostOf(peer: PeerKey): String = if (peer.family == PeerFamily.V6) formatIpv6(peer.hi, peer.lo) else formatIpv4(peer.lo)
+private fun hostOf(peer: PeerKey): String =
+    when (val endpoint = peer.endpoint()) {
+        is PeerAddress.Endpoint -> endpoint.address.ip.toString()
+        PeerAddress.NoEndpoint -> ""
+    }
 
 /** A connection has one path, which Network.framework moves itself: no second socket beside it, and no re-opening on another network. */
 internal object NwLinkPaths : LinkPaths {
