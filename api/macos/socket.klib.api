@@ -302,7 +302,7 @@ abstract fun interface com.ditchoom.transport.trace/TraceSink { // com.ditchoom.
 }
 
 abstract fun interface com.ditchoom.transport/HostResolver { // com.ditchoom.transport/HostResolver|null[0]
-    abstract suspend fun resolve(kotlin/String): com.ditchoom.transport/Resolution // com.ditchoom.transport/HostResolver.resolve|resolve(kotlin.String){}[0]
+    abstract suspend fun resolve(com.ditchoom.address/Host.Name): com.ditchoom.transport/Resolution // com.ditchoom.transport/HostResolver.resolve|resolve(com.ditchoom.address.Host.Name){}[0]
 
     final object Companion { // com.ditchoom.transport/HostResolver.Companion|null[0]
         final fun platform(): com.ditchoom.transport/HostResolver // com.ditchoom.transport/HostResolver.Companion.platform|platform(){}[0]
@@ -473,8 +473,8 @@ abstract interface com.ditchoom.transport/Owned { // com.ditchoom.transport/Owne
 
 abstract interface com.ditchoom.transport/PlatformTcpListener { // com.ditchoom.transport/PlatformTcpListener|null[0]
     abstract fun isListening(): kotlin/Boolean // com.ditchoom.transport/PlatformTcpListener.isListening|isListening(){}[0]
-    abstract fun port(): kotlin/Int // com.ditchoom.transport/PlatformTcpListener.port|port(){}[0]
-    abstract suspend fun bind(kotlin/Int = ..., kotlin/String? = ..., kotlin/Int = ...): kotlinx.coroutines.flow/Flow<com.ditchoom.transport/TcpConnection> // com.ditchoom.transport/PlatformTcpListener.bind|bind(kotlin.Int;kotlin.String?;kotlin.Int){}[0]
+    abstract fun port(): com.ditchoom.address/Port // com.ditchoom.transport/PlatformTcpListener.port|port(){}[0]
+    abstract suspend fun bind(com.ditchoom.address/BindTo, com.ditchoom.address/Backlog = ...): kotlinx.coroutines.flow/Flow<com.ditchoom.transport/TcpConnection> // com.ditchoom.transport/PlatformTcpListener.bind|bind(com.ditchoom.address.BindTo;com.ditchoom.address.Backlog){}[0]
     abstract suspend fun close() // com.ditchoom.transport/PlatformTcpListener.close|close(){}[0]
 
     final object Companion // com.ditchoom.transport/PlatformTcpListener.Companion|null[0]
@@ -496,7 +496,7 @@ abstract interface com.ditchoom.transport/SocketNetwork { // com.ditchoom.transp
 }
 
 abstract interface com.ditchoom.transport/TcpClientConnection : com.ditchoom.transport/TcpConnection { // com.ditchoom.transport/TcpClientConnection|null[0]
-    abstract suspend fun open(kotlin/Int, kotlin/String? = ...) // com.ditchoom.transport/TcpClientConnection.open|open(kotlin.Int;kotlin.String?){}[0]
+    abstract suspend fun open(com.ditchoom.address/Dial) // com.ditchoom.transport/TcpClientConnection.open|open(com.ditchoom.address.Dial){}[0]
 }
 
 abstract interface com.ditchoom.transport/TcpConnection : com.ditchoom.io/ByteIn, com.ditchoom.io/ByteOut, com.ditchoom.transport/SocketController { // com.ditchoom.transport/TcpConnection|null[0]
@@ -1295,22 +1295,19 @@ sealed interface com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.trans
     }
 
     final class PathState : com.ditchoom.transport.trace/TraceEvent { // com.ditchoom.transport.trace/TraceEvent.PathState|null[0]
-        constructor <init>(kotlin.time/Duration, kotlin/String, kotlin/String?, kotlin/Int) // com.ditchoom.transport.trace/TraceEvent.PathState.<init>|<init>(kotlin.time.Duration;kotlin.String;kotlin.String?;kotlin.Int){}[0]
+        constructor <init>(kotlin.time/Duration, kotlin/String, com.ditchoom.transport/LocalAddress) // com.ditchoom.transport.trace/TraceEvent.PathState.<init>|<init>(kotlin.time.Duration;kotlin.String;com.ditchoom.transport.LocalAddress){}[0]
 
         final val at // com.ditchoom.transport.trace/TraceEvent.PathState.at|{}at[0]
             final fun <get-at>(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.PathState.at.<get-at>|<get-at>(){}[0]
-        final val localHost // com.ditchoom.transport.trace/TraceEvent.PathState.localHost|{}localHost[0]
-            final fun <get-localHost>(): kotlin/String? // com.ditchoom.transport.trace/TraceEvent.PathState.localHost.<get-localHost>|<get-localHost>(){}[0]
-        final val localPort // com.ditchoom.transport.trace/TraceEvent.PathState.localPort|{}localPort[0]
-            final fun <get-localPort>(): kotlin/Int // com.ditchoom.transport.trace/TraceEvent.PathState.localPort.<get-localPort>|<get-localPort>(){}[0]
+        final val local // com.ditchoom.transport.trace/TraceEvent.PathState.local|{}local[0]
+            final fun <get-local>(): com.ditchoom.transport/LocalAddress // com.ditchoom.transport.trace/TraceEvent.PathState.local.<get-local>|<get-local>(){}[0]
         final val phase // com.ditchoom.transport.trace/TraceEvent.PathState.phase|{}phase[0]
             final fun <get-phase>(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.PathState.phase.<get-phase>|<get-phase>(){}[0]
 
         final fun component1(): kotlin.time/Duration // com.ditchoom.transport.trace/TraceEvent.PathState.component1|component1(){}[0]
         final fun component2(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.PathState.component2|component2(){}[0]
-        final fun component3(): kotlin/String? // com.ditchoom.transport.trace/TraceEvent.PathState.component3|component3(){}[0]
-        final fun component4(): kotlin/Int // com.ditchoom.transport.trace/TraceEvent.PathState.component4|component4(){}[0]
-        final fun copy(kotlin.time/Duration = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/Int = ...): com.ditchoom.transport.trace/TraceEvent.PathState // com.ditchoom.transport.trace/TraceEvent.PathState.copy|copy(kotlin.time.Duration;kotlin.String;kotlin.String?;kotlin.Int){}[0]
+        final fun component3(): com.ditchoom.transport/LocalAddress // com.ditchoom.transport.trace/TraceEvent.PathState.component3|component3(){}[0]
+        final fun copy(kotlin.time/Duration = ..., kotlin/String = ..., com.ditchoom.transport/LocalAddress = ...): com.ditchoom.transport.trace/TraceEvent.PathState // com.ditchoom.transport.trace/TraceEvent.PathState.copy|copy(kotlin.time.Duration;kotlin.String;com.ditchoom.transport.LocalAddress){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport.trace/TraceEvent.PathState.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport.trace/TraceEvent.PathState.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport.trace/TraceEvent.PathState.toString|toString(){}[0]
@@ -2355,6 +2352,47 @@ sealed interface com.ditchoom.transport/OnThrow : com.ditchoom.transport/StreamO
     }
 }
 
+sealed interface com.ditchoom.transport/OpenTarget { // com.ditchoom.transport/OpenTarget|null[0]
+    final class Binding : com.ditchoom.transport/OpenTarget { // com.ditchoom.transport/OpenTarget.Binding|null[0]
+        constructor <init>(com.ditchoom.address/BindTo) // com.ditchoom.transport/OpenTarget.Binding.<init>|<init>(com.ditchoom.address.BindTo){}[0]
+
+        final val at // com.ditchoom.transport/OpenTarget.Binding.at|{}at[0]
+            final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/OpenTarget.Binding.at.<get-at>|<get-at>(){}[0]
+
+        final fun component1(): com.ditchoom.address/BindTo // com.ditchoom.transport/OpenTarget.Binding.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/BindTo = ...): com.ditchoom.transport/OpenTarget.Binding // com.ditchoom.transport/OpenTarget.Binding.copy|copy(com.ditchoom.address.BindTo){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/OpenTarget.Binding.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/OpenTarget.Binding.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/OpenTarget.Binding.toString|toString(){}[0]
+    }
+
+    final class Dialing : com.ditchoom.transport/OpenTarget { // com.ditchoom.transport/OpenTarget.Dialing|null[0]
+        constructor <init>(com.ditchoom.address/Dial) // com.ditchoom.transport/OpenTarget.Dialing.<init>|<init>(com.ditchoom.address.Dial){}[0]
+
+        final val dial // com.ditchoom.transport/OpenTarget.Dialing.dial|{}dial[0]
+            final fun <get-dial>(): com.ditchoom.address/Dial // com.ditchoom.transport/OpenTarget.Dialing.dial.<get-dial>|<get-dial>(){}[0]
+
+        final fun component1(): com.ditchoom.address/Dial // com.ditchoom.transport/OpenTarget.Dialing.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/Dial = ...): com.ditchoom.transport/OpenTarget.Dialing // com.ditchoom.transport/OpenTarget.Dialing.copy|copy(com.ditchoom.address.Dial){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/OpenTarget.Dialing.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/OpenTarget.Dialing.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/OpenTarget.Dialing.toString|toString(){}[0]
+    }
+
+    final class Named : com.ditchoom.transport/OpenTarget { // com.ditchoom.transport/OpenTarget.Named|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.transport/OpenTarget.Named.<init>|<init>(kotlin.String){}[0]
+
+        final val what // com.ditchoom.transport/OpenTarget.Named.what|{}what[0]
+            final fun <get-what>(): kotlin/String // com.ditchoom.transport/OpenTarget.Named.what.<get-what>|<get-what>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.transport/OpenTarget.Named.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.transport/OpenTarget.Named // com.ditchoom.transport/OpenTarget.Named.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/OpenTarget.Named.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/OpenTarget.Named.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/OpenTarget.Named.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.transport/PeerCertificateRejection { // com.ditchoom.transport/PeerCertificateRejection|null[0]
     abstract val description // com.ditchoom.transport/PeerCertificateRejection.description|{}description[0]
         abstract fun <get-description>(): kotlin/String // com.ditchoom.transport/PeerCertificateRejection.description.<get-description>|<get-description>(){}[0]
@@ -2523,6 +2561,31 @@ sealed interface com.ditchoom.transport/PhaseKind { // com.ditchoom.transport/Ph
     }
 }
 
+sealed interface com.ditchoom.transport/PlatformDetail { // com.ditchoom.transport/PlatformDetail|null[0]
+    final class Text : com.ditchoom.transport/PlatformDetail { // com.ditchoom.transport/PlatformDetail.Text|null[0]
+        constructor <init>(kotlin/String) // com.ditchoom.transport/PlatformDetail.Text.<init>|<init>(kotlin.String){}[0]
+
+        final val text // com.ditchoom.transport/PlatformDetail.Text.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.transport/PlatformDetail.Text.text.<get-text>|<get-text>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.transport/PlatformDetail.Text.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): com.ditchoom.transport/PlatformDetail.Text // com.ditchoom.transport/PlatformDetail.Text.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PlatformDetail.Text.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/PlatformDetail.Text.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/PlatformDetail.Text.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.transport/PlatformDetail.Companion|null[0]
+        final fun of(kotlin/String?): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/PlatformDetail.Companion.of|of(kotlin.String?){}[0]
+    }
+
+    final object None : com.ditchoom.transport/PlatformDetail { // com.ditchoom.transport/PlatformDetail.None|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/PlatformDetail.None.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/PlatformDetail.None.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/PlatformDetail.None.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.transport/PlatformVerifyError { // com.ditchoom.transport/PlatformVerifyError|null[0]
     abstract val description // com.ditchoom.transport/PlatformVerifyError.description|{}description[0]
         abstract fun <get-description>(): kotlin/String // com.ditchoom.transport/PlatformVerifyError.description.<get-description>|<get-description>(){}[0]
@@ -2646,29 +2709,29 @@ sealed interface com.ditchoom.transport/ProtocolNegotiation { // com.ditchoom.tr
 
 sealed interface com.ditchoom.transport/Resolution { // com.ditchoom.transport/Resolution|null[0]
     final class Failed : com.ditchoom.transport/Resolution { // com.ditchoom.transport/Resolution.Failed|null[0]
-        constructor <init>(kotlin/String, com.ditchoom.transport/ResolveFailure) // com.ditchoom.transport/Resolution.Failed.<init>|<init>(kotlin.String;com.ditchoom.transport.ResolveFailure){}[0]
+        constructor <init>(com.ditchoom.address/Host.Name, com.ditchoom.transport/ResolveFailure) // com.ditchoom.transport/Resolution.Failed.<init>|<init>(com.ditchoom.address.Host.Name;com.ditchoom.transport.ResolveFailure){}[0]
 
-        final val host // com.ditchoom.transport/Resolution.Failed.host|{}host[0]
-            final fun <get-host>(): kotlin/String // com.ditchoom.transport/Resolution.Failed.host.<get-host>|<get-host>(){}[0]
+        final val name // com.ditchoom.transport/Resolution.Failed.name|{}name[0]
+            final fun <get-name>(): com.ditchoom.address/Host.Name // com.ditchoom.transport/Resolution.Failed.name.<get-name>|<get-name>(){}[0]
         final val why // com.ditchoom.transport/Resolution.Failed.why|{}why[0]
             final fun <get-why>(): com.ditchoom.transport/ResolveFailure // com.ditchoom.transport/Resolution.Failed.why.<get-why>|<get-why>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/Resolution.Failed.component1|component1(){}[0]
+        final fun component1(): com.ditchoom.address/Host.Name // com.ditchoom.transport/Resolution.Failed.component1|component1(){}[0]
         final fun component2(): com.ditchoom.transport/ResolveFailure // com.ditchoom.transport/Resolution.Failed.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., com.ditchoom.transport/ResolveFailure = ...): com.ditchoom.transport/Resolution.Failed // com.ditchoom.transport/Resolution.Failed.copy|copy(kotlin.String;com.ditchoom.transport.ResolveFailure){}[0]
+        final fun copy(com.ditchoom.address/Host.Name = ..., com.ditchoom.transport/ResolveFailure = ...): com.ditchoom.transport/Resolution.Failed // com.ditchoom.transport/Resolution.Failed.copy|copy(com.ditchoom.address.Host.Name;com.ditchoom.transport.ResolveFailure){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Resolution.Failed.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/Resolution.Failed.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/Resolution.Failed.toString|toString(){}[0]
     }
 
     final class NoAddress : com.ditchoom.transport/Resolution { // com.ditchoom.transport/Resolution.NoAddress|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.transport/Resolution.NoAddress.<init>|<init>(kotlin.String){}[0]
+        constructor <init>(com.ditchoom.address/Host.Name) // com.ditchoom.transport/Resolution.NoAddress.<init>|<init>(com.ditchoom.address.Host.Name){}[0]
 
-        final val host // com.ditchoom.transport/Resolution.NoAddress.host|{}host[0]
-            final fun <get-host>(): kotlin/String // com.ditchoom.transport/Resolution.NoAddress.host.<get-host>|<get-host>(){}[0]
+        final val name // com.ditchoom.transport/Resolution.NoAddress.name|{}name[0]
+            final fun <get-name>(): com.ditchoom.address/Host.Name // com.ditchoom.transport/Resolution.NoAddress.name.<get-name>|<get-name>(){}[0]
 
-        final fun component1(): kotlin/String // com.ditchoom.transport/Resolution.NoAddress.component1|component1(){}[0]
-        final fun copy(kotlin/String = ...): com.ditchoom.transport/Resolution.NoAddress // com.ditchoom.transport/Resolution.NoAddress.copy|copy(kotlin.String){}[0]
+        final fun component1(): com.ditchoom.address/Host.Name // com.ditchoom.transport/Resolution.NoAddress.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/Host.Name = ...): com.ditchoom.transport/Resolution.NoAddress // com.ditchoom.transport/Resolution.NoAddress.copy|copy(com.ditchoom.address.Host.Name){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Resolution.NoAddress.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/Resolution.NoAddress.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/Resolution.NoAddress.toString|toString(){}[0]
@@ -3047,19 +3110,16 @@ sealed interface com.ditchoom.transport/TimeoutContext { // com.ditchoom.transpo
     abstract fun describe(): kotlin/String // com.ditchoom.transport/TimeoutContext.describe|describe(){}[0]
 
     final class Connect : com.ditchoom.transport/TimeoutContext { // com.ditchoom.transport/TimeoutContext.Connect|null[0]
-        constructor <init>(kotlin.time/Duration, kotlin/String?, kotlin/Int) // com.ditchoom.transport/TimeoutContext.Connect.<init>|<init>(kotlin.time.Duration;kotlin.String?;kotlin.Int){}[0]
+        constructor <init>(kotlin.time/Duration, com.ditchoom.address/Dialed) // com.ditchoom.transport/TimeoutContext.Connect.<init>|<init>(kotlin.time.Duration;com.ditchoom.address.Dialed){}[0]
 
         final val deadline // com.ditchoom.transport/TimeoutContext.Connect.deadline|{}deadline[0]
             final fun <get-deadline>(): kotlin.time/Duration // com.ditchoom.transport/TimeoutContext.Connect.deadline.<get-deadline>|<get-deadline>(){}[0]
-        final val host // com.ditchoom.transport/TimeoutContext.Connect.host|{}host[0]
-            final fun <get-host>(): kotlin/String? // com.ditchoom.transport/TimeoutContext.Connect.host.<get-host>|<get-host>(){}[0]
-        final val port // com.ditchoom.transport/TimeoutContext.Connect.port|{}port[0]
-            final fun <get-port>(): kotlin/Int // com.ditchoom.transport/TimeoutContext.Connect.port.<get-port>|<get-port>(){}[0]
+        final val dialed // com.ditchoom.transport/TimeoutContext.Connect.dialed|{}dialed[0]
+            final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/TimeoutContext.Connect.dialed.<get-dialed>|<get-dialed>(){}[0]
 
         final fun component1(): kotlin.time/Duration // com.ditchoom.transport/TimeoutContext.Connect.component1|component1(){}[0]
-        final fun component2(): kotlin/String? // com.ditchoom.transport/TimeoutContext.Connect.component2|component2(){}[0]
-        final fun component3(): kotlin/Int // com.ditchoom.transport/TimeoutContext.Connect.component3|component3(){}[0]
-        final fun copy(kotlin.time/Duration = ..., kotlin/String? = ..., kotlin/Int = ...): com.ditchoom.transport/TimeoutContext.Connect // com.ditchoom.transport/TimeoutContext.Connect.copy|copy(kotlin.time.Duration;kotlin.String?;kotlin.Int){}[0]
+        final fun component2(): com.ditchoom.address/Dialed // com.ditchoom.transport/TimeoutContext.Connect.component2|component2(){}[0]
+        final fun copy(kotlin.time/Duration = ..., com.ditchoom.address/Dialed = ...): com.ditchoom.transport/TimeoutContext.Connect // com.ditchoom.transport/TimeoutContext.Connect.copy|copy(kotlin.time.Duration;com.ditchoom.address.Dialed){}[0]
         final fun describe(): kotlin/String // com.ditchoom.transport/TimeoutContext.Connect.describe|describe(){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TimeoutContext.Connect.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TimeoutContext.Connect.hashCode|hashCode(){}[0]
@@ -3357,6 +3417,27 @@ sealed interface com.ditchoom.transport/TrustStoreUsed { // com.ditchoom.transpo
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/TrustStoreUsed.SystemAnchors.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.transport/TrustStoreUsed.SystemAnchors.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.transport/TrustStoreUsed.SystemAnchors.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.transport/Unresolved { // com.ditchoom.transport/Unresolved|null[0]
+    final class Failed : com.ditchoom.transport/Unresolved { // com.ditchoom.transport/Unresolved.Failed|null[0]
+        constructor <init>(com.ditchoom.transport/ResolveFailure) // com.ditchoom.transport/Unresolved.Failed.<init>|<init>(com.ditchoom.transport.ResolveFailure){}[0]
+
+        final val why // com.ditchoom.transport/Unresolved.Failed.why|{}why[0]
+            final fun <get-why>(): com.ditchoom.transport/ResolveFailure // com.ditchoom.transport/Unresolved.Failed.why.<get-why>|<get-why>(){}[0]
+
+        final fun component1(): com.ditchoom.transport/ResolveFailure // com.ditchoom.transport/Unresolved.Failed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.transport/ResolveFailure = ...): com.ditchoom.transport/Unresolved.Failed // com.ditchoom.transport/Unresolved.Failed.copy|copy(com.ditchoom.transport.ResolveFailure){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Unresolved.Failed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/Unresolved.Failed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/Unresolved.Failed.toString|toString(){}[0]
+    }
+
+    final object NoAddress : com.ditchoom.transport/Unresolved { // com.ditchoom.transport/Unresolved.NoAddress|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/Unresolved.NoAddress.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.transport/Unresolved.NoAddress.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.transport/Unresolved.NoAddress.toString|toString(){}[0]
     }
 }
 
@@ -4105,6 +4186,10 @@ final class com.ditchoom.transport/LinkTotals { // com.ditchoom.transport/LinkTo
     final fun toString(): kotlin/String // com.ditchoom.transport/LinkTotals.toString|toString(){}[0]
 }
 
+final class com.ditchoom.transport/ListenerNotBound : kotlin/IllegalStateException { // com.ditchoom.transport/ListenerNotBound|null[0]
+    constructor <init>() // com.ditchoom.transport/ListenerNotBound.<init>|<init>(){}[0]
+}
+
 final class com.ditchoom.transport/LoopLate : com.ditchoom.io/LateLoopFact, com.ditchoom.sansio/Fact, com.ditchoom.transport/SocketObserved { // com.ditchoom.transport/LoopLate|null[0]
     final val at // com.ditchoom.transport/LoopLate.at|{}at[0]
         final fun <get-at>(): com.ditchoom.sansio/Where // com.ditchoom.transport/LoopLate.at.<get-at>|<get-at>(){}[0]
@@ -4173,11 +4258,23 @@ final class com.ditchoom.transport/NoCommonProtocol : com.ditchoom.outcome/Rejec
     final fun toString(): kotlin/String // com.ditchoom.transport/NoCommonProtocol.toString|toString(){}[0]
 }
 
-final class com.ditchoom.transport/NotBound : com.ditchoom.outcome/Unavailable, com.ditchoom.sansio/Described { // com.ditchoom.transport/NotBound|null[0]
-    constructor <init>(kotlin/Int, com.ditchoom.transport/ConnectionFailureReason) // com.ditchoom.transport/NotBound.<init>|<init>(kotlin.Int;com.ditchoom.transport.ConnectionFailureReason){}[0]
+final class com.ditchoom.transport/NotAccepted : com.ditchoom.outcome/Unavailable, com.ditchoom.sansio/Described { // com.ditchoom.transport/NotAccepted|null[0]
+    constructor <init>(com.ditchoom.transport/ConnectionFailureReason) // com.ditchoom.transport/NotAccepted.<init>|<init>(com.ditchoom.transport.ConnectionFailureReason){}[0]
 
-    final val port // com.ditchoom.transport/NotBound.port|{}port[0]
-        final fun <get-port>(): kotlin/Int // com.ditchoom.transport/NotBound.port.<get-port>|<get-port>(){}[0]
+    final val why // com.ditchoom.transport/NotAccepted.why|{}why[0]
+        final fun <get-why>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/NotAccepted.why.<get-why>|<get-why>(){}[0]
+
+    final fun describe(com.ditchoom.sansio/FactWriter) // com.ditchoom.transport/NotAccepted.describe|describe(com.ditchoom.sansio.FactWriter){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/NotAccepted.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.transport/NotAccepted.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.transport/NotAccepted.toString|toString(){}[0]
+}
+
+final class com.ditchoom.transport/NotBound : com.ditchoom.outcome/Unavailable, com.ditchoom.sansio/Described { // com.ditchoom.transport/NotBound|null[0]
+    constructor <init>(com.ditchoom.address/BindTo, com.ditchoom.transport/ConnectionFailureReason) // com.ditchoom.transport/NotBound.<init>|<init>(com.ditchoom.address.BindTo;com.ditchoom.transport.ConnectionFailureReason){}[0]
+
+    final val at // com.ditchoom.transport/NotBound.at|{}at[0]
+        final fun <get-at>(): com.ditchoom.address/BindTo // com.ditchoom.transport/NotBound.at.<get-at>|<get-at>(){}[0]
     final val why // com.ditchoom.transport/NotBound.why|{}why[0]
         final fun <get-why>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/NotBound.why.<get-why>|<get-why>(){}[0]
 
@@ -4188,7 +4285,7 @@ final class com.ditchoom.transport/NotBound : com.ditchoom.outcome/Unavailable, 
 }
 
 final class com.ditchoom.transport/OpenCall : com.ditchoom.sansio.call/CallInfo { // com.ditchoom.transport/OpenCall|null[0]
-    constructor <init>(com.ditchoom.transport/OpenKind, kotlin/String, com.ditchoom.sansio.call/ReplaySafety) // com.ditchoom.transport/OpenCall.<init>|<init>(com.ditchoom.transport.OpenKind;kotlin.String;com.ditchoom.sansio.call.ReplaySafety){}[0]
+    constructor <init>(com.ditchoom.transport/OpenKind, com.ditchoom.transport/OpenTarget, com.ditchoom.sansio.call/ReplaySafety) // com.ditchoom.transport/OpenCall.<init>|<init>(com.ditchoom.transport.OpenKind;com.ditchoom.transport.OpenTarget;com.ditchoom.sansio.call.ReplaySafety){}[0]
 
     final val id // com.ditchoom.transport/OpenCall.id|{}id[0]
         final fun <get-id>(): com.ditchoom.sansio.call/CallId // com.ditchoom.transport/OpenCall.id.<get-id>|<get-id>(){}[0]
@@ -4199,7 +4296,7 @@ final class com.ditchoom.transport/OpenCall : com.ditchoom.sansio.call/CallInfo 
     final val resume // com.ditchoom.transport/OpenCall.resume|{}resume[0]
         final fun <get-resume>(): com.ditchoom.sansio.call/Resume // com.ditchoom.transport/OpenCall.resume.<get-resume>|<get-resume>(){}[0]
     final val target // com.ditchoom.transport/OpenCall.target|{}target[0]
-        final fun <get-target>(): kotlin/String // com.ditchoom.transport/OpenCall.target.<get-target>|<get-target>(){}[0]
+        final fun <get-target>(): com.ditchoom.transport/OpenTarget // com.ditchoom.transport/OpenCall.target.<get-target>|<get-target>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.transport/OpenCall.toString|toString(){}[0]
 }
@@ -4521,37 +4618,43 @@ final class com.ditchoom.transport/SocketReads : com.ditchoom.io/ChunkedReads, c
     final fun unsentWait(kotlin/Long, kotlin/Long) // com.ditchoom.transport/SocketReads.unsentWait|unsentWait(kotlin.Long;kotlin.Long){}[0]
 }
 
+final class com.ditchoom.transport/SocketResourceException : com.ditchoom.transport/ConnectionFailure, com.ditchoom.transport/SocketException { // com.ditchoom.transport/SocketResourceException|null[0]
+    constructor <init>(com.ditchoom.transport/ConnectionFailureReason, kotlin/String) // com.ditchoom.transport/SocketResourceException.<init>|<init>(com.ditchoom.transport.ConnectionFailureReason;kotlin.String){}[0]
+    constructor <init>(com.ditchoom.transport/ConnectionFailureReason, kotlin/String, kotlin/Throwable) // com.ditchoom.transport/SocketResourceException.<init>|<init>(com.ditchoom.transport.ConnectionFailureReason;kotlin.String;kotlin.Throwable){}[0]
+
+    final val reason // com.ditchoom.transport/SocketResourceException.reason|{}reason[0]
+        final fun <get-reason>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/SocketResourceException.reason.<get-reason>|<get-reason>(){}[0]
+}
+
 final class com.ditchoom.transport/SocketSends : com.ditchoom.io/ChunkedSends { // com.ditchoom.transport/SocketSends|null[0]
     constructor <init>(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget>, kotlin/Function0<com.ditchoom.buffer/BufferFactory>) // com.ditchoom.transport/SocketSends.<init>|<init>(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
 }
 
 final class com.ditchoom.transport/SocketTimeoutException : com.ditchoom.transport/ConnectionFailure, com.ditchoom.transport/SocketException { // com.ditchoom.transport/SocketTimeoutException|null[0]
-    constructor <init>(com.ditchoom.transport/TimeoutContext, com.ditchoom.io/LocalStall, kotlin/String? = ..., kotlin/Int = ..., kotlin/Throwable? = ...) // com.ditchoom.transport/SocketTimeoutException.<init>|<init>(com.ditchoom.transport.TimeoutContext;com.ditchoom.io.LocalStall;kotlin.String?;kotlin.Int;kotlin.Throwable?){}[0]
-    constructor <init>(kotlin/String, com.ditchoom.io/LocalStall, kotlin/String? = ..., kotlin/Int = ..., kotlin/Throwable? = ...) // com.ditchoom.transport/SocketTimeoutException.<init>|<init>(kotlin.String;com.ditchoom.io.LocalStall;kotlin.String?;kotlin.Int;kotlin.Throwable?){}[0]
+    constructor <init>(com.ditchoom.transport/TimeoutContext, com.ditchoom.io/LocalStall, kotlin/Throwable? = ...) // com.ditchoom.transport/SocketTimeoutException.<init>|<init>(com.ditchoom.transport.TimeoutContext;com.ditchoom.io.LocalStall;kotlin.Throwable?){}[0]
+    constructor <init>(kotlin/String, com.ditchoom.io/LocalStall, kotlin/Throwable? = ...) // com.ditchoom.transport/SocketTimeoutException.<init>|<init>(kotlin.String;com.ditchoom.io.LocalStall;kotlin.Throwable?){}[0]
 
     final val cause // com.ditchoom.transport/SocketTimeoutException.cause|{}cause[0]
         final fun <get-cause>(): kotlin/Throwable? // com.ditchoom.transport/SocketTimeoutException.cause.<get-cause>|<get-cause>(){}[0]
     final val context // com.ditchoom.transport/SocketTimeoutException.context|{}context[0]
         final fun <get-context>(): com.ditchoom.transport/TimeoutContext // com.ditchoom.transport/SocketTimeoutException.context.<get-context>|<get-context>(){}[0]
-    final val host // com.ditchoom.transport/SocketTimeoutException.host|{}host[0]
-        final fun <get-host>(): kotlin/String? // com.ditchoom.transport/SocketTimeoutException.host.<get-host>|<get-host>(){}[0]
     final val localStall // com.ditchoom.transport/SocketTimeoutException.localStall|{}localStall[0]
         final fun <get-localStall>(): com.ditchoom.io/LocalStall // com.ditchoom.transport/SocketTimeoutException.localStall.<get-localStall>|<get-localStall>(){}[0]
     final val message // com.ditchoom.transport/SocketTimeoutException.message|{}message[0]
         final fun <get-message>(): kotlin/String // com.ditchoom.transport/SocketTimeoutException.message.<get-message>|<get-message>(){}[0]
-    final val port // com.ditchoom.transport/SocketTimeoutException.port|{}port[0]
-        final fun <get-port>(): kotlin/Int // com.ditchoom.transport/SocketTimeoutException.port.<get-port>|<get-port>(){}[0]
     final val reason // com.ditchoom.transport/SocketTimeoutException.reason|{}reason[0]
         final fun <get-reason>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/SocketTimeoutException.reason.<get-reason>|<get-reason>(){}[0]
 }
 
 final class com.ditchoom.transport/SocketUnknownHostException : com.ditchoom.transport/ConnectionFailure, com.ditchoom.transport/SocketException { // com.ditchoom.transport/SocketUnknownHostException|null[0]
-    constructor <init>(kotlin/String?, kotlin/String = ..., kotlin/Throwable? = ...) // com.ditchoom.transport/SocketUnknownHostException.<init>|<init>(kotlin.String?;kotlin.String;kotlin.Throwable?){}[0]
+    constructor <init>(com.ditchoom.address/Host.Name, com.ditchoom.transport/Unresolved, kotlin/Throwable? = ...) // com.ditchoom.transport/SocketUnknownHostException.<init>|<init>(com.ditchoom.address.Host.Name;com.ditchoom.transport.Unresolved;kotlin.Throwable?){}[0]
 
+    final val answer // com.ditchoom.transport/SocketUnknownHostException.answer|{}answer[0]
+        final fun <get-answer>(): com.ditchoom.transport/Unresolved // com.ditchoom.transport/SocketUnknownHostException.answer.<get-answer>|<get-answer>(){}[0]
     final val cause // com.ditchoom.transport/SocketUnknownHostException.cause|{}cause[0]
         final fun <get-cause>(): kotlin/Throwable? // com.ditchoom.transport/SocketUnknownHostException.cause.<get-cause>|<get-cause>(){}[0]
-    final val hostname // com.ditchoom.transport/SocketUnknownHostException.hostname|{}hostname[0]
-        final fun <get-hostname>(): kotlin/String? // com.ditchoom.transport/SocketUnknownHostException.hostname.<get-hostname>|<get-hostname>(){}[0]
+    final val name // com.ditchoom.transport/SocketUnknownHostException.name|{}name[0]
+        final fun <get-name>(): com.ditchoom.address/Host.Name // com.ditchoom.transport/SocketUnknownHostException.name.<get-name>|<get-name>(){}[0]
     final val reason // com.ditchoom.transport/SocketUnknownHostException.reason|{}reason[0]
         final fun <get-reason>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/SocketUnknownHostException.reason.<get-reason>|<get-reason>(){}[0]
 }
@@ -4773,8 +4876,10 @@ final class com.ditchoom.transport/TransportConfig { // com.ditchoom.transport/T
 }
 
 final class com.ditchoom.transport/Unreachable : com.ditchoom.outcome/Unavailable, com.ditchoom.sansio/Described { // com.ditchoom.transport/Unreachable|null[0]
-    constructor <init>(com.ditchoom.transport/ConnectionFailureReason) // com.ditchoom.transport/Unreachable.<init>|<init>(com.ditchoom.transport.ConnectionFailureReason){}[0]
+    constructor <init>(com.ditchoom.transport/ConnectionFailureReason, com.ditchoom.address/Dialed) // com.ditchoom.transport/Unreachable.<init>|<init>(com.ditchoom.transport.ConnectionFailureReason;com.ditchoom.address.Dialed){}[0]
 
+    final val dialed // com.ditchoom.transport/Unreachable.dialed|{}dialed[0]
+        final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/Unreachable.dialed.<get-dialed>|<get-dialed>(){}[0]
     final val why // com.ditchoom.transport/Unreachable.why|{}why[0]
         final fun <get-why>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/Unreachable.why.<get-why>|<get-why>(){}[0]
 
@@ -4853,6 +4958,7 @@ final value class com.ditchoom.transport/LocalAddress { // com.ditchoom.transpor
     final val isKnown // com.ditchoom.transport/LocalAddress.isKnown|{}isKnown[0]
         final fun <get-isKnown>(): kotlin/Boolean // com.ditchoom.transport/LocalAddress.isKnown.<get-isKnown>|<get-isKnown>(){}[0]
 
+    final fun <#A1: kotlin/Any?> fold(kotlin/Function1<com.ditchoom.address/SocketAddress, #A1>, kotlin/Function0<#A1>): #A1 // com.ditchoom.transport/LocalAddress.fold|fold(kotlin.Function1<com.ditchoom.address.SocketAddress,0:0>;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.transport/LocalAddress.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ditchoom.transport/LocalAddress.hashCode|hashCode(){}[0]
     final fun orNull(): com.ditchoom.address/SocketAddress? // com.ditchoom.transport/LocalAddress.orNull|orNull(){}[0]
@@ -4925,41 +5031,47 @@ open class com.ditchoom.transport/BufferSeat : com.ditchoom.buffer/BufferFactory
 sealed class com.ditchoom.transport/SSLSocketException : com.ditchoom.transport/ConnectionFailure, com.ditchoom.transport/SocketException // com.ditchoom.transport/SSLSocketException|null[0]
 
 sealed class com.ditchoom.transport/SocketConnectionException : com.ditchoom.transport/ConnectionFailure, com.ditchoom.transport/SocketException { // com.ditchoom.transport/SocketConnectionException|null[0]
+    abstract val dialed // com.ditchoom.transport/SocketConnectionException.dialed|{}dialed[0]
+        abstract fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/SocketConnectionException.dialed.<get-dialed>|<get-dialed>(){}[0]
     open val cause // com.ditchoom.transport/SocketConnectionException.cause|{}cause[0]
         open fun <get-cause>(): kotlin/Throwable? // com.ditchoom.transport/SocketConnectionException.cause.<get-cause>|<get-cause>(){}[0]
     open val message // com.ditchoom.transport/SocketConnectionException.message|{}message[0]
         open fun <get-message>(): kotlin/String // com.ditchoom.transport/SocketConnectionException.message.<get-message>|<get-message>(){}[0]
 
     final class HostUnreachable : com.ditchoom.transport/SocketConnectionException { // com.ditchoom.transport/SocketConnectionException.HostUnreachable|null[0]
-        constructor <init>(kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.transport/SocketConnectionException.HostUnreachable.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
+        constructor <init>(com.ditchoom.address/Dialed, kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.transport/SocketConnectionException.HostUnreachable.<init>|<init>(com.ditchoom.address.Dialed;kotlin.String;kotlin.Throwable?){}[0]
 
+        final val dialed // com.ditchoom.transport/SocketConnectionException.HostUnreachable.dialed|{}dialed[0]
+            final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/SocketConnectionException.HostUnreachable.dialed.<get-dialed>|<get-dialed>(){}[0]
         final val reason // com.ditchoom.transport/SocketConnectionException.HostUnreachable.reason|{}reason[0]
             final fun <get-reason>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/SocketConnectionException.HostUnreachable.reason.<get-reason>|<get-reason>(){}[0]
     }
 
     final class NetworkUnreachable : com.ditchoom.transport/SocketConnectionException { // com.ditchoom.transport/SocketConnectionException.NetworkUnreachable|null[0]
-        constructor <init>(kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.transport/SocketConnectionException.NetworkUnreachable.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
+        constructor <init>(com.ditchoom.address/Dialed, kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.transport/SocketConnectionException.NetworkUnreachable.<init>|<init>(com.ditchoom.address.Dialed;kotlin.String;kotlin.Throwable?){}[0]
 
+        final val dialed // com.ditchoom.transport/SocketConnectionException.NetworkUnreachable.dialed|{}dialed[0]
+            final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/SocketConnectionException.NetworkUnreachable.dialed.<get-dialed>|<get-dialed>(){}[0]
         final val reason // com.ditchoom.transport/SocketConnectionException.NetworkUnreachable.reason|{}reason[0]
             final fun <get-reason>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/SocketConnectionException.NetworkUnreachable.reason.<get-reason>|<get-reason>(){}[0]
     }
 
     final class Other : com.ditchoom.transport/SocketConnectionException { // com.ditchoom.transport/SocketConnectionException.Other|null[0]
-        constructor <init>(com.ditchoom.transport/ConnectionFailureReason, kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.transport/SocketConnectionException.Other.<init>|<init>(com.ditchoom.transport.ConnectionFailureReason;kotlin.String;kotlin.Throwable?){}[0]
+        constructor <init>(com.ditchoom.transport/ConnectionFailureReason, com.ditchoom.address/Dialed, kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.transport/SocketConnectionException.Other.<init>|<init>(com.ditchoom.transport.ConnectionFailureReason;com.ditchoom.address.Dialed;kotlin.String;kotlin.Throwable?){}[0]
 
+        final val dialed // com.ditchoom.transport/SocketConnectionException.Other.dialed|{}dialed[0]
+            final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/SocketConnectionException.Other.dialed.<get-dialed>|<get-dialed>(){}[0]
         final val reason // com.ditchoom.transport/SocketConnectionException.Other.reason|{}reason[0]
             final fun <get-reason>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/SocketConnectionException.Other.reason.<get-reason>|<get-reason>(){}[0]
     }
 
     final class Refused : com.ditchoom.transport/SocketConnectionException { // com.ditchoom.transport/SocketConnectionException.Refused|null[0]
-        constructor <init>(kotlin/String?, kotlin/Int, kotlin/Throwable? = ..., kotlin/String? = ...) // com.ditchoom.transport/SocketConnectionException.Refused.<init>|<init>(kotlin.String?;kotlin.Int;kotlin.Throwable?;kotlin.String?){}[0]
+        constructor <init>(com.ditchoom.address/Dialed, com.ditchoom.transport/PlatformDetail = ..., kotlin/Throwable? = ...) // com.ditchoom.transport/SocketConnectionException.Refused.<init>|<init>(com.ditchoom.address.Dialed;com.ditchoom.transport.PlatformDetail;kotlin.Throwable?){}[0]
 
-        final val host // com.ditchoom.transport/SocketConnectionException.Refused.host|{}host[0]
-            final fun <get-host>(): kotlin/String? // com.ditchoom.transport/SocketConnectionException.Refused.host.<get-host>|<get-host>(){}[0]
-        final val platformError // com.ditchoom.transport/SocketConnectionException.Refused.platformError|{}platformError[0]
-            final fun <get-platformError>(): kotlin/String? // com.ditchoom.transport/SocketConnectionException.Refused.platformError.<get-platformError>|<get-platformError>(){}[0]
-        final val port // com.ditchoom.transport/SocketConnectionException.Refused.port|{}port[0]
-            final fun <get-port>(): kotlin/Int // com.ditchoom.transport/SocketConnectionException.Refused.port.<get-port>|<get-port>(){}[0]
+        final val dialed // com.ditchoom.transport/SocketConnectionException.Refused.dialed|{}dialed[0]
+            final fun <get-dialed>(): com.ditchoom.address/Dialed // com.ditchoom.transport/SocketConnectionException.Refused.dialed.<get-dialed>|<get-dialed>(){}[0]
+        final val platform // com.ditchoom.transport/SocketConnectionException.Refused.platform|{}platform[0]
+            final fun <get-platform>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.transport/SocketConnectionException.Refused.platform.<get-platform>|<get-platform>(){}[0]
         final val reason // com.ditchoom.transport/SocketConnectionException.Refused.reason|{}reason[0]
             final fun <get-reason>(): com.ditchoom.transport/ConnectionFailureReason // com.ditchoom.transport/SocketConnectionException.Refused.reason.<get-reason>|<get-reason>(){}[0]
     }
@@ -5029,22 +5141,22 @@ final fun com.ditchoom.transport.io/notTaken(kotlin.time/Duration): com.ditchoom
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable = ..., com.ditchoom.buffer/ByteCount = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount){}[0]
 final fun com.ditchoom.transport/ScopedReads(com.ditchoom.io.chunk/ChunkReads, com.ditchoom.io.chunk/LeaseTable, com.ditchoom.buffer/ByteCount, com.ditchoom.sansio/Clock, com.ditchoom.buffer/BufferFactory = ...): com.ditchoom.transport/SocketReads // com.ditchoom.transport/ScopedReads|ScopedReads(com.ditchoom.io.chunk.ChunkReads;com.ditchoom.io.chunk.LeaseTable;com.ditchoom.buffer.ByteCount;com.ditchoom.sansio.Clock;com.ditchoom.buffer.BufferFactory){}[0]
 final fun com.ditchoom.transport/ScopedSends(com.ditchoom.io.chunk/WriteRoute, com.ditchoom.transport/SocketReads, kotlin/Function0<com.ditchoom.io.chunk/SendBudget> = ..., kotlin/Function0<com.ditchoom.buffer/BufferFactory> = ...): com.ditchoom.transport/SocketSends // com.ditchoom.transport/ScopedSends|ScopedSends(com.ditchoom.io.chunk.WriteRoute;com.ditchoom.transport.SocketReads;kotlin.Function0<com.ditchoom.io.chunk.SendBudget>;kotlin.Function0<com.ditchoom.buffer.BufferFactory>){}[0]
-final fun com.ditchoom.transport/certificateHost(kotlin/String): kotlin/String // com.ditchoom.transport/certificateHost|certificateHost(kotlin.String){}[0]
-final fun com.ditchoom.transport/dialEnd(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.transport/dialEnd|dialEnd(kotlin.Throwable){}[0]
+final fun com.ditchoom.transport/acceptEnd(kotlin/Throwable): com.ditchoom.outcome/Failure // com.ditchoom.transport/acceptEnd|acceptEnd(kotlin.Throwable){}[0]
+final fun com.ditchoom.transport/dialEnd(kotlin/Throwable, com.ditchoom.address/Dialed): com.ditchoom.outcome/Failure // com.ditchoom.transport/dialEnd|dialEnd(kotlin.Throwable;com.ditchoom.address.Dialed){}[0]
 final fun com.ditchoom.transport/happyEyeballsOrder(kotlin.collections/List<com.ditchoom.address/IpAddress>): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/happyEyeballsOrder|happyEyeballsOrder(kotlin.collections.List<com.ditchoom.address.IpAddress>){}[0]
 final fun com.ditchoom.transport/inBackground(kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.transport/inBackground|inBackground(kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
 final fun com.ditchoom.transport/levelOf(com.ditchoom.outcome/End): com.ditchoom.sansio/Level // com.ditchoom.transport/levelOf|levelOf(com.ditchoom.outcome.End){}[0]
 final fun com.ditchoom.transport/linkEnd(kotlin/Throwable): com.ditchoom.outcome/End // com.ditchoom.transport/linkEnd|linkEnd(kotlin.Throwable){}[0]
-final fun com.ditchoom.transport/resolvedInOrder(kotlin.collections/List<com.ditchoom.address/IpAddress>, kotlin/String): com.ditchoom.transport/Resolution // com.ditchoom.transport/resolvedInOrder|resolvedInOrder(kotlin.collections.List<com.ditchoom.address.IpAddress>;kotlin.String){}[0]
+final fun com.ditchoom.transport/resolvedInOrder(kotlin.collections/List<com.ditchoom.address/IpAddress>, com.ditchoom.address/Host.Name): com.ditchoom.transport/Resolution // com.ditchoom.transport/resolvedInOrder|resolvedInOrder(kotlin.collections.List<com.ditchoom.address.IpAddress>;com.ditchoom.address.Host.Name){}[0]
 final fun com.ditchoom.transport/shutdownReportOf(kotlin.collections/List<com.ditchoom.transport/Unfinished>, kotlin/Int = ...): com.ditchoom.transport/ShutdownReport // com.ditchoom.transport/shutdownReportOf|shutdownReportOf(kotlin.collections.List<com.ditchoom.transport.Unfinished>;kotlin.Int){}[0]
-final fun com.ditchoom.transport/tlsServerName(kotlin/String): kotlin/String? // com.ditchoom.transport/tlsServerName|tlsServerName(kotlin.String){}[0]
 final suspend fun (com.ditchoom.io/ByteSink).com.ditchoom.transport/writeString(kotlin/String, com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): com.ditchoom.io/BytesWritten // com.ditchoom.transport/writeString|writeString@com.ditchoom.io.ByteSink(kotlin.String;com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readBuffer(kotlin.time/Duration = ...): com.ditchoom.buffer/ReadBuffer // com.ditchoom.transport/readBuffer|readBuffer@com.ditchoom.io.ByteSource(kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readInto(com.ditchoom.buffer/WriteBuffer, kotlin.time/Duration = ...): kotlin/Int // com.ditchoom.transport/readInto|readInto@com.ditchoom.io.ByteSource(com.ditchoom.buffer.WriteBuffer;kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.io/ByteSource).com.ditchoom.transport/readString(com.ditchoom.buffer/Charset = ..., kotlin.time/Duration = ...): kotlin/String // com.ditchoom.transport/readString|readString@com.ditchoom.io.ByteSource(com.ditchoom.buffer.Charset;kotlin.time.Duration){}[0]
 final suspend fun (com.ditchoom.io/ScopedSends).com.ditchoom.transport/closeGracefully(com.ditchoom.io/ScopedReads, com.ditchoom.io/Deadline, kotlin.coroutines/SuspendFunction0<kotlin/Unit>) // com.ditchoom.transport/closeGracefully|closeGracefully@com.ditchoom.io.ScopedSends(com.ditchoom.io.ScopedReads;com.ditchoom.io.Deadline;kotlin.coroutines.SuspendFunction0<kotlin.Unit>){}[0]
-final suspend fun (com.ditchoom.transport/NameResolution).com.ditchoom.transport/candidatesFor(kotlin/String): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/candidatesFor|candidatesFor@com.ditchoom.transport.NameResolution(kotlin.String){}[0]
-final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/connectRace(kotlin.collections/List<#A>, com.ditchoom.transport/ConnectPacing, kotlin/Function1<kotlin/Throwable, com.ditchoom.transport/AttemptVerdict>, kotlin.coroutines/SuspendFunction1<#B, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<#A, #B>): #B // com.ditchoom.transport/connectRace|connectRace(kotlin.collections.List<0:0>;com.ditchoom.transport.ConnectPacing;kotlin.Function1<kotlin.Throwable,com.ditchoom.transport.AttemptVerdict>;kotlin.coroutines.SuspendFunction1<0:1,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
+final suspend fun (com.ditchoom.transport/NameResolution).com.ditchoom.transport/candidatesFor(com.ditchoom.address/Host): kotlin.collections/List<com.ditchoom.address/IpAddress> // com.ditchoom.transport/candidatesFor|candidatesFor@com.ditchoom.transport.NameResolution(com.ditchoom.address.Host){}[0]
+final suspend fun (com.ditchoom.transport/NameResolution).com.ditchoom.transport/endpointsOf(com.ditchoom.address/Dial): kotlin.collections/List<com.ditchoom.address/SocketAddress> // com.ditchoom.transport/endpointsOf|endpointsOf@com.ditchoom.transport.NameResolution(com.ditchoom.address.Dial){}[0]
+final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/connectRace(kotlin.collections/List<#A>, kotlin/Function1<#A, com.ditchoom.address/Dialed>, com.ditchoom.transport/ConnectPacing, kotlin/Function1<kotlin/Throwable, com.ditchoom.transport/AttemptVerdict>, kotlin.coroutines/SuspendFunction1<#B, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<#A, #B>): #B // com.ditchoom.transport/connectRace|connectRace(kotlin.collections.List<0:0>;kotlin.Function1<0:0,com.ditchoom.address.Dialed>;com.ditchoom.transport.ConnectPacing;kotlin.Function1<kotlin.Throwable,com.ditchoom.transport.AttemptVerdict>;kotlin.coroutines.SuspendFunction1<0:1,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<0:0,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?, #B: kotlin/Any?> com.ditchoom.transport/heldUntilReturned(kotlin.coroutines/SuspendFunction1<#A, kotlin/Unit>, kotlin.coroutines/SuspendFunction1<kotlin/Function1<#A, kotlin/Unit>, #B>): #B // com.ditchoom.transport/heldUntilReturned|heldUntilReturned(kotlin.coroutines.SuspendFunction1<0:0,kotlin.Unit>;kotlin.coroutines.SuspendFunction1<kotlin.Function1<0:0,kotlin.Unit>,0:1>){0§<kotlin.Any?>;1§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> (com.ditchoom.transport/ConnectionScope).com.ditchoom.transport/connectionScope(com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.transport/Shutdown = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/ConnectionScope, #A>): #A // com.ditchoom.transport/connectionScope|connectionScope@com.ditchoom.transport.ConnectionScope(com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;com.ditchoom.transport.Shutdown;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.ConnectionScope,0:0>){0§<kotlin.Any?>}[0]
 final suspend fun <#A: kotlin/Any?> com.ditchoom.transport/connectionScope(com.ditchoom.transport/TransportConfig = ..., com.ditchoom.transport/OnThrow = ..., com.ditchoom.transport/Shutdown = ..., kotlin.coroutines/SuspendFunction1<com.ditchoom.transport/ConnectionScope, #A>): #A // com.ditchoom.transport/connectionScope|connectionScope(com.ditchoom.transport.TransportConfig;com.ditchoom.transport.OnThrow;com.ditchoom.transport.Shutdown;kotlin.coroutines.SuspendFunction1<com.ditchoom.transport.ConnectionScope,0:0>){0§<kotlin.Any?>}[0]
