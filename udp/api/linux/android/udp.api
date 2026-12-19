@@ -744,6 +744,7 @@ public final class com/ditchoom/udp/QnetDatagramEngine : com/ditchoom/udp/Datagr
 	public fun <init> (Lcom/ditchoom/udp/natives/QnetCalls;Lcom/ditchoom/buffer/BufferFactory;I)V
 	public synthetic fun <init> (Lcom/ditchoom/udp/natives/QnetCalls;Lcom/ditchoom/buffer/BufferFactory;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getBinding ()Lcom/ditchoom/udp/natives/QnetBinding;
+	public final fun isOpen (Lcom/ditchoom/io/datagram/DatagramLink;)Z
 	public fun open (Lcom/ditchoom/udp/LinkSpec;)Lcom/ditchoom/udp/Opened;
 }
 
