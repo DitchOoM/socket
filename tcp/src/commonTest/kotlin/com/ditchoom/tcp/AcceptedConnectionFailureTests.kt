@@ -2,6 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Port
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.leakkit.leaked
@@ -97,6 +102,7 @@ class AcceptedConnectionFailureTests {
             val exhausted =
                 SocketConnectionException.Other(
                     ConnectionFailureReason.DescriptorsExhausted(descriptorExhaustion(DescriptorTable.Process)),
+                    Dialed.Target(Dial("localhost", 7000)),
                     "no descriptor left",
                 )
             val thrown =
@@ -120,9 +126,9 @@ class AcceptedConnectionFailureTests {
             val client = TransportConfig.Default.leaked().withConnectTimeout(5.seconds)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val doomed = TcpConnection.connect(LOOPBACK_V4, server.port(), client).orReturn { error("no connection: $it") }
+                val doomed = TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn { error("no connection: $it") }
                 doomed.abort()
-                val keeper = TcpConnection.connect(LOOPBACK_V4, server.port(), client).orReturn { error("no connection: $it") }
+                val keeper = TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn { error("no connection: $it") }
                 // The flow is cold: nothing was accepted before this, so the reset connection waited in the backlog.
                 val serving = scope.launch { serveEchoing(server, accepted) }
                 keeper.writeString("still served")
@@ -175,14 +181,13 @@ class AcceptedConnectionFailureTests {
 
     private object NoListener : PlatformTcpListener {
         override suspend fun bind(
-            port: Int,
-            host: String?,
-            backlog: Int,
+            at: BindTo,
+            backlog: Backlog,
         ): Flow<TcpConnection> = error("not bound here")
 
         override fun isListening(): Boolean = true
 
-        override fun port(): Int = 0
+        override fun port(): Port = Port(1)
 
         override suspend fun close() = Unit
     }

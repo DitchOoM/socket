@@ -8,6 +8,8 @@
 
 package com.ditchoom.testkit.net
 
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.network.InternetAccess
@@ -33,6 +35,7 @@ import com.ditchoom.transport.SocketNetwork
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.Unresolved
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -51,6 +54,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import com.ditchoom.address.Dial as DialTo
 
 /**
  * A whole network in one test: an app's client and its server run together with no real sockets and no wall-clock waits,
@@ -230,23 +234,30 @@ class FakeNetwork(
     internal suspend fun dial(
         client: NetSocket,
         from: String,
-        host: String,
-        port: Int,
+        to: DialTo,
         config: TransportConfig,
     ) {
+        val host = to.identity.certificateHost
+        val port = to.primaryPort.number
+        val dialed = Dialed.Target(to)
         update(attempts) { it + (host to ((it[host] ?: 0) + 1)) }
         val dialing = faults.load()
         withTimeout(config.connectTimeout) {
             if (monitor.state.value !is NetworkState.Up) {
-                throw SocketConnectionException.NetworkUnreachable("The fake network is offline.")
+                throw SocketConnectionException.NetworkUnreachable(dialed, "The fake network is offline.")
             }
-            if (host !in hosts.load().keys || dialing.hides(host)) throw SocketUnknownHostException(host)
+            if (host !in hosts.load().keys || dialing.hides(host)) {
+                throw when (val name = to.identity) {
+                    is Host.Name -> SocketUnknownHostException(name, Unresolved.NoAddress)
+                    is Host.Literal -> SocketConnectionException.HostUnreachable(dialed, "$host is no host of the fake network.")
+                }
+            }
             if (dialing.silences(host)) awaitForever()
             awaitConnected()
             val oneWay = path().oneWay
             if (oneWay > Duration.ZERO) delay(oneWay * 2)
             val listener = ports.load()[Address(host, port)]
-            if (listener == null || dialing.refuses(host, port)) throw SocketConnectionException.Refused(host, port)
+            if (listener == null || dialing.refuses(host, port)) throw SocketConnectionException.Refused(dialed)
             if (dialing.distrusts(host)) {
                 throw SSLHandshakeFailedException(
                     "The certificate of $host is not trusted.",

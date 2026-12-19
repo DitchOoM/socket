@@ -1,5 +1,7 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -21,16 +23,14 @@ enum class NwRequiredInterface(
 
 /**
  * [UdpSocket.connect], confined to an interface of [requiredInterface]'s kind whatever the default
- * route is. With no such interface up, or none that reaches [remoteHost], NW reports the path
+ * route is. With no such interface up, or none that reaches [to], NW reports the path
  * unsatisfied and the connect fails at once with [UdpConnectError.Unreachable]. [localHost] and
  * [localPort] are advisory, as for every Apple connect.
  */
 @ExperimentalDatagramApi
 expect suspend fun UdpSocket.connect(
-    remoteHost: String,
-    remotePort: Int,
-    localHost: String?,
-    localPort: Int,
+    to: Dial.HostPort,
+    from: BindTo,
     receiveBufferSize: ByteCount,
     bufferFactory: BufferFactory,
     requiredInterface: NwRequiredInterface,

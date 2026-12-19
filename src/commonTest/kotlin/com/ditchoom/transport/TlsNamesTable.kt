@@ -2,6 +2,9 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.HostParse
+import com.ditchoom.address.Sni
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
@@ -42,14 +45,14 @@ internal class TlsNamesTable : ConformanceTable<Names>("tls-names") {
         listOf(
             // RFC 6066 section 3: HostName is a fully qualified DNS name, ASCII, without a trailing dot, and never an IP literal.
             row(6066, "3", "a DNS name is the server name as given", "example.test", "example.test", "example.test"),
-            row(6066, "3", "a DNS name keeps its case", "Example.TEST", "Example.TEST", "Example.TEST"),
+            row(6066, "3", "a DNS name keeps its case", "Example.TEST", "example.test", "example.test"),
             row(6066, "3", "a single label is a name", "localhost", "localhost", "localhost"),
             row(6066, "3", "a trailing dot is not part of the name", "example.test.", "example.test", "example.test"),
             row(6066, "3", "only the root dot is dropped", "a.b.example.test.", "a.b.example.test", "a.b.example.test"),
             row(6066, "3", "the root alone names nothing", ".", null, ""),
             row(6066, "3", "an empty host names nothing", "", null, ""),
             row(6066, "3", "dots alone name nothing", "...", null, ""),
-            row(6066, "3", "an ASCII digit and dots is an address form", "1.2.3", null, "1.2.3"),
+            row(6066, "3", "an ASCII digit and dots is an address form", "1.2.3", null, ""),
             row(5890, "2.3.2.1", "digits of another script are no address", "١٢٣.example", "xn--9hbcd.example", "xn--9hbcd.example"),
             row(6066, "3", "an IPv4 literal sends no name", "192.0.2.1", null, "192.0.2.1"),
             row(6066, "3", "an IPv6 literal sends no name", "2001:db8::1", null, "2001:db8::1"),
@@ -105,8 +108,8 @@ internal class TlsNamesTable : ConformanceTable<Names>("tls-names") {
                 "2.3.2.1",
                 "ASCII labels beside a U-label are untouched",
                 "WWW.münchen.de",
-                "WWW.xn--mnchen-3ya.de",
-                "WWW.xn--mnchen-3ya.de",
+                "www.xn--mnchen-3ya.de",
+                "www.xn--mnchen-3ya.de",
             ),
             row(3490, "3.1", "an ideographic full stop separates labels", "例え。jp", "xn--r8jz45g.jp", "xn--r8jz45g.jp"),
             row(3490, "3.1", "a fullwidth full stop separates labels", "bücher．example", "xn--bcher-kva.example", "xn--bcher-kva.example"),
@@ -133,7 +136,18 @@ internal class TlsNamesTable : ConformanceTable<Names>("tls-names") {
         steps: List<Step>,
     ): Names {
         val host = rows.first { it.id == case.id }.host
-        return Names(tlsServerName(host), certificateHost(host))
+        return when (val parsed = Host.parse(host)) {
+            is HostParse.Parsed ->
+                Names(
+                    when (val sni = parsed.host.sni) {
+                        Sni.None -> null
+                        is Sni.Name -> sni.name.ascii
+                    },
+                    parsed.host.certificateHost,
+                )
+            // A text that is no host is refused where it is parsed: nothing is sent and nothing is checked.
+            is HostParse.Invalid -> Names(null, "")
+        }
     }
 }
 

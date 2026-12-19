@@ -2,6 +2,11 @@
 
 package com.ditchoom.testsuite.udptoxi
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
@@ -37,8 +42,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.IpAddress
 
 /**
  * The `udp-toxi` relay sidecar (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §5, §11.1) — the UDP/QUIC analogue
@@ -83,7 +86,7 @@ object UdpToxiServer {
     ) {
         supervisorScope {
             val relayScope = this
-            bindTcp(BindTo.at(IpAddress(controlBindHost), controlPort)) {
+            bindTcp(BindTo.at(IpAddress(controlBindHost), LocalPort.At(Port(controlPort)))) {
                 println("[UdpToxiServer] control plane listening on $controlBindHost:$port")
                 // A connection's failure (hangup, malformed request, timeout) ends only that connection.
                 serve { handle(this, relayScope) }
@@ -422,9 +425,9 @@ private class Relay private constructor(
         ): Relay {
             val host = upstream.substringBeforeLast(':')
             val port = upstream.substringAfterLast(':').toInt()
-            val clientFacing = UdpSocket.bind(localHost = "0.0.0.0", localPort = listenPort)
-            val upstreamSocket = UdpSocket.bind(localHost = "0.0.0.0", localPort = 0)
-            val upstreamAddress = UdpSocket.resolve(host, port)
+            val clientFacing = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.At(Port(listenPort))))
+            val upstreamSocket = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral))
+            val upstreamAddress = UdpSocket.resolve(Host(host), Port(port))
             println("[UdpToxiServer] relay '$name' :$listenPort → $host:$port")
             return Relay(name, clientFacing, upstreamSocket, upstreamAddress, scope).also { it.start() }
         }

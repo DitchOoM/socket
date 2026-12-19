@@ -2,6 +2,10 @@
 
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -80,7 +84,7 @@ private suspend fun bulk(
 ): List<String> {
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val server = PlatformTcpListener.allocate(TransportConfig.Default)
-    val accepted = server.bind(0, host)
+    val accepted = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
     val chunk = BufferFactory.Default.allocate((1 shl 20).bytes)
     repeat(1 shl 20) { chunk.writeByte(7) }
     serverScope.launch {
@@ -95,7 +99,12 @@ private suspend fun bulk(
             peer.close()
         }
     }
-    val client = TcpConnection.connect(host, server.port(), observed(TransportConfig.Default)).orReturn { error("no connection: $it") }
+    val client =
+        TcpConnection
+            .connect(
+                Dial(host, server.port()),
+                observed(TransportConfig.Default),
+            ).orReturn { error("no connection: $it") }
     val total = mib.toLong() shl 20
     var got = 0L
     var reads = 0L
@@ -129,7 +138,7 @@ private suspend fun rtt(
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val config = TransportConfig.Default.withNoDelay()
     val server = PlatformTcpListener.allocate(config)
-    val accepted = server.bind(0, host)
+    val accepted = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
     serverScope.launch {
         val peer = accepted.first()
         try {
@@ -143,7 +152,7 @@ private suspend fun rtt(
             peer.close()
         }
     }
-    val client = TcpConnection.connect(host, server.port(), observed(config)).orReturn { error("no connection: $it") }
+    val client = TcpConnection.connect(Dial(host, server.port()), observed(config)).orReturn { error("no connection: $it") }
     val request = BufferFactory.Default.allocate(SIZE.bytes)
     repeat(SIZE) { request.writeByte('r'.code.toByte()) }
     val lat = LongArray(trips)

@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -40,7 +41,7 @@ class LinuxCancelledWriteTests {
             try {
                 repeat(ROUNDS) {
                     val client = TcpConnection.allocate() as LinuxTcpConnection
-                    client.open(server.port())
+                    client.open(Dial("localhost", server.port().number))
                     val message = BufferFactory.deterministic().allocate(SIZE.bytes)
                     message.position(SIZE) // what it holds does not matter, and filling it took a debug build minutes
                     message.resetForRead()

@@ -1,6 +1,9 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -111,14 +114,14 @@ class AppleDescriptorReleaseTests {
         block: suspend CoroutineScope.(port: Int) -> Unit,
     ) {
         val server = PlatformTcpListener.allocate()
-        val accepted = server.bind(host = host)
+        val accepted = server.bind(if (host == null) BindTo.Ephemeral else BindTo.at(IpAddress(host), LocalPort.Ephemeral))
         coroutineScope {
             val collector =
                 launch(Dispatchers.Default) {
                     accepted.collect { peer -> launch { handler.handle(peer) } }
                 }
             try {
-                block(server.port())
+                block(server.port().number)
             } finally {
                 server.close()
                 collector.cancelAndJoin()
@@ -187,7 +190,7 @@ class AppleDescriptorReleaseTests {
             withServer(readThenClose) { port ->
                 assertReleased("client closes") {
                     val socket = TcpConnection.allocate()
-                    socket.open(port, "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.close()
                 }
             }
@@ -199,7 +202,7 @@ class AppleDescriptorReleaseTests {
             withServer(closeAtOnce) { port ->
                 assertReleased("peer closes, client reads end, closes") {
                     val socket = TcpConnection.allocate()
-                    socket.open(port, "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     drain(socket)
                     socket.close()
                 }
@@ -215,7 +218,7 @@ class AppleDescriptorReleaseTests {
                 // the runtime's periodic one (about 10 s after the last, the length of SETTLE).
                 assertReleased("peer closes, client reads end, no close", collectWhileSettling = true) {
                     val socket = TcpConnection.allocate()
-                    socket.open(port, "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     drain(socket)
                 }
             }
@@ -227,7 +230,7 @@ class AppleDescriptorReleaseTests {
             withServer(closeAtOnce) { port ->
                 assertReleased("peer closes, client drops socket unread, collected", collectWhileSettling = true) {
                     val socket = TcpConnection.allocate()
-                    socket.open(port, "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                 }
             }
         }
@@ -244,7 +247,7 @@ class AppleDescriptorReleaseTests {
             withServer(farewell) { port ->
                 assertReleased("peer sends then closes, client reads data, drops", collectWhileSettling = true) {
                     val socket = TcpConnection.allocate()
-                    socket.open(port, "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.read(Deadline.Within(5.seconds)) { skip() }.fold({ }, { })
                 }
             }
@@ -256,7 +259,7 @@ class AppleDescriptorReleaseTests {
             assertReleased("connection refused") {
                 val socket = TcpConnection.allocate()
                 try {
-                    socket.open(REFUSED_PORT, "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", REFUSED_PORT))
                 } catch (_: SocketException) {
                 }
                 socket.close()
@@ -269,7 +272,7 @@ class AppleDescriptorReleaseTests {
             withServer(readThenClose) { port ->
                 assertReleased("connect cancelled mid-connect") { index ->
                     val socket = TcpConnection.allocate()
-                    val connecting = launch(Dispatchers.Default) { socket.open(port, "127.0.0.1") }
+                    val connecting = launch(Dispatchers.Default) { socket.open(Dial("127.0.0.1", port)) }
                     // Cancel at a different point of the establishment each cycle.
                     delay((index % 5).milliseconds)
                     connecting.cancelAndJoin()
@@ -318,7 +321,7 @@ class AppleDescriptorReleaseTests {
             withServer(readThenClose) { port ->
                 assertReleased("read times out, close") {
                     val socket = TcpConnection.allocate()
-                    socket.open(port, "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.read(Deadline.Within(20.milliseconds)) { skip() }.fold({ }, { })
                     socket.close()
                 }
@@ -332,7 +335,7 @@ class AppleDescriptorReleaseTests {
             withServer(holdThenClose) { port ->
                 assertReleased("write times out, close", cycles = 20) {
                     val socket = TcpConnection.allocate()
-                    socket.open(port, "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     try {
                         while (true) {
                             val chunk = BufferFactory.Default.allocate((1 shl 20).bytes)
@@ -353,7 +356,7 @@ class AppleDescriptorReleaseTests {
             withServer(readThenClose) { port ->
                 assertReleased("close twice") {
                     val socket = TcpConnection.allocate()
-                    socket.open(port, "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     socket.close()
                 }
@@ -366,7 +369,7 @@ class AppleDescriptorReleaseTests {
             withServer(readThenClose) { port ->
                 assertReleased("close races pending read") {
                     val socket = TcpConnection.allocate()
-                    socket.open(port, "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     val reading = async(Dispatchers.Default) { socket.read(Deadline.Within(5.seconds)) { skip() } }
                     yield()
                     launch(Dispatchers.Default) { socket.close() }
@@ -404,7 +407,7 @@ class AppleDescriptorReleaseTests {
             assertReleased("server closes with untaken connections", cycles = 50) {
                 val server = PlatformTcpListener.allocate()
                 server.bindLoopback()
-                val peers = List(3) { connectRawTcpPeer(server.port()) }
+                val peers = List(3) { connectRawTcpPeer(server.port().number) }
                 delay(20.milliseconds)
                 server.close()
                 peers.forEach { it.close() }
@@ -429,7 +432,7 @@ class AppleDescriptorReleaseTests {
                                 NameResolution.Via(both),
                             ).withConnectPacing(ConnectPacing.Staggered(ConnectPacing.Staggered.MIN))
                     val socket = TcpConnection.allocate(config)
-                    socket.open(port, "localhost")
+                    socket.open(Dial("localhost", port))
                     socket.close()
                 }
             }

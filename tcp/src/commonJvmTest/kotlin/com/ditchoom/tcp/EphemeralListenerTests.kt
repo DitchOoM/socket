@@ -100,7 +100,7 @@ class EphemeralListenerTests {
             val server = SelectorTcpListener()
             server.bindLoopback()
             try {
-                val port = server.port()
+                val port = server.port().number
                 assertTrue(port > 0)
                 val pending = java.net.Socket(loopback, port)
                 pending.close()

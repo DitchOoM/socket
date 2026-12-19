@@ -7,6 +7,11 @@
 
 package com.ditchoom.testkit.net
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
 import com.ditchoom.outcome.LossKind
@@ -15,6 +20,7 @@ import com.ditchoom.testkit.fault.ImpairmentEngine
 import com.ditchoom.testkit.fault.UnitDecision
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ListenerNotBound
 import com.ditchoom.transport.MemoryLink
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketConnectionException
@@ -30,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
+import com.ditchoom.address.Dial as DialTo
 
 /** What a stream's sender hands the crossing: bytes it sent, or its close. */
 private sealed interface Crossing {
@@ -169,12 +176,8 @@ internal class NetSocket private constructor(
     var local: Int = 0
     var remote: Int = 0
 
-    override suspend fun open(
-        port: Int,
-        hostname: String?,
-    ) {
-        val from = currentHost()
-        net.dial(this, from, hostname ?: from, port, config)
+    override suspend fun open(to: DialTo) {
+        net.dial(this, currentHost(), to, config)
     }
 
     override suspend fun close() {
@@ -206,28 +209,32 @@ internal class NetServer(
     private var at: Int = -1
 
     override suspend fun bind(
-        port: Int,
-        host: String?,
-        backlog: Int,
+        at: BindTo,
+        backlog: Backlog,
     ): Flow<TcpConnection> {
         val here = currentHost()
-        val chosen = if (port <= 0) net.ephemeralPort() else port
+        val chosen =
+            when (val wanted = at.port) {
+                LocalPort.Ephemeral -> net.ephemeralPort()
+                is LocalPort.At -> wanted.port.number
+            }
         val made = Listener(Channel(Channel.UNLIMITED))
         if (!net.bound(here, chosen, made)) {
             throw SocketConnectionException.Other(
                 ConnectionFailureReason.Unknown("address in use"),
+                Dialed.Target(DialTo.loopback(Port(chosen))),
                 "$here:$chosen is already bound on the fake network.",
             )
         }
         listener = made
         this.host = here
-        at = chosen
+        this.at = chosen
         return made.accepted.receiveAsFlow()
     }
 
     override fun isListening(): Boolean = listener != null
 
-    override fun port(): Int = at
+    override fun port(): Port = if (at < 0) throw ListenerNotBound() else Port(at)
 
     override suspend fun close() {
         val made = listener ?: return

@@ -1,5 +1,8 @@
 package com.ditchoom.soak
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
@@ -22,9 +25,6 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -59,7 +59,12 @@ object Repro {
     }
 
     private suspend fun resetOnAccept() {
-        val server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), TransportConfig.Default.withNoDelay()).getOrElse { error("bind $it") }
+        val server =
+            tcpOwner
+                .bindTcp(
+                    BindTo.loopback(LocalPort.Ephemeral),
+                    TransportConfig.Default.withNoDelay(),
+                ).getOrElse { error("bind $it") }
         var serveEnded: Throwable? = null
         val serving =
             kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch {
@@ -90,7 +95,7 @@ object Repro {
         repeat(if (System.getProperty("soak.useLib") != null) 0 else 3000) {
             java.net.Socket().use { s ->
                 s.setSoLinger(true, 0) // close sends a reset
-                s.connect(java.net.InetSocketAddress("127.0.0.1", server.port))
+                s.connect(java.net.InetSocketAddress("127.0.0.1", server.port.number))
                 if (System.getProperty("soak.withData") == "true") s.getOutputStream().write(ByteArray(40))
             }
         }

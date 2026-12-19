@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.Http3ReplaySafety
@@ -36,9 +37,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.Port
 
 /**
  * A bound HTTP/3 server, from [bindHttp3]. It answers every request on every connection with the `onRequest` it was bound with,
@@ -65,10 +63,10 @@ class Http3Server internal constructor(
 }
 
 /**
- * Binds an HTTP/3 (RFC 9114) server on [port] over QUIC, run by [engine], offering the `h3` ALPN with the certificate of [tls],
+ * Binds an HTTP/3 (RFC 9114) server at [at] over QUIC, run by [engine], offering the `h3` ALPN with the certificate of [tls],
  * and answers the server, or why nothing is served, as [bindQuic] does. Every request is handled by [onRequest] as an
  * [Http3ServerExchange]. The server and every connection on it belong to this owner: its graceful shutdown sends each connection
- * its GOAWAYs, lets the requests in flight finish, and closes it, then closes the socket. The default host `::` binds both families.
+ * its GOAWAYs, lets the requests in flight finish, and closes it, then closes the socket. The default binds both families on a port the system gives.
  *
  * [qpackCapacity] > 0 enables dynamic QPACK (RFC 9204) in both directions; 0 (default) is static-only. With
  * [QuicOptions.earlyData], a request that arrived as 0-RTT runs at once when [replaySafety] says replaying it is harmless, and
@@ -80,8 +78,7 @@ class Http3Server internal constructor(
 suspend fun ConnectionScope.bindHttp3(
     engine: QuicEngine,
     tls: QuicTlsConfig,
-    port: Int = 0,
-    host: String = ANY_ADDRESS,
+    at: BindTo = BindTo.Ephemeral,
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
     qpackCapacity: ByteCount = ByteCount.ZERO,
@@ -90,7 +87,7 @@ suspend fun ConnectionScope.bindHttp3(
     onWebTransport: suspend (WebTransportOffer) -> Unit = {},
     onRequest: suspend Http3ServerExchange.() -> Unit,
 ): Outcome<Http3Server> =
-    bindQuic(engine, BindTo.at(IpAddress(host), port), H3, tls, quicOptions.forHttp3Server(webTransport.transport()), config = config)
+    bindQuic(engine, at, H3, tls, quicOptions.forHttp3Server(webTransport.transport()), config = config)
         .fold({ listener ->
             Outcome.ok(
                 serving(listener, config, qpackCapacity, replaySafety, Http3WebTransport(webTransport, onWebTransport), onRequest),
@@ -103,8 +100,7 @@ suspend fun ConnectionScope.bindHttp3(
 suspend fun ConnectionScope.bindHttp3(
     engine: QuicEngine,
     certificate: PeerCertificate,
-    port: Int = 0,
-    host: String = ANY_ADDRESS,
+    at: BindTo = BindTo.Ephemeral,
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
     qpackCapacity: ByteCount = ByteCount.ZERO,
@@ -114,15 +110,14 @@ suspend fun ConnectionScope.bindHttp3(
     onRequest: suspend Http3ServerExchange.() -> Unit,
 ): Outcome<Http3Server> =
     certificate.withPemFiles { tls ->
-        bindHttp3(engine, tls, at = BindTo.at(IpAddress(host), port), quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest)
+        bindHttp3(engine, tls, at, quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest)
     }
 
 /** [bindHttp3] on this owner, then [block] with the server as its receiver; the server stops accepting ([Http3Server.stopAccepting]) when [block] ends. */
 suspend fun <R> ConnectionScope.bindHttp3(
     engine: QuicEngine,
     tls: QuicTlsConfig,
-    port: Int = 0,
-    host: String = ANY_ADDRESS,
+    at: BindTo = BindTo.Ephemeral,
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
     qpackCapacity: ByteCount = ByteCount.ZERO,
@@ -135,7 +130,7 @@ suspend fun <R> ConnectionScope.bindHttp3(
     bindHttp3(
         engine,
         tls,
-        at = BindTo.at(IpAddress(host), port),
+        at,
         quicOptions,
         config,
         qpackCapacity,
@@ -162,8 +157,7 @@ private suspend fun <R> Outcome<Http3Server>.running(block: suspend Http3Server.
 suspend fun <R> ConnectionScope.bindHttp3(
     engine: QuicEngine,
     certificate: PeerCertificate,
-    port: Int = 0,
-    host: String = ANY_ADDRESS,
+    at: BindTo = BindTo.Ephemeral,
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
     qpackCapacity: ByteCount = ByteCount.ZERO,
@@ -174,15 +168,14 @@ suspend fun <R> ConnectionScope.bindHttp3(
     block: @IoDsl suspend Http3Server.() -> R,
 ): Outcome<R> =
     // Bound inside the key's files, run outside them: the private key touches disk only while the server binds.
-    bindHttp3(engine, certificate, at = BindTo.at(IpAddress(host), port), quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest)
+    bindHttp3(engine, certificate, at, quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest)
         .running(block)
 
 /** [bindHttp3] with an owner of its own for [block]: the server, its connections and its socket end when [block] does. */
 suspend fun <R> bindHttp3(
     engine: QuicEngine,
     tls: QuicTlsConfig,
-    port: Int = 0,
-    host: String = ANY_ADDRESS,
+    at: BindTo = BindTo.Ephemeral,
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     qpackCapacity: ByteCount = ByteCount.ZERO,
@@ -193,15 +186,14 @@ suspend fun <R> bindHttp3(
     block: @IoDsl suspend Http3Server.() -> R,
 ): Outcome<R> =
     connectionScope(config) {
-        bindHttp3(engine, tls, at = BindTo.at(IpAddress(host), port), quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest, block)
+        bindHttp3(engine, tls, at, quicOptions, config, qpackCapacity, replaySafety, webTransport, onWebTransport, onRequest, block)
     }
 
 /** [bindHttp3] with an owner of its own, presenting a generated [certificate]. */
 suspend fun <R> bindHttp3(
     engine: QuicEngine,
     certificate: PeerCertificate,
-    port: Int = 0,
-    host: String = ANY_ADDRESS,
+    at: BindTo = BindTo.Ephemeral,
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     qpackCapacity: ByteCount = ByteCount.ZERO,
@@ -215,7 +207,7 @@ suspend fun <R> bindHttp3(
         bindHttp3(
             engine,
             certificate,
-            at = BindTo.at(IpAddress(host), port),
+            at,
             quicOptions,
             config,
             qpackCapacity,

@@ -1,5 +1,8 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -21,8 +24,8 @@ class NativeEmptyDatagramTests {
     fun emptyHeapDatagramSendsAndArrivesEmpty() =
         runBlocking {
             withTimeout(20_000) {
-                val a = UdpSocket.bind("127.0.0.1", 0)
-                val b = UdpSocket.bind("127.0.0.1", 0)
+                val a = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+                val b = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 try {
                     val empty = BufferFactory.managed().allocate(0.bytes)
                     empty.resetForRead()

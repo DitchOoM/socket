@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.QuicError
@@ -47,7 +50,12 @@ class CoreLentServerPeersAllocationTests {
                 coroutineScope {
                     val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(), sessionStore = QuicSessionStore.NotKept)
                     val demux = CoroutineScope(coroutineContext + Dispatchers.Default)
-                    val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = BufferPool.io).demultiplex(demux)
+                    val shared =
+                        UdpSocket
+                            .bind(
+                                BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
+                                bufferFactory = BufferPool.io,
+                            ).demultiplex(demux)
                     val listener = assertIs<QuicServe.Serving<QuicListener>>(serveQuicOnCore(shared.quic, platformTlsConfig(), on)).value
                     val echoing =
                         launch(Dispatchers.Default) {

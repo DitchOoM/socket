@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
@@ -9,8 +12,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.fail
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.IpAddress
 
 /**
  * A port a live listener holds is never bound again, however each bind names its address: [firstHost] binds an ephemeral
@@ -21,13 +22,19 @@ internal suspend fun assertSecondBindRefused(
     firstHost: String?,
     secondHost: String?,
 ) {
-    val first = TcpListener.bind(0, host = firstHost).orReturn { fail("not bound: $it") }
+    val first = TcpListener.bind(bindAt(firstHost, LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
     try {
         var ran = false
-        val why = bindTcp(BindTo.at(IpAddress(secondHost), first.port)) { ran = true }.fold({ fail("bound twice") }, { it })
+        val why = bindTcp(bindAt(secondHost, LocalPort.At(first.port))) { ran = true }.fold({ fail("bound twice") }, { it })
         assertFalse(ran)
-        assertEquals(first.port, assertIs<NotBound>(why).port)
+        assertEquals(LocalPort.At(first.port), assertIs<NotBound>(why).at.port)
     } finally {
         first.stopAccepting()
     }
 }
+
+/** Every address when [host] is null, otherwise that one. */
+private fun bindAt(
+    host: String?,
+    port: LocalPort,
+): BindTo = if (host == null) BindTo.anyAddress(port) else BindTo.at(IpAddress(host), port)

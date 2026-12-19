@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.read
@@ -35,9 +36,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
 
 /**
  * `TcpConnection.connect` and `TcpListener.bind` in both forms, on every platform with TCP: the block closes what it was
@@ -61,7 +59,7 @@ class ConnectShapeTests {
             kotlinx.coroutines.coroutineScope {
                 val serving = launch { server.serve { writeString(readString(deadline = 5.seconds)) } }
                 try {
-                    block(server.port)
+                    block(server.port.number)
                 } finally {
                     serving.cancelAndJoin()
                 }
@@ -140,7 +138,7 @@ class ConnectShapeTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             withEcho { port ->
-                val socket = TcpConnection.connect(LOOPBACK, port).orReturn { fail("no connection: $it") }
+                val socket = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { fail("no connection: $it") }
                 try {
                     assertTrue(socket.isOpen)
                     assertSame(Tls.None, socket.tls, "plaintext")
@@ -232,7 +230,7 @@ class ConnectShapeTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val port = TcpListener.bindLoopback(0) { port }.orReturn { fail("not bound: $it") }
             val why =
-                TcpConnection.connect(LOOPBACK, port).fold({
+                TcpConnection.connect(Dial(LOOPBACK, port)).fold({
                     it.close()
                     fail("still bound")
                 }, { it })

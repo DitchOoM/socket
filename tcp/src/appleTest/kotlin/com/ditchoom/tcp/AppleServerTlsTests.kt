@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -46,7 +47,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * What the Apple TLS server and client identity add to the common [ServerTlsTests]: identities built in memory from PKCS#12
@@ -203,7 +203,7 @@ class AppleServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val failure =
                 TcpConnection
-                    .connect(LOOPBACK, 1, client(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)))
+                    .connect(Dial(LOOPBACK, 1), client(pem(MtlsTestMaterial.CLIENT_CERT, MtlsTestMaterial.CLIENT_KEY)))
                     .fold({ null }, { it })
             assertEquals(
                 ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.PemUnsupportedOnPlatform),
@@ -215,7 +215,7 @@ class AppleServerTlsTests {
     fun aClientIdentityThatCannotBeUsedFailsTheConnectWithATypedReason() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val failure =
-                TcpConnection.connect(LOOPBACK, 1, client(p12(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64))).fold({ null }, { it })
+                TcpConnection.connect(Dial(LOOPBACK, 1), client(p12(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64))).fold({ null }, { it })
             assertEquals(
                 ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.Incomplete),
                 assertIs<Unreachable>(failure).why,

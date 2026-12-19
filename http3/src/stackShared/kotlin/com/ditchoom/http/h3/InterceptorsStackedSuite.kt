@@ -8,11 +8,15 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.http.Method
-import com.ditchoom.http.client.Authority
+import com.ditchoom.http.Origin
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpBindingApi
 import com.ditchoom.http.client.HttpSettings
@@ -81,8 +85,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
-import com.ditchoom.http.Origin
 
 /**
  * `TransportConfig.withInterceptor` on every QUIC-borne entry point, over real loopback QUIC: the QUIC dial, a stream open, an
@@ -150,7 +152,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 response.send(404)
             },
         ) {
-            connectHttp3("localhost", Origin.Https(port, clientQuicOptions), config, 15.seconds.scaled, webTransport = on, block = block)
+            connectHttp3("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on, block = block)
         }
 
     @Test
@@ -314,7 +316,10 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
 
     /** A TCP server that reads one HTTP/1.1 request head and answers `ok`. */
     private suspend fun <T> withHttp1Server(block: suspend (port: Int) -> T): T {
-        val server = TcpListener.bind(0, TransportConfig.Default, host = "127.0.0.1").orReturn { fail("not bound: $it") }
+        val server =
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn {
+                fail("not bound: $it")
+            }
         try {
             return coroutineScope {
                 val serving =
@@ -325,7 +330,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                             write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".asBuffer()).orReturn { return@serve }
                         }
                     }
-                block(server.port).also { serving.cancelAndJoin() }
+                block(server.port.number).also { serving.cancelAndJoin() }
             }
         } finally {
             server.stopAccepting()
@@ -344,7 +349,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                         ConnectionScope(CoroutineScope(SupervisorJob()))
                             .http(
                                 TcpConnection.transport(Dial("127.0.0.1", port), TransportConfig.Default.withInterceptor(dial)),
-                                Authority("127.0.0.1:$port"),
+                                Origin.Http("127.0.0.1", port),
                             ).intercept(call)
                     try {
                         val exchange = http.begin(Route(Method.Get, ReplaySafety.Safe))
@@ -368,7 +373,7 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
                 val http =
                     ConnectionScope(CoroutineScope(SupervisorJob())).http(
                         TcpConnection.transport(Dial("127.0.0.1", 1), TransportConfig.Default.withInterceptor(Breaks("Dial"))),
-                        Authority("127.0.0.1"),
+                        Origin.Http("127.0.0.1"),
                         settings = HttpSettings.Default.withReplay(recorder),
                     )
                 try {

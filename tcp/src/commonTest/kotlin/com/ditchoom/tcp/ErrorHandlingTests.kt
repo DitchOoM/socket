@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -43,7 +44,7 @@ class ErrorHandlingTests {
             val port = REFUSED_PORT
             try {
                 val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
-                socket.open(port = port, hostname = "127.0.0.1")
+                socket.open(Dial("127.0.0.1", port))
                 // Nothing listens on REFUSED_PORT; a host where something does gets a vacuous pass
                 socket.close()
             } catch (e: SocketException) {
@@ -89,7 +90,7 @@ class ErrorHandlingTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), hostname = "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             serverReady.lockWithTimeout()
 
             // Try to read with a short timeout - should timeout since server sends nothing
@@ -126,7 +127,7 @@ class ErrorHandlingTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), hostname = "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             clientConnected.lockWithTimeout()
 
             // Give server time to close
@@ -181,7 +182,7 @@ class ErrorHandlingTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), hostname = "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             clientConnected.lockWithTimeout()
 
             // Read the data that was sent
@@ -221,7 +222,7 @@ class ErrorHandlingTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-            client.open(server.port(), hostname = "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             clientConnected.lockWithTimeout()
 
             // Server has handled the connection - close server
@@ -246,7 +247,7 @@ class ErrorHandlingTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), hostname = "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
 
             // Multiple close calls should not throw
             client.close()
@@ -267,7 +268,7 @@ class ErrorHandlingTests {
             // Use 1 second timeout to complete before test framework timeout
             try {
                 val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-                socket.open(port = 80, hostname = "10.255.255.1")
+                socket.open(Dial("10.255.255.1", 80))
                 socket.close()
                 // If connection succeeded, the address was routable in this network
             } catch (e: SocketException) {
@@ -301,7 +302,7 @@ class ErrorHandlingTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), hostname = "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
 
             // Write empty buffer - should succeed without error
             val emptyBuffer = BufferFactory.Default.allocate(0.bytes)
@@ -324,7 +325,7 @@ class ErrorHandlingTests {
         runTestNoTimeSkipping {
             val server1 = PlatformTcpListener.allocate()
             server1.bindLoopback()
-            val port = server1.port()
+            val port = server1.port().number
 
             // Try to bind another server to the same port
             try {

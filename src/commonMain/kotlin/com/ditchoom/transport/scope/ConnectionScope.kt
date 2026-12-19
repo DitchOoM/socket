@@ -37,7 +37,6 @@ import kotlin.contracts.contract
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * Owns connections, servers, links and pools. Everything opened on it ends when it ends: [shutdown], the end of the

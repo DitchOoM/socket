@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.read
@@ -20,7 +21,6 @@ import java.lang.management.ManagementFactory
 import java.security.Provider
 import java.security.Security
 import kotlin.time.Duration
-import com.ditchoom.address.Dial
 
 /**
  * A bulk download over TLS: CPU per MiB and throughput of the client's read path.
@@ -88,7 +88,7 @@ private suspend fun download(
     val io = chunk?.let { IoTuning.Default.withNoDelay().withReadBufferSize(it.bytes) } ?: IoTuning.Default.withNoDelay()
     val config = TransportConfig.Default.withIo(io)
     return if (engine == "plain") {
-        val socket = TcpConnection.connect(host, port, config).orReturn { error("no connection: $it") }
+        val socket = TcpConnection.connect(Dial(host, port), config).orReturn { error("no connection: $it") }
         try {
             fetch(socket, path, total)
         } finally {

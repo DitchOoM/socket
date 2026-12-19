@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -37,7 +38,7 @@ class SeatTlsRawReadTests {
                     }
                 val client = SeatTcpClientConnection(TransportConfig.Default.leaked())
                 try {
-                    client.open(server.localPort, InetAddress.getLoopbackAddress().hostAddress)
+                    client.open(Dial(InetAddress.getLoopbackAddress().hostAddress, server.localPort))
                     val record = BufferFactory.Default.allocate(RECORD.bytes).unwrapFully() as BaseJvmBuffer
                     var total = 0
                     withTimeout(10.seconds) {

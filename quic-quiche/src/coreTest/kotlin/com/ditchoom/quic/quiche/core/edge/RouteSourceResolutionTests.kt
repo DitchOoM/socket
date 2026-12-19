@@ -2,7 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -39,7 +42,7 @@ class RouteSourceResolutionTests {
     @Test
     fun aRefusedRouteProbeFailsThePrimaryOpenRatherThanBindingTheWildcard() =
         recordedBlocking {
-            val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
             val refusal = IllegalStateException("no descriptor left for the route probe")
             val opener = ScriptedConnectedUdpOpener(peer.port.number, ProbeAnswer.Refuse(refusal))
 
@@ -48,7 +51,7 @@ class RouteSourceResolutionTests {
                 runCatching { channel.close() }
                 fail(
                     "the primary open bound ${channel.localAddress} after the route probe was refused with " +
-                        "\"${refusal.message}\": it asked for localHost=${opener.primaryBinds.single()}",
+                        "\"${refusal.message}\": it asked to bind ${opener.primaryBinds.single()}",
                 )
             }
             val failure = assertIs<UnresolvedRouteSourceException>(opened.exceptionOrNull())
@@ -61,7 +64,7 @@ class RouteSourceResolutionTests {
     @Test
     fun aServedRouteProbeResolvesTheSourceThePrimarySocketThenBinds() =
         recordedBlocking {
-            val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
             val opener = ScriptedConnectedUdpOpener(peer.port.number, ProbeAnswer.Serve)
             val factory = factoryFor(peer, opener)
 
@@ -69,7 +72,11 @@ class RouteSourceResolutionTests {
 
             val channel = factory.openPrimaryChannel()
             try {
-                assertEquals(listOf<String?>("127.0.0.1"), opener.primaryBinds, "the primary socket binds the address the route resolved")
+                assertEquals(
+                    listOf(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)),
+                    opener.primaryBinds,
+                    "the primary socket binds the address the route resolved",
+                )
                 assertEquals(
                     "127.0.0.1",
                     channel.localAddress
@@ -86,7 +93,7 @@ class RouteSourceResolutionTests {
     @Test
     fun aProbeThatReportsNoLocalAddressIsUnresolved() =
         recordedBlocking {
-            val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
             val opener = ScriptedConnectedUdpOpener(peer.port.number, ProbeAnswer.Report(LocalAddress.Unknown))
 
             val source = factoryFor(peer, opener).routeSourceAddress()
@@ -99,7 +106,7 @@ class RouteSourceResolutionTests {
     @Test
     fun aProbeThatReportsTheWildcardIsUnresolved() =
         recordedBlocking {
-            val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
             for (wildcard in listOf("0.0.0.0", "::", "0:0:0:0:0:0:0:0")) {
                 val reported = SocketAddress(IpAddress(wildcard), Port(54321))
                 val opener = ScriptedConnectedUdpOpener(peer.port.number, ProbeAnswer.Report(LocalAddress.of(reported)))
@@ -118,7 +125,7 @@ class RouteSourceResolutionTests {
     @Test
     fun aPlatformThatAssignsTheEndpointBindsUnnamedAndNeverProbes() =
         recordedBlocking {
-            val peer = UdpSocket.resolve("127.0.0.1", PEER_PORT)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(PEER_PORT))
             val opener = ScriptedConnectedUdpOpener(peer.port.number, ProbeAnswer.Refuse(IllegalStateException("no probe here")))
             val factory = factoryFor(peer, opener, LocalEndpointSupport.PlatformAssigned)
 
@@ -127,7 +134,7 @@ class RouteSourceResolutionTests {
             val channel = factory.openPrimaryChannel()
             try {
                 assertEquals(emptyList(), opener.probes, "a platform-assigned endpoint is not probed for")
-                assertEquals(listOf<String?>(null), opener.primaryBinds, "the platform picks the endpoint, so the open asks for none")
+                assertEquals(listOf(BindTo.Ephemeral), opener.primaryBinds, "the platform picks the endpoint, so the open asks for none")
             } finally {
                 channel.close()
             }

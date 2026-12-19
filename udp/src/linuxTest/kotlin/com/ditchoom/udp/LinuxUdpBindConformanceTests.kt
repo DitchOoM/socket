@@ -1,5 +1,9 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpFamily
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
@@ -31,7 +35,15 @@ class LinuxUdpBindConformanceTests {
         opened.clear()
     }
 
-    private suspend fun bind(port: Int = 0): AddressedDatagramChannel = UdpSocket.bind("127.0.0.1", port).also { opened.add(it) }
+    /** A port nothing holds now: bound ephemeral, read back, released. */
+    private suspend fun freePort(): Port {
+        val probe = UdpSocket.bind(BindTo.Ephemeral)
+        val port = probe.localAddress.port
+        probe.close()
+        return port
+    }
+
+    private suspend fun bind(port: Int = 0): AddressedDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port)))).also { opened.add(it) }
 
     @Test
     fun unicastBind_holdsItsPortExclusively() =
@@ -63,10 +75,10 @@ class LinuxUdpBindConformanceTests {
         runBlocking {
             // The other side of the contract: several multicast receivers on one host DO share the group
             // port, so the fix must not have stripped SO_REUSEADDR from the multicast path.
-            val first = UdpSocket.bindMulticast(0, IpFamily.V4)
+            val first = UdpSocket.bindMulticast(freePort(), IpFamily.V4)
             opened.add(first)
             val port = first.localAddress.port.number
-            val second = UdpSocket.bindMulticast(port, IpFamily.V4)
+            val second = UdpSocket.bindMulticast(Port(port), IpFamily.V4)
             opened.add(second)
             assertEquals(port, second.localAddress.port.number, "multicast listeners must still be able to share a port")
         }

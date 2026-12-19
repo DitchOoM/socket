@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -61,8 +62,7 @@ class NodeCancelledWriteAliasingTests {
             val client =
                 TcpConnection
                     .connect(
-                        "localhost",
-                        port,
+                        Dial("localhost", port),
                         TransportConfig.Default
                             .leaked()
                             .withWritePolicy(

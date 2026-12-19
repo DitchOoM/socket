@@ -2,7 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -11,7 +16,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -48,20 +52,25 @@ class CoreLentSetupFailureTests {
     fun aLentConnectWhoseSlotsCannotBeMadeFailsAloneAndLeavesItsChannelFree() =
         recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
-            val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+            val shared =
+                UdpSocket
+                    .bind(
+                        BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
+                        bufferFactory = leakedMemory(),
+                    ).demultiplex(this)
             val loops = LoopSet(1, stack = testNetStack)
             try {
                 // Both on one loop: the owned connection started it, so only the lent io's slots need the failing memory.
                 val owned = connectCore(listener.port, loops = loops)
                 assertSharedPortEchoes(owned.connection.public(), 0)
-                val at = QuicCandidate(IpAddress(LENT_LOOPBACK), listener.port)
+                val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(listener.port))
                 // The entry a connectQuic over a channel runs, with memory whose datagram slots have no address.
                 val failed =
                     runCatching {
                         connectOverLent(
                             shared.quic,
                             at,
-                            "localhost",
+                            Host("localhost"),
                             coreTestOptions,
                             ConnectDeadline.after(LENT_WAIT),
                             NoSlotMemory(),

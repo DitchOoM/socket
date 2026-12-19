@@ -2,17 +2,40 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dialed
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.outcome.Unavailable
 import com.ditchoom.sansio.Described
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
+import com.ditchoom.sansio.Shown
 
 /**
- * No link was made, for [why]: refused, no route, no such host, no answer in time, a handshake that failed. TCP and QUIC
- * both answer it.
+ * No link was made, for [why]: refused, no route, no such host, no answer in time, a handshake that failed. [dialed] says where the
+ * connect was going when it failed. TCP and QUIC both answer it.
  */
 class Unreachable
+    @InternalSocketApi
+    constructor(
+        val why: ConnectionFailureReason,
+        val dialed: Dialed,
+    ) : Unavailable,
+        Described {
+        override fun describe(out: FactWriter) {
+            out.put("why", why)
+            out.put("dialed", Shown(dialed.toString()))
+        }
+
+        override fun equals(other: Any?): Boolean = other is Unreachable && why == other.why && dialed == other.dialed
+
+        override fun hashCode(): Int = 31 * why.hashCode() + dialed.hashCode()
+
+        override fun toString(): String = "Failure/Unavailable/Socket/Unreachable($why at $dialed)"
+    }
+
+/** A server took no connection from a peer, for [why]: the connection was prepared and failed, or the peer was already gone. */
+class NotAccepted
     @InternalSocketApi
     constructor(
         val why: ConnectionFailureReason,
@@ -20,11 +43,11 @@ class Unreachable
         Described {
         override fun describe(out: FactWriter) = out.put("why", why)
 
-        override fun equals(other: Any?): Boolean = other is Unreachable && why == other.why
+        override fun equals(other: Any?): Boolean = other is NotAccepted && why == other.why
 
         override fun hashCode(): Int = why.hashCode()
 
-        override fun toString(): String = "Failure/Unavailable/Socket/Unreachable($why)"
+        override fun toString(): String = "Failure/Unavailable/Socket/NotAccepted($why)"
     }
 
 /** The peer's certificate was not trusted, for [why]: the same dial fails the same way until the trust configuration changes. */
@@ -88,24 +111,24 @@ sealed interface TrustFailure {
         }
 }
 
-/** No server was bound on [port], for [why]: the port is in use, say, or not this process's to take. TCP and QUIC both answer it. */
+/** No server was bound at [at], for [why]: the port is in use, say, or not this process's to take. TCP and QUIC both answer it. */
 class NotBound
     @InternalSocketApi
     constructor(
-        val port: Int,
+        val at: BindTo,
         val why: ConnectionFailureReason,
     ) : Unavailable,
         Described {
         override fun describe(out: FactWriter) {
-            out.put("port", port)
+            out.put("at", Shown(at.toString()))
             out.put("why", why)
         }
 
-        override fun equals(other: Any?): Boolean = other is NotBound && port == other.port && why == other.why
+        override fun equals(other: Any?): Boolean = other is NotBound && at == other.at && why == other.why
 
-        override fun hashCode(): Int = 31 * port + why.hashCode()
+        override fun hashCode(): Int = 31 * at.hashCode() + why.hashCode()
 
-        override fun toString(): String = "Failure/Unavailable/Socket/NotBound(port=$port, $why)"
+        override fun toString(): String = "Failure/Unavailable/Socket/NotBound(at=$at, $why)"
     }
 
 /** The server accepts none of the application protocols [offered] (RFC 7301 §3.2): the same offer fails the same way. */

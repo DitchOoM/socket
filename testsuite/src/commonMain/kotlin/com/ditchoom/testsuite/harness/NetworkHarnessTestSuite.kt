@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
@@ -51,7 +52,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
-import com.ditchoom.address.Dial
 
 /**
  * W6 validation of the consumer-facing harness control plane: `withNetworkHarness`

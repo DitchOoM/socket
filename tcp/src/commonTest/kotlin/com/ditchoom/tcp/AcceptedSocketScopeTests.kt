@@ -2,6 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformTcpListener
@@ -18,7 +22,6 @@ import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 class AcceptedSocketScopeTests {
     private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
@@ -32,7 +35,7 @@ class AcceptedSocketScopeTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
-            val accepted = server.bind(host = "127.0.0.1")
+            val accepted = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val handling = CompletableDeferred<Unit>()
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -63,7 +66,7 @@ class AcceptedSocketScopeTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
-            val accepted = server.bind(host = "127.0.0.1")
+            val accepted = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val handling = CompletableDeferred<Unit>()
             val uncaught = CompletableDeferred<Throwable>()
             val serverJob =

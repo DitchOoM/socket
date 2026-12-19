@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -101,7 +102,7 @@ class AppleBackgroundCloseTests {
         policy: Deadline,
     ): TcpConnection {
         val client = TcpConnection.allocate(config(policy))
-        client.open(peer.port, "127.0.0.1")
+        client.open(Dial("127.0.0.1", peer.port))
         peer.awaitAccepted()
         return client
     }

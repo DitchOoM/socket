@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
@@ -62,10 +63,7 @@ class ExceptionIntegrationTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(DNS_FAILURE_RESOLVER_BUDGET))
-                    socket.open(
-                        port = 80,
-                        hostname = "this.host.does.not.exist.invalid",
-                    )
+                    socket.open(Dial("this.host.does.not.exist.invalid", 80))
                     socket.close()
                     fail("Should have thrown for invalid hostname")
                 } catch (e: SocketException) {
@@ -93,7 +91,7 @@ class ExceptionIntegrationTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
-                    socket.open(port = port, hostname = "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown for connection refused")
                 } catch (e: SocketConnectionException) {
@@ -122,7 +120,7 @@ class ExceptionIntegrationTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             serverReady.lockWithTimeout()
 
             val data = client.readString(deadline = 2.seconds)
@@ -162,7 +160,7 @@ class ExceptionIntegrationTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             serverReady.lockWithTimeout()
 
             kotlinx.coroutines.delay(100)
@@ -224,7 +222,7 @@ class ExceptionIntegrationTests {
             val ex =
                 dialFailure(
                     "127.0.0.1",
-                    server.port(),
+                    server.port().number,
                     TransportConfig.Default
                         .leaked()
                         .withNoDelay()
@@ -272,7 +270,7 @@ class ExceptionIntegrationTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
-                    socket.open(port = port, hostname = "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown")
                 } catch (e: SocketConnectionException) {
@@ -288,7 +286,7 @@ class ExceptionIntegrationTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                    socket.open(port = 80, hostname = "nonexistent.test.invalid")
+                    socket.open(Dial("nonexistent.test.invalid", 80))
                     socket.close()
                     fail("Should have thrown")
                 } catch (e: SocketException) {
@@ -296,8 +294,8 @@ class ExceptionIntegrationTests {
                 }
             assertIs<SocketUnknownHostException>(ex, "Expected SocketUnknownHostException but got ${ex::class.simpleName}: ${ex.message}")
             assertTrue(
-                ex.hostname == "nonexistent.test.invalid" || ex.message.contains("nonexistent.test.invalid"),
-                "Hostname should be preserved, got hostname=${ex.hostname}, message=${ex.message}",
+                ex.name.ascii == "nonexistent.test.invalid" || ex.message.contains("nonexistent.test.invalid"),
+                "Hostname should be preserved, got hostname=${ex.name}, message=${ex.message}",
             )
         }
 

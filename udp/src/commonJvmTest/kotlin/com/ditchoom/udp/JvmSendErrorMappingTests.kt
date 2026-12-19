@@ -1,5 +1,11 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -238,7 +244,7 @@ class JvmSendErrorRealSocketTests {
         runBlocking(Dispatchers.IO) {
             // A port nothing listens on: the discard port, which no test binds (a port bound and closed here could be taken
             // before the send). The 4-tuple is what draws the ICMP.
-            val sender = UdpSocket.connect("127.0.0.1", UNLISTENED_UDP_PORT)
+            val sender = UdpSocket.connect(Dial("127.0.0.1", UNLISTENED_UDP_PORT))
             try {
                 withTimeout(10_000) {
                     repeat(10) {
@@ -314,13 +320,13 @@ class JvmSendErrorRealSocketTests {
                                     AddressedNioDatagramChannel(nio, InternedJvmSocketAddress(nio.localAddress as InetSocketAddress))
                                 }
                             try {
-                                s.send(payload(), to = UdpSocket.resolve("2001:db8::1", 9))
+                                s.send(payload(), to = UdpSocket.resolve(Host("2001:db8::1"), Port(9)))
                             } finally {
                                 s.close()
                             }
                         },
                         "write0: bound ::1, connected write to 2001:db8::1" to {
-                            val peer = UdpSocket.resolve("2001:db8::1", 9)
+                            val peer = UdpSocket.resolve(Host("2001:db8::1"), Port(9))
                             val s =
                                 v6LoopbackChannel { nio ->
                                     nio.connect(InetSocketAddress("2001:db8::1", 9))
@@ -337,7 +343,7 @@ class JvmSendErrorRealSocketTests {
                             }
                         },
                         "connected write to 240.0.0.1" to {
-                            val s = UdpSocket.connect("240.0.0.1", 9)
+                            val s = UdpSocket.connect(Dial("240.0.0.1", 9))
                             try {
                                 s.send(payload())
                             } finally {
@@ -345,9 +351,9 @@ class JvmSendErrorRealSocketTests {
                             }
                         },
                         "addressed send to 240.0.0.1" to {
-                            val s = UdpSocket.bind("0.0.0.0", 0)
+                            val s = UdpSocket.bind(BindTo.at(IpAddress("0.0.0.0"), LocalPort.Ephemeral))
                             try {
-                                s.send(payload(), to = UdpSocket.resolve("240.0.0.1", 9))
+                                s.send(payload(), to = UdpSocket.resolve(Host("240.0.0.1"), Port(9)))
                             } finally {
                                 s.close()
                             }

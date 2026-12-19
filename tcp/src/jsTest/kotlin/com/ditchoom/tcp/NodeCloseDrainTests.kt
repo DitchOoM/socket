@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.write
@@ -215,7 +216,7 @@ class NodeCloseDrainTests {
         val withWire = if (wire == Wire.Tls) config.withTls(TlsConfig.Insecure) else config
         val ours =
             TcpConnection
-                .connect("127.0.0.1", port, withWire.withConnectTimeout(HANG_GUARD))
+                .connect(Dial("127.0.0.1", port), withWire.withConnectTimeout(HANG_GUARD))
                 .orReturn { error("no connection: $it") } as NodeSocket
         val peer = withTimeout(HANG_GUARD) { accepted.await() }
         return Link(ours, peer) { server.close { } }

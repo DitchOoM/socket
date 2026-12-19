@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.sansio
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.ReofferSpin
 import com.ditchoom.leakkit.leaked
@@ -50,7 +51,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * The pump over a real loopback socket: a machine that left bytes unread while user code decided reads them once the

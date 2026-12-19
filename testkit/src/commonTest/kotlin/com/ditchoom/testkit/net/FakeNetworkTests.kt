@@ -2,6 +2,9 @@
 
 package com.ditchoom.testkit.net
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -35,9 +38,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.Port
 
 /** An app's server: keeps every line a client says. Its own code, run against the fake network unchanged. */
 private class ChatServer(
@@ -46,7 +46,7 @@ private class ChatServer(
     val seen = mutableListOf<String>()
 
     suspend fun serve(port: Int) {
-        bindTcp(BindTo.anyAddress(port), config) {
+        bindTcp(BindTo.anyAddress(Port(port)), config) {
             serve {
                 var partial = ""
                 readEach {

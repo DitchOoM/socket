@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
@@ -720,8 +722,8 @@ internal class QuichePairByHand private constructor(
         ): QuichePairByHand =
             QuichePairByHand(
                 env,
-                (0 until CLIENT_ENDPOINTS).map { UdpSocket.resolve("127.0.0.1", CLIENT_PORT + it) },
-                UdpSocket.resolve("127.0.0.1", SERVER_PORT),
+                (0 until CLIENT_ENDPOINTS).map { UdpSocket.resolve(Host("127.0.0.1"), Port(CLIENT_PORT + it)) },
+                UdpSocket.resolve(Host("127.0.0.1"), Port(SERVER_PORT)),
                 options,
                 serverOptions,
                 configureClient,

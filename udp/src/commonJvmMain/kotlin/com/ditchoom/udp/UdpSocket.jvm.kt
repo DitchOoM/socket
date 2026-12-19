@@ -1,7 +1,15 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -9,6 +17,7 @@ import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LocalAddress
+import com.ditchoom.transport.toInetSocketAddress
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.StandardProtocolFamily
@@ -30,80 +39,84 @@ internal actual val defaultDatagramBufferFactory: BufferFactory = BufferPool.io
 actual object UdpSocket {
     @InternalSocketApi
     actual suspend fun bind(
-        localHost: String?,
-        localPort: Int,
+        at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel =
         offTheAndroidMainThread(onAbandoned = {
             it.close()
-        }) { bindInPlace(localHost, localPort, receiveBufferSize, bufferFactory) }
+        }) { bindInPlace(at, receiveBufferSize, bufferFactory) }
 
     private fun bindInPlace(
-        localHost: String?,
-        localPort: Int,
+        at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel {
-        if (localHost != null) return boundTo(localHost, localPort, receiveBufferSize, bufferFactory)
+        val wanted = at.address
+        if (wanted !is BindAddress.AnyAddress || wanted.stack != Stack.Dual) {
+            return boundTo(at, at.toInetSocketAddress(), receiveBufferSize, bufferFactory)
+        }
         // Wildcard: take the port from the IPv4 table first — see [wildcardPortOwnedForIpv4]. Only the
         // ephemeral case redraws, and only on a collision: the port IPv4 offered can be held in the IPv6
         // table, which nothing but the real bind discovers.
-        repeat(if (localPort == 0) MAX_WILDCARD_BIND_ATTEMPTS - 1 else 0) {
+        val requested = at.port.number()
+        repeat(if (requested == 0) MAX_WILDCARD_BIND_ATTEMPTS - 1 else 0) {
             try {
-                return boundTo(WILDCARD, wildcardPortOwnedForIpv4(localPort), receiveBufferSize, bufferFactory)
+                return boundTo(at, wildcardAt(wildcardPortOwnedForIpv4(at, requested)), receiveBufferSize, bufferFactory)
             } catch (e: UdpBindException) {
                 if (e.error !is UdpBindError.AddressInUse) throw e
             }
         }
-        return boundTo(WILDCARD, wildcardPortOwnedForIpv4(localPort), receiveBufferSize, bufferFactory)
+        return boundTo(at, wildcardAt(wildcardPortOwnedForIpv4(at, requested)), receiveBufferSize, bufferFactory)
     }
 
+    private fun wildcardAt(port: Int) = InetSocketAddress(WILDCARD, port)
+
+    private fun LocalPort.number(): Int =
+        when (this) {
+            LocalPort.Ephemeral -> 0
+            is LocalPort.At -> port.number
+        }
+
     private fun boundTo(
-        host: String,
-        port: Int,
+        at: BindTo,
+        local: InetSocketAddress,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel =
-        typedBindFailure(host, port) {
+        typedBindFailure(at) {
             NioChannel.open().closedIfSetupFails {
                 configureBlocking(false)
-                bind(InetSocketAddress(host, port))
+                bind(local)
                 // An addressed channel's localAddress is non-null by construction ([DatagramChannel]'s contract):
                 // if getsockname cannot report the bound address, fail fast HERE, before any channel exists.
-                AddressedNioDatagramChannel(this, boundAddress(host, port), receiveBufferSize, bufferFactory)
+                AddressedNioDatagramChannel(this, boundAddress(at), receiveBufferSize, bufferFactory)
             }
         }
 
     /** The address this bound channel reports, or a typed refusal when `getsockname` reports none. */
-    private fun NioChannel.boundAddress(
-        host: String,
-        port: Int,
-    ): InternedJvmSocketAddress =
+    private fun NioChannel.boundAddress(at: BindTo): InternedJvmSocketAddress =
         (localAddress as? InetSocketAddress)?.let { InternedJvmSocketAddress(it) }
-            ?: throw UdpBindException(host, port, UdpBindError.SocketUnavailable(ERRNO_NOT_SURFACED))
+            ?: throw UdpBindException(at, UdpBindError.SocketUnavailable(ERRNO_NOT_SURFACED))
 
     /** Runs a bind, reporting a refusal as [UdpBindException] — the JDK's own exception kept as its cause. */
     private inline fun <T> typedBindFailure(
-        host: String,
-        port: Int,
+        at: BindTo,
         bind: () -> T,
     ): T =
         try {
             bind()
         } catch (e: IOException) {
-            throw UdpBindException(host, port, jvmBindErrorOf(e), e)
+            throw UdpBindException(at, jvmBindErrorOf(e), e)
         }
 
     @InternalSocketApi
     actual suspend fun connect(
-        remoteHost: String,
-        remotePort: Int,
-        localHost: String?,
-        localPort: Int,
+        to: Dial.HostPort,
+        from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
-    ): ConnectedDatagramChannel = connectPrepared(remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory) {}
+    ): ConnectedDatagramChannel = connectPrepared(to, from, receiveBufferSize, bufferFactory) {}
 
     /**
      * [connect], with [pin] applied to the socket before it binds. On Android that is
@@ -114,40 +127,34 @@ actual object UdpSocket {
     @InternalDatagramLoopApi
     @InternalSocketApi
     suspend fun connect(
-        remoteHost: String,
-        remotePort: Int,
-        localHost: String?,
-        localPort: Int,
+        to: Dial.HostPort,
+        from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         pin: DatagramSocketPin,
-    ): ConnectedDatagramChannel =
-        connectPrepared(remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory) { pin.pin(socket()) }
+    ): ConnectedDatagramChannel = connectPrepared(to, from, receiveBufferSize, bufferFactory) { pin.pin(socket()) }
 
     private suspend fun connectPrepared(
-        remoteHost: String,
-        remotePort: Int,
-        localHost: String?,
-        localPort: Int,
+        to: Dial.HostPort,
+        from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         beforeBind: NioChannel.() -> Unit,
     ): ConnectedDatagramChannel {
         // Resolve the peer out of band (numeric literal → no DNS), then pin it as the channel's fixed
         // peer. A `connect()`ed UDP socket only receives from — and `write()`s to — this address.
-        val peer = resolve(remoteHost, remotePort)
+        val peer = resolve(to.host, to.port)
         // A refusal anywhere on the way — open, bind, connect — reports typed: the JDK's own
         // BindException / NoRouteToHostException / SocketException phrase is classified onto
         // UdpConnectError and kept as the cause, so a caller can branch on the reason on every backend.
         return offTheAndroidMainThread(onAbandoned = {
             it.close()
-        }) { openConnected(peer, localHost, localPort, receiveBufferSize, bufferFactory, beforeBind) }
+        }) { openConnected(peer, from, receiveBufferSize, bufferFactory, beforeBind) }
     }
 
     private fun openConnected(
         peer: SocketAddress,
-        localHost: String?,
-        localPort: Int,
+        from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
         beforeBind: NioChannel.() -> Unit,
@@ -156,7 +163,7 @@ actual object UdpSocket {
             NioChannel.open().closedIfSetupFails {
                 configureBlocking(false)
                 beforeBind()
-                bind(InetSocketAddress(localHost ?: WILDCARD, localPort))
+                bind(from.toInetSocketAddress())
                 connect(peer.toInetSocketAddress())
                 // Connected mode reports the typed maybe-known LocalAddress (no fail-fast contract here).
                 val local =
@@ -170,7 +177,7 @@ actual object UdpSocket {
 
     @InternalSocketApi
     actual suspend fun bindMulticast(
-        port: Int,
+        port: Port,
         family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
@@ -178,31 +185,30 @@ actual object UdpSocket {
         // Multicast needs a protocol-family-typed channel: DatagramChannel.join() throws on a channel
         // opened with the no-arg open(). SO_REUSEADDR before bind lets multiple listeners share the port.
         val v6 = family == IpFamily.V6
-        val host = if (v6) WILDCARD_V6 else WILDCARD
-        return offTheAndroidMainThread(onAbandoned = { it.close() }) { openMulticast(v6, host, port, receiveBufferSize, bufferFactory) }
+        val at = BindTo.at(IpAddress(if (v6) WILDCARD_V6 else WILDCARD), port)
+        return offTheAndroidMainThread(onAbandoned = { it.close() }) { openMulticast(v6, at, receiveBufferSize, bufferFactory) }
     }
 
     private fun openMulticast(
         v6: Boolean,
-        host: String,
-        port: Int,
+        at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel =
-        typedBindFailure(host, port) {
+        typedBindFailure(at) {
             NioChannel.open(if (v6) StandardProtocolFamily.INET6 else StandardProtocolFamily.INET).closedIfSetupFails {
                 setOption(StandardSocketOptions.SO_REUSEADDR, true)
                 configureBlocking(false)
-                bind(InetSocketAddress(host, port))
+                bind(at.toInetSocketAddress())
                 // Same fail-fast-before-construction contract as bind(): multicast is an addressed channel.
-                val base = AddressedNioDatagramChannel(this, boundAddress(host, port), receiveBufferSize, bufferFactory)
+                val base = AddressedNioDatagramChannel(this, boundAddress(at), receiveBufferSize, bufferFactory)
                 MulticastNioDatagramChannel(this, base)
             }
         }
 
     actual suspend fun resolve(
-        host: String,
-        port: Int,
+        host: Host,
+        port: Port,
     ): SocketAddress = JvmSocketAddressResolver.resolve(host, port)
 
     /**
@@ -263,8 +269,11 @@ actual object UdpSocket {
      * The probe must come **first**: an `AF_INET` bind *after* a dual-stack bind on the same port is
      * refused, so probing afterwards would report a conflict with ourselves.
      */
-    private fun wildcardPortOwnedForIpv4(requestedPort: Int): Int =
-        typedBindFailure(WILDCARD, requestedPort) {
+    private fun wildcardPortOwnedForIpv4(
+        at: BindTo,
+        requestedPort: Int,
+    ): Int =
+        typedBindFailure(at) {
             NioChannel.open(StandardProtocolFamily.INET).closedIfSetupFails {
                 bind(InetSocketAddress(WILDCARD, requestedPort))
                 val port = (localAddress as InetSocketAddress).port

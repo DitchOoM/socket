@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -53,7 +56,7 @@ class CoreCancelledHandshakeUnwindTests {
     @Test
     fun aConnectToAPeerThatNeverAnswersUnwindsWhenCancelledAtAnyInstant() =
         recordedBlocking {
-            val silent = UdpSocket.bind("127.0.0.1", 0)
+            val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
                 val random = Random(7)
                 val hung =

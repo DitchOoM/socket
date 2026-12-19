@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
@@ -83,7 +84,7 @@ class CoreManyMovesTests {
                                 mismatch = MismatchResponse.Fail,
                                 host = "127.0.0.1",
                                 port = server.port,
-                                serverName = "localhost",
+                                identity = Host("localhost"),
                                 options =
                                     coreTestOptions.copy(
                                         networkMonitor = NetworkMonitorSource.Supplied(monitor),

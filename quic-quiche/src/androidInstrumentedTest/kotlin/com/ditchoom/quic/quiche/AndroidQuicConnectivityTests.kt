@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
@@ -10,7 +11,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
@@ -86,7 +86,7 @@ class AndroidQuicConnectivityTests {
         }
     }
 
-    private fun peer() = QuicPeer.Named(server.host, server.port)
+    private fun peer() = Dial(server.host, server.port)
 
     @Test
     fun connectToLocalServer() =

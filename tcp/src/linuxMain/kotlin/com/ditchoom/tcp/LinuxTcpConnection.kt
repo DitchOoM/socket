@@ -2,7 +2,14 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.IpAddress
+import com.ditchoom.transport.ConnectionFailureReason
+import com.ditchoom.transport.SocketConnectionException
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Sni
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -57,7 +64,6 @@ import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
-import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TimeoutContext
@@ -69,12 +75,10 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.askedClose
-import com.ditchoom.transport.candidatesFor
-import com.ditchoom.transport.certificateHost
+import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.noneAgreed
-import com.ditchoom.transport.tlsServerName
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
@@ -184,19 +188,15 @@ class LinuxTcpConnection internal constructor(
 
     override suspend fun remotePort(): Int = descriptor.withOpenNowOr(-1, ::getRemotePort)
 
-    override suspend fun open(
-        port: Int,
-        hostname: String?,
-    ) {
+    override suspend fun open(to: Dial) {
         val timeout = config.connectTimeout
-        val host = hostname ?: "localhost"
         val tlsConfig = config.tls
         this.currentTlsConfig = tlsConfig ?: TlsConfig.Default
 
         try {
-            descriptor.adopt(connectUnlessClosed(host, port, timeout))
+            descriptor.adopt(connectUnlessClosed(to, timeout))
             if (tlsConfig != null) {
-                descriptor.withOpen { fd -> initTls(fd, host, port, timeout) }
+                descriptor.withOpen { fd -> initTls(fd, to.identity, to.primaryPort, timeout) }
             }
         } catch (e: Exception) {
             closeInternal()
@@ -212,8 +212,7 @@ class LinuxTcpConnection internal constructor(
      * cancellation of the caller stays the caller's.
      */
     private suspend fun connectUnlessClosed(
-        host: String,
-        port: Int,
+        to: Dial,
         timeout: Duration,
     ): Int {
         var connected: Int? = null
@@ -228,11 +227,12 @@ class LinuxTcpConnection internal constructor(
                 try {
                     val won: Int =
                         connectRace(
-                            candidates = config.nameResolution.candidatesFor(host),
+                            candidates = config.nameResolution.endpointsOf(to),
+                            dialedOf = { Dialed.Endpoint(it, to) },
                             pacing = config.connectPacing,
                             verdict = AttemptVerdict::of,
                             close = { closeSocket(it) },
-                        ) { candidate -> connectCandidate(candidate, port, timeout) }
+                        ) { candidate -> connectCandidate(candidate, Dialed.Endpoint(candidate, to), timeout) }
                     connected = won
                 } finally {
                     watch.cancel()
@@ -250,11 +250,12 @@ class LinuxTcpConnection internal constructor(
 
     /** One connect attempt to a resolved literal: the connected descriptor on success, closed again on failure. */
     private suspend fun connectCandidate(
-        candidate: IpAddress,
-        port: Int,
+        candidate: SocketAddress,
+        dialed: Dialed,
         timeout: Duration,
     ): Int =
         memScoped {
+            val context = WhileDialing.To(dialed)
             val hints = alloc<addrinfo>()
             memset(hints.ptr, 0, sizeOf<addrinfo>().convert())
             hints.ai_family = AF_UNSPEC
@@ -262,18 +263,24 @@ class LinuxTcpConnection internal constructor(
             hints.ai_protocol = IPPROTO_TCP
             hints.ai_flags = AI_NUMERICHOST
             val result = allocPointerTo<addrinfo>()
-            val ret = getaddrinfo(candidate.toString(), port.toString(), hints.ptr, result.ptr)
+            val ret = getaddrinfo(candidate.ip.toString(), candidate.port.number.toString(), hints.ptr, result.ptr)
             if (ret != 0) {
-                throw SocketUnknownHostException(candidate.toString(), gai_strerror(ret)?.toKString() ?: "Unknown DNS error")
+                // A numeric literal that getaddrinfo refuses names no host to look up: it is a bad address for this socket family.
+                throw connectFailure(context, "getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString()}") {
+                    SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, it, "getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString() ?: "unknown"}")
+                }
             }
-            val entry = result.value?.pointed ?: throw SocketUnknownHostException(candidate.toString(), "No address found")
+            val entry =
+                result.value?.pointed ?: throw connectFailure(context, "No address found for ${candidate.ip}") {
+                    SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, it, "No address found for ${candidate.ip}")
+                }
             try {
                 val fd = socket(entry.ai_family, SOCK_STREAM, 0)
-                if (fd < 0) throw mapErrnoToException(errno, "socket")
+                if (fd < 0) throw mapErrnoToException(errno, "socket", context)
                 try {
                     setNonBlocking(fd)
                     applySocketOptions(fd, config.io)
-                    connectWithIoUring(fd, entry.ai_addr!!, entry.ai_addrlen, timeout)
+                    connectWithIoUring(fd, entry.ai_addr!!, entry.ai_addrlen, timeout, context)
                     fd
                 } catch (e: Throwable) {
                     closeSocket(fd)
@@ -289,25 +296,26 @@ class LinuxTcpConnection internal constructor(
         addr: CPointer<sockaddr>,
         addrLen: socklen_t,
         timeout: Duration,
+        context: WhileDialing,
     ) {
         val result =
             submitOnRing(timeout, config.clocks.marks) { sqe, _ ->
                 io_uring_prep_connect(sqe, fd, addr, addrLen)
             }
 
-        throwUnlessConnected(fd, result)
+        throwUnlessConnected(fd, result, context)
     }
 
     private suspend fun initTls(
         fd: Int,
-        hostname: String,
-        port: Int,
+        identity: Host,
+        port: Port,
         timeout: Duration,
     ) {
         // Initialize OpenSSL (1.1.0+ auto-initializes, but explicit init is safe)
         OPENSSL_init_ssl(0u, null)
 
-        val session = LinuxTlsSession(tlsContexts.of(currentTlsConfig), TlsPeer.of(hostname, port, currentTlsConfig))
+        val session = LinuxTlsSession(tlsContexts.of(currentTlsConfig), TlsPeer.of(identity, port, currentTlsConfig))
         tlsSession = session
 
         // Create SSL connection
@@ -319,7 +327,7 @@ class LinuxTcpConnection internal constructor(
         currentTlsConfig.clientIdentity?.let { useIdentity(it, null, ssl) }
 
         // SNI is a DNS name only (RFC 6066 section 3): an IP literal sends none, and its certificate is matched by IP below.
-        tlsServerName(hostname)?.let { ssl_set_hostname(ssl, it) }
+        (identity.sni as? Sni.Name)?.let { ssl_set_hostname(ssl, it.name.ascii) }
 
         // Enforce SAN/hostname matching when the name is required. Without this,
         // SSL_VERIFY_PEER only checks the chain — a trusted cert with a SAN
@@ -331,9 +339,9 @@ class LinuxTcpConnection internal constructor(
         if (certificateCheck is CertificateCheck.Required && certificateCheck.hostname == HostnameCheck.Required) {
             // The host as a certificate names it (certificateHost): an address without its brackets and zone, a name in A-labels
             // without its root dot. The C wrapper tells an address from a name by inet_pton, which parses neither "[::1]" nor "fe80::1%en0".
-            if (ssl_set_verify_host(ssl, certificateHost(hostname)) != 1) {
+            if (ssl_set_verify_host(ssl, identity.certificateHost) != 1) {
                 throw SSLProtocolException(
-                    "Failed to configure hostname verification for '$hostname'",
+                    "Failed to configure hostname verification for '${identity.certificateHost}'",
                 )
             }
         }
@@ -347,7 +355,7 @@ class LinuxTcpConnection internal constructor(
         if (ssl_set_fd_nosignal(ssl, fd) != 1) throw SSLProtocolException("Failed to attach the socket to TLS")
 
         // Perform non-blocking handshake using io_uring for polling
-        performTlsHandshake(fd, hostname, session.context.trustStore, timeout)
+        performTlsHandshake(fd, identity, session.context.trustStore, timeout)
         session.handshakeDone(ssl)
         val version = TlsVersion.ofWire(SSL_version(ssl))
         handshake = Tls.Negotiated(alpnSettled(), version, resumptionOf(ssl, version))
@@ -573,7 +581,7 @@ class LinuxTcpConnection internal constructor(
      */
     private suspend fun performTlsHandshake(
         fd: Int,
-        hostname: String,
+        identity: Host,
         trustStore: TrustStoreUsed,
         timeout: Duration,
     ) {
@@ -609,7 +617,7 @@ class LinuxTcpConnection internal constructor(
                     if (refused) {
                         val rejection =
                             PeerCertificateRejection.ChainNotVerified(
-                                serverName = hostname,
+                                serverName = identity.certificateHost,
                                 verdict = verdictOf(verify),
                                 trustStore = trustStore,
                                 chain = presentedChain(),

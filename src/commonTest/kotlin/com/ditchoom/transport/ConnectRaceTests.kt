@@ -1,5 +1,7 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -117,7 +119,8 @@ class ConnectRaceTests {
         vararg addresses: Address,
         pacing: ConnectPacing = ConnectPacing.Staggered(250.milliseconds),
         script: Script = Script(this),
-    ): Pair<Connection, Script> = connectRace(addresses.toList(), pacing, AttemptVerdict::of, script::close, script::attempt) to script
+    ): Pair<Connection, Script> =
+        connectRace(addresses.toList(), { DIALED }, pacing, AttemptVerdict::of, script::close, script::attempt) to script
 
     @Test
     fun theNextAttemptStartsOneDelayAfterASilentFirst() =
@@ -143,11 +146,11 @@ class ConnectRaceTests {
     fun anInstantNetworkUnreachableFromTheFirstAddressFallsBackToTheNext() =
         runTest {
             // ENETUNREACH from a host with no route to the first address arrives at once, with no ICMP and no timeout.
-            val unreachable = SocketConnectionException.NetworkUnreachable("Network is unreachable (errno=101)")
+            val unreachable = SocketConnectionException.NetworkUnreachable(DIALED, "Network is unreachable (errno=101)")
             for (pacing in listOf(ConnectPacing.Staggered(250.milliseconds), ConnectPacing.Sequential, ConnectPacing.Simultaneous)) {
                 val started = ArrayList<Int>()
                 val won =
-                    connectRace(listOf(0, 1), pacing, AttemptVerdict::of, close = { _: Int -> }) { candidate ->
+                    connectRace(listOf(0, 1), { DIALED }, pacing, AttemptVerdict::of, close = { _: Int -> }) { candidate ->
                         started += candidate
                         if (candidate == 0) throw unreachable
                         candidate
@@ -190,6 +193,7 @@ class ConnectRaceTests {
                 async {
                     connectRace(
                         listOf(Address.ConnectsRegardless(100.milliseconds)),
+                        { DIALED },
                         ConnectPacing.Staggered(250.milliseconds),
                         AttemptVerdict::of,
                         script::close,
@@ -340,3 +344,5 @@ class ConnectRaceTests {
         assertSame(ConnectPacing.Staggered.RECOMMENDED, ConnectPacing.Staggered.RECOMMENDED)
     }
 }
+
+private val DIALED = Dialed.Target(Dial("example.test", 443))

@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.io.Clocks
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.DatagramSupport
@@ -66,7 +70,23 @@ fun main(args: Array<String>) {
 
     val served =
         recordedBlocking(Dispatchers.IO) {
-            serveQuicOnCore(requestedPort, "::", tlsConfig, quicOptions, memory = leakedMemory()) { listener ->
+            serveQuicOnCore(
+                BindTo.at(
+                    IpAddress("::"),
+                    (
+                        if (requestedPort ==
+                            0
+                        ) {
+                            LocalPort.Ephemeral
+                        } else {
+                            LocalPort.At(Port(requestedPort))
+                        }
+                    ),
+                ),
+                tlsConfig,
+                quicOptions,
+                memory = leakedMemory(),
+            ) { listener ->
                 // The listener's *bound* port, not what was asked for: with requestedPort = 0 the OS picks, and this is
                 // the only place the choice becomes knowable. The caller parses it off this line, so the two sides
                 // never share a hardcoded constant.

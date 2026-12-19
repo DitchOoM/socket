@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.transport.CertificateCheck
@@ -33,7 +34,7 @@ class LinuxIpLiteralNameTests {
     ): String {
         val socket = LinuxTcpConnection(anyNameIsLoopback(tls), trust.contexts)
         try {
-            socket.open(port, host)
+            socket.open(Dial(host, port))
             socket.writeString("hi")
             return socket.readString(deadline = 10.seconds)
         } finally {

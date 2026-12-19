@@ -38,12 +38,16 @@ public value class Port(
 /** The local port of a bind. */
 public sealed interface LocalPort {
     /** The system picks a free port; the bound listener or channel reports which as a [Port]. */
-    public data object Ephemeral : LocalPort
+    public data object Ephemeral : LocalPort {
+        override fun toString(): String = "ephemeral"
+    }
 
     /** Exactly this port. */
     public data class At(
         public val port: Port,
-    ) : LocalPort
+    ) : LocalPort {
+        override fun toString(): String = port.toString()
+    }
 }
 
 /** What [Port.parse] made of a text. */

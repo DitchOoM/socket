@@ -8,6 +8,8 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.InternalIoApi
@@ -43,8 +45,24 @@ class LinkOwnerAllocationTest {
         val receiver = PeerKey.v4(5002, 0x7F000001L)
         runBlocking {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val a = owner.openDatagramLinkOn(engine, sender, LinkPeer.Any, config, OnThrow.Cut).fold({ it }, { error("$it") })
-            val b = owner.openDatagramLinkOn(engine, receiver, LinkPeer.Any, config, OnThrow.Cut).fold({ it }, { error("$it") })
+            val a =
+                owner
+                    .openDatagramLinkOn(
+                        engine,
+                        BindTo.loopback(Port(5001)),
+                        LinkPeer.Any,
+                        config,
+                        OnThrow.Cut,
+                    ).fold({ it }, { error("$it") })
+            val b =
+                owner
+                    .openDatagramLinkOn(
+                        engine,
+                        BindTo.loopback(Port(5002)),
+                        LinkPeer.Any,
+                        config,
+                        OnThrow.Cut,
+                    ).fold({ it }, { error("$it") })
             val payload = BufferFactory.Default.wrap(ByteArray(64))
             val round = {
                 for (i in 0 until 10) {

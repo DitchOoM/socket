@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
@@ -34,13 +35,13 @@ class AcceptLogTests {
                 val served = scope.async { serverFlow.serveEach(accepts) { it.readBuffer(5.seconds) } }
 
                 val stranger = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                stranger.open(server.port(), hostname = "127.0.0.1")
+                stranger.open(Dial("127.0.0.1", server.port()))
                 stranger.close()
 
                 // The test's own client is connected elsewhere, so the stranger is the only peer this
                 // server can accept: which one it sees first is then not a race.
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                client.open(elsewhere.port(), hostname = "127.0.0.1")
+                client.open(Dial("127.0.0.1", elsewhere.port()))
                 accepts.client(client)
 
                 val failure = assertIs<AssertionError>(runCatching { served.await() }.exceptionOrNull())

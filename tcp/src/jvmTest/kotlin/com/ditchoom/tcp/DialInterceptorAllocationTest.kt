@@ -16,6 +16,7 @@ import com.ditchoom.transport.DialOpen
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
+import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -58,7 +59,8 @@ class DialInterceptorAllocationTest {
         runBlocking {
             val chain = TransportConfig.Default.withInterceptor(Tail).interceptorChain
 
-            suspend fun dial() = DialOpen { Outcome.ok(Unit) }.through(chain, OpenCall(OpenKind.Dial, "tcp h:1", ReplaySafety.Safe))
+            suspend fun dial() =
+                DialOpen { Outcome.ok(Unit) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Named("tcp h:1"), ReplaySafety.Safe))
             repeat(WARM_UP) { dial() }
             val bytes = AllocationWindows.smallestOf { runBlocking { dial() } }
             println("a dial through one pass-through interceptor allocates $bytes B on the calling thread")

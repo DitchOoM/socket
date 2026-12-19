@@ -2,6 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.file.Create
 import com.ditchoom.file.FilePath
 import com.ditchoom.file.reader
@@ -44,7 +48,7 @@ class FileSocketZeroCopyTests {
     ) = runTestNoTimeSkipping {
         if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
         val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withBufferFactory(peer))
-        val flow = server.bind(-1, "127.0.0.1", 0)
+        val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val accepted = CompletableDeferred<TcpConnection>()
         val job = CoroutineScope(Dispatchers.Default).launch { flow.collect { accepted.complete(it) } }
         val socket =
@@ -54,7 +58,7 @@ class FileSocketZeroCopyTests {
                     .withConnectTimeout(5.seconds)
                     .withBufferFactory(client),
             )
-        socket.open(server.port(), "127.0.0.1")
+        socket.open(Dial("127.0.0.1", server.port()))
         val remote = accepted.await()
         try {
             block(socket, remote)

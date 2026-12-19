@@ -1,7 +1,14 @@
+@file:OptIn(ExperimentalDatagramApi::class)
+
 package com.ditchoom.transport.trace
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.trace.net.TracedBlockReason
 import com.ditchoom.transport.trace.net.TracedCapability
 import com.ditchoom.transport.trace.net.TracedInternetAccess
@@ -65,9 +72,10 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append("PATH_STATE ")
                 append(event.phase)
                 append(' ')
-                append(event.localHost ?: "-")
+                val local = event.local.orNull()
+                append(local?.ip?.toString() ?: "-")
                 append(' ')
-                append(event.localPort)
+                append(local?.port?.number ?: 0)
             }
             is TraceEvent.StreamLoss -> {
                 append("STREAM_LOSS ")
@@ -284,7 +292,13 @@ internal fun decodeTraceLine(line: String): TraceEvent {
         }
         "PATH_STATE" -> {
             val (phase, host, port) = fields.split(' ', limit = 3)
-            TraceEvent.PathState(at, phase, host.takeUnless { it == "-" }, port.toInt())
+            val local =
+                if (host == "-") {
+                    LocalAddress.Unknown
+                } else {
+                    LocalAddress.of(SocketAddress(IpAddress(host), Port(port.toInt())))
+                }
+            TraceEvent.PathState(at, phase, local)
         }
         "STREAM_LOSS" -> {
             val f = fields.split(' ')

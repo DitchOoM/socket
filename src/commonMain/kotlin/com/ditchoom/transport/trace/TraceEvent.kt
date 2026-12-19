@@ -1,7 +1,11 @@
+@file:OptIn(ExperimentalDatagramApi::class)
+
 package com.ditchoom.transport.trace
 
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.trace.net.TracedCapability
 import com.ditchoom.transport.trace.net.TracedNetworkState
 import com.ditchoom.transport.trace.osnet.OsNetworkFacts
@@ -205,16 +209,15 @@ sealed interface TraceEvent {
 
     /**
      * A migration/path transition: [phase] is the v1 wire token for the producer's path state
-     * (`None`/`Probing`/`Validated`/`Migrated`/`Failed`), and [localHost]/[localPort] the endpoint that
-     * state names (`-`/`0` when it names none). Deliberately a token rather than the producer's type:
+     * (`None`/`Probing`/`Validated`/`Migrated`/`Failed`), and [local] the endpoint that
+     * state names (`- 0` on the wire when it names none). Deliberately a token rather than the producer's type:
      * the recorder translates at its boundary, so the producer's path model can be reshaped without
      * invalidating a single recorded trace. Observation.
      */
     data class PathState(
         override val at: Duration,
         val phase: String,
-        val localHost: String?,
-        val localPort: Int,
+        val local: LocalAddress,
     ) : TraceEvent {
         override fun toString(): String = encodeTraceLine(this)
     }

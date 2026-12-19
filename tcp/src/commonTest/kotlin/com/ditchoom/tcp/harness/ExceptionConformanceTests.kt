@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.readText
 import com.ditchoom.leakkit.leaked
@@ -88,8 +89,7 @@ class ExceptionConformanceTests {
                 val socket =
                     TcpConnection
                         .connect(
-                            harnessHost(),
-                            HarnessConfig.toxiproxyEchoPort,
+                            Dial(harnessHost(), HarnessConfig.toxiproxyEchoPort),
                             TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                         ).orReturn {
                             error("no connection: $it")
@@ -154,8 +154,7 @@ class ExceptionConformanceTests {
                 val socket =
                     TcpConnection
                         .connect(
-                            harnessHost(),
-                            HarnessConfig.toxiproxyEchoPort,
+                            Dial(harnessHost(), HarnessConfig.toxiproxyEchoPort),
                             TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                         ).orReturn {
                             error("no connection: $it")
@@ -236,8 +235,7 @@ class ExceptionConformanceTests {
             val socket =
                 TcpConnection
                     .connect(
-                        harnessHost(),
-                        HarnessConfig.rstPort,
+                        Dial(harnessHost(), HarnessConfig.rstPort),
                         TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                     ).orReturn {
                         error("no connection: $it")

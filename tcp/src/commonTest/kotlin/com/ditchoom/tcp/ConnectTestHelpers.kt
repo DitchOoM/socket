@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.ConnectionFailureReason
@@ -13,7 +14,6 @@ import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.Untrusted
 import kotlin.test.assertTrue
 import kotlin.test.fail
-import com.ditchoom.address.Dial
 
 /** What this socket's TLS handshake settled; fails the test on a plaintext socket. */
 internal val TcpConnection.negotiated: Tls.Negotiated
@@ -52,7 +52,7 @@ internal suspend fun openOrThrow(
 ): TcpConnection {
     val socket = TcpConnection.allocate(config)
     try {
-        socket.open(port, host)
+        socket.open(Dial(host, port))
     } catch (e: Throwable) {
         socket.close()
         throw e

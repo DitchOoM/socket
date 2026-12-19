@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
@@ -57,7 +60,7 @@ internal suspend fun <R> withEchoListener(
     options: QuicOptions,
     block: suspend (Int) -> R,
 ): R =
-    serveQuicOnCore(0, host, tls, options, memory = leakedMemory()) { listener ->
+    serveQuicOnCore(BindTo.at(IpAddress(host), LocalPort.Ephemeral), tls, options, memory = leakedMemory()) { listener ->
         coroutineScope {
             val serving = launch { listener.serve { echoConnection(this) } }
             try {

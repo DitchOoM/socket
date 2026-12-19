@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -28,7 +29,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /** Retry and NEW_TOKEN address validation through the public API, with datagrams on or off at either end. */
 class CoreRetryDatagramsPublicTests {

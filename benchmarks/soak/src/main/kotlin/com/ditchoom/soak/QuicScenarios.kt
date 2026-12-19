@@ -1,5 +1,6 @@
 package com.ditchoom.soak
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.outcome.DeadlinePassed
@@ -23,7 +24,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ThreadLocalRandom
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /** `-Dsoak.split=true`: a QUIC stream is read through its receive half and written through its send half. */
 val SPLIT = System.getProperty("soak.split") == "true"

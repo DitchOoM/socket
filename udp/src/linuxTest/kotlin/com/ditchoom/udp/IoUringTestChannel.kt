@@ -25,7 +25,7 @@ import platform.posix.sockaddr_storage
 import platform.posix.socket
 
 /** The loopback address, built without DNS so a test never depends on the resolver. */
-internal val loopbackV4 = LinuxSocketAddress(IpAddress.V4(0x7F000001), 0)
+internal val loopbackV4 = LinuxEndpoint(IpAddress.V4(0x7F000001), 0)
 
 /**
  * An [AddressedIoUringDatagramChannel] on a socket **this test created**, so the test knows the

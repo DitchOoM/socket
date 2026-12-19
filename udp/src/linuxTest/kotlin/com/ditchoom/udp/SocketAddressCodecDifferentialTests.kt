@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.BufferFactory
@@ -47,7 +48,7 @@ class SocketAddressCodecDifferentialTests {
 
     @Test
     fun ipv4_codec_matches_writeSockaddr_byteForByte() {
-        val addr = LinuxSocketAddress(IpAddress.V4(0x7F000001), 8080)
+        val addr = LinuxSocketAddress(IpAddress.V4(0x7F000001), Port(8080))
         assertEquals(SOCKADDR_IN_SIZE, codecBytes(addr).size)
         assertEquals(writeSockaddrBytes(addr), codecBytes(addr))
     }
@@ -55,14 +56,14 @@ class SocketAddressCodecDifferentialTests {
     @Test
     fun ipv6_codec_matches_writeSockaddr_byteForByte() {
         // 2001:db8::1 → hi = 0x20010db800000000, lo = 0x1
-        val addr = LinuxSocketAddress(IpAddress.V6(0x20010db800000000uL.toLong(), 1L), 443)
+        val addr = LinuxSocketAddress(IpAddress.V6(0x20010db800000000uL.toLong(), 1L), Port(443))
         assertEquals(SOCKADDR_IN6_SIZE, codecBytes(addr).size)
         assertEquals(writeSockaddrBytes(addr), codecBytes(addr))
     }
 
     @Test
     fun ipv6_loopback_codec_matches_writeSockaddr() {
-        val addr = LinuxSocketAddress(IpAddress.V6(0L, 1L), 9000)
+        val addr = LinuxSocketAddress(IpAddress.V6(0L, 1L), Port(9000))
         assertEquals(writeSockaddrBytes(addr), codecBytes(addr))
     }
 }

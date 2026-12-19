@@ -2,12 +2,16 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PinnedRadioRefusal
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.quiche.connectQuicOnCore
@@ -29,14 +33,16 @@ class CoreLentRefusalTests {
     @Test
     fun aLentConnectWithRefusedOptionsIsRefusedWithoutReachingTheLane() =
         recordedBlocking {
-            val channel = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory())
+            val channel = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
             try {
                 // The desktop JVM pins no radio: the verdict refuses the pin.
                 val pinned = coreTestOptions.copy(migration = MigrationPolicy.Pinned(NetworkKind.Wifi))
-                val at = QuicCandidate(IpAddress(LENT_LOOPBACK), UNUSED_PORT)
+                val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(UNUSED_PORT))
                 withLaneHeld {
                     val connect =
-                        withTimeout(HANG_GUARD) { connectQuicOnCore(channel, at, "localhost", pinned, TIMEOUT, memory = leakedMemory()) }
+                        withTimeout(
+                            HANG_GUARD,
+                        ) { connectQuicOnCore(channel, at, Host("localhost"), pinned, TIMEOUT, memory = leakedMemory()) }
                     assertEquals<QuicRefusal>(
                         QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.EngineCannotPin),
                         assertIs<QuicConnect.Refused>(connect).refusal,

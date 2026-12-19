@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
@@ -44,7 +48,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.address.Dial
 
 /**
  * A QUIC loopback benchmark: one in-process server, one client, four workloads.
@@ -94,7 +97,7 @@ fun main(args: Array<String>) {
         )
     val results =
         recordedBlocking(Dispatchers.IO) {
-            serveQuic(tls, options, port = 0, host = "127.0.0.1") { listener ->
+            serveQuic(tls, options, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) { listener ->
                 val serverJob =
                     launch {
                         listener.serve {
@@ -174,7 +177,7 @@ private suspend fun <R> connected(
     options: QuicOptions,
     block: suspend (QuicConnection) -> R,
 ): R =
-    connectQuic("127.0.0.1", Dial(port, options), timeout = CONNECT_TIMEOUT) { block(observed(it)) }.getOrElse {
+    connectQuic(Dial("127.0.0.1", port), options, timeout = CONNECT_TIMEOUT) { block(observed(it)) }.getOrElse {
         error("the benchmark client did not connect: $it")
     }
 

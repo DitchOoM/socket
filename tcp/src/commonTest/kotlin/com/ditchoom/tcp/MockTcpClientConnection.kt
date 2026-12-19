@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -63,10 +64,7 @@ class MockTcpClientConnection(
         readQueue.trySend(Result.failure(SocketClosedException.General("Mock disconnect")))
     }
 
-    override suspend fun open(
-        port: Int,
-        hostname: String?,
-    ) {
+    override suspend fun open(to: Dial) {
         open = true
         openCalled = true
     }

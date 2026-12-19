@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -45,7 +46,7 @@ class ReadBufferContractTests {
     fun readReturnsBufferInReadReadyMode() =
         runTest {
             val mock = mockWithData()
-            mock.open(80, "test")
+            mock.open(Dial("test", 80))
 
             val buffer = mock.readBuffer(5.seconds)
             assertEquals(0, buffer.position(), "Buffer position should be 0 (read-ready)")
@@ -56,7 +57,7 @@ class ReadBufferContractTests {
     fun readBufferContainsCorrectData() =
         runTest {
             val mock = mockWithData()
-            mock.open(80, "test")
+            mock.open(Dial("test", 80))
 
             val buffer = mock.readBuffer(5.seconds)
             val str = buffer.readText(buffer.remaining())
@@ -69,7 +70,7 @@ class ReadBufferContractTests {
     fun readStringReturnsActualData() =
         runTest {
             val mock = mockWithData()
-            mock.open(80, "test")
+            mock.open(Dial("test", 80))
 
             val str = mock.readString()
             assertEquals(testData, str, "readString() must return data without double-flip")
@@ -79,7 +80,7 @@ class ReadBufferContractTests {
     fun readStringNeverReturnsEmptyForNonEmptyBuffer() =
         runTest {
             val mock = mockWithData()
-            mock.open(80, "test")
+            mock.open(Dial("test", 80))
 
             val str = mock.readString()
             assertTrue(str.isNotEmpty(), "readString() must never return empty when data was sent")
@@ -91,7 +92,7 @@ class ReadBufferContractTests {
     fun readIntoBufferCopiesCorrectData() =
         runTest {
             val mock = mockWithData()
-            mock.open(80, "test")
+            mock.open(Dial("test", 80))
 
             val dest = BufferFactory.Default.allocate(64.bytes)
             val bytesRead = mock.readInto(dest, 5.seconds)
@@ -109,7 +110,7 @@ class ReadBufferContractTests {
     fun byteStreamReadReturnsReadableData() =
         runTest {
             val mock = mockWithData()
-            mock.open(80, "test")
+            mock.open(Dial("test", 80))
 
             val str =
                 mock
@@ -132,7 +133,7 @@ class ReadBufferContractTests {
             repeat(size) { largeBuf.writeByte((it % 256).toByte()) }
             largeBuf.resetForRead()
             mock.enqueueRead(largeBuf)
-            mock.open(80, "test")
+            mock.open(Dial("test", 80))
 
             val available =
                 mock
@@ -159,7 +160,7 @@ class ReadBufferContractTests {
                 buf.resetForRead()
                 mock.enqueueRead(buf)
             }
-            mock.open(80, "test")
+            mock.open(Dial("test", 80))
 
             assertEquals("first", mock.readString())
             assertEquals("second", mock.readString())

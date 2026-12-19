@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.quic.InternalQuicApi
@@ -24,7 +26,7 @@ class CoreLocalEndpointSupportTests {
     /** The factory [coreConnect] builds for a peer on loopback. */
     private suspend fun factoryFor(port: Int) =
         UdpSocketChannelFactory(
-            UdpSocket.resolve("127.0.0.1", port),
+            UdpSocket.resolve(Host("127.0.0.1"), Port(port)),
             SocketAddressCodec(hostSockAddrLayout),
             BufferFactory.Default,
             BufferFactory.Default,

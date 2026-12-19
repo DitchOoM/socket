@@ -1,12 +1,14 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.QuicCandidate
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trust.PeerCertificateSupport
@@ -14,7 +16,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.AddressedDatagramChannel
 import kotlin.time.Duration
-import com.ditchoom.address.Dial
 
 /**
  * QUIC over Cloudflare quiche, on jvm, android, linux, macOS and iOS. Pass it where the contract asks for an engine:
@@ -29,27 +30,26 @@ object Quiche : QuicEngine {
     override val peerCertificates: PeerCertificateSupport get() = stackPeerCertificates
 
     override suspend fun connect(
-        peer: QuicPeer,
+        to: Dial,
         options: QuicOptions,
         transport: TransportConfig,
         timeout: Duration,
-    ): QuicConnect<QuicConnection> = coreConnect(peer, options, transport, timeout)
+    ): QuicConnect<QuicConnection> = coreConnect(to, options, transport, timeout)
 
     override suspend fun serve(
-        port: Int,
-        host: String,
+        at: BindTo,
         tls: QuicTlsConfig,
         options: QuicOptions,
-    ): QuicServe<QuicListener> = coreServe(port, host, tls, options)
+    ): QuicServe<QuicListener> = coreServe(at, tls, options)
 
     @ExperimentalDatagramApi
     suspend fun connectOver(
         channel: AddressedDatagramChannel,
-        peer: QuicCandidate,
-        serverName: String,
+        peer: SocketAddress,
+        identity: Host,
         options: QuicOptions,
         timeout: Duration,
-    ): QuicConnect<QuicConnection> = coreConnectOver(channel, peer, serverName, options, timeout)
+    ): QuicConnect<QuicConnection> = coreConnectOver(channel, peer, identity, options, timeout)
 
     @ExperimentalDatagramApi
     suspend fun serveOver(

@@ -1,10 +1,10 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.address.IpAddress
-import com.ditchoom.quic.QuicCandidate
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
@@ -18,7 +18,7 @@ import kotlin.test.assertIs
 class WasmJsQuicRefusalTests {
     private val options = QuicOptions(applicationProtocols = listOf(ApplicationProtocol("test")))
     private val tls = QuicTlsConfig(certChainPath = "unused", privKeyPath = "unused")
-    private val local = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress("127.0.0.1"), 4433)), "localhost")
+    private val local = candidatesDial(listOf(SocketAddress(IpAddress("127.0.0.1"), Port(4433))), "localhost")
 
     @Test
     fun aConnectIsRefusedAsAValue() =

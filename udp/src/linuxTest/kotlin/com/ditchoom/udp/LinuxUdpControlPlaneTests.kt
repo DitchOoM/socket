@@ -1,5 +1,9 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
@@ -41,10 +45,10 @@ class LinuxUdpControlPlaneTests {
         opened.clear()
     }
 
-    private suspend fun bind(host: String = "127.0.0.1"): AddressedDatagramChannel = UdpSocket.bind(host, 0).also { opened.add(it) }
+    private suspend fun bind(host: String = "127.0.0.1"): AddressedDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral)).also { opened.add(it) }
 
     private suspend fun connectTo(peer: SocketAddress): ConnectedDatagramChannel =
-        UdpSocket.connect(peer.ip.toString(), peer.port.number).also { opened.add(it) }
+        UdpSocket.connect(Dial.HostPort(Host(peer.ip.toString()), peer.port)).also { opened.add(it) }
 
     private fun payload(text: String): PlatformBuffer {
         val bytes = text.encodeToByteArray()
@@ -430,7 +434,7 @@ class LinuxUdpControlPlaneTests {
             val sender = bind(host = "::")
             // ::1 is 0x…0001 in the low half; no host can have this many interfaces.
             val impossiblyScoped =
-                LinuxSocketAddress(IpAddress.V6(0L, 1L, Zone.Index(InterfaceIndex(Int.MAX_VALUE.toLong()))), 0)
+                LinuxSocketAddress(IpAddress.V6(0L, 1L, Zone.Index(InterfaceIndex(Int.MAX_VALUE.toLong()))), Port(9))
 
             val thrown =
                 assertFailsWith<DatagramSendException> {

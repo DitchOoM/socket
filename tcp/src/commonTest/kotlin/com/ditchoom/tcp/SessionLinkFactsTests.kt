@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.readEach
@@ -71,7 +72,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /** A session over `TcpConnection.transport(...)` is a link its observer is told about, as a dialled connection is. */
 class SessionLinkFactsTests {

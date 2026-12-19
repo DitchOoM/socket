@@ -1,8 +1,6 @@
 package com.ditchoom.transport
 
 import com.ditchoom.buffer.ReadBuffer
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Port
 
 /**
  * How a TCP server speaks TLS: the [identity] it proves, the [applicationProtocols] it will pick from (RFC 7301),

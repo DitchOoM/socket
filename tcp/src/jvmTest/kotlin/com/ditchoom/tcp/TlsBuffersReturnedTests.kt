@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -47,7 +48,7 @@ class TlsBuffersReturnedTests {
         val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
         val client =
             TcpConnection
-                .connect("127.0.0.1", peer.port, config)
+                .connect(Dial("127.0.0.1", peer.port), config)
                 .fold({ it }, { why -> error("no connection: $why") })
         withTimeout(HANG_GUARD) { handshaking.await() }
         return client
@@ -120,7 +121,7 @@ class TlsBuffersReturnedTests {
         withPeer { peer, factory, config ->
             val accepting = async(Dispatchers.IO) { peer.accept().also { peer.awaitBytes() } }
             val client = TcpConnection.allocate(config)
-            val opening = async(Dispatchers.Default) { runCatching { client.open(peer.port, "127.0.0.1") } }
+            val opening = async(Dispatchers.Default) { runCatching { client.open(Dial("127.0.0.1", peer.port)) } }
             withTimeout(HANG_GUARD) { accepting.await() }
             peer.reset()
             withTimeout(HANG_GUARD) { opening.await() }.exceptionOrNull() ?: error("the handshake did not fail")
@@ -133,7 +134,7 @@ class TlsBuffersReturnedTests {
         withPeer { peer, factory, config ->
             val accepting = async(Dispatchers.IO) { peer.accept().also { peer.awaitBytes() } }
             val client = TcpConnection.allocate(config)
-            val opening = async(Dispatchers.Default) { runCatching { client.open(peer.port, "127.0.0.1") } }
+            val opening = async(Dispatchers.Default) { runCatching { client.open(Dial("127.0.0.1", peer.port)) } }
             withTimeout(HANG_GUARD) { accepting.await() }
             // The ClientHello is out and unanswered: the dial is in its handshake.
             opening.cancelAndJoin()

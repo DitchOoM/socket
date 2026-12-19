@@ -1,5 +1,9 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -43,7 +47,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 class SimpleSocketTests {
     /**
@@ -179,10 +182,10 @@ class SimpleSocketTests {
                     serverToClientMutex.unlock()
                 }
             }
-            val serverPort = server.port()
+            val serverPort = server.port().number
             assertTrue(serverPort > 0, "No port ($serverPort) number from server")
             val clientToServer = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            clientToServer.open(serverPort)
+            clientToServer.open(Dial("localhost", serverPort))
             accepts.client(clientToServer)
             clientToServer.writeAvailable(text.toReadBuffer(), 1.seconds)
             accepts.note("client wrote ${text.length} bytes: $clientToServer")
@@ -227,9 +230,9 @@ class SimpleSocketTests {
                 }
             }
             val clientToServer = TcpConnection.allocate()
-            val serverPort = server.port()
+            val serverPort = server.port().number
             assertTrue(serverPort > 0, "No port number from server")
-            clientToServer.open(serverPort)
+            clientToServer.open(Dial("localhost", serverPort))
             accepts.client(clientToServer)
             val buffer =
                 try {
@@ -275,10 +278,10 @@ class SimpleSocketTests {
                 return@collect
             }
         }
-        val serverPort = server.port()
+        val serverPort = server.port().number
         assertTrue(serverPort > 0, "No port number from server")
         val clientToServer = TcpConnection.allocate()
-        clientToServer.open(serverPort)
+        clientToServer.open(Dial("localhost", serverPort))
         val clientToServerPort = clientToServer.localPort()
         assertTrue(clientToServerPort > 0, "No port number from clientToServerPort")
         val inputStream = SuspendingSocketInputStream(1.seconds, clientToServer)
@@ -339,7 +342,7 @@ class IPv6SocketTests {
 
             val server = PlatformTcpListener.allocate()
             val text = "ipv6 test"
-            val acceptedClientFlow = server.bind(host = "::")
+            val acceptedClientFlow = server.bind(BindTo.at(IpAddress("::"), LocalPort.Ephemeral))
             val serverReceived = CompletableDeferred<String>()
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -352,7 +355,7 @@ class IPv6SocketTests {
             // Dial the IPv6 loopback, the address this '::' listener owns outright: "localhost" can resolve to 127.0.0.1, where on
             // macOS another process's 127.0.0.1-only listener can hold the same port and take the connect.
             val client = TcpConnection.allocate()
-            client.open(server.port(), hostname = "::1")
+            client.open(Dial("::1", server.port()))
             client.writeString(text)
             client.close()
 
@@ -381,7 +384,7 @@ class IPv6SocketTests {
             while (true) {
                 attempt++
                 server = PlatformTcpListener.allocate()
-                val acceptedClientFlow = server.bind() // Default should use dual-stack
+                val acceptedClientFlow = server.bind(BindTo.Ephemeral) // Default should use dual-stack
                 val signals = List(2) { CompletableDeferred<String>() }.also { handled = it }
                 serverJob =
                     launch(Dispatchers.Default) {
@@ -397,7 +400,7 @@ class IPv6SocketTests {
                 // Connect using IPv4 localhost
                 val client1 = TcpConnection.allocate()
                 runCatching {
-                    client1.open(server.port(), hostname = "127.0.0.1")
+                    client1.open(Dial("127.0.0.1", server.port()))
                     client1.writeString("ipv4")
                     client1.close()
                 }
@@ -416,7 +419,7 @@ class IPv6SocketTests {
             // claimed: before #518 it opened an IPv4 client and stopped there, so a server that was
             // silently IPv4-only would have passed it.
             val client2 = TcpConnection.allocate()
-            client2.open(server.port(), hostname = "::1")
+            client2.open(Dial("::1", server.port()))
             client2.writeString("ipv6")
             client2.close()
 
@@ -490,7 +493,7 @@ class ClientCancellationTests {
                 }
 
             val client = TcpConnection.allocate()
-            client.open(server.port())
+            client.open(Dial("localhost", server.port()))
 
             // Wait for server to accept
             clientConnected.lockWithTimeout()
@@ -554,7 +557,7 @@ class ClientCancellationTests {
                 }
 
             val client = TcpConnection.allocate()
-            client.open(server.port())
+            client.open(Dial("localhost", server.port()))
 
             // Wait for server to accept
             clientConnected.lockWithTimeout()
@@ -632,7 +635,7 @@ class ClientCancellationTests {
                 }
 
             val client = TcpConnection.allocate()
-            client.open(server.port())
+            client.open(Dial("localhost", server.port()))
             clientConnected.lockWithTimeout()
 
             // Allocate a buffer and start a read into it
@@ -692,7 +695,7 @@ class ClientCancellationTests {
                     }
 
                 val client = TcpConnection.allocate()
-                client.open(server.port())
+                client.open(Dial("localhost", server.port()))
                 clientConnected.lockWithTimeout()
 
                 // Start and cancel a read

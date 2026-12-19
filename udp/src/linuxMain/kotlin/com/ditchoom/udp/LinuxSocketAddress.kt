@@ -2,9 +2,12 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Zone
@@ -55,15 +58,8 @@ import platform.posix.socklen_t
 @ExperimentalDatagramApi
 internal class LinuxSocketAddress(
     override val ip: IpAddress,
-    /**
-     * The port as a sockaddr holds it: 0 for the ephemeral port of a bind request, which is no [Port]. Only the bind path makes
-     * an address with port 0 and never hands it out; reading [port] on one throws [com.ditchoom.address.PortOutOfRange].
-     */
-    override val portNumber: Int,
-) : SocketAddress,
-    PortNumbered {
-    override val port: Port get() = Port(portNumber)
-
+    override val port: Port,
+) : SocketAddress {
     /** The family, read off [ip]. */
     val family: IpFamily get() = ip.family
 
@@ -98,14 +94,34 @@ internal class LinuxSocketAddress(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is LinuxSocketAddress) return false
-        return portNumber == other.portNumber && ip == other.ip
+        return port == other.port && ip == other.ip
     }
 
-    override fun hashCode(): Int = 31 * ip.hashCode() + portNumber
+    override fun hashCode(): Int = 31 * ip.hashCode() + port.number
 
     // The zone is part of the address (RFC 4007): two link-locals that differ only by interface are different endpoints, and
     // IpAddress prints it, so a rendering never shows two unequal addresses identically.
-    override fun toString(): String = if (family == IpFamily.V6) "[$ip]:$portNumber" else "$ip:$portNumber"
+    override fun toString(): String = if (family == IpFamily.V6) "[$ip]:${port.number}" else "$ip:${port.number}"
+}
+
+/**
+ * A `sockaddr` as the system holds it: an address and a port number that may be 0 (a bind or a probe the system gives the port to).
+ * It is plumbing between the system calls and the library, never an address a caller sees: [toAddress] makes the [SocketAddress]
+ * of one that has a port.
+ */
+@ExperimentalDatagramApi
+internal class LinuxEndpoint(
+    val ip: IpAddress,
+    val portNumber: Int,
+) {
+    /** The family, read off [ip]. */
+    val family: IpFamily get() = ip.family
+
+    /** The address, or null when the port is 0: no [Port] holds it. */
+    fun toAddress(): LinuxSocketAddress? = if (portNumber == 0) null else LinuxSocketAddress(ip, Port(portNumber))
+
+    /** What a bind to this endpoint asked: its address, on the port the system picks when [portNumber] is 0. */
+    fun asBindTo(): BindTo = BindTo.at(ip, if (portNumber == 0) LocalPort.Ephemeral else LocalPort.At(Port(portNumber)))
 }
 
 private const val IPV4_MASK = 0xFFFFFFFFL
@@ -126,17 +142,35 @@ val linuxSockAddrLayout: SockAddrLayout = SockAddrLayout(hasLenByte = false, afI
  * socket) is re-parsed from its numeric [SocketAddress.host].
  */
 @ExperimentalDatagramApi
-internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t {
-    val linux = asLinuxAddress()
+internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t = LinuxEndpoint(ip, port.number).writeSockaddr(storage)
+
+/** [writeSockaddr] for an endpoint that may hold port 0 (a bind request). */
+@ExperimentalDatagramApi
+internal fun LinuxEndpoint.writeSockaddr(storage: sockaddr_storage): socklen_t {
     val bytes = storage.ptr.reinterpret<ByteVar>()
     // zero the whole storage so the bytes past the sockaddr are 0
     for (i in 0 until sizeOf<sockaddr_storage>().toInt()) bytes[i] = 0
-    val v6 = linux.family == IpFamily.V6
-    val size =
-        SockAddrWire.write(linuxSockAddrLayout, v6, linux.portNumber, linux.hi, linux.lo, linux.scopeId) { at, byte ->
-            bytes[at] =
-                byte
+    val v6 = family == IpFamily.V6
+    val hi =
+        when (val address = ip) {
+            is IpAddress.V4 -> 0L
+            is IpAddress.V6 -> address.hi
         }
+    val lo =
+        when (val address = ip) {
+            is IpAddress.V4 -> address.bits.toLong() and IPV4_MASK
+            is IpAddress.V6 -> address.lo
+        }
+    val scopeId =
+        when (val address = ip) {
+            is IpAddress.V4 -> 0
+            is IpAddress.V6 ->
+                when (val zone = address.zone) {
+                    is Zone.Index -> zone.index.value.toInt()
+                    Zone.None, is Zone.Named -> 0
+                }
+        }
+    val size = SockAddrWire.write(linuxSockAddrLayout, v6, portNumber, hi, lo, scopeId) { at, byte -> bytes[at] = byte }
     return size.convert()
 }
 
@@ -153,7 +187,7 @@ internal fun SocketAddress.writeSockaddr(storage: sockaddr_storage): socklen_t {
  * A [SocketAddress] in this library is a *resolved* endpoint, so there is no name to refuse here.
  */
 @ExperimentalDatagramApi
-internal fun SocketAddress.asLinuxAddress(): LinuxSocketAddress = this as? LinuxSocketAddress ?: LinuxSocketAddress(ip, port.number)
+internal fun SocketAddress.asLinuxAddress(): LinuxSocketAddress = this as? LinuxSocketAddress ?: LinuxSocketAddress(ip, port)
 
 /**
  * Decode a kernel-filled `sockaddr` (from `recvmsg`/`getsockname`) into a [LinuxSocketAddress],
@@ -161,16 +195,20 @@ internal fun SocketAddress.asLinuxAddress(): LinuxSocketAddress = this as? Linux
  * for a family other than IPv4/IPv6.
  */
 @ExperimentalDatagramApi
-internal fun sockaddrToLinuxSocketAddress(addr: CPointer<sockaddr>): LinuxSocketAddress? {
+internal fun sockaddrToLinuxSocketAddress(addr: CPointer<sockaddr>): LinuxSocketAddress? = sockaddrToLinuxEndpoint(addr)?.toAddress()
+
+/** [sockaddrToLinuxSocketAddress] for a `sockaddr` that may hold port 0 (a probe's `getsockname`). */
+@ExperimentalDatagramApi
+internal fun sockaddrToLinuxEndpoint(addr: CPointer<sockaddr>): LinuxEndpoint? {
     val bytes = addr.reinterpret<ByteVar>()
     // Lambda literals at each call, so the inline readers cost no object per datagram.
     val port = SockAddrWire.port { bytes[it].toInt() }
     return when (SockAddrWire.familyOf(linuxSockAddrLayout) { bytes[it].toInt() }) {
-        4 -> LinuxSocketAddress(IpAddress.V4(SockAddrWire.v4 { bytes[it].toInt() }.toInt()), port)
+        4 -> LinuxEndpoint(IpAddress.V4(SockAddrWire.v4 { bytes[it].toInt() }.toInt()), port)
         6 ->
             // sin6_scope_id is filled by the kernel for a link-local peer and by getaddrinfo for a `fe80::1%eth0`
             // literal; every caller passes a storage of at least 28 bytes, so it is in bounds whenever the family says IPv6.
-            LinuxSocketAddress(
+            LinuxEndpoint(
                 IpAddress.V6(
                     SockAddrWire.v6Hi { bytes[it].toInt() },
                     SockAddrWire.v6Lo { bytes[it].toInt() },
@@ -186,7 +224,7 @@ internal fun sockaddrToLinuxSocketAddress(addr: CPointer<sockaddr>): LinuxSocket
 private fun zoneOf(scopeId: Int): Zone = if (scopeId == 0) Zone.None else Zone.Index(InterfaceIndex(scopeId.toLong()))
 
 /**
- * Resolve [host]:[port] through `getaddrinfo` into a [LinuxSocketAddress]. When [numericOnly] is set,
+ * Resolve [host]:[port] through `getaddrinfo` into a [LinuxEndpoint]. When [numericOnly] is set,
  * `AI_NUMERICHOST` skips any DNS lookup (the literal fast path). Returns `null` if resolution fails.
  * Prefers the first IPv4 result, else the first IPv6, for loopback determinism.
  */
@@ -195,7 +233,7 @@ internal fun resolveViaGetaddrinfo(
     host: String,
     port: Int,
     numericOnly: Boolean,
-): LinuxSocketAddress? =
+): LinuxEndpoint? =
     memScoped {
         val hints = alloc<addrinfo>()
         hints.ai_family = AF_UNSPEC
@@ -220,7 +258,7 @@ internal fun resolveViaGetaddrinfo(
                 }
                 node = ai.ai_next
             }
-            chosen?.let { sockaddrToLinuxSocketAddress(it) }
+            chosen?.let { sockaddrToLinuxEndpoint(it) }
         } finally {
             freeaddrinfo(resultPtr.value)
         }
@@ -234,15 +272,17 @@ internal fun resolveViaGetaddrinfo(
 @ExperimentalDatagramApi
 internal object LinuxSocketAddressResolver {
     suspend fun resolve(
-        host: String,
-        port: Int,
-    ): SocketAddress {
-        require(port in 0..65535) { "port out of range: $port" }
-        // AI_NUMERICHOST never asks DNS: a literal resolves here, with no hop to another dispatcher.
-        resolveViaGetaddrinfo(host, port, numericOnly = true)?.let { return it }
-        return withContext(Dispatchers.Default) {
-            resolveViaGetaddrinfo(host, port, numericOnly = false)
-                ?: throw IllegalArgumentException("Could not resolve host: '$host'")
+        host: Host,
+        port: Port,
+    ): SocketAddress =
+        when (host) {
+            is Host.Literal -> LinuxSocketAddress(host.address, port)
+            is Host.Name -> {
+                val endpoint =
+                    withContext(Dispatchers.Default) {
+                        resolveViaGetaddrinfo(host.ascii, port.number, numericOnly = false)
+                    } ?: throw IllegalArgumentException("Could not resolve host: '${host.ascii}'")
+                LinuxSocketAddress(endpoint.ip, port)
+            }
         }
-    }
 }

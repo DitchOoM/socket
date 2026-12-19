@@ -3,6 +3,9 @@
 package com.ditchoom.benchmark.android
 
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
@@ -47,9 +50,6 @@ import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
 
 /** A stream whose first byte is this is echoed; any other stream is drained and answered with FIN alone. */
 internal const val ECHO_MARKER: Byte = 'E'.code.toByte()

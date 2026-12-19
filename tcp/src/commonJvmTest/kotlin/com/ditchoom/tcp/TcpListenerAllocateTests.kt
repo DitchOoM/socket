@@ -2,6 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.nio.SelectorTcpListener
 import com.ditchoom.transport.InternalSocketApi
@@ -38,7 +42,7 @@ class TcpListenerAllocateTests {
         runBlocking(Dispatchers.IO) {
             withTimeout(15.seconds) {
                 val server = SelectorTcpListener()
-                val accepted = server.bind(0, "127.0.0.1")
+                val accepted = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 val echo =
                     launch {
                         val client = accepted.first()
@@ -48,7 +52,7 @@ class TcpListenerAllocateTests {
                             client.close()
                         }
                     }
-                val client = TcpConnection.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
+                val client = TcpConnection.connect(Dial("127.0.0.1", server.port())).orReturn { error("no connection: $it") }
                 try {
                     client.writeString("hello")
                     assertEquals("hello", client.readString())
@@ -65,7 +69,7 @@ class TcpListenerAllocateTests {
         runBlocking(Dispatchers.IO) {
             withTimeout(15.seconds) {
                 val server = SelectorTcpListener()
-                val flow = server.bind(0, "127.0.0.1")
+                val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 val ended = CompletableDeferred<Unit>()
                 val collector =
                     launch {
@@ -85,8 +89,8 @@ class TcpListenerAllocateTests {
         runBlocking(Dispatchers.IO) {
             withTimeout(15.seconds) {
                 val server = SelectorTcpListener()
-                val flow = server.bind(0, "127.0.0.1")
-                val port = server.port()
+                val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+                val port = server.port().number
                 val collector = launch { flow.collect { } }
                 delay(200)
                 collector.cancel()

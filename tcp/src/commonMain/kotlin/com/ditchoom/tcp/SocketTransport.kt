@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -34,6 +36,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.LinkCounts
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
+import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.SocketLinkTurn
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
@@ -43,7 +46,6 @@ import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.linkEnd
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
-import com.ditchoom.address.Dial
 
 /**
  * A sans-io [Transport] over this platform's client socket: every [Transport.run] dials [host]:[port] with [config] (TLS
@@ -64,14 +66,12 @@ import com.ditchoom.address.Dial
  */
 @ExperimentalSansIoApi
 fun TcpConnection.Companion.transport(
-    host: String,
-    port: Int,
+    to: Dial,
     config: TransportConfig,
-): Transport = SocketTransport(host, port, config)
+): Transport = SocketTransport(to, config)
 
 private class SocketTransport(
-    private val hostname: String,
-    private val port: Int,
+    private val to: Dial,
     private val config: TransportConfig,
 ) : Transport {
     override val clock: Clock get() = config.clocks.monotonic
@@ -89,7 +89,7 @@ private class SocketTransport(
             if (chain === Interceptors.None) {
                 dialSocket(dialConfig)
             } else {
-                DialOpen { dialSocket(dialConfig) }.through(chain, OpenCall(OpenKind.Dial, "tcp $hostname:$port", ReplaySafety.Safe))
+                DialOpen { dialSocket(dialConfig) }.through(chain, OpenCall(OpenKind.Dial, OpenTarget.Dialing(to), ReplaySafety.Safe))
             }
         val socket = dialed.getOrElse { return it }
         val counts =
@@ -106,13 +106,13 @@ private class SocketTransport(
     private suspend fun dialSocket(dialConfig: TransportConfig): Outcome<TcpConnection> {
         val socket = dialConfig.allocateClient()
         try {
-            socket.open(port, hostname)
+            socket.open(to)
         } catch (e: CancellationException) {
             socket.close()
             throw e
         } catch (e: Throwable) {
             socket.close()
-            return Outcome.failed(dialEnd(e))
+            return Outcome.failed(dialEnd(e, Dialed.Target(to)))
         }
         return Outcome.ok(socket)
     }
@@ -126,7 +126,7 @@ private class SocketTransport(
         redial: Redial,
     ) = config.redialHints.idle(clock, until, redial, config.watch)
 
-    override fun toString(): String = "SocketTransport($hostname:$port)"
+    override fun toString(): String = "SocketTransport($to)"
 }
 
 /** The session bounds a socket's pump keeps: the defaults, holding at most [TransportConfig.heldBytes] read. */

@@ -6,6 +6,7 @@ import android.os.Process
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
@@ -15,7 +16,6 @@ import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.MigrationPolicy
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.QuicStreamLimit
 import com.ditchoom.quic.getOrElse
@@ -80,7 +80,7 @@ class CoreRemoteLoad {
                     try {
                         recordedBlocking(Dispatchers.IO) {
                             connectQuicOnCore(
-                                QuicPeer.Named(host, port),
+                                Dial(host, port),
                                 OPTIONS,
                                 TransportConfig.Default.leaked(),
                                 30.seconds,

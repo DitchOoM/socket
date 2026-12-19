@@ -53,7 +53,7 @@ class NonDrainingPeer private constructor(
     private val accepted: CompletableDeferred<TcpConnection>,
 ) {
     /** Ephemeral port the non-draining peer is listening on. */
-    val port: Int get() = server.port()
+    val port: Int get() = server.port().number
 
     /**
      * The server-side end of the accepted connection, once a client has connected. Suspends up to

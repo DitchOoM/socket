@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalDatagramApi::class)
+
 package com.ditchoom.quic.quiche.core.conn
 
 import com.ditchoom.quic.AckInClose
@@ -9,6 +11,8 @@ import com.ditchoom.quic.quiche.core.observe.FlightRing
 import com.ditchoom.quic.quiche.core.observe.sendAt
 import com.ditchoom.quic.quiche.core.path.AtLimit
 import com.ditchoom.quic.quiche.core.stream.WriteEnd
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TraceSink
 import kotlin.time.Duration
@@ -120,9 +124,9 @@ internal inline fun FlightRing.emitLine(
     datagram: () -> Unit,
 ) {
     when (kind) {
-        FlightKind.NetworkEvent -> emit.emit(TraceEvent.PathState(at, NetworkChange.entries[subAt(i)].name, null, 0))
+        FlightKind.NetworkEvent -> emit.emit(TraceEvent.PathState(at, NetworkChange.entries[subAt(i)].name, LocalAddress.Unknown))
         FlightKind.TimerFire -> emit.emit(TraceEvent.TimerFired(at))
-        FlightKind.QuichePathEvent -> emit.emit(TraceEvent.PathState(at, PathMark.entries[subAt(i)].name, null, 0))
+        FlightKind.QuichePathEvent -> emit.emit(TraceEvent.PathState(at, PathMark.entries[subAt(i)].name, LocalAddress.Unknown))
         FlightKind.DatagramDropped -> emit.emit(droppedAt(i, at))
         FlightKind.PacingClockMismatch -> emit.emit(mismatchAt(i, at))
         FlightKind.HandOff, FlightKind.SendGate -> emit.emit(sendAt(i, at))

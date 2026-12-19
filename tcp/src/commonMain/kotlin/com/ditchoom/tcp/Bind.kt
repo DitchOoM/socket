@@ -3,6 +3,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionFailure
@@ -24,16 +26,15 @@ import kotlinx.coroutines.withContext
 internal val standalone: ConnectionScope by lazy { ConnectionScope(CoroutineScope(SupervisorJob())) }
 
 /**
- * Binds a TCP server on [host]:[port] with no owner of the caller's, for the library's own tests and pools: the server belongs to
+ * Binds a TCP server at [at] with no owner of the caller's, for the library's own tests and pools: the server belongs to
  * a standalone owner nothing ends, so stop it with [TcpListener.stopAccepting]. An app binds with [bindTcp].
  */
 @InternalSocketApi
 suspend fun TcpListener.Companion.bind(
-    port: Int,
+    at: BindTo,
     config: TransportConfig = TransportConfig.Default,
-    host: String? = null,
-    backlog: Int = 0,
-): Outcome<TcpListener> = bindOn(DescriptorBudget.Process, port, config, host, backlog)
+    backlog: Backlog = Backlog.OsDefault,
+): Outcome<TcpListener> = bindOn(DescriptorBudget.Process, at, config, backlog)
 
 /**
  * [bind] reporting to [budget]. Only a server of the operating system holds a descriptor, so only it reports: a server of
@@ -42,38 +43,40 @@ suspend fun TcpListener.Companion.bind(
  */
 internal suspend fun bindOn(
     budget: DescriptorBudget,
-    port: Int,
+    at: BindTo,
     config: TransportConfig,
-    host: String? = null,
-    backlog: Int = 0,
-): Outcome<TcpListener> = standalone.bindOn(budget, port, config, host, backlog, standalone.onThrow)
+    backlog: Backlog = Backlog.OsDefault,
+): Outcome<TcpListener> = standalone.bindOn(budget, at, config, backlog, standalone.onThrow)
 
 /** [bindOn] with this owner holding the server: it stops accepting when the owner ends. */
 internal suspend fun ConnectionScope.bindOn(
     budget: DescriptorBudget,
-    port: Int,
+    at: BindTo,
     config: TransportConfig,
-    host: String?,
-    backlog: Int,
+    backlog: Backlog,
     onThrow: OnThrow,
 ): Outcome<TcpListener> {
     refusal()?.let { return Outcome.failed(it) }
     val server = config.allocateServer()
     if (config.serverTls != null && server !is TlsTerminatingServer) {
         withContext(NonCancellable) { server.close() }
-        return Outcome.failed(NotBound(port, ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)))
+        return Outcome.failed(NotBound(at, ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.ServerTlsUnsupported)))
     }
     val accepted =
         try {
-            server.bind(port, host, backlog)
+            server.bind(at, backlog)
         } catch (e: CancellationException) {
             withContext(NonCancellable) { server.close() }
             throw e
         } catch (e: Throwable) {
             withContext(NonCancellable) { server.close() }
-            return Outcome.failed(NotBound(port, (e as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(e.toString())))
+            return Outcome.failed(NotBound(at, (e as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(e.toString())))
         }
-    if (config.reach === TransportConfig.Reach.Os) budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port()))
+    if (config.reach ===
+        TransportConfig.Reach.Os
+    ) {
+        budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port().number))
+    }
     val listener = SocketServer(server, accepted, this, onThrow, config.watch, config.slowStep)
     val place = admit(listener)
     if (place == null) {

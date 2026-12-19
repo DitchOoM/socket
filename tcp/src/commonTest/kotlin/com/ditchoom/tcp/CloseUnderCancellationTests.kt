@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
@@ -21,7 +22,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * A close finishes its own work whoever cancels around it, on every platform with TCP: the socket is released and the
@@ -37,7 +37,7 @@ class CloseUnderCancellationTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             withPeer { port, peerEnd ->
-                val socket = TcpConnection.connect(LOOPBACK, port).orReturn { fail("no connection: $it") }
+                val socket = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { fail("no connection: $it") }
                 val returned = CompletableDeferred<Unit>()
                 launch(start = CoroutineStart.UNDISPATCHED) {
                     cancel()
@@ -54,7 +54,7 @@ class CloseUnderCancellationTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             withPeer { port, peerEnd ->
-                val socket = TcpConnection.connect(LOOPBACK, port).orReturn { fail("no connection: $it") }
+                val socket = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { fail("no connection: $it") }
                 // Undispatched: the close runs until it first suspends (if it does), and the cancel lands there.
                 val closing = launch(start = CoroutineStart.UNDISPATCHED) { socket.close() }
                 closing.cancelAndJoin()
@@ -89,7 +89,7 @@ class CloseUnderCancellationTests {
                 val peerEnd = CompletableDeferred<End>()
                 val serving = launch { server.serve { peerEnd.complete(readEach { }) } }
                 try {
-                    block(server.port, peerEnd)
+                    block(server.port.number, peerEnd)
                 } finally {
                     serving.cancelAndJoin()
                 }

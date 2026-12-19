@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import android.os.Looper
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
@@ -94,7 +95,7 @@ class MainThreadCancelledReadTests {
                 val flow = server.bindLoopback()
                 val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
                 val client = TcpConnection.allocate()
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 val peer = withTimeout(10.seconds) { accepted.await() }
                 try {
                     cancelledAsBytesArrive(client) { peer.write(bytesOf("first")).fold({ }, { error("$it") }) }
@@ -118,8 +119,7 @@ class MainThreadCancelledReadTests {
                 val client =
                     TcpConnection
                         .connect(
-                            "127.0.0.1",
-                            server.port,
+                            Dial("127.0.0.1", server.port),
                             (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                         ).orReturn {
                             error("no connection: $it")
@@ -144,8 +144,7 @@ class MainThreadCancelledReadTests {
             val client =
                 TcpConnection
                     .connect(
-                        "127.0.0.1",
-                        server.port,
+                        Dial("127.0.0.1", server.port),
                         (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                     ).orReturn {
                         error("no connection: $it")

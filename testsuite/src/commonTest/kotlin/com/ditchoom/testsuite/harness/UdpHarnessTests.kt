@@ -2,6 +2,9 @@
 
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.testkit.fault.FaultSchedule
@@ -70,7 +73,7 @@ class UdpHarnessTests {
             withContext(Dispatchers.Default) {
                 withNetworkHarness {
                     val endpoint = udpEcho()
-                    val channel = UdpSocket.connect(endpoint.host, endpoint.port)
+                    val channel = UdpSocket.connect(Dial.HostPort(Host(endpoint.host), Port(endpoint.port)))
                     try {
                         channel.sendText("hello-udp")
                         assertEquals("hello-udp", channel.recvText(5_000))
@@ -87,7 +90,7 @@ class UdpHarnessTests {
             withContext(Dispatchers.Default) {
                 withNetworkHarness {
                     impairedUdp(FaultSchedule.CLEAN) { relay ->
-                        val channel = UdpSocket.connect(relay.host, relay.port)
+                        val channel = UdpSocket.connect(Dial.HostPort(Host(relay.host), Port(relay.port)))
                         try {
                             channel.sendText("ping")
                             assertEquals("ping", channel.recvText(5_000))
@@ -107,7 +110,7 @@ class UdpHarnessTests {
                     // The relay drops the 1st (0-based) client→server datagram; the echo never sees "m1", so
                     // it can never echo back. The other three cross cleanly.
                     impairedUdp(FaultSchedule { drop(nth = 1) }) { relay ->
-                        val channel = UdpSocket.connect(relay.host, relay.port)
+                        val channel = UdpSocket.connect(Dial.HostPort(Host(relay.host), Port(relay.port)))
                         try {
                             // 30 ms spacing keeps the send order (and thus the unit indices) unambiguous over
                             // loopback, which does not reorder.

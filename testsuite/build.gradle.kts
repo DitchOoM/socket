@@ -79,6 +79,7 @@ kotlin {
         all {
             languageSettings.optIn("com.ditchoom.quic.InternalQuicApi")
             languageSettings.optIn("com.ditchoom.transport.InternalSocketApi")
+            languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi")
             languageSettings.optIn("com.ditchoom.io.InternalIoApi")
         }
         commonMain.dependencies {

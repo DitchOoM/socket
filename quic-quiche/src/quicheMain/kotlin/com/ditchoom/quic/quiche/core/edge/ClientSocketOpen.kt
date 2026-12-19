@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -15,9 +16,8 @@ import com.ditchoom.quic.quiche.core.conn.probing
 import com.ditchoom.quic.quiche.core.loop.RunningLoop
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
-import com.ditchoom.quic.quiche.toPathKey
+import com.ditchoom.quic.quiche.pathKeyAt
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
@@ -55,7 +55,7 @@ internal suspend fun openClientSocket(
                     is FirstPin.Radio -> anyHostFor(ask.peer)
                     is FirstPin.Default -> routeHost(ask, access)
                 }
-            val bind = UdpSocket.resolve(bindHost, 0).toPathKey()
+            val bind = IpAddress(bindHost).pathKeyAt(0)
             openLinkedSocket(running.io, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, pin)
         }
         // The connection follows the device's paths itself: it is opened on the wildcard of the peer's family, with no route probed.

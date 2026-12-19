@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -95,7 +96,7 @@ class ReadBufferSizeBenchmark {
                         .withBufferFactory(
                             counting,
                         ).withIo(IoTuning.Default.withNoDelay().withReadBufferSize(readBufferSize.bytes))
-                val socket = TcpConnection.connect("127.0.0.1", port, config).orReturn { error("no connection: $it") }
+                val socket = TcpConnection.connect(Dial("127.0.0.1", port), config).orReturn { error("no connection: $it") }
                 val mark = TimeSource.Monotonic.markNow()
                 try {
                     loop@ while (true) {

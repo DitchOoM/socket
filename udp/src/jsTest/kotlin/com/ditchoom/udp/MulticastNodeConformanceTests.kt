@@ -1,6 +1,8 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -80,7 +82,7 @@ class MulticastNodeConformanceTests {
     fun interfaceByIndexIsTypedUnsupported() =
         mcTest {
             val ch = bindMc(0)
-            val group = UdpSocket.resolve("239.61.61.61", 9)
+            val group = UdpSocket.resolve(Host("239.61.61.61"), Port(9))
             // Node names interfaces by address, never by index → the precise UnsupportedInterface subtype.
             assertFailsWith<MulticastException.UnsupportedInterface> {
                 ch.joinGroup(MulticastMembership(group, MulticastInterface.ByIndex(1)))
@@ -101,7 +103,7 @@ class MulticastNodeConformanceTests {
             val sender = bindMc(0)
             val got =
                 try {
-                    val group = UdpSocket.resolve("239.59.59.59", port)
+                    val group = UdpSocket.resolve(Host("239.59.59.59"), Port(port))
                     receiver.joinGroup(MulticastMembership(group))
                     sender.setLoopbackEnabled(true)
                     sender.setTimeToLive(1)
@@ -134,7 +136,7 @@ class MulticastNodeConformanceTests {
             val sender = bindMc(0, IpFamily.V6)
             val got =
                 try {
-                    val group = UdpSocket.resolve("ff02::114", port) // unassigned link-local group
+                    val group = UdpSocket.resolve(Host("ff02::114"), Port(port)) // unassigned link-local group
                     receiver.joinGroup(MulticastMembership(group))
                     sender.setLoopbackEnabled(true)
                     sender.setTimeToLive(1)

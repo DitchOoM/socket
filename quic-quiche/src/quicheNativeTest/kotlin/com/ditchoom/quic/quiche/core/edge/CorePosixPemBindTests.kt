@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -79,7 +82,7 @@ class CorePosixPemBindTests {
     @Test
     fun theEntryServesFromInMemoryPem() =
         recordedBlocking {
-            val served = serveOnTheCore(0, "127.0.0.1", identity(), coreTestOptions, BufferPool.io)
+            val served = serveOnTheCore(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), identity(), coreTestOptions, BufferPool.io)
             val serving = assertIs<QuicServe.Serving<CoreListener>>(served)
             try {
                 val client = connectCore(serving.value.port)

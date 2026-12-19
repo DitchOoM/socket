@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
@@ -37,10 +38,7 @@ class WrapNodeErrorTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                    socket.open(
-                        port = 80,
-                        hostname = "this.host.does.not.exist.invalid",
-                    )
+                    socket.open(Dial("this.host.does.not.exist.invalid", 80))
                     socket.close()
                     fail("Should have thrown for invalid hostname")
                 } catch (e: SocketUnknownHostException) {
@@ -58,7 +56,7 @@ class WrapNodeErrorTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
-                    socket.open(port = port, hostname = "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown for connection refused")
                 } catch (e: SocketConnectionException.Refused) {
@@ -85,7 +83,7 @@ class WrapNodeErrorTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             serverReady.lockWithTimeout()
 
             val data = client.readString(deadline = 2.seconds)
@@ -124,7 +122,7 @@ class WrapNodeErrorTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             clientConnected.lockWithTimeout()
             kotlinx.coroutines.delay(200)
 
@@ -155,7 +153,7 @@ class WrapNodeErrorTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-                    socket.open(port = 80, hostname = "10.255.255.1")
+                    socket.open(Dial("10.255.255.1", 80))
                     socket.close()
                     fail("Should have thrown")
                 } catch (e: SocketTimeoutException) {

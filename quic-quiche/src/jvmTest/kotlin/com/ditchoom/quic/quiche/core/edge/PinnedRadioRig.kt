@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.Deadline
@@ -81,7 +82,7 @@ internal suspend fun pinnedConnect(
             mismatch = MismatchResponse.Fail,
             host = RIG_LOOPBACK,
             port = port,
-            serverName = "localhost",
+            identity = Host("localhost"),
             options = options,
             factory = BufferFactory.Default,
             api = loadQuicheApi(),

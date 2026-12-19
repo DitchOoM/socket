@@ -33,7 +33,7 @@ class DescriptorExhaustionNativeTests {
             // descriptor at the limit. Only the connect's socket needs one.
             val closed = PlatformTcpListener.allocate()
             closed.bindLoopback()
-            val port = closed.port()
+            val port = closed.port().number
             closed.close()
             // Warm: a first connect sets up what the platform opens once per process.
             assertIs<SocketConnectionException.Refused>(runCatching { openOrThrow("127.0.0.1", port) }.exceptionOrNull())

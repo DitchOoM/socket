@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.quiche.KeptToken
@@ -144,25 +146,25 @@ internal fun <T> KeptTicket.backIfThrows(block: () -> T): T {
 }
 
 /**
- * The session a client connection to [serverName]:[port] offers. The kept ticket for its server is taken out whatever
+ * The session a client connection to [identity]:[port] offers. The kept ticket for its server is taken out whatever
  * the connection offers, so no ticket goes out twice: it is offered as [QuicResumption.Resume] when the caller offers
  * none of its own, and discarded when the caller does. Never 0-RTT: only a caller's own block writes early data.
  */
 internal fun sessionPlan(
     options: QuicOptions,
-    serverName: String,
-    port: Int,
+    identity: Host,
+    port: Port,
     tokens: ClientTokens = ClientTokens.NotKept,
 ): SessionPlan {
-    val tokenHome = TokenHome.of(tokens, serverName, port, options)
+    val tokenHome = TokenHome.of(tokens, identity, port, options)
     return when (val store = options.sessionStore) {
         is QuicSessionStore.NotKept -> SessionPlan(options.resumption, Taken.NoneTaken, TicketHome.NotKept, tokenHome)
         is QuicSessionStore.InMemory -> {
-            val key = QuicSessionKey.of(serverName, port, options)
+            val key = QuicSessionKey.of(identity, port, options)
             planned(options.resumption, store.memory.take(key), TicketHome.Memory(store.memory, key), tokenHome)
         }
         is QuicSessionStore.Supplied -> {
-            val key = QuicSessionKey.of(serverName, port, options)
+            val key = QuicSessionKey.of(identity, port, options)
             planned(options.resumption, store.cache.take(key), TicketHome.Supplied(store.cache, key), tokenHome)
         }
     }

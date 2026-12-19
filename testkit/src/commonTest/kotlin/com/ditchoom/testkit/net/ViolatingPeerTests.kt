@@ -2,6 +2,8 @@
 
 package com.ditchoom.testkit.net
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -25,7 +27,6 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import com.ditchoom.address.Dial
 
 private fun text(value: String): ReadBuffer {
     val out = BufferFactory.Default.allocate(8.bytes)
@@ -68,7 +69,7 @@ class ViolatingPeerTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default.withNetwork(net)
-            net.violatingServer("peer.test", 9100, config, Toy, Bad, replies = listOf(listOf(text("ok1"))))
+            net.violatingServer("peer.test", Port(9100), config, Toy, Bad, replies = listOf(listOf(text("ok1"))))
             runCurrent()
             val said =
                 connectTcp(Dial("peer.test", 9100), config) {
@@ -87,6 +88,6 @@ class ViolatingPeerTests {
         runTest {
             val net = FakeNetwork(this)
             val config = TransportConfig.Default.withNetwork(net)
-            assertFailsWith<IllegalArgumentException> { net.violatingServer("peer.test", 9101, config, Toy, Stateful) }
+            assertFailsWith<IllegalArgumentException> { net.violatingServer("peer.test", Port(9101), config, Toy, Stateful) }
         }
 }

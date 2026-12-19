@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -36,16 +38,16 @@ internal sealed interface TokenHome {
     ) : TokenHome
 
     companion object {
-        /** The home of a connection to [serverName]:[port] with [options], keyed as its session ticket is. */
+        /** The home of a connection to [identity]:[port] with [options], keyed as its session ticket is. */
         fun of(
             tokens: ClientTokens,
-            serverName: String,
-            port: Int,
+            identity: Host,
+            port: Port,
             options: QuicOptions,
         ): TokenHome =
             when (tokens) {
                 is ClientTokens.NotKept -> NotKept
-                is ClientTokens.Kept -> Memory(tokens.memory, QuicSessionKey.of(serverName, port, options))
+                is ClientTokens.Kept -> Memory(tokens.memory, QuicSessionKey.of(identity, port, options))
             }
     }
 }

@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.retained
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
@@ -220,7 +223,7 @@ class QuicRetainedMemoryTest {
                 idleTimeout = IdleTimeout.After(30.minutes),
             )
         val tls = QuicTlsConfig(certChainPath = certPath("cert.crt"), privKeyPath = certPath("cert.key"))
-        val served = serveQuic(tls, options, port = 0, host = "127.0.0.1")
+        val served = serveQuic(tls, options, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val listener = (served as? QuicServe.Serving)?.value ?: fail("not serving: $served")
         val serving = scope.launch { listener.serve { echoConnection(this) } }
         try {

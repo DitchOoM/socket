@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp.nio
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -14,6 +16,7 @@ import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.JvmTlsHandler
+import com.ditchoom.tcp.TlsSide
 import com.ditchoom.tcp.WriteShutdown
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.localAddressOrNull
@@ -166,16 +169,15 @@ abstract class ByteBufferTcpConnection<T : NetworkChannel>(
     }
 
     protected suspend fun initTls(
-        hostname: String?,
-        port: Int,
+        host: Host,
+        port: Port,
         config: TlsConfig,
         timeout: Duration,
     ) {
         val handler =
             JvmTlsHandler(
                 config = config,
-                hostname = hostname,
-                port = port,
+                side = TlsSide.Client(host, port),
                 rawRead = { room, t -> this.readCiphertext(room, t) },
                 rawWrite = { buf, t -> this.rawSocketWrite(buf, t) },
                 bufferFactory = this.config.bufferFactory,

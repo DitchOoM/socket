@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
@@ -124,8 +126,7 @@ internal object HandshakeRig {
         val client =
             JvmTlsHandler(
                 config = config,
-                hostname = input.host,
-                port = 443,
+                side = TlsSide.Client(Host(input.host), Port(443)),
                 rawRead = { room, _ ->
                     // The room is asked for when bytes are given, as the socket does.
                     val buffer by lazy(LazyThreadSafetyMode.NONE) { room.room() }

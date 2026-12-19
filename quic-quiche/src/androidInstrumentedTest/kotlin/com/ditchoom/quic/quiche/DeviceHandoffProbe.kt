@@ -20,6 +20,7 @@ import android.os.Build
 import android.os.PowerManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
@@ -59,7 +60,6 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StandbyLink
@@ -445,7 +445,7 @@ class DeviceHandoffProbe {
                         // `timeout` bounds the handshake only: the connection's block runs for as long as the walk does.
                         val connected =
                             connectQuicOnCore(
-                                QuicPeer.Named(target.host, target.port),
+                                Dial(target.host, target.port),
                                 options,
                                 TransportConfig.Default.leaked(),
                                 IDLE_TIMEOUT,

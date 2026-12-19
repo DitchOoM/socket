@@ -2,6 +2,7 @@
 
 package com.ditchoom.benchmark.native
 
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -152,7 +153,7 @@ internal suspend fun serveCodecEcho(
     bind: String?,
     port: Int,
 ) {
-    val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), port)).orReturn { error("tcp codec echo not bound: $it") }
+    val tcp = tcpOwner.bindTcp(BindTo.at(IpAddress(bind ?: "::"), Port(port))).orReturn { error("tcp codec echo not bound: $it") }
     tcp.serve {
         val peer = this
         try {

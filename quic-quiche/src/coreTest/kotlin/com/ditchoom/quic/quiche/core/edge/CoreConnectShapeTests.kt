@@ -2,6 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -39,10 +45,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.LocalPort
 
 /**
  * The block forms of [connectQuic] and [bindQuic]: host before port, the ALPN a
@@ -111,7 +113,7 @@ class CoreConnectShapeTests {
     fun aBlockAnsweringAFailureIsTheBlocksValueNotTheConnectsFailure() =
         recordedBlocking {
             bound { port ->
-                val own = Unreachable(ConnectionFailureReason.Refused)
+                val own = Unreachable(ConnectionFailureReason.Refused, Dialed.Target(Dial(LOOPBACK, port)))
                 val answer: Outcome<Unreachable> = connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) { own }
                 assertEquals(own, answer.orReturn { fail("the block's value was flattened into a failure: $it") })
             }
@@ -155,14 +157,14 @@ class CoreConnectShapeTests {
                 val why =
                     bindQuic(
                         Quiche,
-                        BindTo.at(IpAddress(LOOPBACK), port),
+                        BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(port))),
                         ALPN,
                         platformTlsConfig(),
                         options,
                     ) { ran = true }
                         .fold({ fail("bound twice") }, { it })
                 assertFalse(ran)
-                assertEquals(port, assertIs<NotBound>(why).port)
+                assertEquals(BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(port))), assertIs<NotBound>(why).at)
             }
         }
 

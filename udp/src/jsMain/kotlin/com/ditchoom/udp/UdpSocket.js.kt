@@ -1,7 +1,15 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -27,8 +35,7 @@ internal actual val defaultDatagramBufferFactory: BufferFactory = BufferFactory.
 actual object UdpSocket {
     @InternalSocketApi
     actual suspend fun bind(
-        localHost: String?,
-        localPort: Int,
+        at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel {
@@ -36,9 +43,10 @@ actual object UdpSocket {
         // own Node Buffer (copied out in NodeDatagramChannelCore), so there is no staging buffer to size
         // or allocate from an injected factory.
         ensureNode()
-        val host = localHost ?: WILDCARD_V4
+        val localHost = at.hostText()
+        val localPort = at.port.number()
         return createDgramSocket(if (isIpv6(localHost)) UDP6 else UDP4).closedIfSetupFails {
-            awaitBind(this, localPort, localHost) { UdpBindException(host, localPort, nodeBindError(it)) }
+            awaitBind(this, localPort, localHost) { UdpBindException(at, nodeBindError(it)) }
             // Addressed by construction: the wrapper reads socket.address() (non-null once bound) eagerly.
             AddressedNodeDatagramChannel(this)
         }
@@ -46,20 +54,18 @@ actual object UdpSocket {
 
     @InternalSocketApi
     actual suspend fun connect(
-        remoteHost: String,
-        remotePort: Int,
-        localHost: String?,
-        localPort: Int,
+        to: Dial.HostPort,
+        from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): ConnectedDatagramChannel {
         ensureNode()
         // Resolve the peer out of band (numeric literal → no DNS), then pin it as the channel's fixed
         // peer. The socket family follows the resolved remote, so a v6 peer opens a udp6 socket.
-        val peer = resolve(remoteHost, remotePort)
+        val peer = resolve(to.host, to.port)
         return createDgramSocket(if (peer.ip.family == IpFamily.V6) UDP6 else UDP4).closedIfSetupFails {
             // A refusal at the bind step of a connect is a refused connect: typed the same way.
-            awaitBind(this, localPort, localHost) { UdpConnectException(nodeConnectError(it)) }
+            awaitBind(this, from.port.number(), from.hostText()) { UdpConnectException(nodeConnectError(it)) }
             awaitConnect(this, peer.port.number, peer.ip.toString())
             ConnectedNodeDatagramChannel(this, peer)
         }
@@ -67,7 +73,7 @@ actual object UdpSocket {
 
     @InternalSocketApi
     actual suspend fun bindMulticast(
-        port: Int,
+        port: Port,
         family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
@@ -77,15 +83,17 @@ actual object UdpSocket {
         // reuseAddr:true is the multicast-listener arrangement (several receivers share the group port).
         // Bind the wildcard of the family so joined groups on any interface are received.
         return createDgramMulticastSocket(if (v6) UDP6 else UDP4).closedIfSetupFails {
-            awaitBind(this, port, null) { UdpBindException(if (v6) WILDCARD_V6 else WILDCARD_V4, port, nodeBindError(it)) }
+            awaitBind(this, port.number, null) {
+                UdpBindException(BindTo.at(IpAddress(if (v6) WILDCARD_V6 else WILDCARD_V4), port), nodeBindError(it))
+            }
             val base = AddressedNodeDatagramChannel(this)
             MulticastNodeDatagramChannel(this, base, ipv6 = v6)
         }
     }
 
     actual suspend fun resolve(
-        host: String,
-        port: Int,
+        host: Host,
+        port: Port,
     ): SocketAddress {
         ensureNode()
         return NodeSocketAddressResolver.resolve(host, port)
@@ -99,6 +107,32 @@ actual object UdpSocket {
     private const val WILDCARD_V6 = "::"
 
     private fun isIpv6(host: String?): Boolean = host != null && host.contains(':')
+
+    private fun LocalPort.number(): Int =
+        when (this) {
+            LocalPort.Ephemeral -> 0
+            is LocalPort.At -> port.number
+        }
+
+    /** The address text `dgram` binds, or null for the wildcard it picks when given none (IPv4 first, which a dual-stack bind keeps). */
+    private fun BindTo.hostText(): String? =
+        when (val wanted = address) {
+            is BindAddress.AnyAddress ->
+                when (wanted.stack) {
+                    Stack.Dual -> null
+                    Stack.V4Only -> WILDCARD_V4
+                    Stack.V6Only -> WILDCARD_V6
+                }
+            is BindAddress.Loopback ->
+                if (wanted.family ==
+                    IpFamily.V4
+                ) {
+                    IpAddress.LoopbackV4.toString()
+                } else {
+                    IpAddress.LoopbackV6.toString()
+                }
+            is BindAddress.At -> wanted.address.toString()
+        }
 
     private fun ensureNode() {
         if (!isNode()) throw UnsupportedOperationException("UDP is not supported in the browser")

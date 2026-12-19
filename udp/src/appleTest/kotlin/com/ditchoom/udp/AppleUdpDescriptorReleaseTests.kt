@@ -1,5 +1,9 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -20,10 +24,10 @@ class AppleUdpDescriptorReleaseTests {
     @Test
     fun aConnectedChannelClosedReleasesItsDescriptor() =
         runBlocking {
-            val server = UdpSocket.bind("127.0.0.1", 0)
+            val server = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
                 assertReleased("udp connect, close") {
-                    val client = UdpSocket.connect("127.0.0.1", server.localAddress.port.number)
+                    val client = UdpSocket.connect(Dial("127.0.0.1", server.localAddress.port.number))
                     client.close()
                 }
             } finally {
@@ -34,10 +38,10 @@ class AppleUdpDescriptorReleaseTests {
     @Test
     fun aConnectedChannelClosedUnderAPendingReceiveReleasesItsDescriptor() =
         runBlocking {
-            val server = UdpSocket.bind("127.0.0.1", 0)
+            val server = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
                 assertReleased("udp close under pending receive") {
-                    val client = UdpSocket.connect("127.0.0.1", server.localAddress.port.number)
+                    val client = UdpSocket.connect(Dial("127.0.0.1", server.localAddress.port.number))
                     val receiving = async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { client.receive() }
                     delay(2.milliseconds)
                     client.close()

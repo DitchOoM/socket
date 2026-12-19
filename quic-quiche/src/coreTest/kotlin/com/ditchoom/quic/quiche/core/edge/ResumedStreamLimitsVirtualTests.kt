@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification
@@ -42,12 +44,12 @@ class ResumedStreamLimitsVirtualTests {
     fun aClientResumedFromTheDefaultStoreWaitsAtTheLimitTheServerItReachedGrants() =
         VirtualPair.with(options(uni = 100)) { pair ->
             pair.runUntil { pair.client.connection.sessionTicket.value is QuicSessionTicketState.Issued }
-            val firstKey = QuicSessionKey.of("localhost", pair.server.port, options(uni = 1))
+            val firstKey = QuicSessionKey.of(Host("localhost"), Port(pair.server.port), options(uni = 1))
             pair.restartServer(options(uni = 1))
             // The new server took another port: the ticket is moved to its key, as when the system hands a later
             // server the port an earlier one had.
             val ticket = assertIs<QuicSessionTicketState.Issued>(QuicSessionMemory.Process.take(firstKey)).ticket
-            QuicSessionMemory.Process.keep(QuicSessionKey.of("localhost", pair.server.port, options(uni = 1)), ticket)
+            QuicSessionMemory.Process.keep(QuicSessionKey.of(Host("localhost"), Port(pair.server.port), options(uni = 1)), ticket)
             val client = pair.reconnect(options(uni = 1)).connection
             pair.runUntil { client.state.value is com.ditchoom.quic.quiche.core.edge.ConnectionPhase.Established }
             pair.runFor(pair.oneWay * 4)

@@ -1,5 +1,12 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.Stack
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.wrapNodeBuffer
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -7,6 +14,7 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ListenerNotBound
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SSLSocketException
@@ -42,10 +50,31 @@ internal class NodeTcpListener(
     private val untaken = mutableSetOf<Socket>()
 
     override suspend fun bind(
-        port: Int,
-        host: String?,
-        backlog: Int,
+        at: BindTo,
+        backlog: Backlog,
     ): Flow<TcpConnection> {
+        val port =
+            when (val wanted = at.port) {
+                LocalPort.Ephemeral -> 0
+                is LocalPort.At -> wanted.port.number
+            }
+        // Node binds every address when it is given none: the dual-stack wildcard; the rest name their one address.
+        val host: String? =
+            when (val wanted = at.address) {
+                is BindAddress.AnyAddress ->
+                    when (wanted.stack) {
+                        Stack.Dual -> null
+                        Stack.V4Only -> "0.0.0.0"
+                        Stack.V6Only -> "::"
+                    }
+                is BindAddress.Loopback -> if (wanted.family == IpFamily.V4) "127.0.0.1" else "::1"
+                is BindAddress.At -> wanted.address.toString()
+            }
+        val queued =
+            when (backlog) {
+                Backlog.OsDefault -> 0
+                is Backlog.AtMost -> backlog.connections
+            }
         val tlsConfig = config.serverTls
         // Found unusable here, at bind: an identity Node cannot read never reaches a connection.
         val server = if (tlsConfig == null) halfOpenServer() else tlsServer(NodeServerTls.options(tlsConfig, config.connectTimeout))
@@ -53,7 +82,7 @@ internal class NodeTcpListener(
         val accepted = if (tlsConfig == null) "connection" else "secureConnection"
         if (tlsConfig != null) trackHandshakes(server, tlsConfig)
         // Node accepts without limit; what waits for a collector is bounded by the backlog asked for, as the kernel's queue is.
-        val waitingLimit = if (backlog > 0) backlog else DEFAULT_BACKLOG
+        val waitingLimit = if (queued > 0) queued else DEFAULT_BACKLOG
         // First of the listeners: a collector's, if one runs, takes the connection back out.
         server.on<Socket>(accepted) { clientSocket ->
             if (collectors == 0 && untaken.size >= waitingLimit) {
@@ -95,7 +124,7 @@ internal class NodeTcpListener(
 
         try {
             if (port > 0) requirePortNotHeldElsewhere(port)
-            server.listenSuspend(port, host, backlog)
+            server.listenSuspend(port, host, queued)
         } catch (e: Throwable) {
             server.removeAllListeners()
             server.unref()
@@ -162,7 +191,7 @@ internal class NodeTcpListener(
             clientSocket.removeAllListeners()
             clientSocket.on("error") { _ -> }
             nodeSocket.hadTransmissionError = true
-            nodeSocket.endIncoming(wrapNodeError(e, null))
+            nodeSocket.endIncoming(wrapNodeError(e, WhileDialing.Not))
             nodeSocket.isClosed = true
         }
         // A flow already ending takes no more: this connection is closed alone, not thrown from Node's event loop.
@@ -232,12 +261,12 @@ internal class NodeTcpListener(
         socket.removeAllListeners()
         socket.on("error") { _ -> }
         socket.destroy()
-        config.watch.tell { HandshakeRefused(remote, failure, Where.Server(port())) }
+        config.watch.tell { HandshakeRefused(remote, failure, Where.Server(port().number)) }
     }
 
     override fun isListening() = server?.listening ?: false
 
-    override fun port() = server?.address()?.port ?: -1
+    override fun port(): Port = server?.address()?.port?.let { Port(it) } ?: throw ListenerNotBound()
 
     /**
      * Stops listening. The connections it accepted go on with their owners. It does not wait for them: Node's own `close` event

@@ -2,6 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
@@ -61,7 +64,7 @@ internal suspend fun OnSetupLane.connectOnLane(
     host: String,
     peerHost: String,
     port: Int,
-    serverName: String,
+    identity: Host,
     options: QuicOptions,
     datagramSize: DatagramSize,
     factory: BufferFactory,
@@ -89,7 +92,8 @@ internal suspend fun OnSetupLane.connectOnLane(
     var setup: ClientSetup = ClientSetup.Unstarted(memory)
     try {
         val keyLogDirectory = keyLogDirectory()
-        val peer = UdpSocket.resolve(peerHost, port)
+        val serverName = identity.certificateHost
+        val peer = UdpSocket.resolve(Host.Literal(IpAddress(peerHost)), Port(port))
         val peerKey = peer.toPathKey()
         val codec = SocketAddressCodec(hostSockAddrLayout)
         val route = UdpSocketChannelFactory(peer, codec, factory, factory, MAX_DATAGRAM, LocalEndpointSupport.Bindable)
@@ -151,7 +155,7 @@ internal suspend fun OnSetupLane.connectOnLane(
             }
         val quiche = QuicheConnRef(api, handle)
         setup = ClientSetup.Connected(encoded, quiche)
-        val plan = sessionPlan(options, serverName, port, tokens)
+        val plan = sessionPlan(options, identity, Port(port), tokens)
         val planned = offerPlanned(quiche, plan, factory)
         val offer = planned.offer
         val scope = CoroutineScope(SupervisorJob())

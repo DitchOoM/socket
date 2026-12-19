@@ -2,6 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -29,7 +34,6 @@ import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * The TLS server against the TLS client, measured as a 2x2: this library's server or a JSSE blocking server, with this
@@ -86,13 +90,12 @@ class ServerTlsPerfTest {
                 val bound =
                     TcpListener
                         .bind(
-                            0,
+                            BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
                             TransportConfig.Default.withServerTls(TlsServerConfig.of(testServerIdentity())).withNoDelay(),
-                            "127.0.0.1",
-                            1024,
+                            Backlog.AtMost(1024),
                         ).orReturn { error("not bound: $it") }
                 val serving = scope.launch(Dispatchers.Default) { bound.serve { echoUntilEnd() } }
-                Running(bound.port) {
+                Running(bound.port.number) {
                     serving.cancel()
                     bound.stopAccepting()
                 }

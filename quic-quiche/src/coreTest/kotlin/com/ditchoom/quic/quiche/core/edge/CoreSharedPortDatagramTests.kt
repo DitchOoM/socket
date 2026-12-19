@@ -2,6 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
@@ -31,13 +35,18 @@ class CoreSharedPortDatagramTests {
         recordedBlocking {
             val on = coreTestOptions.copy(datagrams = DatagramSupport.Enabled(), sessionStore = QuicSessionStore.NotKept)
             withCoreServer(options = on, onConnection = { echoAll(it.datagramChannel()) }) { server ->
-                val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+                val shared =
+                    UdpSocket
+                        .bind(
+                            BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                            bufferFactory = leakedMemory(),
+                        ).demultiplex(this)
                 try {
                     val client =
                         coreConnect(
                             host = LOOPBACK,
                             port = server.port,
-                            serverName = "localhost",
+                            identity = Host("localhost"),
                             options = on,
                             factory = leakedMemory(),
                             api = platformQuicheApi(),

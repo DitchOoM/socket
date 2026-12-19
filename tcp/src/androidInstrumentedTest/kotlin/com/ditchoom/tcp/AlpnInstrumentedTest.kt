@@ -5,6 +5,7 @@ package com.ditchoom.tcp
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.skip.SkipReason
@@ -46,9 +47,13 @@ class AlpnInstrumentedTest {
             }
             val tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http2))
             val socket =
-                TcpConnection.connect(host, port, (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)).orReturn {
-                    error("no connection: $it")
-                }
+                TcpConnection
+                    .connect(
+                        Dial(host, port),
+                        (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls),
+                    ).orReturn {
+                        error("no connection: $it")
+                    }
             try {
                 assertEquals(
                     "API ${Build.VERSION.SDK_INT}",

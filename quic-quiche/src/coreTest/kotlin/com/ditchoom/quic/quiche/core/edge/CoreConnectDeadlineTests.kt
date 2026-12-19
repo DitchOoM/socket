@@ -1,16 +1,20 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicHandshakeReached
 import com.ditchoom.quic.QuicListener
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
@@ -38,7 +42,13 @@ class CoreConnectDeadlineTests {
     @Test
     fun aServerCheckThatOutlastsTheTimeoutEndsAsAHandshakePastItsDeadline() =
         recordedBlocking {
-            val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
+            val served =
+                serveQuicOnCore(
+                    BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                    platformTlsConfig(),
+                    coreTestOptions,
+                    memory = leakedMemory(),
+                )
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             // The server holds each connection, so nothing but the client's own check can end it.
             val serving = launch { listener.serve { awaitEnd() } }
@@ -61,14 +71,14 @@ class CoreConnectDeadlineTests {
             val silent = TransportConfig.Default.leaked().withNameResolution(NameResolution.Via(HostResolver { awaitCancellation() }))
             val started = TimeSource.Monotonic.markNow()
             val connect =
-                withTimeout(HANG_GUARD) { connectQuicOnCore(QuicPeer.Named("never.invalid", 443), coreTestOptions, silent, TIMEOUT) }
+                withTimeout(HANG_GUARD) { connectQuicOnCore(Dial("never.invalid", 443), coreTestOptions, silent, TIMEOUT) }
             val took = started.elapsedNow()
             val neverSent = assertIs<QuicConnectionEnd.Lifecycle.NeverSent>(assertIs<QuicConnect.Failed>(connect).end)
             assertEquals(QuicPreSendHold.ResolvingName, neverSent.held, "the name never resolved")
             assertTrue(took < TIMEOUT + SLACK, "the connect ended within its $TIMEOUT: it took $took")
         }
 
-    private fun peerAt(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), port)), "localhost")
+    private fun peerAt(port: Int) = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost")
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

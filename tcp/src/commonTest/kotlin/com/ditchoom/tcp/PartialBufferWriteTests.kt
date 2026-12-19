@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -58,7 +59,7 @@ class PartialBufferWriteTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
 
             // Allocate a 256-byte buffer and write 14 bytes into offsets [8, 22), matching the
             // websocket frame encoder's reserved-prefix layout.
@@ -113,7 +114,7 @@ class PartialBufferWriteTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
 
             // Two sequential sub-window writes from the same backing buffer — catches the case
             // where send ignores position on every call (would duplicate the first window).

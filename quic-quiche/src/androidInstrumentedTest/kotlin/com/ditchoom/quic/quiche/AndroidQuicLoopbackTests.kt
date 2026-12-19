@@ -1,6 +1,8 @@
 package com.ditchoom.quic.quiche
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions
@@ -58,7 +60,7 @@ class AndroidQuicLoopbackTests {
             assumeLoopbackAliasBindable()
             skipOnMissingNativeLib(AndroidQuicLoopbackTests::class) {
                 withTimeout(20.seconds) {
-                    val alias = UdpSocket.resolve("127.0.0.2", 0).toPathKey()
+                    val alias = UdpSocket.resolve(Host("127.0.0.2"), Port(1)).toPathKey().copy(port = 0)
                     val echo =
                         withEchoListener("0.0.0.0", AndroidTestCerts.tlsConfig, testQuicOptions) { port ->
                             echoAcrossAMove("127.0.0.1", port, testQuicOptions) { alias }

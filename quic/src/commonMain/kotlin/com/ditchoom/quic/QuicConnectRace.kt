@@ -2,7 +2,10 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.outcome.Failure
 import com.ditchoom.transport.AttemptResult
 import com.ditchoom.transport.AttemptVerdict
@@ -13,8 +16,8 @@ import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.attemptLog
-import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.connectRace
+import com.ditchoom.transport.endpointsOf
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
@@ -25,40 +28,50 @@ import kotlinx.coroutines.isActive
 )
 
 /**
- * Connects to this peer by racing its candidate endpoints with [attempt], keeping the first that answers. [close]
- * releases a connection that answered after the race was decided. A [QuicPeer.Named] is resolved through
- * [TransportConfig.nameResolution]; candidates are paced by [TransportConfig.connectPacing], RFC 8305 section 5
+ * Connects to this dial by racing its endpoints with [attempt], keeping the first that answers. [close]
+ * releases a connection that answered after the race was decided. A [Dial.HostPort] is resolved through
+ * [TransportConfig.nameResolution]; the [Dial.Endpoints] given are dialed as they are; they are paced by [TransportConfig.connectPacing], RFC 8305 section 5
  * staggered by default. A failure ends the race when [quicConnectVerdict] calls it fatal.
  *
  * [attempt] connects to exactly one endpoint, and a failure or a cancellation of it must leave nothing behind.
  */
-@InternalQuicApi suspend fun <C> QuicPeer.raceCandidates(
+@InternalQuicApi suspend fun <C> Dial.raceCandidates(
     transport: TransportConfig,
     close: suspend (C) -> Unit,
-    attempt: suspend (QuicCandidate) -> C,
+    attempt: suspend (SocketAddress) -> C,
+): QuicRacedConnect<C> = raceEndpoints(this, transport.nameResolution.endpointsOf(this), transport, close, attempt)
+
+/**
+ * [Dial.raceCandidates] over the [candidates] the caller already resolved for [to]: each is dialed on its own and a failure
+ * names it as an endpoint of [to].
+ */
+@InternalQuicApi suspend fun <C> raceEndpoints(
+    to: Dial,
+    candidates: List<SocketAddress>,
+    transport: TransportConfig,
+    close: suspend (C) -> Unit,
+    attempt: suspend (SocketAddress) -> C,
 ): QuicRacedConnect<C> {
-    val candidates =
-        when (this) {
-            is QuicPeer.Named -> transport.nameResolution.candidatesFor(hostname).map { QuicCandidate(it, port) }
-            is QuicPeer.Candidates -> endpoints
-        }
     if (candidates.size == 1) {
         // Not a race, and not run as one: a pacer and an exhaustion collector would decide what is decided.
         val only = candidates.single()
         val log = currentCoroutineContext().attemptLog()
-        val slot = Slot(0, only)
+        val slot = Slot(0, only, Dialed.Endpoint(only, to))
         log.started(slot)
         val connection =
             try {
                 attempt(only)
             } catch (e: Throwable) {
-                log.ended(slot, if (currentCoroutineContext().isActive) SocketEvents.lost(attemptFailure(e)) else AttemptResult.Cancelled)
+                log.ended(
+                    slot,
+                    if (currentCoroutineContext().isActive) SocketEvents.lost(attemptFailure(e, slot.dialed)) else AttemptResult.Cancelled,
+                )
                 throw e
             }
         log.ended(slot, AttemptResult.Won)
         return QuicRacedConnect(connection, QuicCandidateRace.Unopposed(only))
     }
-    return race(candidates, transport, close, attempt)
+    return race(candidates, to, transport, close, attempt)
 }
 
 /**
@@ -140,17 +153,21 @@ private fun QuicError.isAboutThePeersIdentity(): Boolean = this is QuicError.Cry
 @OptIn(InternalSocketApi::class)
 private data class Slot(
     val index: Int,
-    val endpoint: QuicCandidate,
+    val endpoint: SocketAddress,
+    val dialed: Dialed,
 ) : DialTarget {
-    override val dialAddress: IpAddress get() = endpoint.address
-    override val dialPort: Int get() = endpoint.port
+    override val dialAddress: IpAddress get() = endpoint.ip
+    override val dialPort: Int get() = endpoint.port.number
 }
 
 /** What a failed attempt that threw [e] is to an observer. */
-private fun attemptFailure(e: Throwable): Failure =
+private fun attemptFailure(
+    e: Throwable,
+    dialed: Dialed,
+): Failure =
     when (e) {
-        is QuicCloseException -> e.end.dialFailure(emptyList())
-        else -> Unreachable(ConnectionFailureReason.Unknown(e.toString()))
+        is QuicCloseException -> e.end.dialFailure(emptyList(), dialed)
+        else -> Unreachable(ConnectionFailureReason.Unknown(e.toString()), dialed)
     }
 
 /** One candidate's attempt, carrying the slot it has to report its own fate into. */
@@ -165,39 +182,41 @@ private class Attempted<C>(
  * endpoint; [at] is the one place the two are joined.
  */
 private sealed interface Fate {
-    fun at(endpoint: QuicCandidate): QuicCandidateLoss
+    fun at(endpoint: SocketAddress): QuicCandidateLoss
 
     data object NeverAttempted : Fate {
-        override fun at(endpoint: QuicCandidate) = QuicCandidateLoss.NeverAttempted(endpoint)
+        override fun at(endpoint: SocketAddress) = QuicCandidateLoss.NeverAttempted(endpoint)
     }
 
     data object Abandoned : Fate {
-        override fun at(endpoint: QuicCandidate) = QuicCandidateLoss.Abandoned(endpoint)
+        override fun at(endpoint: SocketAddress) = QuicCandidateLoss.Abandoned(endpoint)
     }
 
     data object ClosedAsLate : Fate {
-        override fun at(endpoint: QuicCandidate) = QuicCandidateLoss.ClosedAsLate(endpoint)
+        override fun at(endpoint: SocketAddress) = QuicCandidateLoss.ClosedAsLate(endpoint)
     }
 
     data class HandshakeFailed(
         val error: Throwable,
     ) : Fate {
-        override fun at(endpoint: QuicCandidate) = QuicCandidateLoss.HandshakeFailed(endpoint, error)
+        override fun at(endpoint: SocketAddress) = QuicCandidateLoss.HandshakeFailed(endpoint, error)
     }
 }
 
 private suspend fun <C> race(
-    candidates: List<QuicCandidate>,
+    candidates: List<SocketAddress>,
+    to: Dial,
     transport: TransportConfig,
     close: suspend (C) -> Unit,
-    attempt: suspend (QuicCandidate) -> C,
+    attempt: suspend (SocketAddress) -> C,
 ): QuicRacedConnect<C> {
     // One slot per candidate, written only by that candidate's own attempt and read only after the race has joined
     // every attempt: no slot two coroutines can disagree about.
     val fates = MutableList<Fate>(candidates.size) { Fate.NeverAttempted }
     val winner =
         connectRace(
-            candidates = candidates.mapIndexed(::Slot),
+            candidates = candidates.mapIndexed { index, endpoint -> Slot(index, endpoint, Dialed.Endpoint(endpoint, to)) },
+            dialedOf = { it.dialed },
             pacing = transport.connectPacing,
             verdict = ::quicConnectVerdict,
             close = { late: Attempted<C> ->

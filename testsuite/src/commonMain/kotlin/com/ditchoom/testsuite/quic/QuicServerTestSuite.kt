@@ -2,7 +2,13 @@
 
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.Utf8
@@ -19,7 +25,6 @@ import com.ditchoom.quic.Gone
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicAppErrorCode
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
@@ -77,8 +82,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
 
 /**
  * Shared QUIC server test suite, on the public `QuicListener.bind` / `QuicConnection.connect` entry points. Each platform extends this
@@ -286,7 +289,7 @@ abstract class QuicServerTestSuite {
     fun sharedPort_quicAndANonQuicProtocolCoexist() =
         runQuicTest {
             wrapTestBody {
-                val socket = UdpSocket.bind(localHost = "127.0.0.1")
+                val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 val mux = socket.demultiplex(this)
                 val port = mux.localAddress.port.number
 
@@ -311,7 +314,7 @@ abstract class QuicServerTestSuite {
                     launch {
                         connectionScope {
                             val listener =
-                                bindQuic(Quiche, BindTo.anyAddress(mux.quic), Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
+                                bindQuic(Quiche, mux.quic, Alpn("shared-port"), testTlsConfig(), serverOptions).getOrElse {
                                     throw AssertionError("not served: $it")
                                 }
                             val serving = launch { listener.serve { handleStreams { replyTagged(this, "quic") } } }
@@ -323,7 +326,7 @@ abstract class QuicServerTestSuite {
                 listenerHeld.await()
                 try {
                     // A STUN-shaped probe from an unrelated socket to the shared port.
-                    val prober = UdpSocket.connect("127.0.0.1", port, localHost = "127.0.0.1")
+                    val prober = UdpSocket.connect(Dial("127.0.0.1", port), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                     try {
                         prober.send(stunProbe())
                         assertEquals(
@@ -375,7 +378,7 @@ abstract class QuicServerTestSuite {
                     val serving = launch { listener.serve { handleStreams { replyTagged(this, "quic") } } }
 
                     // The client's own port, bound and demultiplexed by something that is not QUIC.
-                    val mux = UdpSocket.bind(localHost = "127.0.0.1").demultiplex(this)
+                    val mux = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).demultiplex(this)
                     val seen = Channel<MultiplexedProtocol.NonQuic>(Channel.UNLIMITED)
                     val media =
                         launch {
@@ -388,11 +391,11 @@ abstract class QuicServerTestSuite {
                         // 127.0.0.1 rather than "localhost": the shared adapter matches each datagram's source against
                         // the peer, and a name that resolved to ::1 while the server bound 127.0.0.1 would look like a
                         // hang rather than a mismatch.
-                        val peer = QuicCandidate(IpAddress("127.0.0.1"), listener.port)
+                        val peer = SocketAddress(IpAddress("127.0.0.1"), Port(listener.port))
                         val reply =
                             connectionScope {
                                 val connection =
-                                    connectQuic(Quiche, Dial(mux.quic, peer), "localhost", Alpn("client-shared"), options, 10.seconds)
+                                    connectQuic(Quiche, mux.quic, peer, Host("localhost"), Alpn("client-shared"), options, 10.seconds)
                                         .getOrElse { throw AssertionError("not connected over the shared branch: $it") }
                                 try {
                                     pingOn(connection)
@@ -404,7 +407,11 @@ abstract class QuicServerTestSuite {
 
                         // The port is still shared: a non-QUIC datagram addressed to it reaches the media branch rather
                         // than being swallowed by the QUIC connection that was on the same port.
-                        val prober = UdpSocket.connect("127.0.0.1", mux.localAddress.port.number, localHost = "127.0.0.1")
+                        val prober =
+                            UdpSocket.connect(
+                                Dial("127.0.0.1", mux.localAddress.port.number),
+                                BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                            )
                         try {
                             prober.send(stunProbe())
                             assertEquals(
@@ -477,16 +484,17 @@ abstract class QuicServerTestSuite {
                     val serving = launch { listener.serve { handleStreams { replyTagged(this, "reply") } } }
                     try {
                         for ((client, dialled) in dials) {
-                            val socket = SourceRecordingChannel(UdpSocket.bind(localHost = client))
+                            val socket = SourceRecordingChannel(UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral)))
                             try {
-                                val peer = QuicCandidate(IpAddress(dialled), listener.port)
+                                val peer = SocketAddress(IpAddress(dialled), Port(listener.port))
                                 val reply =
                                     connectionScope {
                                         val connection =
                                             connectQuic(
                                                 Quiche,
-                                                Dial(socket, peer),
-                                                "localhost",
+                                                socket,
+                                                peer,
+                                                Host("localhost"),
                                                 TEST_ALPN,
                                                 testQuicOptions,
                                                 5.seconds.scaled,
@@ -532,11 +540,11 @@ abstract class QuicServerTestSuite {
         client: String,
         dialled: String,
     ): PairProbe {
-        val server = UdpSocket.bind(localHost = dialled)
-        val sender = UdpSocket.bind(localHost = client)
+        val server = UdpSocket.bind(BindTo.at(IpAddress(dialled), LocalPort.Ephemeral))
+        val sender = UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral))
         try {
             try {
-                sender.send(probePayload(), UdpSocket.resolve(dialled, server.localAddress.port.number))
+                sender.send(probePayload(), UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)))
             } catch (e: Exception) {
                 return PairProbe.NotCarried("the send to $dialled failed: $e")
             }

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
@@ -98,7 +99,7 @@ class CoreSetupLaneTests {
             mismatch = MismatchResponse.Fail,
             host = "127.0.0.1",
             port = port,
-            serverName = "localhost",
+            identity = Host("localhost"),
             options = coreTestOptions,
             factory = leakedMemory(),
             api = platformQuicheApi(),

@@ -2,6 +2,12 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
@@ -94,30 +100,26 @@ internal open class UdpSocketChannelFactory(
      * while a wildcard-bound primary socket reaches it looking healthy.
      */
     internal suspend fun openPrimaryChannel(): ConnectedDatagramChannel =
-        openChannel.open(peer.ip.toString(), peer.port.number, bindHostFor(null), 0, receiveBufferSize, recvBufferFactory)
+        openChannel.open(Dial.HostPort(Host.Literal(peer.ip), peer.port), bindFor(), receiveBufferSize, recvBufferFactory)
 
     /**
-     * The local host every socket this factory opens binds: [localHost] when the caller named one, and
-     * otherwise whatever [routeSourceAddress] answers — never the wildcard because something failed.
+     * Where every socket this factory opens binds: whatever [routeSourceAddress] answers — never the wildcard because something failed.
      *
      * One function for the primary path and every migration path, because the question is the same one
      * and two copies of it drift apart.
      *
-     * A caller that named a source gets exactly that, unchanged, and no probe is taken on its behalf.
      * Exhaustive on purpose: the three answers demand opposite handling — a `null` shared between "the
      * probe failed" and "this platform names the endpoint itself" would send the failure down the
      * unnamed-bind branch. A new member must state its own answer here rather than inherit one.
      */
-    protected suspend fun bindHostFor(localHost: String?): String? {
-        if (localHost != null) return localHost
-        return when (val source = routeSourceAddress()) {
-            is RouteSource.Resolved -> source.host
+    protected suspend fun bindFor(): BindTo =
+        when (val source = routeSourceAddress()) {
+            is RouteSource.Resolved -> BindTo.at(IpAddress(source.host), LocalPort.Ephemeral)
             // The platform picks; there is no source to name and asking for one is meaningless.
-            RouteSource.PlatformAssigned -> null
+            RouteSource.PlatformAssigned -> BindTo.Ephemeral
             // Fail the open. See [UnresolvedRouteSourceException] for why this is not a fallback.
             is RouteSource.Unresolved -> throw UnresolvedRouteSourceException(source.reason)
         }
-    }
 
     /**
      * What source address the routing table would choose for [peer] — as a [RouteSource], which says
@@ -197,10 +199,8 @@ internal open class UdpSocketChannelFactory(
             try {
                 probe =
                     openChannel.open(
-                        peer.ip.toString(),
-                        RouteProbePort.next(avoiding = peer.port.number).number,
-                        null,
-                        0,
+                        Dial.HostPort(Host.Literal(peer.ip), RouteProbePort.next(avoiding = peer.port.number).number.let { Port(it) }),
+                        BindTo.Ephemeral,
                         receiveBufferSize,
                         recvBufferFactory,
                     )
@@ -294,10 +294,8 @@ private fun namesNoInterface(host: String): Boolean = host.all { it == '0' || it
  */
 internal fun interface ConnectedUdpOpener {
     suspend fun open(
-        remoteHost: String,
-        remotePort: Int,
-        localHost: String?,
-        localPort: Int,
+        to: Dial.HostPort,
+        from: BindTo,
         receiveBufferSize: Int,
         bufferFactory: BufferFactory,
     ): ConnectedDatagramChannel
@@ -305,8 +303,8 @@ internal fun interface ConnectedUdpOpener {
     companion object {
         /** The real thing: the platform's `UdpSocket.connect` actual. */
         val Platform: ConnectedUdpOpener =
-            ConnectedUdpOpener { remoteHost, remotePort, localHost, localPort, receiveBufferSize, bufferFactory ->
-                UdpSocket.connect(remoteHost, remotePort, localHost, localPort, receiveBufferSize.bytes, bufferFactory)
+            ConnectedUdpOpener { to, from, receiveBufferSize, bufferFactory ->
+                UdpSocket.connect(to, from, receiveBufferSize.bytes, bufferFactory)
             }
     }
 }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -55,8 +56,7 @@ class PlainCloseKeepsOwedDataTests {
                 val client =
                     TcpConnection
                         .connect(
-                            "127.0.0.1",
-                            listener.localPort,
+                            Dial("127.0.0.1", listener.localPort),
                             TransportConfig.Default.withSendBudget(SendBudget(highBytes = 64 shl 20, lowBytes = 16 shl 20)),
                         ).fold({ it }, { why -> error("no connection: $why") })
                 val peer = withTimeout(HANG_GUARD) { accepting.await() }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.write
 import com.ditchoom.tcp.RawTlsPeer.Seen
@@ -81,7 +82,7 @@ class CloseLosesNothingTests {
                 val accepting = async(Dispatchers.IO) { listener.accept() }
                 val client =
                     TcpConnection
-                        .connect("127.0.0.1", listener.localPort, TransportConfig.Default)
+                        .connect(Dial("127.0.0.1", listener.localPort), TransportConfig.Default)
                         .fold({ it }, { why -> error("no connection: $why") })
                 withContext(Dispatchers.IO) {
                     val peer = withTimeout(HANG_GUARD) { accepting.await() }
@@ -125,8 +126,10 @@ class CloseLosesNothingTests {
                 val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
                 val client =
                     TcpConnection
-                        .connect("127.0.0.1", peer.port, TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
-                        .fold({ it }, { why -> error("no connection: $why") })
+                        .connect(
+                            Dial("127.0.0.1", peer.port),
+                            TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure),
+                        ).fold({ it }, { why -> error("no connection: $why") })
                 withTimeout(HANG_GUARD) { handshaking.await() }
                 withContext(Dispatchers.IO) {
                     peer.sendData(UNREAD)
@@ -191,7 +194,7 @@ class CloseLosesNothingTests {
                 val accepting = async(Dispatchers.IO) { listener.accept() }
                 val client =
                     TcpConnection
-                        .connect("127.0.0.1", listener.localPort, TransportConfig.Default)
+                        .connect(Dial("127.0.0.1", listener.localPort), TransportConfig.Default)
                         .fold({ it }, { why -> error("no connection: $why") })
                 val channel = (client as SeatTcpConnection).nioChannel
                 withContext(Dispatchers.IO) {
@@ -246,8 +249,10 @@ class CloseLosesNothingTests {
                 val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
                 val client =
                     TcpConnection
-                        .connect("127.0.0.1", peer.port, TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
-                        .fold({ it }, { why -> error("no connection: $why") })
+                        .connect(
+                            Dial("127.0.0.1", peer.port),
+                            TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure),
+                        ).fold({ it }, { why -> error("no connection: $why") })
                 withTimeout(HANG_GUARD) { handshaking.await() }
                 val channel = (client as SeatTcpConnection).nioChannel
                 withContext(Dispatchers.IO) {

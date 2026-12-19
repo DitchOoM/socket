@@ -1,6 +1,10 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -50,8 +54,7 @@ internal expect val defaultDatagramBufferFactory: BufferFactory
 @ExperimentalDatagramApi
 expect object UdpSocket {
     /**
-     * Open an **addressed** UDP channel bound to [localHost]:[localPort]. A `null` [localHost] binds
-     * the wildcard address; a [localPort] of `0` picks an ephemeral port. Every send names its
+     * Open an **addressed** UDP channel bound at [at]: [BindTo.Ephemeral] binds the wildcard address on a port the system picks. Every send names its
      * destination, and the channel's `localAddress` is plainly non-null — bind fails fast (before any
      * channel is constructed) if the platform cannot report the bound address via getsockname.
      *
@@ -69,32 +72,28 @@ expect object UdpSocket {
      */
     @InternalSocketApi
     suspend fun bind(
-        localHost: String? = null,
-        localPort: Int = 0,
+        at: BindTo = BindTo.Ephemeral,
         receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     ): AddressedDatagramChannel
 
     /**
-     * Open a **connected** UDP channel to [remoteHost]:[remotePort] (resolved via [resolve]), bound to
-     * [localHost]:[localPort]. `send(payload)` then targets the fixed peer — the connected refinement
+     * Open a **connected** UDP channel to [to] (resolved via [resolve]), bound at [from] ([BindTo.Ephemeral] leaves the local end to the kernel). `send(payload)` then targets the fixed peer — the connected refinement
      * has no destination parameter at all — and only datagrams from that peer are received. The
      * channel's `localAddress` is the typed maybe-known [com.ditchoom.transport.LocalAddress].
      * [receiveBufferSize] and [bufferFactory] behave as in [bind].
      */
     @InternalSocketApi
     suspend fun connect(
-        remoteHost: String,
-        remotePort: Int,
-        localHost: String? = null,
-        localPort: Int = 0,
+        to: Dial.HostPort,
+        from: BindTo = BindTo.Ephemeral,
         receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     ): ConnectedDatagramChannel
 
     /**
-     * Open a **multicast-capable** UDP channel bound to the wildcard address of [family] on [port] (`0`
-     * picks an ephemeral port, but a multicast receiver almost always binds the group's well-known port).
+     * Open a **multicast-capable** UDP channel bound to the wildcard address of [family] on [port] (a multicast receiver
+     * binds the group's well-known port).
      * The returned [MulticastDatagramChannel] is bound and configured but **not yet joined to any group** —
      * call [MulticastDatagramChannel.joinGroup] to start receiving one. Sending to a group is an ordinary
      * `send(payload, to = groupAddress)`.
@@ -108,19 +107,19 @@ expect object UdpSocket {
      */
     @InternalSocketApi
     suspend fun bindMulticast(
-        port: Int,
+        port: Port,
         family: IpFamily = IpFamily.V4,
         receiveBufferSize: ByteCount = MAX_UDP_DATAGRAM_SIZE,
         bufferFactory: BufferFactory = defaultDatagramBufferFactory,
     ): MulticastDatagramChannel
 
     /**
-     * Resolve [host]:[port] to a [SocketAddress] that owns its platform representation (zero-alloc reuse
+     * Resolve [host] on [port] to a [SocketAddress] that owns its platform representation (zero-alloc reuse
      * as a send target, RFC §4). Numeric literals resolve without a DNS lookup; hostnames perform real
      * DNS off the caller's thread, through this platform's own resolver.
      */
     suspend fun resolve(
-        host: String,
-        port: Int,
+        host: Host,
+        port: Port,
     ): SocketAddress
 }

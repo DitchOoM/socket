@@ -1,5 +1,10 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -32,7 +37,7 @@ class UdpWitnessTests {
         runBlocking(Dispatchers.IO) {
             // Hostname resolution through the installed platform resolver (localhost is always resolvable
             // offline). The result owns its InetSocketAddress — zero-alloc reuse as a send target.
-            val loopback = UdpSocket.resolve("localhost", 4711)
+            val loopback = UdpSocket.resolve(Host("localhost"), Port(4711))
             assertEquals(4711, loopback.port.number)
             assertIs<InternedJvmSocketAddress>(loopback)
             assertTrue(
@@ -40,11 +45,11 @@ class UdpWitnessTests {
                 "localhost should resolve to a loopback literal, got ${loopback.ip}",
             )
 
-            val numeric = UdpSocket.resolve("127.0.0.1", 53)
+            val numeric = UdpSocket.resolve(Host("127.0.0.1"), Port(53))
             assertEquals("127.0.0.1", numeric.ip.toString())
             assertEquals(53, numeric.port.number)
 
-            val again = UdpSocket.resolve("localhost", 80)
+            val again = UdpSocket.resolve(Host("localhost"), Port(80))
             assertTrue(InetAddress.getByName(again.ip.toString()).isLoopbackAddress)
         }
 
@@ -53,8 +58,8 @@ class UdpWitnessTests {
     @Test
     fun stunOneShotBindingRequestResponse() =
         runBlocking(Dispatchers.IO) {
-            val server = UdpSocket.bind("127.0.0.1", 0)
-            val client = UdpSocket.bind("127.0.0.1", 0)
+            val server = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val client = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
                 val serverAddr = server.localAddress
                 val txId = ByteArray(12) { (it + 1).toByte() }

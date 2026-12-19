@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
 import com.ditchoom.transport.ChainFault
@@ -26,7 +28,12 @@ class AppleTlsChainRejectionTests {
         fun fault(status: Int) =
             assertIs<PeerCertificateRejection.ChainNotVerified>(
                 assertIs<ServerCertificateRejectedException>(
-                    NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "TLS error $status", "example.com", status),
+                    NWSocketWrapper.mapSocketException(
+                        SocketErrorTypeTls,
+                        "TLS error $status",
+                        WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
+                        status,
+                    ),
                 ).rejection,
             ).verdict.fault
         assertEquals(ChainFault.UntrustedIssuer, fault(-9813))
@@ -34,7 +41,14 @@ class AppleTlsChainRejectionTests {
         assertEquals(ChainFault.NotYetValid, fault(-9815))
         assertEquals(ChainFault.NameMismatch, fault(-9843))
         // A handshake failure that is not the chain's keeps its old type.
-        assertIs<SSLProtocolException>(NWSocketWrapper.mapSocketException(SocketErrorTypeTls, "TLS error -9806", "example.com", -9806))
+        assertIs<SSLProtocolException>(
+            NWSocketWrapper.mapSocketException(
+                SocketErrorTypeTls,
+                "TLS error -9806",
+                WhileDialing.To(Dialed.Target(Dial("example.com", 443))),
+                -9806,
+            ),
+        )
     }
 
     @Test

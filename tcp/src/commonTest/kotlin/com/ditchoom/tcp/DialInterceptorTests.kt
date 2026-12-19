@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -57,7 +58,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * `TransportConfig.withInterceptor` on a TCP dial: the interceptor wraps the dial, once per dial and never per read or
@@ -132,7 +132,7 @@ class DialInterceptorTests {
                 server.stopAccepting()
             }
             assertEquals(1, probe.calls, "one dial, one run: not one per read")
-            assertTrue(probe.seen.single().startsWith("Dial(tcp $LOOPBACK_V4:"), "was ${probe.seen}")
+            assertTrue(probe.seen.single().startsWith("Dial(dial $LOOPBACK_V4:"), "was ${probe.seen}")
             assertEquals(listOf("ok"), probe.answers)
         }
 
@@ -187,7 +187,7 @@ class DialInterceptorTests {
                     .withInterceptor(retry(quick, MonotonicClock))
             val why =
                 TcpConnection
-                    .connect(LOOPBACK_V4, REFUSED_PORT, config)
+                    .connect(Dial(LOOPBACK_V4, REFUSED_PORT), config)
                     .fold({ fail("connected to the refused port") }, { it })
             assertSame(ConnectionFailureReason.Refused, assertIs<Unreachable>(why, "was $why").why)
             assertEquals(3, inner.runs, "retry made three attempts in all")
@@ -199,11 +199,10 @@ class DialInterceptorTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val plain =
-                TcpConnection.connect(LOOPBACK_V4, REFUSED_PORT, TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
+                TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
             val retried =
                 TcpConnection.connect(
-                    LOOPBACK_V4,
-                    REFUSED_PORT,
+                    Dial(LOOPBACK_V4, REFUSED_PORT),
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(2.seconds)
@@ -222,7 +221,7 @@ class DialInterceptorTests {
                     .leaked()
                     .observe(AllLayers.Info, told.observer)
                     .withInterceptor(Breaker)
-            val why = TcpConnection.connect(LOOPBACK_V4, REFUSED_PORT, config).fold({ fail("connected") }, { it })
+            val why = TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), config).fold({ fail("connected") }, { it })
             assertEquals(BusyKind.Queue, assertIs<Busy>(why).what)
             assertEquals(null, withTimeoutOrNull(200.milliseconds) { told.facts.receive() }, "nothing was dialled, so nothing is told")
         }
@@ -237,7 +236,7 @@ class DialInterceptorTests {
                     .leaked()
                     .withConnectTimeout(2.seconds)
                     .withInterceptor(retry(noBudget, MonotonicClock))
-            val why = TcpConnection.connect(LOOPBACK_V4, REFUSED_PORT, config).fold({ fail("connected") }, { it })
+            val why = TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), config).fold({ fail("connected") }, { it })
             assertSame(RetryBudgetSpent, why)
         }
 

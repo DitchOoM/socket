@@ -2,6 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -103,7 +107,7 @@ class CodecWriteGatherTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             WriteCounting.enable()
             val server = PlatformTcpListener.allocate()
-            val flow = server.bind(-1, "127.0.0.1", 0)
+            val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val accepted = CompletableDeferred<TcpConnection>()
             val scope = CoroutineScope(Dispatchers.Default)
             val job = scope.launch { flow.collect { accepted.complete(it) } }
@@ -114,7 +118,7 @@ class CodecWriteGatherTests {
                     .withNoDelay()
                     .withSendBudget(SendBudget(highBytes = 256 * 1024, lowBytes = 64 * 1024, early = early))
             val client = TcpConnection.allocate(config)
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             val peer = accepted.await()
             try {
                 val codec = Message(64)
@@ -165,7 +169,7 @@ class CodecWriteGatherTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
-            val flow = server.bind(-1, "127.0.0.1", 0)
+            val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val accepted = CompletableDeferred<TcpConnection>()
             val scope = CoroutineScope(Dispatchers.Default)
             val job = scope.launch { flow.collect { accepted.complete(it) } }
@@ -176,7 +180,7 @@ class CodecWriteGatherTests {
                         .withConnectTimeout(5.seconds)
                         .withNoDelay(),
                 )
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             val peer = accepted.await()
             try {
                 val codec = Message(64)

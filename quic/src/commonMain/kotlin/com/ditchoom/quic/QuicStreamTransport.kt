@@ -163,6 +163,13 @@ internal fun StreamOpen.NotOpened.asFailure(agreed: ApplicationProtocol): Failur
         is StreamOpen.NotOpened.Intercepted -> failure
     }
 
+/** The connection a run is on ended in its handshake, as [end] says: no connection was made, and a later dial may make one. */
+internal class QuicConnectionNeverMade(
+    val end: QuicConnectionEnd,
+) : Unavailable {
+    override fun toString(): String = "Failure/Unavailable/Quic/ConnectionNeverMade($end)"
+}
+
 /** No stream was opened, for [why]: a later run may open one. */
 internal class QuicStreamRefused(
     val why: StreamOpen.NotOpened,
@@ -179,7 +186,7 @@ internal fun connectionEnd(
     end: QuicConnectionEnd,
 ): Failure =
     when (end) {
-        is QuicConnectionEnd.Refused, is QuicConnectionEnd.TimedOut.Handshake -> end.dialFailure(listOf(agreed))
+        is QuicConnectionEnd.Refused, is QuicConnectionEnd.TimedOut.Handshake -> QuicConnectionNeverMade(end)
         else -> end.asEnd()
     }
 

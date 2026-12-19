@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
@@ -40,9 +43,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.Port
 
 /**
  * A rolling deploy, as a sample: a server stops accepting, then drains its connections over a window. Each connection's
@@ -89,18 +89,25 @@ class RollingDeployTests {
                 }
             }
             net.host("backend.test") {
-                launch { standalone.bindTcp(BindTo.anyAddress(Port(7001)), clientConfig).orReturn { fail("not bound: $it") }.serve { awaitCancellation() } }
+                launch {
+                    standalone
+                        .bindTcp(
+                            BindTo.anyAddress(Port(7001)),
+                            clientConfig,
+                        ).orReturn { fail("not bound: $it") }
+                        .serve { awaitCancellation() }
+                }
             }
             advanceUntilIdle()
             val clients = ArrayList<TcpConnection>()
             repeat(4) {
-                clients += TcpConnection.connect("deploy.test", 7000, clientConfig).orReturn { fail("not connected: $it") }
+                clients += TcpConnection.connect(Dial("deploy.test", 7000), clientConfig).orReturn { fail("not connected: $it") }
                 // The connection is the owner's once its handler runs: a drain that began earlier would refuse it.
                 assertEquals(clients.size - 1, serving.receive())
             }
             // The server's own link to a backend that never answers its goodbye: it is the newest thing the owner holds.
             val gate = CompletableDeferred<Unit>()
-            val backend = TcpConnection.connect("backend.test", 7001, clientConfig).orReturn { fail("no backend: $it") }
+            val backend = TcpConnection.connect(Dial("backend.test", 7001), clientConfig).orReturn { fail("no backend: $it") }
             val stuck = TcpOwnerTests.StuckGoodbye(backend as FakeTcpConnection, gate)
             owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }
             backgroundScope.launch { stuck.write(1, TcpOwnerTests.Blob(1_000)) }
@@ -108,7 +115,7 @@ class RollingDeployTests {
 
             server.stopAccepting()
             TcpConnection
-                .connect("deploy.test", 7000, clientConfig)
+                .connect(Dial("deploy.test", 7000), clientConfig)
                 .fold({ fail("connected to a server that stopped accepting") }, { Unit })
 
             // The window is 50 s over five connections: one starts its end every 10 s, oldest first, each with 5 s to finish.
@@ -118,7 +125,9 @@ class RollingDeployTests {
             assertTrue(moved.tryReceive().isFailure, "the others wait for their slice of the window")
             leaves(clients[0])
             ended.receive()
-            assertIs<ScopeEnded>(owner.connectTcp(Dial("deploy.test", 7000), serverConfig).fold({ fail("opened on a draining owner") }, { it }))
+            assertIs<ScopeEnded>(
+                owner.connectTcp(Dial("deploy.test", 7000), serverConfig).fold({ fail("opened on a draining owner") }, { it }),
+            )
             assertSame(ScopeEnd.Drained, assertIs<ScopeEnded>(owner.refusal()).by)
 
             for (slice in 1..3) {

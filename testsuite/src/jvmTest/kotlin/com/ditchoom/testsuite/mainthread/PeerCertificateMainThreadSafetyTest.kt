@@ -1,5 +1,7 @@
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.quic.quiche.Quiche
@@ -16,9 +18,6 @@ import kotlin.test.Test
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
 
 /**
  * The WebTransport peer role from the main-like thread: bind a QUIC server that presents a generated

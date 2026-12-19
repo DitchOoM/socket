@@ -1,6 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
@@ -34,14 +36,14 @@ class JvmExceptionSubtypeTests {
                 try {
                     // Windows retries a refused SYN before it reports the refusal (about 2 s), so the bound sits well past it.
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(15.seconds))
-                    socket.open(port = port, hostname = "127.0.0.1")
+                    socket.open(Dial("127.0.0.1", port))
                     socket.close()
                     fail("Should have thrown for connection refused")
                 } catch (e: SocketConnectionException.Refused) {
                     e
                 }
             assertIs<SocketConnectionException.Refused>(ex)
-            assertTrue(ex.platformError != null, "platformError should be set")
+            assertTrue(ex.platform is PlatformDetail.Text, "the platform detail should be set")
         }
 
     @Test
@@ -60,7 +62,7 @@ class JvmExceptionSubtypeTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             serverReady.lockWithTimeout()
 
             client.readString(deadline = 2.seconds) // consume the sent data
@@ -87,10 +89,7 @@ class JvmExceptionSubtypeTests {
             val ex =
                 try {
                     val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                    socket.open(
-                        port = 80,
-                        hostname = "nonexistent.jvm.test.invalid",
-                    )
+                    socket.open(Dial("nonexistent.jvm.test.invalid", 80))
                     socket.close()
                     fail("Should have thrown")
                 } catch (e: SocketUnknownHostException) {
@@ -98,8 +97,8 @@ class JvmExceptionSubtypeTests {
                 }
             assertIs<SocketUnknownHostException>(ex)
             assertTrue(
-                ex.hostname == "nonexistent.jvm.test.invalid" || ex.message.contains("nonexistent.jvm.test.invalid"),
-                "Hostname should be preserved, got: hostname=${ex.hostname}, message=${ex.message}",
+                ex.name.ascii == "nonexistent.jvm.test.invalid" || ex.message.contains("nonexistent.jvm.test.invalid"),
+                "Hostname should be preserved, got: hostname=${ex.name}, message=${ex.message}",
             )
         }
 }

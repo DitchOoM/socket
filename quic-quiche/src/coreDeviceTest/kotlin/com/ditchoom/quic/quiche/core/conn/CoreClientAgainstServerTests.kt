@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -109,7 +110,7 @@ class CoreClientAgainstServerTests {
                 mismatch = MismatchResponse.Fail,
                 host = "127.0.0.1",
                 port = port,
-                serverName = "localhost",
+                identity = Host("localhost"),
                 options = options,
                 factory = BufferFactory.Default,
                 api = loadQuicheApi(),

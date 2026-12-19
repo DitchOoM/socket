@@ -1,5 +1,10 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Backlog
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformTcpListener
@@ -66,12 +71,12 @@ class IoUringManagerTests {
 
             repeat(TEARDOWN_CYCLES) {
                 val server = PlatformTcpListener.allocate()
-                val serverFlow = server.bind(0, "127.0.0.1")
+                val serverFlow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 val serverJob = launch { runCatching { serverFlow.collect { it.close() } } }
                 // The poller only starts on a submission, so a cycle that opened nothing testifies to
                 // nothing. Connecting is what makes this cycle own a worker.
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 client.close()
                 server.close()
                 serverJob.cancelAndJoin()
@@ -98,7 +103,7 @@ class IoUringManagerTests {
         runTestNoTimeSkipping {
             // Start the poller by creating a socket and doing an operation
             val server = PlatformTcpListener.allocate()
-            val serverFlow = server.bind(0, "127.0.0.1")
+            val serverFlow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
 
             // Collect one connection or timeout - this ensures poller is started
             val serverJob =
@@ -137,7 +142,7 @@ class IoUringManagerTests {
             val serverJob =
                 launch {
                     try {
-                        server.bind(0, "127.0.0.1").collect { client ->
+                        server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).collect { client ->
                             connections.add(client)
                             // Echo back any data received
                             launch {
@@ -159,7 +164,7 @@ class IoUringManagerTests {
                 }
 
             delay(100.milliseconds)
-            val port = server.port()
+            val port = server.port().number
 
             // Create multiple concurrent clients
             val clientCount = 10
@@ -170,7 +175,7 @@ class IoUringManagerTests {
                             async {
                                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                                 try {
-                                    client.open(port, "127.0.0.1")
+                                    client.open(Dial("127.0.0.1", port))
                                     val message = "Hello from client $i"
                                     client.writeString(message)
                                     val response = client.readString(deadline = 5.seconds)
@@ -209,7 +214,7 @@ class IoUringManagerTests {
             val serverJob =
                 launch {
                     try {
-                        server.bind(0, "127.0.0.1").serveEach { client ->
+                        server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).serveEach { client ->
                             // Immediately close accepted connections
                         }
                     } catch (e: Exception) {
@@ -218,7 +223,7 @@ class IoUringManagerTests {
                 }
 
             delay(100.milliseconds)
-            val port = server.port()
+            val port = server.port().number
 
             // Rapidly open and close connections
             val cycleCount = 50
@@ -229,7 +234,7 @@ class IoUringManagerTests {
                     val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                     // Generous connect timeout absorbs scheduler jitter; this loop
                     // is sequential so a healthy server accepts every connection.
-                    client.open(port, "127.0.0.1")
+                    client.open(Dial("127.0.0.1", port))
                     client.close()
                     successCount++
                 } catch (e: Exception) {
@@ -263,7 +268,7 @@ class IoUringManagerTests {
                 val serverJob =
                     launch {
                         try {
-                            server.bind(0, "127.0.0.1").serveEach { client ->
+                            server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).serveEach { client ->
                                 val data = client.readBuffer(5.seconds)
                                 client.writeAvailable(data, 5.seconds)
                             }
@@ -273,11 +278,11 @@ class IoUringManagerTests {
                     }
 
                 delay(100.milliseconds)
-                val port = server.port()
+                val port = server.port().number
 
                 // Do a successful operation
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                client.open(port, "127.0.0.1")
+                client.open(Dial("127.0.0.1", port))
                 val testMessage = "Cycle $cycle test"
                 client.writeString(testMessage)
                 val response = client.readString(deadline = 5.seconds)
@@ -310,7 +315,7 @@ class IoUringManagerTests {
             val serverJob =
                 launch {
                     try {
-                        server.bind(0, "127.0.0.1").collect { client ->
+                        server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).collect { client ->
                             try {
                                 // Don't respond - keep connection open
                                 delay(30.seconds)
@@ -324,10 +329,10 @@ class IoUringManagerTests {
                 }
 
             delay(100.milliseconds)
-            val port = server.port()
+            val port = server.port().number
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(port, "127.0.0.1")
+            client.open(Dial("127.0.0.1", port))
 
             // Start a read that will block (no data coming)
             var readException: Exception? = null
@@ -381,7 +386,7 @@ class IoUringManagerTests {
                     try {
                         // Accept and hold the connection open without ever sending — the client's
                         // read must time out (and be kernel-cancelled), not receive data.
-                        server.bind(0, "127.0.0.1").collect { accepted ->
+                        server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).collect { accepted ->
                             try {
                                 delay(30.seconds)
                             } finally {
@@ -394,10 +399,10 @@ class IoUringManagerTests {
                 }
 
             delay(100.milliseconds)
-            val port = server.port()
+            val port = server.port().number
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(port, "127.0.0.1")
+            client.open(Dial("127.0.0.1", port))
 
             val before = IoUringManager.timeoutCancelSubmitCount.value
             var timedOut = false
@@ -467,14 +472,14 @@ class IoUringManagerTests {
                     try {
                         // Accept loop stays live for the whole test — this is the submitter that
                         // re-arms an accept (and so may start a new poller life) inside cleanup's window.
-                        server.bind(0, "127.0.0.1").collect { it.close() }
+                        server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).collect { it.close() }
                     } catch (e: Exception) {
                         // Expected once the server closes
                     }
                 }
 
             delay(100.milliseconds)
-            val port = server.port()
+            val port = server.port().number
 
             // Steady stream of connects so a submission is nearly always in flight against cleanup.
             val trafficRunning = AtomicInt(1)
@@ -483,7 +488,7 @@ class IoUringManagerTests {
                     while (trafficRunning.value == 1) {
                         try {
                             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
-                            client.open(port, "127.0.0.1")
+                            client.open(Dial("127.0.0.1", port))
                             client.close()
                         } catch (e: Exception) {
                             // Connection failures are fine — the submission already raced cleanup,
@@ -543,19 +548,19 @@ class IoUringManagerTests {
                 val serverJob =
                     launch {
                         try {
-                            server.bind(0, "127.0.0.1").collect { it.close() }
+                            server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).collect { it.close() }
                         } catch (e: Exception) {
                             // Expected
                         }
                     }
 
                 delay(50.milliseconds)
-                val port = server.port()
+                val port = server.port().number
 
                 // Quick connect/disconnect
                 try {
                     val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
-                    client.open(port, "127.0.0.1")
+                    client.open(Dial("127.0.0.1", port))
                     client.close()
                 } catch (e: Exception) {
                     // May fail due to timing, that's ok

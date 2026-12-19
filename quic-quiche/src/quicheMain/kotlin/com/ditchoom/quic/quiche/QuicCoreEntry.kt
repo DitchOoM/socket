@@ -1,16 +1,22 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.BindAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.io.Clocks
 import com.ditchoom.quic.PinnedRadioUnavailableException
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.QuicServe
@@ -42,49 +48,59 @@ import kotlin.time.Duration
 /** Whether this platform can mint a [PeerCertificate], through the platform's own certificate backend. */
 internal expect val corePeerCertificates: PeerCertificateSupport
 
-/** `connectQuic` on the core: [peer]'s candidates raced, the winner handed out once its handshake completed. */
+/** `connectQuic` on the core: [to]'s endpoints raced, the winner handed out once its handshake completed. */
 internal suspend fun connectQuicOnCore(
-    peer: QuicPeer,
+    to: Dial,
     options: QuicOptions,
     transport: TransportConfig,
     timeout: Duration,
-): QuicConnect<QuicConnection> = connected(peer, options, transport, timeout)
+): QuicConnect<QuicConnection> = connected(to, options, transport, timeout)
 
 /** `connectQuic`'s block form on the core; what [block] throws reaches the caller as it is. */
 internal suspend fun <R> connectQuicOnCore(
-    peer: QuicPeer,
+    to: Dial,
     options: QuicOptions,
     transport: TransportConfig,
     timeout: Duration,
     block: suspend (QuicConnection) -> R,
 ): QuicConnect<R> =
-    when (val connect = connected(peer, options, transport, timeout)) {
+    when (val connect = connected(to, options, transport, timeout)) {
         is QuicConnect.NotConnected -> connect
         is QuicConnect.Connected -> QuicConnect.Connected(connect.value.asBlock(block), connect.race)
     }
 
-/** `serveQuic` on the core; on a wildcard (`::`, or `0.0.0.0`, which a dual-stack socket binds as `::`) the port is owned for IPv4 as well ([Ipv4Half]). */
+/** `serveQuic` on the core; on a dual-stack wildcard the port is owned for IPv4 as well ([Ipv4Half]). */
 internal suspend fun serveQuicOnCore(
-    port: Int,
-    host: String,
+    at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
     memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
 ): QuicServe<QuicListener> =
-    if (host in WILDCARDS) servedOnBothHalves(port, host, tls, options, memory) else served(port, host, tls, options, memory)
+    when (val wanted = at.address) {
+        is BindAddress.AnyAddress ->
+            when (wanted.stack) {
+                Stack.Dual -> servedOnBothHalves(at, tls, options, memory)
+                Stack.V4Only, Stack.V6Only -> served(at, tls, options, memory)
+            }
+        is BindAddress.Loopback, is BindAddress.At -> served(at, tls, options, memory)
+    }
 
 /**
- * A serve on the wildcard [host] at [port] whose IPv4 half no other socket holds: the port is drawn from the IPv4 table first, and drawn
+ * A serve on the dual-stack wildcard at [at] whose IPv4 half no other socket holds: the port is drawn from the IPv4 table first, and drawn
  * again, a bounded number of times, when the IPv6 half of a drawn port turns out to be taken.
  */
 private suspend fun servedOnBothHalves(
-    port: Int,
-    host: String,
+    at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
     memory: BufferFactory,
 ): QuicServe<QuicListener> {
-    var draws = if (port == 0) WILDCARD_DRAWS else 1
+    val requested =
+        when (val p = at.port) {
+            LocalPort.Ephemeral -> 0
+            is LocalPort.At -> p.port.number
+        }
+    var draws = if (requested == 0) WILDCARD_DRAWS else 1
     while (true) {
         val half =
             try {
@@ -98,7 +114,7 @@ private suspend fun servedOnBothHalves(
                 is Ipv4Half.NotProbed -> half.port
                 is Ipv4Half.Held -> return QuicServe.Failed(QuicSocketFault.OpenRefused(NativeSocketRefusal(SocketRefusal.EAddrInUse)))
             }
-        val served = served(bindPort, host, tls, options, memory)
+        val served = served(at.copy(port = LocalPort.At(Port(bindPort))), tls, options, memory)
         draws--
         if (draws == 0 || !inUse(served)) return served
     }
@@ -112,14 +128,13 @@ private fun inUse(served: QuicServe<QuicListener>): Boolean {
 }
 
 private suspend fun served(
-    port: Int,
-    host: String,
+    at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
     memory: BufferFactory,
 ): QuicServe<QuicListener> =
     try {
-        serveOnTheCore(port, host, tls, options, memory)
+        serveOnTheCore(at, tls, options, memory)
     } catch (refused: QuicRefusedException) {
         QuicServe.Refused(refused.refusal)
     } catch (thrown: Exception) {
@@ -129,22 +144,18 @@ private suspend fun served(
         }
     }
 
-/** The hosts a server binds to for every address: on the JVM both open the same dual-stack socket. */
-private val WILDCARDS = setOf("::", "0.0.0.0")
-
 /** How many ephemeral ports a dual-stack wildcard serve draws before it answers the last bind's refusal. */
 private const val WILDCARD_DRAWS = 8
 
 /** `serveQuic`'s block form on the core: the listener closes when [block] ends, and what [block] throws reaches the caller. */
 internal suspend fun <R> serveQuicOnCore(
-    port: Int,
-    host: String,
+    at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
     memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
     block: suspend (QuicListener) -> R,
 ): QuicServe<R> =
-    when (val serving = serveQuicOnCore(port, host, tls, options, memory)) {
+    when (val serving = serveQuicOnCore(at, tls, options, memory)) {
         is QuicServe.NotServing -> serving
         is QuicServe.Serving -> {
             val listener = serving.value
@@ -161,18 +172,18 @@ internal suspend fun <R> serveQuicOnCore(
  * certificate's with the check's reason), or no usable path for a name with no address or no route.
  */
 private suspend fun connected(
-    peer: QuicPeer,
+    to: Dial,
     options: QuicOptions,
     transport: TransportConfig,
     timeout: Duration,
 ): QuicConnect<CoreQuicConnection> =
     answered {
-        connectOnTheCore(peer, options, transport, ConnectDeadline.after(timeout, transport.clocks), transport.quicBufferFactory())
+        connectOnTheCore(to, options, transport, ConnectDeadline.after(timeout, transport.clocks), transport.quicBufferFactory())
     }
 
 /**
  * `connectQuic` over [channel] on the core: a channel the caller bound and keeps, such as the QUIC branch of a port it
- * shares with ICE and STUN (`MultiplexedUdpSocket.quic`). The connection dials [peer] once, presents [serverName], and
+ * shares with ICE and STUN (`MultiplexedUdpSocket.quic`). The connection dials [peer] once, presents [identity], and
  * runs with GREASE of the fixed bit off (RFC 9443 section 3). It never closes [channel] and never moves off it: closing
  * the connection leaves the port serving everything else on it. A channel carries one QUIC role at a time: while a
  * connection or listener holds it, another connect or serve on it is refused with [QuicRefusal.InUse.Channel].
@@ -180,15 +191,15 @@ private suspend fun connected(
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun connectQuicOnCore(
     channel: AddressedDatagramChannel,
-    peer: QuicCandidate,
-    serverName: String,
+    peer: SocketAddress,
+    identity: Host,
     options: QuicOptions,
     timeout: Duration,
     clocks: Clocks = Clocks.System,
     memory: BufferFactory = TransportConfig.Default.quicBufferFactory(),
 ): QuicConnect<QuicConnection> =
     answered {
-        connectOverLent(channel, peer, serverName, options, ConnectDeadline.after(timeout, clocks), memory.stagedIfManaged())
+        connectOverLent(channel, peer, identity, options, ConnectDeadline.after(timeout, clocks), memory.stagedIfManaged())
     }
 
 /**

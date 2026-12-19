@@ -51,19 +51,6 @@ sealed interface WebTransportFailure {
         override fun describe(): String = "the peer's WebTransport session limit is reached ($attempts CONNECTs rejected)"
     }
 
-    /** The URL is not `https://host[:port]/path`: nothing was dialed. [problem] says which part is wrong. */
-    data class InvalidUrl(
-        val url: String,
-        val problem: WebTransportUrlProblem,
-    ) : WebTransportFailure {
-        override fun describe(): String =
-            when (problem) {
-                WebTransportUrlProblem.NotHttps -> "WebTransport URL must be https://host[:port]/path, got: $url"
-                WebTransportUrlProblem.NoAuthority -> "WebTransport URL has no authority: $url"
-                WebTransportUrlProblem.InvalidPort -> "WebTransport URL has an invalid port: $url"
-            }
-    }
-
     /** A datagram was sent but the underlying connection has no datagram support enabled. */
     data object DatagramsNotEnabled : WebTransportFailure {
         override fun describe(): String = "datagrams are not enabled on this WebTransport connection"
@@ -113,16 +100,4 @@ sealed interface WebTransportFailure {
     ) : WebTransportFailure {
         override fun describe(): String = detail
     }
-}
-
-/** What is wrong with a WebTransport URL ([WebTransportFailure.InvalidUrl]). */
-enum class WebTransportUrlProblem {
-    /** The scheme is not `https://`. */
-    NotHttps,
-
-    /** There is no host after the scheme. */
-    NoAuthority,
-
-    /** The text after the host's last colon is not a port number. */
-    InvalidPort,
 }

@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -154,7 +155,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
             keeper.bindLoopback()
             val server = PlatformTcpListener.allocate()
             val connections = server.bindLoopback()
-            val number = listenerDescriptorOf(server.port())
+            val number = listenerDescriptorOf(server.port().number)
             val emitted = Channel<TcpConnection>(Channel.UNLIMITED)
             val hold = PollerHold.engage()
             val (other, collector) =
@@ -233,7 +234,7 @@ class IoUringOpNeverNamesARecycledDescriptorTests {
             val acceptJob = launch(Dispatchers.Default) { connections.collect { accepted.send(it) } }
             val client = TcpConnection.allocate()
             try {
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 val serverSide = withTimeout(5.seconds) { accepted.receive() }
                 // No further accept may be queued: the operation under test must be the one behind the hold.
                 acceptJob.cancel()

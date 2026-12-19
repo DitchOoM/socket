@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.address.Host
 import com.ditchoom.http.h3.webtransport.run
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.Tracing
@@ -126,7 +127,7 @@ internal class PublicEndpointAttempt private constructor(
      */
     suspend fun resolve(host: String) {
         enter("dns")
-        when (val answer = HostResolver.platform().resolve(host)) {
+        when (val answer = HostResolver.platform().resolve(Host(host) as Host.Name)) {
             is Resolution.Resolved -> enter("dns answered ${answer.candidates.size} address(es)")
             is Resolution.NoAddress -> throw UnreachableEndpoint("$host has no address")
             is Resolution.Failed -> throw UnreachableEndpoint("$host did not resolve: ${answer.why}")

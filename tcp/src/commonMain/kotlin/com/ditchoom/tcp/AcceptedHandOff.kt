@@ -11,7 +11,7 @@ import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.dialEnd
+import com.ditchoom.transport.acceptEnd
 import com.ditchoom.transport.heldUntilReturned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -68,7 +68,7 @@ internal inline fun <T : Any> TransportConfig.preparingAccepted(
     } catch (e: Exception) {
         val failure = typed(e)
         if ((failure as? ConnectionFailure)?.reason is ConnectionFailureReason.DescriptorsExhausted) throw failure
-        watch.tell { AcceptFailed(remotePort, dialEnd(failure), Where.Server(serverPort())) }
+        watch.tell { AcceptFailed(remotePort, acceptEnd(failure), Where.Server(serverPort())) }
         null
     }
 

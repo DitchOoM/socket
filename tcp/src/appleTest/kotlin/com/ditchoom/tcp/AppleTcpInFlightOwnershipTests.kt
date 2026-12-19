@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -63,7 +64,7 @@ class AppleTcpInFlightOwnershipTests {
             val accepted = CompletableDeferred<TcpConnection>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             val peer = accepted.await()
 
             val reader = launch(Dispatchers.Default) { client.readBuffer(Duration.INFINITE) }
@@ -90,7 +91,7 @@ class AppleTcpInFlightOwnershipTests {
             val accepted = CompletableDeferred<TcpConnection>()
             val serverJob = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             val peer = accepted.await()
 
             val size = 64 * 1024 * 1024
@@ -143,7 +144,7 @@ class AppleTcpInFlightOwnershipTests {
                         }
                     }
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 val size = 16 * 1024 * 1024
                 val buf = BufferFactory.Default.allocate(size.bytes)
                 buf.position(size)

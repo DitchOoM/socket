@@ -6,6 +6,8 @@
 
 package com.ditchoom.http.h3.client
 
+import com.ditchoom.address.Dialed
+import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.QuicLink
@@ -40,8 +42,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
-import com.ditchoom.address.Dial
-import com.ditchoom.http.Origin
 
 /**
  * A client's options for HTTP/3: the server may open its control, QPACK and push streams, which are
@@ -92,7 +92,7 @@ private val HTTP3_ABORT_CODES =
 // with the block; the block form with no owner makes one for the block.
 
 /**
- * Connects to [host]:[port] over QUIC, run by [engine], with the `h3` ALPN, bootstraps HTTP/3 (RFC 9114) and answers the connection,
+ * Connects to [origin] over QUIC, run by [engine], with the `h3` ALPN, bootstraps HTTP/3 (RFC 9114) and answers the connection,
  * or why there is none, as [connectQuic] does. The connection belongs to this owner: its shutdown, graceful or not, ends it
  * (a graceful end takes no new request and waits for the ones in flight, within its limit), and a connection that ended by itself
  * leaves the owner. [onThrow] is what a throw out of one of its stream blocks cuts. [TransportConfig.connectTimeout] of [config]
@@ -110,16 +110,18 @@ private val HTTP3_ABORT_CODES =
  */
 suspend fun ConnectionScope.connectHttp3(
     engine: QuicEngine,
-    host: String,
-    port: Int = 443,
+    origin: Origin.Https,
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
     maxPushId: Long = -1,
     webTransport: WebTransportUse = WebTransportUse.Off,
 ): Outcome<Http3Connection> =
-    connectQuic(engine, Dial(host, port), H3, quicOptions.forHttp3Client(webTransport.transport()), config, onThrow)
-        .fold({ connection -> bootstrapped(connection, config, maxPushId, webTransport) }, { Outcome.failed(it) })
+    connectQuic(engine, origin.dial, H3, quicOptions.forHttp3Client(webTransport.transport()), config, onThrow)
+        .fold(
+            { connection -> bootstrapped(connection, config, maxPushId, webTransport, Dialed.Target(origin.dial)) },
+            { Outcome.failed(it) },
+        )
 
 /**
  * [connectHttp3] on this owner, then [block] with the connection as its receiver. When [block] ends the requests still in flight
@@ -129,8 +131,7 @@ suspend fun ConnectionScope.connectHttp3(
  */
 suspend fun <R> ConnectionScope.connectHttp3(
     engine: QuicEngine,
-    host: String,
-    port: Int = 443,
+    origin: Origin.Https,
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
@@ -138,14 +139,13 @@ suspend fun <R> ConnectionScope.connectHttp3(
     webTransport: WebTransportUse = WebTransportUse.Off,
     block: @IoDsl suspend Http3Connection.() -> R,
 ): Outcome<R> =
-    connectHttp3(engine, Origin.Https(host, port), quicOptions, config, onThrow, maxPushId, webTransport)
+    connectHttp3(engine, origin, quicOptions, config, onThrow, maxPushId, webTransport)
         .fold({ connection -> Outcome.ok(connection.ran(onThrow, block)) }, { Outcome.failed(it) })
 
 /** [connectHttp3] with an owner of its own for [block]: the connection ends when [block] does. The owner's [config] and [onThrow] are the connect's. */
 suspend fun <R> connectHttp3(
     engine: QuicEngine,
-    host: String,
-    port: Int = 443,
+    origin: Origin.Https,
     quicOptions: QuicOptions = QuicOptions.Default,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
@@ -154,7 +154,7 @@ suspend fun <R> connectHttp3(
     block: @IoDsl suspend Http3Connection.() -> R,
 ): Outcome<R> =
     connectionScope(config, onThrow) {
-        connectHttp3(engine, Origin.Https(host, port), quicOptions, config, onThrow, maxPushId, webTransport, block)
+        connectHttp3(engine, origin, quicOptions, config, onThrow, maxPushId, webTransport, block)
     }
 
 /** How a connection's block ended. */
@@ -197,6 +197,7 @@ internal suspend fun bootstrapped(
     config: TransportConfig,
     maxPushId: Long,
     webTransport: WebTransportUse,
+    dialed: Dialed,
 ): Outcome<Http3Connection> {
     val link = QuicLink(connection, config)
     val job = SupervisorJob()
@@ -211,7 +212,7 @@ internal suspend fun bootstrapped(
         throw e
     } catch (e: Http3TransportException) {
         withContext(NonCancellable) { connection.close(Shutdown.Immediate) }
-        return Outcome.failed(Unreachable(ConnectionFailureReason.Unknown("HTTP/3 setup: $e")))
+        return Outcome.failed(Unreachable(ConnectionFailureReason.Unknown("HTTP/3 setup: $e"), dialed))
     }
 }
 

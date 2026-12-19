@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.tcp.internal.seat.GOODBYE_LIMIT
@@ -45,7 +46,7 @@ class CloseDrainsOnTheLoopTests {
                 // The backlog holds the connections, so every client is connected before any peer accepts.
                 val clients =
                     (0 until CONNECTIONS).map {
-                        TcpConnection.connect("127.0.0.1", listener.localPort, config).fold({ c -> c }, { why -> error("$why") })
+                        TcpConnection.connect(Dial("127.0.0.1", listener.localPort), config).fold({ c -> c }, { why -> error("$why") })
                     }
                 val accepted = withContext(Dispatchers.IO) { (0 until CONNECTIONS).map { listener.accept() } }
                 val channels = clients.map { (it as SeatTcpConnection).nioChannel }

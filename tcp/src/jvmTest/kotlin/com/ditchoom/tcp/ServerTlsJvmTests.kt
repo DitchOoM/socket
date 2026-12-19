@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Default
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
@@ -51,7 +52,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * A TLS server's behaviours that need a peer this library is not: JSSE's own client, with a key, a name, a protocol range of its

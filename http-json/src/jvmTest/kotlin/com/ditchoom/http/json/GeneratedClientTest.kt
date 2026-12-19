@@ -1,9 +1,10 @@
 package com.ditchoom.http.json
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.Origin
 import com.ditchoom.http.Refused
-import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.body
 import com.ditchoom.http.client.http
@@ -29,7 +30,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import com.ditchoom.address.Dial
 
 /**
  * The generated client against a real HTTP/1.1 server (the JDK's) over a real TCP socket: what the processor writes,
@@ -55,7 +55,7 @@ class GeneratedClientTest {
     private val http =
         ConnectionScope(CoroutineScope(SupervisorJob())).http(
             TcpConnection.transport(Dial("127.0.0.1", server.address.port), TransportConfig.Default),
-            Authority("127.0.0.1:${server.address.port}"),
+            Origin.Http("127.0.0.1", server.address.port),
             BufferFactory.managed(),
         )
     private val api = ItemApi(http, Json)

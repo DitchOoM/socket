@@ -1,5 +1,9 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.LocalStall
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityPlain
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsChainAndName
@@ -28,9 +32,8 @@ import com.ditchoom.transport.TlsResumption
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.agreedOn
-import com.ditchoom.transport.candidatesFor
-import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.connectRace
+import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.noneAgreed
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.withTimeoutOrNull
@@ -59,15 +62,11 @@ internal class NWTcpConnection internal constructor(
 
     // C API nw_connection_state_t values:
     // 0=invalid/setup, 1=waiting, 2=preparing, 3=ready, 4=failed, 5=cancelled
-    override suspend fun open(
-        port: Int,
-        hostname: String?,
-    ) {
+    override suspend fun open(to: Dial) {
         val identity = config.tls?.clientIdentity?.toNwIdentity(forServer = false)
-        val host = hostname ?: "localhost"
         val ready =
             try {
-                connectAll(port, host, identity)
+                connectAll(to, identity)
             } catch (e: Throwable) {
                 // A close during the connect cancelled its connections: that is the close's doing, not a failed connect.
                 if (closedLocally &&
@@ -96,22 +95,32 @@ internal class NWTcpConnection internal constructor(
     }
 
     private suspend fun connectAll(
-        port: Int,
-        host: String,
+        to: Dial,
         identity: Any?,
     ): ReadyConnection =
         when (val resolution = config.nameResolution) {
-            // Network.framework resolves the name and races the families itself (RFC 8305).
-            NameResolution.Platform -> connectTo(host, port, host, identity)
+            // Network.framework resolves the name and races the families itself (RFC 8305): endpoints given are dialed as they are.
+            NameResolution.Platform ->
+                when (to) {
+                    is Dial.HostPort -> connectTo(to.host.nwText(), to.port.number, to.identity, Dialed.Target(to), identity)
+                    is Dial.Endpoints -> raceEndpoints(to.all, to, identity)
+                }
             // TLS sends the name, not the literal, and checks the certificate against it.
-            is NameResolution.Via ->
-                connectRace(
-                    candidates = resolution.candidatesFor(host),
-                    pacing = config.connectPacing,
-                    verdict = AttemptVerdict::of,
-                    close = { it.release.abort() },
-                ) { candidate -> connectTo(candidate.toString(), port, host, identity) }
+            is NameResolution.Via -> raceEndpoints(resolution.endpointsOf(to), to, identity)
         }
+
+    private suspend fun raceEndpoints(
+        candidates: List<SocketAddress>,
+        to: Dial,
+        identity: Any?,
+    ): ReadyConnection =
+        connectRace(
+            candidates = candidates,
+            dialedOf = { Dialed.Endpoint(it, to) },
+            pacing = config.connectPacing,
+            verdict = AttemptVerdict::of,
+            close = { it.release.abort() },
+        ) { candidate -> connectTo(candidate.ip.toString(), candidate.port.number, to.identity, Dialed.Endpoint(candidate, to), identity) }
 
     /**
      * The server's `no_application_protocol` alert (RFC 7301 §3.2), or null for another failure. Security reports
@@ -147,13 +156,14 @@ internal class NWTcpConnection internal constructor(
     )
 
     /**
-     * One connect to [endpoint], a name or a literal; [hostname] is the name TLS sends and checks, and what errors name.
+     * One connect to [endpoint], a name or a literal; [identity] is the host TLS sends and checks, and [dialed] is what errors name.
      * The ready connection is returned, not adopted; one that failed or was cancelled is cancelled here.
      */
     private suspend fun connectTo(
         endpoint: String,
         port: Int,
-        hostname: String,
+        identityHost: Host,
+        dialed: Dialed,
         identity: Any?,
     ): ReadyConnection {
         val tlsConfig = config.tls
@@ -166,7 +176,7 @@ internal class NWTcpConnection internal constructor(
                 port = port.toUShort(),
                 // The host as a certificate names it: an address without its brackets and zone (the SSL policy's host must parse as
                 // one, or it is matched as a DNS name and an IP SAN never covers it), a name in A-labels without its root dot.
-                server_name = certificateHost(hostname),
+                server_name = identityHost.certificateHost,
                 security = connectionSecurity(tlsConfig),
                 anchor_certificates =
                     when (anchors) {
@@ -204,8 +214,8 @@ internal class NWTcpConnection internal constructor(
                         when (val withheld = withheldAccess(nw_helper_unsatisfied_reason(conn))) {
                             WithheldAccess.None ->
                                 alpnRefusal(errorDomain, errorCode)
-                                    ?: mapSocketException(errorDomain, errorDesc, hostname = hostname, errorCode = errorCode)
-                            is WithheldAccess.Known -> withheld.connectFailure(hostname)
+                                    ?: mapSocketException(errorDomain, errorDesc, WhileDialing.To(dialed), errorCode)
+                            is WithheldAccess.Known -> withheld.connectFailure(dialed)
                         }
                     },
                     start = { nw_helper_start(conn) },
@@ -213,12 +223,7 @@ internal class NWTcpConnection internal constructor(
             }
                 ?: run {
                     trace.mark("connect timeout (${config.connectTimeout}) elapsed")
-                    throw SocketTimeoutException(
-                        TimeoutContext.Connect(config.connectTimeout, hostname, port),
-                        LocalStall.Unsupported,
-                        hostname,
-                        port,
-                    )
+                    throw SocketTimeoutException(TimeoutContext.Connect(config.connectTimeout, dialed), LocalStall.Unsupported)
                 }
         } catch (e: Throwable) {
             attempted(attempt)
@@ -249,4 +254,11 @@ private fun connectionSecurity(tls: TlsConfig?): Int =
                     HostnameCheck.Skipped -> ConnectionSecurityTlsChainOnly
                 }
         }
+    }
+
+/** The text NW dials for this host: a name's ASCII form, or a literal's address with its zone. */
+private fun Host.nwText(): String =
+    when (this) {
+        is Host.Name -> ascii
+        is Host.Literal -> address.toString()
     }

@@ -2,6 +2,10 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -57,8 +61,8 @@ class IoUringTeardownKeepsItsWorkerTests {
             val before = IoUringManager.pollerDispatchersCreated.value
 
             repeat(CYCLES) { cycle ->
-                val receiver = UdpSocket.bind("127.0.0.1", 0)
-                val sender = UdpSocket.bind("127.0.0.1", 0)
+                val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+                val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 try {
                     val text = "cycle-$cycle"
                     sender.send(payload(text), to = receiver.localAddress)

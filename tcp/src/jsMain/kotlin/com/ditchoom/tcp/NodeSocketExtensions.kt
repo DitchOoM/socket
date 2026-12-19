@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.LocalStall
@@ -7,6 +9,7 @@ import com.ditchoom.io.readDescriptorLimit
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NoApplicationProtocolException
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.SocketClosedException
@@ -16,6 +19,7 @@ import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TimeoutContext
+import com.ditchoom.transport.Unresolved
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.khronos.webgl.Uint8Array
 import kotlin.coroutines.resume
@@ -35,8 +39,9 @@ private fun jsClearTimeout(handle: dynamic) {
 internal suspend fun connect(
     tls: Boolean,
     tcpOptions: Options,
+    dialed: Dialed,
     timeout: Duration? = null,
-): Socket = connect(tls, tcpOptions, timeout, emptyList()) {}
+): Socket = connect(tls, tcpOptions, timeout, emptyList(), dialed) {}
 
 /**
  * [connect], where a TLS server's `no_application_protocol` alert fails it with [NoApplicationProtocolException] naming
@@ -47,6 +52,7 @@ internal suspend fun connect(
     tcpOptions: Options,
     timeout: Duration?,
     offered: List<ApplicationProtocol>,
+    dialed: Dialed,
     onCreated: (Socket) -> Unit,
 ): Socket {
     var netSocket: Socket? = null
@@ -90,12 +96,7 @@ internal suspend fun connect(
                         if (!cont.isCompleted) {
                             socket.destroy()
                             cont.resumeWithException(
-                                SocketTimeoutException(
-                                    TimeoutContext.Connect(timeout, tcpOptions.host, tcpOptions.port),
-                                    LocalStall.Unsupported,
-                                    tcpOptions.host,
-                                    tcpOptions.port,
-                                ),
+                                SocketTimeoutException(TimeoutContext.Connect(timeout, dialed), LocalStall.Unsupported),
                             )
                         }
                     }, timeout.inWholeMilliseconds.toInt())
@@ -115,7 +116,7 @@ internal suspend fun connect(
                         if (errorCode(e) == NO_APPLICATION_PROTOCOL_ALERT) {
                             NoApplicationProtocolException(offered)
                         } else {
-                            wrapNodeError(e, tcpOptions.host)
+                            wrapNodeError(e, WhileDialing.To(dialed))
                         },
                     )
                 }
@@ -158,24 +159,24 @@ internal suspend fun Socket.write(buffer: Uint8Array) {
  */
 internal fun wrapNodeError(
     e: dynamic,
-    host: String?,
+    context: WhileDialing,
 ): SocketException {
     val errorStr = e.toString() as String
     val code = errorCode(e)
 
     return when {
         code == "ECONNREFUSED" ->
-            SocketConnectionException.Refused(host, 0, platformError = errorStr)
+            connectFailure(context, errorStr) { SocketConnectionException.Refused(it, PlatformDetail.of(errorStr)) }
         code == "ETIMEDOUT" ->
-            SocketTimeoutException("Connection timed out: $errorStr", LocalStall.Unsupported, host)
+            SocketTimeoutException("Connection timed out: $errorStr", LocalStall.Unsupported)
         code == "ECONNRESET" ->
             SocketClosedException.ConnectionReset("Connection reset: $errorStr")
         code == "EPIPE" ->
             SocketClosedException.BrokenPipe("Broken pipe: $errorStr")
         code == "ENETUNREACH" ->
-            SocketConnectionException.NetworkUnreachable(errorStr)
+            connectFailure(context, errorStr) { SocketConnectionException.NetworkUnreachable(it, errorStr) }
         code == "EHOSTUNREACH" ->
-            SocketConnectionException.HostUnreachable(errorStr)
+            connectFailure(context, errorStr) { SocketConnectionException.HostUnreachable(it, errorStr) }
         code == "EMFILE" || code == "ENFILE" -> {
             val exhaustion =
                 DescriptorExhaustion(
@@ -188,13 +189,23 @@ internal fun wrapNodeError(
                     },
                     readDescriptorLimit(),
                 )
-            SocketConnectionException.Other(
-                ConnectionFailureReason.DescriptorsExhausted(exhaustion),
-                "$errorStr: ${exhaustion.description}",
-            )
+            connectFailure(context, errorStr) {
+                SocketConnectionException.Other(
+                    ConnectionFailureReason.DescriptorsExhausted(exhaustion),
+                    it,
+                    "$errorStr: ${exhaustion.description}",
+                )
+            }
         }
         errorStr.contains("getaddrinfo") ->
-            SocketUnknownHostException(host ?: "unknown host")
+            when (context) {
+                is WhileDialing.To ->
+                    when (val target = context.dialed.dial.identity) {
+                        is Host.Name -> SocketUnknownHostException(target, Unresolved.NoAddress)
+                        is Host.Literal -> SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, context.dialed, errorStr)
+                    }
+                WhileDialing.Not -> SocketIOException(errorStr)
+            }
         // Node.js surfaces TLS cert validation failures with OpenSSL X.509
         // error codes (DEPTH_ZERO_SELF_SIGNED_CERT etc.) — the error message
         // string for these doesn't always contain "ERR_TLS" or "SSL", so the

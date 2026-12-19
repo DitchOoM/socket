@@ -1,16 +1,18 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.quic.IdleTimeout
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCandidateLoss
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.quiche.OpenHandleMeter
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.trust.PeerCertificate
 import com.ditchoom.testkit.flight.recordedBlocking
@@ -115,9 +117,9 @@ class CoreRaceLoserFdLeakTests {
     ) {
         FirstFlightGate(serverPorts).use { gate ->
             val peer =
-                QuicPeer.Candidates(
-                    gate.ports.map { QuicCandidate(IpAddress("127.0.0.1"), it) },
-                    serverName = "localhost",
+                candidatesDial(
+                    gate.ports.map { SocketAddress(IpAddress("127.0.0.1"), Port(it)) },
+                    identity = "localhost",
                 )
             val transport = TransportConfig.Default.leaked().withConnectPacing(ConnectPacing.Simultaneous)
             // Pays for the quiche dlopen, the pools and the loop threads before the baseline, so none is read as a leak.
@@ -136,7 +138,7 @@ class CoreRaceLoserFdLeakTests {
     /** One race, gated so both candidates are live before either can win; how its loser lost. */
     private suspend fun race(
         gate: FirstFlightGate,
-        peer: QuicPeer,
+        peer: Dial,
         options: QuicOptions,
         transport: TransportConfig,
     ): QuicCandidateLoss {

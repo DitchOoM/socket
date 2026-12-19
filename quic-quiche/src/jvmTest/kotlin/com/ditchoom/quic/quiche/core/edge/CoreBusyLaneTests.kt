@@ -1,18 +1,20 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.quiche.RouteSource
 import com.ditchoom.quic.quiche.UdpSocketChannelFactory
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
 import com.ditchoom.quic.quiche.core.loop.LoopSet
@@ -223,7 +225,7 @@ class CoreBusyLaneTests {
                 mismatch = MismatchResponse.Fail,
                 host = LOOPBACK,
                 port = port,
-                serverName = "localhost",
+                identity = Host("localhost"),
                 options = coreTestOptions,
                 factory = factory,
                 api = platformQuicheApi(),
@@ -243,7 +245,7 @@ class CoreBusyLaneTests {
         assertFailsWith<SocketTimeoutException>("a connect that never sent sent ${packet.length} bytes") { silent.receive(packet) }
     }
 
-    private fun peer(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), port)), "localhost")
+    private fun peer(port: Int) = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost")
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

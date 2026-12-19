@@ -1,16 +1,16 @@
 package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicStream
@@ -19,6 +19,7 @@ import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.HandshakeHoldApi
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.demux.loopbackV4
 import com.ditchoom.quic.quiche.core.testing.platformQuicheApi
@@ -93,7 +94,7 @@ class CoreEarlyFlightTests {
                     }
                 }
             try {
-                val peer = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), listener.port)), "localhost")
+                val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port))), "localhost")
                 val cache = FirstTicket()
                 connectQuicOnCore(
                     peer,

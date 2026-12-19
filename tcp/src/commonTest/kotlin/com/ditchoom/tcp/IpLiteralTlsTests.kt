@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.Sni
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
@@ -14,9 +17,7 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.certificateHost
 import com.ditchoom.transport.readCopyOrNull
-import com.ditchoom.transport.tlsServerName
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -26,10 +27,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * A TLS client dialling an IP literal: it sends no SNI (RFC 6066 section 3 allows a DNS name only, and a JSSE server answers
@@ -41,33 +40,31 @@ class IpLiteralTlsTests {
 
     @Test
     fun theOneSniRuleSendsNoNameForAnIpLiteral() {
-        assertNull(tlsServerName("127.0.0.1"))
-        assertNull(tlsServerName("::1"))
-        assertNull(tlsServerName("fe80::1"))
-        assertNull(tlsServerName("[::1]"))
-        assertEquals("localhost", tlsServerName("localhost"))
-        assertEquals("example.com", tlsServerName("example.com"))
-        assertEquals("a1.b2", tlsServerName("a1.b2"))
+        assertEquals(Sni.None, Host("127.0.0.1").sni)
+        assertEquals(Sni.None, Host("::1").sni)
+        assertEquals(Sni.None, Host("fe80::1").sni)
+        assertEquals(Sni.None, Host("[::1]").sni)
+        assertEquals(Sni.Name(Host("localhost") as Host.Name), Host("localhost").sni)
+        assertEquals(Sni.Name(Host("example.com") as Host.Name), Host("example.com").sni)
+        assertEquals(Sni.Name(Host("a1.b2") as Host.Name), Host("a1.b2").sni)
     }
 
     @Test
     fun anIpv6AddressWithAZoneSendsNoNameEitherWay() {
-        assertNull(tlsServerName("fe80::1%en0"))
-        assertNull(tlsServerName("[fe80::1%en0]"))
-        assertNull(tlsServerName("::1%lo0"))
+        assertEquals(Sni.None, Host("fe80::1%en0").sni)
+        assertEquals(Sni.None, Host("[fe80::1%en0]").sni)
+        assertEquals(Sni.None, Host("::1%lo0").sni)
     }
 
     @Test
     fun theCertificateIsMatchedOnTheAddressWithoutItsBracketsOrZone() {
-        assertEquals("fe80::1", certificateHost("fe80::1%en0"))
-        assertEquals("fe80::1", certificateHost("[fe80::1%en0]"))
-        assertEquals("::1", certificateHost("[::1]"))
-        assertEquals("::1", certificateHost("::1"))
-        assertEquals("127.0.0.1", certificateHost("127.0.0.1"))
-        assertEquals("localhost", certificateHost("localhost"))
-        assertEquals("example.com", certificateHost("example.com"))
-        assertEquals("[", certificateHost("["))
-        assertEquals("", certificateHost(""))
+        assertEquals("fe80::1", Host("fe80::1%en0").certificateHost)
+        assertEquals("fe80::1", Host("[fe80::1%en0]").certificateHost)
+        assertEquals("::1", Host("[::1]").certificateHost)
+        assertEquals("::1", Host("::1").certificateHost)
+        assertEquals("127.0.0.1", Host("127.0.0.1").certificateHost)
+        assertEquals("localhost", Host("localhost").certificateHost)
+        assertEquals("example.com", Host("example.com").certificateHost)
     }
 
     @Test
@@ -178,7 +175,7 @@ class IpLiteralTlsTests {
                             .withTls(TlsConfig.Insecure)
                             .withNameResolution(anyNameIsLoopback(TlsConfig.Insecure).nameResolution)
                     // The server never answers, so the handshake fails; what it received is the point.
-                    connectTcp(Dial(host, server.port), config) { }
+                    connectTcp(loopbackDialAs(host, server.port), config) { }
                     parseServerName(withTimeout(10.seconds) { hello.await() }.toByteArray())
                 } finally {
                     serving.cancelAndJoin()

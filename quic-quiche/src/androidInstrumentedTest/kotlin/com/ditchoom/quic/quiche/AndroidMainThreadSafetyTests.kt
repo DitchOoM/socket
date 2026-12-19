@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalDatagramApi::class)
+@file:OptIn(ExperimentalDatagramApi::class, com.ditchoom.http.ExperimentalHttpApi::class)
 
 package com.ditchoom.quic.quiche
 
@@ -7,6 +7,12 @@ import android.os.Handler
 import android.os.Looper
 import android.os.StrictMode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -14,6 +20,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
@@ -78,10 +85,6 @@ import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
-import com.ditchoom.http.Origin
 
 /**
  * Every public operation, called from the real Android main thread, must suspend rather than block it.
@@ -122,7 +125,7 @@ class AndroidMainThreadSafetyTests {
     @Test
     fun tcpServerBindAcceptAndClientRoundTrip() =
         onMainThread {
-            val server = TcpListener.bind(0, host = "localhost").orReturn { error("not bound: $it") }
+            val server = TcpListener.bind(BindTo.at(IpAddress("localhost"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             val served = CompletableDeferred<Unit>()
             val echo =
                 launch {
@@ -182,8 +185,8 @@ class AndroidMainThreadSafetyTests {
     @Test
     fun udpBindConnectSendReceiveClose() =
         onMainThread {
-            val server = UdpSocket.bind(localHost = "127.0.0.1")
-            val client = UdpSocket.connect("localhost", server.localAddress.port.number)
+            val server = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val client = UdpSocket.connect(Dial("localhost", server.localAddress.port.number))
             try {
                 client.send(text("ping"))
                 val request = assertIs<DatagramReadResult.Received>(server.receive())
@@ -201,8 +204,8 @@ class AndroidMainThreadSafetyTests {
     @Test
     fun resolveAHostname() =
         onMainThread {
-            HostResolver.platform().resolve("localhost")
-            UdpSocket.resolve("localhost", 9)
+            HostResolver.platform().resolve(Host("localhost") as Host.Name)
+            UdpSocket.resolve(Host("localhost"), Port(9))
         }
 
     @Test

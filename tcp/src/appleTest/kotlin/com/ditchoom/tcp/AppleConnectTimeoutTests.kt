@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketTimeoutException
@@ -45,7 +47,7 @@ class AppleConnectTimeoutTests {
                         val socket =
                             openOrThrow(
                                 "127.0.0.1",
-                                server.port(),
+                                server.port().number,
                                 (TransportConfig.Default.leaked().withConnectTimeout(connectTimeout)).withTls(TlsConfig.Default),
                             )
                         socket.close()
@@ -55,7 +57,7 @@ class AppleConnectTimeoutTests {
                     }
                 val context = assertIs<TimeoutContext.Connect>(error.context)
                 assertEquals(connectTimeout, context.deadline)
-                assertEquals(server.port(), context.port)
+                assertEquals(Dialed.Target(Dial("127.0.0.1", server.port().number)), context.dialed)
                 // The server stays silent until the test ends, so only the connect's own bound can end it: the typed timeout above
                 // names that bound, and a connect that outlived it would not return before the test's own timeout.
             } finally {

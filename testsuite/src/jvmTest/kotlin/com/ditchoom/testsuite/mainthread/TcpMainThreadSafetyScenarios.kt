@@ -1,5 +1,9 @@
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
@@ -11,7 +15,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import com.ditchoom.address.Dial
 
 /**
  * Plain TCP, every public step on the main-like thread: the server's bind and accept; the
@@ -21,7 +24,7 @@ abstract class TcpMainThreadSafetyScenarios {
     @Test
     fun serverBindAcceptAndClientRoundTrip() =
         runOnMainLike {
-            val server = TcpListener.bind(0, host = "localhost").orReturn { error("not bound: $it") }
+            val server = TcpListener.bind(BindTo.at(IpAddress("localhost"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             assertOnMainLike("TcpListener.bind")
             val served = CompletableDeferred<Unit>()
             val echo =

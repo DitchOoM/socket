@@ -2,7 +2,12 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Sni
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -47,12 +52,11 @@ import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.askedClose
-import com.ditchoom.transport.candidatesFor
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
+import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.noneAgreed
-import com.ditchoom.transport.tlsServerName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -504,24 +508,26 @@ internal class NodeTcpConnection internal constructor(
 
     override val tls: Tls get() = handshake
 
-    override suspend fun open(
-        port: Int,
-        hostname: String?,
-    ) {
+    override suspend fun open(to: Dial) {
         val tls = config.tls
         val useTls = tls != null
         val rejectUnauthorized = tls?.let { it.certificateCheck is CertificateCheck.Required } ?: true
-        val host = hostname ?: "localhost"
         val endpoints =
             when (val resolution = config.nameResolution) {
-                NameResolution.Platform -> listOf(NodeEndpoint.Named(host))
-                is NameResolution.Via -> resolution.candidatesFor(host).map { NodeEndpoint.Address(it, port) }
+                // Node resolves a name itself; endpoints given are dialed as they are.
+                NameResolution.Platform ->
+                    when (to) {
+                        is Dial.HostPort -> listOf(NodeEndpoint.Named(to))
+                        is Dial.Endpoints -> to.all.map { NodeEndpoint.Address(it) }
+                    }
+                is NameResolution.Via -> resolution.endpointsOf(to).map { NodeEndpoint.Address(it) }
             }
         // One context for every attempt: the identity and, when the connection checks its server, the trust it checks against.
         val identityContext = tls?.clientIdentity?.let { NodeIdentity.context(it, if (rejectUnauthorized) trust.rootsOrNull() else null) }
         val netSocket =
             connectRace(
                 candidates = endpoints,
+                dialedOf = { it.dialedFor(to) },
                 pacing = config.connectPacing,
                 verdict = AttemptVerdict::of,
                 close = { it.destroy() },
@@ -529,11 +535,15 @@ internal class NodeTcpConnection internal constructor(
                 // servername carries the name for SNI whichever endpoint the bytes go to; an IP literal carries none (RFC 6066 3).
                 val options =
                     Options(
-                        port = port,
+                        port = endpoint.port,
                         host = endpoint.host,
                         onread = null,
                         rejectUnauthorized = rejectUnauthorized,
-                        servername = hostname?.let(::tlsServerName),
+                        servername =
+                            when (val sni = to.identity.sni) {
+                                is Sni.Name -> sni.name.ascii
+                                Sni.None -> null
+                            },
                         alpnProtocols =
                             tls?.applicationProtocols?.takeIf { it.isNotEmpty() }?.let { offer ->
                                 Array(offer.size) { offer[it].name }
@@ -551,9 +561,15 @@ internal class NodeTcpConnection internal constructor(
                     options.asDynamic().checkServerIdentity = { _: String, _: dynamic -> undefined }
                 }
                 // Read with no suspension before the connect: both then see one trust.
-                val sessions = tls?.let { NodeSessions(trust.sessions(rejectUnauthorized), TlsPeer.of(host, port, it)) }
+                val sessions = tls?.let { NodeSessions(trust.sessions(rejectUnauthorized), TlsPeer.of(to.identity, to.primaryPort, it)) }
                 sessions?.offerOn(options)
-                connect(useTls, options, config.connectTimeout, tls?.applicationProtocols.orEmpty()) { sessions?.keepFrom(it) }
+                connect(
+                    useTls,
+                    options,
+                    config.connectTimeout,
+                    tls?.applicationProtocols.orEmpty(),
+                    endpoint.dialedFor(to),
+                ) { sessions?.keepFrom(it) }
                     .also { sessions?.handshakeDone(it) }
             }
         if (tls != null) {
@@ -583,7 +599,7 @@ internal class NodeTcpConnection internal constructor(
         netSocket.on("end") { _ -> endIncoming(SocketClosedException.EndOfStream()) }
         netSocket.on("error") { e ->
             hadTransmissionError = true
-            endIncoming(wrapNodeError(e, hostname))
+            endIncoming(wrapNodeError(e, WhileDialing.Not))
             cleanSocket(netSocket)
         }
         netSocket.on("close") { transmissionError ->
@@ -626,18 +642,36 @@ private fun nodeHandshake(
 @OptIn(InternalSocketApi::class)
 private sealed interface NodeEndpoint {
     val host: String
+    val port: Int
+
+    /** What an attempt at this endpoint tells a failure it was dialing. */
+    fun dialedFor(to: Dial): Dialed
 
     class Named(
-        override val host: String,
-    ) : NodeEndpoint
+        private val target: Dial.HostPort,
+    ) : NodeEndpoint {
+        override val host: String
+            get() =
+                when (val name = target.host) {
+                    is Host.Name -> name.ascii
+                    is Host.Literal -> name.address.toString()
+                }
+        override val port: Int get() = target.port.number
+
+        override fun dialedFor(to: Dial): Dialed = Dialed.Target(to)
+    }
 
     /** An address, which an observed connect tells as its own attempt. */
     class Address(
-        override val dialAddress: IpAddress,
-        override val dialPort: Int,
+        private val address: SocketAddress,
     ) : NodeEndpoint,
         DialTarget {
-        override val host: String get() = dialAddress.toString()
+        override val dialAddress: IpAddress get() = address.ip
+        override val dialPort: Int get() = address.port.number
+        override val host: String get() = address.ip.toString()
+        override val port: Int get() = address.port.number
+
+        override fun dialedFor(to: Dial): Dialed = Dialed.Endpoint(address, to)
     }
 }
 

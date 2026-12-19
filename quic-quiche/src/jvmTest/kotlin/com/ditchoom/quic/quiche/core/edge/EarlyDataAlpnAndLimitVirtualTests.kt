@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -18,7 +20,6 @@ import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.QuicResumptionOutcome
@@ -121,7 +122,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
         val connect =
             recordedBlocking {
                 connectQuicOnCore(
-                    QuicPeer.Named("localhost", 9),
+                    Dial("localhost", 9),
                     unlisted,
                     TransportConfig.Default.leaked().withNameResolution(NameResolution.Via(resolver)),
                     2.seconds,
@@ -143,7 +144,7 @@ class EarlyDataAlpnAndLimitVirtualTests {
                         mismatch = MismatchResponse.Fail,
                         host = "127.0.0.1",
                         port = 9,
-                        serverName = "localhost",
+                        identity = Host("localhost"),
                         options =
                             options(alpn = listOf(OTHER_PROTOCOL)).copy(
                                 resumption = QuicResumption.ResumeWithEarlyData(ticket) { },

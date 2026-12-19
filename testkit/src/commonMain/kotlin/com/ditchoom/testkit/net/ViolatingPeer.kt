@@ -2,6 +2,8 @@
 
 package com.ditchoom.testkit.net
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write
@@ -25,7 +27,7 @@ import kotlinx.coroutines.launch
  */
 fun <V : Violation> FakeNetwork.violatingServer(
     host: String,
-    port: Int,
+    port: Port,
     config: TransportConfig,
     conformance: Conformance<V>,
     leaf: V,
@@ -42,14 +44,14 @@ fun <V : Violation> FakeNetwork.violatingServer(
 /** A server on this network that answers the client's n-th read with `replies[n]`, then reads until the client ends. */
 fun FakeNetwork.answers(
     host: String,
-    port: Int,
+    port: Port,
     config: TransportConfig,
     replies: List<List<ReadBuffer>>,
 ) {
     host(host) {
         launch {
             val server = this@answers.allocateServer(config)
-            server.bind(port).collect { client ->
+            server.bind(BindTo.anyAddress(port)).collect { client ->
                 launch {
                     var turn = 0
                     client.readEach {

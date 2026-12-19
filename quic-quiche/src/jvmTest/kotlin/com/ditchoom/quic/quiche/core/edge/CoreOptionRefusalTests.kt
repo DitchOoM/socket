@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
@@ -71,7 +72,7 @@ class CoreOptionRefusalTests {
             mismatch = MismatchResponse.Fail,
             host = "127.0.0.1",
             port = 9,
-            serverName = "localhost",
+            identity = Host("localhost"),
             options = options,
             factory = leakedMemory(),
             api = platformQuicheApi(),

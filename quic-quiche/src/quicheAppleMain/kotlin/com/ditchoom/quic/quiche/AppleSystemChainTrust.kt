@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.AppleTrustSource
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SystemTrustFailure
-import com.ditchoom.transport.certificateHost
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.alloc
@@ -122,7 +122,7 @@ internal suspend fun evaluateWithSecTrust(
     chain: List<ReadBuffer>,
     anchors: List<ReadBuffer> = emptyList(),
 ): SystemTrustVerdict =
-    when (val prepared = prepare(certificateHost(serverName), chain, anchors)) {
+    when (val prepared = prepare(Host(serverName).certificateHost, chain, anchors)) {
         is Prepared.Refused -> prepared.verdict
         is Prepared.Ready ->
             suspendCancellableCoroutine { continuation ->

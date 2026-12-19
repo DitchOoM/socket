@@ -1,5 +1,9 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -75,7 +79,7 @@ class WildcardBindPortOwnershipTests {
                     "binding the wildcard on udp/$port must fail while an AF_INET socket holds 0.0.0.0:$port. " +
                         "Succeeding here returns a socket that is open and permanently deaf over IPv4 — #450.",
                 ) {
-                    UdpSocket.bind(localHost = null, localPort = port).also { opened += it }
+                    UdpSocket.bind(BindTo.anyAddress(LocalPort.At(Port(port)))).also { opened += it }
                 }
             assertIs<UdpBindError.AddressInUse>(refusal.error)
             Unit
@@ -140,10 +144,10 @@ class WildcardBindPortOwnershipTests {
     @Test
     fun anEphemeralWildcardBindReceivesIpv4LoopbackDatagramsAddressedToItsPort() =
         runBlocking {
-            val server = UdpSocket.bind(localHost = null, localPort = 0).also { opened += it }
+            val server = UdpSocket.bind(BindTo.anyAddress(LocalPort.Ephemeral)).also { opened += it }
             val port = server.localAddress.port.number
 
-            val client = UdpSocket.connect("127.0.0.1", port).also { opened += it }
+            val client = UdpSocket.connect(Dial("127.0.0.1", port)).also { opened += it }
             client.send(BufferFactory.Default.wrap("v4-loopback".encodeToByteArray()))
 
             val received = withTimeout(5.seconds) { server.receive() }

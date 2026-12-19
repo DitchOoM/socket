@@ -1,6 +1,10 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -31,7 +35,12 @@ class AppleUnreachableConnectTests {
                 val outcome =
                     runCatching {
                         withTimeout(5.seconds) {
-                            UdpSocket.connect(UNROUTABLE_V6, 44433, null, 0, 1500.bytes, defaultDatagramBufferFactory)
+                            UdpSocket.connect(
+                                Dial.HostPort(Host(UNROUTABLE_V6), Port(44433)),
+                                BindTo.Ephemeral,
+                                1500.bytes,
+                                defaultDatagramBufferFactory,
+                            )
                         }
                     }
                 outcome.getOrNull()?.let {

@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.transport.TlsConfig
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -12,15 +14,15 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  */
 @ConsistentCopyVisibility
 internal data class TlsPeer private constructor(
-    val host: String,
-    val port: Int,
+    val host: Host,
+    val port: Port,
     private val checks: TlsConfig,
 ) {
     companion object {
         /** The protocols [config] offers are no part of it: a resumed connection negotiates its own. */
         fun of(
-            host: String,
-            port: Int,
+            host: Host,
+            port: Port,
             config: TlsConfig,
         ) = TlsPeer(host, port, config.withApplicationProtocols(emptyList()))
     }

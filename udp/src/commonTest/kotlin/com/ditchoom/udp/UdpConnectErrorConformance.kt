@@ -1,5 +1,10 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlin.test.assertIs
 import kotlin.test.fail
@@ -20,7 +25,7 @@ import kotlin.test.fail
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun assertConnectOnAHeldLocalPortReportsAddressInUse() {
-    val held = UdpSocket.connect(LOOPBACK, DISCARD_PORT, LOOPBACK, 0)
+    val held = UdpSocket.connect(Dial(LOOPBACK, DISCARD_PORT), BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral))
     try {
         val port =
             held.localAddress
@@ -29,7 +34,11 @@ internal suspend fun assertConnectOnAHeldLocalPortReportsAddressInUse() {
                 ?.number ?: fail("the held socket reports no local port")
         val refusal =
             try {
-                UdpSocket.connect(LOOPBACK, DISCARD_PORT, LOOPBACK, port).also { it.close() }
+                UdpSocket
+                    .connect(
+                        Dial(LOOPBACK, DISCARD_PORT),
+                        BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(port))),
+                    ).also { it.close() }
                 fail("a connect that binds $LOOPBACK:$port while another socket holds it must be refused")
             } catch (e: UdpConnectException) {
                 e

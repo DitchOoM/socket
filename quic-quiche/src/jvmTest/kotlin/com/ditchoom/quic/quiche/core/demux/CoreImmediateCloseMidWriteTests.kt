@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.read
@@ -32,7 +33,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /** A client that closes at once in the middle of a bulk write ends the server's connection with it, not at the idle timeout. */
 class CoreImmediateCloseMidWriteTests {

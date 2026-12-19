@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
@@ -63,7 +64,7 @@ abstract class ReadVsCloseModel(
     init {
         // Lincheck has no per-invocation teardown, so each invocation closes the one before it.
         ReadVsCloseRig.closePrevious()
-        runBlocking { client.open(ReadVsCloseRig.server.localPort, LOOPBACK) }
+        runBlocking { client.open(Dial(LOOPBACK, ReadVsCloseRig.server.localPort)) }
         peer = ReadVsCloseRig.server.accept()
         ReadVsCloseRig.track(client, peer)
         if (peerSends != null) {

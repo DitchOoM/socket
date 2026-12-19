@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.PeerCertificateRejection
@@ -37,8 +39,7 @@ class JvmTlsBareCertificateFailureTests {
             val client =
                 JvmTlsHandler(
                     config = TlsConfig.Default,
-                    hostname = "bench.test",
-                    port = 443,
+                    side = TlsSide.Client(Host("bench.test"), Port(443)),
                     rawRead = { _, _ -> 0 },
                     rawWrite = { _, _ -> 0 },
                     engineFor = { RefusingEngine(failure) },

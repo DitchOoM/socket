@@ -2,6 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -62,10 +67,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.Port
 
 /**
  * TCP and TLS on an owner. One test per rule. The ones on real loopback sockets wait for events (a connection accepted, a read's
@@ -113,7 +114,7 @@ class TcpOwnerTests {
                     handler()
                 }
             }
-        val peer = TcpConnection.connect(LOOPBACK_V4, server.port, clientConfig).orReturn { fail("not connected: $it") }
+        val peer = TcpConnection.connect(Dial(LOOPBACK_V4, server.port), clientConfig).orReturn { fail("not connected: $it") }
         withTimeout(10.seconds) { accepted.await() }
         return Pair(server, accepted, peer, serving)
     }
@@ -156,13 +157,15 @@ class TcpOwnerTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val owner = owner()
-            val server = owner.bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), TransportConfig.Default.leaked()).orReturn { fail("not bound: $it") }
+            val server =
+                owner.bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), TransportConfig.Default.leaked()).orReturn {
+                    fail("not bound: $it")
+                }
             val serving = launch(Dispatchers.Default) { server.serve { throw IllegalStateException("the handler's own") } }
             val peer =
                 TcpConnection
                     .connect(
-                        LOOPBACK_V4,
-                        server.port,
+                        Dial(LOOPBACK_V4, server.port),
                         TransportConfig.Default.leaked(),
                     ).orReturn { fail("not connected: $it") }
             val end = endOf(peer)
@@ -188,7 +191,7 @@ class TcpOwnerTests {
                         awaitCancellation()
                     }
                 }
-            val peer = TcpConnection.connect(LOOPBACK_V4, server.port, config).orReturn { fail("not connected: $it") }
+            val peer = TcpConnection.connect(Dial(LOOPBACK_V4, server.port), config).orReturn { fail("not connected: $it") }
             val connection = withTimeout(10.seconds) { accepted.await() }
             owner.drain(over = 1.seconds)
             val fact = withTimeout(10.seconds) { told.await() }
@@ -205,7 +208,10 @@ class TcpOwnerTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val owner = owner()
-            val server = owner.bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), TransportConfig.Default.leaked()).orReturn { fail("not bound: $it") }
+            val server =
+                owner.bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), TransportConfig.Default.leaked()).orReturn {
+                    fail("not bound: $it")
+                }
             val serving =
                 launch(Dispatchers.Default) {
                     server.serve(group = { owner.group(onThrow = OnThrow.Finish) }) { throw IllegalStateException("the handler's own") }
@@ -213,8 +219,7 @@ class TcpOwnerTests {
             val peer =
                 TcpConnection
                     .connect(
-                        LOOPBACK_V4,
-                        server.port,
+                        Dial(LOOPBACK_V4, server.port),
                         TransportConfig.Default.leaked(),
                     ).orReturn { fail("not connected: $it") }
             assertEquals(End.PeerFinished, endOf(peer), "Finish closes gracefully")
@@ -242,7 +247,7 @@ class TcpOwnerTests {
             assertEquals("still here", pair.peer.readString(deadline = 10.seconds))
             // A new one is refused: nothing listens.
             TcpConnection
-                .connect(LOOPBACK_V4, pair.server.port, TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
+                .connect(Dial(LOOPBACK_V4, pair.server.port), TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 .fold({ it.close(Shutdown.Immediate).let { fail("connected to a server that stopped accepting") } }, { Unit })
             pair.serving.cancelAndJoin()
             pair.peer.close()
@@ -252,7 +257,11 @@ class TcpOwnerTests {
     // ---- TLS -------------------------------------------------------------------------------------------------------
 
     private suspend fun CoroutineScope.tlsPairOn(owner: ConnectionScope): Pair? {
-        val bound = owner.bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), TransportConfig.Default.leaked().withServerTls(testServerTls()))
+        val bound =
+            owner.bindTcp(
+                BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral),
+                TransportConfig.Default.leaked().withServerTls(testServerTls()),
+            )
         val server =
             bound.fold({ it }, { why ->
                 val reason = (why as? NotBound)?.why
@@ -279,7 +288,7 @@ class TcpOwnerTests {
                 .leaked()
                 .withConnectTimeout(10.seconds)
                 .withTls(TlsConfig.Insecure)
-        val peer = TcpConnection.connect(LOOPBACK_V4, server.port, client).orReturn { fail("not connected: $it") }
+        val peer = TcpConnection.connect(Dial(LOOPBACK_V4, server.port), client).orReturn { fail("not connected: $it") }
         withTimeout(10.seconds) { accepted.await() }
         return Pair(server, accepted, peer, serving)
     }
@@ -367,7 +376,7 @@ class TcpOwnerTests {
             val gate = CompletableDeferred<Unit>()
 
             suspend fun open(): StuckGoodbye {
-                val dialed = TcpConnection.connect("owned.test", 7000, config).orReturn { fail("no connection: $it") }
+                val dialed = TcpConnection.connect(Dial("owned.test", 7000), config).orReturn { fail("no connection: $it") }
                 val stuck = StuckGoodbye(dialed as FakeTcpConnection, gate)
                 owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }
                 return stuck

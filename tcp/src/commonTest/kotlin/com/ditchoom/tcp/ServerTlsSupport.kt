@@ -97,7 +97,7 @@ internal suspend fun withTlsServer(
             // Off the test's own thread: a test may block it (JSSE's blocking calls) while its server must go on.
             val serving = launch(Dispatchers.Default) { server.serve(handler = handler) }
             try {
-                block(server.port)
+                block(server.port.number)
             } finally {
                 serving.cancelAndJoin()
             }

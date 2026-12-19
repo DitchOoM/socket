@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -76,8 +78,7 @@ class TlsResumptionConscryptTests {
         val client =
             JvmTlsHandler(
                 config = config,
-                hostname = hostname,
-                port = port,
+                side = TlsSide.Client(Host(hostname), Port(port)),
                 rawRead = { room, _ -> channel.read(room.room().byteBuffer) },
                 rawWrite = { buffer, _ -> channel.write(buffer.byteBuffer) },
                 contexts = contexts,

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.quiche.core.conn.MismatchResponse
@@ -90,7 +91,7 @@ class CoreClientSniTests {
                                     mismatch = MismatchResponse.Fail,
                                     host = peer,
                                     port = silent.localPort,
-                                    serverName = serverName,
+                                    identity = Host(serverName),
                                     options = coreTestOptions,
                                     factory = leakedMemory(),
                                     api = platformQuicheApi(),

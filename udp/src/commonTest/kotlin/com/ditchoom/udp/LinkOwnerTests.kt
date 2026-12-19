@@ -8,6 +8,8 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -58,13 +60,15 @@ class LinkOwnerTests {
 
     private fun end(n: Int) = PeerKey.v4(4000 + n, 0x7F000001L)
 
+    private fun local(n: Int) = BindTo.loopback(Port(4000 + n))
+
     private fun payload(text: String): PlatformBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
     private suspend fun ConnectionScope.open(
         engine: VirtualEngine,
         n: Int,
         onThrow: OnThrow = this.onThrow,
-    ): com.ditchoom.udp.DatagramLinkHandle = assertNotNull(okOf(openDatagramLinkOn(engine, end(n), LinkPeer.Any, config, onThrow)))
+    ): com.ditchoom.udp.DatagramLinkHandle = assertNotNull(okOf(openDatagramLinkOn(engine, local(n), LinkPeer.Any, config, onThrow)))
 
     private fun <T> okOf(outcome: Outcome<T>): T? = outcome.fold({ it }, { null })
 
@@ -248,7 +252,7 @@ class LinkOwnerTests {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
             assertSame(ShutdownReport.Clean, owner.shutdown())
-            val refused = assertIs<ScopeEnded>(failureOf(owner.openDatagramLinkOn(engine, end(1), LinkPeer.Any, config, OnThrow.Cut)))
+            val refused = assertIs<ScopeEnded>(failureOf(owner.openDatagramLinkOn(engine, local(1), LinkPeer.Any, config, OnThrow.Cut)))
             assertEquals(ScopeEnd.ShutdownCalled, refused.by)
             assertEquals(0, engine.opens, "nothing was opened")
         }
@@ -260,7 +264,7 @@ class LinkOwnerTests {
             val owner = ConnectionScope(CoroutineScope(job), config)
             // The owner's scope ends exactly between the engine's open and the owner taking the link: the second arrival order.
             val engine = VirtualEngine(net) { job.complete() }
-            val refused = assertIs<ScopeEnded>(failureOf(owner.openDatagramLinkOn(engine, end(1), LinkPeer.Any, config, OnThrow.Cut)))
+            val refused = assertIs<ScopeEnded>(failureOf(owner.openDatagramLinkOn(engine, local(1), LinkPeer.Any, config, OnThrow.Cut)))
             assertEquals(1, engine.opens)
             assertEquals(1, engine.links[0].closes, "the fresh link was closed at once")
             assertNotNull(refused.by)
@@ -332,7 +336,7 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val outcome = owner.openDatagramLinkOn(engine, end(1), LinkPeer.Any, config, OnThrow.Cut, DatagramSlots(2, 64))
+            val outcome = owner.openDatagramLinkOn(engine, local(1), LinkPeer.Any, config, OnThrow.Cut, DatagramSlots(2, 64))
             val a = assertNotNull(okOf(outcome))
             assertEquals(Queued.Taken, a.queue(end(2), payload("a")))
             assertEquals(Queued.Taken, a.queue(end(2), payload("b")))

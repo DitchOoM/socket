@@ -127,8 +127,8 @@ internal class DarwinSourcePinning {
         memScoped {
             val address =
                 when (pin) {
-                    is SourcePin.Ipv4 -> AppleSocketAddress(IpAddress.V4(pin.bits.toInt()), 0)
-                    is SourcePin.Ipv6 -> AppleSocketAddress(IpAddress.V6(pin.hi, pin.lo), 0)
+                    is SourcePin.Ipv4 -> AppleEndpoint(IpAddress.V4(pin.bits.toInt()), 0)
+                    is SourcePin.Ipv6 -> AppleEndpoint(IpAddress.V6(pin.hi, pin.lo), 0)
                 }
             val storage = alloc<sockaddr_storage>()
             val length = address.writeSockaddr(storage)

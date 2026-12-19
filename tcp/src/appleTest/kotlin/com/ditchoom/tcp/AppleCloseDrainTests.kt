@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
@@ -78,7 +79,7 @@ class AppleCloseDrainTests {
         val accepting = async { listener.accept() }
         val client =
             TcpConnection
-                .connect("127.0.0.1", listener.port, config)
+                .connect(Dial("127.0.0.1", listener.port), config)
                 .orReturn { error("no connection: $it") }
         return client to withTimeout(HANG_GUARD) { accepting.await() }
     }
@@ -203,7 +204,7 @@ class AppleCloseDrainTests {
                 val clients =
                     List(CONNECTIONS) {
                         TcpConnection
-                            .connect("127.0.0.1", listener.port, steppedConfig(clock))
+                            .connect(Dial("127.0.0.1", listener.port), steppedConfig(clock))
                             .orReturn { error("no connection: $it") }
                     }
                 val peers = List(CONNECTIONS) { listener.accept() }
@@ -258,7 +259,7 @@ class AppleCloseDrainTests {
             val connections = server.bindLoopback()
             val accepting = launch { connections.collect { accepted.complete(it) } }
             try {
-                val peer = connectRawPeer(server.port())
+                val peer = connectRawPeer(server.port().number)
                 try {
                     val serverSide = withTimeout(HANG_GUARD) { accepted.await() }
                     peer.send(UNREAD)
@@ -288,7 +289,7 @@ class AppleCloseDrainTests {
             val connections = server.bindLoopback()
             val accepting = launch { connections.collect { accepted.complete(it) } }
             try {
-                val peer = connectRawPeer(server.port())
+                val peer = connectRawPeer(server.port().number)
                 try {
                     val serverSide = withTimeout(HANG_GUARD) { accepted.await() }
                     serverSide.close()
@@ -320,7 +321,7 @@ class AppleCloseDrainTests {
                             .withConnectTimeout(60.seconds)
                             .withTls(TlsConfig.Default),
                     )
-                val opening = async { runCatching { socket.open(listener.port, "127.0.0.1") } }
+                val opening = async { runCatching { socket.open(Dial("127.0.0.1", listener.port)) } }
                 // The server accepted the TCP connection and never answers the ClientHello: the handshake is running.
                 val peer = withTimeout(HANG_GUARD) { accepting.await() }
                 try {
@@ -345,7 +346,7 @@ class AppleCloseDrainTests {
             try {
                 // Closed at once: the close can come before, during or after the connect, and each leaves nothing held.
                 val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(60.seconds))
-                val opening = async { runCatching { socket.open(listener.port, "127.0.0.1") } }
+                val opening = async { runCatching { socket.open(Dial("127.0.0.1", listener.port)) } }
                 socket.close()
                 val outcome = withTimeout(HANG_GUARD) { opening.await() }
                 assertTrue(
@@ -393,7 +394,7 @@ class AppleCloseDrainTests {
                         .withIo(IoTuning.Default.withReadBufferSize(SMALL_READ.bytes))
                 val client =
                     TcpConnection
-                        .connect("127.0.0.1", port, config)
+                        .connect(Dial("127.0.0.1", port), config)
                         .orReturn { error("no connection: $it") }
                 var got = 0
                 client

@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ReadBuffer
@@ -38,7 +40,7 @@ internal class FakeDatagramChannel private constructor(
             val bytes = BufferPool.io.allocate(arrived.payload.remaining().bytes)
             bytes.write(arrived.payload)
             bytes.resetForRead()
-            DatagramReadResult.Received(Datagram(bytes, UdpSocket.resolve(net.addressOf(arrived.fromHost), arrived.fromPort)))
+            DatagramReadResult.Received(Datagram(bytes, UdpSocket.resolve(Host(net.addressOf(arrived.fromHost)), Port(arrived.fromPort))))
         } catch (_: ClosedReceiveChannelException) {
             DatagramReadResult.Closed()
         }
@@ -63,6 +65,6 @@ internal class FakeDatagramChannel private constructor(
         suspend fun over(
             net: FakeNetwork,
             port: FakeDatagramPort,
-        ): FakeDatagramChannel = FakeDatagramChannel(net, port, UdpSocket.resolve(net.addressOf(port.host), port.port))
+        ): FakeDatagramChannel = FakeDatagramChannel(net, port, UdpSocket.resolve(Host(net.addressOf(port.host)), Port(port.port)))
     }
 }

@@ -2,8 +2,6 @@ package com.ditchoom.http.h3
 
 import com.ditchoom.http.h3.server.Http3ServerExchange
 import com.ditchoom.http.h3.server.bindHttp3
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.LocalPort
 
 /*
  * Composable server-side middleware for bindHttp3, in the http4k `Filter` style but fitted to

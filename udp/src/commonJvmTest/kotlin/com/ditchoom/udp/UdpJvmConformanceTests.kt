@@ -1,5 +1,10 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -20,7 +25,7 @@ class UdpJvmConformanceTests {
     @Test
     fun capabilitiesMatchTheJvmNioCeiling() =
         jvmUdpTest {
-            val socket = UdpSocket.bind("127.0.0.1", 0)
+            val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val caps = socket.capabilities
             socket.close()
             // Send-side: IP_TOS (ECN + DSCP) is standard on JVM/Android NIO; IP_DONTFRAGMENT is jdk.net's (JDK 19+), which ART's
@@ -42,8 +47,8 @@ class UdpJvmConformanceTests {
     @Test
     fun controlPlaneDegradesToSentinelsWhenAbsent() =
         jvmUdpTest {
-            val a = UdpSocket.bind("127.0.0.1", 0)
-            val b = UdpSocket.bind("127.0.0.1", 0)
+            val a = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val b = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             // Send with a full control plane; NIO cannot report any of it on receive → sentinels.
             b.send(
                 BufferFactory.Default.wrap("cp".encodeToByteArray()),
@@ -64,9 +69,9 @@ class UdpJvmConformanceTests {
             withTimeout(20_000) {
                 // Resolved addresses own their InetSocketAddress, so extracting the send target is a field
                 // read regardless of how many distinct destinations there are — no 1-entry cache needed.
-                val a = UdpSocket.bind("127.0.0.1", 0)
+                val a = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 try {
-                    val peers = (0 until 64).map { UdpSocket.resolve("127.0.0.1", 20_000 + it) }
+                    val peers = (0 until 64).map { UdpSocket.resolve(Host("127.0.0.1"), Port(20_000 + it)) }
                     // All extractions hit the InternedJvmSocketAddress fast path (no exception, no DNS).
                     peers.forEach { assertIs<InternedJvmSocketAddress>(it) }
                     // And sending to each distinct (unbound) peer is a non-throwing drop.

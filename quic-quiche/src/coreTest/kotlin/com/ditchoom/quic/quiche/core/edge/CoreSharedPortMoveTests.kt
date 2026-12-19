@@ -2,6 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
@@ -42,17 +46,28 @@ class CoreSharedPortMoveTests {
     @Test
     fun aMoveOnALentSocketIsRefusedAndTheConnectionStaysOnIt() =
         recordedBlocking {
-            val served = serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), coreTestOptions, memory = leakedMemory())
+            val served =
+                serveQuicOnCore(
+                    BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                    platformTlsConfig(),
+                    coreTestOptions,
+                    memory = leakedMemory(),
+                )
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
-            val shared = UdpSocket.bind(LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+            val shared =
+                UdpSocket
+                    .bind(
+                        BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                        bufferFactory = leakedMemory(),
+                    ).demultiplex(this)
             val loops = LoopSet(1, stack = testNetStack)
             try {
                 val client =
                     coreConnect(
                         host = LOOPBACK,
                         port = listener.port,
-                        serverName = "localhost",
+                        identity = Host("localhost"),
                         options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
                         factory = leakedMemory(),
                         api = platformQuicheApi(),

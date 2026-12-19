@@ -2,7 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -25,12 +30,10 @@ import com.ditchoom.quic.NetworkAtClose
 import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.PinnedRadioRefusal
 import com.ditchoom.quic.PinnedRadioUnavailable
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicConnectionLife
 import com.ditchoom.quic.QuicError
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
@@ -113,10 +116,10 @@ class CorePinnedRadioLifeTests {
                         RadioAnswer.Attached(pin, radios.states)
                     })
                 val peer =
-                    QuicPeer.Candidates(
+                    candidatesDial(
                         listOf(
-                            QuicCandidate(IpAddress("127.0.0.2"), server.port),
-                            QuicCandidate(IpAddress(RIG_LOOPBACK), server.port),
+                            SocketAddress(IpAddress("127.0.0.2"), Port(server.port)),
+                            SocketAddress(IpAddress(RIG_LOOPBACK), Port(server.port)),
                         ),
                         "localhost",
                     )
@@ -234,7 +237,12 @@ class CorePinnedRadioLifeTests {
     @Test
     fun aPinnedConnectOnALentChannelIsRefusedAsASharedPortBeforeItAsksForTheRadio() =
         quiche {
-            val shared = UdpSocket.bind(RIG_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+            val shared =
+                UdpSocket
+                    .bind(
+                        BindTo.at(IpAddress(RIG_LOOPBACK), LocalPort.Ephemeral),
+                        bufferFactory = leakedMemory(),
+                    ).demultiplex(this)
             try {
                 val radios = FakeRadios()
                 val refused =
@@ -242,7 +250,7 @@ class CorePinnedRadioLifeTests {
                         coreConnect(
                             host = RIG_LOOPBACK,
                             port = RIG_PORT_UNUSED,
-                            serverName = "localhost",
+                            identity = Host("localhost"),
                             options = pinnedWifi,
                             factory = leakedMemory(),
                             api =

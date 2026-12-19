@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -61,7 +62,7 @@ class NioFullDuplexTests {
         }
     }
 
-    private suspend fun SeatTcpClientConnection.connectTo(port: Int) = open(port, "127.0.0.1")
+    private suspend fun SeatTcpClientConnection.connectTo(port: Int) = open(Dial("127.0.0.1", port))
 
     private fun payload(
         size: Int,

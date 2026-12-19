@@ -1,5 +1,10 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
@@ -7,9 +12,6 @@ import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.flow.Flow
-import com.ditchoom.address.Backlog
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.IpAddress
 
 /**
  * The address a test's clients dial, and so the address its server binds.
@@ -22,18 +24,18 @@ import com.ditchoom.address.IpAddress
  */
 internal const val LOOPBACK_V4 = "127.0.0.1"
 
-/** [PlatformTcpListener.bind] on [LOOPBACK_V4]. */
+/** [PlatformTcpListener.bind] on [LOOPBACK_V4]: [port] 0 is a port the system gives. */
 internal suspend fun PlatformTcpListener.bindLoopback(
-    port: Int = -1,
+    port: Int = 0,
     backlog: Int = 0,
-): Flow<TcpConnection> = bind(port, LOOPBACK_V4, backlog)
+): Flow<TcpConnection> = bind(loopbackAt(port), backlogOf(backlog))
 
 /** The library's own ownerless bind, on [LOOPBACK_V4]. */
 internal suspend fun TcpListener.Companion.bindLoopback(
     port: Int,
     config: TransportConfig = TransportConfig.Default.leaked(),
     backlog: Int = 0,
-): Outcome<TcpListener> = bind(port, config, LOOPBACK_V4, backlog)
+): Outcome<TcpListener> = bind(loopbackAt(port), config, backlogOf(backlog))
 
 /** [bindTcp]'s ownerless block form, on [LOOPBACK_V4]. */
 internal suspend fun <R> TcpListener.Companion.bindLoopback(
@@ -41,4 +43,19 @@ internal suspend fun <R> TcpListener.Companion.bindLoopback(
     config: TransportConfig = TransportConfig.Default.leaked(),
     backlog: Int = 0,
     block: @IoDsl suspend TcpListener.() -> R,
-): Outcome<R> = bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), port), config, backlog = Backlog.AtMost(backlog))
+): Outcome<R> = bindTcp(loopbackAt(port), config, backlog = backlogOf(backlog), block = block)
+
+/** [LOOPBACK_V4] on [port], 0 being a port the system gives. */
+internal fun loopbackAt(port: Int): BindTo =
+    BindTo.at(
+        IpAddress(LOOPBACK_V4),
+        if (port ==
+            0
+        ) {
+            LocalPort.Ephemeral
+        } else {
+            LocalPort.At(Port(port))
+        },
+    )
+
+internal fun backlogOf(backlog: Int): Backlog = if (backlog == 0) Backlog.OsDefault else Backlog.AtMost(backlog)

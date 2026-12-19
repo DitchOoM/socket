@@ -140,6 +140,7 @@ kotlin {
 
     applyDefaultHierarchyTemplate()
     sourceSets {
+        all { languageSettings.optIn("com.ditchoom.http.ExperimentalHttpApi") }
         commonMain.dependencies {
             // The neutral API speaks only buffer types (the Phase-3a byte trichotomy) + coroutines.
             // No :http3 / :quic-quiche here — those would leak QUIC onto the browser classpath.
@@ -149,6 +150,8 @@ kotlin {
             // failures onto the unified SocketException family (RFC_UNIFIED_ESTABLISHMENT.md). Lightweight
             // pure-Kotlin base; safe on the browser classpath (its TCP entry points just throw there).
             api(project(":"))
+            // The URL a session is dialed at is the typed `Url.Https`, parsed once by its owner.
+            api(project(":http-core"))
             implementation(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {
@@ -276,7 +279,7 @@ afterEvaluate {
 
 // --- Browser WebTransport interop (opt-in: `-PwtBrowserInterop`) ---
 // Real headless Chrome (via Karma) drives the production browserMain WebTransport wrapper against an
-// externally-launched bindHttp3 (the BrowserInteropServer harness, JVM/quiche, at = BindTo.Ephemeral). By default the harness
+// externally-launched bindHttp3 (the BrowserInteropServer harness, JVM/quiche). By default the harness
 // presents a PeerCertificate the library mints at startup, so Chrome judges the WebTransport peer role
 // itself. Chrome accepts a self-signed leaf only via serverCertificateHashes (EC P-256, ≤14 days).
 // `-Dwt.interop.cert=pinned` instead serves the keytool fixture this task writes into the gitignored

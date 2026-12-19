@@ -5,6 +5,8 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.nativeMemoryAccess
@@ -60,8 +62,8 @@ class AppleCallerClockTests {
             val api = CinteropQuicheApi
             val codec = SocketAddressCodec(appleSockAddrLayout)
             // Numeric literals → no DNS; no socket is opened, the sockaddrs only seed quiche's path state.
-            val peer = UdpSocket.resolve("127.0.0.1", 4433)
-            val local = UdpSocket.resolve("127.0.0.1", 55555)
+            val peer = UdpSocket.resolve(Host("127.0.0.1"), Port(4433))
+            val local = UdpSocket.resolve(Host("127.0.0.1"), Port(55555))
             val peerSA = codec.encodeToNative(peer, bufferFactory)
             val localSA = codec.encodeToNative(local, bufferFactory)
             val scid = testScid(bufferFactory, Random(42))

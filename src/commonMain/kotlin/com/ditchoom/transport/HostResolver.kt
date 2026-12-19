@@ -1,7 +1,10 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpParse
+import com.ditchoom.address.SocketAddress
 import kotlinx.coroutines.currentCoroutineContext
 
 /** What a [HostResolver] answered for a name. */
@@ -17,12 +20,12 @@ sealed interface Resolution {
 
     /** The resolver answered, and the name has no address. */
     data class NoAddress(
-        val host: String,
+        val name: Host.Name,
     ) : Resolution
 
     /** The resolver could not answer, for [why]. */
     data class Failed(
-        val host: String,
+        val name: Host.Name,
         val why: ResolveFailure,
     ) : Resolution
 }
@@ -49,7 +52,7 @@ sealed interface ResolveFailure {
 
 /** Turns a name into every address it stands for. */
 fun interface HostResolver {
-    suspend fun resolve(host: String): Resolution
+    suspend fun resolve(name: Host.Name): Resolution
 
     companion object {
         /**
@@ -63,10 +66,8 @@ fun interface HostResolver {
 private object LoopbackForLocalhost : HostResolver {
     private val loopback = Resolution.Resolved(listOf(IpAddress.LoopbackV4, IpAddress.LoopbackV6))
 
-    override suspend fun resolve(host: String): Resolution {
-        val name = host.lowercase().removeSuffix(".")
-        return if (name == "localhost" || name.endsWith(".localhost")) loopback else platformHostResolver().resolve(host)
-    }
+    override suspend fun resolve(name: Host.Name): Resolution =
+        if (name.ascii == "localhost" || name.ascii.endsWith(".localhost")) loopback else platformHostResolver().resolve(name)
 }
 
 internal expect fun platformHostResolver(): HostResolver
@@ -104,8 +105,8 @@ internal fun ipAddressesOf(literals: Iterable<String>): List<IpAddress> =
 @InternalSocketApi
 fun resolvedInOrder(
     records: List<IpAddress>,
-    host: String,
-): Resolution = if (records.isEmpty()) Resolution.NoAddress(host) else Resolution.Resolved(happyEyeballsOrder(records))
+    name: Host.Name,
+): Resolution = if (records.isEmpty()) Resolution.NoAddress(name) else Resolution.Resolved(happyEyeballsOrder(records))
 
 /** How a connect turns a name into the addresses it tries. */
 sealed interface NameResolution {
@@ -126,29 +127,43 @@ sealed interface NameResolution {
 }
 
 /**
- * The addresses a connect to [host] tries, in order; a name without one is [SocketUnknownHostException].
+ * The addresses a connect to [host] tries, in order: a literal is its own one address and is never resolved; a name without
+ * any is [SocketUnknownHostException].
  *
  * Public because a QUIC connect resolves at its own entry rather than inside each platform's
  * connection builder: quiche is handed a literal endpoint and the name separately, so the name has to
  * become addresses one level above the backend.
  */
-@OptIn(InternalSocketApi::class)
-suspend fun NameResolution.candidatesFor(host: String): List<IpAddress> {
-    val recorder = currentCoroutineContext()[ConnectRecorder]
-    if (recorder == null || isIpLiteral(host)) return resolve(host)
-    val since = recorder.resolving(host)
-    return resolve(host).also { recorder.resolved(host, it, since) }
+@InternalSocketApi
+suspend fun NameResolution.candidatesFor(host: Host): List<IpAddress> =
+    when (host) {
+        is Host.Literal -> listOf(host.address)
+        is Host.Name -> candidatesFor(host)
+    }
+
+/** The endpoints a connect to [to] tries, in order: its own for [Dial.Endpoints], else each address of its host on its port. */
+@InternalSocketApi
+suspend fun NameResolution.endpointsOf(to: Dial): List<SocketAddress> =
+    when (to) {
+        is Dial.Endpoints -> to.all
+        is Dial.HostPort -> candidatesFor(to.host).map { SocketAddress(it, to.port) }
+    }
+
+private suspend fun NameResolution.candidatesFor(name: Host.Name): List<IpAddress> {
+    val recorder = currentCoroutineContext()[ConnectRecorder] ?: return resolve(name)
+    val since = recorder.resolving(name.ascii)
+    return resolve(name).also { recorder.resolved(name.ascii, it, since) }
 }
 
-private suspend fun NameResolution.resolve(host: String): List<IpAddress> {
+private suspend fun NameResolution.resolve(name: Host.Name): List<IpAddress> {
     val resolver =
         when (this) {
             NameResolution.Platform -> HostResolver.platform()
             is NameResolution.Via -> resolver
         }
-    return when (val answer = resolver.resolve(host)) {
+    return when (val answer = resolver.resolve(name)) {
         is Resolution.Resolved -> answer.candidates
-        is Resolution.NoAddress -> throw SocketUnknownHostException(host, "the name has no address")
-        is Resolution.Failed -> throw SocketUnknownHostException(host, "the name did not resolve: ${answer.why}")
+        is Resolution.NoAddress -> throw SocketUnknownHostException(name, Unresolved.NoAddress)
+        is Resolution.Failed -> throw SocketUnknownHostException(name, Unresolved.Failed(answer.why))
     }
 }

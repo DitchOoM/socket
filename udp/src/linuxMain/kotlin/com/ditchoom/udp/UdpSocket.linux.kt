@@ -2,7 +2,15 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.Stack
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -61,12 +69,11 @@ private val datagramClocks: Clocks = Clocks.System
 actual object UdpSocket {
     @InternalSocketApi
     actual suspend fun bind(
-        localHost: String?,
-        localPort: Int,
+        at: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): AddressedDatagramChannel {
-        val local = LinuxSocketAddressResolver.resolve(localHost ?: WILDCARD_V4, localPort) as LinuxSocketAddress
+        val local = at.toEndpoint()
         val fd = openDatagramSocket(local.family)
         // NO SO_REUSEADDR here — see [reuseAddrIsMulticastOnly]. Unicast binds must keep the kernel's
         // duplicate-bind check, or two sockets can share a port and the later binder steals the traffic.
@@ -90,23 +97,20 @@ actual object UdpSocket {
 
     @InternalSocketApi
     actual suspend fun connect(
-        remoteHost: String,
-        remotePort: Int,
-        localHost: String?,
-        localPort: Int,
+        to: Dial.HostPort,
+        from: BindTo,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): ConnectedDatagramChannel {
-        val peer = resolve(remoteHost, remotePort) as LinuxSocketAddress
+        val peer = resolve(to.host, to.port) as LinuxSocketAddress
         // Every refusal on the way to a connected socket is reported typed, with the errno read at the
         // failing call, so a sealed reason is constructible on Linux.
         val fd = socket(if (peer.family == IpFamily.V6) AF_INET6 else AF_INET, SOCK_DGRAM, IPPROTO_UDP)
         if (fd < 0) throw UdpConnectException(connectErrnoToError())
         // NO SO_REUSEADDR here — see [reuseAddrIsMulticastOnly].
         // Bind the local endpoint only when one was named (else the kernel auto-binds on connect).
-        if (localHost != null || localPort != 0) {
-            val wildcard = if (peer.family == IpFamily.V6) WILDCARD_V6 else WILDCARD_V4
-            val local = LinuxSocketAddressResolver.resolve(localHost ?: wildcard, localPort) as LinuxSocketAddress
+        if (from != BindTo.Ephemeral) {
+            val local = from.toEndpoint(unspecified = if (peer.family == IpFamily.V6) WILDCARD_V6 else WILDCARD_V4)
             memScoped {
                 val addr = alloc<sockaddr_storage>()
                 val len = local.writeSockaddr(addr)
@@ -142,14 +146,13 @@ actual object UdpSocket {
 
     @InternalSocketApi
     actual suspend fun bindMulticast(
-        port: Int,
+        port: Port,
         family: IpFamily,
         receiveBufferSize: ByteCount,
         bufferFactory: BufferFactory,
     ): MulticastDatagramChannel {
         val v6 = family == IpFamily.V6
-        val wildcard = if (v6) WILDCARD_V6 else WILDCARD_V4
-        val local = LinuxSocketAddressResolver.resolve(wildcard, port) as LinuxSocketAddress
+        val local = LinuxEndpoint(if (v6) WILDCARD_V6 else WILDCARD_V4, port.number)
         val fd = openDatagramSocket(local.family)
         // SO_REUSEADDR + SO_REUSEPORT: several multicast listeners can share the group's well-known port.
         setReuseAddr(fd)
@@ -175,8 +178,8 @@ actual object UdpSocket {
     }
 
     actual suspend fun resolve(
-        host: String,
-        port: Int,
+        host: Host,
+        port: Port,
     ): SocketAddress = LinuxSocketAddressResolver.resolve(host, port)
 
     private fun openDatagramSocket(family: IpFamily): Int {
@@ -222,7 +225,7 @@ actual object UdpSocket {
 
     private fun bindTo(
         fd: Int,
-        local: LinuxSocketAddress,
+        local: LinuxEndpoint,
     ) {
         memScoped {
             val addr = alloc<sockaddr_storage>()
@@ -230,7 +233,7 @@ actual object UdpSocket {
             if (socket_bind(fd, addr.ptr.reinterpret(), len) != 0) {
                 val error = bindErrnoToError() // before close(), which may overwrite errno
                 close(fd)
-                throw UdpBindException(local.ip.toString(), local.portNumber, error)
+                throw UdpBindException(local.asBindTo(), error)
             }
         }
     }
@@ -246,8 +249,30 @@ actual object UdpSocket {
             sockaddrToLinuxSocketAddress(addr.ptr.reinterpret<sockaddr>())
         }
 
-    private const val WILDCARD_V4 = "0.0.0.0"
-    private const val WILDCARD_V6 = "::"
+    /**
+     * The endpoint a bind to [this] opens. The wildcard is the IPv4 one, as it always was here: a family-matched socket whose
+     * local address a conformance suite's `127.0.0.1` binds report as IPv4; [unspecified] is the wildcard a connect's family takes.
+     */
+    private fun BindTo.toEndpoint(unspecified: IpAddress = WILDCARD_V4): LinuxEndpoint {
+        val number =
+            when (val p = port) {
+                LocalPort.Ephemeral -> 0
+                is LocalPort.At -> p.port.number
+            }
+        return when (val wanted = address) {
+            is BindAddress.AnyAddress ->
+                when (wanted.stack) {
+                    Stack.Dual -> LinuxEndpoint(unspecified, number)
+                    Stack.V4Only -> LinuxEndpoint(WILDCARD_V4, number)
+                    Stack.V6Only -> LinuxEndpoint(WILDCARD_V6, number)
+                }
+            is BindAddress.Loopback -> LinuxEndpoint(if (wanted.family == IpFamily.V4) IpAddress.LoopbackV4 else IpAddress.LoopbackV6, number)
+            is BindAddress.At -> LinuxEndpoint(wanted.address, number)
+        }
+    }
+
+    private val WILDCARD_V4: IpAddress = IpAddress.V4(0)
+    private val WILDCARD_V6: IpAddress = IpAddress.V6(0L, 0L)
 }
 
 /** Linux native: the epoll engine, over the config's factory (which must give native memory: the engine refuses one that does not). */

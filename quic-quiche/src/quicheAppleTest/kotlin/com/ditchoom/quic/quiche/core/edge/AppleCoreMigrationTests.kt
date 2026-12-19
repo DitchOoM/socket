@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.InternetAccess
@@ -61,7 +62,7 @@ class AppleCoreMigrationTests {
                     coreConnect(
                         host = "127.0.0.1",
                         port = server.port,
-                        serverName = "localhost",
+                        identity = Host("localhost"),
                         options =
                             coreTestOptions.copy(
                                 networkMonitor = NetworkMonitorSource.Supplied(monitor),

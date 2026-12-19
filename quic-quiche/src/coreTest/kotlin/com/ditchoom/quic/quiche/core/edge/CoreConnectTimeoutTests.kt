@@ -1,6 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
@@ -8,16 +12,15 @@ import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.HandshakePolicy
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicReceiveStream
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.read
@@ -94,7 +97,12 @@ class CoreConnectTimeoutTests {
     @Test
     fun aReadBoundBeyondTheClocksRangeWaitsForTheBytes() =
         recordedBlocking {
-            serveQuicOnCore(0, LOOPBACK, platformTlsConfig(), options, memory = leakedMemory()) { listener ->
+            serveQuicOnCore(
+                BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                platformTlsConfig(),
+                options,
+                memory = leakedMemory(),
+            ) { listener ->
                 val serving =
                     launch {
                         listener.serve {
@@ -131,7 +139,7 @@ class CoreConnectTimeoutTests {
         }
 
     private suspend fun silentPeer(block: suspend (Int) -> Unit) {
-        val silent = UdpSocket.bind(LOOPBACK, 0)
+        val silent = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral))
         try {
             block(silent.localAddress.port.number)
         } finally {
@@ -139,7 +147,7 @@ class CoreConnectTimeoutTests {
         }
     }
 
-    private fun peerOn(port: Int) = QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), port)), "localhost")
+    private fun peerOn(port: Int) = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost")
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"

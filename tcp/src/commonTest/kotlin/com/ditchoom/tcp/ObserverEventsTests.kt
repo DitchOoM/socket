@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -47,7 +48,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * What a TCP connect, its end and a server's handler tell the observer of their config, in order, on every platform: a
@@ -119,7 +119,7 @@ class ObserverEventsTests {
             val (steps, summary) = seen.connectEvents()
             val connected = assertIs<Connected>(summary)
             val resolve = PhaseKind.Resolve("observed.test")
-            val attempt = PhaseKind.Attempt(IpAddress(LOOPBACK), port)
+            val attempt = PhaseKind.Attempt(IpAddress(LOOPBACK), port.number)
             assertEquals(listOf<PhaseKind>(resolve, attempt), steps.filterIsInstance<PhaseStarted>().map { it.phase })
             assertEquals(2, connected.timing.phases.size, "plaintext has no Tls phase")
             val (resolved, attempted) = connected.timing.phases

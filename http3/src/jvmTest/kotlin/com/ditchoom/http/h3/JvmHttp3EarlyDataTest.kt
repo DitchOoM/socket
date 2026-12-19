@@ -2,6 +2,10 @@
 
 package com.ditchoom.http.h3
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -59,8 +63,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
 
 /**
  * HTTP/3 requests that arrive as 0-RTT (RFC 8470, RFC 9114 §10.9): a replay-safe request is answered
@@ -151,7 +153,11 @@ class JvmHttp3EarlyDataTest {
         withTimeout(60.seconds) {
             val socket =
                 try {
-                    UdpSocket.bind("127.0.0.1", 0, receiveBufferSize = 1500.bytes, bufferFactory = leakedMemory())
+                    UdpSocket.bind(
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                        receiveBufferSize = 1500.bytes,
+                        bufferFactory = leakedMemory(),
+                    )
                 } catch (e: UnsatisfiedLinkError) {
                     assumeTrue("Native lib not available: ${e.message}", false)
                     error("unreachable")
@@ -161,7 +167,7 @@ class JvmHttp3EarlyDataTest {
             val serverOptions = clientOptions.withEarlyData(ServerEarlyData.Accepted).forHttp3Server()
             try {
                 connectionScope {
-                    val listener = bindQuic(Quiche, BindTo.anyAddress(channel), H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
+                    val listener = bindQuic(Quiche, channel, H3, tlsConfig(), serverOptions).getOrElse { fail("not serving: $it") }
                     val serving =
                         launch {
                             listener.serve {

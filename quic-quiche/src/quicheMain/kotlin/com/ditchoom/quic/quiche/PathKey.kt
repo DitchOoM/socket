@@ -1,6 +1,11 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.BindAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Stack
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.trace.TracePath
 import com.ditchoom.udp.SockAddrLayout
@@ -70,3 +75,33 @@ internal inline fun pathKeyOf(
             )
         else -> PathKey(family = 0, port = 0, hi = 0L, lo = 0L)
     }
+
+/** The key of this address on [port], which may be 0 for a socket the system gives a port: a bind request, never a sent-to address. */
+internal fun IpAddress.pathKeyAt(port: Int): PathKey =
+    when (this) {
+        is IpAddress.V4 -> PathKey(family = 4, port = port, hi = 0L, lo = bits.toLong() and IPV4_BITS)
+        is IpAddress.V6 -> PathKey(family = 6, port = port, hi = hi, lo = lo)
+    }
+
+private const val IPV4_BITS = 0xFFFFFFFFL
+
+/**
+ * The key a server binds, from where it was asked to: every address is the IPv6 wildcard (a dual-stack socket takes IPv4 at its
+ * mapped addresses) except [Stack.V4Only], which is the IPv4 one; the port is 0 for an ephemeral bind.
+ */
+internal fun BindTo.toPathKey(): PathKey {
+    val number =
+        when (val p = port) {
+            LocalPort.Ephemeral -> 0
+            is LocalPort.At -> p.port.number
+        }
+    return when (val wanted = address) {
+        is BindAddress.AnyAddress ->
+            when (wanted.stack) {
+                Stack.V4Only -> IpAddress.V4(0).pathKeyAt(number)
+                Stack.Dual, Stack.V6Only -> IpAddress.V6(0L, 0L).pathKeyAt(number)
+            }
+        is BindAddress.Loopback -> (if (wanted.family == IpFamily.V4) IpAddress.LoopbackV4 else IpAddress.LoopbackV6).pathKeyAt(number)
+        is BindAddress.At -> wanted.address.pathKeyAt(number)
+    }
+}

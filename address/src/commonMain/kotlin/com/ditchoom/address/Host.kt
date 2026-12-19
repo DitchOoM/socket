@@ -6,6 +6,13 @@ public sealed interface Host {
     public val sni: Sni
 
     /**
+     * The host a server certificate is matched against: a name in its A-label form, an IP literal without its zone (a zone names a
+     * local interface and is no part of the address a certificate carries) and without brackets. A TLS library is handed this
+     * text at its boundary and never parses a host of its own.
+     */
+    public val certificateHost: String
+
+    /**
      * A DNS name in its wire form: every label ASCII (an internationalised label as its A-label, RFC 5890), lower case, no
      * trailing dot. Made only by [Host.invoke] and [Host.parse], so a value of this type is always valid.
      */
@@ -14,6 +21,8 @@ public sealed interface Host {
         public val ascii: String,
     ) : Host {
         override val sni: Sni get() = Sni.Name(this)
+
+        override val certificateHost: String get() = ascii
 
         override fun equals(other: Any?): Boolean = other is Name && other.ascii == ascii
 
@@ -27,6 +36,8 @@ public sealed interface Host {
         public val address: IpAddress,
     ) : Host {
         override val sni: Sni get() = Sni.None
+
+        override val certificateHost: String get() = address.withoutZone().toString()
 
         override fun equals(other: Any?): Boolean = other is Literal && other.address == address
 

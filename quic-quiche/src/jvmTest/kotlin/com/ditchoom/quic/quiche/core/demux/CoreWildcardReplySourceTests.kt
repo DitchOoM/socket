@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.demux
 
+import com.ditchoom.address.Host
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicError
@@ -51,7 +52,7 @@ class CoreWildcardReplySourceTests {
                     coreConnect(
                         host = dialed,
                         port = server.port,
-                        serverName = "localhost",
+                        identity = Host("localhost"),
                         options = coreTestOptions,
                         factory = leakedMemory(),
                         api = platformQuicheApi(),

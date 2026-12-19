@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.NSDataBuffer
@@ -37,8 +38,10 @@ import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.KernelAcks
 import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
+import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ScopedReads
@@ -55,6 +58,7 @@ import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.Tls
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
+import com.ditchoom.transport.Unresolved
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.io.OrderedWrites
@@ -497,7 +501,7 @@ internal open class NWSocketWrapper(
         fun mapSocketException(
             errorDomain: Int,
             errorString: String?,
-            hostname: String? = null,
+            context: WhileDialing = WhileDialing.Not,
             errorCode: Int = 0,
         ): SocketException {
             val message = errorString ?: "Socket error"
@@ -510,18 +514,20 @@ internal open class NWSocketWrapper(
                     EMFILE, ENFILE -> {
                         val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
                         val reason = ConnectionFailureReason.DescriptorsExhausted(exhaustion)
-                        return SocketConnectionException.Other(reason, "$message: ${exhaustion.description}")
+                        return connectFailure(context, message) {
+                            SocketConnectionException.Other(reason, it, "$message: ${exhaustion.description}")
+                        }
                     }
                 }
             }
             return when (errorDomain) {
-                SocketErrorTypeDns -> SocketUnknownHostException(hostname, message)
+                SocketErrorTypeDns -> unknownHostOf(context, message, ResolveFailure.Os(errorCode))
                 SocketErrorTypeTls -> {
                     when {
-                        hostname != null && errorCode in SEC_TRUST_REFUSALS ->
+                        context is WhileDialing.To && errorCode in SEC_TRUST_REFUSALS ->
                             ServerCertificateRejectedException(
                                 PeerCertificateRejection.ChainNotVerified(
-                                    serverName = hostname,
+                                    serverName = context.dialed.dial.identity.certificateHost,
                                     verdict = ChainVerdict(chainFaultOf(errorCode), PlatformVerifyError.SecTrust(errorCode, message)),
                                     trustStore = TrustStoreUsed.SystemAnchors,
                                     chain = PresentedChain.NotReported,
@@ -546,12 +552,15 @@ internal open class NWSocketWrapper(
                             msgLower.contains("servname") ||
                             msgLower.contains("name or service not known") ||
                             msgLower.contains("host not found") ->
-                            SocketUnknownHostException(hostname, message)
+                            unknownHostOf(context, message, ResolveFailure.NotFound)
                         // ENOMEM during establishment — a typed connect failure.
                         msgLower.contains("cannot allocate memory") || msgLower.contains("out of memory") ->
-                            SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, message)
+                            connectFailure(
+                                context,
+                                message,
+                            ) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, message) }
                         msgLower.contains("connection refused") || msgLower.contains("econnrefused") ->
-                            SocketConnectionException.Refused(null, 0, platformError = message)
+                            connectFailure(context, message) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
                         msgLower.contains("timed out") || msgLower.contains("timeout") ->
                             SocketTimeoutException(message, LocalStall.Unsupported)
                         msgLower.contains("reset") || msgLower.contains("connection abort") ->
@@ -561,17 +570,32 @@ internal open class NWSocketWrapper(
                         msgLower.contains("not connected") || msgLower.contains("socket is not connected") ->
                             SocketClosedException.BrokenPipe(message)
                         msgLower.contains("network") && msgLower.contains("unreachable") ->
-                            SocketConnectionException.NetworkUnreachable(message)
+                            connectFailure(context, message) { SocketConnectionException.NetworkUnreachable(it, message) }
                         msgLower.contains("host") && msgLower.contains("unreachable") ->
-                            SocketConnectionException.HostUnreachable(message)
+                            connectFailure(context, message) { SocketConnectionException.HostUnreachable(it, message) }
                         msgLower.contains("unreachable") ->
-                            SocketConnectionException.NetworkUnreachable(message)
+                            connectFailure(context, message) { SocketConnectionException.NetworkUnreachable(it, message) }
                         else -> SocketIOException(message)
                     }
                 }
                 else -> SocketIOException(message)
             }
         }
+
+        /** The failure of a name that has no address: a name answers it; a literal has no lookup to fail. */
+        private fun unknownHostOf(
+            context: WhileDialing,
+            message: String,
+            why: ResolveFailure,
+        ): SocketException =
+            when (context) {
+                is WhileDialing.To ->
+                    when (val target = context.dialed.dial.identity) {
+                        is Host.Name -> SocketUnknownHostException(target, Unresolved.Failed(why), SocketIOException(message))
+                        is Host.Literal -> SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, context.dialed, message)
+                    }
+                WhileDialing.Not -> SocketIOException(message)
+            }
     }
 }
 

@@ -10,10 +10,11 @@ package com.ditchoom.benchmark.android
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
-import com.ditchoom.http.client.Authority
+import com.ditchoom.http.Origin
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
 import com.ditchoom.outcome.orReturn
@@ -35,7 +36,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import com.ditchoom.address.Dial
 
 /**
  * The platform's trust decides the chain (network security config included), and a chain it refuses is a
@@ -90,7 +90,7 @@ class NscChainRejection {
         val http =
             ConnectionScope(CoroutineScope(SupervisorJob())).http(
                 TcpConnection.transport(Dial(CompareTarget.NAME, target!!.port), target.config(ApplicationProtocol.Http1)),
-                Authority(target.authority),
+                Origin.Http(CompareTarget.NAME, target.port),
                 BufferFactory.Default,
             )
         try {

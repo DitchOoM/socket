@@ -134,16 +134,15 @@ internal fun SocketException.describeTo(out: FactWriter) {
     if (this is ConnectionFailure) out.put("reason", reason)
     when (this) {
         is SocketConnectionException.Refused -> {
-            if (host != null) out.put("host", Shown(host))
-            out.put("port", port)
-            if (platformError != null) out.put("platformError", Foreign(platformError))
+            out.put("dialed", Shown(dialed.toString()))
+            if (platform is PlatformDetail.Text) out.put("platformError", Foreign(platform.text))
         }
-        is SocketUnknownHostException -> if (hostname != null) out.put("host", Shown(hostname))
+        is SocketConnectionException -> out.put("dialed", Shown(dialed.toString()))
+        is SocketUnknownHostException -> out.put("host", Shown(name.ascii))
         is SocketTimeoutException -> {
             when (val timeout = context) {
                 is TimeoutContext.Connect -> {
-                    if (timeout.host != null) out.put("host", Shown(timeout.host))
-                    out.put("port", timeout.port)
+                    out.put("dialed", Shown(timeout.dialed.toString()))
                     out.put("deadline", timeout.deadline)
                 }
                 is TimeoutContext.Read -> out.put("readDeadline", timeout.deadline)

@@ -2,6 +2,7 @@ package com.ditchoom.quic.quiche
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -16,7 +17,6 @@ import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.StreamWrite
@@ -128,7 +128,7 @@ class AndroidQuicMigrationTests {
         options: QuicOptions = testQuicOptions,
         block: suspend (QuicConnection) -> R,
     ): R =
-        connectQuicOnCore(QuicPeer.Named(server.host, server.port), options, TransportConfig.Default.leaked(), 15.seconds, block)
+        connectQuicOnCore(Dial(server.host, server.port), options, TransportConfig.Default.leaked(), 15.seconds, block)
             .getOrElse { throw AssertionError("not connected to the harness: $it") }
 
     /** One bidirectional stream of [connection] for [block]. */

@@ -1,5 +1,10 @@
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.Utf8
@@ -40,9 +45,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.IpAddress
 
 // The suites' few steps on the 5.0 entry points (QuicConnection.connect / QuicListener.bind), kept in one place so every suite reads as the
 // behaviour it tests. Internal: :testsuite is published, and a test helper must not become its API.
@@ -72,8 +74,22 @@ internal suspend fun <R> withListener(
         val caller = this
         connectionScope {
             val listener =
-                bindQuic(Quiche, BindTo.at(IpAddress(host), port), alpn, tls, options)
-                    .getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
+                bindQuic(
+                    Quiche,
+                    BindTo.at(
+                        IpAddress(host),
+                        if (port ==
+                            0
+                        ) {
+                            LocalPort.Ephemeral
+                        } else {
+                            LocalPort.At(Port(port))
+                        },
+                    ),
+                    alpn,
+                    tls,
+                    options,
+                ).getOrElse { throw AssertionError("nothing served on $host:$port: $it") }
             caller.block(listener)
         }
     }

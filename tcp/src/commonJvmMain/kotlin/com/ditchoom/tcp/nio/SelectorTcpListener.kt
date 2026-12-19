@@ -2,6 +2,12 @@
 
 package com.ditchoom.tcp.nio
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.Stack
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.Readiness
@@ -23,12 +29,14 @@ import com.ditchoom.tcp.preparingAccepted
 import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ListenerNotBound
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
 import com.ditchoom.transport.heldUntilReturned
+import com.ditchoom.transport.toInetSocketAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -81,14 +89,10 @@ class SelectorTcpListener(
 
     private val listener = AtomicReference<Listener>(Listener.Unbound)
 
-    override fun port() =
+    override fun port(): Port =
         when (val l = listener.get()) {
-            Listener.Unbound -> -1
-            is Listener.Bound ->
-                l.channel
-                    .socket()
-                    .localPort
-                    .takeIf { it > 0 } ?: -1
+            Listener.Unbound -> throw ListenerNotBound()
+            is Listener.Bound -> Port(l.channel.socket().localPort)
         }
 
     override fun isListening() =
@@ -98,10 +102,14 @@ class SelectorTcpListener(
         }
 
     override suspend fun bind(
-        port: Int,
-        host: String?,
-        backlog: Int,
+        at: BindTo,
+        backlog: Backlog,
     ): Flow<TcpConnection> {
+        val queued =
+            when (backlog) {
+                Backlog.OsDefault -> 0
+                is Backlog.AtMost -> backlog.connections
+            }
         val tls = config.serverTls?.let { withContext(Dispatchers.IO) { TlsServerContexts.of(it) } }
         // A host names the address; none is every address, as on every platform. An unnamed port on every address is an
         // ephemeral port that IPv4 loopback clients actually reach (see bindEphemeralServerChannel).
@@ -110,22 +118,18 @@ class SelectorTcpListener(
                 withContext(Dispatchers.IO) {
                     val channel =
                         try {
-                            if (port > 0 || host != null) {
-                                bindNamed(host, maxOf(port, 0), backlog)
-                            } else {
-                                bindEphemeralServerChannel(backlog)
-                            }
+                            if (at.isEphemeralWildcard()) bindEphemeralServerChannel(queued) else bindNamed(at, queued)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Throwable) {
-                            throw wrapJvmException(e, host, port)
+                            throw wrapJvmException(e)
                         }
                     try {
                         channel.configureBlocking(false)
                         channel.also(hold)
                     } catch (e: Throwable) {
                         channel.closeQuietly()
-                        throw wrapJvmException(e, host, port)
+                        throw wrapJvmException(e)
                     }
                 }
             }
@@ -171,7 +175,12 @@ class SelectorTcpListener(
                     throw t
                 }
             },
-            refused = { accepted, failure -> config.watch.tell { HandshakeRefused(accepted.remotePort, failure, Where.Server(port())) } },
+            refused = {
+                accepted,
+                failure,
+                ->
+                config.watch.tell { HandshakeRefused(accepted.remotePort, failure, Where.Server(port().number)) }
+            },
         )
 
     /** An accepted channel and the peer's port, read before anything can close it. */
@@ -228,7 +237,7 @@ class SelectorTcpListener(
 
     /** [handOver], except that a failure of this one connection ends it alone (see [preparingAccepted]): null, the channel closed. */
     private suspend fun handOverOrRefuse(channel: SocketChannel): TcpConnection? =
-        config.preparingAccepted(remotePortOf(channel), ::port, typed = { wrapJvmException(it) }) { handOver(channel) }
+        config.preparingAccepted(remotePortOf(channel), { port().number }, typed = { wrapJvmException(it) }) { handOver(channel) }
 
     /** Seats the accepted channel on a shared loop; a connection that cannot reach the collector is closed. */
     private suspend fun handOver(channel: SocketChannel): TcpConnection =
@@ -258,17 +267,23 @@ class SelectorTcpListener(
         const val MAX_PENDING_HANDSHAKES = 1024
     }
 
+    /** Every address, on a port the system picks: the one bind that proves IPv4 loopback reaches what it drew. */
+    private fun BindTo.isEphemeralWildcard(): Boolean {
+        val where = address
+        return port == LocalPort.Ephemeral && where is BindAddress.AnyAddress && where.stack != Stack.V4Only
+    }
+
     private fun bindNamed(
-        host: String?,
-        port: Int,
+        at: BindTo,
         backlog: Int,
     ): ServerSocketChannel {
         // The JDK sets SO_REUSEADDR on a listener, so that a restarted server is not kept off its port by TIME_WAIT. On
         // Darwin that also lets a wildcard and a specific address share a port; see requirePortNotHeldElsewhere.
-        if (port > 0) requirePortNotHeldElsewhere(port)
+        val local = at.toInetSocketAddress()
+        if (local.port > 0) requirePortNotHeldElsewhere(local.port)
         val channel = ServerSocketChannel.open()
         try {
-            channel.socket().bind(if (host == null) InetSocketAddress(port) else InetSocketAddress(host, port), backlog)
+            channel.socket().bind(local, backlog)
             return channel
         } catch (e: Throwable) {
             channel.closeQuietly()

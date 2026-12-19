@@ -1,5 +1,10 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
@@ -36,7 +41,6 @@ import kotlin.test.Test
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * MEASUREMENT, not a gate: bulk between two processes, on two machines, with the sending end's datagrams batched
@@ -92,7 +96,21 @@ class BatchedSendLanMeasurement {
         recordedBlocking(Dispatchers.IO) {
             val listeners =
                 listOf(batched, UdpBatching.OneDatagramPerCall).mapIndexed { offset, mode ->
-                    when (val served = serveQuic(platformTlsConfig(), options.copy(udpBatching = mode), port + offset, bind)) {
+                    when (
+                        val served =
+                            serveQuic(
+                                platformTlsConfig(),
+                                options.copy(udpBatching = mode),
+                                BindTo.at(
+                                    IpAddress(bind),
+                                    LocalPort.At(
+                                        Port(
+                                            port + offset,
+                                        ),
+                                    ),
+                                ),
+                            )
+                    ) {
                         is QuicServe.Serving -> served.value
                         is QuicServe.NotServing -> fail("port ${port + offset} ($mode) not served: $served")
                     }
@@ -168,7 +186,7 @@ class BatchedSendLanMeasurement {
                 serverPort: Int,
             ): QuicConnection =
                 connections.getOrPut(clientMode to serverPort) {
-                    when (val connect = connectQuic(host, Dial(serverPort, options.copy(udpBatching = clientMode)), timeout = 30.seconds)) {
+                    when (val connect = connectQuic(Dial(host, serverPort), options.copy(udpBatching = clientMode), timeout = 30.seconds)) {
                         is QuicConnect.Connected -> connect.value
                         is QuicConnect.NotConnected -> fail("no connection to $host:$serverPort: $connect")
                     }

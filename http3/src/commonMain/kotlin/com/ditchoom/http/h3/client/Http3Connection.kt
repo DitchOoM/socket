@@ -96,6 +96,7 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
+import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
@@ -360,7 +361,7 @@ class Http3Connection private constructor(
         val call =
             OpenCall(
                 OpenKind.Request,
-                "${request.method} ${request.authority}${request.path}",
+                OpenTarget.Named("${request.method} ${request.authority}${request.path}"),
                 replaySafety(request.method, request.headers),
             )
         return open.unwrap(open.through(chain, call))
@@ -402,7 +403,9 @@ class Http3Connection private constructor(
         if (chain === Interceptors.None) return send(method, authority, path, scheme, headers, body)
         val open = RequestOpen(null) { send(method, authority, path, scheme, headers, body) }
         // A body written in pieces by a function cannot be known to be written twice: only a request that never left is sent again.
-        return open.unwrap(open.through(chain, OpenCall(OpenKind.Request, "$method $authority$path", ReplaySafety.Unsafe)))
+        return open.unwrap(
+            open.through(chain, OpenCall(OpenKind.Request, OpenTarget.Named("$method $authority$path"), ReplaySafety.Unsafe)),
+        )
     }
 
     private suspend fun send(
@@ -488,7 +491,7 @@ class Http3Connection private constructor(
 
     /** A CONNECT that made no session changed nothing at the server, so it is safe to send again. */
     private fun sessionCall(request: WebTransportRequest) =
-        OpenCall(OpenKind.SessionOpen, "webtransport ${request.authority}${request.path}", ReplaySafety.Safe)
+        OpenCall(OpenKind.SessionOpen, OpenTarget.Named("webtransport ${request.authority}${request.path}"), ReplaySafety.Safe)
 
     private fun webTransportClient(): WebTransportClient =
         when (val wt = webTransport) {

@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.candidatesFor
 
@@ -9,6 +10,6 @@ import com.ditchoom.transport.candidatesFor
  */
 internal suspend fun peerHostFor(host: String): String =
     NameResolution.Platform
-        .candidatesFor(host)
+        .candidatesFor(Host(host))
         .first()
         .toString()

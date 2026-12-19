@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.readText
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.cinterop.ByteVar
@@ -146,7 +147,7 @@ class PosixUdpCloseNeverUnderAReaderTests {
 
         companion object {
             suspend fun openWithOwnDatagram(payload: String): FreshSocket {
-                val local = AppleSocketAddressResolver.resolve("127.0.0.1", 0)
+                val local = AppleEndpoint(IpAddress("127.0.0.1"), 0)
                 val fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
                 check(fd >= 0) { "socket(AF_INET, SOCK_DGRAM) failed" }
                 memScoped {

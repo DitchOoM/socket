@@ -2,6 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -53,7 +57,12 @@ class CoreResetOnAReusedAddressTests {
             val store = QuicSessionStore.InMemory(QuicSessionMemory(Clocks.System))
             val ended = CompletableDeferred<CoreConnection>()
             withCoreEchoServer(onAccepted = { ended.complete(it) }) { server ->
-                val shared = UdpSocket.bind(LENT_LOOPBACK, 0, bufferFactory = leakedMemory()).demultiplex(this)
+                val shared =
+                    UdpSocket
+                        .bind(
+                            BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
+                            bufferFactory = leakedMemory(),
+                        ).demultiplex(this)
                 val channel = LastShortHeader(shared.quic)
                 try {
                     val first = connectOn(channel, server.port, store)
@@ -93,7 +102,7 @@ class CoreResetOnAReusedAddressTests {
         coreConnect(
             host = LENT_LOOPBACK,
             port = port,
-            serverName = "localhost",
+            identity = Host("localhost"),
             options = coreTestOptions.copy(sessionStore = store),
             factory = leakedMemory(),
             api = platformQuicheApi(),

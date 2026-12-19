@@ -1,11 +1,14 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
-import com.ditchoom.quic.QuicCandidate
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicConnectionEnd
@@ -14,10 +17,10 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicFullHandshakeReason
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicPeerLeaf
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.trust.PeerCertificate
@@ -96,7 +99,7 @@ class CoreServerClosesAfterHandshakeTests {
     ) {
         val outcome =
             served.withPemFiles { tls ->
-                serveQuicOnCore(0, LOOPBACK, tls, options, memory = leakedMemory()) { listener ->
+                serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), tls, options, memory = leakedMemory()) { listener ->
                     coroutineScope {
                         val serving = launch { listener.serve { } }
                         try {
@@ -115,7 +118,7 @@ class CoreServerClosesAfterHandshakeTests {
         options: QuicOptions,
     ): QuicConnect<QuicConnection> =
         connectQuicOnCore(
-            QuicPeer.Candidates(listOf(QuicCandidate(IpAddress(LOOPBACK), port)), "localhost"),
+            candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(port))), "localhost"),
             options,
             TransportConfig.Default.leaked(),
             WAIT,

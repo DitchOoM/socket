@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -135,7 +136,7 @@ class CoreEdgeTests {
                                     mismatch = MismatchResponse.Fail,
                                     host = "127.0.0.1",
                                     port = server.port,
-                                    serverName = "localhost",
+                                    identity = Host("localhost"),
                                     options = options.copy(peerVerification = PeerVerification.Required),
                                     factory = BufferFactory.Default,
                                     api = loadQuicheApi(),
@@ -190,7 +191,7 @@ class CoreEdgeTests {
                             mismatch = MismatchResponse.Fail,
                             host = "127.0.0.1",
                             port = server.port,
-                            serverName = "localhost",
+                            identity = Host("localhost"),
                             options = options,
                             factory = BufferFactory.Default,
                             api = loadQuicheApi(),

@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.io.LocalStall
 import com.ditchoom.sansio.Described
@@ -120,19 +122,21 @@ sealed class SocketConnectionException(
     override val cause: Throwable? = null,
 ) : SocketException(message, cause),
     ConnectionFailure {
+    /** Where the connect was going when it failed. */
+    abstract val dialed: Dialed
+
     /**
      * The remote host actively refused the connection (ECONNREFUSED).
      *
-     * [platformError] is retained as **non-discriminating diagnostic detail** only — it is
+     * [platform] is retained as **non-discriminating diagnostic detail** only — it is
      * the raw platform string, which varies per platform/version. Branch on [reason], never on it.
      */
     class Refused(
-        val host: String?,
-        val port: Int,
+        override val dialed: Dialed,
+        val platform: PlatformDetail = PlatformDetail.None,
         cause: Throwable? = null,
-        val platformError: String? = null,
     ) : SocketConnectionException(
-            "Connection refused: $host:$port${if (platformError != null) " ($platformError)" else ""}",
+            "Connection refused: $dialed${if (platform is PlatformDetail.Text) " (${platform.text})" else ""}",
             cause,
         ) {
         override val reason: ConnectionFailureReason get() = ConnectionFailureReason.Refused
@@ -140,6 +144,7 @@ sealed class SocketConnectionException(
 
     /** No route to the destination network (ENETUNREACH). */
     class NetworkUnreachable(
+        override val dialed: Dialed,
         message: String,
         cause: Throwable? = null,
     ) : SocketConnectionException(message, cause) {
@@ -148,6 +153,7 @@ sealed class SocketConnectionException(
 
     /** No route to the destination host (EHOSTUNREACH). */
     class HostUnreachable(
+        override val dialed: Dialed,
         message: String,
         cause: Throwable? = null,
     ) : SocketConnectionException(message, cause) {
@@ -162,9 +168,26 @@ sealed class SocketConnectionException(
      */
     class Other(
         override val reason: ConnectionFailureReason,
+        override val dialed: Dialed,
         message: String,
         cause: Throwable? = null,
     ) : SocketConnectionException(message, cause)
+}
+
+/** What the platform said about a failure beyond its [ConnectionFailureReason]: its own text, or nothing. Diagnostic only; never branch on it. */
+sealed interface PlatformDetail {
+    /** The platform said nothing more. */
+    data object None : PlatformDetail
+
+    /** The platform's own words. */
+    data class Text(
+        val text: String,
+    ) : PlatformDetail
+
+    companion object {
+        /** What a platform call's message says: its words, or nothing when it gave none. */
+        fun of(message: String?): PlatformDetail = if (message == null) None else Text(message)
+    }
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -172,18 +195,26 @@ sealed class SocketConnectionException(
 // ──────────────────────────────────────────────────────────────────────
 
 /**
- * DNS resolution failed for the given hostname.
+ * DNS resolution failed for [name], for [answer]. Only a name can fail to resolve: an IP literal is never resolved.
  */
 class SocketUnknownHostException(
-    val hostname: String?,
-    extraMessage: String = "",
+    val name: Host.Name,
+    val answer: Unresolved,
     override val cause: Throwable? = null,
-) : SocketException(
-        "Failed to get a socket address for hostname: $hostname${if (extraMessage.isNotEmpty()) "\r\n$extraMessage" else ""}",
-        cause,
-    ),
+) : SocketException("Failed to get a socket address for hostname: $name ($answer)", cause),
     ConnectionFailure {
     override val reason: ConnectionFailureReason get() = ConnectionFailureReason.UnknownHost
+}
+
+/** Why a name has no address: the resolver answered that it has none, or could not answer. */
+sealed interface Unresolved {
+    /** The resolver answered, and the name has no address. */
+    data object NoAddress : Unresolved
+
+    /** The resolver could not answer, for [why]. */
+    data class Failed(
+        val why: ResolveFailure,
+    ) : Unresolved
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -203,16 +234,12 @@ sealed interface TimeoutContext {
     /** Human-readable rendering, built lazily by [SocketTimeoutException.message]. */
     fun describe(): String
 
-    /**
-     * The connect handshake exceeded [deadline]. [host] is `null` only when connecting by raw
-     * address (no hostname) — a genuine absence, not an "unknown deadline" sentinel.
-     */
+    /** The connect handshake exceeded [deadline]; [dialed] is where it was going. */
     data class Connect(
         val deadline: Duration,
-        val host: String?,
-        val port: Int,
+        val dialed: Dialed,
     ) : TimeoutContext {
-        override fun describe(): String = "Connection to ${host ?: "?"}:$port timed out after $deadline"
+        override fun describe(): String = "Connection to $dialed timed out after $deadline"
     }
 
     /** A read exceeded [deadline] (the `Deadline.Within` contract). */
@@ -256,8 +283,7 @@ sealed interface TimeoutContext {
 
 /**
  * A socket operation timed out (connect / read / write). The typed [context] is the source of truth;
- * [message] is derived from it lazily (see [TimeoutContext]). [host] / [port] remain first-class so
- * mappers that know the endpoint can carry it regardless of the [context] variant.
+ * [message] is derived from it lazily (see [TimeoutContext]). A connect's [TimeoutContext.Connect] says where it was going.
  */
 class SocketTimeoutException(
     val context: TimeoutContext,
@@ -265,8 +291,6 @@ class SocketTimeoutException(
      * Whether this process stalled around the timeout, so it was not (only) the network's silence; see [LocalStall].
      */
     val localStall: LocalStall,
-    val host: String? = null,
-    val port: Int = -1,
     override val cause: Throwable? = null,
 ) : SocketException("", cause),
     ConnectionFailure {
@@ -278,10 +302,8 @@ class SocketTimeoutException(
     constructor(
         message: String,
         localStall: LocalStall,
-        host: String? = null,
-        port: Int = -1,
         cause: Throwable? = null,
-    ) : this(TimeoutContext.Platform(message), localStall, host, port, cause)
+    ) : this(TimeoutContext.Platform(message), localStall, cause)
 
     // Derived lazily from the typed context — no string is allocated unless `.message` is read.
     override val message: String get() = context.describe()

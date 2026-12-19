@@ -1,5 +1,8 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteOrder
 import com.ditchoom.buffer.bytes
@@ -40,8 +43,8 @@ internal suspend fun assertSendReturnsPooledChunkToPool() {
     control.freeNativeMemory()
     assertEquals(1, pool.stats().currentPoolSize, "control: an unsent buffer must return to the pool")
 
-    val sender = UdpSocket.bind("127.0.0.1", 0)
-    val receiver = UdpSocket.bind("127.0.0.1", 0)
+    val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+    val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
     try {
         // Subject: same allocate, same release — the only difference is that it was sent.
         val subject = pool.allocate(64.bytes, ByteOrder.BIG_ENDIAN)

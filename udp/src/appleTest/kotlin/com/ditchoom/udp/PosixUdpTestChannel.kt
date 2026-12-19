@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.IpAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc
@@ -40,7 +41,7 @@ internal class BoundPosixChannel(
  */
 @OptIn(ExperimentalDatagramApi::class)
 internal suspend fun boundLoopbackPosixChannel(beforeDispatch: suspend () -> Unit = {}): BoundPosixChannel {
-    val local = AppleSocketAddressResolver.resolve("127.0.0.1", 0)
+    val local = AppleEndpoint(IpAddress("127.0.0.1"), 0)
     return memScoped {
         val fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
         check(fd >= 0) { "socket(AF_INET, SOCK_DGRAM) failed" }

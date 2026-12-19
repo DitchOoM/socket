@@ -2,6 +2,9 @@
 
 package com.ditchoom.benchmark.android
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer
@@ -23,9 +26,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.atomic.AtomicLong
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -48,8 +48,9 @@ class AndroidTcpLoopback(
     init {
         server = runBlocking { tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral)).orReturn { error("not bound: $it") } }
         serverScope.launch { server.serve { serve(this) } }
-        val port = server.port
-        this.clients = runBlocking { List(clients) { tcpOwner.connectTcp(Dial("127.0.0.1", port)).orReturn { error("no connection: $it") } } }
+        val port = server.port.number
+        this.clients =
+            runBlocking { List(clients) { tcpOwner.connectTcp(Dial("127.0.0.1", port)).orReturn { error("no connection: $it") } } }
     }
 
     private suspend fun serve(peer: TcpConnection) {

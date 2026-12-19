@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -20,7 +21,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * Half-close on real loopback TCP: a side that ends its direction ([shutdownWrite]) is read to its end by the peer,
@@ -49,7 +49,7 @@ class HalfCloseTests {
                     }
                 }
             val client = TcpConnection.allocate()
-            client.open(server.port(), LOOPBACK)
+            client.open(Dial(LOOPBACK, server.port()))
             client.writeFully(ascii("ping"))
             assertEquals(WriteShutdown.Sent, client.shutdownWrite())
             assertEquals("ping", withTimeout(10.seconds) { serverRead.await() })
@@ -77,7 +77,7 @@ class HalfCloseTests {
                     }
                 }
             val client = TcpConnection.allocate()
-            client.open(server.port(), LOOPBACK)
+            client.open(Dial(LOOPBACK, server.port()))
             assertEquals("hello", withTimeout(10.seconds) { readToEnd(client) })
             client.writeFully(ascii("back"))
             client.close()

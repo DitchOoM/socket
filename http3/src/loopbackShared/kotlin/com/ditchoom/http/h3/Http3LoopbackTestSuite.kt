@@ -1,5 +1,6 @@
 package com.ditchoom.http.h3
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Utf8
@@ -51,8 +52,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
-import com.ditchoom.http.Origin
 
 /**
  * In-process HTTP/3 **loopback** suite: a real [connectHttp3] client talking to a minimal
@@ -133,7 +132,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         val result =
                             connectHttp3(
                                 "localhost",
-                                Origin.Https(port),
+                                port,
                                 quicOptions = clientQuicOptions,
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,
@@ -179,7 +178,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val connection =
                         connectHttp3(
                             "localhost",
-                            Origin.Https(port),
+                            port,
                             quicOptions = clientQuicOptions,
                             connectionOptions = connectionOptions,
                             timeout = 15.seconds.scaled,
@@ -214,7 +213,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         val (status, text) =
                             connectHttp3(
                                 "localhost",
-                                Origin.Https(port),
+                                port,
                                 quicOptions = clientQuicOptions,
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,
@@ -269,7 +268,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         val code =
                             connectHttp3(
                                 "localhost",
-                                Origin.Https(port),
+                                port,
                                 quicOptions = clientQuicOptions,
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,
@@ -314,7 +313,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         diagnostics.mark("server up; dialing")
                         connectHttp3(
                             "localhost",
-                            Origin.Https(port),
+                            port,
                             quicOptions = clientQuicOptions,
                             connectionOptions = connectionOptions,
                             timeout = 15.seconds.scaled,
@@ -381,10 +380,9 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         val code =
                             connectHttp3(
                                 "localhost",
-                                Origin.Https(port, // Only the receive window is narrowed),
-                                and only for this test: it is what
-                                // makes the server's write block,
-                                and it is a client-side limit so the
+                                port,
+                                // Only the receive window is narrowed, and only for this test: it is what
+                                // makes the server's write block, and it is a client-side limit so the
                                 // server needs no special configuration to be caught mid-response.
                                 quicOptions =
                                     clientQuicOptions.withFlowControl(
@@ -396,8 +394,9 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                                             // window upward as the receiver consumes, and a window
                                             // that grew past the body would let the server finish
                                             // and put the race back.
-                                            maxConnectionWindow = windowBytes.bytes, maxStreamWindow = windowBytes.bytes,
-                            ),
+                                            maxConnectionWindow = windowBytes.bytes,
+                                            maxStreamWindow = windowBytes.bytes,
+                                        ),
                                     ),
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,
@@ -438,7 +437,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         val (badCode, secondStatus, secondBody) =
                             connectHttp3(
                                 "localhost",
-                                Origin.Https(port),
+                                port,
                                 quicOptions = clientQuicOptions,
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,
@@ -493,7 +492,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     try {
                         connectHttp3(
                             "localhost",
-                            Origin.Https(port),
+                            port,
                             quicOptions = clientQuicOptions,
                             connectionOptions = connectionOptions,
                             timeout = 15.seconds.scaled,
@@ -573,7 +572,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         val result =
                             connectHttp3(
                                 "localhost",
-                                Origin.Https(port),
+                                port,
                                 quicOptions = clientQuicOptions,
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,
@@ -647,7 +646,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val result =
                         connectHttp3(
                             "localhost",
-                            Origin.Https(port),
+                            port,
                             quicOptions = clientQuicOptions,
                             connectionOptions = connectionOptions,
                             timeout = 15.seconds.scaled,
@@ -718,7 +717,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val paths =
                         connectHttp3(
                             "localhost",
-                            Origin.Https(port),
+                            port,
                             quicOptions = clientQuicOptions,
                             connectionOptions = connectionOptions,
                             timeout = 15.seconds.scaled,
@@ -772,7 +771,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         val pushCount =
                             connectHttp3(
                                 "localhost",
-                                Origin.Https(port),
+                                port,
                                 quicOptions = clientQuicOptions,
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,
@@ -855,7 +854,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     },
                 ) {
                     val result =
-                        connectHttp3("localhost", Origin.Https(port, clientQuicOptions), connectionOptions, 15.seconds.scaled) {
+                        connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                             val g = request(Http3Request(method = "GET", authority = "localhost", path = "/hi"))
                             val gBody = g.readFullBody()
                             val gText = gBody.readText(gBody.remaining())
@@ -910,7 +909,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     },
                 ) {
                     diagnostics.mark("server up; dialing")
-                    connectHttp3("localhost", Origin.Https(port, clientQuicOptions), connectionOptions, 15.seconds.scaled) {
+                    connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                         // #291: when this connection aborts itself on a protocol violation, the test only
                         // ever sees the opaque `ApplicationError(514)` its next openStream throws. The
                         // typed violation is sitting right here in connectionError — register so the
@@ -972,7 +971,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                         val settings =
                             connectHttp3(
                                 "localhost",
-                                Origin.Https(port),
+                                port,
                                 quicOptions = clientQuicOptions,
                                 connectionOptions = connectionOptions,
                                 timeout = 15.seconds.scaled,
@@ -1034,7 +1033,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     onRequest = observe.then(requireToken).then(handler),
                 ) {
                     val result =
-                        connectHttp3("localhost", Origin.Https(port, clientQuicOptions), connectionOptions, 15.seconds.scaled) {
+                        connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                             // 1) with the token → passes both filters → handler → 200 + body.
                             val ok =
                                 request(
@@ -1127,7 +1126,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     try {
                         // HTTP/3 client → the h3 route (production client + production serveHttp3).
                         val h3Result =
-                            connectHttp3("localhost", Origin.Https(port, clientQuicOptions), connectionOptions, 15.seconds.scaled) {
+                            connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/shared"))
                                 try {
                                     val body = response.readFullBody()

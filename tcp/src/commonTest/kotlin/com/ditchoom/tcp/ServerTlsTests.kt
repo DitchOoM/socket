@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -33,7 +34,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * A TLS server on a TCP listener, against this library's own TLS client, on every platform that can terminate TLS; the rest
@@ -186,7 +186,7 @@ class ServerTlsTests {
                 config = TransportConfig.Default.leaked().observe(AllLayers.Info, events.observer),
             ) { port ->
                 // Bytes that are not a ClientHello.
-                val plain = TcpConnection.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
+                val plain = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { error("no connection: $it") }
                 plain.writeString("GET / HTTP/1.0\r\n\r\n")
                 val refused = events.next<HandshakeRefused>()
                 assertIs<SSLSocketException>(refused.failure)
@@ -203,7 +203,7 @@ class ServerTlsTests {
     fun aClientThatConnectsAndSaysNothingHoldsUpNoOneElse() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withTlsServer(ServerTlsTests::class) { port ->
-                val silent = TcpConnection.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
+                val silent = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { error("no connection: $it") }
                 connectTcp(Dial(LOOPBACK, port), client()) {
                     writeString("served")
                     assertEquals("served", readString(deadline = 5.seconds))
@@ -225,7 +225,7 @@ class ServerTlsTests {
                         .withConnectTimeout(1.seconds)
                         .observe(AllLayers.Info, events.observer),
             ) { port ->
-                val silent = TcpConnection.connect(LOOPBACK, port).orReturn { error("no connection: $it") }
+                val silent = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { error("no connection: $it") }
                 assertIs<SSLSocketException>(events.next<HandshakeRefused>().failure)
                 silent.close()
             }

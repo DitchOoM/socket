@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.mainthread
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
@@ -17,7 +18,6 @@ import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
-import com.ditchoom.address.Dial
 
 /**
  * TCP over TLS from the main-like thread. The peer is a JDK [SSLServerSocket] on its own thread (it is

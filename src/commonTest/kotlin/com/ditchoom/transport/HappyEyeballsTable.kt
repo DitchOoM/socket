@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -29,6 +31,7 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial as DialTo
 
 /** How one address answers a dial. */
 internal sealed interface Dial {
@@ -507,10 +510,11 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
             }
         scope.launch(context) {
             try {
-                val candidates = NameResolution.Via(resolver).candidatesFor("example.test")
+                val candidates = NameResolution.Via(resolver).candidatesFor(Host("example.test"))
                 val won =
                     connectRace(
                         candidates = candidates,
+                        dialedOf = { Dialed.Target(DialTo("example.test", 443)) },
                         pacing = pacing,
                         verdict = AttemptVerdict::of,
                         close = { connection: Link ->
@@ -543,7 +547,7 @@ internal class HappyEyeballsTable : ConformanceTable<Raced>("happy-eyeballs-8305
             } catch (refused: Refusal) {
                 ended = RaceEnd.RefusedBy(refused.ip)
             } catch (unknown: SocketUnknownHostException) {
-                ended = RaceEnd.UnknownHost(unknown.hostname.orEmpty())
+                ended = RaceEnd.UnknownHost(unknown.name.ascii)
             }
         }
 

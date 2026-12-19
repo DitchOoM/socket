@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -67,7 +68,7 @@ class GatheredWriteTests {
                 }
             }
         val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-        client.open(server.port(), "127.0.0.1")
+        client.open(Dial("127.0.0.1", server.port()))
         val buffers = sizes.mapIndexed { i, size -> filled(size, i) }
         val wrote = client.writeGathered(buffers, 30.seconds).fold({ it.count }, { error("gathered write failed: $it") })
         assertEquals(total, wrote)
@@ -126,7 +127,7 @@ class GatheredWriteTests {
                     }
                 }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             (0 until writers)
                 .map { w ->
                     async(Dispatchers.Default) {

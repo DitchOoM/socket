@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
@@ -9,7 +10,6 @@ import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.ScopedRead
 import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
@@ -114,7 +114,7 @@ class QuicImpairedHarnessTests {
         endpointPort: Int,
         payload: String,
     ): String =
-        connectQuicOnCore(QuicPeer.Named(endpointHost, endpointPort), quicOptions, TransportConfig.Default.leaked(), 60.seconds) {
+        connectQuicOnCore(Dial(endpointHost, endpointPort), quicOptions, TransportConfig.Default.leaked(), 60.seconds) {
             echoOnce(it, payload)
         }.getOrElse { throw AssertionError("not connected through the relay: $it") }
 

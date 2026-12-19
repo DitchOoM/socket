@@ -1,5 +1,6 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.pool.ByteSegments
@@ -69,7 +70,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * The client against a real HTTP/2 server: Netty's h2c with prior knowledge (RFC 9113 §3.3), over this library's own

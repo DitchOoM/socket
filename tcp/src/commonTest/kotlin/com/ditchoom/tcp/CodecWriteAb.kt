@@ -6,6 +6,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -172,8 +177,8 @@ class CodecWriteAb {
         } else {
             host = "127.0.0.1"
             val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withNoDelay())
-            val flow = server.bind(-1, host, 0)
-            dialPort = server.port()
+            val flow = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
+            dialPort = server.port().number
             scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, localAcks) } } }
             closeServer = { server.close() }
         }
@@ -183,7 +188,7 @@ class CodecWriteAb {
         try {
             val acks = HashMap<Variant, Channel<TimeSource.Monotonic.ValueTimeMark>>()
             for (v in variants) {
-                v.link = TcpConnection.allocate(v.config()).also { it.open(dialPort, host) }
+                v.link = TcpConnection.allocate(v.config()).also { it.open(Dial(host, dialPort)) }
                 val channel = Channel<TimeSource.Monotonic.ValueTimeMark>(Channel.UNLIMITED)
                 acks[v] = channel
                 scope.launch {
@@ -386,7 +391,7 @@ class CodecWriteAb {
     ) {
         val scope = CoroutineScope(Dispatchers.Default)
         val server = PlatformTcpListener.allocate(TransportConfig.Default.leaked().withNoDelay())
-        val flow = server.bind(port, bind, 0)
+        val flow = server.bind(BindTo.at(IpAddress(bind), if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port))))
         println("AB\tserving ${server.port()}")
         scope.launch { flow.collect { peer -> scope.launch { servePeer(peer, null) } } }
         delay(seconds.seconds)

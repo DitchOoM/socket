@@ -2,6 +2,11 @@
 
 package com.ditchoom.tcp.retained
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
@@ -156,7 +161,7 @@ class RetainedMemoryTest {
 
             suspend fun open(count: Int) {
                 repeat(count) {
-                    val socket = TcpConnection.connect("127.0.0.1", port, config).orReturn { fail("no connection: $it") }
+                    val socket = TcpConnection.connect(Dial("127.0.0.1", port), config).orReturn { fail("no connection: $it") }
                     socket.writeString("x")
                     assertEquals("x", socket.readString(deadline = 30.seconds))
                     held += socket
@@ -167,7 +172,7 @@ class RetainedMemoryTest {
                 // The first connections pay for loops, pools and class loading; they are closed before the baseline.
                 val warm = ArrayList<TcpConnection>()
                 repeat(WARM_UP) {
-                    val socket = TcpConnection.connect("127.0.0.1", port, config).orReturn { fail("no connection: $it") }
+                    val socket = TcpConnection.connect(Dial("127.0.0.1", port), config).orReturn { fail("no connection: $it") }
                     socket.writeString("x")
                     socket.readString(deadline = 30.seconds)
                     warm += socket
@@ -195,7 +200,10 @@ class RetainedMemoryTest {
             } else {
                 TransportConfig.Default.leaked()
             }
-        val server = TcpListener.bind(0, config, "127.0.0.1", 4096).orReturn { fail("not bound: $it") }
+        val server =
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config, Backlog.AtMost(4096)).orReturn {
+                fail("not bound: $it")
+            }
         val serving =
             scope.launch {
                 server.serve {

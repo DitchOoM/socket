@@ -2,7 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
@@ -25,7 +29,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.address.Dial
 
 /**
  * RFC 8305 section 5 against real sockets, once, in both directions on one dual-stack loopback: the first family of the
@@ -53,14 +56,14 @@ class HappyEyeballsDualStackTests {
         val serving = PlatformTcpListener.allocate()
         val accepted =
             try {
-                serving.bind(host = servingHost)
+                serving.bind(BindTo.at(IpAddress(servingHost), LocalPort.Ephemeral))
             } catch (e: Throwable) {
                 return // no such family on this host (a container without IPv6)
             }
         val scope = CoroutineScope(Dispatchers.Default + Job())
         try {
             scope.launch { accepted.serveEach { client -> client.writeString(client.readString()) } }
-            body(serving.port())
+            body(serving.port().number)
         } finally {
             scope.cancel()
             serving.close()
@@ -131,7 +134,7 @@ class HappyEyeballsDualStackTests {
                 val serving = PlatformTcpListener.allocate()
                 val accepted =
                     try {
-                        serving.bind(port = stalled.localPort, host = v4)
+                        serving.bind(BindTo.at(IpAddress(v4), Port(stalled.localPort)))
                     } catch (e: Throwable) {
                         return@runTestNoTimeSkipping
                     }

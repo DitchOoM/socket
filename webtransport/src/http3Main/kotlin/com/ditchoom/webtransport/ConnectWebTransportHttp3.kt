@@ -1,7 +1,9 @@
-@file:OptIn(InternalSocketApi::class, InternalQuicApi::class)
+@file:OptIn(InternalSocketApi::class, InternalQuicApi::class, ExperimentalHttpApi::class)
 
 package com.ditchoom.webtransport
 
+import com.ditchoom.http.ExperimentalHttpApi
+import com.ditchoom.http.Url
 import com.ditchoom.http.h3.client.Http3Connection
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportConnect
@@ -22,7 +24,6 @@ import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.connectionScope
-import com.ditchoom.http.Origin
 
 /**
  * The jvm/android/native dial: an HTTP/3 connection on the owner, then one session on it, the session the connection's own. The
@@ -32,30 +33,25 @@ import com.ditchoom.http.Origin
  * this source set depends on `:quic-quiche`.
  */
 internal actual suspend fun ConnectionScope.dialWebTransport(
-    url: String,
+    url: Url.Https,
     options: WebTransportOptions,
     config: TransportConfig,
     onThrow: OnThrow,
 ): Outcome<DialedWebTransport> = dialOverHttp3(url, options.toQuicOptions(), config, onThrow)
 
 internal suspend fun ConnectionScope.dialOverHttp3(
-    url: String,
+    url: Url.Https,
     quicOptions: QuicOptions,
     config: TransportConfig,
     onThrow: OnThrow,
 ): Outcome<DialedWebTransport> =
-    when (val parsed = parseWebTransportUrl(url)) {
-        is ParsedUrl.Invalid -> Outcome.failed(WebTransportRejected(WebTransportFailure.InvalidUrl(url, parsed.problem)))
-        is ParsedUrl.Valid -> {
-            val target = parsed.target
-            connectHttp3(Quiche, Origin.Https(target.host, target.port), quicOptions, config, onThrow, webTransport = WebTransportUse.On())
-                .fold({ connection -> connection.sessionTo(target) }, { Outcome.failed(it) })
-        }
-    }
+    connectHttp3(Quiche, url.origin, quicOptions, config, onThrow, webTransport = WebTransportUse.On())
+        .fold({ connection -> connection.sessionTo(url) }, { Outcome.failed(it) })
 
 /** The one session on [this] connection to [target]; a connection that made none is closed, so it does not wait on its owner for nothing. */
-private suspend fun Http3Connection.sessionTo(target: WebTransportTarget): Outcome<DialedWebTransport> {
-    val request = WebTransportRequest(authority = target.authority, path = target.path, datagrams = WebTransportDatagramDelivery.Queued)
+private suspend fun Http3Connection.sessionTo(url: Url.Https): Outcome<DialedWebTransport> {
+    val request =
+        WebTransportRequest(authority = url.origin.authority.text, path = url.target.text, datagrams = WebTransportDatagramDelivery.Queued)
     return when (val connected = connectWebTransport(request)) {
         is WebTransportConnect.Established -> Outcome.ok(DialedWebTransport(NativeWebTransportSession(connected.value)) { close(it) })
         is WebTransportConnect.Refused -> notConnected(WebTransportRejected(connected.refusal.toNeutralFailure()))
@@ -74,7 +70,7 @@ private suspend fun Http3Connection.notConnected(rejected: WebTransportRejected)
  * verification, pinned trust anchors, transport parameters). `http3Main` only; the browser build never sees it.
  */
 suspend fun ConnectionScope.connectWebTransport(
-    url: String,
+    url: Url.Https,
     native: Http3WebTransportConfig,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
@@ -83,7 +79,7 @@ suspend fun ConnectionScope.connectWebTransport(
 
 /** [connectWebTransport] with the native-only [native] configuration, then [block] on the session; both end with it. */
 suspend fun <R> ConnectionScope.connectWebTransport(
-    url: String,
+    url: Url.Https,
     native: Http3WebTransportConfig,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
@@ -92,7 +88,7 @@ suspend fun <R> ConnectionScope.connectWebTransport(
 
 /** [connectWebTransport] with the native-only [native] configuration and an owner of its own for [block]. */
 suspend fun <R> connectWebTransport(
-    url: String,
+    url: Url.Https,
     native: Http3WebTransportConfig,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
@@ -134,36 +130,3 @@ internal fun WebTransportConnectFailure.toNeutralFailure(): WebTransportFailure 
         WebTransportConnectFailure.DeadlinePassed -> WebTransportFailure.SessionError("the CONNECT response did not arrive in time")
         is WebTransportConnectFailure.ConnectionEnded -> WebTransportFailure.SessionError("the connection ended: $end")
     }
-
-private class WebTransportTarget(
-    val host: String,
-    val port: Int,
-    val authority: String,
-    val path: String,
-)
-
-/** A WebTransport URL as parsed: the dial target, or what is wrong with it. */
-private sealed interface ParsedUrl {
-    class Valid(
-        val target: WebTransportTarget,
-    ) : ParsedUrl
-
-    class Invalid(
-        val problem: WebTransportUrlProblem,
-    ) : ParsedUrl
-}
-
-/** A WebTransport URL is `https://host[:port]/path` (draft-ietf-webtrans-http3 §3): the dial target, the `:authority` as written, the path. */
-private fun parseWebTransportUrl(url: String): ParsedUrl {
-    val scheme = "https://"
-    if (!url.startsWith(scheme)) return ParsedUrl.Invalid(WebTransportUrlProblem.NotHttps)
-    val rest = url.substring(scheme.length)
-    val slash = rest.indexOf('/')
-    val authority = if (slash >= 0) rest.substring(0, slash) else rest
-    val path = if (slash >= 0) rest.substring(slash) else "/"
-    if (authority.isEmpty()) return ParsedUrl.Invalid(WebTransportUrlProblem.NoAuthority)
-    val colon = authority.lastIndexOf(':')
-    if (colon < 0 || authority.indexOf(']') > colon) return ParsedUrl.Valid(WebTransportTarget(authority, 443, authority, path))
-    val port = authority.substring(colon + 1).toIntOrNull() ?: return ParsedUrl.Invalid(WebTransportUrlProblem.InvalidPort)
-    return ParsedUrl.Valid(WebTransportTarget(authority.substring(0, colon), port, authority, path))
-}

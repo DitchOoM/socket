@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -82,7 +84,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.address.Dial
 
 /**
  * Sessions run over real loopback sockets through the pump: [TcpConnection.transport] (and the same pump with small
@@ -201,7 +202,7 @@ class SocketTransportTests {
             val frames = Frames(keepAll = true)
             val session = Session(frames, Limits.Default, Reconnect.Never)
             // 4 chunks of 1 KiB: at most 4 KiB can be held at once.
-            val transport = BoundedTransport(server.port(), Limits.Default.withMaxHeldBytes(4096.bytes), chunkBytes = 1024)
+            val transport = BoundedTransport(server.port().number, Limits.Default.withMaxHeldBytes(4096.bytes), chunkBytes = 1024)
             val closed = async(Dispatchers.Default) { session.runOn(transport) }
             val held = ArrayList<com.ditchoom.buffer.pool.ByteSegments>()
             // Hold everything: the pump runs out of chunks and stops reading.
@@ -234,7 +235,7 @@ class SocketTransportTests {
             val frames = Frames()
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val bounds = Limits.Default.withMaxMessageBytes(12_000.bytes)
-            val closed = async(Dispatchers.Default) { session.runOn(BoundedTransport(server.port(), bounds, chunkBytes = 1024)) }
+            val closed = async(Dispatchers.Default) { session.runOn(BoundedTransport(server.port().number, bounds, chunkBytes = 1024)) }
             val got = withTimeout(10.seconds) { frames.received.receive() }
             assertTrue(isPattern(got, 10_000, 3), "a 10 000-byte frame read in 1 KiB chunks arrives in one piece")
             session.close(Duration.ZERO, RawCode(1))
@@ -248,7 +249,7 @@ class SocketTransportTests {
                 }
             val frames2 = Frames()
             val session2 = Session(frames2, Limits.Default, Reconnect.Never)
-            val last = session2.runOn(BoundedTransport(server2.port(), bounds, chunkBytes = 1024)).last
+            val last = session2.runOn(BoundedTransport(server2.port().number, bounds, chunkBytes = 1024)).last
             assertIs<End.Overrun>(last, "a frame past maxMessageBytes ends the link, was $last")
             assertEquals(Limit.MessageBytes, last.which)
             assertEquals(12_000L, last.bound)
@@ -371,7 +372,11 @@ class SocketTransportTests {
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
                 async(Dispatchers.Default) {
-                    runCatching { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
+                    runCatching {
+                        session.runOn(
+                            TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked()),
+                        )
+                    }
                 }
             session.send(frames, body("throw"))
             val linkEnd = assertIs<End.Threw>(withTimeout(10.seconds) { frames.ends.await() }, "a bug is never a clean end")
@@ -597,7 +602,7 @@ internal class BoundedTransport(
     override suspend fun run(session: Driven): Failure {
         val socket = TcpConnection.allocate(TransportConfig.Default.leaked())
         try {
-            socket.open(port, "127.0.0.1")
+            socket.open(Dial("127.0.0.1", port))
         } catch (e: CancellationException) {
             socket.close()
             throw e
@@ -647,3 +652,8 @@ private class ThrowingReaderTransport(
             4096.bytes,
         )
 }
+
+private val DIALED = Dialed.Target(Dial("127.0.0.1", 7000))
+
+/** The dial end of [e] for a dial of [DIALED]. */
+private fun dialEnd(e: Throwable): Failure = dialEnd(e, DIALED)

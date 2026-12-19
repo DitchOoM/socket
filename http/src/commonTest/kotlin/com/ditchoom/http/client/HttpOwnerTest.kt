@@ -267,7 +267,8 @@ class HttpOwnerTest {
                 owner.http(
                     com.ditchoom.sansio.testkit
                         .VirtualTransport(clock),
-                    Authority("example.test"),
+                    com.ditchoom.http.Origin
+                        .Http("example.test"),
                     BufferFactory.managed(),
                 )
             val ex = http.begin(Origin.GET)
@@ -286,8 +287,22 @@ class HttpOwnerTest {
                 com.ditchoom.sansio.testkit
                     .VirtualTransport(clock)
             val unconfined = HttpSettings.Default.withDispatcher(kotlinx.coroutines.Dispatchers.Unconfined)
-            val one = owner.http(net, Authority("one.test"), BufferFactory.managed(), unconfined)
-            val two = owner.http(net, Authority("two.test"), BufferFactory.managed(), unconfined)
+            val one =
+                owner.http(
+                    net,
+                    com.ditchoom.http.Origin
+                        .Http("one.test"),
+                    BufferFactory.managed(),
+                    unconfined,
+                )
+            val two =
+                owner.http(
+                    net,
+                    com.ditchoom.http.Origin
+                        .Http("two.test"),
+                    BufferFactory.managed(),
+                    unconfined,
+                )
             assertSame(ShutdownReport.Clean, one.shutdown(Shutdown.Immediate))
             val call = async { Origin.get(two, "/b") }
             runCurrent()

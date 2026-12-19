@@ -1,5 +1,11 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -38,7 +44,10 @@ class UdpNativeConformanceTests {
         opened.clear()
     }
 
-    private suspend fun bind(): AddressedDatagramChannel = UdpSocket.bind("127.0.0.1", 0).also { opened.add(it) }
+    private suspend fun bind(): AddressedDatagramChannel =
+        UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also {
+            opened.add(it)
+        }
 
     // Per-mode addr(): the addressed refinement's localAddress is plainly non-null; the connected
     // refinement's is the typed maybe-known LocalAddress (known here — every test binds loopback).
@@ -105,14 +114,21 @@ class UdpNativeConformanceTests {
         udpTest {
             val a = bind()
             // Nothing bound at this loopback port — unreliable drop, must not throw.
-            a.send(payload("void"), to = UdpSocket.resolve("127.0.0.1", 1))
+            a.send(payload("void"), to = UdpSocket.resolve(Host("127.0.0.1"), Port(1)))
         }
 
     @Test
     fun connectedSendUsesFixedPeerBothDirections() =
         udpTest {
             val server = bind()
-            val client = UdpSocket.connect("127.0.0.1", server.addr().port.number, "127.0.0.1", 0).also { opened.add(it) }
+            val client =
+                UdpSocket
+                    .connect(
+                        Dial.HostPort(Host("127.0.0.1"), server.addr().port),
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                    ).also {
+                        opened.add(it)
+                    }
             client.send(payload("ping")) // connected: no destination parameter — targets the fixed peer (server)
             val atServer = assertIs<DatagramReadResult.Received>(server.recv()).datagram
             assertEquals("ping", atServer.payload.readByteArray(atServer.payload.remaining()).decodeToString())
@@ -245,7 +261,7 @@ class UdpNativeConformanceTests {
     fun sendTargetOfManyDistinctPeersIsAFieldReadNotReconstruction() =
         udpTest {
             val a = bind()
-            val peers = (0 until 64).map { UdpSocket.resolve("127.0.0.1", 20_000 + it) }
+            val peers = (0 until 64).map { UdpSocket.resolve(Host("127.0.0.1"), Port(20_000 + it)) }
             // Sending to each distinct (unbound) peer is a non-throwing drop; the owned sockaddr
             // materialization is zero-alloc regardless of how many distinct destinations there are.
             peers.forEach { a.send(payload("x"), to = it) }

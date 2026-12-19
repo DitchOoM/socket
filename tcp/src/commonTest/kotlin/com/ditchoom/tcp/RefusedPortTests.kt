@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketException
@@ -25,8 +27,8 @@ class RefusedPortTests {
             val servers = List(LISTENERS) { PlatformTcpListener.allocate() }
             try {
                 for (server in servers) {
-                    server.bind()
-                    assertTrue(server.port() >= FIRST_NON_RESERVED_PORT, "an ephemeral listener was handed port ${server.port()}")
+                    server.bind(BindTo.Ephemeral)
+                    assertTrue(server.port().number >= FIRST_NON_RESERVED_PORT, "an ephemeral listener was handed port ${server.port()}")
                 }
             } finally {
                 servers.forEach { it.close() }
@@ -40,7 +42,7 @@ class RefusedPortTests {
             val outcome =
                 runCatching {
                     TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(2.seconds)).also {
-                        it.open(port = REFUSED_PORT, hostname = "127.0.0.1")
+                        it.open(Dial("127.0.0.1", REFUSED_PORT))
                     }
                 }
             outcome.getOrNull()?.close()
