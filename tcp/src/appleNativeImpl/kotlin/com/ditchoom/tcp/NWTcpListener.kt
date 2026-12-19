@@ -11,7 +11,12 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_listener_start
 import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.transport.InternalSocketApi
+import com.ditchoom.transport.ListenerNotBound
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
@@ -57,16 +62,26 @@ internal class NWTcpListener(
     private var tls: AppleServerTls? = null
 
     /** The handshakes in flight: their cap, timers and refusals. */
-    private val handshakes = AppleServerHandshakes(config) { port() }
+    private val handshakes = AppleServerHandshakes(config) { listener?.let { nw_helper_listener_port(it).toInt() } ?: 0 }
 
     @Volatile
     private var listenerReady = false
 
+    // Network.framework listens on every address of both families whatever [at] names (as it always has here): only its port is used.
     override suspend fun bind(
-        port: Int,
-        host: String?,
-        backlog: Int,
+        at: BindTo,
+        backlog: Backlog,
     ): Flow<TcpConnection> {
+        val port =
+            when (val wanted = at.port) {
+                LocalPort.Ephemeral -> 0
+                is LocalPort.At -> wanted.port.number
+            }
+        val queued =
+            when (backlog) {
+                Backlog.OsDefault -> 0
+                is Backlog.AtMost -> backlog.connections
+            }
         // A started nw_connection_t must be cancelled (connection.h: "a connection that has been started
         // must be cancelled"), so a socket that never reaches a consumer is closed rather than dropped.
         val channel = Channel<NWSocketWrapper>(Channel.UNLIMITED, onUndeliveredElement = { it.closeInternal() })
@@ -83,7 +98,7 @@ internal class NWTcpListener(
                     if (!ephemeral || -probed != EADDRINUSE) throw portUnavailable(port, -probed)
                     return@repeat
                 }
-                when (val start = listen(probed, backlog, channel)) {
+                when (val start = listen(probed, queued, channel)) {
                     is ListenStart.Ready -> {
                         this.listener = start.listener
                         return channel.receiveAsFlow()
@@ -240,10 +255,8 @@ internal class NWTcpListener(
 
     override fun isListening(): Boolean = listenerReady
 
-    override fun port(): Int =
-        listener?.let {
-            nw_helper_listener_port(it).toInt()
-        } ?: -1
+    override fun port(): Port =
+        listener?.let { Port(nw_helper_listener_port(it).toInt()) } ?: throw ListenerNotBound()
 
     override suspend fun close() {
         val channel = acceptChannel

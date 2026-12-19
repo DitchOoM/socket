@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dialed
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NetworkAccess
 import com.ditchoom.transport.SocketConnectionException
@@ -12,8 +13,8 @@ internal sealed interface WithheldAccess {
     data class Known(
         val access: NetworkAccess,
     ) : WithheldAccess {
-        fun connectFailure(hostname: String): SocketConnectionException =
-            SocketConnectionException.Other(ConnectionFailureReason.AccessDenied(access), "$hostname: ${access.description}")
+        fun connectFailure(dialed: Dialed): SocketConnectionException =
+            SocketConnectionException.Other(ConnectionFailureReason.AccessDenied(access), dialed, "$dialed: ${access.description}")
     }
 }
 
