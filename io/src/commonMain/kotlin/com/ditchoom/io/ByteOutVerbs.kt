@@ -76,15 +76,20 @@ suspend inline fun ByteOut.write(
     policy: Deadline = writePolicy,
     build: WriteBuffer.() -> Unit,
 ): Outcome<Unit> {
-    val chain = scopedSends.chain()
+    val sends = scopedSends
+    val chain = sends.chain()
     try {
-        chain.build()
-    } catch (e: Throwable) {
-        chain.release()
-        if (e is Exception && e !is CancellationException) return Outcome.failed(NotEncoded(e))
-        throw e
+        try {
+            chain.build()
+        } catch (e: Throwable) {
+            chain.release()
+            if (e is Exception && e !is CancellationException) return Outcome.failed(NotEncoded(e))
+            throw e
+        }
+        return write(byteSegmentsOf(chain.sealHandle()), policy)
+    } finally {
+        sends.chainDone()
     }
-    return write(byteSegmentsOf(chain.sealHandle()), policy)
 }
 
 /**

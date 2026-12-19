@@ -30,6 +30,12 @@ abstract class ScopedSends protected constructor() {
      */
     abstract fun chain(): ChainedWriteBuffer
 
+    /**
+     * The write built in a [chain] is over, whether it was sent, failed or was abandoned: its runs are back where they came
+     * from. A link whose memory ends with it frees what those runs left idle; the default has nothing to do.
+     */
+    open fun chainDone() {}
+
     /** Sends [bytes] now: [Unit], the [Failure] why not, or what [sendWaiting] goes on with, which must then be called. */
     abstract fun sendNow(
         bytes: ReadBuffer,
