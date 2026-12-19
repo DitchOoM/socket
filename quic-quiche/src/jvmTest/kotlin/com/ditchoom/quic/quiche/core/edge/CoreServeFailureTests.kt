@@ -85,7 +85,6 @@ class CoreServeFailureTests {
         val api: QuicheApi = loadQuicheApi()
         var pollerCloses = 0
         var configFrees = 0
-        var fdCloses = 0
         val links = CountingLinks()
         var ioCloses = 0
         var failConfiguring = false
@@ -101,19 +100,14 @@ class CoreServeFailureTests {
             shim = (testNetStack as NetStack.Native).shim
         }
 
-        /** The server's one socket, closed through whichever lane opened it: a descriptor of the shim, or a link of the engine. */
-        val socketCloses: Int get() = fdCloses + links.closes
+        /** The server's one socket, a link of the engine, closed. */
+        val socketCloses: Int get() = links.closes
 
         private val countingShim =
             object : NetShim by shim {
                 override fun pollerClose(poller: Long) {
                     pollerCloses++
                     shim.pollerClose(poller)
-                }
-
-                override fun close(fd: Int): Int {
-                    fdCloses++
-                    return shim.close(fd)
                 }
             }
 
@@ -165,7 +159,7 @@ class CoreServeFailureTests {
         fun assertEachReleasedOnce() {
             assertEquals(1, pollerCloses, "the poller is closed once")
             assertEquals(1, configFrees, "the quiche config is freed once")
-            assertEquals(1, socketCloses, "the socket is closed once, as a descriptor of the shim or as a link of the engine")
+            assertEquals(1, socketCloses, "the socket (a link of the engine) is closed once")
             assertMemoryFreedOnce()
         }
 

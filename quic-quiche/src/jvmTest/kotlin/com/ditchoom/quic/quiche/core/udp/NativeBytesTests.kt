@@ -28,12 +28,4 @@ class NativeBytesTests {
         assertTrue(native.bytes.capacity >= 128, "the network factory may round the capacity up")
         native.bytes.free()
     }
-
-    @Test
-    fun theJdkStackViewsNativeBytesAndRefusesNothingItWasHanded() {
-        val native = assertIs<Addressed.Native>(NativeBytes.of(BufferPool.io.allocate(64.bytes)))
-        val view = assertIs<JdkBacked.Backed>(JdkBytes.of(native.bytes))
-        assertEquals(native.bytes.capacity, view.bytes.view.capacity())
-        native.bytes.free()
-    }
 }

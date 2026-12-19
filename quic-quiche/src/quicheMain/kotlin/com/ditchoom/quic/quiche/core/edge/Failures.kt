@@ -24,7 +24,6 @@ import com.ditchoom.quic.quiche.core.observe.failure
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_INVALID_STREAM_STATE
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_RESET
 import com.ditchoom.quic.quiche.core.stream.QUICHE_ERR_STREAM_STOPPED
-import com.ditchoom.quic.quiche.core.udp.SpecLayoutMismatch
 import com.ditchoom.quic.quiche.legacyStreamDeadlinePassed
 import com.ditchoom.transport.ServerCertificateRejectedException
 import kotlinx.coroutines.CancellableContinuation
@@ -151,8 +150,6 @@ private fun exceptionOf(
             }
         is Raised.StreamsHandled -> QuicStreamsAlreadyHandledException()
         is Raised.SocketRefused -> failure.refusal
-        is Raised.SpecLayoutRefused -> CoreSpecLayoutMismatch(failure.mismatch)
-        is Raised.NetworkRefused -> failure.refusal
         is Raised.RadioUnavailable -> PinnedRadioUnavailableException(failure.radio, failure.reason)
         is Raised.AccessDenied ->
             QuicCloseException(
@@ -225,11 +222,6 @@ internal class SendPastChunkEnd(
 /** The platform's engine refused the socket a client's link was asked for, for [refusal]. */
 internal class LinkSocketRefused(
     val refusal: DatagramRefusal,
-) : IllegalStateException()
-
-/** The native library this process loaded does not lay out the socket spec block as this code does. */
-internal class CoreSpecLayoutMismatch(
-    val mismatch: SpecLayoutMismatch,
 ) : IllegalStateException()
 
 /** A call on the [side] of a unidirectional stream that it does not have; distinct from a side the caller closed. */

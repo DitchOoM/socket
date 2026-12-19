@@ -7,10 +7,13 @@ import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.datagram.GrantedSocketBuffers
 import com.ditchoom.io.datagram.PeerFamily
 import com.ditchoom.io.datagram.PeerKey
+import com.ditchoom.transport.InterfaceKind
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NetworkBinding
 import com.ditchoom.udp.nw.nw_udp_create
 import com.ditchoom.udp.nw.nw_udp_create_dont_fragment
+import com.ditchoom.udp.nw.nw_udp_create_dont_fragment_requiring
+import com.ditchoom.udp.nw.nw_udp_create_requiring
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.get
 
@@ -18,10 +21,11 @@ import kotlinx.cinterop.get
  * The engine over Network.framework: one UDP `nw_connection_t` per [open], connected to one peer, as an [NwDatagramLink]. It keeps what
  * the direct Apple client has: the device's path awareness (Network.framework follows Wi-Fi and cellular moves of the interface it is
  * on), and it gives up what a descriptor would add: no chosen local port or address (the connection's path picks both), no packet info,
- * no ECN, no pinning to a network.
+ * no ECN. [NetworkBinding.Kind] of Wi-Fi or cellular requires the connection to use an interface of that type, whichever the default route is
+ * (the connection fails as not satisfiable when none is up, as [DatagramRefusal.NoRoute.Network]); any other binding is not pinnable.
  *
  * It says what it does not do when asked: an any-peer socket ([DatagramRefusal.Invalid]: that is [PosixDatagramEngine]'s), a
- * [NetworkBinding] other than the default route ([DatagramRefusal.Pin.Unpinnable]), [PortShare.BesideWildcard] and a chosen local port
+ * [NetworkBinding] other than the default route and a Wi-Fi or cellular kind ([DatagramRefusal.Pin.Unpinnable]), [PortShare.BesideWildcard] and a chosen local port
  * ([DatagramRefusal.Unsupported]).
  *
  * [open] waits for the connection to settle, so it must not run on a thread Network.framework's callbacks need (it never does: they
@@ -31,7 +35,8 @@ internal class NwDatagramEngine : DatagramEngine {
     override fun open(spec: LinkSpec): Opened = connect(spec).told(spec)
 
     private fun connect(spec: LinkSpec): Opened {
-        if (spec.binding != NetworkBinding.DefaultRoute) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
+        val required = requiredOf(spec.binding)
+        if (required is Required.Unpinnable) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         if (spec.share != PortShare.Alone || spec.local.port != 0) return Opened.Refused(DatagramRefusal.Unsupported)
         val peering = spec.peering
         if (peering !is Peering.Connected) return Opened.Refused(DatagramRefusal.Invalid)
@@ -40,8 +45,17 @@ internal class NwDatagramEngine : DatagramEngine {
         val host = hostOf(peer)
         val port = peer.port.toString()
         val connection =
-            (if (spec.fragmentation == Fragmentation.Never) nw_udp_create_dont_fragment(host, port) else nw_udp_create(host, port))
-                ?: return Opened.Refused(DatagramRefusal.Io)
+            when (required) {
+                is Required.Default ->
+                    if (spec.fragmentation == Fragmentation.Never) nw_udp_create_dont_fragment(host, port) else nw_udp_create(host, port)
+                is Required.Type ->
+                    if (spec.fragmentation == Fragmentation.Never) {
+                        nw_udp_create_dont_fragment_requiring(host, port, required.nwInterfaceType)
+                    } else {
+                        nw_udp_create_requiring(host, port, required.nwInterfaceType)
+                    }
+                is Required.Unpinnable -> null
+            } ?: return Opened.Refused(DatagramRefusal.Io)
         val link = NwDatagramLink(connection, peer)
         when (val settled = link.start(OPEN_BOUND_NANOS)) {
             is NwLinkState.Ready -> Unit
@@ -76,6 +90,31 @@ internal class NwDatagramEngine : DatagramEngine {
         const val OPEN_BOUND_NANOS = 10_000_000_000L
     }
 }
+
+/** The interface a connection is required to use for a binding. */
+private sealed interface Required {
+    /** No requirement: the default route. */
+    data object Default : Required
+
+    /** An interface of [nwInterfaceType] (`nw_interface_type_t`). */
+    class Type(
+        val nwInterfaceType: Int,
+    ) : Required
+
+    data object Unpinnable : Required
+}
+
+private fun requiredOf(binding: NetworkBinding): Required =
+    when (binding) {
+        is NetworkBinding.DefaultRoute -> Required.Default
+        is NetworkBinding.Kind ->
+            when (binding.kind) {
+                InterfaceKind.Wifi -> Required.Type(NwRequiredInterface.Wifi.nwInterfaceType)
+                InterfaceKind.Cellular -> Required.Type(NwRequiredInterface.Cellular.nwInterfaceType)
+                InterfaceKind.Wired -> Required.Unpinnable
+            }
+        is NetworkBinding.Interface, is NetworkBinding.Handle -> Required.Unpinnable
+    }
 
 /** The text of [peer]'s address that Network.framework takes as a host. */
 private fun hostOf(peer: PeerKey): String = if (peer.family == PeerFamily.V6) formatIpv6(peer.hi, peer.lo) else formatIpv4(peer.lo)

@@ -10738,12 +10738,6 @@ afterEvaluate {
         // reality. Selection is pure classpath ordering, which leaves no trace; without this a lane
         // could silently run the other backend and still report green.
         systemProperty("quiche.expectedJvmBackend", backend.id)
-        // How the client's sockets reach the network: `-PquicheClientIo=direct` runs them on the core's own io
-        // (until it is deleted); unset, the library's default runs, which is DatagramLinks of the platform's engine.
-        // `-PquicheServerIo=direct` does the same for the server's one socket; `-PquicheIo=direct` sets both (the specific one wins).
-        val bothIo = providers.gradleProperty("quicheIo").orNull
-        (providers.gradleProperty("quicheClientIo").orNull ?: bothIo)?.let { systemProperty("socket.quic.client.io", it) }
-        (providers.gradleProperty("quicheServerIo").orNull ?: bothIo)?.let { systemProperty("socket.quic.server.io", it) }
         when (backend) {
             QuicheJvmBackend.FFM -> {
                 dependsOn("compileJava21KotlinJvm")
@@ -13198,28 +13192,6 @@ tasks.register("verifyGeneratedTestCerts") {
                         "integration jobs run no Gradle and cannot mint them later.",
                 )
             }
-        }
-    }
-}
-
-// --- The io lane of Kotlin/Native test binaries ---
-//
-// `-PquicheClientIo=direct` runs a client's sockets on the core's own io, `-PquicheServerIo=direct` a server's,
-// `-PquicheIo=direct` both (the specific one wins); unset, the default runs (links of the platform's engine), as with the JVM tests'
-// system properties. A native binary reads them from its environment (SOCKET_QUIC_CLIENT_IO, SOCKET_QUIC_SERVER_IO); a simulator
-// binary only receives a variable named SIMCTL_CHILD_<NAME>.
-run {
-    val both = providers.gradleProperty("quicheIo").orNull
-    val client = providers.gradleProperty("quicheClientIo").orNull ?: both
-    val server = providers.gradleProperty("quicheServerIo").orNull ?: both
-    tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-        client?.let {
-            environment("SOCKET_QUIC_CLIENT_IO", it)
-            environment("SIMCTL_CHILD_SOCKET_QUIC_CLIENT_IO", it)
-        }
-        server?.let {
-            environment("SOCKET_QUIC_SERVER_IO", it)
-            environment("SIMCTL_CHILD_SOCKET_QUIC_SERVER_IO", it)
         }
     }
 }

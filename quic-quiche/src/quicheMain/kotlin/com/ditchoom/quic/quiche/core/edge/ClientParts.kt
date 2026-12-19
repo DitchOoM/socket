@@ -49,10 +49,7 @@ import com.ditchoom.quic.quiche.core.sched.Entrant
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.HandlerHome
 import com.ditchoom.quic.quiche.core.sched.SendPort
-import com.ditchoom.quic.quiche.core.sched.storages
 import com.ditchoom.quic.quiche.core.time.RttPrior
-import com.ditchoom.quic.quiche.core.udp.MAX_CACHED_TARGETS
-import com.ditchoom.quic.quiche.core.udp.PeerKeys
 import com.ditchoom.quic.quiche.core.udp.SockAddr
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.SocketTicket
@@ -89,9 +86,6 @@ internal class ClientParts(
         }
     private val socketIo =
         w.socket.ioOf(
-            listOf(w.running.out.first.storage) + lanes.storages(),
-            MAX_CACHED_TARGETS,
-            PeerKeys.CLIENT_SETS,
             SocketRole.Client(w.running.slabs),
             w.running.loop.port::poke,
         )

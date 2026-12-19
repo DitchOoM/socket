@@ -6,6 +6,7 @@ import com.ditchoom.quic.quiche.core.edge.connectCore
 import com.ditchoom.quic.quiche.core.edge.echoOver
 import com.ditchoom.quic.quiche.core.edge.openStream
 import com.ditchoom.quic.quiche.core.loop.LoopSet
+import com.ditchoom.quic.quiche.core.loop.platformLinks
 import com.ditchoom.quic.quiche.core.observe.LoopCounts
 import com.ditchoom.quic.quiche.core.testing.LoopScheduling
 import com.ditchoom.quic.quiche.core.testing.testNetStack
@@ -49,7 +50,7 @@ class CoreServerEchoTests {
         recordedBlocking {
             // The port is drawn as a serve draws it: on Darwin a wildcard bind to port 0 can be given a port whose IPv4 half
             // another program holds, and that program, not the server, then gets every IPv4 datagram.
-            val drawn = assertIs<Ipv4Half.Free>(ipv4HalfOf(0), "a free IPv4 port")
+            val drawn = assertIs<Ipv4Half.Free>(ipv4HalfOf(testNetStack.platformLinks(), 0), "a free IPv4 port")
             withCoreEchoServer(bind = wildcardV4(drawn.port)) { server ->
                 val hosts = listOf("127.0.0.1") + if (hasIPv6Loopback()) listOf("::1") else emptyList()
                 for (host in hosts) {

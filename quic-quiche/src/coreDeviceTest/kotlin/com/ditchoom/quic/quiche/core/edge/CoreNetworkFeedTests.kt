@@ -21,8 +21,6 @@ import com.ditchoom.quic.quiche.core.testing.FakeIo
 import com.ditchoom.quic.quiche.core.testing.SocketView
 import com.ditchoom.quic.quiche.core.udp.Beside
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
-import com.ditchoom.quic.quiche.core.udp.NativeIo
-import com.ditchoom.quic.quiche.core.udp.NioOneByOne
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.SendBatch
@@ -160,15 +158,9 @@ class CoreNetworkFeedTests {
         }
     }
 
-    /** A client io's second socket, seen from outside: on the JDK stack its channel, on the native one whether it holds one. */
+    /** A client io's second socket, seen from outside: whether it holds one. */
     private sealed interface SecondHandle {
         fun open(): Boolean
-
-        class Jdk(
-            private val channel: java.nio.channels.DatagramChannel,
-        ) : SecondHandle {
-            override fun open(): Boolean = channel.isOpen
-        }
 
         class Link(
             private val io: LinkBatchIo,
@@ -177,18 +169,9 @@ class CoreNetworkFeedTests {
             override fun open(): Boolean = io.secondWaits() !== io.carryingWaits()
         }
 
-        class Native(
-            private val io: NativeIo,
-        ) : SecondHandle {
-            /** The io answers its carrying descriptor for the second once none is open. */
-            override fun open(): Boolean = io.secondDescriptor() != io.descriptor()
-        }
-
         companion object {
             fun of(io: DatagramBatchIo): SecondHandle =
                 when (io) {
-                    is NioOneByOne -> Jdk(io.secondChannel)
-                    is NativeIo -> Native(io)
                     is LinkBatchIo -> Link(io)
                     else -> throw AssertionError("no view of ${io::class}")
                 }

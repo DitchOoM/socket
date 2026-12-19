@@ -30,7 +30,6 @@ import com.ditchoom.quic.quiche.core.time.RttPrior
 import com.ditchoom.quic.quiche.core.udp.ArrivedOn
 import com.ditchoom.quic.quiche.core.udp.DatagramBatchIo
 import com.ditchoom.quic.quiche.core.udp.PinHandle
-import com.ditchoom.quic.quiche.core.udp.Pinning
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatch
 import com.ditchoom.quic.quiche.core.udp.ReceiveBatchResult
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
@@ -527,9 +526,7 @@ class RebindLadderTests {
             cellular,
             SocketPin.Network(
                 cellular,
-                PinHandle.Channel {
-                    Pinning.Pinned
-                },
+                PinHandle.NetworkHandle(2L),
             ),
             next = then,
         )

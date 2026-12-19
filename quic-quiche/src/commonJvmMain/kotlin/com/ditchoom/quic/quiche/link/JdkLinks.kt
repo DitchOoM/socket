@@ -1,49 +1,31 @@
+@file:OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
+
 package com.ditchoom.quic.quiche.link
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.DatagramLink
 import com.ditchoom.io.datagram.LinkWaits
-import com.ditchoom.quic.quiche.core.udp.BesideChannel
-import com.ditchoom.quic.quiche.core.udp.MAX_CACHED_TARGETS
+import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.quic.quiche.core.ready.NetStack
 import com.ditchoom.quic.quiche.core.udp.SocketProbe
-import com.ditchoom.quic.quiche.core.udp.openBesideChannel
-import com.ditchoom.quic.quiche.toInetSocketAddress
 import com.ditchoom.udp.InternalDatagramLoopApi
 import com.ditchoom.udp.JdkDatagramEngine
-import java.nio.channels.DatagramChannel
+import java.nio.channels.SelectableChannel
+import java.util.function.Supplier
 
 /**
- * QUIC's io over the JDK engine's link on [channel], which QUIC opened with its own pin, DF and buffer policy: a second socket
- * is opened the same way ([openBesideChannel]) and wrapped in a link of its own.
+ * The JDK stack's links (Windows, or a process with no natives): `:udp`'s JDK engine, one channel per link, which the JDK's selector
+ * watches. A second socket is a link of the same engine on a port of its own.
  */
-@OptIn(InternalDatagramLoopApi::class, InternalIoApi::class)
-internal fun linkOver(
-    channel: DatagramChannel,
-    slab: ReceiveSlab,
-    maxCachedPeers: Int = MAX_CACHED_TARGETS,
-): LinkBatchIo {
-    val engine = JdkDatagramEngine()
-    return LinkBatchIo(
-        engine.adopt(channel),
-        { carrying, bind, pin ->
-            val address = bind.toInetSocketAddress() ?: return@LinkBatchIo BesideLink.Unsupported
-            when (val opened = openBesideChannel(channelOf(carrying.link), address, pin)) {
-                is BesideChannel.Made -> BesideLink.Made(engine.adopt(opened.channel), opened.local)
-                is BesideChannel.Refused -> BesideLink.Refused(opened.thrown)
-                is BesideChannel.Unpinnable -> BesideLink.Unpinnable
-                is BesideChannel.Unsupported -> BesideLink.Unsupported
-            }
-        },
+internal actual fun jdkLinks(stack: NetStack.Jdk): NativeLinks =
+    NativeLinks(
+        JdkDatagramEngine(),
         { link -> if (channelOf(link).isOpen) SocketProbe.Open else SocketProbe.Closed },
-        slab,
-        maxCachedPeers = maxCachedPeers,
+        { current -> SocketRef(Supplier { channelOf(current()) }) },
     )
-}
 
 /** The channel under a link of the JDK engine: the one its selector watches. */
-@OptIn(InternalIoApi::class)
-internal fun channelOf(link: DatagramLink): DatagramChannel = channelOf(link.waits)
+internal fun channelOf(link: DatagramLink): SelectableChannel = channelOf(link.waits)
 
 /** The channel [waits] names: a JDK link waits on its channel. */
-@OptIn(InternalIoApi::class)
-internal fun channelOf(waits: LinkWaits): DatagramChannel = (waits as LinkWaits.Channel).channel.channel() as DatagramChannel
+internal fun channelOf(waits: LinkWaits): SelectableChannel = (waits as LinkWaits.Channel).channel.channel()

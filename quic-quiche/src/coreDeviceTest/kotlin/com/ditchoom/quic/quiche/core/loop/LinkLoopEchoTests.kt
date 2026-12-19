@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.quic.quiche.core.testing.NioEcho
+import com.ditchoom.quic.quiche.core.testing.EchoStack
+import com.ditchoom.quic.quiche.core.testing.LinkEcho
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.channels.DatagramChannel
@@ -10,14 +11,14 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertTrue
 
-/** A [Loop] on its own thread over a real non-blocking socket: datagrams in, the same bytes out, then a clean close. */
-class NioLoopEchoTests {
+/** A [Loop] on its own thread over a link of the JDK stack's engine: datagrams in, the same bytes out, then a clean close. */
+class LinkLoopEchoTests {
     @Test
     fun aLoopThreadEchoesEveryDatagramByteExactAndClosesItsSocket() {
-        val server = DatagramChannel.open().bind(InetSocketAddress("127.0.0.1", 0))
-        server.configureBlocking(false)
-        val client = DatagramChannel.open().connect(server.localAddress)
-        val echo = NioEcho(server, client.localAddress as InetSocketAddress, "core-loop-test")
+        val client = DatagramChannel.open()
+        val echo = LinkEcho("core-loop-test", EchoStack.Jdk)
+        client.connect(echo.address)
+        echo.start(client.localAddress as InetSocketAddress)
 
         val reply = ByteBuffer.allocate(1500)
         repeat(ROUND_TRIPS) { n ->
@@ -34,7 +35,6 @@ class NioLoopEchoTests {
         assertTrue(closed.await(5, TimeUnit.SECONDS), "the loop closed")
         echo.thread.join(5_000)
         assertTrue(!echo.thread.isAlive, "the loop thread ended")
-        assertTrue(!server.isOpen, "the loop closed its socket")
         assertTrue(echo.loop.counts.waits > 0, "the loop slept between datagrams instead of spinning")
         client.close()
     }

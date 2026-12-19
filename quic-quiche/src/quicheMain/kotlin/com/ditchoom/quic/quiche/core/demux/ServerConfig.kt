@@ -6,8 +6,6 @@ import com.ditchoom.quic.quiche.core.conn.FlightSize
 import com.ditchoom.quic.quiche.core.conn.LoopMemory
 import com.ditchoom.quic.quiche.core.sched.HandlerChoice
 import com.ditchoom.quic.quiche.core.sched.HandlerPool
-import com.ditchoom.quic.quiche.core.udp.SocketBounds
-import com.ditchoom.quic.quiche.core.udp.SocketChoice
 import com.ditchoom.sansio.Watch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -77,10 +75,6 @@ internal class ServerConfig(
     val handlerStallBound: Duration = HandlerPool.DEFAULT_STALL_BOUND,
     /** Which threads run the handlers of the server's connections. */
     val handlers: HandlerChoice = HandlerChoice.Auto,
-    /** Which sockets the listener holds beside itself: the platform's choice unless a test or a measurement names one. */
-    val sockets: SocketChoice = SocketChoice.Platform,
-    /** How many sockets beside the listener, and how long each lives. */
-    val socketBounds: SocketBounds = SocketBounds.Default,
     /** The clocks every accepted connection's ages, traces and notes read: the process's unless a simulation drives its own. */
     val clocks: Clocks = Clocks.System,
     /** Who the server's connections and the server itself tell their facts to: nobody unless an observer asked. */

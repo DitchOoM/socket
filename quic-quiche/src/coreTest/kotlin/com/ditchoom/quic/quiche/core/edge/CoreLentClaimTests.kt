@@ -78,7 +78,7 @@ class CoreLentClaimTests {
                         peers,
                         shared.localAddress.toPathKey(),
                         BufferPool.io,
-                    ).ioOf(emptyList(), 0, 0, SocketRole.Client(SlabSource(BatchLimits(1, 1500), BufferPool.io))) { }
+                    ).ioOf(SocketRole.Client(SlabSource(BatchLimits(1, 1500), BufferPool.io))) { }
                 lent.claim.entryFailed()
                 sender.send(quicShaped(), shared.localAddress)
                 val got = assertIs<DatagramReadResult.Received>(withTimeout(LENT_WAIT) { shared.quic.receive() })

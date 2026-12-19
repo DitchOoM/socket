@@ -8,6 +8,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
+import com.ditchoom.io.datagram.DatagramRefusal
 import com.ditchoom.io.testkit.bufferOrNull
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
@@ -32,8 +33,6 @@ import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
-import com.ditchoom.quic.quiche.NativeSocketRefusal
-import com.ditchoom.quic.quiche.SocketRefusal
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
@@ -59,7 +58,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -76,7 +74,7 @@ import kotlin.time.Duration.Companion.seconds
  * default route's.
  */
 class CorePinnedRadioLifeTests {
-    private val jdkLoops = LoopSet(1, stack = jdkStackOfThisRuntime())
+    private val jdkLoops = LoopSet(1, stack = jdkStackOfThisRuntime(), links = RigLinks()::links)
 
     @AfterTest
     fun closeLoops() = jdkLoops.close()
@@ -277,23 +275,16 @@ class CorePinnedRadioLifeTests {
                 radiosStates(),
             )
         for (refusal in listOf(
-            SocketRefusal.ENetUnreach,
-            SocketRefusal.EHostUnreach,
-            SocketRefusal.EPinRefused,
-            SocketRefusal.EUnpinnable,
+            DatagramRefusal.NoRoute.Network,
+            DatagramRefusal.NoRoute.Host,
+            DatagramRefusal.Pin.Refused(DatagramRefusal.NoRoute.Network),
+            DatagramRefusal.Pin.Unpinnable,
         )) {
-            val cause = NativeSocketRefusal(refusal)
-            val raised = assertIs<Raised.RadioUnavailable>(pinned.nativeRefused(cause), "$refusal")
-            assertSame(cause, assertIs<PinnedRadioUnavailable.NoPath>(raised.reason).cause)
-            assertIs<Raised.SocketRefused>(FirstPin.Default.nativeRefused(cause), "$refusal unpinned")
+            val raised = assertIs<Raised.RadioUnavailable>(pinned.openRefusedAs(refusal), "$refusal")
+            assertSame(refusal, assertIs<LinkSocketRefused>(assertIs<PinnedRadioUnavailable.NoPath>(raised.reason).cause).refusal)
+            assertIs<Raised.Thrown>(FirstPin.Default.openRefusedAs(refusal), "$refusal unpinned")
         }
-        assertIs<Raised.SocketRefused>(pinned.nativeRefused(NativeSocketRefusal(SocketRefusal.EMsgSize)))
-        val unreachable = IOException("Network is unreachable")
-        assertSame(
-            unreachable,
-            assertIs<PinnedRadioUnavailable.NoPath>(assertIs<Raised.RadioUnavailable>(pinned.jdkOpenFailed(unreachable)).reason).cause,
-        )
-        assertSame(unreachable, assertIs<Raised.Thrown>(FirstPin.Default.jdkOpenFailed(unreachable)).exception)
+        assertIs<Raised.SocketRefused>(pinned.openRefusedAs(DatagramRefusal.Address.InUse))
     }
 
     private fun anyHandle() =

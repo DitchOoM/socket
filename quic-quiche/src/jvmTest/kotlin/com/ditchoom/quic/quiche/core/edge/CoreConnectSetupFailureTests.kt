@@ -10,7 +10,6 @@ import com.ditchoom.network.NetworkMonitor
 import com.ditchoom.network.NetworkState
 import com.ditchoom.quic.NetworkMonitorSource
 import com.ditchoom.quic.Tracing
-import com.ditchoom.quic.quiche.NetShim
 import com.ditchoom.quic.quiche.QuicheApi
 import com.ditchoom.quic.quiche.QuicheConfig
 import com.ditchoom.quic.quiche.QuicheConn
@@ -117,23 +116,12 @@ class CoreConnectSetupFailureTests {
                 BufferPool.io,
                 setOf(FreeCountingFactory.Site.EdgeMemory, FreeCountingFactory.Site.SockAddr, FreeCountingFactory.Site.ConnectArgs),
             )
-        private val shim: NetShim
-        private val fdCloses = AtomicInteger()
         private val links = CountingLinks()
         val loops: LoopSet
 
         init {
             assumeNativeStack()
-            val native = testNetStack as NetStack.Native
-            shim = native.shim
-            val counting =
-                object : NetShim by shim {
-                    override fun close(fd: Int): Int {
-                        fdCloses.incrementAndGet()
-                        return shim.close(fd)
-                    }
-                }
-            loops = LoopSet(LOOPS, stack = NetStack.Native(counting, native.waits), links = links.links)
+            loops = LoopSet(LOOPS, stack = testNetStack as NetStack.Native, links = links.links)
             rigs.add(this)
         }
 
@@ -189,12 +177,10 @@ class CoreConnectSetupFailureTests {
         }
 
         fun assertReleasedOnce(vararg expected: FreeCountingFactory.Site) {
-            // A socket is closed once, as a descriptor of the shim (direct io) or as a link of the engine (link io).
-            assertEquals(ATTEMPTS, fdCloses.get() + links.closes, "each connect's socket is closed once")
+            assertEquals(ATTEMPTS, links.closes, "each connect's socket (a link of the engine) is closed once")
             assertEquals(1, loops.countsOfStarted().size, "loops started: a failed connect kept its seat on the first")
             val buffers = factory.edgeBuffers()
-            // The memory a socket of the direct io takes per connect is counted too (below); a link takes its receive memory from
-            // the loop, not the connect.
+            // A link takes its receive memory from the loop, not the connect.
             for (site in expected) {
                 assertTrue(buffers.any { it.site == site }, "the connect allocated a $site buffer through the counting factory")
             }

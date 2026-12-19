@@ -127,7 +127,7 @@ internal fun QuicOptions.onLentChannel(): QuicOptions = if (grease == Grease.Sen
 /** The options a connection on [this] ride runs with: on a lent channel, as [onLentChannel] says. */
 internal fun ClientRide.optionsFor(options: QuicOptions): QuicOptions =
     when (this) {
-        is ClientRide.OwnSocket, is ClientRide.NetworkFramework -> options
+        is ClientRide.OwnSocket, is ClientRide.PathFollowing -> options
         is ClientRide.Lent -> options.onLentChannel()
     }
 
@@ -137,13 +137,13 @@ internal fun ClientRide.silenceOn(
     monitor: NetworkMonitor,
 ): Silence =
     when (this) {
-        is ClientRide.OwnSocket, is ClientRide.NetworkFramework -> silenceOf(policy, monitor)
+        is ClientRide.OwnSocket, is ClientRide.PathFollowing -> silenceOf(policy, monitor)
         is ClientRide.Lent -> Silence.Off
     }
 
 /** Runs [follow], which feeds the connection the network's changes, unless the ride is lent: its owner follows it. */
 internal inline fun ClientRide.followsNetwork(follow: () -> Unit) =
     when (this) {
-        is ClientRide.OwnSocket, is ClientRide.NetworkFramework -> follow()
+        is ClientRide.OwnSocket, is ClientRide.PathFollowing -> follow()
         is ClientRide.Lent -> Unit
     }

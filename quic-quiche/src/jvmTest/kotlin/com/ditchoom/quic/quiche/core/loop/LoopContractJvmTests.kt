@@ -28,7 +28,7 @@ private const val CAPACITY = 64
 class NativePollerContractTests : PollerContract() {
     override fun poller(): Poller = nativePoller(NativePollerContractTests::class)
 
-    override fun source(poller: Poller): PollSource = QnetSource(nativeShim(NativePollerContractTests::class))
+    override fun source(poller: Poller): PollSource = QnetSource()
 }
 
 /** QUIC's loop keeps the loop contract blocking in the native poller, as it does on Linux, macOS and Android. */

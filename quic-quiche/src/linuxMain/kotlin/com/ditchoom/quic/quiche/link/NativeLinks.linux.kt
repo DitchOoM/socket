@@ -16,7 +16,7 @@ import platform.posix.fcntl
 /** Kotlin/Native Linux: the epoll engine, one socket per link, its descriptor watched by the loop's poller. */
 @OptIn(InternalIoApi::class)
 internal actual fun nativeLinks(): NativeLinks =
-    NativeLinks.Engine(
+    NativeLinks(
         PosixDatagramEngine(),
         { link ->
             when (val waits = link.waits) {

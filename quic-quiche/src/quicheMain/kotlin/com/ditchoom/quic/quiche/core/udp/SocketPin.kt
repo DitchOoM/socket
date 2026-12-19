@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche.core.udp
 
 import com.ditchoom.network.NetworkId
+import com.ditchoom.transport.NetworkBinding
 
 /** Where a socket the loop opens routes: by the default route, or pinned to one network whatever the default is. */
 internal sealed interface SocketPin {
@@ -14,45 +15,21 @@ internal sealed interface SocketPin {
     ) : SocketPin
 }
 
-/** What pinning a socket did, before it is bound. */
-internal sealed interface Pinning {
-    data object Pinned : Pinning
-
-    /** The platform refused it; the socket is not used. */
-    class Refused(
-        val thrown: Thrown,
-    ) : Pinning
-
-    /** The handle's form pins no socket of this kind; the socket is not used. */
-    data object Unpinnable : Pinning
-}
-
 /**
  * The platform's handle on one network a socket can be pinned to, in the form the stack that opens the socket takes:
- * on the JVM and Android a pin of a JDK datagram channel or a network handle `qnet` pins with; on Apple an interface
- * type a Network.framework connection is required to use.
+ * on the JVM and Android a network handle `qnet` pins with; on Apple an interface type a Network.framework connection is
+ * required to use.
  */
 internal expect sealed class PinHandle
 
-/** The network a `qnet` socket is opened on. */
-internal sealed interface NativeNetwork {
-    /** The default route: the spec's network is 0. */
-    data object Default : NativeNetwork
+/** What a [PinHandle] is to a datagram engine: the binding that puts a socket on its network, or none. */
+internal sealed interface PinBinding {
+    data class Binds(
+        val binding: NetworkBinding,
+    ) : PinBinding
 
-    /** The platform's network [handle] (Android's `Network.getNetworkHandle`), pinned before the socket binds. */
-    class Pinned(
-        val handle: Long,
-    ) : NativeNetwork
+    data object Unpinnable : PinBinding
 }
 
-/** What a [PinHandle] is to a `qnet` socket: a network it pins, or none. */
-internal sealed interface NativePin {
-    class Pins(
-        val network: NativeNetwork.Pinned,
-    ) : NativePin
-
-    data object Unpinnable : NativePin
-}
-
-/** This handle as a `qnet` socket's network. */
-internal expect fun PinHandle.nativePin(): NativePin
+/** This handle as the binding a socket opened on its network is asked for. */
+internal expect fun PinHandle.binding(): PinBinding
