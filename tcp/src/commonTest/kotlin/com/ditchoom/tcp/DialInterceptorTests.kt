@@ -157,7 +157,7 @@ class DialInterceptorTests {
                         TransportConfig.Default
                             .leaked()
                             .withInterceptor(probe),
-                            tls = TlsConfig.Insecure,
+                        tls = TlsConfig.Insecure,
                     ) {
                         writeString("hello")
                     }.orReturn { fail("not connected: $it") }

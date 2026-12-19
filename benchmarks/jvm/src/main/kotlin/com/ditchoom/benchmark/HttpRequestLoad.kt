@@ -6,7 +6,6 @@
 
 package com.ditchoom.benchmark
 
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -20,9 +19,9 @@ import com.ditchoom.http.client.http
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineDispatcher

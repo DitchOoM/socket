@@ -11,7 +11,6 @@ import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.tcp.harness.WriteOutcome
 import com.ditchoom.tcp.harness.writeOutcome
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -34,11 +33,14 @@ class NodeWriteBackpressureTests {
     private val suspendObservation = 3.seconds
 
     private fun clientConfig(policy: Deadline) =
-        TcpConfig.client(TransportConfig.Default
-            .leaked()
-            .withWritePolicy(
-                policy,
-            ).withConnectTimeout(5.seconds), options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes))
+        TcpConfig.client(
+            TransportConfig.Default
+                .leaked()
+                .withWritePolicy(
+                    policy,
+                ).withConnectTimeout(5.seconds),
+            options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes),
+        )
 
     /** Starts a raw `net` server that never reads its accepted sockets; returns it with its bound port. */
     private suspend fun startPausedPeer(): Pair<Server, Int> {

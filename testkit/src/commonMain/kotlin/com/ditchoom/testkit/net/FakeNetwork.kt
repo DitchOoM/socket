@@ -26,8 +26,8 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.SocketNetwork
-import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpClientConnection
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.virtualClocks
 import com.ditchoom.transport.ConnectionFailureReason

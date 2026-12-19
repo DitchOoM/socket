@@ -1,7 +1,5 @@
 package com.ditchoom.soak
 
-import com.ditchoom.tcp.ClientTls
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
@@ -10,7 +8,9 @@ import com.ditchoom.io.write
 import com.ditchoom.outcome.DeadlinePassed
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Failure
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
@@ -138,7 +138,8 @@ class TcpSide(
 
     suspend fun dial(): TcpConnection? {
         var got: TcpConnection? = null
-        val r = deadlined("$kind connect", 10.seconds) { tcpOwner.connectTcp(Dial("127.0.0.1", port), cfg, tls = clientTls, options = options) }
+        val r =
+            deadlined("$kind connect", 10.seconds) { tcpOwner.connectTcp(Dial("127.0.0.1", port), cfg, tls = clientTls, options = options) }
         r.fold({ got = it }, { f ->
             Stats.add("cli.$kind.connectFailed.${why(f)}")
             ConnectLog.add(kind, f.toString())

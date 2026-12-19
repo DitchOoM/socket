@@ -7,8 +7,6 @@
 
 package com.ditchoom.benchmark.android
 
-import com.ditchoom.tcp.ClientTls
-import com.ditchoom.tcp.TcpOptions
 import android.content.Context
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -57,7 +55,9 @@ import com.ditchoom.sansio.Session
 import com.ditchoom.sansio.Submit
 import com.ditchoom.sansio.asEnd
 import com.ditchoom.sansio.call.ReplaySafety
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.transport
 import com.ditchoom.transport.ConnectionScope
@@ -119,7 +119,8 @@ internal class CompareTarget(
     }
 
     /** TLS offering [alpn] (platform trust), or cleartext. */
-    fun tlsFor(alpn: ApplicationProtocol): ClientTls = if (tls) TlsConfig.Default.withApplicationProtocols(listOf(alpn)) else ClientTls.Plaintext
+    fun tlsFor(alpn: ApplicationProtocol): ClientTls =
+        if (tls) TlsConfig.Default.withApplicationProtocols(listOf(alpn)) else ClientTls.Plaintext
 
     /** The TCP options of every connection: TCP_NODELAY. */
     val options: TcpOptions = TcpOptions.Default.withNoDelay()
@@ -218,7 +219,12 @@ internal class OursH1Client(
     private val route = Route(Method.Get, ReplaySafety.Safe)
     private val http =
         ConnectionScope(CoroutineScope(SupervisorJob())).http(
-            TcpConnection.transport(Dial(CompareTarget.NAME, target.port), target.config(), target.tlsFor(ApplicationProtocol.Http1), target.options),
+            TcpConnection.transport(
+                Dial(CompareTarget.NAME, target.port),
+                target.config(),
+                target.tlsFor(ApplicationProtocol.Http1),
+                target.options,
+            ),
             Origin.Http(CompareTarget.NAME, target.port),
             BufferFactory.Default,
         )
@@ -319,7 +325,12 @@ internal class OursH2Client(
     private val closed =
         scope.async {
             session.runOn(
-                TcpConnection.transport(Dial(CompareTarget.NAME, target.port), target.config(), target.tlsFor(ApplicationProtocol.Http2), target.options),
+                TcpConnection.transport(
+                    Dial(CompareTarget.NAME, target.port),
+                    target.config(),
+                    target.tlsFor(ApplicationProtocol.Http2),
+                    target.options,
+                ),
             )
         }
 

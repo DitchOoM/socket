@@ -9,7 +9,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.harness.NonDrainingPeer
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TransportConfig
@@ -36,10 +35,13 @@ import kotlin.time.TimeSource
  */
 class AppleBackgroundCloseTests {
     private fun config(policy: Deadline) =
-        TcpConfig.client(TransportConfig.Default
-            .leaked()
-            .withWritePolicy(policy)
-            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes))
+        TcpConfig.client(
+            TransportConfig.Default
+                .leaked()
+                .withWritePolicy(policy)
+                .withConnectTimeout(5.seconds),
+            options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes),
+        )
 
     private fun chunk(size: Int): ReadBuffer {
         val b = BufferFactory.Default.allocate(size.bytes)

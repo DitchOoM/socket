@@ -2,8 +2,6 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.tcp.TcpReads
-
 import com.ditchoom.buffer.MiB
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.LateLoop
@@ -16,6 +14,7 @@ import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.sansio.Where
 import com.ditchoom.tcp.Tcp
+import com.ditchoom.tcp.TcpReads
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs

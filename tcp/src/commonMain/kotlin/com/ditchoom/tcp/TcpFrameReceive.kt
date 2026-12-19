@@ -7,7 +7,6 @@ import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.outcome.End
-import com.ditchoom.transport.Ended
 import com.ditchoom.transport.InternalSocketApi
 import kotlinx.coroutines.Runnable
 

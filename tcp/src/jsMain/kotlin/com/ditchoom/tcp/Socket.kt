@@ -1,6 +1,5 @@
 package com.ditchoom.tcp
 
-
 internal actual fun TcpConnection.Companion.allocate(config: TcpConfig): TcpClientConnection =
     if (js("global.window") == null) {
         NodeTcpConnection(config)

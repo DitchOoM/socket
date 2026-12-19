@@ -26,9 +26,12 @@ class TlsReadDeadlineTests {
     }
 
     private val client =
-        TcpConfig.client(TransportConfig.Default
-            .leaked()
-            .withConnectTimeout(1.hours), tls = TlsConfig.Insecure)
+        TcpConfig.client(
+            TransportConfig.Default
+                .leaked()
+                .withConnectTimeout(1.hours),
+            tls = TlsConfig.Insecure,
+        )
 
     @Test
     fun aReadOnASilentTlsPeerAnswersWithinItsOwnDeadlineNotTheConnectTimeout() =

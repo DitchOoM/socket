@@ -89,7 +89,11 @@ class ServerTlsPerfTest {
                     TcpListener
                         .bind(
                             BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
-                            TcpConfig.server(TransportConfig.Default, tls = TlsServerConfig.of(testServerIdentity()), options = TcpOptions.Default.withNoDelay()),
+                            TcpConfig.server(
+                                TransportConfig.Default,
+                                tls = TlsServerConfig.of(testServerIdentity()),
+                                options = TcpOptions.Default.withNoDelay(),
+                            ),
                             Backlog.AtMost(1024),
                         ).orReturn { error("not bound: $it") }
                 val serving = scope.launch(Dispatchers.Default) { bound.serve { echoUntilEnd() } }
@@ -144,7 +148,12 @@ class ServerTlsPerfTest {
     ) {
         when (client) {
             Client.Ours ->
-                connectTcp(Dial("127.0.0.1", port), TransportConfig.Default, tls = TlsConfig.Insecure, options = TcpOptions.Default.withNoDelay()) {
+                connectTcp(
+                    Dial("127.0.0.1", port),
+                    TransportConfig.Default,
+                    tls = TlsConfig.Insecure,
+                    options = TcpOptions.Default.withNoDelay(),
+                ) {
                     val socket = this
                     val message = BufferFactory.managed().allocate(size.bytes)
                     repeat(trips) {
@@ -251,7 +260,12 @@ class ServerTlsPerfTest {
         val size = 64
         when (client) {
             Client.Ours ->
-                connectTcp(Dial("127.0.0.1", port), TransportConfig.Default, tls = TlsConfig.Insecure, options = TcpOptions.Default.withNoDelay()) {
+                connectTcp(
+                    Dial("127.0.0.1", port),
+                    TransportConfig.Default,
+                    tls = TlsConfig.Insecure,
+                    options = TcpOptions.Default.withNoDelay(),
+                ) {
                     val socket = this
                     val message = BufferFactory.managed().allocate(size.bytes)
                     for (i in 0 until trips) {

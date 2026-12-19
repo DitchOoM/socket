@@ -12,7 +12,6 @@ import com.ditchoom.io.writeFully
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
 import com.ditchoom.tcp.harness.NonDrainingPeer
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -119,9 +118,14 @@ class AbortTests {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
             val client =
-                TcpConnection.allocate(TcpConfig.client(TransportConfig.Default
-                        .leaked()
-                        .withConnectTimeout(5.seconds), options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)))
+                TcpConnection.allocate(
+                    TcpConfig.client(
+                        TransportConfig.Default
+                            .leaked()
+                            .withConnectTimeout(5.seconds),
+                        options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes),
+                    ),
+                )
             try {
                 client.open(Dial("127.0.0.1", peer.port))
                 val server = peer.awaitAccepted()

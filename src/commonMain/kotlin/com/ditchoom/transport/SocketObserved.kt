@@ -21,7 +21,6 @@ import com.ditchoom.sansio.Observed
 import com.ditchoom.sansio.Shown
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.put
-import com.ditchoom.transport.tls.CertificateCheck
 import com.ditchoom.transport.tls.Tls
 import kotlin.jvm.JvmInline
 import kotlin.time.Duration
@@ -96,43 +95,47 @@ data class PhaseEnded internal constructor(
 
 /** The connect completed after [timing], carrying [tls]. */
 @ConsistentCopyVisibility
-data class Connected @InternalSocketApi constructor(
-    override val timing: ConnectTiming,
-    val tls: Tls,
-    override val at: Where,
-) : Fact(),
-    SocketObserved,
-    ConnectSummary {
-    override val level: Level get() = Level.Info
+data class Connected
+    @InternalSocketApi
+    constructor(
+        override val timing: ConnectTiming,
+        val tls: Tls,
+        override val at: Where,
+    ) : Fact(),
+        SocketObserved,
+        ConnectSummary {
+        override val level: Level get() = Level.Info
 
-    override fun write(out: FactWriter) {
-        out.put("timing", timing)
-        out.put("tls", tls)
+        override fun write(out: FactWriter) {
+            out.put("timing", timing)
+            out.put("tls", tls)
+        }
     }
-}
 
 /** The connect answered [failure] after [timing]: a [Level.Warning] when it may work later, else a [Level.Problem]; our own end of it ([End.ByUs]) is [Level.Info]. */
 @ConsistentCopyVisibility
-data class ConnectFailed @InternalSocketApi constructor(
-    val failure: Failure,
-    override val timing: ConnectTiming,
-    override val at: Where,
-) : Fact(),
-    SocketObserved,
-    ConnectSummary {
-    override val level: Level
-        get() =
-            when (failure) {
-                is End.ByUs -> Level.Info
-                is Unavailable -> Level.Warning
-                else -> Level.Problem
-            }
+data class ConnectFailed
+    @InternalSocketApi
+    constructor(
+        val failure: Failure,
+        override val timing: ConnectTiming,
+        override val at: Where,
+    ) : Fact(),
+        SocketObserved,
+        ConnectSummary {
+        override val level: Level
+            get() =
+                when (failure) {
+                    is End.ByUs -> Level.Info
+                    is Unavailable -> Level.Warning
+                    else -> Level.Problem
+                }
 
-    override fun write(out: FactWriter) {
-        out.put("failure", failure)
-        out.put("timing", timing)
+        override fun write(out: FactWriter) {
+            out.put("failure", failure)
+            out.put("timing", timing)
+        }
     }
-}
 
 /** A server accepted the connection [at], from the peer's [remotePort]. */
 @ConsistentCopyVisibility
@@ -199,22 +202,24 @@ data class HandshakeRefused
  * [Level.Problem]. A server handler that threw ends its connection with [End.Threw].
  */
 @ConsistentCopyVisibility
-data class Ended @InternalSocketApi constructor(
-    override val end: End,
-    override val totals: LinkTotals,
-    override val lifetime: Duration,
-    override val at: Where,
-) : Fact(),
-    SocketObserved,
-    EndSummary {
-    override val level: Level get() = levelOf(end)
+data class Ended
+    @InternalSocketApi
+    constructor(
+        override val end: End,
+        override val totals: LinkTotals,
+        override val lifetime: Duration,
+        override val at: Where,
+    ) : Fact(),
+        SocketObserved,
+        EndSummary {
+        override val level: Level get() = levelOf(end)
 
-    override fun write(out: FactWriter) {
-        out.put("end", end)
-        out.put("totals", totals)
-        out.put("lifetime", lifetime)
+        override fun write(out: FactWriter) {
+            out.put("end", end)
+            out.put("totals", totals)
+            out.put("lifetime", lifetime)
+        }
     }
-}
 
 /**
  * Our end of a TLS connection said goodbye, or did not: [outcome], after [bytesOut] application bytes were handed to the
@@ -353,18 +358,20 @@ data class Defect internal constructor(
 }
 
 /** What one connect took: from [startedAt], [total] in all, and each phase that ran, in the order they started. */
-class ConnectTiming @InternalSocketApi constructor(
-    val startedAt: Instant,
-    val total: Duration,
-    val phases: List<ConnectPhase>,
-) {
-    override fun equals(other: Any?): Boolean =
-        other is ConnectTiming && other.startedAt == startedAt && other.total == total && other.phases == phases
+class ConnectTiming
+    @InternalSocketApi
+    constructor(
+        val startedAt: Instant,
+        val total: Duration,
+        val phases: List<ConnectPhase>,
+    ) {
+        override fun equals(other: Any?): Boolean =
+            other is ConnectTiming && other.startedAt == startedAt && other.total == total && other.phases == phases
 
-    override fun hashCode(): Int = (31 * startedAt.hashCode() + total.hashCode()) * 31 + phases.hashCode()
+        override fun hashCode(): Int = (31 * startedAt.hashCode() + total.hashCode()) * 31 + phases.hashCode()
 
-    override fun toString(): String = "$total: ${phases.joinToString()}"
-}
+        override fun toString(): String = "$total: ${phases.joinToString()}"
+    }
 
 /**
  * A phase of a connect that ran: it began at [startedAt] and took [took]. One that did not run is absent from

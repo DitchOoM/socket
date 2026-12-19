@@ -2,9 +2,6 @@
 
 package com.ditchoom.soak
 
-import com.ditchoom.tcp.ServerTls
-import com.ditchoom.tcp.TlsServerConfig
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
@@ -28,8 +25,10 @@ import com.ditchoom.quic.bindQuic
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.quiche.Quiche
 import com.ditchoom.quic.tuning.FlowControl
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
+import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Shutdown
@@ -157,7 +156,14 @@ object SoakServer {
                         }
                     val cfg = mem.config(TransportConfig.Default)
                     val serverTls: ServerTls = if (tls) TlsServerConfig.of(identity) else ServerTls.Plaintext
-                    val bound = tcpOwner.bindTcp(BindTo.loopback(Port(port)), cfg, backlog = Backlog.AtMost(4096), tls = serverTls, options = options)
+                    val bound =
+                        tcpOwner.bindTcp(
+                            BindTo.loopback(Port(port)),
+                            cfg,
+                            backlog = Backlog.AtMost(4096),
+                            tls = serverTls,
+                            options = options,
+                        )
                     var server: TcpListener? = null
                     bound.fold({ server = it }, { Stats.add("bounce.rebind.retries") })
                     server?.let { s ->

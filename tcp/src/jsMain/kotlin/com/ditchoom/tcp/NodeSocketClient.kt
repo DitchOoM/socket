@@ -17,7 +17,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
 import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.ScopedSends
-import com.ditchoom.transport.ScopedSends
 import com.ditchoom.io.WriteResult
 import com.ditchoom.io.chunk.Leases
 import com.ditchoom.io.chunk.OwnedChunks
@@ -32,6 +31,7 @@ import com.ditchoom.transport.DialTarget
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.SSLProtocolException
+import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketTimeoutException

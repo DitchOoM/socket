@@ -2,8 +2,6 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.tcp.TcpReads
-
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.buffer.pool.RunRelease
@@ -11,7 +9,6 @@ import com.ditchoom.buffer.pool.byteSegmentsOfRun
 import com.ditchoom.io.ByteIn
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LocalStall
-import com.ditchoom.io.ScopedReads
 import com.ditchoom.io.chunk.ChunkReads
 import com.ditchoom.io.chunk.NotNow
 import com.ditchoom.io.chunk.erased
@@ -20,6 +17,7 @@ import com.ditchoom.io.read
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.tcp.MemoryLink
+import com.ditchoom.tcp.TcpReads
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.assertEquals

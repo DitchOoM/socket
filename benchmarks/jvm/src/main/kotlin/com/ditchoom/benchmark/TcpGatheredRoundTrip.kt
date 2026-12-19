@@ -2,8 +2,6 @@
 
 package com.ditchoom.benchmark
 
-import com.ditchoom.tcp.ClientTls
-import com.ditchoom.tcp.ServerTls
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
@@ -18,6 +16,8 @@ import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.read
 import com.ditchoom.io.writeFully
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
 import com.ditchoom.tcp.TlsConfig

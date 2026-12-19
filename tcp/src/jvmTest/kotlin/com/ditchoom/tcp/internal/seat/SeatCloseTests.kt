@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -13,6 +12,7 @@ import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.LoopStopped
 import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CompletableDeferred

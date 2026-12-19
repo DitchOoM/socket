@@ -48,7 +48,8 @@ class TlsTruncationTests {
                         TcpConnection
                             .connect(
                                 Dial("127.0.0.1", proxy.port()),
-                                TransportConfig.Default.leaked().withConnectTimeout(10.seconds), tls = TlsConfig.Insecure,
+                                TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                                tls = TlsConfig.Insecure,
                             ).orReturn {
                                 error(
                                     "no connection: $it after ${began.elapsedNow()}; ${proxy.report()}" +

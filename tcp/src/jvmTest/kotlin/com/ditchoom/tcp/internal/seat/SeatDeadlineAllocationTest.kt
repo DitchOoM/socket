@@ -1,6 +1,5 @@
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -8,6 +7,7 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async

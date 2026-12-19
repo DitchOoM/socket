@@ -52,7 +52,14 @@ suspend fun ConnectionScope.connectTcp(
 ): Outcome<TcpConnection> {
     // Before anything is dialled: no name is resolved, no socket opened, no interceptor asked.
     refusal()?.let { return Outcome.failed(it) }
-    return TcpConnection.connect(to, config, tls, options, reach).fold({ connection -> holding(connection, onThrow) }, { Outcome.failed(it) })
+    return TcpConnection
+        .connect(
+            to,
+            config,
+            tls,
+            options,
+            reach,
+        ).fold({ connection -> holding(connection, onThrow) }, { Outcome.failed(it) })
 }
 
 /**
@@ -78,7 +85,9 @@ suspend fun <R> ConnectionScope.connectTcp(
     block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectTcp(to, config, onThrow, tls, options, reach).fold({ connection -> Outcome.ok(connection.ran(block)) }, { Outcome.failed(it) })
+    return connectTcp(to, config, onThrow, tls, options, reach).fold({ connection -> Outcome.ok(connection.ran(block)) }, {
+        Outcome.failed(it)
+    })
 }
 
 /**
@@ -160,7 +169,14 @@ suspend fun ConnectionScope.bindTcp(
     options: TcpOptions = TcpOptions.Default,
     reach: Reach = Reach.Os,
 ): Outcome<TcpListener> =
-    bindOn(com.ditchoom.transport.DescriptorBudget.Process, at, TcpConfig.server(disclosedThrough(reach, config), tls, options), reach, backlog, onThrow)
+    bindOn(
+        com.ditchoom.transport.DescriptorBudget.Process,
+        at,
+        TcpConfig.server(disclosedThrough(reach, config), tls, options),
+        reach,
+        backlog,
+        onThrow,
+    )
 
 /**
  * [bindTcp] on this owner, then [block] with the server as its receiver; the server stops accepting when [block] ends. Answers

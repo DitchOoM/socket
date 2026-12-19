@@ -1,11 +1,10 @@
 package com.ditchoom.tcp.harness
 
-import com.ditchoom.tcp.TcpConfig
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.assertTlsRefused
 import com.ditchoom.tcp.connectTcp
@@ -138,8 +137,10 @@ class TlsConformanceTests {
                     harnessHost(),
                     HarnessConfig.tlsSelfSignedPort,
                     TransportConfig.Default
-                            .leaked()
-                            .withConnectTimeout(5.seconds), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay(),
+                        .leaked()
+                        .withConnectTimeout(5.seconds),
+                    tls = TlsConfig.Default,
+                    options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }
@@ -174,8 +175,10 @@ class TlsConformanceTests {
                     harnessHost(),
                     HarnessConfig.tlsExpiredPort,
                     TransportConfig.Default
-                            .leaked()
-                            .withConnectTimeout(5.seconds), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay(),
+                        .leaked()
+                        .withConnectTimeout(5.seconds),
+                    tls = TlsConfig.Default,
+                    options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }
@@ -211,8 +214,10 @@ class TlsConformanceTests {
                     harnessHost(),
                     HarnessConfig.tlsWrongHostPort,
                     TransportConfig.Default
-                            .leaked()
-                            .withConnectTimeout(5.seconds), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay(),
+                        .leaked()
+                        .withConnectTimeout(5.seconds),
+                    tls = TlsConfig.Default,
+                    options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }
@@ -251,8 +256,10 @@ class TlsConformanceTests {
                     harnessHost(),
                     HarnessConfig.tlsUntrustedPort,
                     TransportConfig.Default
-                            .leaked()
-                            .withConnectTimeout(5.seconds), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay(),
+                        .leaked()
+                        .withConnectTimeout(5.seconds),
+                    tls = TlsConfig.Default,
+                    options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }

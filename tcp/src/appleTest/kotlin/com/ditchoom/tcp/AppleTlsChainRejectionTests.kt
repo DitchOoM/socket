@@ -61,7 +61,8 @@ class AppleTlsChainRejectionTests {
                         dialFailure(
                             "localhost",
                             server.port,
-                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds), tls = TlsConfig.Default,
+                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                            tls = TlsConfig.Default,
                         ),
                     )
                 val chain =

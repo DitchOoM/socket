@@ -1,8 +1,5 @@
 package com.ditchoom.soak
 
-import com.ditchoom.tcp.ClientTls
-import com.ditchoom.tcp.ServerTls
-import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.LocalPort
@@ -12,9 +9,12 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.outcome.getOrElse
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
+import com.ditchoom.tcp.TlsServerConfig
 import com.ditchoom.tcp.bindTcp
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.transport.ConnectionScope
@@ -150,7 +150,8 @@ object Repro {
                 }
             val cfg = TransportConfig.Default
             val clientTls: ClientTls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext
-            val clients = List(5) { tcpOwner.connectTcp(Dial("127.0.0.1", server.port), cfg, tls = clientTls).getOrElse { error("connect $it") } }
+            val clients =
+                List(5) { tcpOwner.connectTcp(Dial("127.0.0.1", server.port), cfg, tls = clientTls).getOrElse { error("connect $it") } }
 
             suspend fun roundTrip(
                 c: TcpConnection,
@@ -210,7 +211,10 @@ object Repro {
             )
         for (tls in listOf(false, true)) {
             val serverTls: ServerTls = if (tls) TlsServerConfig.of(identity) else ServerTls.Plaintext
-            val server = tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), TransportConfig.Default, tls = serverTls).getOrElse { error("bind $it") }
+            val server =
+                tcpOwner.bindTcp(BindTo.loopback(LocalPort.Ephemeral), TransportConfig.Default, tls = serverTls).getOrElse {
+                    error("bind $it")
+                }
             val serving = kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch { server.serve { delay(30_000) } }
             val connectTimeout = System.getProperty("soak.connectTimeout")?.toLong()?.seconds
             val cfg =

@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp.nio
 
-import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BaseJvmBuffer
@@ -19,8 +18,11 @@ import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.KernelBuffer
 import com.ditchoom.tcp.ReadBufferSource
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpOption
+import com.ditchoom.tcp.TcpOptions
+import com.ditchoom.tcp.TcpReads
 import com.ditchoom.tcp.TlsConfig
 import com.ditchoom.tcp.TlsSide
 import com.ditchoom.tcp.WriteShutdown
@@ -32,9 +34,7 @@ import com.ditchoom.tcp.internal.seat.sharedSeatReads
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.transport.GoodbyeOutcome
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.tcp.TcpReads
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.tls.Tls
 import kotlinx.coroutines.CancellationException

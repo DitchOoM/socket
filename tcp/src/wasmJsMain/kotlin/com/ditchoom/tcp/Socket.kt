@@ -1,6 +1,5 @@
 package com.ditchoom.tcp
 
-
 internal actual fun TcpConnection.Companion.allocate(config: TcpConfig): TcpClientConnection =
     throw UnsupportedOperationException("Sockets are not supported in WASM")
 

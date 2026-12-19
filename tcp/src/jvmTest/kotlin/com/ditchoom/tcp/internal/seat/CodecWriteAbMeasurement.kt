@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -15,6 +14,7 @@ import com.ditchoom.buffer.codec.WireSize
 import com.ditchoom.io.chunk.WriteCounting
 import com.ditchoom.io.flush
 import com.ditchoom.io.write
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking
 import java.lang.management.ManagementFactory

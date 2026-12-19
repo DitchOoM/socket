@@ -32,9 +32,12 @@ class TlsBuffersReturnedTests {
         runTestNoTimeSkipping(timeout = 120.seconds) {
             val factory = CountingFactory()
             val config =
-                TcpConfig.client(TransportConfig.Default
-                    .withBufferFactory(factory)
-                    .withConnectTimeout(HANG_GUARD), tls = TlsConfig.Insecure)
+                TcpConfig.client(
+                    TransportConfig.Default
+                        .withBufferFactory(factory)
+                        .withConnectTimeout(HANG_GUARD),
+                    tls = TlsConfig.Insecure,
+                )
             RawTlsPeer().use { peer -> block(peer, factory, config.transport) }
         }
 

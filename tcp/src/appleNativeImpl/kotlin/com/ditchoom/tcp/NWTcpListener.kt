@@ -4,6 +4,7 @@ import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
+import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_listener
 import com.ditchoom.tcp.nwhelpers.nw_helper_listen_port_probe
@@ -18,7 +19,6 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_start
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
-import com.ditchoom.tcp.forAccepted
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
 import kotlinx.coroutines.channels.Channel

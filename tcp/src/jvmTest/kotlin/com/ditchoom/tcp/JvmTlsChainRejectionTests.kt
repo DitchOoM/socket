@@ -40,7 +40,8 @@ class JvmTlsChainRejectionTests {
                         dialFailure(
                             "127.0.0.1",
                             server.port,
-                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds), tls = TlsConfig.Default,
+                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                            tls = TlsConfig.Default,
                         ),
                     )
                 val chain =
@@ -77,7 +78,8 @@ class JvmTlsChainRejectionTests {
                         dialFailure(
                             "127.0.0.1",
                             server.port,
-                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds), tls = TlsConfig.Default,
+                            TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                            tls = TlsConfig.Default,
                         ),
                     )
                 val chain =

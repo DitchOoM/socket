@@ -1,8 +1,8 @@
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.bytes
 import com.ditchoom.tcp.ReadBufferSource
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.transport.TransportConfig
 import java.lang.management.ManagementFactory
 import kotlin.test.Test

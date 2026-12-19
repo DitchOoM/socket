@@ -2,8 +2,6 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.tcp.ClientTls
-import com.ditchoom.tcp.ServerTls
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -57,7 +55,9 @@ import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.MachineHarness
 import com.ditchoom.tcp.AlpnTestCertificate
+import com.ditchoom.tcp.ClientTls
 import com.ditchoom.tcp.LinkStats
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.tcp.Tcp
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TcpListener
@@ -335,7 +335,14 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
                 assertEquals(ended.totals.bytesOut, counted.bytesOut)
 
                 // TCP with TLS: the handshake's result rides the connection's facts. A platform with no TCP server TLS skips this part.
-                if (tcpRoundTrip(TransportConfig.Default, config, serverTls = TlsServerConfig.of(serverIdentity()), clientTls = TlsConfig.Insecure) != null) {
+                if (tcpRoundTrip(
+                        TransportConfig.Default,
+                        config,
+                        serverTls = TlsServerConfig.of(serverIdentity()),
+                        clientTls = TlsConfig.Insecure,
+                    ) !=
+                    null
+                ) {
                     told.await(Tcp) { it is Connected && it.tls is Tls.Negotiated }
                 }
 

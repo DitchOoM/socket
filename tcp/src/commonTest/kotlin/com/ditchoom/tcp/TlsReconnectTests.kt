@@ -115,9 +115,13 @@ class TlsReconnectTests {
                 dialFailure(
                     "127.0.0.1",
                     server.port,
-                    TcpConfig.client(TransportConfig.Default
-                        .leaked()
-                        .withConnectTimeout(10.seconds), tls = TlsConfig.Default).transport,
+                    TcpConfig
+                        .client(
+                            TransportConfig.Default
+                                .leaked()
+                                .withConnectTimeout(10.seconds),
+                            tls = TlsConfig.Default,
+                        ).transport,
                 ),
             )
         }
@@ -162,7 +166,7 @@ private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption
         TransportConfig.Default
             .leaked()
             .withConnectTimeout(10.seconds),
-            tls = TlsConfig.Insecure,
+        tls = TlsConfig.Insecure,
     ) {
         writeString("hi")
         HandshakeSeen.valueOf(readString(deadline = 10.seconds)) to negotiated.resumption
@@ -196,11 +200,14 @@ internal fun loopbackDialAs(
     }
 
 internal fun anyNameIsLoopback(tls: TlsConfig) =
-    TcpConfig.client(TransportConfig.Default.leaked().withConnectTimeout(10.seconds).withNameResolution(
-        NameResolution.Via {
-            Resolution.Resolved(listOf(IpAddress("127.0.0.1")))
-        },
-    ), tls = tls)
+    TcpConfig.client(
+        TransportConfig.Default.leaked().withConnectTimeout(10.seconds).withNameResolution(
+            NameResolution.Via {
+                Resolution.Resolved(listOf(IpAddress("127.0.0.1")))
+            },
+        ),
+        tls = tls,
+    )
 
 /** A self-signed root that issued nothing a test server presents. */
 internal val UNRELATED_ROOT_PEM =

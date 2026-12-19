@@ -1,7 +1,5 @@
 package com.ditchoom.transport.tls
 
-import com.ditchoom.buffer.ReadBuffer
-
 /** Whether a TLS server asks its clients for a certificate. */
 sealed interface ClientAuth {
     /** No certificate is requested. */

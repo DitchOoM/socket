@@ -37,7 +37,8 @@ suspend fun TcpListener.Companion.bind(
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
     reach: Reach = Reach.Os,
-): Outcome<TcpListener> = bindOn(DescriptorBudget.Process, at, TcpConfig.server(disclosedThrough(reach, config), tls, options), reach, backlog)
+): Outcome<TcpListener> =
+    bindOn(DescriptorBudget.Process, at, TcpConfig.server(disclosedThrough(reach, config), tls, options), reach, backlog)
 
 /**
  * [bind] reporting to [budget]. Only a server of the operating system holds a descriptor, so only it reports: a server of

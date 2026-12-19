@@ -85,7 +85,15 @@ class HeldBytesBoundTest {
         val http =
             ConnectionScope(
                 CoroutineScope(SupervisorJob()),
-            ).http(TcpConnection.transport(Dial("127.0.0.1", server.localPort), config, options = TcpOptions.Default.withReceiveBuffer(KERNEL_BUFFER.bytes)), Origin.Http("127.0.0.1"), BufferFactory.managed())
+            ).http(
+                TcpConnection.transport(
+                    Dial("127.0.0.1", server.localPort),
+                    config,
+                    options = TcpOptions.Default.withReceiveBuffer(KERNEL_BUFFER.bytes),
+                ),
+                Origin.Http("127.0.0.1"),
+                BufferFactory.managed(),
+            )
         try {
             val gate = CompletableDeferred<Unit>()
             var read = 0L

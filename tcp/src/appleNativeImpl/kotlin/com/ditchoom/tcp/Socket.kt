@@ -1,6 +1,5 @@
 package com.ditchoom.tcp
 
-
 /**
  * Allocates a client socket using Apple's Network.framework.
  *

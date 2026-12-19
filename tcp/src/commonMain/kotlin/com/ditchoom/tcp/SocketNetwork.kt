@@ -2,7 +2,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.sansio.ExperimentalSansIoApi
-import com.ditchoom.transport.TransportConfig
 
 /**
  * Where a connect and a bind get their sockets, in place of the operating system: a `reach` of [Reach.Through] sets one.

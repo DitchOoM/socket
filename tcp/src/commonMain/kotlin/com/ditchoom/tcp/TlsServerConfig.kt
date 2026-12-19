@@ -1,6 +1,5 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.tls.ApplicationProtocol
 import com.ditchoom.transport.tls.ClientAuth

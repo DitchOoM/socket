@@ -287,7 +287,8 @@ class AppleDescriptorReleaseTests {
                         openOrThrow(
                             "127.0.0.1",
                             port,
-                            TransportConfig.Default.leaked().withConnectTimeout(1.seconds), tls = TlsConfig.Default,
+                            TransportConfig.Default.leaked().withConnectTimeout(1.seconds),
+                            tls = TlsConfig.Default,
                         ).close()
                     } catch (_: SocketException) {
                     }
@@ -304,7 +305,8 @@ class AppleDescriptorReleaseTests {
                         openOrThrow(
                             "127.0.0.1",
                             port,
-                            TransportConfig.Default.leaked().withConnectTimeout(5.seconds), tls = TlsConfig.Default,
+                            TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
+                            tls = TlsConfig.Default,
                         ).close()
                     } catch (_: SocketException) {
                     }

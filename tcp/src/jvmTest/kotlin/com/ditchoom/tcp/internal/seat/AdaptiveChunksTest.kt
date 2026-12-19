@@ -1,11 +1,11 @@
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.KiB
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.AdaptiveReadSize
 import com.ditchoom.tcp.ReadBufferSource
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.TransportConfig
 import kotlin.test.AfterTest

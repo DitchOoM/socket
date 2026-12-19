@@ -46,5 +46,14 @@ internal fun disclosedThrough(
 ): TransportConfig =
     when (reach) {
         Reach.Os -> config
-        is Reach.Through -> reach.network.disclosure(config.disclosure).let { if (it == config.disclosure) config else config.withDisclosure(it) }
+        is Reach.Through ->
+            reach.network.disclosure(config.disclosure).let {
+                if (it ==
+                    config.disclosure
+                ) {
+                    config
+                } else {
+                    config.withDisclosure(it)
+                }
+            }
     }

@@ -39,9 +39,13 @@ class TlsResumptionTests {
                     dialFailure(
                         "127.0.0.1",
                         server.port,
-                        TcpConfig.client(TransportConfig.Default
-                            .leaked()
-                            .withConnectTimeout(10.seconds), tls = TlsConfig.Default).transport,
+                        TcpConfig
+                            .client(
+                                TransportConfig.Default
+                                    .leaked()
+                                    .withConnectTimeout(10.seconds),
+                                tls = TlsConfig.Default,
+                            ).transport,
                     ),
                 )
             }

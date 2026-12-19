@@ -2,7 +2,6 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.BufferWrapper
 import com.ditchoom.buffer.ByteCount
@@ -12,6 +11,7 @@ import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.tcp.ReadBufferSource
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.testshared.FixtureBuffers
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -75,7 +75,8 @@ class ReadBufferSourceGiveBackTest {
         }
     }
 
-    private fun sourceOver(factory: HandFreedFactory) = ReadBufferSource(TcpConfig.client(TransportConfig.Default.leaked().withBufferFactory(factory)))
+    private fun sourceOver(factory: HandFreedFactory) =
+        ReadBufferSource(TcpConfig.client(TransportConfig.Default.leaked().withBufferFactory(factory)))
 
     @Test
     fun aBufferGivenBackAfterTheCloseGoesToTheFactoryOnce() {

@@ -100,13 +100,20 @@ class RollingDeployTests {
             advanceUntilIdle()
             val clients = ArrayList<TcpConnection>()
             repeat(4) {
-                clients += TcpConnection.connect(Dial("deploy.test", 7000), clientConfig, reach = reach).orReturn { fail("not connected: $it") }
+                clients +=
+                    TcpConnection.connect(Dial("deploy.test", 7000), clientConfig, reach = reach).orReturn { fail("not connected: $it") }
                 // The connection is the owner's once its handler runs: a drain that began earlier would refuse it.
                 assertEquals(clients.size - 1, serving.receive())
             }
             // The server's own link to a backend that never answers its goodbye: it is the newest thing the owner holds.
             val gate = CompletableDeferred<Unit>()
-            val backend = TcpConnection.connect(Dial("backend.test", 7001), clientConfig, reach = reach).orReturn { fail("no backend: $it") }
+            val backend =
+                TcpConnection
+                    .connect(
+                        Dial("backend.test", 7001),
+                        clientConfig,
+                        reach = reach,
+                    ).orReturn { fail("no backend: $it") }
             val stuck = TcpOwnerTests.StuckGoodbye(backend as FakeTcpConnection, gate)
             owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }
             backgroundScope.launch { stuck.write(1, TcpOwnerTests.Blob(1_000)) }
@@ -125,7 +132,12 @@ class RollingDeployTests {
             leaves(clients[0])
             ended.receive()
             assertIs<ScopeEnded>(
-                owner.connectTcp(Dial("deploy.test", 7000), serverConfig, reach = reach).fold({ fail("opened on a draining owner") }, { it }),
+                owner
+                    .connectTcp(
+                        Dial("deploy.test", 7000),
+                        serverConfig,
+                        reach = reach,
+                    ).fold({ fail("opened on a draining owner") }, { it }),
             )
             assertSame(ScopeEnd.Drained, assertIs<ScopeEnded>(owner.refusal()).by)
 

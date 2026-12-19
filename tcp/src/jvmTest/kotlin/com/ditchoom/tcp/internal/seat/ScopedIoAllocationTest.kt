@@ -2,8 +2,6 @@
 
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.tcp.Tcp
-import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -23,11 +21,13 @@ import com.ditchoom.io.write
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Watch
+import com.ditchoom.tcp.Tcp
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpReads
 import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.LinkNames
 import com.ditchoom.transport.ObserverDrains
-import com.ditchoom.tcp.TcpReads
 import com.ditchoom.transport.TextCodec
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.runBlocking

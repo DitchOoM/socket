@@ -40,7 +40,8 @@ class TcpConfig private constructor(
     val serverTls: TlsServerConfig? get() = serverTlsMode as? TlsServerConfig
 
     /** This configuration with [factory] as its buffer factory. */
-    fun withBufferFactory(factory: BufferFactory): TcpConfig = TcpConfig(transport.withBufferFactory(factory), tlsMode, serverTlsMode, options)
+    fun withBufferFactory(factory: BufferFactory): TcpConfig =
+        TcpConfig(transport.withBufferFactory(factory), tlsMode, serverTlsMode, options)
 
     val bufferFactory: BufferFactory get() = transport.bufferFactory
     val readPolicy: Deadline get() = transport.readPolicy
@@ -66,7 +67,8 @@ class TcpConfig private constructor(
             serverTlsMode == other.serverTlsMode &&
             options == other.options
 
-    override fun hashCode(): Int = ((31 * transport.hashCode() + tlsMode.hashCode()) * 31 + serverTlsMode.hashCode()) * 31 + options.hashCode()
+    override fun hashCode(): Int =
+        ((31 * transport.hashCode() + tlsMode.hashCode()) * 31 + serverTlsMode.hashCode()) * 31 + options.hashCode()
 
     override fun toString(): String = "TcpConfig($transport, tls=$tlsMode, serverTls=$serverTlsMode, options=$options)"
 

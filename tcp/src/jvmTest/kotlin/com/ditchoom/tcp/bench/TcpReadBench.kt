@@ -2,8 +2,6 @@
 
 package com.ditchoom.tcp.bench
 
-import com.ditchoom.tcp.TcpConfig
-import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -18,7 +16,9 @@ import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.allocate
 import com.ditchoom.tcp.connect
 import com.ditchoom.transport.InternalSocketApi

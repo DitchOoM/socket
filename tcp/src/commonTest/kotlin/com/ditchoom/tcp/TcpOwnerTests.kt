@@ -283,9 +283,12 @@ class TcpOwnerTests {
                 }
             }
         val client =
-            TcpConfig.client(TransportConfig.Default
-                .leaked()
-                .withConnectTimeout(10.seconds), tls = TlsConfig.Insecure)
+            TcpConfig.client(
+                TransportConfig.Default
+                    .leaked()
+                    .withConnectTimeout(10.seconds),
+                tls = TlsConfig.Insecure,
+            )
         val peer = TcpConnection.connect(Dial(LOOPBACK_V4, server.port), client).orReturn { fail("not connected: $it") }
         withTimeout(10.seconds) { accepted.await() }
         return Pair(server, accepted, peer, serving)
@@ -375,7 +378,13 @@ class TcpOwnerTests {
             val gate = CompletableDeferred<Unit>()
 
             suspend fun open(): StuckGoodbye {
-                val dialed = TcpConnection.connect(Dial("owned.test", 7000), config, reach = Reach.Through(net)).orReturn { fail("no connection: $it") }
+                val dialed =
+                    TcpConnection
+                        .connect(
+                            Dial("owned.test", 7000),
+                            config,
+                            reach = Reach.Through(net),
+                        ).orReturn { fail("no connection: $it") }
                 val stuck = StuckGoodbye(dialed as FakeTcpConnection, gate)
                 owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }
                 return stuck

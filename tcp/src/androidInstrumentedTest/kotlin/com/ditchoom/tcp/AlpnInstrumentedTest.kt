@@ -48,7 +48,8 @@ class AlpnInstrumentedTest {
                 TcpConnection
                     .connect(
                         Dial(host, port),
-                        TransportConfig.Default.leaked().withConnectTimeout(10.seconds), tls = tls,
+                        TransportConfig.Default.leaked().withConnectTimeout(10.seconds),
+                        tls = tls,
                     ).orReturn {
                         error("no connection: $it")
                     }

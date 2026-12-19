@@ -1,6 +1,5 @@
 package com.ditchoom.tcp
 
-
 /**
  * Allocates the platform client socket, injecting [config] **at allocation time** so the concrete
  * implementation can be chosen from it (e.g. JVM I/O strategy; datagram-vs-stream for UDP) and so the

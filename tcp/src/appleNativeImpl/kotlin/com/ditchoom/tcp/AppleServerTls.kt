@@ -4,6 +4,7 @@ import com.ditchoom.buffer.NSDataBuffer
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.tell
+import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.nwhelpers.ServerClientAuthNone
 import com.ditchoom.tcp.nwhelpers.ServerClientAuthRequired
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
@@ -28,7 +29,6 @@ import com.ditchoom.transport.SSLSocketException
 import com.ditchoom.transport.TlsIdentityException
 import com.ditchoom.transport.TlsIdentityFault
 import com.ditchoom.transport.TrustStoreUsed
-import com.ditchoom.tcp.forAccepted
 import com.ditchoom.transport.tls.ClientAuth
 import com.ditchoom.transport.tls.ClientTrust
 import com.ditchoom.transport.tls.MinimumTlsVersion

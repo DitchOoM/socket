@@ -2,7 +2,6 @@
 
 package com.ditchoom.tcp.nio
 
-import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
@@ -19,9 +18,11 @@ import com.ditchoom.sansio.tell
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.ListenerNotBound
 import com.ditchoom.tcp.PlatformTcpListener
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.TlsServerContexts
 import com.ditchoom.tcp.TlsTerminatingServer
+import com.ditchoom.tcp.forAccepted
 import com.ditchoom.tcp.handOff
 import com.ditchoom.tcp.handshakenFlow
 import com.ditchoom.tcp.internal.nio.util.aClose
@@ -34,7 +35,6 @@ import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SocketClosedException
-import com.ditchoom.tcp.forAccepted
 import com.ditchoom.transport.heldUntilReturned
 import com.ditchoom.transport.toInetSocketAddress
 import kotlinx.coroutines.Dispatchers

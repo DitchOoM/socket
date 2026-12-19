@@ -11,7 +11,6 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.harness.NonDrainingPeer
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.isNodeJs
 import kotlinx.coroutines.CompletableDeferred
@@ -57,10 +56,13 @@ class NodeCancelledWriteFinishesTests {
                 TcpConnection
                     .connect(
                         Dial("localhost", port),
-                        TcpConfig.client(TransportConfig.Default
-                            .leaked()
-                            .withWritePolicy(Deadline.UntilClosed)
-                            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)),
+                        TcpConfig.client(
+                            TransportConfig.Default
+                                .leaked()
+                                .withWritePolicy(Deadline.UntilClosed)
+                                .withConnectTimeout(5.seconds),
+                            options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes),
+                        ),
                     ).orReturn { error("no connection: $it") }
             try {
                 val size = 8 * 1024 * 1024 // far more than the loopback socket buffers can absorb

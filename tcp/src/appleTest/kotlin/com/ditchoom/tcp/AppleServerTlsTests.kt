@@ -75,9 +75,12 @@ class AppleServerTlsTests {
         testServerTls().withClientAuth(auth)
 
     private fun client(identity: TlsIdentity?) =
-        TcpConfig.client(TransportConfig.Default
-            .leaked()
-            .withConnectTimeout(10.seconds), tls = TlsConfig.Insecure.let { if (identity == null) it else it.withClientIdentity(identity) })
+        TcpConfig.client(
+            TransportConfig.Default
+                .leaked()
+                .withConnectTimeout(10.seconds),
+            tls = TlsConfig.Insecure.let { if (identity == null) it else it.withClientIdentity(identity) },
+        )
 
     private suspend fun connectsWith(
         identity: TlsIdentity?,
