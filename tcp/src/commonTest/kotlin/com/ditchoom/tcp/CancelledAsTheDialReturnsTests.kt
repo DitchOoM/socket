@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.FakeTcpConnection
@@ -49,7 +50,7 @@ class CancelledAsTheDialReturnsTests {
             launch {
                 caller = currentCoroutineContext().job
                 // A caller that was given the socket closes it, as every caller must.
-                TcpConnection.connect("example.test", 7000, config).fold({ it.close() }) { }
+                TcpConnection.connect(Dial("example.test", 7000), config).fold({ it.close() }) { }
             }.join()
             assertTrue(!socket.isOpen, "the connected socket was dropped open")
         }

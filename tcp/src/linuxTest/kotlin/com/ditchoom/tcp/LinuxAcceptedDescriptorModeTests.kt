@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
@@ -37,7 +38,7 @@ class LinuxAcceptedDescriptorModeTests {
                 }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked())
             try {
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 assertTrue(withTimeout(10.seconds) { seen.await() }, "the accepted plain connection's descriptor must be O_NONBLOCK")
             } finally {
                 collecting.cancel()

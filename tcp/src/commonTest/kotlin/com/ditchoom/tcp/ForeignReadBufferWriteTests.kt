@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -59,7 +60,7 @@ class ForeignReadBufferWriteTests {
                     }
                 }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
 
             // The window [7, 47) of 64 bytes; every byte outside it is a sentinel that must never reach the wire.
             val backing = BufferFactory.Default.allocate(64.bytes)

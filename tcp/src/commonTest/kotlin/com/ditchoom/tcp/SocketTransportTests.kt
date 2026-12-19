@@ -597,7 +597,7 @@ internal class BoundedTransport(
     override suspend fun run(session: Driven): Failure {
         val socket = TcpConnection.allocate(TransportConfig.Default.leaked())
         try {
-            socket.open(port, "127.0.0.1")
+            socket.open(Dial("127.0.0.1", port))
         } catch (e: CancellationException) {
             socket.close()
             throw e

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -46,7 +47,7 @@ class AlpnInstrumentedTest {
             }
             val tls = TlsConfig.Insecure.withApplicationProtocols(listOf(ApplicationProtocol.Http2))
             val socket =
-                TcpConnection.connect(host, port, (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)).orReturn {
+                TcpConnection.connect(Dial(host, port), (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(tls)).orReturn {
                     error("no connection: $it")
                 }
             try {

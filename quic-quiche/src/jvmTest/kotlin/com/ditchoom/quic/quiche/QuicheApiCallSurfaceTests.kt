@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.nativeMemoryAccess
 import com.ditchoom.buffer.writeBytes
@@ -125,7 +126,7 @@ class QuicheApiCallSurfaceTests {
                     // Session: the server's ticket reached the client, and a fresh connection accepts it.
                     val session = readNative { a, c -> api.connSession(pair.client, a, c) }
                     assertTrue(session.isNotEmpty(), "the client holds a session ticket after the handshake")
-                    val resumed = QuichePairByHand.open(env, options)
+                    val resumed = QuichePairByHand.open(Dial(options, env))
                     try {
                         val buf = factory.allocate(session.size.bytes)
                         try {

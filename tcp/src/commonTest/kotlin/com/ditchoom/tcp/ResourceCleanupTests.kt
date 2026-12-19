@@ -146,7 +146,7 @@ class ResourceCleanupTests {
             // Repeatedly open and close connections
             repeat(10) { i ->
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                client.open(server.port(), hostname = "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 assertTrue(client.isOpen, "Client $i should be open")
 
                 client.writeString("ping")
@@ -186,7 +186,7 @@ class ResourceCleanupTests {
             val clientJob =
                 launch(Dispatchers.Default) {
                     val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                    client.open(server.port(), hostname = "127.0.0.1")
+                    client.open(Dial("127.0.0.1", server.port()))
                     serverAccepted.await()
                     clientReading.complete(client)
 
@@ -269,7 +269,7 @@ class ResourceCleanupTests {
 
             repeat(3) {
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                client.open(server.port(), hostname = "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
 
                 try {
                     withTimeout(100.milliseconds) {
@@ -305,7 +305,7 @@ class ResourceCleanupTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), hostname = "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             assertTrue(client.isOpen, "Socket should be open")
 
             client.close()
@@ -358,7 +358,7 @@ class ResourceCleanupTests {
 
             // First client - connect and immediately close (server will get error)
             val client1 = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client1.open(server.port(), hostname = "127.0.0.1")
+            client1.open(Dial("127.0.0.1", server.port()))
             client1.close()
 
             val first = handled[0].awaitOrFail("the server to finish with the first client, which sent nothing")
@@ -370,7 +370,7 @@ class ResourceCleanupTests {
             // Second client - send proper data. Opened only now, so the server reaching it at all
             // proves it kept accepting after the first client's error.
             val client2 = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client2.open(server.port(), hostname = "127.0.0.1")
+            client2.open(Dial("127.0.0.1", server.port()))
             client2.writeString("hello")
             client2.close()
 
@@ -382,7 +382,7 @@ class ResourceCleanupTests {
 
             // Third client - should also work
             val client3 = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client3.open(server.port(), hostname = "127.0.0.1")
+            client3.open(Dial("127.0.0.1", server.port()))
             client3.writeString("world")
             client3.close()
 

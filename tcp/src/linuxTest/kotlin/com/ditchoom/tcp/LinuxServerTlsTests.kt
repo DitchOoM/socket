@@ -198,7 +198,7 @@ class LinuxServerTlsTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             withTlsServer(LinuxServerTlsTests::class) { port ->
                 val junk = TlsIdentity.pem(text("not a certificate"), text(LinuxTestIdentities.CLIENT_KEY_PEM))
-                val failure = TcpConnection.connect("127.0.0.1", port, connecting(junk)).fold({ null }, { it })
+                val failure = TcpConnection.connect(Dial("127.0.0.1", port), connecting(junk)).fold({ null }, { it })
                 assertEquals(
                     ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.Unreadable),
                     assertIs<Unreachable>(failure).why,

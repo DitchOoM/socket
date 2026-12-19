@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.leakkit.leaked
@@ -113,7 +115,7 @@ class HostResolverTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
-            val accepted = server.bind(host = "127.0.0.1")
+            val accepted = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val serverJob =
                 launch(Dispatchers.Default) {
                     accepted.serveEach { client ->

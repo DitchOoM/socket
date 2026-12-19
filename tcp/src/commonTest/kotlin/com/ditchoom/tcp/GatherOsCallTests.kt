@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -66,7 +67,7 @@ class GatherOsCallTests {
                         }
                     }
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 val before = counted()
 
                 client.writeGathered(listOf(buffer(64), buffer(1024)), 5.seconds)

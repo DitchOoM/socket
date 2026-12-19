@@ -42,7 +42,7 @@ class ScopedSocketTests {
             val flow = server.bindLoopback()
             val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
             val client = TcpConnection.allocate()
-            client.open(server.port(), LOOPBACK)
+            client.open(Dial(LOOPBACK, server.port()))
             val served = withTimeout(10.seconds) { accepted.await() }
             try {
                 test(client, served)

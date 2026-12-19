@@ -199,7 +199,7 @@ class DialInterceptorTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val plain =
-                TcpConnection.connect(LOOPBACK_V4, REFUSED_PORT, TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
+                TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
             val retried =
                 TcpConnection.connect(
                     LOOPBACK_V4,
@@ -222,7 +222,7 @@ class DialInterceptorTests {
                     .leaked()
                     .observe(AllLayers.Info, told.observer)
                     .withInterceptor(Breaker)
-            val why = TcpConnection.connect(LOOPBACK_V4, REFUSED_PORT, config).fold({ fail("connected") }, { it })
+            val why = TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), config).fold({ fail("connected") }, { it })
             assertEquals(BusyKind.Queue, assertIs<Busy>(why).what)
             assertEquals(null, withTimeoutOrNull(200.milliseconds) { told.facts.receive() }, "nothing was dialled, so nothing is told")
         }
@@ -237,7 +237,7 @@ class DialInterceptorTests {
                     .leaked()
                     .withConnectTimeout(2.seconds)
                     .withInterceptor(retry(noBudget, MonotonicClock))
-            val why = TcpConnection.connect(LOOPBACK_V4, REFUSED_PORT, config).fold({ fail("connected") }, { it })
+            val why = TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), config).fold({ fail("connected") }, { it })
             assertSame(RetryBudgetSpent, why)
         }
 

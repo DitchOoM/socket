@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
@@ -48,7 +49,7 @@ class LinuxCloseDuringConnectTests {
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val listener = FullBacklogListener.open()
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(CONNECT_TIMEOUT))
-            val connecting = async(Dispatchers.Default) { runCatching { client.open(listener.port, "127.0.0.1") } }
+            val connecting = async(Dispatchers.Default) { runCatching { client.open(Dial("127.0.0.1", listener.port)) } }
             try {
                 delay(PREMISE_WAIT)
                 assertTrue(

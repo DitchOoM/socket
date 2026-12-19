@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.Deadline
@@ -318,7 +319,7 @@ class AppleCloseDrainTests {
                             .withConnectTimeout(60.seconds)
                             .withTls(TlsConfig.Default),
                     )
-                val opening = async { runCatching { socket.open(listener.port, "127.0.0.1") } }
+                val opening = async { runCatching { socket.open(Dial("127.0.0.1", listener.port)) } }
                 // The server accepted the TCP connection and never answers the ClientHello: the handshake is running.
                 val peer = withTimeout(HANG_GUARD) { accepting.await() }
                 try {
@@ -343,7 +344,7 @@ class AppleCloseDrainTests {
             try {
                 // Closed at once: the close can come before, during or after the connect, and each leaves nothing held.
                 val socket = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(60.seconds))
-                val opening = async { runCatching { socket.open(listener.port, "127.0.0.1") } }
+                val opening = async { runCatching { socket.open(Dial("127.0.0.1", listener.port)) } }
                 socket.close()
                 val outcome = withTimeout(HANG_GUARD) { opening.await() }
                 assertTrue(

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NotBound
@@ -21,7 +22,7 @@ internal suspend fun assertSecondBindRefused(
     firstHost: String?,
     secondHost: String?,
 ) {
-    val first = TcpListener.bind(0, host = firstHost).orReturn { fail("not bound: $it") }
+    val first = TcpListener.bind(BindTo.at(IpAddress(firstHost), LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
     try {
         var ran = false
         val why = bindTcp(BindTo.at(IpAddress(secondHost), first.port)) { ran = true }.fold({ fail("bound twice") }, { it })

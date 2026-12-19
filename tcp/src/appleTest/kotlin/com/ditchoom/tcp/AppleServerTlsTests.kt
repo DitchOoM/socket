@@ -215,7 +215,7 @@ class AppleServerTlsTests {
     fun aClientIdentityThatCannotBeUsedFailsTheConnectWithATypedReason() =
         runTestNoTimeSkipping(timeout = 60.seconds) {
             val failure =
-                TcpConnection.connect(LOOPBACK, 1, client(p12(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64))).fold({ null }, { it })
+                TcpConnection.connect(Dial(LOOPBACK, 1), client(p12(MtlsTestMaterial.CERTIFICATE_ONLY_P12_BASE64))).fold({ null }, { it })
             assertEquals(
                 ConnectionFailureReason.TlsIdentityUnusable(TlsIdentityFault.Incomplete),
                 assertIs<Unreachable>(failure).why,

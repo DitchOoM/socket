@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -63,7 +64,7 @@ class ReadChunkSizeTest {
             val config = TransportConfig.Default.leaked().withBufferFactory(pool)
             val sockets = List(CONNECTIONS) { SeatTcpClientConnection(config) }
             try {
-                sockets.forEach { it.open(server.localPort, "127.0.0.1") }
+                sockets.forEach { it.open(Dial("127.0.0.1", server.localPort)) }
                 val before = pool.stats().poolMisses
                 sockets.forEach { socket ->
                     socket.read(Deadline.Within(10.seconds)) { skip() }.orReturn { why -> error("unexpected $why") }
@@ -106,7 +107,7 @@ class ReadChunkSizeTest {
         runBlocking {
             val socket = newSocket(config)
             try {
-                socket.open(server.localPort, "127.0.0.1")
+                socket.open(Dial("127.0.0.1", server.localPort))
                 var got = 0
                 while (got < PAYLOAD) {
                     got += socket.read(Deadline.Within(10.seconds)) { consume() }.orReturn { why -> error("unexpected $why") }

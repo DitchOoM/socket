@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
@@ -32,7 +33,7 @@ class NodeServerCloseTests {
                     }
                 }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked())
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             withTimeout(5.seconds) { collecting.await() }
             serving.cancel()
             assertNotNull(withTimeoutOrNull(5.seconds) { server.close() }, "close never ended")

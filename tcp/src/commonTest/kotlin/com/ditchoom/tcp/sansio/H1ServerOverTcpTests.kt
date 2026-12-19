@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.sansio
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -126,7 +127,7 @@ class H1ServerOverTcpTests {
                     }
                 }
             val client = TcpConnection.allocate()
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             client.writeFully(
                 ascii(
                     "GET /a HTTP/1.1\r\nHost: h\r\n\r\n" +
@@ -166,7 +167,7 @@ class H1ServerOverTcpTests {
                     }
                 }
             val client = TcpConnection.allocate()
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             client.writeFully(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
             withTimeout(20.seconds) { readAtLeast(client, ONE_EMPTY_CLOSE.length) }
             client.close()
@@ -195,7 +196,7 @@ class H1ServerOverTcpTests {
                     }
                 }
             val client = TcpConnection.allocate()
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             client.writeFully(ascii("GET / HTTP/1.1\r\nHost: h\r\nConnection: close\r\n\r\n"))
             assertEquals(ONE_EMPTY_CLOSE, withTimeout(10.seconds) { readToEnd(client) })
             client.close()
@@ -221,7 +222,7 @@ class H1ServerOverTcpTests {
                     }
                 }
             val client = TcpConnection.allocate()
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             client.writeFully(ascii("GET / HTTP/1.0\r\nHost: h\r\n\r\n"))
             assertEquals(
                 "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n$UNTIL_CLOSE_CONTENT",

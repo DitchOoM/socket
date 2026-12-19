@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
@@ -53,7 +55,7 @@ class HappyEyeballsDualStackTests {
         val serving = PlatformTcpListener.allocate()
         val accepted =
             try {
-                serving.bind(host = servingHost)
+                serving.bind(BindTo.at(IpAddress(servingHost), LocalPort.Ephemeral))
             } catch (e: Throwable) {
                 return // no such family on this host (a container without IPv6)
             }

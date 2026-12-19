@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.ready
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.NextDue
@@ -46,14 +47,14 @@ class NativePollerTests {
             object : com.ditchoom.quic.quiche.NetShim by shim {
                 override fun pollerOpen(capacity: Int): Long = -0x4BFF_FF8E_DCBA_9880L
             }
-        assertIs<PollerOpened.Opened>(NativePoller.open(tagged, 16))
+        assertIs<PollerOpened.Opened>(NativePoller.open(Dial(16, tagged)))
         val refused =
             object : com.ditchoom.quic.quiche.NetShim by shim {
                 override fun pollerOpen(capacity: Int): Long = -13L
             }
         assertEquals(
             com.ditchoom.quic.quiche.SocketRefusal.ENoMem,
-            assertIs<PollerOpened.Refused>(NativePoller.open(refused, 16)).refusal,
+            assertIs<PollerOpened.Refused>(NativePoller.open(Dial(16, refused))).refusal,
         )
     }
 
@@ -119,7 +120,7 @@ class NativePollerTests {
                     return shim.pollerWake(poller)
                 }
             }
-        val poller = assertIs<PollerOpened.Opened>(NativePoller.open(counting, 16)).poller
+        val poller = assertIs<PollerOpened.Opened>(NativePoller.open(Dial(16, counting))).poller
         poller.wake()
         poller.close()
         poller.close()
@@ -150,7 +151,7 @@ class NativePollerTests {
                         return shim.pollerWake(poller)
                     }
                 }
-            val poller = assertIs<PollerOpened.Opened>(NativePoller.open(counting, 16)).poller
+            val poller = assertIs<PollerOpened.Opened>(NativePoller.open(Dial(16, counting))).poller
             val start = java.util.concurrent.CountDownLatch(1)
             val wakers =
                 List(3) {
@@ -169,7 +170,7 @@ class NativePollerTests {
 
     private fun open(): NativePoller {
         assumeNativeStack()
-        return assertIs<PollerOpened.Opened>(NativePoller.open(shim, 16)).poller
+        return assertIs<PollerOpened.Opened>(NativePoller.open(Dial(16, shim))).poller
     }
 
     private fun socket(peer: SocketPeer): NativeSocket =

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
@@ -62,7 +63,7 @@ class EarlyClientsTests {
     }
 
     private suspend fun Open.dial(): TcpConnection =
-        TcpConnection.connect(LOOPBACK_V4, server.port(), client).orReturn {
+        TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn {
             error("no connection: $it")
         }
 

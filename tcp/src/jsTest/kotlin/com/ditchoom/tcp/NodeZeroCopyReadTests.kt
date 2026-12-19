@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.leakkit.leaked
@@ -61,7 +62,7 @@ class NodeZeroCopyReadTests {
                     }
                 }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked())
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             assertDeliveredZeroCopy(accepted.await(), slabChunk())
             release.complete(Unit)
             client.close()
@@ -80,7 +81,7 @@ class NodeZeroCopyReadTests {
                     flow.collect { release.await() }
                 }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked())
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             assertDeliveredZeroCopy(client as NodeSocket, slabChunk())
             release.complete(Unit)
             client.close()

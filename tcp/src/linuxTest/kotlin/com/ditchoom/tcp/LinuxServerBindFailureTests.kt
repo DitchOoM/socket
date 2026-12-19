@@ -2,6 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Backlog
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.io.loop.uring.IoUringManager
@@ -33,7 +37,7 @@ class LinuxServerBindFailureTests {
                     BufferFactory.Default.wrap(AlpnTestCertificate.KEY_PEM.encodeToByteArray()),
                 )
             val server = LinuxTcpListener(TransportConfig.Default.leaked().withServerTls(unreadable))
-            val refused = assertFailsWith<TlsIdentityException> { server.bind(0, "127.0.0.1", 0) }
+            val refused = assertFailsWith<TlsIdentityException> { server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) }
             assertEquals(TlsIdentityFault.Unreadable, refused.fault)
             assertFalse(server.isListening(), "a bind that failed is not listening")
             assertEquals(before, IoUringManager.activeSockets, "the failed bind's listener is still counted open\n${openSocketsReport()}")

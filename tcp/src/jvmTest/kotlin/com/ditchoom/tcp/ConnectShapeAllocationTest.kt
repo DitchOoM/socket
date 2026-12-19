@@ -48,7 +48,7 @@ class ConnectShapeAllocationTest {
                 }
 
                 suspend fun longLived() {
-                    val socket = TcpConnection.connect(LOOPBACK, port).orReturn { fail("no connection: $it") }
+                    val socket = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { fail("no connection: $it") }
                     socket.writeString("ping")
                     socket.readString(deadline = 5.seconds)
                     socket.close()

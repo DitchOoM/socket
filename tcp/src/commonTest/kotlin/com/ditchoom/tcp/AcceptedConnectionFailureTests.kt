@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.leakkit.leaked
@@ -120,9 +121,9 @@ class AcceptedConnectionFailureTests {
             val client = TransportConfig.Default.leaked().withConnectTimeout(5.seconds)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
-                val doomed = TcpConnection.connect(LOOPBACK_V4, server.port(), client).orReturn { error("no connection: $it") }
+                val doomed = TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn { error("no connection: $it") }
                 doomed.abort()
-                val keeper = TcpConnection.connect(LOOPBACK_V4, server.port(), client).orReturn { error("no connection: $it") }
+                val keeper = TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn { error("no connection: $it") }
                 // The flow is cold: nothing was accepted before this, so the reset connection waited in the backlog.
                 val serving = scope.launch { serveEchoing(server, accepted) }
                 keeper.writeString("still served")

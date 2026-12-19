@@ -304,7 +304,7 @@ class NodeServerTlsTests {
     fun aClientIdentityThatCannotBeReadFailsTheConnectWithATypedReason() =
         runTestNoTimeSkipping {
             val junk = TlsIdentity.pem(pem("not a certificate"), pem(NodeTlsFixtures.CLIENT_KEY_PEM))
-            val failure = TcpConnection.connect("127.0.0.1", 1, client(junk)).fold({ null }, { it })
+            val failure = TcpConnection.connect(Dial("127.0.0.1", 1), client(junk)).fold({ null }, { it })
             assertIs<ConnectionFailureReason.TlsIdentityUnusable>(assertIs<Unreachable>(failure).why)
         }
 

@@ -1,5 +1,9 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
@@ -28,7 +32,7 @@ class LoopbackEchoInstrumentedTest {
         runBlocking {
             withTimeout(10.seconds) {
                 val server = PlatformTcpListener.allocate()
-                val acceptedClientFlow = server.bind(host = "127.0.0.1")
+                val acceptedClientFlow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 val serverDone = Mutex(locked = true)
                 val serverJob =
                     launch(Dispatchers.Default) {
@@ -52,7 +56,7 @@ class LoopbackEchoInstrumentedTest {
 
                 val text = "loopback-echo-android-instrumented"
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-                client.open(port, hostname = "127.0.0.1")
+                client.open(Dial("127.0.0.1", port))
                 client.writeString(text, deadline = 5.seconds)
                 val echoed = client.read(Deadline.Within(5.seconds)) { readString() }.orReturn { error("no echo: $it") }
                 assertEquals(text, echoed)

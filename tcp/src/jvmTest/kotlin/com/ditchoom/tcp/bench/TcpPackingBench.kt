@@ -2,6 +2,11 @@
 
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Backlog
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -114,7 +119,7 @@ private suspend fun cell(
     val config = if (noDelay) TransportConfig.Default.withNoDelay() else TransportConfig.Default
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val server = PlatformTcpListener.allocate(config)
-    val accepted = server.bind(0, host)
+    val accepted = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
     val received = AtomicLong()
     val echo = mode == "echo"
     serverScope.launch {
@@ -137,7 +142,7 @@ private suspend fun cell(
             }
         }
     }
-    val client = TcpConnection.connect(host, server.port(), config).orReturn { error("no connection: $it") }
+    val client = TcpConnection.connect(Dial(host, server.port()), config).orReturn { error("no connection: $it") }
     val localPort = client.localPort()
     val running = AtomicBoolean(true)
     val echoed = AtomicLong()

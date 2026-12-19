@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.read
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
@@ -23,7 +24,7 @@ class NodeCancelledReadTests {
             val port = CompletableDeferred<Int>()
             val server = Net.createServer { socket -> socket.on("error") { _ -> } }
             server.listen(port = 0, host = "127.0.0.1") { port.complete(server.address()!!.port) }
-            val client = TcpConnection.connect("127.0.0.1", port.await()).orReturn { error("no connection: $it") } as NodeSocket
+            val client = TcpConnection.connect(Dial("127.0.0.1", port.await())).orReturn { error("no connection: $it") } as NodeSocket
             try {
                 val reader = launch(start = CoroutineStart.UNDISPATCHED) { client.read { error("cancelled") } }
                 // What the data event does, and then, before the reader is dispatched, the cancel.

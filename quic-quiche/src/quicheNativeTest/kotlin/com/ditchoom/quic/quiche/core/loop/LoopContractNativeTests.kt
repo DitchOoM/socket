@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.loop
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.loop.PollHandle
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.SocketRef
@@ -25,7 +26,7 @@ private val shim: NetShim
         }
 
 private fun nativePoller(): Poller =
-    when (val opened = NativePoller.open(shim, 64)) {
+    when (val opened = NativePoller.open(Dial(64, shim))) {
         is PollerOpened.Opened -> opened.poller
         is PollerOpened.Refused -> throw AssertionError("qnet refused a poller: ${opened.refusal}")
     }

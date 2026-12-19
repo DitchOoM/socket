@@ -7,6 +7,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -129,7 +130,7 @@ class TcpFramePlacementTests {
         val flow = server.bindLoopback()
         val serving = Dispatchers.Default.let { kotlinx.coroutines.CoroutineScope(it).launch { flow.collect { accepted.complete(it) } } }
         val client = TcpConnection.allocate(config)
-        client.open(server.port(), LOOPBACK_V4)
+        client.open(Dial(LOOPBACK_V4, server.port()))
         val served = withTimeout(10.seconds) { accepted.await() }
         try {
             val ids = ArrayList<Int>()

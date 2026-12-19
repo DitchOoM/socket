@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -46,7 +47,7 @@ class TcpByteLinkContractTests : ByteLinkContract() {
         }
         // Off the test dispatcher: runTest skips its delays, and a connect's own deadline would pass at once.
         val connection =
-            withContext(Dispatchers.Default) { TcpConnection.connect("127.0.0.1", listener.port) }.orReturn { fail("not connected: $it") }
+            withContext(Dispatchers.Default) { TcpConnection.connect(Dial("127.0.0.1", listener.port)) }.orReturn { fail("not connected: $it") }
         val client = ByteStreamLink(connection)
         val link =
             object : ByteLink by client {

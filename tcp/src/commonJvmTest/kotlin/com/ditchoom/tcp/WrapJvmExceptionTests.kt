@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.PlatformTcpListener
@@ -265,7 +266,7 @@ class WrapJvmExceptionTests {
                 }
 
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             clientConnected.lockWithTimeout()
 
             val data = client.readString(deadline = 1.seconds)

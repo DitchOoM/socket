@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.outcome.orReturn
@@ -35,7 +36,7 @@ class UnsentLimitObservedTest {
         val flow = server.bindLoopback()
         val scope = kotlinx.coroutines.CoroutineScope(Dispatchers.Default)
         val serving = scope.launch { flow.collect { accepted.complete(it) } }
-        val client = TcpConnection.connect("localhost", server.port(), config).orReturn { fail("not connected: $it") }
+        val client = TcpConnection.connect(Dial("localhost", server.port()), config).orReturn { fail("not connected: $it") }
         val peer = withTimeout(10.seconds) { accepted.await() }
         val writing =
             scope.launch {

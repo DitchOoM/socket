@@ -1,5 +1,8 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -339,7 +342,7 @@ class IPv6SocketTests {
 
             val server = PlatformTcpListener.allocate()
             val text = "ipv6 test"
-            val acceptedClientFlow = server.bind(host = "::")
+            val acceptedClientFlow = server.bind(BindTo.at(IpAddress("::"), LocalPort.Ephemeral))
             val serverReceived = CompletableDeferred<String>()
             val serverJob =
                 launch(Dispatchers.Default) {
@@ -352,7 +355,7 @@ class IPv6SocketTests {
             // Dial the IPv6 loopback, the address this '::' listener owns outright: "localhost" can resolve to 127.0.0.1, where on
             // macOS another process's 127.0.0.1-only listener can hold the same port and take the connect.
             val client = TcpConnection.allocate()
-            client.open(server.port(), hostname = "::1")
+            client.open(Dial("::1", server.port()))
             client.writeString(text)
             client.close()
 
@@ -397,7 +400,7 @@ class IPv6SocketTests {
                 // Connect using IPv4 localhost
                 val client1 = TcpConnection.allocate()
                 runCatching {
-                    client1.open(server.port(), hostname = "127.0.0.1")
+                    client1.open(Dial("127.0.0.1", server.port()))
                     client1.writeString("ipv4")
                     client1.close()
                 }
@@ -416,7 +419,7 @@ class IPv6SocketTests {
             // claimed: before #518 it opened an IPv4 client and stopped there, so a server that was
             // silently IPv4-only would have passed it.
             val client2 = TcpConnection.allocate()
-            client2.open(server.port(), hostname = "::1")
+            client2.open(Dial("::1", server.port()))
             client2.writeString("ipv6")
             client2.close()
 

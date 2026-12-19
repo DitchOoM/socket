@@ -1,5 +1,9 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -66,7 +70,7 @@ internal class TlsCutProxy(
     suspend fun start(scope: CoroutineScope): Job {
         // The loopback address the clients dial, as the TLS server binds it: a wildcard bind can be handed a port another process
         // holds on 127.0.0.1 alone (macOS allows both), and the connect then reaches that process.
-        val accepted = server.bind(host = "127.0.0.1")
+        val accepted = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         return scope.launch(Dispatchers.Default) { accepted.collect { front -> launch { serve(front) } } }
     }
 
@@ -83,7 +87,7 @@ internal class TlsCutProxy(
         val back = TcpConnection.allocate()
         note("client taken")
         try {
-            back.open(upstream, "127.0.0.1")
+            back.open(Dial("127.0.0.1", upstream))
             note("upstream open")
             coroutineScope {
                 val up =

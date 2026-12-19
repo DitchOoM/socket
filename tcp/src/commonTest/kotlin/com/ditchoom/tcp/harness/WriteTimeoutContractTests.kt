@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -89,7 +90,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = TcpConnection.connect("localhost", peer.port, suspendConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect(Dial("localhost", peer.port), suspendConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val outcome = client.writeOutcome(deadline = kotlin.time.Duration.INFINITE, watchdog = suspendObservation)
@@ -113,7 +114,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = TcpConnection.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect(Dial("localhost", peer.port), boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val outcome = client.writeOutcome(deadline, watchdog)
@@ -142,7 +143,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = TcpConnection.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect(Dial("localhost", peer.port), boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val outcome = client.writeOutcome(deadline, watchdog)
@@ -172,7 +173,7 @@ class WriteTimeoutContractTests {
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
-            val client = TcpConnection.connect("localhost", peer.port, boundedConfig()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect(Dial("localhost", peer.port), boundedConfig()).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val first = client.writeOutcome(deadline, watchdog)
@@ -229,7 +230,7 @@ class WriteTimeoutContractTests {
                     .withWritePolicy(Deadline.Within(watchdog))
                     .withConnectTimeout(5.seconds)
                     .withIo(clientIo())
-            val client = TcpConnection.connect("localhost", peer.port, config).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect(Dial("localhost", peer.port), config).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()
                 val chunk = BufferFactory.Default.allocate((256 * 1024).bytes)

@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
@@ -38,7 +41,7 @@ class AcceptedConnectionOptionsTests {
     private suspend fun heldByAccepted(config: TransportConfig): HeldTcpOptions {
         prepareToReadTcpOptions()
         val server = PlatformTcpListener.allocate(config)
-        val accepted = server.bind(host = LOOPBACK_V4)
+        val accepted = server.bind(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral))
         val held = CompletableDeferred<HeldTcpOptions>()
         val release = CompletableDeferred<Unit>()
         val serverJob =

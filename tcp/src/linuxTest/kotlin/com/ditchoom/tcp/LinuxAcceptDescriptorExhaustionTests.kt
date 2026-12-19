@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
@@ -54,7 +55,7 @@ class LinuxAcceptDescriptorExhaustionTests {
                         ended.complete(thrown)
                     }
                 }
-            val client = TcpConnection.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
+            val client = TcpConnection.connect(Dial("127.0.0.1", server.port())).orReturn { error("no connection: $it") }
             try {
                 // Warm: one accept sets up what the platform opens once per process.
                 firstAccepted.await()
@@ -65,7 +66,7 @@ class LinuxAcceptDescriptorExhaustionTests {
                     atDescriptorLimit(spare = 1) { limit ->
                         limitLowered.complete(Unit)
                         // The client takes the one spare descriptor; the accept that follows has none.
-                        val second = TcpConnection.connect("127.0.0.1", server.port()).orReturn { error("no connection: $it") }
+                        val second = TcpConnection.connect(Dial("127.0.0.1", server.port())).orReturn { error("no connection: $it") }
                         try {
                             limit to ended.await()
                         } finally {

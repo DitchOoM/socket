@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.testing
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.ReplySource
@@ -90,7 +91,7 @@ internal class NativeEcho(
             id = 3,
             name = threadName,
             poller =
-                when (val opened = NativePoller.open(shim, 64)) {
+                when (val opened = NativePoller.open(Dial(64, shim))) {
                     is PollerOpened.Opened -> opened.poller
                     is PollerOpened.Refused -> throw AssertionError("qnet refused the poller: ${opened.refusal}")
                 },

@@ -52,7 +52,7 @@ internal suspend fun openOrThrow(
 ): TcpConnection {
     val socket = TcpConnection.allocate(config)
     try {
-        socket.open(port, host)
+        socket.open(Dial(host, port))
     } catch (e: Throwable) {
         socket.close()
         throw e

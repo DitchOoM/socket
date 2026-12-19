@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
@@ -33,7 +34,7 @@ class LinuxCancelledReadKeepsBytesTests {
             val collection = launch { accepted.collect { serverSide.complete(it) } }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 val peer = serverSide.await()
                 assertCancelledReadKeepsBytes(reader = client, writer = peer)
                 peer.close()
@@ -54,7 +55,7 @@ class LinuxCancelledReadKeepsBytesTests {
             val collection = launch { accepted.collect { serverSide.complete(it) } }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 val peer = serverSide.await()
                 assertCancelledReadKeepsBytes(reader = peer, writer = client)
                 peer.close()

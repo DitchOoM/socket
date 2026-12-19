@@ -140,7 +140,7 @@ class ConnectShapeTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             withEcho { port ->
-                val socket = TcpConnection.connect(LOOPBACK, port).orReturn { fail("no connection: $it") }
+                val socket = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { fail("no connection: $it") }
                 try {
                     assertTrue(socket.isOpen)
                     assertSame(Tls.None, socket.tls, "plaintext")
@@ -232,7 +232,7 @@ class ConnectShapeTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val port = TcpListener.bindLoopback(0) { port }.orReturn { fail("not bound: $it") }
             val why =
-                TcpConnection.connect(LOOPBACK, port).fold({
+                TcpConnection.connect(Dial(LOOPBACK, port)).fold({
                     it.close()
                     fail("still bound")
                 }, { it })

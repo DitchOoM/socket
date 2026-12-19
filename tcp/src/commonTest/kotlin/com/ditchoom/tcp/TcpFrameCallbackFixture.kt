@@ -6,6 +6,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -137,7 +138,7 @@ internal class Wire(
                 }
             }
         client = TcpConnection.allocate(clientConfig)
-        client.open(bound.port, LOOPBACK_V4)
+        client.open(Dial(LOOPBACK_V4, bound.port))
         served = withTimeout(10.seconds) { accepted.await() }
     }
 

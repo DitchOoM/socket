@@ -1,5 +1,6 @@
 package com.ditchoom.http.h2
 
+import com.ditchoom.address.Dial
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
 
@@ -17,7 +18,7 @@ fun replay(
     val rig = Rig(hello = ByteArray(0))
     val head = if (post) request(Method.Post, "/", "host" to "h") else request(Method.Get, "/", "host" to "h")
     val content = if (post) Scripted(listOf("ab", "c"), fieldsOf("x-t" to "1")) else RequestContent.None
-    val (_, events) = rig.open(head, content)
+    val (_, events) = rig.open(Dial(content, head))
     rig.h.flush()
     var at = 0
     for (end in cuts) {

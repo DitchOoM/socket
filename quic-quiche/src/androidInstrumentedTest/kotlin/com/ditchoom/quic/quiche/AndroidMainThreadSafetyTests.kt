@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.IpAddress
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -122,7 +123,7 @@ class AndroidMainThreadSafetyTests {
     @Test
     fun tcpServerBindAcceptAndClientRoundTrip() =
         onMainThread {
-            val server = TcpListener.bind(0, host = "localhost").orReturn { error("not bound: $it") }
+            val server = TcpListener.bind(BindTo.at(IpAddress("localhost"), LocalPort.Ephemeral)).orReturn { error("not bound: $it") }
             val served = CompletableDeferred<Unit>()
             val echo =
                 launch {

@@ -49,7 +49,7 @@ class HalfCloseTests {
                     }
                 }
             val client = TcpConnection.allocate()
-            client.open(server.port(), LOOPBACK)
+            client.open(Dial(LOOPBACK, server.port()))
             client.writeFully(ascii("ping"))
             assertEquals(WriteShutdown.Sent, client.shutdownWrite())
             assertEquals("ping", withTimeout(10.seconds) { serverRead.await() })
@@ -77,7 +77,7 @@ class HalfCloseTests {
                     }
                 }
             val client = TcpConnection.allocate()
-            client.open(server.port(), LOOPBACK)
+            client.open(Dial(LOOPBACK, server.port()))
             assertEquals("hello", withTimeout(10.seconds) { readToEnd(client) })
             client.writeFully(ascii("back"))
             client.close()

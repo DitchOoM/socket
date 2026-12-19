@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.patch
 
+import com.ditchoom.address.Dial
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions
@@ -168,7 +169,7 @@ class QuichePatchPmtudTests {
         carries: (Int) -> Boolean = { true },
         body: (QuichePairByHand, Wire) -> Unit,
     ) {
-        val pair = QuichePairByHand.open(env, options)
+        val pair = QuichePairByHand.open(Dial(options, env))
         try {
             body(pair, Wire(pair, carries))
         } finally {

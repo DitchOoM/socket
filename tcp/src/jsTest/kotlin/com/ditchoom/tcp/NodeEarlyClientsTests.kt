@@ -2,6 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Backlog
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
@@ -152,7 +157,7 @@ class NodeEarlyClientsTests {
         }
 
         suspend fun dial(): TcpConnection =
-            TcpConnection.connect(LOOPBACK_V4, server.port(), client).orReturn { error("no connection: $it") }
+            TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn { error("no connection: $it") }
     }
 
     private suspend fun bound(
@@ -161,7 +166,7 @@ class NodeEarlyClientsTests {
     ): Bound {
         val config = if (tls) TransportConfig.Default.leaked().withServerTls(testServerTls()) else TransportConfig.Default.leaked()
         val server = NodeTcpListener(config)
-        val accepted = server.bind(-1, LOOPBACK_V4, backlog)
+        val accepted = server.bind(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), Backlog.AtMost(backlog))
         val base = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
         val spy = AcceptSpy(server.port(), if (tls) "secureConnection" else "connection")
         return Bound(server, accepted, if (tls) base.withTls(TlsConfig.Insecure) else base, spy)

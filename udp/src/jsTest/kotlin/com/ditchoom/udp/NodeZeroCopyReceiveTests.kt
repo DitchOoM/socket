@@ -1,5 +1,9 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Backlog
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -24,7 +28,7 @@ class NodeZeroCopyReceiveTests {
                 val dgram = createDgramSocket("udp4")
                 val bound = CompletableDeferred<Unit>()
                 val onBound: () -> Unit = { bound.complete(Unit) }
-                dgram.asDynamic().bind(0, "127.0.0.1", onBound)
+                dgram.asDynamic().bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), Backlog.AtMost(onBound))
                 bound.await()
                 val channel = AddressedNodeDatagramChannel(dgram)
                 val chunk: dynamic =

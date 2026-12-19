@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Dial
 import com.ditchoom.quic.QuicStreamId
 import com.ditchoom.testkit.flight.recordedTest
 import kotlin.test.Test
@@ -19,7 +20,7 @@ class DownloadWindowTests {
         recordedTest {
             val options = migrationSimOptions()
             val initialWindow = options.flowControl.initialMaxStreamDataBidiLocal
-            val pair = QuichePairByHand.open(env, options)
+            val pair = QuichePairByHand.open(Dial(options, env))
             try {
                 val stream = QuicStreamId(0)
                 pair.handshakeUpToTheClientsFinished(ONE_WAY)

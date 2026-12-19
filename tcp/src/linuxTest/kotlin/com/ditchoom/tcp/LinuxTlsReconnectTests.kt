@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.HostnameCheck
@@ -90,7 +93,7 @@ class LinuxTlsReconnectTests {
         trusting(TlsVersion.Tls13) { _, trust ->
             val silent = PlatformTcpListener.allocate()
             val greeted = CompletableDeferred<TcpConnection>()
-            val clients = silent.bind(host = "127.0.0.1")
+            val clients = silent.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val held = trust.contexts.of(TlsConfig.Default)
             coroutineScope {
                 val server =

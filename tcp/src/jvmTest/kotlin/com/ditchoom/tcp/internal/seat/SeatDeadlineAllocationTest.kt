@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -44,7 +45,7 @@ class SeatDeadlineAllocationTest {
             val sink = ByteArray(1)
             val bytes = LongArray(ROUNDS)
             runBlocking {
-                client.open(server.localPort, "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.localPort))
                 val peer = server.accept()
                 val request = BufferFactory.Default.allocate(1.bytes)
                 try {

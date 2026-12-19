@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -23,7 +24,7 @@ class MockSocketTests {
     fun mockReadReturnsEnqueuedData() =
         runTest {
             val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-            mock.open(80, "localhost")
+            mock.open(Dial("localhost", 80))
 
             val expected = BufferFactory.Default.allocate(3.bytes)
             expected.writeByte(1)
@@ -43,7 +44,7 @@ class MockSocketTests {
     fun mockWriteRecordsData() =
         runTest {
             val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-            mock.open(80, "localhost")
+            mock.open(Dial("localhost", 80))
 
             val buffer = BufferFactory.Default.allocate(2.bytes)
             buffer.writeByte(42)
@@ -64,7 +65,7 @@ class MockSocketTests {
     fun mockReadAfterCloseThrows() =
         runTest {
             val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-            mock.open(80, "localhost")
+            mock.open(Dial("localhost", 80))
             mock.close()
 
             assertFalse(mock.isOpen)
@@ -77,7 +78,7 @@ class MockSocketTests {
     fun mockReadErrorPropagates() =
         runTest {
             val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-            mock.open(80, "localhost")
+            mock.open(Dial("localhost", 80))
 
             mock.enqueueReadError(SocketIOException("test error"))
 
@@ -90,7 +91,7 @@ class MockSocketTests {
     fun mockDisconnectInterruptsRead() =
         runTest {
             val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-            mock.open(80, "localhost")
+            mock.open(Dial("localhost", 80))
 
             mock.simulateDisconnect()
             assertFalse(mock.isOpen)
@@ -104,7 +105,7 @@ class MockSocketTests {
     fun mockReadBytesConvenience() =
         runTest {
             val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
-            mock.open(80, "localhost")
+            mock.open(Dial("localhost", 80))
 
             mock.enqueueReadBytes(10, 20, 30)
 
@@ -121,7 +122,7 @@ class MockSocketTests {
             val mock = MockTcpClientConnection(TransportConfig.Default.leaked().withConnectTimeout(1.seconds))
             assertFalse(mock.openCalled)
 
-            mock.open(80, "localhost")
+            mock.open(Dial("localhost", 80))
             mock.verifyOpened()
             assertTrue(mock.isOpen)
         }

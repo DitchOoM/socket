@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
@@ -97,7 +98,7 @@ class AppleListenerHandleLifetimeTests {
             val clients =
                 List(3) {
                     TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds)).also {
-                        it.open(server.port(), "127.0.0.1")
+                        it.open(Dial("127.0.0.1", server.port()))
                     }
                 }
             delay(500.milliseconds) // each is ready on the server side and sitting in the accept channel

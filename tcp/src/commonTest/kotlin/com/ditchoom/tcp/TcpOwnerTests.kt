@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -113,7 +114,7 @@ class TcpOwnerTests {
                     handler()
                 }
             }
-        val peer = TcpConnection.connect(LOOPBACK_V4, server.port, clientConfig).orReturn { fail("not connected: $it") }
+        val peer = TcpConnection.connect(Dial(LOOPBACK_V4, server.port), clientConfig).orReturn { fail("not connected: $it") }
         withTimeout(10.seconds) { accepted.await() }
         return Pair(server, accepted, peer, serving)
     }
@@ -188,7 +189,7 @@ class TcpOwnerTests {
                         awaitCancellation()
                     }
                 }
-            val peer = TcpConnection.connect(LOOPBACK_V4, server.port, config).orReturn { fail("not connected: $it") }
+            val peer = TcpConnection.connect(Dial(LOOPBACK_V4, server.port), config).orReturn { fail("not connected: $it") }
             val connection = withTimeout(10.seconds) { accepted.await() }
             owner.drain(over = 1.seconds)
             val fact = withTimeout(10.seconds) { told.await() }
@@ -279,7 +280,7 @@ class TcpOwnerTests {
                 .leaked()
                 .withConnectTimeout(10.seconds)
                 .withTls(TlsConfig.Insecure)
-        val peer = TcpConnection.connect(LOOPBACK_V4, server.port, client).orReturn { fail("not connected: $it") }
+        val peer = TcpConnection.connect(Dial(LOOPBACK_V4, server.port), client).orReturn { fail("not connected: $it") }
         withTimeout(10.seconds) { accepted.await() }
         return Pair(server, accepted, peer, serving)
     }
@@ -367,7 +368,7 @@ class TcpOwnerTests {
             val gate = CompletableDeferred<Unit>()
 
             suspend fun open(): StuckGoodbye {
-                val dialed = TcpConnection.connect("owned.test", 7000, config).orReturn { fail("no connection: $it") }
+                val dialed = TcpConnection.connect(Dial("owned.test", 7000), config).orReturn { fail("no connection: $it") }
                 val stuck = StuckGoodbye(dialed as FakeTcpConnection, gate)
                 owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }
                 return stuck

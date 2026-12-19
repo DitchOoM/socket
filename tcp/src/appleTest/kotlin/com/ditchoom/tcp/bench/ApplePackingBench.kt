@@ -2,6 +2,11 @@
 
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Backlog
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -90,7 +95,7 @@ class ApplePackingBench {
         val config = if (noDelay) TransportConfig.Default.withNoDelay() else TransportConfig.Default
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val server = PlatformTcpListener.allocate(config)
-        val accepted = server.bind(0, "127.0.0.1")
+        val accepted = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
         val received = AtomicLong(0)
         scope.launch {
             accepted.collect { peer ->
@@ -106,7 +111,7 @@ class ApplePackingBench {
                 }
             }
         }
-        val client = TcpConnection.connect("127.0.0.1", server.port(), config).orReturn { error("no connection: $it") }
+        val client = TcpConnection.connect(Dial("127.0.0.1", server.port()), config).orReturn { error("no connection: $it") }
         running = true
         repeat(writers) {
             scope.launch {

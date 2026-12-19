@@ -2,6 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Backlog
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -96,7 +101,7 @@ class BuilderWriteZeroCopyTests {
         runTestNoTimeSkipping {
             if (!networkCapabilities().transports.contains(TransportKind.TCP)) return@runTestNoTimeSkipping
             val server = PlatformTcpListener.allocate()
-            val flow = server.bind(-1, "127.0.0.1", 0)
+            val flow = server.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val accepted = CompletableDeferred<TcpConnection>()
             val scope = CoroutineScope(Dispatchers.Default)
             val job = scope.launch { flow.collect { accepted.complete(it) } }
@@ -107,7 +112,7 @@ class BuilderWriteZeroCopyTests {
                         .withConnectTimeout(5.seconds)
                         .withBufferFactory(memory),
                 )
-            client.open(server.port(), "127.0.0.1")
+            client.open(Dial("127.0.0.1", server.port()))
             val peer = accepted.await()
             try {
                 assertTrue(client.memory === memory, "the link answers the memory it was given")

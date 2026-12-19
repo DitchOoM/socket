@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
@@ -222,7 +223,7 @@ class TlsGoodbyeTests {
             RawTlsPeer().use { peer ->
                 val accepting = async(Dispatchers.IO) { peer.accept() }
                 val client = TcpConnection.allocate(TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
-                val opening = async(Dispatchers.Default) { runCatching { client.open(peer.port, "127.0.0.1") } }
+                val opening = async(Dispatchers.Default) { runCatching { client.open(Dial("127.0.0.1", peer.port)) } }
                 withTimeout(HANG_GUARD) { accepting.await() }
                 // The peer holds the ClientHello and answers nothing: the client is in its handshake.
                 withContext(Dispatchers.IO) { peer.awaitBytes() }

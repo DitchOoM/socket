@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformTcpListener
@@ -68,7 +69,7 @@ class IoUringSocketCountTests {
                 val withServer = IoUringManager.activeSockets
                 repeat(ROUNDS) {
                     val client = TcpConnection.allocate()
-                    client.open(server.port(), "127.0.0.1")
+                    client.open(Dial("127.0.0.1", server.port()))
                     val serverSide = acceptedSockets.receive()
                     val gate = CompletableDeferred<Unit>()
                     val closers =

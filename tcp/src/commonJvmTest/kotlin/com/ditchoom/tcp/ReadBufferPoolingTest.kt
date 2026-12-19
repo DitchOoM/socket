@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.ByteOrder
@@ -86,7 +87,7 @@ class ReadBufferPoolingTest {
 
         runBlocking {
             val socket =
-                TcpConnection.connect("127.0.0.1", port, TransportConfig.Default.leaked().withBufferFactory(counting)).orReturn {
+                TcpConnection.connect(Dial("127.0.0.1", port), TransportConfig.Default.leaked().withBufferFactory(counting)).orReturn {
                     error("no connection: $it")
                 }
             try {
@@ -178,7 +179,7 @@ class ReadBufferPoolingTest {
                     .withBufferFactory(
                         recorder,
                     ).withIo(IoTuning.Default.withReceiveBuffer(soRcvBuf.bytes).withReadBufferSize(overrideSize.bytes))
-            val socket = TcpConnection.connect("127.0.0.1", port, config).orReturn { error("no connection: $it") }
+            val socket = TcpConnection.connect(Dial("127.0.0.1", port), config).orReturn { error("no connection: $it") }
             try {
                 repeat(5) {
                     payload.resetForRead()

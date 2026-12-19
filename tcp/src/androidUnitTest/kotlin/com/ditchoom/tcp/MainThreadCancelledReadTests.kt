@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import android.os.Looper
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
@@ -94,7 +95,7 @@ class MainThreadCancelledReadTests {
                 val flow = server.bindLoopback()
                 val serving = launch(Dispatchers.Default) { flow.collect { accepted.complete(it) } }
                 val client = TcpConnection.allocate()
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 val peer = withTimeout(10.seconds) { accepted.await() }
                 try {
                     cancelledAsBytesArrive(client) { peer.write(bytesOf("first")).fold({ }, { error("$it") }) }

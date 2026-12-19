@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.loop.uring.IoUringManager
 import com.ditchoom.io.read
@@ -55,7 +56,7 @@ class LinuxAcceptHandOffTests {
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 val acceptCompleted = stepped.next()
                 server.close() // the parked accept is now the listener's last user
                 acceptCompleted.run() // adopts the accepted socket, then suspends for the listener's release
@@ -101,7 +102,7 @@ class LinuxAcceptHandOffTests {
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 val acceptCompleted = stepped.next()
                 server.close() // the parked accept is now the listener's last user
                 acceptCompleted.run() // adopts, releases the listener at once, hands off, and ends the collection
@@ -141,7 +142,7 @@ class LinuxAcceptHandOffTests {
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
                 stepped.next().run() // the collection starts and parks in the accept
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 val acceptCompleted = stepped.next()
                 collection.cancel()
                 acceptCompleted.run()

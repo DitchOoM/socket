@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
@@ -53,7 +54,7 @@ class AbortTests {
             val accepting = launch(Dispatchers.Default) { connections.collect { first.complete(it) } }
             val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             try {
-                client.open(server.port(), "127.0.0.1")
+                client.open(Dial("127.0.0.1", server.port()))
                 val accepted = withTimeout(5.seconds) { first.await() }
                 try {
                     block(client, accepted)
@@ -127,7 +128,7 @@ class AbortTests {
                         .withIo(IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)),
                 )
             try {
-                client.open(peer.port, "127.0.0.1")
+                client.open(Dial("127.0.0.1", peer.port))
                 val server = peer.awaitAccepted()
                 // One write of far more than every buffer between the two ends holds, to a peer that reads nothing. Undispatched:
                 // it runs here until it suspends, so when launch returns the write is parked on the full send buffer.
