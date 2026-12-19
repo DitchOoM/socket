@@ -87,12 +87,8 @@ class TcpEndingsLedgerTests {
                 }
             }
         try {
-            val client =
-                TransportConfig.Default
-                    .leaked()
-                    .withConnectTimeout(10.seconds)
-                    .let { if (tls) it.withTls(TlsConfig.Insecure) else it }
-            connectTcp(Dial("127.0.0.1", server.port), client) {
+            val client = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
+            connectTcp(Dial("127.0.0.1", server.port), client, tls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext) {
                 withTimeout(10.seconds) { handling.await() }
                 if (ending == Ending.ServerStopsWhileHandlerWaits) serving.cancelAndJoin()
             }.orReturn { fail("$ending tls=$tls: no connection: $it") }

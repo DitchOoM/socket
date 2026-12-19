@@ -2,7 +2,8 @@
 
 package com.ditchoom.tcp.retained
 
-import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.ClientTls
+import com.ditchoom.tcp.ServerTls
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -155,14 +156,15 @@ class RetainedMemoryTest {
     ) = runBlocking {
         Peer("serve", if (tls) "tls" else "plain").use { peer ->
             val port = peer.line().removePrefix("PORT ").toInt()
-            val config = if (tls) TcpConfig.client(TransportConfig.Default.leaked(), tls = TlsConfig.Insecure) else TransportConfig.Default.leaked()
+            val config = TransportConfig.Default.leaked()
+            val clientTls: ClientTls = if (tls) TlsConfig.Insecure else ClientTls.Plaintext
             val scope = CoroutineScope(Dispatchers.Default)
             val held = ArrayList<TcpConnection>()
             val reads = ArrayList<Job>()
 
             suspend fun open(count: Int) {
                 repeat(count) {
-                    val socket = TcpConnection.connect(Dial("127.0.0.1", port), config).orReturn { fail("no connection: $it") }
+                    val socket = TcpConnection.connect(Dial("127.0.0.1", port), config, clientTls).orReturn { fail("no connection: $it") }
                     socket.writeString("x")
                     assertEquals("x", socket.readString(deadline = 30.seconds))
                     held += socket
@@ -173,7 +175,7 @@ class RetainedMemoryTest {
                 // The first connections pay for loops, pools and class loading; they are closed before the baseline.
                 val warm = ArrayList<TcpConnection>()
                 repeat(WARM_UP) {
-                    val socket = TcpConnection.connect(Dial("127.0.0.1", port), config).orReturn { fail("no connection: $it") }
+                    val socket = TcpConnection.connect(Dial("127.0.0.1", port), config, clientTls).orReturn { fail("no connection: $it") }
                     socket.writeString("x")
                     socket.readString(deadline = 30.seconds)
                     warm += socket
@@ -193,14 +195,10 @@ class RetainedMemoryTest {
         tls: Boolean = false,
     ) = runBlocking {
         val scope = CoroutineScope(Dispatchers.Default)
-        val config =
-            if (tls) {
-                TcpConfig.server(TransportConfig.Default.leaked(), tls = TlsServerConfig.of(testServerIdentity()),)
-            } else {
-                TransportConfig.Default.leaked()
-            }
+        val config = TransportConfig.Default.leaked()
+        val serverTls: ServerTls = if (tls) TlsServerConfig.of(testServerIdentity()) else ServerTls.Plaintext
         val server =
-            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config, Backlog.AtMost(4096)).orReturn {
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config, Backlog.AtMost(4096), serverTls).orReturn {
                 fail("not bound: $it")
             }
         val serving =

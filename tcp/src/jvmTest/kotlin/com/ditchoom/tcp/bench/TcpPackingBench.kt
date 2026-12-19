@@ -117,9 +117,10 @@ private suspend fun cell(
     noDelay: Boolean,
     seconds: Int,
 ): List<String> {
-    val config = if (noDelay) TcpConfig.client(TransportConfig.Default, options = TcpOptions.Default.withNoDelay()) else TransportConfig.Default
+    val options = if (noDelay) TcpOptions.Default.withNoDelay() else TcpOptions.Default
+    val config = TransportConfig.Default
     val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val server = PlatformTcpListener.allocate(config)
+    val server = PlatformTcpListener.allocate(TcpConfig.server(config, options = options))
     val accepted = server.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
     val received = AtomicLong()
     val echo = mode == "echo"
@@ -143,7 +144,7 @@ private suspend fun cell(
             }
         }
     }
-    val client = TcpConnection.connect(Dial(host, server.port()), config).orReturn { error("no connection: $it") }
+    val client = TcpConnection.connect(Dial(host, server.port()), config, options = options).orReturn { error("no connection: $it") }
     val localPort = client.localPort()
     val running = AtomicBoolean(true)
     val echoed = AtomicLong()

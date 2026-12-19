@@ -23,7 +23,9 @@ internal suspend fun dialFailure(
     host: String,
     port: Int,
     config: TransportConfig = TransportConfig.Default.leaked(),
-): Failure = connectTcp(Dial(host, port), config) { }.fold({ fail("connected to $host:$port") }, { it })
+    tls: ClientTls = ClientTls.Plaintext,
+    options: TcpOptions = TcpOptions.Default,
+): Failure = connectTcp(Dial(host, port), config, tls = tls, options = options) { }.fold({ fail("connected to $host:$port") }, { it })
 
 /** [why] is a TLS handshake that failed: the certificate ([Untrusted]), or the handshake itself. */
 internal fun assertTlsRefused(why: Failure) {

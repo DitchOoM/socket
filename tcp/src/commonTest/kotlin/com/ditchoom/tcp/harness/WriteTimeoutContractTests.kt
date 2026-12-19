@@ -16,9 +16,10 @@ import com.ditchoom.tcp.connect
 import com.ditchoom.tcp.networkCapabilities
 import com.ditchoom.tcp.runTestNoTimeSkipping
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.transport.IoTuning
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketTimeoutException
+import com.ditchoom.tcp.TcpConfig
+import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
@@ -63,21 +64,25 @@ class WriteTimeoutContractTests {
 
     private fun tcpAvailable(): Boolean = networkCapabilities().transports.contains(TransportKind.TCP)
 
-    private fun clientIo() = IoTuning.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)
+    private fun clientOptions() = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)
 
     private fun boundedConfig() =
-        TransportConfig.Default
-            .leaked()
-            .withWritePolicy(Deadline.Within(deadline))
-            .withConnectTimeout(5.seconds)
-            .withIo(clientIo())
+        TcpConfig.client(
+            TransportConfig.Default
+                .leaked()
+                .withWritePolicy(Deadline.Within(deadline))
+                .withConnectTimeout(5.seconds),
+            options = clientOptions(),
+        )
 
     private fun suspendConfig() =
-        TransportConfig.Default
-            .leaked()
-            .withWritePolicy(Deadline.UntilClosed)
-            .withConnectTimeout(5.seconds)
-            .withIo(clientIo())
+        TcpConfig.client(
+            TransportConfig.Default
+                .leaked()
+                .withWritePolicy(Deadline.UntilClosed)
+                .withConnectTimeout(5.seconds),
+            options = clientOptions(),
+        )
 
     /**
      * Contract §1 (default back-pressures by suspending): an [Deadline.UntilClosed] (infinite
@@ -225,11 +230,13 @@ class WriteTimeoutContractTests {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
             val peer = NonDrainingPeer.start()
             val config =
-                TransportConfig.Default
-                    .leaked()
-                    .withWritePolicy(Deadline.Within(watchdog))
-                    .withConnectTimeout(5.seconds)
-                    .withIo(clientIo())
+                TcpConfig.client(
+                    TransportConfig.Default
+                        .leaked()
+                        .withWritePolicy(Deadline.Within(watchdog))
+                        .withConnectTimeout(5.seconds),
+                    options = clientOptions(),
+                )
             val client = TcpConnection.connect(Dial("localhost", peer.port), config).orReturn { error("no connection: $it") }
             try {
                 peer.awaitAccepted()

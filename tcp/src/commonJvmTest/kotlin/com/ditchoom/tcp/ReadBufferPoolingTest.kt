@@ -176,8 +176,9 @@ class ReadBufferPoolingTest {
                     .leaked()
                     .withBufferFactory(
                         recorder,
-                    ).withIo(IoTuning.Default.withReceiveBuffer(soRcvBuf.bytes).withReadBufferSize(overrideSize.bytes))
-            val socket = TcpConnection.connect(Dial("127.0.0.1", port), config).orReturn { error("no connection: $it") }
+                    ).withIo(IoTuning.Default.withReadBufferSize(overrideSize.bytes))
+            val socket =
+                TcpConnection.connect(Dial("127.0.0.1", port), config, options = TcpOptions.Default.withReceiveBuffer(soRcvBuf.bytes)).orReturn { error("no connection: $it") }
             try {
                 repeat(5) {
                     payload.resetForRead()

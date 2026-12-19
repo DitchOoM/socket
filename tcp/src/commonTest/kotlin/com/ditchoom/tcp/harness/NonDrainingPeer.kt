@@ -81,7 +81,7 @@ class NonDrainingPeer private constructor(
          * Binds a non-draining peer on an ephemeral loopback port and starts its accept loop. Returns
          * as soon as the listener is bound; use [awaitAccepted] to synchronize on the connection.
          */
-        suspend fun start(config: TransportConfig = peerConfig()): NonDrainingPeer {
+        suspend fun start(config: TcpConfig = peerConfig()): NonDrainingPeer {
             val server = PlatformTcpListener.allocate(config)
             val flow = server.bindLoopback()
             val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
@@ -99,8 +99,8 @@ class NonDrainingPeer private constructor(
         }
 
         /** Server-side config: a small receive buffer so the peer's window closes quickly. */
-        fun peerConfig(): TransportConfig =
-            TcpConfig.client(TransportConfig.Default.leaked(), options = TcpOptions.Default.withReceiveBuffer(SMALL_SOCKET_BUFFER.bytes))
+        fun peerConfig(): TcpConfig =
+            TcpConfig.server(TransportConfig.Default.leaked(), options = TcpOptions.Default.withReceiveBuffer(SMALL_SOCKET_BUFFER.bytes))
     }
 }
 

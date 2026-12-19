@@ -79,7 +79,7 @@ class ReadChunkSizeTest {
     }
 
     private fun assertReadsHoldTheChunk(
-        newSocket: (TransportConfig) -> TcpClientConnection,
+        newSocket: (TcpConfig) -> TcpClientConnection,
         chunk: Int =
             TransportConfig.Default
                 .leaked()
@@ -88,11 +88,14 @@ class ReadChunkSizeTest {
     ) {
         val recorder = SizeRecorder()
         val config =
-            TransportConfig.Default
-                .leaked()
-                .withBufferFactory(
-                    recorder,
-                ).withIo(IoTuning.Default.withReceiveBuffer((4 shl 20).bytes).withReadBufferSize(chunk.bytes))
+            TcpConfig.client(
+                TransportConfig.Default
+                    .leaked()
+                    .withBufferFactory(
+                        recorder,
+                    ).withIo(IoTuning.Default.withReadBufferSize(chunk.bytes)),
+                options = TcpOptions.Default.withReceiveBuffer((4 shl 20).bytes),
+            )
         val server = ServerSocket(0, 50, loopbackV4())
         thread(isDaemon = true, name = "read-chunk-peer") {
             server.accept().use { peer ->

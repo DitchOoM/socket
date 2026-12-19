@@ -507,7 +507,7 @@ class ConnectionScopeTests {
     @Test
     fun theOwnerCarriesItsConfigAndItsOnThrowToGroupsAndNestedScopesUnlessTheyNameTheirOwn() =
         runTest(endWork) {
-            val other = config.withNoDelay()
+            val other = config.withConnectTimeout(7.seconds)
             val owner = ConnectionScope(CoroutineScope(Job()), config, OnThrow.Finish)
             assertSame(config, owner.config)
             val inherited = owner.group()

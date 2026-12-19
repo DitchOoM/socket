@@ -38,7 +38,7 @@ class IoUringSocketCountTests {
                         openOrThrow(
                             "127.0.0.1",
                             server.port().number,
-                            (TransportConfig.Default.leaked().withConnectTimeout(5.seconds)).withTls(TlsConfig.Default),
+                            TransportConfig.Default.leaked().withConnectTimeout(5.seconds), tls = TlsConfig.Default,
                         )
                     }
                 opened.getOrNull()?.close()

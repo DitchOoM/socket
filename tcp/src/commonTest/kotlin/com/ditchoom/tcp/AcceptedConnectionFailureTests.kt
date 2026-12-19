@@ -56,9 +56,9 @@ import kotlin.time.Duration.Companion.seconds
  * a peer that is already gone. The listener and every other connection go on, and the observer is told.
  */
 class AcceptedConnectionFailureTests {
-    private fun observed(): Pair<TransportConfig, Channel<Observed>> {
+    private fun observed(): Pair<TcpConfig, Channel<Observed>> {
         val events = Channel<Observed>(Channel.UNLIMITED)
-        return TransportConfig.Default.observe(Tcp.Info, Observer { events.trySend(it) }) to events
+        return TcpConfig.client(TransportConfig.Default.observe(Tcp.Info, Observer { events.trySend(it) })) to events
     }
 
     @Test

@@ -121,7 +121,7 @@ class AbortTests {
             val client =
                 TcpConnection.allocate(TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withConnectTimeout(5.seconds),, options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)))
+                        .withConnectTimeout(5.seconds), options = TcpOptions.Default.withSendBuffer(NonDrainingPeer.SMALL_SOCKET_BUFFER.bytes)))
             try {
                 client.open(Dial("127.0.0.1", peer.port))
                 val server = peer.awaitAccepted()

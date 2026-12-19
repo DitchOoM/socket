@@ -173,7 +173,7 @@ class CodecWriteGatherTests {
             val client =
                 TcpConnection.allocate(TcpConfig.client(TransportConfig.Default
                         .leaked()
-                        .withConnectTimeout(5.seconds),, options = TcpOptions.Default.withNoDelay()))
+                        .withConnectTimeout(5.seconds), options = TcpOptions.Default.withNoDelay()))
             client.open(Dial("127.0.0.1", server.port()))
             val peer = accepted.await()
             try {

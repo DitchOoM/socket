@@ -34,15 +34,15 @@ class CancelledAsTheDialReturnsTests {
             lateinit var caller: Job
             val network =
                 object : SocketNetwork {
-                    override fun allocateClient(config: TransportConfig): TcpClientConnection = OpensThenCancels(socket) { caller }
+                    override fun allocateClient(config: TcpConfig): TcpClientConnection = OpensThenCancels(socket) { caller }
 
-                    override fun allocateServer(config: TransportConfig): PlatformTcpListener = error("no server here")
+                    override fun allocateServer(config: TcpConfig): PlatformTcpListener = error("no server here")
                 }
-            val config = observe(TransportConfig.Default.withNetwork(network))
+            val config = observe(TransportConfig.Default)
             launch {
                 caller = currentCoroutineContext().job
                 // A caller that was given the socket closes it, as every caller must.
-                TcpConnection.connect(Dial("example.test", 7000), config).fold({ it.close() }) { }
+                TcpConnection.connect(Dial("example.test", 7000), config, reach = Reach.Through(network)).fold({ it.close() }) { }
             }.join()
             assertTrue(!socket.isOpen, "the connected socket was dropped open")
         }

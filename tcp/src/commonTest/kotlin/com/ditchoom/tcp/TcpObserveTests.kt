@@ -170,7 +170,7 @@ class TcpObserveTests {
         }
 
     @Test
-    fun readingTheTcpLayerBackIsTypedAndAWhenOverItIsExhaustive() =
+    fun readingTheTcpLayerBackIsTypedAndEveryFactItHoldsIsNamed() =
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val recorder = Recorder(1.MiB, WhenFull.DropOldest)
@@ -178,7 +178,8 @@ class TcpObserveTests {
             val kept: List<com.ditchoom.sansio.Recorded<SocketObserved>> = recorder.recording().of(Tcp)
             val words =
                 kept.map { r ->
-                    // no `else`: this stops compiling when the TCP layer gains a fact and nothing here names it
+                    // SocketObserved is open (the facts of :tcp extend it from their own module), so a `when` over it cannot be exhaustive:
+                    // this fails when the TCP layer gains a fact and nothing here names it
                     when (val f = r.fact) {
                         is Received -> "received ${f.bytes.inWholeBytes}"
                         is Sent -> "sent ${f.bytes.inWholeBytes}"
@@ -191,6 +192,7 @@ class TcpObserveTests {
                         is Goodbye -> "goodbye"
                         is StillWaiting, is StepHeld, is LoopLate, is Defect, is DescriptorLimitLow, is SocketCloseAsked -> "report"
                         is UnsentLimitMoved, is UnsentLimitUnavailable, is UnsentWait -> "unsent"
+                        else -> error("a fact of the TCP layer this test does not name: $f")
                     }
                 }
             assertTrue("connected" in words && "ended" in words && words.any { it.startsWith("received") }, "$words")

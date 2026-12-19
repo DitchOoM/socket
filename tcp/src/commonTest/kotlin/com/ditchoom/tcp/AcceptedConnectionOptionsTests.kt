@@ -36,7 +36,7 @@ internal expect suspend fun heldTcpOptions(connection: TcpConnection): HeldTcpOp
 class AcceptedConnectionOptionsTests {
     private fun tcpAvailable() = networkCapabilities().transports.contains(TransportKind.TCP)
 
-    private suspend fun heldByAccepted(config: TransportConfig): HeldTcpOptions {
+    private suspend fun heldByAccepted(config: TcpConfig): HeldTcpOptions {
         prepareToReadTcpOptions()
         val server = PlatformTcpListener.allocate(config)
         val accepted = server.bind(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral))
@@ -68,14 +68,14 @@ class AcceptedConnectionOptionsTests {
     fun anAcceptedConnectionHasNoDelayWhenTheConfigAsksForIt() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            assertEquals(HeldTcpOptions(noDelay = true, keepAlive = false), heldByAccepted(TcpConfig.client(TransportConfig.Default.leaked(), options = TcpOptions.Default.withNoDelay()).transport))
+            assertEquals(HeldTcpOptions(noDelay = true, keepAlive = false), heldByAccepted(TcpConfig.server(TransportConfig.Default.leaked(), options = TcpOptions.Default.withNoDelay())))
         }
 
     @Test
     fun anAcceptedConnectionHasKeepAliveWhenTheConfigAsksForIt() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            val config = TransportConfig.Default.leaked().let { it.withIo(it.io.withKeepAlive()) }
+            val config = TcpConfig.server(TransportConfig.Default.leaked(), options = TcpOptions.Default.withKeepAlive())
             assertEquals(HeldTcpOptions(noDelay = false, keepAlive = true), heldByAccepted(config))
         }
 
@@ -83,6 +83,6 @@ class AcceptedConnectionOptionsTests {
     fun anAcceptedConnectionKeepsTheDefaultsWhenTheConfigDoesNotAsk() =
         runTestNoTimeSkipping {
             if (!tcpAvailable()) return@runTestNoTimeSkipping
-            assertEquals(HeldTcpOptions(noDelay = false, keepAlive = false), heldByAccepted(TransportConfig.Default.leaked()))
+            assertEquals(HeldTcpOptions(noDelay = false, keepAlive = false), heldByAccepted(TcpConfig.server(TransportConfig.Default.leaked())))
         }
 }

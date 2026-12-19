@@ -85,14 +85,13 @@ class TlsGoodbyeTests {
         val observing =
             config
                 .withConnectTimeout(10.seconds)
-                .withTls(TlsConfig.Insecure)
                 .observe(Tcp.Debug, recorder)
                 .observe(Tcp.Info, Observer { told.trySend(it) })
         RawTlsPeer().use { peer ->
             val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
             val client =
                 TcpConnection
-                    .connect(Dial("127.0.0.1", peer.port), observing)
+                    .connect(Dial("127.0.0.1", peer.port), observing, tls = TlsConfig.Insecure)
                     .fold({ it }, { why -> error("no connection: $why") })
             withTimeout(HANG_GUARD) { handshaking.await() }
             try {

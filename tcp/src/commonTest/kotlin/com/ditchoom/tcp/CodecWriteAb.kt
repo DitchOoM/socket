@@ -110,16 +110,18 @@ class CodecWriteAb {
         lateinit var link: TcpConnection
         val factory = RunCounting(SendBudget.RUN_BYTES)
 
-        fun config(): TransportConfig {
+        fun config(): TcpConfig {
             val base =
-                TcpConfig.client(TransportConfig.Default
+                TransportConfig.Default
                     .leaked()
-                    .withBufferFactory(factory), options = TcpOptions.Default.withNoDelay())
-            return if (mode == "old") {
-                base
-            } else {
-                base.withSendBudget(SendBudget(high, low, early = if (mode == "first") EarlyRuns.FirstRun else EarlyRuns.Never))
-            }
+                    .withBufferFactory(factory)
+            val transport =
+                if (mode == "old") {
+                    base
+                } else {
+                    base.withSendBudget(SendBudget(high, low, early = if (mode == "first") EarlyRuns.FirstRun else EarlyRuns.Never))
+                }
+            return TcpConfig.client(transport, options = TcpOptions.Default.withNoDelay())
         }
     }
 

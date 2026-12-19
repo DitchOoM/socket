@@ -57,7 +57,7 @@ class LinuxServerTlsTests {
     }
 
     private fun connecting(identity: TlsIdentity?) =
-        TcpConfig.client(TransportConfig.Default.leaked().withConnectTimeout(10.seconds), tls = TlsConfig.Insecure.let { if (identity != null) it.withClientIdentity(identity) else it },)
+        TcpConfig.client(TransportConfig.Default.leaked().withConnectTimeout(10.seconds), tls = TlsConfig.Insecure.let { if (identity != null) it.withClientIdentity(identity) else it })
 
     private suspend fun dial(
         port: Int,

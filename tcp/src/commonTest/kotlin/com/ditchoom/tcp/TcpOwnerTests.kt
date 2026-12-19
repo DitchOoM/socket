@@ -358,7 +358,7 @@ class TcpOwnerTests {
         runTest {
             val net = FakeNetwork(this)
             val clock = HandClock()
-            val config = clock.config().leaked().withNetwork(net)
+            val config = clock.config().leaked()
             net.host("owned.test") {
                 launch {
                     val server =
@@ -375,7 +375,7 @@ class TcpOwnerTests {
             val gate = CompletableDeferred<Unit>()
 
             suspend fun open(): StuckGoodbye {
-                val dialed = TcpConnection.connect(Dial("owned.test", 7000), config).orReturn { fail("no connection: $it") }
+                val dialed = TcpConnection.connect(Dial("owned.test", 7000), config, reach = Reach.Through(net)).orReturn { fail("no connection: $it") }
                 val stuck = StuckGoodbye(dialed as FakeTcpConnection, gate)
                 owner.holding(stuck, OnThrow.Cut).orReturn { fail("not held: $it") }
                 return stuck

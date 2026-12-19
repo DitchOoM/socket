@@ -137,11 +137,9 @@ class TlsConformanceTests {
                 dialFailure(
                     harnessHost(),
                     HarnessConfig.tlsSelfSignedPort,
-                    (
-                        TcpConfig.client(TransportConfig.Default
+                    TransportConfig.Default
                             .leaked()
-                            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withNoDelay())
-                    ).withTls(TlsConfig.Default),
+                            .withConnectTimeout(5.seconds), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }
@@ -175,11 +173,9 @@ class TlsConformanceTests {
                 dialFailure(
                     harnessHost(),
                     HarnessConfig.tlsExpiredPort,
-                    (
-                        TcpConfig.client(TransportConfig.Default
+                    TransportConfig.Default
                             .leaked()
-                            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withNoDelay())
-                    ).withTls(TlsConfig.Default),
+                            .withConnectTimeout(5.seconds), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }
@@ -214,11 +210,9 @@ class TlsConformanceTests {
                 dialFailure(
                     harnessHost(),
                     HarnessConfig.tlsWrongHostPort,
-                    (
-                        TcpConfig.client(TransportConfig.Default
+                    TransportConfig.Default
                             .leaked()
-                            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withNoDelay())
-                    ).withTls(TlsConfig.Default),
+                            .withConnectTimeout(5.seconds), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }
@@ -256,11 +250,9 @@ class TlsConformanceTests {
                 dialFailure(
                     harnessHost(),
                     HarnessConfig.tlsUntrustedPort,
-                    (
-                        TcpConfig.client(TransportConfig.Default
+                    TransportConfig.Default
                             .leaked()
-                            .withConnectTimeout(5.seconds), options = TcpOptions.Default.withNoDelay())
-                    ).withTls(TlsConfig.Default),
+                            .withConnectTimeout(5.seconds), tls = TlsConfig.Default, options = TcpOptions.Default.withNoDelay(),
                 ),
             )
         }
