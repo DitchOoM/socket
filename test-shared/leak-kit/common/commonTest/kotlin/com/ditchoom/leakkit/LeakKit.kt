@@ -2,9 +2,9 @@ package com.ditchoom.leakkit
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.sansio.ExperimentalSansIoApi
+import com.ditchoom.sansio.Observation
 import com.ditchoom.sansio.testkit.FailureRing
 import com.ditchoom.sansio.testkit.Ring
-import com.ditchoom.sansio.Observation
 import com.ditchoom.transport.TransportConfig
 
 /**

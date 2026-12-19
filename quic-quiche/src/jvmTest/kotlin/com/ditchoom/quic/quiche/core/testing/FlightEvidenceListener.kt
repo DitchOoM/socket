@@ -2,10 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.testing
 
-import com.ditchoom.sansio.ExperimentalSansIoApi
-
 import com.ditchoom.leakkit.LeakVerdicts
 import com.ditchoom.quic.Quic
+import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.flight.EvidenceWritten
 import com.ditchoom.testkit.flight.FailureBundles
 import com.ditchoom.testkit.flight.LeakFlights

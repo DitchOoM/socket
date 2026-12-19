@@ -726,9 +726,31 @@ allprojects {
 // and thread files. CI fails a lane whose failed test has no bundle (.github/scripts/evidence-gap.sh).
 val evidenceModules =
     setOf(
-        "tcp", "udp", "io", "io-loop", "tcp-natives", "udp-natives", "http", "http1", "http2", "http3", "http-core",
-        "network-monitor", "transport-network", "webtransport", "file", "testsuite", "testkit", "address", "http-json",
-        "io-loop-testkit", "outcome", "quic", "sans-io-call", "sans-io", "trace",
+        "tcp",
+        "udp",
+        "io",
+        "io-loop",
+        "tcp-natives",
+        "udp-natives",
+        "http",
+        "http1",
+        "http2",
+        "http3",
+        "http-core",
+        "network-monitor",
+        "transport-network",
+        "webtransport",
+        "file",
+        "testsuite",
+        "testkit",
+        "address",
+        "http-json",
+        "io-loop-testkit",
+        "outcome",
+        "quic",
+        "sans-io-call",
+        "sans-io",
+        "trace",
     )
 allprojects {
     if (this != rootProject && name !in evidenceModules) return@allprojects

@@ -57,7 +57,13 @@ public object FailureRing {
                 } else {
                     buildString {
                         if (recording.droppedOldest > 0) append("# ${recording.droppedOldest} older facts were pushed out of the ring\n")
-                        for (r in recording.all) append('#').append(r.seq).append(' ').append(r).append('\n')
+                        for (r in recording.all) {
+                            append('#')
+                                .append(r.seq)
+                                .append(' ')
+                                .append(r)
+                                .append('\n')
+                        }
                     }
                 }
             }

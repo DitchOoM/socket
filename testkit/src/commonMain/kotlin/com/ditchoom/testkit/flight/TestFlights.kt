@@ -516,7 +516,9 @@ object TestFlights {
             is ThreadsDump.Taken -> {
                 val directory = flightDirectory() + "/" + test.testClass
                 val path = "$directory/${test.method}.threads.txt"
-                if (makeDirectories(directory) && writeTextFile(path, "the test failed; every thread's stack at that moment\n" + threads.text)) {
+                if (makeDirectories(directory) &&
+                    writeTextFile(path, "the test failed; every thread's stack at that moment\n" + threads.text)
+                ) {
                     listOf(WrittenFile.Threads(path))
                 } else {
                     emptyList()
