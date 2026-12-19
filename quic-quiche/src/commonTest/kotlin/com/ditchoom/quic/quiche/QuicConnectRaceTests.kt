@@ -145,7 +145,8 @@ class QuicConnectRaceTests {
                 is Answer.Fails -> {
                     delay(answer.after)
                     throw QuicCloseException(
-                        QuicConnectionEnd.ByASide.ByLocal(QuicError.InternalError),
+                        // The attempt that failed, as the application code: the race reports the last failure, and the test says which one that was.
+                        QuicConnectionEnd.ByASide.ByLocal(QuicError.ApplicationError(dialled.size.toLong())),
                         QuicCloseCircumstance.HandshakeFailed,
                     )
                 }
@@ -412,7 +413,7 @@ class QuicConnectRaceTests {
                     )
                 }
 
-            assertTrue(thrown.message!!.contains("192.0.2.2"), "the reported failure is the last one: ${thrown.message}")
+            assertEquals(QuicError.ApplicationError(2L), thrown.quicError, "the reported failure is the last one: ${thrown.message}")
             assertEquals(emptyList(), engine.open())
         }
 
