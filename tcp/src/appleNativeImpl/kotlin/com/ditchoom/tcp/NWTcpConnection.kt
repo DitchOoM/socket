@@ -44,7 +44,7 @@ import platform.Network.nw_connection_t
  * TLS is derived from [TransportConfig.tls] in [open].
  */
 @OptIn(ExperimentalForeignApi::class)
-class NWTcpConnection internal constructor(
+internal class NWTcpConnection internal constructor(
     config: TransportConfig,
     private val anchors: TrustAnchors,
 ) : NWSocketWrapper(config),

@@ -39,7 +39,7 @@ import kotlin.coroutines.suspendCoroutine
  * Accepts incoming connections and returns zero-copy socket wrappers.
  */
 @OptIn(ExperimentalForeignApi::class, InternalSocketApi::class)
-class NWTcpListener(
+internal class NWTcpListener(
     private val config: TransportConfig = TransportConfig.Default,
 ) : PlatformTcpListener,
     TcpListenerDiagnostics,

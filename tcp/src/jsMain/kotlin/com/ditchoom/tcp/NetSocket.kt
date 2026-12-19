@@ -4,7 +4,7 @@ import org.khronos.webgl.Uint8Array
 
 @JsModule("net")
 @JsNonModule
-external class Net {
+internal external class Net {
     companion object {
         fun connect(
             options: Options,
@@ -26,7 +26,7 @@ internal external class NodeTlsModule {
     }
 }
 
-external class Server {
+internal external class Server {
     fun address(): IpAddress?
 
     fun <T> on(
@@ -60,13 +60,13 @@ external class Server {
     var maxConnections: Int = definedExternally
 }
 
-external class IpAddress {
+internal external class IpAddress {
     val port: Int
     val family: String
     val address: String
 }
 
-external class Socket {
+internal external class Socket {
     var localPort: Int
     var remotePort: Int
     var remoteAddress: String?
@@ -101,7 +101,7 @@ external class Socket {
     fun unref(): Socket
 }
 
-class OnRead(
+internal class OnRead(
     @JsName("buffer")
     var buffer: (() -> Uint8Array)? = null,
     @JsName("callback")
@@ -109,7 +109,7 @@ class OnRead(
 )
 
 @JsName("options")
-class Options(
+internal class Options(
     @JsName("port")
     val port: Int,
     @JsName("host")
