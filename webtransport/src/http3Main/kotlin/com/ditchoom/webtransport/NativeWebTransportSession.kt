@@ -2,6 +2,7 @@
 
 package com.ditchoom.webtransport
 
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.h3.webtransport.SessionDatagrams
 import com.ditchoom.http.h3.webtransport.WebTransportAbort
@@ -125,11 +126,9 @@ internal class NativeWebTransportSession(
             when (val sent = session.datagrams.send(payload)) {
                 WebTransportDatagramSend.Queued -> return
                 is WebTransportNotNow.QueueFull -> sent.awaitRoom()
-                is WebTransportNeverThis.TooLarge -> throw WebTransportException(
-                    "datagram of ${sent.neededBytes} bytes exceeds ${sent.maxBytes}",
-                )
-                is WebTransportGone.SessionEnded -> throw WebTransportException("the session ended: ${sent.end}")
-                WebTransportGone.SessionNotEstablished -> throw WebTransportException("the session is not established")
+                is WebTransportNeverThis.TooLarge -> throw WebTransportException(WebTransportFailure.PayloadTooLarge(sent.neededBytes, sent.maxBytes))
+                is WebTransportGone.SessionEnded -> throw WebTransportException(WebTransportFailure.SessionEnded(PlatformDetail.Text(sent.end.toString())))
+                WebTransportGone.SessionNotEstablished -> throw WebTransportException(WebTransportFailure.SessionNotEstablished)
                 WebTransportGone.NotNegotiated -> throw WebTransportException(WebTransportFailure.DatagramsNotEnabled)
             }
         }
@@ -143,7 +142,7 @@ internal class NativeWebTransportSession(
                     notReceived = {
                         when (it) {
                             is WebTransportDatagramReceive.SessionEnded -> Outcome.failed(it.end.toEnd())
-                            WebTransportDatagramReceive.ReceiverBusy -> throw WebTransportException("another datagram receive is running")
+                            WebTransportDatagramReceive.ReceiverBusy -> throw WebTransportException(WebTransportFailure.DatagramReceiverBusy)
                         }
                     },
                 )
@@ -157,7 +156,7 @@ internal class NativeWebTransportSession(
     ) {
         when (val made = WebTransportClose.of(code, reason)) {
             is WebTransportCloseOf.Made -> session.close(made.close)
-            is WebTransportCloseOf.ReasonTooLong -> throw WebTransportException("close reason of ${made.bytes} bytes is too long")
+            is WebTransportCloseOf.ReasonTooLong -> throw WebTransportException(WebTransportFailure.CloseReasonTooLong(made.bytes))
         }
     }
 }
@@ -198,8 +197,8 @@ private fun WebTransportSessionEnd.toCloseInfo(): WebTransportCloseInfo =
 
 private fun WebTransportStreamOpen.NotOpened.toException(): WebTransportException =
     when (this) {
-        is WebTransportStreamOpen.SessionEnded -> WebTransportException("the session ended: $end")
-        WebTransportStreamOpen.DeadlinePassed -> WebTransportException("the peer's stream limit held the open past its deadline")
+        is WebTransportStreamOpen.SessionEnded -> WebTransportException(WebTransportFailure.SessionEnded(PlatformDetail.Text(end.toString())))
+        WebTransportStreamOpen.DeadlinePassed -> WebTransportException(WebTransportFailure.StreamOpenDeadlinePassed)
     }
 
 /**
@@ -256,7 +255,7 @@ private suspend inline fun <R> WebTransportReceiveStream.readNeutral(
                 is WebTransportRead.End.PeerReset -> Outcome.failed(it.code.resetEnd(session, policy.toDuration()))
                 is WebTransportRead.End.SessionEnded -> Outcome.failed(it.end.toEnd())
                 WebTransportRead.DeadlinePassed -> Outcome.failed(DeadlinePassed(0))
-                is WebTransportRead.Broken -> throw WebTransportException("the stream is broken: $it")
+                is WebTransportRead.Broken -> throw WebTransportException(WebTransportFailure.StreamBroken(PlatformDetail.Text(it.toString())))
             }
         },
     )
@@ -275,14 +274,14 @@ private suspend fun WebTransportSendStream.writeNeutral(
 
 private fun refuse(written: WebTransportWrite.NotWritten): Nothing =
     throw when (written) {
-        WebTransportGone.Finished -> WebTransportException("the stream's sending side is finished")
+        WebTransportGone.Finished -> WebTransportException(WebTransportFailure.StreamSendFinished)
         is WebTransportGone.PeerStopped -> written.code.toException()
-        is WebTransportGone.SessionEnded -> WebTransportException("the session ended: ${written.end}")
-        is WebTransportGone.DeadlinePassed -> WebTransportException("the write deadline passed")
-        WebTransportNotNow.SenderBusy -> WebTransportException("another write is in flight on the stream")
+        is WebTransportGone.SessionEnded -> WebTransportException(WebTransportFailure.SessionEnded(PlatformDetail.Text(written.end.toString())))
+        is WebTransportGone.DeadlinePassed -> WebTransportException(WebTransportFailure.WriteDeadlinePassed)
+        WebTransportNotNow.SenderBusy -> WebTransportException(WebTransportFailure.WriterBusy)
         is WebTransportNeverThis.TooLarge ->
             WebTransportException(
-                "a write of ${written.neededBytes} bytes exceeds ${written.maxBytes}",
+                WebTransportFailure.PayloadTooLarge(written.neededBytes, written.maxBytes),
             )
     }
 

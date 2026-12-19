@@ -2,6 +2,7 @@
 
 package com.ditchoom.webtransport
 
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.Lent
 import com.ditchoom.outcome.End
@@ -42,7 +43,7 @@ internal actual suspend fun openBrowserSession(
     } catch (c: CancellationException) {
         throw c
     } catch (t: Throwable) {
-        throw WebTransportException("WebTransport connect to $url failed: ${t.message}", t)
+        throw WebTransportException(WebTransportFailure.PlatformFailed(PlatformDetail.Text("connect to $url failed: ${t.message}")), t)
     }
     return BrowserWebTransportSession(wt)
 }
