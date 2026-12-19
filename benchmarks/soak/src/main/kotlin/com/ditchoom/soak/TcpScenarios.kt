@@ -1,5 +1,6 @@
 package com.ditchoom.soak
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
@@ -25,7 +26,6 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ThreadLocalRandom
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))

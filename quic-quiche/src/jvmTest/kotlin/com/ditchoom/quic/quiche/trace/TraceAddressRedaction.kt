@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche.trace
 
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.LocalAddress
-import com.ditchoom.address.IpFamily
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TracePath
 import com.ditchoom.transport.trace.osnet.OsLink
@@ -83,7 +83,12 @@ internal object TraceAddressRedaction {
                 is TraceEvent.DgramIn -> event.copy(path = event.path?.let(::rewrite))
                 is TraceEvent.DgramOut -> event.copy(path = event.path?.let(::rewrite))
                 is TraceEvent.DgramOverwritten -> event.copy(path = event.path?.let(::rewrite))
-                is TraceEvent.PathState -> event.copy(local = event.local.orNull()?.let { LocalAddress.of(SocketAddress(IpAddress(rewriteText(it.ip.toString())), it.port)) } ?: event.local)
+                is TraceEvent.PathState ->
+                    event.copy(
+                        local =
+                            event.local.orNull()?.let { LocalAddress.of(SocketAddress(IpAddress(rewriteText(it.ip.toString())), it.port)) }
+                                ?: event.local,
+                    )
                 is TraceEvent.OsNet ->
                     event.copy(
                         facts = event.facts.copy(links = event.facts.links.map { OsLink(it.name, it.addresses.map(::rewriteText)) }),

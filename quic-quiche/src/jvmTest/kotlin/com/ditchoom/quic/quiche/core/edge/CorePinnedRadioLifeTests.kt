@@ -2,13 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.candidatesDial
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Port
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -38,6 +37,7 @@ import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRefusedException
 import com.ditchoom.quic.quiche.NativeSocketRefusal
 import com.ditchoom.quic.quiche.SocketRefusal
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.core.demux.withCoreEchoServer
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.ready.jdkStackOfThisRuntime
@@ -240,7 +240,12 @@ class CorePinnedRadioLifeTests {
     @Test
     fun aPinnedConnectOnALentChannelIsRefusedAsASharedPortBeforeItAsksForTheRadio() =
         quiche {
-            val shared = UdpSocket.bind(BindTo.at(IpAddress(RIG_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory()).demultiplex(this)
+            val shared =
+                UdpSocket
+                    .bind(
+                        BindTo.at(IpAddress(RIG_LOOPBACK), LocalPort.Ephemeral),
+                        bufferFactory = leakedMemory(),
+                    ).demultiplex(this)
             try {
                 val radios = FakeRadios()
                 val refused =

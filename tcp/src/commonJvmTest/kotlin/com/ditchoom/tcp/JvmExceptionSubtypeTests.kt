@@ -1,8 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException

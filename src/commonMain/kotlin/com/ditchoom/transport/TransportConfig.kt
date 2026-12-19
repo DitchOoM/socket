@@ -31,9 +31,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.Port
 
 /**
  * The single, immutable, injected-once configuration of a connection. Start from [Default] and change what differs with

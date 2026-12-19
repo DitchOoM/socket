@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.address.Host
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
@@ -41,7 +41,12 @@ class CoreLentClaimTests {
     @Test
     fun aSecondConnectOrServeOnAHeldChannelIsRefusedTypedUntilTheFirstHasLetGo() =
         recordedBlocking {
-            val shared = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory()).demultiplex(this)
+            val shared =
+                UdpSocket
+                    .bind(
+                        BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
+                        bufferFactory = leakedMemory(),
+                    ).demultiplex(this)
             try {
                 val (listener, handlers) = echoingListener(shared.quic)
                 val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(1))
@@ -67,7 +72,12 @@ class CoreLentClaimTests {
     @Test
     fun anIoThatNeverReachedItsLoopNeitherReadsTheChannelNorKeepsIt() =
         recordedBlocking {
-            val shared = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory()).demultiplex(this)
+            val shared =
+                UdpSocket
+                    .bind(
+                        BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
+                        bufferFactory = leakedMemory(),
+                    ).demultiplex(this)
             val sender = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
             val loops = LoopSet(1, stack = testNetStack)
             try {

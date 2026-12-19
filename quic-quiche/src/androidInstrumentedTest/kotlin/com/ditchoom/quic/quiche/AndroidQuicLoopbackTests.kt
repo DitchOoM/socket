@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.Host
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicOptions

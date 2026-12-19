@@ -2,9 +2,10 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
@@ -79,7 +80,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /** What a config's `observe` calls keep of a session over a real loopback socket, at which level, and what they never keep. */
 class TcpObserveTests {
@@ -224,13 +224,20 @@ class TcpObserveTests {
             if (!tcp()) return@runTestNoTimeSkipping
             val events = Channel<Observed>(Channel.UNLIMITED)
             val config = TransportConfig.Default.observe(Tcp.Info + Buffers.Info, Observer { events.trySend(it) })
-            val server = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config).orReturn { fail("not bound: $it") }
+            val server =
+                TcpListener
+                    .bind(
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                        config,
+                    ).orReturn { fail("not bound: $it") }
             try {
                 val serving = launch { server.serve { echoUntilEnd() } }
                 val frames = Frames()
                 val session = Session(frames, Limits.Default, Reconnect.Never)
                 val closed =
-                    async(Dispatchers.Default) { session.runOn(TcpConnection.transport(Dial("localhost", server.port), TransportConfig.Default)) }
+                    async(
+                        Dispatchers.Default,
+                    ) { session.runOn(TcpConnection.transport(Dial("localhost", server.port), TransportConfig.Default)) }
                 session.send(frames, body(secretBody))
                 withTimeout(20.seconds) { frames.received.receive() }
                 session.finish(frames)

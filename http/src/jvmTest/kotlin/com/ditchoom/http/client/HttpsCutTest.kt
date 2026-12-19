@@ -1,5 +1,6 @@
 package com.ditchoom.http.client
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.http.Method
@@ -30,7 +31,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * The [Http] client over real TLS to a server that closes with close_notify and without: a response that only the close

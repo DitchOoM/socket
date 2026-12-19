@@ -2,13 +2,13 @@
 
 package com.ditchoom.tcp.internal.seat
 
-import com.ditchoom.tcp.WhileDialing
-import com.ditchoom.address.Dialed
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.JvmTlsHandler
 import com.ditchoom.tcp.TlsSide
+import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.internal.nio.util.openSocketChannel
 import com.ditchoom.tcp.nio.applyTcpOptions
 import com.ditchoom.tcp.offTheAndroidMainThread
@@ -17,9 +17,9 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.connectRace
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.toInetSocketAddress
-import com.ditchoom.transport.connectRace
 import kotlinx.coroutines.withTimeout
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration

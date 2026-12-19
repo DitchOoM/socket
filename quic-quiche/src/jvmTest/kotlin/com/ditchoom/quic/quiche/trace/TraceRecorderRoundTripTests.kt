@@ -1,10 +1,9 @@
 package com.ditchoom.quic.quiche.trace
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.transport.LocalAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
 import com.ditchoom.network.BlockReason
@@ -15,6 +14,7 @@ import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.network.NetworkState
 import com.ditchoom.network.ReachResolution
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.network.netCapabilityEvent
 import com.ditchoom.transport.network.netEvent
 import com.ditchoom.transport.trace.TraceEvent

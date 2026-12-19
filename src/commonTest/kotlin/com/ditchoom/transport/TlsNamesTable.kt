@@ -2,9 +2,9 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.address.Sni
-import com.ditchoom.address.HostParse
 import com.ditchoom.address.Host
+import com.ditchoom.address.HostParse
+import com.ditchoom.address.Sni
 import com.ditchoom.sansio.testkit.conformance.Case
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable

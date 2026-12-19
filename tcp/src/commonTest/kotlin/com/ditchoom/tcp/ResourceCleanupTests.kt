@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.PlatformTcpListener
@@ -25,7 +26,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * Tests for resource cleanup and proper socket lifecycle management.

@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Charset
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
@@ -8,7 +9,6 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.writeString
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /*
  * Minimal HTTP/1.1 exchange over the library's own multiplatform `TcpConnection` —

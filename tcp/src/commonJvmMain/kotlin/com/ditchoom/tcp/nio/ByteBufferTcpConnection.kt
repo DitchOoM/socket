@@ -2,9 +2,8 @@
 
 package com.ditchoom.tcp.nio
 
-import com.ditchoom.tcp.TlsSide
-import com.ditchoom.address.Port
 import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -17,6 +16,7 @@ import com.ditchoom.sansio.CloseWaits
 import com.ditchoom.sansio.after
 import com.ditchoom.tcp.CiphertextRoom
 import com.ditchoom.tcp.JvmTlsHandler
+import com.ditchoom.tcp.TlsSide
 import com.ditchoom.tcp.WriteShutdown
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.localAddressOrNull

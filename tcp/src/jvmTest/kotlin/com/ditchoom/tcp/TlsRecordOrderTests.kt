@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default

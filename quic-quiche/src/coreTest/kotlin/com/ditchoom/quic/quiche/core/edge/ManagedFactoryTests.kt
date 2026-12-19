@@ -2,6 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -49,10 +53,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.outcome.getOrElse as outcomeGetOrElse
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.LocalPort
 
 /**
  * A managed factory works for QUIC: it used to be refused at setup. Native code cannot read its memory, so the connection stages

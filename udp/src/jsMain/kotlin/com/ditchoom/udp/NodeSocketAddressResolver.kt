@@ -1,7 +1,7 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi

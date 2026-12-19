@@ -1,11 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.candidatesDial
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
@@ -16,6 +15,7 @@ import com.ditchoom.quic.QuicConnectionEnd
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicSocketFault
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
@@ -44,7 +44,12 @@ class CoreDescriptorExhaustionNativeTests {
         recordedBlocking {
             val listener =
                 assertIs<QuicServe.Serving<QuicListener>>(
-                    serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), platformTlsConfig(), coreTestOptions, memory = leakedMemory()),
+                    serveQuicOnCore(
+                        BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                        platformTlsConfig(),
+                        coreTestOptions,
+                        memory = leakedMemory(),
+                    ),
                 ).value
             val serving = launch { listener.serve { awaitEnd() } }
             try {

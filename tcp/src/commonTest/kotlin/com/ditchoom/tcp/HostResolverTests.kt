@@ -2,11 +2,11 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Host
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
-import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.ConnectionFailureReason
@@ -31,7 +31,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * A name stands for every address it resolves to, and a connect that stops at the first one is a

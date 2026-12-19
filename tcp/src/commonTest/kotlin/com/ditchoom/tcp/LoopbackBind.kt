@@ -1,7 +1,10 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Port
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
@@ -9,9 +12,6 @@ import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import kotlinx.coroutines.flow.Flow
-import com.ditchoom.address.Backlog
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.IpAddress
 
 /**
  * The address a test's clients dial, and so the address its server binds.
@@ -46,6 +46,16 @@ internal suspend fun <R> TcpListener.Companion.bindLoopback(
 ): Outcome<R> = bindTcp(loopbackAt(port), config, backlog = backlogOf(backlog), block = block)
 
 /** [LOOPBACK_V4] on [port], 0 being a port the system gives. */
-internal fun loopbackAt(port: Int): BindTo = BindTo.at(IpAddress(LOOPBACK_V4), if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port)))
+internal fun loopbackAt(port: Int): BindTo =
+    BindTo.at(
+        IpAddress(LOOPBACK_V4),
+        if (port ==
+            0
+        ) {
+            LocalPort.Ephemeral
+        } else {
+            LocalPort.At(Port(port))
+        },
+    )
 
 internal fun backlogOf(backlog: Int): Backlog = if (backlog == 0) Backlog.OsDefault else Backlog.AtMost(backlog)

@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.IncomingStreams
 import com.ditchoom.quic.PeerVerification

@@ -1,12 +1,12 @@
 package com.ditchoom.quic.quiche.core
 
-import com.ditchoom.address.Dial
 import android.os.Bundle
 import android.os.Debug
 import android.os.Process
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked

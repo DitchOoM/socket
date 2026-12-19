@@ -1,12 +1,11 @@
 package com.ditchoom.http.json
 
-import com.ditchoom.http.Origin
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.http.Method
-import com.ditchoom.http.client.Authority
+import com.ditchoom.http.Origin
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpSettings
 import com.ditchoom.http.client.Route

@@ -4,8 +4,8 @@ package com.ditchoom.quic.quiche
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
-import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded

@@ -1,10 +1,10 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -48,7 +48,27 @@ class AppleUdpBindConformanceTests {
     private suspend fun bind(
         host: String?,
         port: Int = 0,
-    ): AddressedDatagramChannel = UdpSocket.bind((if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port))).let { local -> if (host == null) BindTo.anyAddress(local) else BindTo.at(IpAddress(host), local) }).also { opened.add(it) }
+    ): AddressedDatagramChannel =
+        UdpSocket
+            .bind(
+                (
+                    if (port ==
+                        0
+                    ) {
+                        LocalPort.Ephemeral
+                    } else {
+                        LocalPort.At(Port(port))
+                    }
+                ).let { local ->
+                    if (host ==
+                        null
+                    ) {
+                        BindTo.anyAddress(local)
+                    } else {
+                        BindTo.at(IpAddress(host), local)
+                    }
+                },
+            ).also { opened.add(it) }
 
     @Test
     fun wildcardBind_isNotStolenByALaterSpecificV4Bind() =

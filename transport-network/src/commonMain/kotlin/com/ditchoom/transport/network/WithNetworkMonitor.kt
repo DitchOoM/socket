@@ -11,7 +11,6 @@ import com.ditchoom.sansio.Redial
 import com.ditchoom.sansio.Watch
 import com.ditchoom.transport.RedialHints
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.address.Dial
 
 /**
  * This configuration, hearing the network while a session on it waits to dial again: the network worth trying or another

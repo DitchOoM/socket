@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.buffer.ByteCount
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.buffer.ByteCount
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
@@ -26,7 +26,6 @@ import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.endpointsOf
 import com.ditchoom.udp.AddressedDatagramChannel
-import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Loads the quiche binding of this platform, on the setup lane; the lane loads it once and keeps it. */

@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes

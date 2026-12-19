@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.transport.LocalAddress
 import com.ditchoom.testkit.walk.WalkPath
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.trace.TraceEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals

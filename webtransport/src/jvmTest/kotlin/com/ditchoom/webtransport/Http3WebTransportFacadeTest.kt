@@ -1,6 +1,6 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -8,6 +8,7 @@ import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Url
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.http.h3.webtransport.WebTransportStream
 import com.ditchoom.http.h3.webtransport.WebTransportUse
@@ -33,9 +34,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.LocalPort
-import com.ditchoom.http.Url
 
 /** The neutral facade over a real http3 server: [connectWebTransport] in its forms, the owner, and failures. */
 class Http3WebTransportFacadeTest {

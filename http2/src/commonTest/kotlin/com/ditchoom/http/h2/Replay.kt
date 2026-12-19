@@ -1,6 +1,5 @@
 package com.ditchoom.http.h2
 
-import com.ditchoom.address.Dial
 import com.ditchoom.http.Method
 import com.ditchoom.http.RequestContent
 

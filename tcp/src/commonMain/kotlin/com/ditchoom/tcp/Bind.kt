@@ -3,8 +3,8 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.BindTo
 import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionFailure
@@ -72,7 +72,11 @@ internal suspend fun ConnectionScope.bindOn(
             withContext(NonCancellable) { server.close() }
             return Outcome.failed(NotBound(at, (e as? ConnectionFailure)?.reason ?: ConnectionFailureReason.Unknown(e.toString())))
         }
-    if (config.reach === TransportConfig.Reach.Os) budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port().number))
+    if (config.reach ===
+        TransportConfig.Reach.Os
+    ) {
+        budget.onServerBind(config.descriptorLimit, config.watch, Where.Server(server.port().number))
+    }
     val listener = SocketServer(server, accepted, this, onThrow, config.watch, config.slowStep)
     val place = admit(listener)
     if (place == null) {

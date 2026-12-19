@@ -2,7 +2,6 @@
 
 package com.ditchoom.http.h3.client
 
-import com.ditchoom.transport.OpenTarget
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -97,6 +96,7 @@ import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OpenCall
 import com.ditchoom.transport.OpenKind
+import com.ditchoom.transport.OpenTarget
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
@@ -403,7 +403,9 @@ class Http3Connection private constructor(
         if (chain === Interceptors.None) return send(method, authority, path, scheme, headers, body)
         val open = RequestOpen(null) { send(method, authority, path, scheme, headers, body) }
         // A body written in pieces by a function cannot be known to be written twice: only a request that never left is sent again.
-        return open.unwrap(open.through(chain, OpenCall(OpenKind.Request, OpenTarget.Named("$method $authority$path"), ReplaySafety.Unsafe)))
+        return open.unwrap(
+            open.through(chain, OpenCall(OpenKind.Request, OpenTarget.Named("$method $authority$path"), ReplaySafety.Unsafe)),
+        )
     }
 
     private suspend fun send(

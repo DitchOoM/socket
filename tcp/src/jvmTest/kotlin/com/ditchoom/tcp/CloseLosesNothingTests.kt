@@ -126,8 +126,10 @@ class CloseLosesNothingTests {
                 val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
                 val client =
                     TcpConnection
-                        .connect(Dial("127.0.0.1", peer.port), TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
-                        .fold({ it }, { why -> error("no connection: $why") })
+                        .connect(
+                            Dial("127.0.0.1", peer.port),
+                            TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure),
+                        ).fold({ it }, { why -> error("no connection: $why") })
                 withTimeout(HANG_GUARD) { handshaking.await() }
                 withContext(Dispatchers.IO) {
                     peer.sendData(UNREAD)
@@ -247,8 +249,10 @@ class CloseLosesNothingTests {
                 val handshaking = async(Dispatchers.IO) { peer.accept().also { peer.handshake() } }
                 val client =
                     TcpConnection
-                        .connect(Dial("127.0.0.1", peer.port), TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure))
-                        .fold({ it }, { why -> error("no connection: $why") })
+                        .connect(
+                            Dial("127.0.0.1", peer.port),
+                            TransportConfig.Default.withConnectTimeout(HANG_GUARD).withTls(TlsConfig.Insecure),
+                        ).fold({ it }, { why -> error("no connection: $why") })
                 withTimeout(HANG_GUARD) { handshaking.await() }
                 val channel = (client as SeatTcpConnection).nioChannel
                 withContext(Dispatchers.IO) {

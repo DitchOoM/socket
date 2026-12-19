@@ -2,6 +2,12 @@
 
 package com.ditchoom.tcp.nio
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindAddress
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.Stack
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.ChannelLoopGroup
 import com.ditchoom.io.loop.Readiness
@@ -17,12 +23,6 @@ import com.ditchoom.tcp.handshakenFlow
 import com.ditchoom.tcp.internal.nio.util.aClose
 import com.ditchoom.tcp.internal.nio.util.bindEphemeralServerChannel
 import com.ditchoom.tcp.internal.nio.util.requirePortNotHeldElsewhere
-import com.ditchoom.address.Backlog
-import com.ditchoom.address.BindAddress
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.Port
-import com.ditchoom.address.Stack
 import com.ditchoom.tcp.internal.seat.SeatAcceptedTcpConnection
 import com.ditchoom.tcp.offTheAndroidMainThread
 import com.ditchoom.tcp.preparingAccepted
@@ -30,13 +30,13 @@ import com.ditchoom.tcp.wrapJvmException
 import com.ditchoom.transport.HandshakeRefused
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ListenerNotBound
-import com.ditchoom.transport.toInetSocketAddress
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.forAccepted
 import com.ditchoom.transport.heldUntilReturned
+import com.ditchoom.transport.toInetSocketAddress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -175,7 +175,12 @@ class SelectorTcpListener(
                     throw t
                 }
             },
-            refused = { accepted, failure -> config.watch.tell { HandshakeRefused(accepted.remotePort, failure, Where.Server(port().number)) } },
+            refused = {
+                accepted,
+                failure,
+                ->
+                config.watch.tell { HandshakeRefused(accepted.remotePort, failure, Where.Server(port().number)) }
+            },
         )
 
     /** An accepted channel and the peer's port, read before anything can close it. */

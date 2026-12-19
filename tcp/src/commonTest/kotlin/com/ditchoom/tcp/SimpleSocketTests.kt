@@ -1,8 +1,9 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Charset
 import com.ditchoom.buffer.Default
@@ -46,7 +47,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 class SimpleSocketTests {
     /**

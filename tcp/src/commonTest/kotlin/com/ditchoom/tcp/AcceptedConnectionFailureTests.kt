@@ -2,11 +2,11 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Dialed
-import com.ditchoom.address.Port
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Port
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.leakkit.leaked

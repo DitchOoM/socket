@@ -2,7 +2,6 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.pathKeyAt
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
@@ -18,9 +17,8 @@ import com.ditchoom.quic.quiche.core.conn.probing
 import com.ditchoom.quic.quiche.core.loop.RunningLoop
 import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
-import com.ditchoom.quic.quiche.toPathKey
+import com.ditchoom.quic.quiche.pathKeyAt
 import com.ditchoom.quic.tuning.UdpBatching
-import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 

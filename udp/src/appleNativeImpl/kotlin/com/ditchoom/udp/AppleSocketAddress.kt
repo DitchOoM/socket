@@ -118,8 +118,7 @@ internal class AppleEndpoint(
     fun toAddress(): AppleSocketAddress? = if (portNumber == 0) null else AppleSocketAddress(ip, Port(portNumber))
 
     /** What a bind to this endpoint asked: its address, on the port the system picks when [portNumber] is 0. */
-    fun asBindTo(): BindTo =
-        BindTo.at(ip, if (portNumber == 0) LocalPort.Ephemeral else LocalPort.At(Port(portNumber)))
+    fun asBindTo(): BindTo = BindTo.at(ip, if (portNumber == 0) LocalPort.Ephemeral else LocalPort.At(Port(portNumber)))
 
     /** Materialize into [storage] as BSD/Darwin network-order `sockaddr` bytes; return its length. [storage] is a channel-reused scratch. */
     fun writeSockaddr(storage: sockaddr_storage): socklen_t {

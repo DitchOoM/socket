@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.conn
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes

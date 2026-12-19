@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Deadline
@@ -65,7 +65,12 @@ class CoreLentChannelAllocationTests {
                         coroutineScope {
                             // The demultiplexer reads on the default dispatcher: this test's own thread blocks while it measures.
                             val demux = CoroutineScope(coroutineContext + Dispatchers.Default)
-                            val shared = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), bufferFactory = BufferPool.io).demultiplex(demux)
+                            val shared =
+                                UdpSocket
+                                    .bind(
+                                        BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                                        bufferFactory = BufferPool.io,
+                                    ).demultiplex(demux)
                             val loops = LoopSet(1, stack = testNetStack)
                             try {
                                 val client =

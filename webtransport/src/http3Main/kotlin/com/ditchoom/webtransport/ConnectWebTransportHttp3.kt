@@ -50,7 +50,8 @@ internal suspend fun ConnectionScope.dialOverHttp3(
 
 /** The one session on [this] connection to [target]; a connection that made none is closed, so it does not wait on its owner for nothing. */
 private suspend fun Http3Connection.sessionTo(url: Url.Https): Outcome<DialedWebTransport> {
-    val request = WebTransportRequest(authority = url.origin.authority.text, path = url.target.text, datagrams = WebTransportDatagramDelivery.Queued)
+    val request =
+        WebTransportRequest(authority = url.origin.authority.text, path = url.target.text, datagrams = WebTransportDatagramDelivery.Queued)
     return when (val connected = connectWebTransport(request)) {
         is WebTransportConnect.Established -> Outcome.ok(DialedWebTransport(NativeWebTransportSession(connected.value)) { close(it) })
         is WebTransportConnect.Refused -> notConnected(WebTransportRejected(connected.refusal.toNeutralFailure()))

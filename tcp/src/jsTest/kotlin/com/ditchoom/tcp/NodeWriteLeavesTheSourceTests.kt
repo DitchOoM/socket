@@ -48,7 +48,8 @@ class NodeWriteLeavesTheSourceTests {
             server.listen(port = 0, host = "127.0.0.1") { portReady.complete(server.address()!!.port) }
             val client =
                 TcpConnection
-                    .connect(Dial("localhost", portReady.await()),
+                    .connect(
+                        Dial("localhost", portReady.await()),
                         TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                     ).orReturn {
                         error("no connection: $it")

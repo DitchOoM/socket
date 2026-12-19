@@ -1,6 +1,6 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -30,8 +30,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.LocalPort
 
 /** The native facade carries a peer's stream reset code on the read, against a real http3 server. */
 class NativeWebTransportResetCodeTest {

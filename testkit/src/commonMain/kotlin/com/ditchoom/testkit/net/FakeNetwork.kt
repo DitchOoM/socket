@@ -8,10 +8,8 @@
 
 package com.ditchoom.testkit.net
 
-import com.ditchoom.transport.Unresolved
-import com.ditchoom.address.Host
 import com.ditchoom.address.Dialed
-import com.ditchoom.address.Dial as DialTo
+import com.ditchoom.address.Host
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.network.InternetAccess
@@ -37,6 +35,7 @@ import com.ditchoom.transport.SocketNetwork
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TransportConfig
+import com.ditchoom.transport.Unresolved
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -55,6 +54,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import com.ditchoom.address.Dial as DialTo
 
 /**
  * A whole network in one test: an app's client and its server run together with no real sockets and no wall-clock waits,

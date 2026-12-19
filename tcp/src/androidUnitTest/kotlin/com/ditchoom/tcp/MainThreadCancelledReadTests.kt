@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Dial
 import android.os.Looper
+import com.ditchoom.address.Dial
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
@@ -118,7 +118,8 @@ class MainThreadCancelledReadTests {
                 val server = startAlpnTlsServer(ServerAlpn.Absent)
                 val client =
                     TcpConnection
-                        .connect(Dial("127.0.0.1", server.port),
+                        .connect(
+                            Dial("127.0.0.1", server.port),
                             (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                         ).orReturn {
                             error("no connection: $it")
@@ -142,7 +143,8 @@ class MainThreadCancelledReadTests {
             val server = startAlpnTlsServer(ServerAlpn.Absent)
             val client =
                 TcpConnection
-                    .connect(Dial("127.0.0.1", server.port),
+                    .connect(
+                        Dial("127.0.0.1", server.port),
                         (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                     ).orReturn {
                         error("no connection: $it")

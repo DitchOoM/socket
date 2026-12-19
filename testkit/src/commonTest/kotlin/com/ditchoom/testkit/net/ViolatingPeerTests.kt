@@ -2,6 +2,7 @@
 
 package com.ditchoom.testkit.net
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -26,7 +27,6 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import com.ditchoom.address.Dial
 
 private fun text(value: String): ReadBuffer {
     val out = BufferFactory.Default.allocate(8.bytes)

@@ -3,10 +3,7 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.ExperimentalHttpApi
-import com.ditchoom.http.InvalidSyntax
-import com.ditchoom.http.SyntaxKind
 import com.ditchoom.http.h1.H1Settings
-import com.ditchoom.http.isHostValue
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.EvidenceLimits
 import com.ditchoom.sansio.ExperimentalSansIoApi

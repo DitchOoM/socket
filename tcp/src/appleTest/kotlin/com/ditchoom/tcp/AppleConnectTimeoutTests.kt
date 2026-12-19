@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Dialed
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.PlatformTcpListener
 import com.ditchoom.transport.SocketTimeoutException

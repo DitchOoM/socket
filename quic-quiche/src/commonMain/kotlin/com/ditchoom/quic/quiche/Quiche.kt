@@ -1,6 +1,7 @@
 package com.ditchoom.quic.quiche
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.QuicConnect
@@ -15,7 +16,6 @@ import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.udp.AddressedDatagramChannel
 import kotlin.time.Duration
-import com.ditchoom.address.Dial
 
 /**
  * QUIC over Cloudflare quiche, on jvm, android, linux, macOS and iOS. Pass it where the contract asks for an engine:

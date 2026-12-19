@@ -2,6 +2,9 @@
 
 package com.ditchoom.benchmark
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -48,9 +51,6 @@ import kotlinx.coroutines.yield
 import java.lang.management.ManagementFactory
 import java.net.InetAddress
 import kotlin.concurrent.thread
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.IpAddress
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))

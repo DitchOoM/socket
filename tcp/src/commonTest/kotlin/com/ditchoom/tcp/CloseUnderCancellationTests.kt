@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.readEach
 import com.ditchoom.outcome.End
 import com.ditchoom.outcome.orReturn
@@ -21,7 +22,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * A close finishes its own work whoever cancels around it, on every platform with TCP: the socket is released and the

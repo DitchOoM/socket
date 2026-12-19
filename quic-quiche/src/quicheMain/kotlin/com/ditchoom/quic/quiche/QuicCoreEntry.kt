@@ -1,8 +1,5 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.BufferFactory
-import com.ditchoom.io.Clocks
-import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -11,6 +8,9 @@ import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Stack
+import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.io.Clocks
+import com.ditchoom.quic.PinnedRadioUnavailableException
 import com.ditchoom.quic.QuicCloseException
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection

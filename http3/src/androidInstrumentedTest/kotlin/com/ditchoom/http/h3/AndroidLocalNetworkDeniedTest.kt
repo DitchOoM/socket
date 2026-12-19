@@ -4,6 +4,7 @@ package com.ditchoom.http.h3
 
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.network.AndroidLocalNetworkAccess
 import com.ditchoom.network.NetworkMonitor
@@ -30,7 +31,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
-import com.ditchoom.address.Dial
 
 /**
  * This module's test app targets the compile SDK and does not declare `ACCESS_LOCAL_NETWORK`, so on

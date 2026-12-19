@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.io.IoDsl
 import com.ditchoom.io.read
@@ -35,9 +36,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
 
 /**
  * `TcpConnection.connect` and `TcpListener.bind` in both forms, on every platform with TCP: the block closes what it was

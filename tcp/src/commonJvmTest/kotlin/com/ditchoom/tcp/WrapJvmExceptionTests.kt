@@ -1,9 +1,8 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.TimeoutContext
-import com.ditchoom.address.Host
-import com.ditchoom.address.Dialed
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.PlatformTcpListener
@@ -17,6 +16,7 @@ import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.SocketUnknownHostException
 import com.ditchoom.transport.TcpConnection
+import com.ditchoom.transport.TimeoutContext
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.readString
@@ -292,6 +292,11 @@ private fun SocketConnectionException.dialedHost(): String = dialed.dial.identit
 
 private fun SocketConnectionException.dialedPort(): Int = dialed.dial.primaryPort.number
 
-private fun SocketTimeoutException.dialedHost(): String = (context as TimeoutContext.Connect).dialed.dial.identity.toString()
+private fun SocketTimeoutException.dialedHost(): String =
+    (context as TimeoutContext.Connect)
+        .dialed.dial.identity
+        .toString()
 
-private fun SocketTimeoutException.dialedPort(): Int = (context as TimeoutContext.Connect).dialed.dial.primaryPort.number
+private fun SocketTimeoutException.dialedPort(): Int =
+    (context as TimeoutContext.Connect)
+        .dialed.dial.primaryPort.number

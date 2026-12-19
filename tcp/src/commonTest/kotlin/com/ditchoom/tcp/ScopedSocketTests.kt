@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.io.LinkFailures
 import com.ditchoom.io.read
 import com.ditchoom.io.readEach
@@ -31,7 +32,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /** The scoped verbs on real loopback connections, plain and TLS. Every platform with sockets (Node, not the browser). */
 class ScopedSocketTests {

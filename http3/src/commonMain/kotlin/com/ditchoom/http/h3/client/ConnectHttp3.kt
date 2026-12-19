@@ -7,6 +7,7 @@
 package com.ditchoom.http.h3.client
 
 import com.ditchoom.address.Dialed
+import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.Http3ErrorCode
 import com.ditchoom.http.h3.Http3TransportException
 import com.ditchoom.http.h3.QuicLink
@@ -41,8 +42,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
-import com.ditchoom.address.Dial
-import com.ditchoom.http.Origin
 
 /**
  * A client's options for HTTP/3: the server may open its control, QPACK and push streams, which are
@@ -119,7 +118,10 @@ suspend fun ConnectionScope.connectHttp3(
     webTransport: WebTransportUse = WebTransportUse.Off,
 ): Outcome<Http3Connection> =
     connectQuic(engine, origin.dial, H3, quicOptions.forHttp3Client(webTransport.transport()), config, onThrow)
-        .fold({ connection -> bootstrapped(connection, config, maxPushId, webTransport, Dialed.Target(origin.dial)) }, { Outcome.failed(it) })
+        .fold(
+            { connection -> bootstrapped(connection, config, maxPushId, webTransport, Dialed.Target(origin.dial)) },
+            { Outcome.failed(it) },
+        )
 
 /**
  * [connectHttp3] on this owner, then [block] with the connection as its receiver. When [block] ends the requests still in flight

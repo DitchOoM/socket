@@ -3,6 +3,7 @@ package com.ditchoom.http.h3
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
+import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.leakkit.leaked
@@ -25,7 +26,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.http.Origin
 
 /**
  * **QPACK eviction interop** against an INDEPENDENT HTTP/3 implementation (aioquic / lsqpack) running

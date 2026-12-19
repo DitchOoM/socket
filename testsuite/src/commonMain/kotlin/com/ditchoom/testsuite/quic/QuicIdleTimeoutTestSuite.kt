@@ -1,11 +1,12 @@
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Host
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Outcome
@@ -45,7 +46,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * Shared **idle-timeout** test suite, on the real clock and a real socket on every platform: an idle connection times

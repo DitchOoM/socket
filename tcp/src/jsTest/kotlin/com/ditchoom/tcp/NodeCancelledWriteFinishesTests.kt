@@ -56,7 +56,8 @@ class NodeCancelledWriteFinishesTests {
             val port = portReady.await()
             val client =
                 TcpConnection
-                    .connect(Dial("localhost", port),
+                    .connect(
+                        Dial("localhost", port),
                         TransportConfig.Default
                             .leaked()
                             .withWritePolicy(Deadline.UntilClosed)

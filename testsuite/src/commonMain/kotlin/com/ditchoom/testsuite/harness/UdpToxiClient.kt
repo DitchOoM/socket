@@ -1,12 +1,12 @@
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.address.Dial
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.fault.FaultScheduleCodec
 import com.ditchoom.transport.TransportConfig
 import kotlin.time.Duration.Companion.milliseconds
-import com.ditchoom.address.Dial
 
 /**
  * Control-plane client for the `udp-toxi` relay sidecar (RFC_UNIFIED_NETWORK_TEST_HARNESS.md §5, §11.1)

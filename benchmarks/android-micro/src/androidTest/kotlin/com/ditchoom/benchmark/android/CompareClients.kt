@@ -8,6 +8,7 @@
 package com.ditchoom.benchmark.android
 
 import android.content.Context
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -17,13 +18,13 @@ import com.ditchoom.buffer.pool.ByteSegments
 import com.ditchoom.http.FieldList
 import com.ditchoom.http.HttpVersion
 import com.ditchoom.http.Method
+import com.ditchoom.http.Origin
 import com.ditchoom.http.ReceivedHead
 import com.ditchoom.http.RequestContent
 import com.ditchoom.http.RequestHead
 import com.ditchoom.http.RequestTarget
 import com.ditchoom.http.ResponseEvents
 import com.ditchoom.http.Scheme
-import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
 import com.ditchoom.http.client.http
@@ -86,8 +87,6 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
-import com.ditchoom.http.Origin
 
 /** The protocol a comparison runs: both stacks speak the same one to the same server. */
 internal enum class Proto(

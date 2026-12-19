@@ -198,7 +198,10 @@ internal class StandbyRun(
                         pair.client.connection.dumpFlight(
                             com.ditchoom.transport.trace.TraceSink {
                                 if (it is com.ditchoom.transport.trace.TraceEvent.PathState) {
-                                    marks += "${it.phase}@${it.at.inWholeMilliseconds}:${it.local.orNull()?.port?.number ?: 0}"
+                                    marks += "${it.phase}@${it.at.inWholeMilliseconds}:${it.local
+                                        .orNull()
+                                        ?.port
+                                        ?.number ?: 0}"
                                 }
                             },
                         )

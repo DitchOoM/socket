@@ -2,8 +2,8 @@
 
 package com.ditchoom.http.h3.h3spec
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
 import com.ditchoom.http.h3.server.bindHttp3
 import com.ditchoom.quic.QuicOptions

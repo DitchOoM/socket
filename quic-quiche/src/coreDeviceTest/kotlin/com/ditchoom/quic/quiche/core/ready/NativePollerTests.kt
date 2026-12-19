@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.ready
 
-import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.loop.NextDue

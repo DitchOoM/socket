@@ -1,7 +1,7 @@
 package com.ditchoom.transport
 
-import com.ditchoom.address.HostParse
 import com.ditchoom.address.Host
+import com.ditchoom.address.HostParse
 import com.ditchoom.sansio.testkit.conformance.CaseId
 import com.ditchoom.sansio.testkit.conformance.ConformanceTable
 import com.ditchoom.sansio.testkit.conformance.LedgerSuite

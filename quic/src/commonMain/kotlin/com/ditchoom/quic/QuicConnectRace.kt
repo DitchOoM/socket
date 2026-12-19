@@ -16,8 +16,8 @@ import com.ditchoom.transport.SocketEvents
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.attemptLog
-import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.connectRace
+import com.ditchoom.transport.endpointsOf
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
@@ -62,7 +62,10 @@ import kotlinx.coroutines.isActive
             try {
                 attempt(only)
             } catch (e: Throwable) {
-                log.ended(slot, if (currentCoroutineContext().isActive) SocketEvents.lost(attemptFailure(e, slot.dialed)) else AttemptResult.Cancelled)
+                log.ended(
+                    slot,
+                    if (currentCoroutineContext().isActive) SocketEvents.lost(attemptFailure(e, slot.dialed)) else AttemptResult.Cancelled,
+                )
                 throw e
             }
         log.ended(slot, AttemptResult.Won)

@@ -2,11 +2,11 @@
 
 package com.ditchoom.tcp.retained
 
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.BindTo
 import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpListener
@@ -200,7 +200,10 @@ class RetainedMemoryTest {
             } else {
                 TransportConfig.Default.leaked()
             }
-        val server = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config, Backlog.AtMost(4096)).orReturn { fail("not bound: $it") }
+        val server =
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), config, Backlog.AtMost(4096)).orReturn {
+                fail("not bound: $it")
+            }
         val serving =
             scope.launch {
                 server.serve {

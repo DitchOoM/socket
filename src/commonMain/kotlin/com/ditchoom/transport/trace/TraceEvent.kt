@@ -2,10 +2,10 @@
 
 package com.ditchoom.transport.trace
 
-import com.ditchoom.transport.ExperimentalDatagramApi
-import com.ditchoom.transport.LocalAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.ByteCount
+import com.ditchoom.transport.ExperimentalDatagramApi
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.transport.trace.net.TracedCapability
 import com.ditchoom.transport.trace.net.TracedNetworkState
 import com.ditchoom.transport.trace.osnet.OsNetworkFacts

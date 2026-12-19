@@ -2,10 +2,11 @@
 
 package com.ditchoom.tcp.bench
 
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.BindTo
 import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
@@ -38,7 +39,6 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * The TLS server's cost, one cell of the 2x2 per run: `server(ours|jsse) client(ours|jsse) rounds`. Not a test: a `main`

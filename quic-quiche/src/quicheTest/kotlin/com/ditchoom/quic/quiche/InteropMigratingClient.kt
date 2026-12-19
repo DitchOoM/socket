@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Dial
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.address.Dial
 import com.ditchoom.quic.describe
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.quiche.core.edge.CoreClient
@@ -34,7 +34,13 @@ internal suspend fun InteropHost.downloadAllMigrating(
     val capture = connectionCapture()
     try {
         val client =
-            connectCoreClient(endpoint.ip.toString(), endpoint.port.number, peer.identity.certificateHost, capture.options(options), CONNECT_TIMEOUT)
+            connectCoreClient(
+                endpoint.ip.toString(),
+                endpoint.port.number,
+                peer.identity.certificateHost,
+                capture.options(options),
+                CONNECT_TIMEOUT,
+            )
         client.connection.public().asBlock { connection -> transferMoving(client, connection, urls, downloads) }
     } catch (failure: Exception) {
         capture.keep()

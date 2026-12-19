@@ -3,8 +3,8 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.Dial
-import com.ditchoom.address.Port
 import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
 import com.ditchoom.udp.nw.nw_udp_create
 import kotlinx.coroutines.delay

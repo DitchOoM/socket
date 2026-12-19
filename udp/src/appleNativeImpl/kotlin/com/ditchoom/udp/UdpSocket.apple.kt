@@ -10,8 +10,8 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
-import com.ditchoom.address.Stack
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
@@ -86,7 +86,13 @@ actual object UdpSocket {
                 when (wanted.stack) {
                     Stack.Dual -> bindDualStackWildcard(number, receiveBufferSize, bufferFactory) { wildcardPortOwnedForIpv4(it) }
                     Stack.V4Only -> bindSocket(AppleEndpoint(IpAddress.V4(0), number), Sockopt.Plain, receiveBufferSize, bufferFactory)
-                    Stack.V6Only -> bindSocket(AppleEndpoint(IpAddress.V6(0L, 0L), number), Sockopt.V6Only, receiveBufferSize, bufferFactory)
+                    Stack.V6Only ->
+                        bindSocket(
+                            AppleEndpoint(IpAddress.V6(0L, 0L), number),
+                            Sockopt.V6Only,
+                            receiveBufferSize,
+                            bufferFactory,
+                        )
                 }
             is BindAddress.Loopback -> {
                 val loopback = if (wanted.family == IpFamily.V4) IpAddress.LoopbackV4 else IpAddress.LoopbackV6
@@ -122,7 +128,12 @@ actual object UdpSocket {
     ): AddressedDatagramChannel {
         repeat(if (localPort == 0) MAX_WILDCARD_BIND_ATTEMPTS - 1 else 0) {
             try {
-                return bindSocket(AppleEndpoint(IpAddress.V6(0L, 0L), ipv4Port(localPort)), Sockopt.DualStack, receiveBufferSize, bufferFactory)
+                return bindSocket(
+                    AppleEndpoint(IpAddress.V6(0L, 0L), ipv4Port(localPort)),
+                    Sockopt.DualStack,
+                    receiveBufferSize,
+                    bufferFactory,
+                )
             } catch (e: UdpBindException) {
                 if (e.error !is UdpBindError.AddressInUse) throw e
             }

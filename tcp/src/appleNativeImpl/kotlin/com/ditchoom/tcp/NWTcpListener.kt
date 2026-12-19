@@ -1,5 +1,9 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.nw_helper_create_listener
 import com.ditchoom.tcp.nwhelpers.nw_helper_listen_port_probe
@@ -11,10 +15,6 @@ import com.ditchoom.tcp.nwhelpers.nw_helper_listener_start
 import com.ditchoom.tcp.nwhelpers.nw_helper_remote_port
 import com.ditchoom.tcp.nwhelpers.nw_helper_set_state_handler
 import com.ditchoom.tcp.nwhelpers.nw_helper_start
-import com.ditchoom.address.Backlog
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.Port
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.ListenerNotBound
 import com.ditchoom.transport.PlatformTcpListener
@@ -255,8 +255,7 @@ internal class NWTcpListener(
 
     override fun isListening(): Boolean = listenerReady
 
-    override fun port(): Port =
-        listener?.let { Port(nw_helper_listener_port(it).toInt()) } ?: throw ListenerNotBound()
+    override fun port(): Port = listener?.let { Port(nw_helper_listener_port(it).toInt()) } ?: throw ListenerNotBound()
 
     override suspend fun close() {
         val channel = acceptChannel

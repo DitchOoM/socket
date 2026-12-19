@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -47,7 +48,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * What a TCP connect, its end and a server's handler tell the observer of their config, in order, on every platform: a

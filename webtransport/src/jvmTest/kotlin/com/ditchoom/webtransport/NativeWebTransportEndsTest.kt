@@ -1,6 +1,6 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -29,8 +29,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.LocalPort
 
 /** How the native facade reports how a stream and a session ended, against a real http3 server. */
 class NativeWebTransportEndsTest {

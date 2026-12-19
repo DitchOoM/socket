@@ -2,8 +2,9 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Sni
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
+import com.ditchoom.address.Sni
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
@@ -28,7 +29,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * A TLS client dialling an IP literal: it sends no SNI (RFC 6066 section 3 allows a DNS name only, and a JSSE server answers
@@ -65,8 +65,6 @@ class IpLiteralTlsTests {
         assertEquals("127.0.0.1", Host("127.0.0.1").certificateHost)
         assertEquals("localhost", Host("localhost").certificateHost)
         assertEquals("example.com", Host("example.com").certificateHost)
-        
-        
     }
 
     @Test

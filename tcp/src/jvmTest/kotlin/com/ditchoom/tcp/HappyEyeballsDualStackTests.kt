@@ -2,10 +2,11 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
@@ -28,7 +29,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.address.Dial
 
 /**
  * RFC 8305 section 5 against real sockets, once, in both directions on one dual-stack loopback: the first family of the

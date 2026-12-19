@@ -2,9 +2,9 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.leakkit.leakedMemory
@@ -57,7 +57,12 @@ class CoreLentPeerTests {
     fun aStrangersDatagramIsDroppedAndCountedAndAMoveIsRefusedTyped() =
         recordedBlocking {
             val (listener, handlers) = echoingOwnedListener()
-            val shared = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory()).demultiplex(this)
+            val shared =
+                UdpSocket
+                    .bind(
+                        BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral),
+                        bufferFactory = leakedMemory(),
+                    ).demultiplex(this)
             val stranger = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
             val loops = LoopSet(1, stack = testNetStack)
             try {

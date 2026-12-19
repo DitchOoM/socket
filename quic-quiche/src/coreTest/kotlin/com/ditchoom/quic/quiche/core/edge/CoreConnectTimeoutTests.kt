@@ -1,11 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.candidatesDial
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Deadline
 import com.ditchoom.leakkit.leaked
@@ -21,6 +20,7 @@ import com.ditchoom.quic.QuicStream
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openStream
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.read
@@ -97,7 +97,12 @@ class CoreConnectTimeoutTests {
     @Test
     fun aReadBoundBeyondTheClocksRangeWaitsForTheBytes() =
         recordedBlocking {
-            serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), platformTlsConfig(), options, memory = leakedMemory()) { listener ->
+            serveQuicOnCore(
+                BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                platformTlsConfig(),
+                options,
+                memory = leakedMemory(),
+            ) { listener ->
                 val serving =
                     launch {
                         listener.serve {

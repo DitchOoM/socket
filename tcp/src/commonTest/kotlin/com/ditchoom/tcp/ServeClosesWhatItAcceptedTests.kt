@@ -2,9 +2,9 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Port
 import com.ditchoom.testkit.FakeTcpConnection
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.PlatformTcpListener

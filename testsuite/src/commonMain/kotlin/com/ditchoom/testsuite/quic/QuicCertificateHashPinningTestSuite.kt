@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.quic
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -32,7 +33,6 @@ import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * Shared **W3C `serverCertificateHashes` leaf-hash pinning + certificate-constraint** test suite. Exercises the full

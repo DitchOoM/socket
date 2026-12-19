@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.address.Dial
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText

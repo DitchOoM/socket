@@ -2,9 +2,9 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.address.Host
-import com.ditchoom.address.Dial
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -17,8 +17,7 @@ actual suspend fun UdpSocket.connect(
     receiveBufferSize: ByteCount,
     bufferFactory: BufferFactory,
     requiredInterface: NwRequiredInterface,
-): ConnectedDatagramChannel =
-    connectRequiring(to, receiveBufferSize, bufferFactory, requiredInterface, NwConnectTrace())
+): ConnectedDatagramChannel = connectRequiring(to, receiveBufferSize, bufferFactory, requiredInterface, NwConnectTrace())
 
 /** The required-interface connect with the caller's [trace], so a test can read the timeline of a connect that succeeded slowly. */
 internal suspend fun UdpSocket.connectRequiring(

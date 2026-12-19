@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.transport.ApplicationProtocol
 import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.HostnameCheck

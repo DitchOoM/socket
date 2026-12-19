@@ -2,6 +2,7 @@
 
 package com.ditchoom.http.h3.server
 
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.Http3ReplaySafety
@@ -36,9 +37,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.Port
 
 /**
  * A bound HTTP/3 server, from [bindHttp3]. It answers every request on every connection with the `onRequest` it was bound with,

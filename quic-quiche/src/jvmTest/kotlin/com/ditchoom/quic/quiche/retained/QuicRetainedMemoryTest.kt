@@ -1,8 +1,8 @@
 package com.ditchoom.quic.quiche.retained
 
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
-import com.ditchoom.address.BindTo
 import com.ditchoom.quic.IdleTimeout
 import com.ditchoom.quic.PeerVerification
 import com.ditchoom.quic.QuicConnection

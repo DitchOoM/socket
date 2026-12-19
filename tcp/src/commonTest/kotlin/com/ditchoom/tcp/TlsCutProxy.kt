@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.Dial
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer

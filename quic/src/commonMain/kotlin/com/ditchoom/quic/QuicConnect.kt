@@ -3,6 +3,9 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseAsker
@@ -42,9 +45,6 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.Dialed
 
 // QUIC opens on an owner (`ConnectionScope`): `connectQuic` and `bindQuic`, each in three forms. The plain form answers the
 // connection or the listener, which ends with the owner (or at once through its own `close(how)`); the block form on the owner

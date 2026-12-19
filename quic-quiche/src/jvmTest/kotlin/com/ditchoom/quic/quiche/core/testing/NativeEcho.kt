@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.testing
 
-import com.ditchoom.address.Dial
 import com.ditchoom.io.loop.SocketRef
 import com.ditchoom.io.loop.pool.FixedPool
 import com.ditchoom.quic.quiche.ReplySource

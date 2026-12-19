@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.read
 import com.ditchoom.io.write
@@ -30,7 +31,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /** A connection's pulled counters ([TcpConnection.stats]) on every platform with sockets: while it lives, after it ended, and unobserved. */
 class TcpStatsTests {

@@ -2,11 +2,13 @@
 
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.Port
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.Utf8
@@ -80,8 +82,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
 
 /**
  * Shared QUIC server test suite, on the public `QuicListener.bind` / `QuicConnection.connect` entry points. Each platform extends this
@@ -407,7 +407,11 @@ abstract class QuicServerTestSuite {
 
                         // The port is still shared: a non-QUIC datagram addressed to it reaches the media branch rather
                         // than being swallowed by the QUIC connection that was on the same port.
-                        val prober = UdpSocket.connect(Dial("127.0.0.1", mux.localAddress.port.number), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+                        val prober =
+                            UdpSocket.connect(
+                                Dial("127.0.0.1", mux.localAddress.port.number),
+                                BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                            )
                         try {
                             prober.send(stunProbe())
                             assertEquals(

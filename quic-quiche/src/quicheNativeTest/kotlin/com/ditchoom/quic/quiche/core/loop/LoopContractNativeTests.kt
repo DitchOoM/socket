@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.loop
 
-import com.ditchoom.address.Dial
 import com.ditchoom.io.loop.PollHandle
 import com.ditchoom.io.loop.Poller
 import com.ditchoom.io.loop.SocketRef

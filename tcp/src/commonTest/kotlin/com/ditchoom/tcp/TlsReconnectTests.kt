@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
@@ -19,7 +20,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * Reconnecting to a TLS server resumes the session, and only to the same port under the same trust: resuming skips the

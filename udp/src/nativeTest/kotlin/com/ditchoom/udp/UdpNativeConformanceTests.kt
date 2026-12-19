@@ -1,11 +1,11 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.Dial
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.Host
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
@@ -44,7 +44,10 @@ class UdpNativeConformanceTests {
         opened.clear()
     }
 
-    private suspend fun bind(): AddressedDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also { opened.add(it) }
+    private suspend fun bind(): AddressedDatagramChannel =
+        UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also {
+            opened.add(it)
+        }
 
     // Per-mode addr(): the addressed refinement's localAddress is plainly non-null; the connected
     // refinement's is the typed maybe-known LocalAddress (known here — every test binds loopback).
@@ -118,7 +121,14 @@ class UdpNativeConformanceTests {
     fun connectedSendUsesFixedPeerBothDirections() =
         udpTest {
             val server = bind()
-            val client = UdpSocket.connect(Dial.HostPort(Host("127.0.0.1"), server.addr().port), BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also { opened.add(it) }
+            val client =
+                UdpSocket
+                    .connect(
+                        Dial.HostPort(Host("127.0.0.1"), server.addr().port),
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                    ).also {
+                        opened.add(it)
+                    }
             client.send(payload("ping")) // connected: no destination parameter — targets the fixed peer (server)
             val atServer = assertIs<DatagramReadResult.Received>(server.recv()).datagram
             assertEquals("ping", atServer.payload.readByteArray(atServer.payload.remaining()).decodeToString())

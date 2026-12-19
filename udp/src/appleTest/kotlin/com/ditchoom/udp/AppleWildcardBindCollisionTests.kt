@@ -1,9 +1,9 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -135,7 +135,10 @@ class AppleWildcardBindCollisionTests {
             val holder = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also { opened += it }
             val port = holder.localAddress.port.number
 
-            val refused = runCatching { UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.At(Port(port)))).also { opened += it } }.exceptionOrNull()
+            val refused =
+                runCatching {
+                    UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.At(Port(port)))).also { opened += it }
+                }.exceptionOrNull()
 
             val bindFailure = assertIs<UdpBindException>(refused, "a refused bind must be typed; got $refused")
             assertEquals(UdpBindError.AddressInUse(EADDRINUSE), bindFailure.error)
@@ -146,7 +149,13 @@ class AppleWildcardBindCollisionTests {
     fun aBindToAnAddressThisHostDoesNotHaveReportsLocalAddressUnavailable() =
         runBlocking {
             // 192.0.2.0/24 is TEST-NET-1 (RFC 5737): never assigned to a host.
-            val refused = runCatching { UdpSocket.bind(BindTo.at(IpAddress("192.0.2.1"), LocalPort.Ephemeral)).also { opened += it } }.exceptionOrNull()
+            val refused =
+                runCatching {
+                    UdpSocket
+                        .bind(
+                            BindTo.at(IpAddress("192.0.2.1"), LocalPort.Ephemeral),
+                        ).also { opened += it }
+                }.exceptionOrNull()
 
             val bindFailure = assertIs<UdpBindException>(refused, "a refused bind must be typed; got $refused")
             assertEquals(UdpBindError.LocalAddressUnavailable(EADDRNOTAVAIL), bindFailure.error)

@@ -1,9 +1,9 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Host
-import com.ditchoom.address.Dialed
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.io.LocalStall
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityPlain
 import com.ditchoom.tcp.nwhelpers.ConnectionSecurityTlsChainAndName
@@ -32,8 +32,8 @@ import com.ditchoom.transport.TlsResumption
 import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.agreedOn
-import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.connectRace
+import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.noneAgreed
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.withTimeoutOrNull

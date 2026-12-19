@@ -1,7 +1,9 @@
 package com.ditchoom.testsuite.controller
 
-import com.ditchoom.address.Port
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.Charset
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.bindTcp
@@ -10,8 +12,6 @@ import com.ditchoom.transport.TcpConnection
 import com.ditchoom.transport.writeString
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.IpAddress
 
 /**
  * W6 harness control-plane controller (RFC_DETERMINISTIC_SIMULATION §7).

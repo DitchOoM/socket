@@ -2,6 +2,8 @@
 
 package com.ditchoom.transport
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -12,8 +14,6 @@ import com.ditchoom.sansio.call.CallResult
 import com.ditchoom.sansio.call.Interceptors
 import com.ditchoom.sansio.call.Repeat
 import com.ditchoom.sansio.call.ReplaySafety
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
 import com.ditchoom.sansio.call.Resume
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi

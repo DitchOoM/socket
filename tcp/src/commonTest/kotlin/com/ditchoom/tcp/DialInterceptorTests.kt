@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -57,7 +58,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * `TransportConfig.withInterceptor` on a TCP dial: the interceptor wraps the dial, once per dial and never per read or
@@ -201,7 +201,8 @@ class DialInterceptorTests {
             val plain =
                 TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT), TransportConfig.Default.leaked().withConnectTimeout(2.seconds))
             val retried =
-                TcpConnection.connect(Dial(LOOPBACK_V4, REFUSED_PORT),
+                TcpConnection.connect(
+                    Dial(LOOPBACK_V4, REFUSED_PORT),
                     TransportConfig.Default
                         .leaked()
                         .withConnectTimeout(2.seconds)

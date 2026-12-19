@@ -2,7 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
 import com.ditchoom.buffer.bytes
@@ -63,10 +67,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.Port
 
 /**
  * TCP and TLS on an owner. One test per rule. The ones on real loopback sockets wait for events (a connection accepted, a read's
@@ -157,11 +157,15 @@ class TcpOwnerTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val owner = owner()
-            val server = owner.bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), TransportConfig.Default.leaked()).orReturn { fail("not bound: $it") }
+            val server =
+                owner.bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), TransportConfig.Default.leaked()).orReturn {
+                    fail("not bound: $it")
+                }
             val serving = launch(Dispatchers.Default) { server.serve { throw IllegalStateException("the handler's own") } }
             val peer =
                 TcpConnection
-                    .connect(Dial(LOOPBACK_V4, server.port),
+                    .connect(
+                        Dial(LOOPBACK_V4, server.port),
                         TransportConfig.Default.leaked(),
                     ).orReturn { fail("not connected: $it") }
             val end = endOf(peer)
@@ -204,14 +208,18 @@ class TcpOwnerTests {
         runTestNoTimeSkipping {
             if (!tcp()) return@runTestNoTimeSkipping
             val owner = owner()
-            val server = owner.bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), TransportConfig.Default.leaked()).orReturn { fail("not bound: $it") }
+            val server =
+                owner.bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), TransportConfig.Default.leaked()).orReturn {
+                    fail("not bound: $it")
+                }
             val serving =
                 launch(Dispatchers.Default) {
                     server.serve(group = { owner.group(onThrow = OnThrow.Finish) }) { throw IllegalStateException("the handler's own") }
                 }
             val peer =
                 TcpConnection
-                    .connect(Dial(LOOPBACK_V4, server.port),
+                    .connect(
+                        Dial(LOOPBACK_V4, server.port),
                         TransportConfig.Default.leaked(),
                     ).orReturn { fail("not connected: $it") }
             assertEquals(End.PeerFinished, endOf(peer), "Finish closes gracefully")
@@ -249,7 +257,11 @@ class TcpOwnerTests {
     // ---- TLS -------------------------------------------------------------------------------------------------------
 
     private suspend fun CoroutineScope.tlsPairOn(owner: ConnectionScope): Pair? {
-        val bound = owner.bindTcp(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), TransportConfig.Default.leaked().withServerTls(testServerTls()))
+        val bound =
+            owner.bindTcp(
+                BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral),
+                TransportConfig.Default.leaked().withServerTls(testServerTls()),
+            )
         val server =
             bound.fold({ it }, { why ->
                 val reason = (why as? NotBound)?.why

@@ -1,11 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.candidatesDial
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -28,6 +27,7 @@ import com.ditchoom.quic.SendEnd
 import com.ditchoom.quic.StreamWrite
 import com.ditchoom.quic.getOrElse
 import com.ditchoom.quic.handleStreams
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
@@ -177,7 +177,13 @@ class CoreConnectionEndContractTests {
         block: suspend (QuicListener) -> Unit,
     ) {
         assertIs<QuicServe.Serving<Unit>>(
-            serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), platformTlsConfig(), options, block = block, memory = leakedMemory()),
+            serveQuicOnCore(
+                BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                platformTlsConfig(),
+                options,
+                block = block,
+                memory = leakedMemory(),
+            ),
         )
     }
 

@@ -1,8 +1,8 @@
 package com.ditchoom.transport
 
-import com.ditchoom.address.Host
-import com.ditchoom.address.Dialed
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
 import com.ditchoom.io.LocalStall
 import kotlin.test.Test
 import kotlin.test.assertEquals

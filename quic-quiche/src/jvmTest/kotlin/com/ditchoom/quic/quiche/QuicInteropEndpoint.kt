@@ -1,9 +1,9 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
@@ -202,7 +202,12 @@ private fun runServer(
         val serving =
             async {
                 val served =
-                    serveQuicOnCore(BindTo.at(IpAddress(DUAL_STACK), LocalPort.At(Port(port))), tls, options, memory = leakedMemory()) { listener ->
+                    serveQuicOnCore(
+                        BindTo.at(IpAddress(DUAL_STACK), LocalPort.At(Port(port))),
+                        tls,
+                        options,
+                        memory = leakedMemory(),
+                    ) { listener ->
                         println("READY port=${listener.port} test=$test streams=$streams")
                         System.out.flush()
                         listener.serve {

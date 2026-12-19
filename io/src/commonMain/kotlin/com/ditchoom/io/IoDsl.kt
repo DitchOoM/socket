@@ -1,7 +1,5 @@
 package com.ditchoom.io
 
-import com.ditchoom.address.Dial
-
 /**
  * Marks the receiver of a handle's block: a connection (`connectTcp { }`, `serve { }`, `QuicConnection.connect { }`),
  * a stream (`openStream { }`), a file scope (`fs.read(path) { }`). Inside a nested block, the outer handle's members are

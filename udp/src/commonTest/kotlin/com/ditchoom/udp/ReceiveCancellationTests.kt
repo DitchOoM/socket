@@ -2,11 +2,11 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.Host
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
@@ -38,7 +38,11 @@ class ReceiveCancellationTests {
     fun aParkedReceiveEndsWhenItsCoroutineIsCancelled() =
         runTest {
             withContext(Dispatchers.Default) {
-                val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = BufferFactory.deterministic())
+                val socket =
+                    UdpSocket.bind(
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                        bufferFactory = BufferFactory.deterministic(),
+                    )
                 try {
                     val parked = async(start = CoroutineStart.DEFAULT) { socket.receive() }
                     // Long enough that the receive is inside the platform's wait; the other ordering is
@@ -49,7 +53,11 @@ class ReceiveCancellationTests {
                     assertTrue(ended != null, "a cancelled receive on an open socket was still parked 2s later")
                     assertTrue(socket.isOpen, "cancelling a receive must not close the socket")
 
-                    val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), bufferFactory = BufferFactory.deterministic())
+                    val sender =
+                        UdpSocket.bind(
+                            BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                            bufferFactory = BufferFactory.deterministic(),
+                        )
                     try {
                         val payload = BufferFactory.deterministic().allocate(4.bytes)
                         payload.writeInt(0x51554943)

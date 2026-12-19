@@ -2,12 +2,12 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Sni
-import com.ditchoom.address.Host
-import com.ditchoom.address.Dialed
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Sni
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -52,9 +52,9 @@ import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.askedClose
-import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
+import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.io.OrderedWrites
 import com.ditchoom.transport.noneAgreed
 import kotlinx.coroutines.CoroutineScope
@@ -563,7 +563,13 @@ internal class NodeTcpConnection internal constructor(
                 // Read with no suspension before the connect: both then see one trust.
                 val sessions = tls?.let { NodeSessions(trust.sessions(rejectUnauthorized), TlsPeer.of(to.identity, to.primaryPort, it)) }
                 sessions?.offerOn(options)
-                connect(useTls, options, config.connectTimeout, tls?.applicationProtocols.orEmpty(), endpoint.dialedFor(to)) { sessions?.keepFrom(it) }
+                connect(
+                    useTls,
+                    options,
+                    config.connectTimeout,
+                    tls?.applicationProtocols.orEmpty(),
+                    endpoint.dialedFor(to),
+                ) { sessions?.keepFrom(it) }
                     .also { sessions?.handshakeDone(it) }
             }
         if (tls != null) {

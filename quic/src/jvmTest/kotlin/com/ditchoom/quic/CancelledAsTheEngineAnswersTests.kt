@@ -1,10 +1,11 @@
 package com.ditchoom.quic
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Host
-import com.ditchoom.address.Dial
-import com.ditchoom.address.IpAddress
 import com.ditchoom.quic.trust.PeerCertificateSupport
 import com.ditchoom.sansio.Observer
 import com.ditchoom.testkit.flight.recordedTest
@@ -18,8 +19,6 @@ import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.LocalPort
 
 /** A connect or bind cancelled as the engine answers closes what it was given: the caller never gets it, so nobody else could. */
 class CancelledAsTheEngineAnswersTests {
@@ -75,11 +74,22 @@ class CancelledAsTheEngineAnswersTests {
     @Test
     fun aConnectClosesItsConnection() =
         cancelled { engine ->
-            connectionScope { connectQuic(engine, Dial.Endpoints(PEER, emptyList(), Host("example.test")), ALPN, QuicOptions.Default, observed) }
+            connectionScope {
+                connectQuic(
+                    engine,
+                    Dial.Endpoints(PEER, emptyList(), Host("example.test")),
+                    ALPN,
+                    QuicOptions.Default,
+                    observed,
+                )
+            }
         }
 
     @Test
-    fun aBindClosesItsListener() = cancelled { engine -> connectionScope { bindQuic(engine, BindTo.Ephemeral, ALPN, TLS, config = observed) } }
+    fun aBindClosesItsListener() =
+        cancelled { engine ->
+            connectionScope { bindQuic(engine, BindTo.Ephemeral, ALPN, TLS, config = observed) }
+        }
 
     private companion object {
         val ALPN = Alpn("test")

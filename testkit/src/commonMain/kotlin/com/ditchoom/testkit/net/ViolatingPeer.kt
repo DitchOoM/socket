@@ -2,8 +2,8 @@
 
 package com.ditchoom.testkit.net
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.readEach
 import com.ditchoom.io.write

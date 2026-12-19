@@ -2,9 +2,11 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Port
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicRejected
@@ -20,9 +22,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.fail
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
 
 /** JS has no QUIC: every entry point is refused with [QuicRefusal.Platform.NoQuic], typed, before anything opens. */
 class JsQuicRefusalTests {

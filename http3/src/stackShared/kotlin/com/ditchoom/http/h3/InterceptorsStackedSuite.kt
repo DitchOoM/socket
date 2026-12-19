@@ -8,14 +8,15 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.MiB
 import com.ditchoom.http.Method
-import com.ditchoom.http.client.Authority
+import com.ditchoom.http.Origin
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.HttpBindingApi
 import com.ditchoom.http.client.HttpSettings
@@ -84,8 +85,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
-import com.ditchoom.http.Origin
 
 /**
  * `TransportConfig.withInterceptor` on every QUIC-borne entry point, over real loopback QUIC: the QUIC dial, a stream open, an
@@ -317,7 +316,10 @@ abstract class InterceptorsStackedSuite : Http3LoopbackHarness() {
 
     /** A TCP server that reads one HTTP/1.1 request head and answers `ok`. */
     private suspend fun <T> withHttp1Server(block: suspend (port: Int) -> T): T {
-        val server = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn { fail("not bound: $it") }
+        val server =
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn {
+                fail("not bound: $it")
+            }
         try {
             return coroutineScope {
                 val serving =

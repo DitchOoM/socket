@@ -2,11 +2,10 @@
 
 package com.ditchoom.tcp.bench
 
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.Dial
 import com.ditchoom.address.BindTo
-import com.ditchoom.address.Backlog
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -100,7 +99,12 @@ private suspend fun bulk(
             peer.close()
         }
     }
-    val client = TcpConnection.connect(Dial(host, server.port()), observed(TransportConfig.Default)).orReturn { error("no connection: $it") }
+    val client =
+        TcpConnection
+            .connect(
+                Dial(host, server.port()),
+                observed(TransportConfig.Default),
+            ).orReturn { error("no connection: $it") }
     val total = mib.toLong() shl 20
     var got = 0L
     var reads = 0L

@@ -2,11 +2,11 @@
 
 package com.ditchoom.http.client
 
-import com.ditchoom.http.Origin
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.Method
+import com.ditchoom.http.Origin
 import com.ditchoom.http.RequestUnfinished
 import com.ditchoom.http.checkField
 import com.ditchoom.outcome.EvidenceBudget
@@ -26,7 +26,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.incrementAndFetch
-import com.ditchoom.address.Dial
 
 /**
  * Marks what only generated code calls: the staged exchange a generated method drives. An application calls the

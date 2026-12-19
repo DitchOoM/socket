@@ -1,8 +1,9 @@
 package com.ditchoom.quic.quiche.retained
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
-import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.io.Deadline
@@ -27,7 +28,6 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /** The QUIC clients of a server-side retained-memory case, in a JVM of its own: `<port>` as the argument, then a connection count per stdin line; prints `DONE <total>`. Dies with its parent. */
 internal object QuicRetainedPeer {
@@ -73,7 +73,11 @@ internal object QuicRetainedPeer {
                 idleTimeout = IdleTimeout.After(30.minutes),
             )
         recordedBlocking {
-            serveQuic(QuicTlsConfig(certChainPath = certificate, privKeyPath = key), options, BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) { listener ->
+            serveQuic(
+                QuicTlsConfig(certChainPath = certificate, privKeyPath = key),
+                options,
+                BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+            ) { listener ->
                 println("READY port=${listener.port}")
                 System.out.flush()
                 listener.serve { echoConnection(this) }
@@ -119,7 +123,12 @@ internal suspend fun connectEchoedWith(
 ): QuicConnection {
     val connection: QuicConnection =
         if (factory == null) {
-            connectQuic(Dial("127.0.0.1", port), retainedClientOptions, transport, timeout = 60.seconds).getOrElse { error("no connection: $it") }
+            connectQuic(
+                Dial("127.0.0.1", port),
+                retainedClientOptions,
+                transport,
+                timeout = 60.seconds,
+            ).getOrElse { error("no connection: $it") }
         } else {
             com.ditchoom.quic.quiche.core.edge
                 .connectOnTheCore(

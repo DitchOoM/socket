@@ -2,9 +2,8 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.address.Host
 import com.ditchoom.address.Dialed
-import com.ditchoom.address.Dial as DialTo
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.sansio.DrainStart
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -32,6 +31,7 @@ import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import com.ditchoom.address.Dial as DialTo
 
 /** How one address answers a dial. */
 internal sealed interface Dial {

@@ -296,7 +296,6 @@ internal class LinkEnd(
     }
 }
 
-
 /** For modules above: the one value an event's constructor makes that is this module's. */
 @InternalSocketApi
 object SocketEvents {

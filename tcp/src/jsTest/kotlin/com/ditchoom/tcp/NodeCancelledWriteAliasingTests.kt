@@ -61,7 +61,8 @@ class NodeCancelledWriteAliasingTests {
 
             val client =
                 TcpConnection
-                    .connect(Dial("localhost", port),
+                    .connect(
+                        Dial("localhost", port),
                         TransportConfig.Default
                             .leaked()
                             .withWritePolicy(

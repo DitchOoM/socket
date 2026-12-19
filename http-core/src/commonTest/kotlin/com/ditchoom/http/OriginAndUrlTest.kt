@@ -40,7 +40,10 @@ class OriginAndUrlTest {
 
     @Test
     fun urlBySchemeRefusesTheOtherScheme() {
-        assertEquals(UrlProblem.UnsupportedScheme(Scheme.Http), assertFailsWith<InvalidUrl> { Url.Https("http://localhost:4433/wt") }.problem)
+        assertEquals(
+            UrlProblem.UnsupportedScheme(Scheme.Http),
+            assertFailsWith<InvalidUrl> { Url.Https("http://localhost:4433/wt") }.problem,
+        )
         assertIs<Url.Http>(Url("http://localhost/x"))
     }
 

@@ -87,11 +87,12 @@ public sealed interface Origin {
         /** Text a user typed or a file held: never throws. A path, query or fragment is no part of an origin. */
         public fun parse(text: String): OriginParse =
             when (val parsed = parseUrl(text)) {
-                is UrlParse.Parsed -> if (parsed.url.target.text == "/" && '?' !in text && '#' !in text) {
-                    OriginParse.Parsed(parsed.url.origin)
-                } else {
-                    OriginParse.Invalid(text, UrlProblem.NotAnOrigin)
-                }
+                is UrlParse.Parsed ->
+                    if (parsed.url.target.text == "/" && '?' !in text && '#' !in text) {
+                        OriginParse.Parsed(parsed.url.origin)
+                    } else {
+                        OriginParse.Invalid(text, UrlProblem.NotAnOrigin)
+                    }
                 is UrlParse.Invalid -> OriginParse.Invalid(text, parsed.problem)
             }
     }

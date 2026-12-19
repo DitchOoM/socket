@@ -8,9 +8,8 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.PlatformBuffer

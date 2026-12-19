@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -83,7 +84,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.address.Dial
 
 /**
  * Sessions run over real loopback sockets through the pump: [TcpConnection.transport] (and the same pump with small
@@ -372,7 +372,11 @@ class SocketTransportTests {
             val session = Session(frames, Limits.Default, Reconnect.Never)
             val closed =
                 async(Dispatchers.Default) {
-                    runCatching { session.runOn(TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked())) }
+                    runCatching {
+                        session.runOn(
+                            TcpConnection.transport(Dial("127.0.0.1", server.port()), TransportConfig.Default.leaked()),
+                        )
+                    }
                 }
             session.send(frames, body("throw"))
             val linkEnd = assertIs<End.Threw>(withTimeout(10.seconds) { frames.ends.await() }, "a bug is never a clean end")

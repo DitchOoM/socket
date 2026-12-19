@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.toReadBuffer
 import com.ditchoom.io.read
@@ -20,7 +21,6 @@ import java.lang.management.ManagementFactory
 import java.security.Provider
 import java.security.Security
 import kotlin.time.Duration
-import com.ditchoom.address.Dial
 
 /**
  * A bulk download over TLS: CPU per MiB and throughput of the client's read path.

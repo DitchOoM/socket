@@ -2,10 +2,10 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -72,7 +72,11 @@ class RouteSourceResolutionTests {
 
             val channel = factory.openPrimaryChannel()
             try {
-                assertEquals(listOf(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)), opener.primaryBinds, "the primary socket binds the address the route resolved")
+                assertEquals(
+                    listOf(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)),
+                    opener.primaryBinds,
+                    "the primary socket binds the address the route resolved",
+                )
                 assertEquals(
                     "127.0.0.1",
                     channel.localAddress

@@ -2,16 +2,16 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.buffer.bytes
-import com.ditchoom.network.NetworkKind
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
-import com.ditchoom.transport.PlatformDetail
+import com.ditchoom.buffer.bytes
+import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.describe
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.NetworkAccess
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.udp.DeniedAccess
 import com.ditchoom.udp.NwRequiredInterface

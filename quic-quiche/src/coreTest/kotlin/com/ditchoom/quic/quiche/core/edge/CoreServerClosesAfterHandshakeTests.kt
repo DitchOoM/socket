@@ -1,11 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.candidatesDial
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
@@ -21,6 +20,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicPeerLeaf
 import com.ditchoom.quic.QuicResumptionOutcome
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.serveQuicOnCore
 import com.ditchoom.quic.trust.PeerCertificate

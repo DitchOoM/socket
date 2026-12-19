@@ -2,14 +2,17 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.Host
-import com.ditchoom.address.IpAddress
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.StrictMode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
@@ -17,6 +20,7 @@ import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
+import com.ditchoom.http.Origin
 import com.ditchoom.http.h3.client.Http3Request
 import com.ditchoom.http.h3.client.connectHttp3
 import com.ditchoom.http.h3.server.bindHttp3
@@ -81,10 +85,6 @@ import kotlin.test.assertIs
 import kotlin.test.fail
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
-import com.ditchoom.http.Origin
 
 /**
  * Every public operation, called from the real Android main thread, must suspend rather than block it.

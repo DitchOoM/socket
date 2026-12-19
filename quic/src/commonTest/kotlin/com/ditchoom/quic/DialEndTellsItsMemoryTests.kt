@@ -2,8 +2,8 @@
 
 package com.ditchoom.quic
 
-import com.ditchoom.address.Dial
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.MiB
 import com.ditchoom.buffer.bytes

@@ -1,10 +1,10 @@
 package com.ditchoom.transport
 
-import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpParse
+import com.ditchoom.address.SocketAddress
 import kotlinx.coroutines.currentCoroutineContext
 
 /** What a [HostResolver] answered for a name. */

@@ -1,10 +1,10 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
 import java.net.BindException
@@ -34,7 +34,10 @@ class UdpBindErrorTests {
             val holder = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).also { opened += it }
             val port = holder.localAddress.port.number
 
-            val refused = runCatching { UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.At(Port(port)))).also { opened += it } }.exceptionOrNull()
+            val refused =
+                runCatching {
+                    UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.At(Port(port)))).also { opened += it }
+                }.exceptionOrNull()
 
             val bindFailure = assertIs<UdpBindException>(refused, "a refused bind must be typed; got $refused")
             assertEquals(UdpBindError.AddressInUse(hostErrno(linux = 98, darwin = 48, windows = 10048)), bindFailure.error)
@@ -45,7 +48,13 @@ class UdpBindErrorTests {
     fun aBindToAnAddressThisHostDoesNotHaveReportsLocalAddressUnavailable() =
         runBlocking {
             // 192.0.2.0/24 is TEST-NET-1 (RFC 5737): never assigned to a host.
-            val refused = runCatching { UdpSocket.bind(BindTo.at(IpAddress("192.0.2.1"), LocalPort.Ephemeral)).also { opened += it } }.exceptionOrNull()
+            val refused =
+                runCatching {
+                    UdpSocket
+                        .bind(
+                            BindTo.at(IpAddress("192.0.2.1"), LocalPort.Ephemeral),
+                        ).also { opened += it }
+                }.exceptionOrNull()
 
             val bindFailure = assertIs<UdpBindException>(refused, "a refused bind must be typed; got $refused")
             assertEquals(UdpBindError.LocalAddressUnavailable(hostErrno(linux = 99, darwin = 49, windows = 10049)), bindFailure.error)
@@ -66,7 +75,15 @@ class UdpBindErrorTests {
                         ?.port
                         ?.number ?: error("the held socket reports no local port")
                 val refused =
-                    runCatching { UdpSocket.connect(Dial("127.0.0.1", DISCARD_PORT), BindTo.at(IpAddress("127.0.0.1"), LocalPort.At(Port(port)))).also { it.close() } }.exceptionOrNull()
+                    runCatching {
+                        UdpSocket
+                            .connect(
+                                Dial("127.0.0.1", DISCARD_PORT),
+                                BindTo.at(IpAddress("127.0.0.1"), LocalPort.At(Port(port))),
+                            ).also {
+                                it.close()
+                            }
+                    }.exceptionOrNull()
                 val failure = assertIs<UdpConnectException>(refused, "a refused connect must be typed; got $refused")
                 assertEquals(UdpConnectError.AddressInUse(hostErrno(linux = 98, darwin = 48, windows = 10048)), failure.error)
             } finally {

@@ -2,10 +2,11 @@
 
 package com.ditchoom.testsuite.quic
 
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Port
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -42,7 +43,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /**
  * [QuicOptions.serverCertVerifiers], against a real server on every quiche backend:

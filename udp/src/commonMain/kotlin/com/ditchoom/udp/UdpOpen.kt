@@ -9,6 +9,8 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
@@ -34,10 +36,6 @@ import com.ditchoom.transport.shutdownReportOf
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.LocalPort
 
 // UDP channels on an owner (`ConnectionScope`): `bindUdp`, `connectUdp` and `bindUdpMulticast`, each in three forms, as `connectTcp`
 // and `openDatagramLink` have. The plain form answers the channel, which ends with the owner (or at once through `close(how)`); the

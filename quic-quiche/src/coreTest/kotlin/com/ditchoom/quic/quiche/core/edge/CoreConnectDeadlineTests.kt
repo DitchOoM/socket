@@ -1,12 +1,11 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.candidatesDial
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.Dial
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.QuicConnect
@@ -15,6 +14,7 @@ import com.ditchoom.quic.QuicHandshakeReached
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicServe
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
@@ -42,7 +42,13 @@ class CoreConnectDeadlineTests {
     @Test
     fun aServerCheckThatOutlastsTheTimeoutEndsAsAHandshakePastItsDeadline() =
         recordedBlocking {
-            val served = serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), platformTlsConfig(), coreTestOptions, memory = leakedMemory())
+            val served =
+                serveQuicOnCore(
+                    BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                    platformTlsConfig(),
+                    coreTestOptions,
+                    memory = leakedMemory(),
+                )
             val listener = assertIs<QuicServe.Serving<QuicListener>>(served).value
             // The server holds each connection, so nothing but the client's own check can end it.
             val serving = launch { listener.serve { awaitEnd() } }

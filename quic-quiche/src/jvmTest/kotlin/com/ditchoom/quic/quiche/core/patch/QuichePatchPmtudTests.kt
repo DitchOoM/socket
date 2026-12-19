@@ -1,6 +1,5 @@
 package com.ditchoom.quic.quiche.core.patch
 
-import com.ditchoom.address.Dial
 import com.ditchoom.quic.DatagramSupport
 import com.ditchoom.quic.PmtuDiscovery
 import com.ditchoom.quic.QuicOptions

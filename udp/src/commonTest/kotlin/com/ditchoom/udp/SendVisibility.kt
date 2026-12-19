@@ -1,10 +1,9 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -167,7 +166,12 @@ internal enum class SendMode { Addressed, Connected }
 @OptIn(ExperimentalDatagramApi::class)
 private suspend fun ceilingFor(mode: SendMode): Int =
     when (mode) {
-        SendMode.Addressed -> UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).let { it.maxWritableSize.toIntOrThrow().also { _ -> it.close() } }
+        SendMode.Addressed ->
+            UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)).let {
+                it.maxWritableSize.toIntOrThrow().also { _ ->
+                    it.close()
+                }
+            }
         SendMode.Connected -> {
             val receiver = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val sender = UdpSocket.connect(Dial("127.0.0.1", receiver.localAddress.port.number))

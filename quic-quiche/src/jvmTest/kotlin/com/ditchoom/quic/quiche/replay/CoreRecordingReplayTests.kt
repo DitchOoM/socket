@@ -1,7 +1,6 @@
 package com.ditchoom.quic.quiche.replay
 
 import com.ditchoom.address.Host
-import com.ditchoom.address.Dial
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default

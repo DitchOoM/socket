@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.quic.forEach
 import com.ditchoom.quic.trust.AppleTrustSource
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.SystemTrustFailure
-import com.ditchoom.address.Host
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.alloc

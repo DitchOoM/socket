@@ -1,11 +1,10 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.candidatesDial
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
@@ -49,6 +48,7 @@ import com.ditchoom.quic.handleStreams
 import com.ditchoom.quic.openSendStream
 import com.ditchoom.quic.openStream
 import com.ditchoom.quic.quicError
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
 import com.ditchoom.quic.quiche.serveQuicOnCore
@@ -163,7 +163,13 @@ class CoreEntryTests {
                 ) { ran++ }
             assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<QuicConnect.Refused>(connect).refusal)
             assertEquals(0, ran, "the block of a refused connect does not run")
-            val serve = serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), platformTlsConfig(), held, memory = leakedMemory()) { ran++ }
+            val serve =
+                serveQuicOnCore(
+                    BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                    platformTlsConfig(),
+                    held,
+                    memory = leakedMemory(),
+                ) { ran++ }
             assertEquals<QuicRefusal>(QuicRefusal.Platform.StandbyLinkNotHeld, assertIs<QuicServe.Refused>(serve).refusal)
             assertEquals(0, ran)
         }
@@ -413,7 +419,13 @@ class CoreEntryTests {
     fun aListenerWhosePortIsTakenIsAFailedValue() =
         recordedBlocking {
             serving(serverOptions) { listener ->
-                val taken = serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(listener.port))), platformTlsConfig(), serverOptions, memory = leakedMemory())
+                val taken =
+                    serveQuicOnCore(
+                        BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(listener.port))),
+                        platformTlsConfig(),
+                        serverOptions,
+                        memory = leakedMemory(),
+                    )
                 val failed = assertIs<QuicServe.Failed>(taken)
                 assertIs<QuicSocketFault.OpenRefused>(failed.fault)
             }
@@ -423,7 +435,12 @@ class CoreEntryTests {
     fun aListenerOnTheDualStackWildcardIsReachedOverBothFamilies() =
         recordedBlocking {
             val served =
-                serveQuicOnCore(BindTo.at(IpAddress("::"), LocalPort.Ephemeral), platformTlsConfig(), serverOptions, memory = leakedMemory()) { listener ->
+                serveQuicOnCore(
+                    BindTo.at(IpAddress("::"), LocalPort.Ephemeral),
+                    platformTlsConfig(),
+                    serverOptions,
+                    memory = leakedMemory(),
+                ) { listener ->
                     val serving = launch { listener.serve { handleStreams(::echo) } }
                     for (address in listOf(IpAddress(LOOPBACK), IpAddress("::1"))) {
                         val endpoint = SocketAddress(address, Port(listener.port))
@@ -458,7 +475,12 @@ class CoreEntryTests {
         block: suspend (QuicListener) -> Unit,
     ) {
         val served =
-            serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), platformTlsConfig(), options, memory = leakedMemory()) { listener ->
+            serveQuicOnCore(
+                BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                platformTlsConfig(),
+                options,
+                memory = leakedMemory(),
+            ) { listener ->
                 lastListener = listener
                 block(listener)
             }

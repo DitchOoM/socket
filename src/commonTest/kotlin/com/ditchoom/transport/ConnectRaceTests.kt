@@ -1,7 +1,7 @@
 package com.ditchoom.transport
 
-import com.ditchoom.address.Dialed
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -119,7 +119,8 @@ class ConnectRaceTests {
         vararg addresses: Address,
         pacing: ConnectPacing = ConnectPacing.Staggered(250.milliseconds),
         script: Script = Script(this),
-    ): Pair<Connection, Script> = connectRace(addresses.toList(), { DIALED }, pacing, AttemptVerdict::of, script::close, script::attempt) to script
+    ): Pair<Connection, Script> =
+        connectRace(addresses.toList(), { DIALED }, pacing, AttemptVerdict::of, script::close, script::attempt) to script
 
     @Test
     fun theNextAttemptStartsOneDelayAfterASilentFirst() =

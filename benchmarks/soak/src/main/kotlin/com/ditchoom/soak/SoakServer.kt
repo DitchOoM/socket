@@ -2,6 +2,8 @@
 
 package com.ditchoom.soak
 
+import com.ditchoom.address.Backlog
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -44,9 +46,6 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Backlog
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.IpAddress
 
 /** What this file's connections and servers belong to: nothing ends it, each leaves it when it ends. */
 private val tcpOwner = ConnectionScope(CoroutineScope(SupervisorJob()))
@@ -175,7 +174,15 @@ object SoakServer {
             ): QuicListener {
                 var tries = 0
                 while (true) {
-                    val bound = quicOwner.await().bindQuic(Quiche, BindTo.loopback(Port(port)), ALPN, quicTls, quicOptions(), config = mem.config())
+                    val bound =
+                        quicOwner.await().bindQuic(
+                            Quiche,
+                            BindTo.loopback(Port(port)),
+                            ALPN,
+                            quicTls,
+                            quicOptions(),
+                            config = mem.config(),
+                        )
                     var l: QuicListener? = null
                     bound.fold({ l = it }, { Stats.add("bounce.rebind.retries") })
                     l?.let { listener ->

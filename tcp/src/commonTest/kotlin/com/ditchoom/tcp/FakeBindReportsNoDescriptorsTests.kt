@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Port
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.testkit.net.FakeNetwork

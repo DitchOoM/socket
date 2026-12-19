@@ -1,10 +1,10 @@
 package com.ditchoom.transport
 
-import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Stack
 import java.net.InetAddress
 import java.net.InetSocketAddress

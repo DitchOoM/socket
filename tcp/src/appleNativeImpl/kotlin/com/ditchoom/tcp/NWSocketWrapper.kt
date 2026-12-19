@@ -39,9 +39,9 @@ import com.ditchoom.transport.KernelAcks
 import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.PeerCertificateRejection
 import com.ditchoom.transport.PlatformDetail
-import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.PlatformVerifyError
 import com.ditchoom.transport.PresentedChain
+import com.ditchoom.transport.ResolveFailure
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SSLProtocolException
 import com.ditchoom.transport.ScopedReads
@@ -555,7 +555,10 @@ internal open class NWSocketWrapper(
                             unknownHostOf(context, message, ResolveFailure.NotFound)
                         // ENOMEM during establishment — a typed connect failure.
                         msgLower.contains("cannot allocate memory") || msgLower.contains("out of memory") ->
-                            connectFailure(context, message) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, message) }
+                            connectFailure(
+                                context,
+                                message,
+                            ) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, message) }
                         msgLower.contains("connection refused") || msgLower.contains("econnrefused") ->
                             connectFailure(context, message) { SocketConnectionException.Refused(it, PlatformDetail.of(message)) }
                         msgLower.contains("timed out") || msgLower.contains("timeout") ->

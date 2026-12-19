@@ -2,16 +2,17 @@
 
 package com.ditchoom.http.h3
 
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.http.HttpWatch
 import com.ditchoom.http.Method
+import com.ditchoom.http.Origin
 import com.ditchoom.http.Scheme
-import com.ditchoom.http.client.Authority
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route
@@ -90,8 +91,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
-import com.ditchoom.http.Origin
 
 /**
  * Every layer's observer stacked on one config: one [Observer], one selection that names a mix of levels
@@ -183,7 +182,10 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
 
     /** An HTTP/1.1 GET through the [Http] client over TCP, answered by a server that reads the request head and says `ok`. */
     private suspend fun http1Exchange(config: TransportConfig) {
-        val server = TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn { fail("not bound: $it") }
+        val server =
+            TcpListener.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), TransportConfig.Default).orReturn {
+                fail("not bound: $it")
+            }
         try {
             coroutineScope {
                 val serving =

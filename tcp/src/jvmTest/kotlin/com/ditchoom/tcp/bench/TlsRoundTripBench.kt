@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.bench
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.bytes
@@ -17,7 +18,6 @@ import java.security.Security
 import javax.net.ssl.SSLServerSocket
 import kotlin.concurrent.thread
 import kotlin.time.Duration
-import com.ditchoom.address.Dial
 
 /**
  * TLS round trips: a small write echoed back by a JSSE server in this process, one at a time on one connection.

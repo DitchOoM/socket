@@ -1,13 +1,12 @@
 package com.ditchoom.transport
 
-import com.ditchoom.address.Host
 import android.annotation.SuppressLint
 import android.net.DnsResolver
-import android.net.InetAddresses
 import android.os.Build
 import android.os.CancellationSignal
 import android.system.ErrnoException
 import android.system.OsConstants
+import com.ditchoom.address.Host
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.net.InetAddress
 import kotlin.coroutines.resume

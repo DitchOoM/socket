@@ -48,7 +48,8 @@ class TlsTruncationTests {
                 withTimeout(20.seconds) {
                     val client =
                         TcpConnection
-                            .connect(Dial("127.0.0.1", proxy.port()),
+                            .connect(
+                                Dial("127.0.0.1", proxy.port()),
                                 (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)).withTls(TlsConfig.Insecure),
                             ).orReturn {
                                 error(

@@ -1,6 +1,6 @@
 package com.ditchoom.webtransport
 
-import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.bytes
@@ -38,8 +38,6 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import com.ditchoom.http.h3.webtransport.WebTransportSession as ServerSession
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.LocalPort
 
 /** PeerFinished is the peer's FIN read; a stream the session's end cut answers the session's end. */
 class NativeWebTransportStreamCutTest {

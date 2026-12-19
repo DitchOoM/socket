@@ -2,10 +2,12 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.io.InternalIoApi
-import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.outcome.Failure
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -26,9 +28,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
 
 /**
  * `bindUdp`, `connectUdp` and the datagram link on real sockets, on every platform: what an owner ends, and what the three forms
@@ -56,7 +55,10 @@ class UdpOwnerTests {
         runTest {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
             val server = assertNotNull(okOf(owner.bindUdp(BindTo.loopback(LocalPort.Ephemeral))))
-            val client = assertNotNull(okOf(owner.connectUdp(Dial("127.0.0.1", server.localAddress.port.number), from = BindTo.loopback(LocalPort.Ephemeral))))
+            val client =
+                assertNotNull(
+                    okOf(owner.connectUdp(Dial("127.0.0.1", server.localAddress.port.number), from = BindTo.loopback(LocalPort.Ephemeral))),
+                )
             assertSame(ShutdownReport.Clean, client.close(Shutdown.Graceful()))
             assertFalse(client.isOpen)
             assertSame(ShutdownReport.Clean, client.close(Shutdown.Immediate), "a second end says nothing more")

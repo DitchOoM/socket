@@ -2,12 +2,12 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.address.Host
-import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.network.NetworkKind
 import com.ditchoom.quic.MigrationPolicy
@@ -40,7 +40,9 @@ class CoreLentRefusalTests {
                 val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(UNUSED_PORT))
                 withLaneHeld {
                     val connect =
-                        withTimeout(HANG_GUARD) { connectQuicOnCore(channel, at, Host("localhost"), pinned, TIMEOUT, memory = leakedMemory()) }
+                        withTimeout(
+                            HANG_GUARD,
+                        ) { connectQuicOnCore(channel, at, Host("localhost"), pinned, TIMEOUT, memory = leakedMemory()) }
                     assertEquals<QuicRefusal>(
                         QuicRefusal.Platform.RadioNotPinnable(NetworkKind.Wifi, PinnedRadioRefusal.EngineCannotPin),
                         assertIs<QuicConnect.Refused>(connect).refusal,

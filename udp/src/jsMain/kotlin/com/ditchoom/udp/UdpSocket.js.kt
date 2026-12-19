@@ -8,8 +8,8 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
-import com.ditchoom.address.Stack
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.Default
@@ -123,7 +123,14 @@ actual object UdpSocket {
                     Stack.V4Only -> WILDCARD_V4
                     Stack.V6Only -> WILDCARD_V6
                 }
-            is BindAddress.Loopback -> if (wanted.family == IpFamily.V4) IpAddress.LoopbackV4.toString() else IpAddress.LoopbackV6.toString()
+            is BindAddress.Loopback ->
+                if (wanted.family ==
+                    IpFamily.V4
+                ) {
+                    IpAddress.LoopbackV4.toString()
+                } else {
+                    IpAddress.LoopbackV6.toString()
+                }
             is BindAddress.At -> wanted.address.toString()
         }
 

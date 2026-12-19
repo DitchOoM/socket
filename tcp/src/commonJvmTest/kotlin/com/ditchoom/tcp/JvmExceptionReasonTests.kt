@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
-import com.ditchoom.address.Dialed
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SocketConnectionException

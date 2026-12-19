@@ -2,14 +2,13 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.quic.quiche.candidatesDial
-import com.ditchoom.address.SocketAddress
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.Dial
 import com.ditchoom.address.BindTo
-import com.ditchoom.address.Port
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.leakkit.leakedMemory
 import com.ditchoom.quic.IdleTimeout
@@ -25,6 +24,7 @@ import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.ServerEarlyData
 import com.ditchoom.quic.quiche.PathKey
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.quic.quiche.connectQuicOnCore
 import com.ditchoom.quic.quiche.core.loop.LoopSet
 import com.ditchoom.quic.quiche.core.testing.platformTlsConfig
@@ -259,7 +259,12 @@ class CoreCandidateRaceTests {
         block: suspend (QuicListener) -> Unit,
     ) {
         val served =
-            serveQuicOnCore(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral), platformTlsConfig(), serverOptions, memory = leakedMemory()) { listener -> block(listener) }
+            serveQuicOnCore(
+                BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral),
+                platformTlsConfig(),
+                serverOptions,
+                memory = leakedMemory(),
+            ) { listener -> block(listener) }
         assertIs<QuicServe.Serving<Unit>>(served)
     }
 

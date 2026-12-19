@@ -2,10 +2,10 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.Host
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
@@ -67,7 +67,13 @@ class AppleRequiredInterfaceConnectTests {
             val outcome =
                 runCatching {
                     withTimeout(CALLERS_TIMEOUT) {
-                        UdpSocket.connectRequiring(Dial.HostPort(Host(DOC_PEER), Port(9)), 1500.bytes, factory, NwRequiredInterface.Cellular, trace)
+                        UdpSocket.connectRequiring(
+                            Dial.HostPort(Host(DOC_PEER), Port(9)),
+                            1500.bytes,
+                            factory,
+                            NwRequiredInterface.Cellular,
+                            trace,
+                        )
                     }
                 }
             val took = started.elapsedNow()

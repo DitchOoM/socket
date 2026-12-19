@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Charset
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
@@ -11,7 +12,6 @@ import com.ditchoom.transport.readBuffer
 import com.ditchoom.transport.writeString
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Toxiproxy control-API client for Phase-3 fault-injection tests.

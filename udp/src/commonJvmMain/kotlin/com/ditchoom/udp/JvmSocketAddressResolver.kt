@@ -1,7 +1,7 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +23,10 @@ internal object JvmSocketAddressResolver {
         port: Port,
     ): SocketAddress =
         when (host) {
-            is Host.Literal -> InternedJvmSocketAddress(InetSocketAddress(InetAddress.getByName(host.address.withoutZone().toString()), port.number))
+            is Host.Literal ->
+                InternedJvmSocketAddress(
+                    InetSocketAddress(InetAddress.getByName(host.address.withoutZone().toString()), port.number),
+                )
             is Host.Name -> resolveWith(host.ascii, port.number, InetAddress::getByName)
         }
 

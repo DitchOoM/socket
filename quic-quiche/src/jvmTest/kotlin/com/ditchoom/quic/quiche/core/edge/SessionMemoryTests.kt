@@ -1,7 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
@@ -83,11 +83,17 @@ class SessionMemoryTests {
         assertEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.copy(idleTimeout = IdleTimeout.After(1.minutes))))
         assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(8443), options))
         assertNotEquals(key, QuicSessionKey.of(Host("other.test"), Port(443), options))
-        assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.copy(applicationProtocols = listOf(ApplicationProtocol.Http3))))
+        assertNotEquals(
+            key,
+            QuicSessionKey.of(Host("example.test"), Port(443), options.copy(applicationProtocols = listOf(ApplicationProtocol.Http3))),
+        )
         // Resuming skips the certificate: a ticket from an unchecked connection is not one a checked connection offers.
         assertNotEquals(key, QuicSessionKey.of(Host("example.test"), Port(443), options.copy(peerVerification = PeerVerification.Skipped)))
         val memory = QuicSessionMemory(Clocks.System)
-        memory.keep(QuicSessionKey.of(Host("example.test"), Port(443), options.copy(peerVerification = PeerVerification.Skipped)), ticket(1))
+        memory.keep(
+            QuicSessionKey.of(Host("example.test"), Port(443), options.copy(peerVerification = PeerVerification.Skipped)),
+            ticket(1),
+        )
         assertEquals(QuicSessionTicketState.NotIssued, memory.take(key))
     }
 

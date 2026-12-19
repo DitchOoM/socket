@@ -2,14 +2,14 @@
 
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.outcome.Outcome
-import com.ditchoom.quic.Alpn
-import com.ditchoom.quic.DEFAULT_CONNECT_TIMEOUT
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.outcome.Outcome
+import com.ditchoom.quic.Alpn
+import com.ditchoom.quic.DEFAULT_CONNECT_TIMEOUT
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions

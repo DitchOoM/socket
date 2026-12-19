@@ -37,7 +37,8 @@ public sealed interface Dial {
         /** Every endpoint, in the order they are dialed. */
         public val all: List<SocketAddress> get() = listOf(first) + more
 
-        override fun equals(other: Any?): Boolean = other is Endpoints && other.first == first && other.more == more && other.identity == identity
+        override fun equals(other: Any?): Boolean =
+            other is Endpoints && other.first == first && other.more == more && other.identity == identity
 
         override fun hashCode(): Int = 31 * (31 * first.hashCode() + more.hashCode()) + identity.hashCode()
 
