@@ -10,11 +10,12 @@ import com.ditchoom.quic.quiche.core.conn.ChainGap
 import com.ditchoom.quic.quiche.core.conn.LeafPart
 import com.ditchoom.quic.quiche.core.conn.PeerChain
 import com.ditchoom.transport.PeerCertificateRejection
+import com.ditchoom.transport.TransportException
 import com.ditchoom.transport.TransportFailure
-import com.ditchoom.transport.assertFailsWithFailure
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 
 /**
  * A client's kept chain is read only while kept whole, freed exactly once whichever of its arrival and its letting go
@@ -73,9 +74,11 @@ class KeptChainTests {
     private fun kept(chain: PeerChain) = KeptChain().also { it.keep(chain) }
 
     private fun rejectionOf(kept: KeptChain): PeerCertificateRejection =
-        assertFailsWithFailure<TransportFailure.Tls.ServerCertificateRejected> {
-            kept.copy(PeerCertPosition.InChain(0), BufferFactory.deterministic().allocate(LEAF.bytes), LEAF)
-        }.rejection
+        assertIs<TransportFailure.Tls.ServerCertificateRejected>(
+            assertFailsWith<TransportException> {
+                kept.copy(PeerCertPosition.InChain(0), BufferFactory.deterministic().allocate(LEAF.bytes), LEAF)
+            }.failure,
+        ).rejection
 
     /** A certificate of [size] bytes, from a core frame of the counting factory, so its frees are counted. */
     private fun certificate(size: Int) = factory.allocate(size.bytes)
