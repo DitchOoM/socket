@@ -141,10 +141,15 @@ object FfmQnet {
  * @throws QnetLoadRefusal when the library is absent, does not load, lacks an export, or is another ABI version.
  */
 @InternalQnetApi
-fun openFfmQnet(): FfmQnet =
-    try {
+fun openFfmQnet(): FfmQnet {
+    // The host and the artifact are answered before FfmQnet initialises: a class whose initialiser failed is never initialised again,
+    // so a second open would meet a NoClassDefFoundError that carries no refusal, and a host without the library (Windows) could not
+    // be told apart from a broken one. Here the refusal is raised afresh, typed, every time it is asked.
+    QnetLibrary.extractedPath()
+    return try {
         FfmQnet.load()
     } catch (failed: ExceptionInInitializerError) {
         // FfmQnet's initialiser failed: surface the refusal it carries, not the wrapper.
         throw failed.cause ?: failed
     }
+}

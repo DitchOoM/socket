@@ -70,22 +70,51 @@ internal class NativeFirstEngineTests {
         assertTrue(told[0].toString().contains("udp-natives-linux-x64"), "the fact names the artifact to add: ${told[0]}")
     }
 
+    /** Whether libditchoom_qnet is built for the host this JVM runs on: the platform table, not what the engine answers. */
+    private fun qnetIsBuiltForThisHost(): Boolean =
+        try {
+            QnetHost.ofThisJvm()
+            true
+        } catch (_: QnetLoadRefusal.NoQnetForHost) {
+            false
+        }
+
     @Test
-    fun aHostWithNativesOpensQnetLinksAndTellsNothingOfFalling() {
+    fun aHostWithNativesOpensQnetLinksAndAHostWithoutThemFallsBackToTheJdkSayingSo() {
+        val builtHere = qnetIsBuiltForThisHost()
         val engine = NativeFirstDatagramEngine()
         val recorder = Recorder(1.MiB, WhenFull.DropOldest)
         val opened = engine.open(specOf(loopback4(), watch = watched(recorder))) as Opened.Link
         try {
-            assertIs<LinkWaits.Readiness>(opened.link.waits)
+            if (builtHere) assertIs<LinkWaits.Readiness>(opened.link.waits) else assertIs<LinkWaits.Channel>(opened.link.waits)
         } finally {
             opened.link.close()
         }
-        assertTrue(
+        val fellBack =
             recorder
                 .recording()
                 .of(Udp)
                 .map { it.fact }
-                .none { it is EngineFellBack },
-        )
+                .filterIsInstance<EngineFellBack>()
+        if (builtHere) {
+            assertTrue(fellBack.isEmpty(), "a host with the library does not fall back: $fellBack")
+        } else {
+            assertEquals(1, fellBack.size, "a host the library is not built for falls back, and says so once")
+            assertTrue(fellBack[0].toString().contains("not built for"), "the fact names why: ${fellBack[0]}")
+        }
+    }
+
+    /** A host's answer is the same each time it is asked: the first open's refusal is not followed by a different failure at the second. */
+    @Test
+    fun theLoadOfThisHostAnswersTheSameEveryTimeItIsAsked() {
+        val builtHere = qnetIsBuiltForThisHost()
+        repeat(2) {
+            val load = QnetDatagramEngine.ofThisHost()
+            if (builtHere) {
+                assertIs<QnetEngineLoad.Ready>(load)
+            } else {
+                assertIs<QnetLoadRefusal.NoQnetForHost>(assertIs<QnetEngineLoad.Absent>(load).why)
+            }
+        }
     }
 }

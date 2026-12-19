@@ -20,7 +20,6 @@ import com.ditchoom.transport.receiveFrames
 import kotlinx.coroutines.yield
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.Test
-import kotlin.test.assertEquals
 
 /**
  * What a suspend frame handler costs the connection's thread per echo: the bytes the loop's thread
@@ -183,7 +182,9 @@ class TcpSuspendHandlerAllocationTest {
             }
             val perEcho = smallest.toDouble() / ROUNDS
             println("ALLOC\t$shape\t${"%.1f".format(perEcho)}\tB/echo\tsmallest=$smallest over $ROUNDS")
-            if (expected != null) assertEquals(expected, smallest, "$shape: bytes the loop thread allocated over $ROUNDS echoes")
+            if (expected != null) {
+                AllocationWindows.assertLoopBytes(expected, smallest, ROUNDS, "$shape: bytes the loop thread allocated over $ROUNDS echoes")
+            }
         } finally {
             wire.close()
         }

@@ -41,6 +41,15 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+/** Where a platform's kernel reports that a connected UDP socket's peer has no port open. */
+internal sealed interface PortUnreachableReport {
+    /** Linux and macOS: the socket's pending error, raised by the next send. */
+    data object OnTheNextSend : PortUnreachableReport
+
+    /** Windows: only a read of the socket raises it (the JDK's PortUnreachableException from receive); a send always goes. */
+    data object OnARead : PortUnreachableReport
+}
+
 /** Runs [block] on a thread of its own and returns when it has finished. */
 internal expect fun onAnotherThread(block: () -> Unit)
 
@@ -59,6 +68,9 @@ internal abstract class SocketLinkContract {
     protected abstract fun assertWaits(link: DatagramLink)
 
     protected open val batching: UdpBatching = UdpBatching.OneDatagramPerCall
+
+    /** Where this platform's kernel reports the ICMP port-unreachable of a connected socket. */
+    protected open val portUnreachable: PortUnreachableReport = PortUnreachableReport.OnTheNextSend
 
     private val rigs = ArrayList<LinkRig>()
 
@@ -228,8 +240,12 @@ internal abstract class SocketLinkContract {
             // The error of the first datagram arrives as the socket becoming readable: that is the wait, not a sleep.
             a.awaitReadable()
             a.queue(PeerKey.Unknown, bytesOf(2))
-            val refused = assertIs<RecordOutcome.Refused>(a.flush()[0])
-            assertSame(DatagramRefusal.PortUnreachable, refused.reason)
+            when (portUnreachable) {
+                PortUnreachableReport.OnTheNextSend ->
+                    assertSame(DatagramRefusal.PortUnreachable, assertIs<RecordOutcome.Refused>(a.flush()[0]).reason)
+                // The error is the next read's, so the send is taken; no send of this link ever says it.
+                PortUnreachableReport.OnARead -> assertSame(RecordOutcome.Sent, a.flush()[0])
+            }
         }
 
     @Test

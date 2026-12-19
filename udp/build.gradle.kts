@@ -309,6 +309,14 @@ android {
 afterEvaluate {
     tasks.named<Test>("jvmTest").configure {
         dependsOn(":udp-natives:stageQnetNativeResources")
+        // libditchoom_qnet is built for Linux and macOS (QnetHost); on Windows the JDK engine is the engine, and the engine suites over qnet
+        // have no engine to open. That a Windows host has none, and falls back to the JDK engine saying so, is NativeFirstEngineTests' to assert.
+        if (org.gradle.internal.os.OperatingSystem
+                .current()
+                .isWindows
+        ) {
+            filter.excludeTestsMatching("com.ditchoom.udp.Qnet*EngineTests")
+        }
         classpath += files(project(":udp-natives").layout.buildDirectory.dir("generated-native-resources/jvmMain"))
         if (javaLauncher
                 .get()
