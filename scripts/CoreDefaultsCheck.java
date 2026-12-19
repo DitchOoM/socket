@@ -455,6 +455,13 @@ public class CoreDefaultsCheck {
             || (path.startsWith("quic-quiche/src/") && path.contains("/kotlin/com/ditchoom/quic/quiche/core/"));
     }
 
+    /**
+     * Rule Z is the general strictness: no locks, nullables, stored Booleans, message-only exceptions or throwing timeouts. The
+     * throw-outside-edge and suspend-outside-edge rules are the QUIC core's architecture (the core has an edge); a public suspend
+     * or throwing API elsewhere is correct, so they stay on the core only. The other two are checked by their own rules.
+     */
+    static final Set<String> Z_SKIPPED = Set.of("own-buffer-factory", "thread-in-initializer", "throw-outside-edge", "suspend-outside-edge");
+
     /** Named exemptions the platform forces: an `equals(other: Any?)` override, and a Kotlin/JS `external` declaration (what JS hands back is nullable). */
     static List<Finding> ruleStrict(String path, String source) {
         List<Finding> out = new ArrayList<>();
@@ -464,7 +471,7 @@ public class CoreDefaultsCheck {
         for (int i = 0; i < code.length; i++) {
             String line = code[i];
             for (Rule rule : LINE_RULES) {
-                if (rule.name().equals("own-buffer-factory") || rule.name().equals("thread-in-initializer")) continue;
+                if (Z_SKIPPED.contains(rule.name())) continue;
                 String seen = line;
                 if (rule.name().equals("nullable")) {
                     seen = line.replace("<Any?>", "<Any>").replace("fun equals(other: Any?)", "fun equals(other: Any)");
@@ -541,7 +548,9 @@ public class CoreDefaultsCheck {
             lines.add("# Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.");
             for (var e : byKey.entrySet()) {
                 Finding first = e.getValue().get(0);
-                String reasons = e.getValue().stream().map(h -> seedReason(h.rule(), h.file(), h.text())).distinct().collect(java.util.stream.Collectors.joining("; "));
+                Allowed kept = allowed.get(e.getKey());
+                String reasons = kept != null ? kept.reason()
+                    : e.getValue().stream().map(h -> seedReason(h.rule(), h.file(), h.text())).distinct().collect(java.util.stream.Collectors.joining("; "));
                 lines.add(first.file() + "|" + first.rule() + "|" + e.getValue().size() + "|" + reasons);
             }
             Files.write(root.resolve(ALLOWLIST), lines);
