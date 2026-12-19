@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
@@ -16,6 +15,8 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.deterministic
 import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeBytes
+import com.ditchoom.io.datagram.Ecn
+import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.testkit.udp.CopiedReceive
 import com.ditchoom.testkit.udp.receiveCopied
 import com.ditchoom.transport.ExperimentalDatagramApi
@@ -31,7 +32,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import com.ditchoom.io.datagram.Ecn
 
 /**
  * The Linux row of the §7.1 control-plane matrix, asserted against real io_uring sockets: capability

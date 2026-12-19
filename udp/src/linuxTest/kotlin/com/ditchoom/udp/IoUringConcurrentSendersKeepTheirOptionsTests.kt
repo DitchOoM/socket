@@ -1,6 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.io.datagram.HopLimit
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
