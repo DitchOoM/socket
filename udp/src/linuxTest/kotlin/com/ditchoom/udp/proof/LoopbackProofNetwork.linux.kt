@@ -18,8 +18,8 @@ import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.datagram.PeerKey
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
-import com.ditchoom.udp.PosixDatagramEngine
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.PosixDatagramEngine
 import com.ditchoom.udp.UdpBatching
 import com.ditchoom.udp.loopback4
 import com.ditchoom.udp.openOn

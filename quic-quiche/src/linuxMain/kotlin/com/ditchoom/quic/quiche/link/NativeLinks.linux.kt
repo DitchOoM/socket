@@ -2,13 +2,13 @@
 
 package com.ditchoom.quic.quiche.link
 
-import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.datagram.LinkWaits
 import com.ditchoom.io.loop.PollHandle
 import com.ditchoom.io.loop.socketRefOf
-import com.ditchoom.udp.PosixDatagramEngine
+import com.ditchoom.quic.quiche.core.udp.SocketProbe
 import com.ditchoom.udp.InternalDatagramLoopApi
+import com.ditchoom.udp.PosixDatagramEngine
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.F_GETFD
 import platform.posix.fcntl

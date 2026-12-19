@@ -16,7 +16,6 @@ import com.ditchoom.quic.quiche.core.udp.NativeBytes
 import com.ditchoom.quic.quiche.core.udp.ReceiveBuffer
 import com.ditchoom.quic.quiche.core.udp.SendBatch
 
-
 /**
  * Lanes for threads that send in place, shared by a client loop's connections. A thread that finds none free hands its
  * send to the loop, so the count bounds memory, not correctness. A lane is one of the pool's size classes, filled with
