@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.testkit.walk.WalkPath
 import com.ditchoom.transport.trace.TraceEvent
 import kotlin.test.Test
@@ -11,7 +12,7 @@ class WalkPathMarksTests {
     @Test
     fun everyPathMarkAndNetworkChangeIsNamedByTheWalksReading() {
         val tokens = PathMark.entries.map { it.name } + NetworkChange.entries.map { it.name }
-        val unknown = tokens.filter { WalkPath.of(TraceEvent.PathState(Duration.ZERO, it, null, 0)) is WalkPath.Unknown }
+        val unknown = tokens.filter { WalkPath.of(TraceEvent.PathState(Duration.ZERO, it, LocalAddress.Unknown)) is WalkPath.Unknown }
         assertEquals(emptyList(), unknown, "marks the walk's reading does not name, so cannot tell open, end or unrelated")
     }
 }

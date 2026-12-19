@@ -1,5 +1,9 @@
 package com.ditchoom.quic.quiche.trace
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.buffer.bytes
 import com.ditchoom.io.Clocks
@@ -94,8 +98,8 @@ class TraceRecorderRoundTripTests {
                 TraceEvent.DgramOut(20_000L.nanoseconds, 3.bytes, null, "aabbcc"),
                 TraceEvent.State(21_000L.nanoseconds, "Established", "h3"),
                 TraceEvent.State(22_000L.nanoseconds, "Closed", "IdleTimeout (0x-1)"),
-                TraceEvent.PathState(23_000L.nanoseconds, "Probing", "10.0.0.2", 4444),
-                TraceEvent.PathState(24_000L.nanoseconds, "None", null, 0),
+                TraceEvent.PathState(23_000L.nanoseconds, "Probing", LocalAddress.of(SocketAddress(IpAddress("10.0.0.2"), Port(4444)))),
+                TraceEvent.PathState(24_000L.nanoseconds, "None", LocalAddress.Unknown),
                 // Both triggers, and outcomes from either side of the sealed hierarchy.
                 TraceEvent.Migration(25_000L.nanoseconds, TraceMigrationTrigger.LinkChanged, 1, TraceMigrationOutcome.Succeeded),
                 TraceEvent.Migration(

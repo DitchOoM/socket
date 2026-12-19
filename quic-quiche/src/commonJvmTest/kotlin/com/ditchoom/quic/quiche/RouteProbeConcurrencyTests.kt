@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.Port
@@ -68,20 +70,19 @@ class RouteProbeConcurrencyTests {
         val probes = AtomicInteger(0)
 
         override suspend fun open(
-            remoteHost: String,
-            remotePort: Int,
-            localHost: String?,
-            localPort: Int,
+            to: Dial.HostPort,
+            from: BindTo,
             receiveBufferSize: Int,
             bufferFactory: BufferFactory,
         ): ConnectedDatagramChannel {
+            val remotePort = to.port.number
             if (remotePort == peerPort) fail("only the route probe is expected through this opener")
             probes.incrementAndGet()
             ports += remotePort
             val now = alive.incrementAndGet()
             highWater.accumulateAndGet(now, ::maxOf)
             delay(PROBE_WINDOW)
-            return CountedProbeChannel(SocketAddress(IpAddress(remoteHost), Port(remotePort))) { alive.decrementAndGet() }
+            return CountedProbeChannel(SocketAddress(IpAddress(to.host.toString()), to.port)) { alive.decrementAndGet() }
         }
     }
 
@@ -232,16 +233,14 @@ class RouteProbeConcurrencyTests {
         var calls = 0
 
         override suspend fun open(
-            remoteHost: String,
-            remotePort: Int,
-            localHost: String?,
-            localPort: Int,
+            to: Dial.HostPort,
+            from: BindTo,
             receiveBufferSize: Int,
             bufferFactory: BufferFactory,
         ): ConnectedDatagramChannel {
             calls++
             if (calls <= refusals) throw refusal()
-            return CountedProbeChannel(SocketAddress(IpAddress(remoteHost), Port(remotePort))) {}
+            return CountedProbeChannel(SocketAddress(IpAddress(to.host.toString()), to.port)) {}
         }
     }
 

@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Port
+import com.ditchoom.address.Dialed
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
@@ -111,7 +113,7 @@ class CoreConnectShapeTests {
     fun aBlockAnsweringAFailureIsTheBlocksValueNotTheConnectsFailure() =
         recordedBlocking {
             bound { port ->
-                val own = Unreachable(ConnectionFailureReason.Refused)
+                val own = Unreachable(ConnectionFailureReason.Refused, Dialed.Target(Dial(LOOPBACK, port)))
                 val answer: Outcome<Unreachable> = connectQuic(Quiche, Dial(LOOPBACK, port), ALPN, options) { own }
                 assertEquals(own, answer.orReturn { fail("the block's value was flattened into a failure: $it") })
             }
@@ -155,14 +157,14 @@ class CoreConnectShapeTests {
                 val why =
                     bindQuic(
                         Quiche,
-                        BindTo.at(IpAddress(LOOPBACK), port),
+                        BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(port))),
                         ALPN,
                         platformTlsConfig(),
                         options,
                     ) { ran = true }
                         .fold({ fail("bound twice") }, { it })
                 assertFalse(ran)
-                assertEquals(port, assertIs<NotBound>(why).port)
+                assertEquals(BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(port))), assertIs<NotBound>(why).at)
             }
         }
 

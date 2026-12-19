@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.SocketAddress

@@ -77,7 +77,7 @@ class FakeNetworkQuicTests {
         val handlers = backgroundScope.launch { listener.serve { handleStreams(::sharedPortEcho) } }
         val at = SocketAddress(IpAddress(net.addressOf("chat.test")), Port(SERVER_PORT))
         val connection =
-            connectQuicOnCore(FakeDatagramChannel.over(net, clientPort), at, "localhost", options, 30.seconds, memory = leakedMemory())
+            connectQuicOnCore(FakeDatagramChannel.over(net, clientPort), at, Host("localhost"), options, 30.seconds, memory = leakedMemory())
                 .getOrElse { throw AssertionError("not connected across the fake network: $it") }
         assertSharedPortEchoes(connection, 0)
         connection.close(Shutdown.Immediate)

@@ -185,7 +185,7 @@ class AndroidMainThreadSafetyTests {
     @Test
     fun udpBindConnectSendReceiveClose() =
         onMainThread {
-            val server = UdpSocket.bind(localHost = "127.0.0.1")
+            val server = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val client = UdpSocket.connect(Dial("localhost", server.localAddress.port.number))
             try {
                 client.send(text("ping"))

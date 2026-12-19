@@ -55,14 +55,14 @@ class ListenerStopsAcceptingTests {
                 val handlers = launch { listener.serve { handleStreams(::sharedPortEcho) } }
                 val at = SocketAddress(IpAddress(net.addressOf("chat.test")), Port(SERVER_PORT))
                 val before =
-                    connectQuicOnCore(FakeDatagramChannel.over(net, first), at, "localhost", options, 30.seconds, memory = leakedMemory())
+                    connectQuicOnCore(FakeDatagramChannel.over(net, first), at, Host("localhost"), options, 30.seconds, memory = leakedMemory())
                         .getOrElse { throw AssertionError("not connected before the listener stopped: $it") }
                 assertSharedPortEchoes(before, 0)
 
                 listener.stopAccepting()
 
                 val after =
-                    connectQuicOnCore(FakeDatagramChannel.over(net, second), at, "localhost", options, 2.seconds, memory = leakedMemory())
+                    connectQuicOnCore(FakeDatagramChannel.over(net, second), at, Host("localhost"), options, 2.seconds, memory = leakedMemory())
                 assertIs<QuicConnect.Failed>(after, "a new client's Initial is dropped, so nothing connects: $after")
                 assertSharedPortEchoes(before, 1)
                 before.close(Shutdown.Immediate)

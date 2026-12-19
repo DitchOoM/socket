@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.SocketAddress
@@ -64,7 +65,7 @@ class CoreLentSetupFailureTests {
                         connectOverLent(
                             shared.quic,
                             at,
-                            "localhost",
+                            Host("localhost"),
                             coreTestOptions,
                             ConnectDeadline.after(LENT_WAIT),
                             NoSlotMemory(),

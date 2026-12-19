@@ -254,7 +254,7 @@ class QuicConnectRaceTests {
                     v6(1) to Answer.Silent,
                     v4(2) to Answer.Silent,
                     v4(3) to Answer.Completes(120.milliseconds),
-                    identity = Host("peer.example"),
+                    serverName = "peer.example",
                 )
 
             assertEquals(

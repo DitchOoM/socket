@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.candidatesDial
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Dial
@@ -88,7 +89,7 @@ class CoreCandidateRaceTests {
                 val asked = CompletableDeferred<String>()
                 val resolver =
                     HostResolver { host ->
-                        asked.complete(host)
+                        asked.complete(host.toString())
                         Resolution.Resolved(listOf(v4(BLACKHOLE), v4(LOOPBACK)))
                     }
                 val config =

@@ -1,5 +1,8 @@
 package com.ditchoom.quic.quiche.trace
 
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.transport.trace.TraceEvent
 import com.ditchoom.transport.trace.TracePath
@@ -40,7 +43,7 @@ internal object TraceAddressRedaction {
             is TraceEvent.DgramIn -> listOfNotNull(event.path?.let(::addressOf))
             is TraceEvent.DgramOut -> listOfNotNull(event.path?.let(::addressOf))
             is TraceEvent.DgramOverwritten -> listOfNotNull(event.path?.let(::addressOf))
-            is TraceEvent.PathState -> listOfNotNull(event.localHost?.let(::literal))
+            is TraceEvent.PathState -> listOfNotNull(event.local.orNull()?.let { literal(it.ip.toString()) })
             is TraceEvent.OsNet -> event.facts.links.flatMap { link -> link.addresses.mapNotNull(::literal) }
             is TraceEvent.Error -> literalsIn(event.message)
             is TraceEvent.Drop -> literalsIn(event.message)
@@ -80,7 +83,7 @@ internal object TraceAddressRedaction {
                 is TraceEvent.DgramIn -> event.copy(path = event.path?.let(::rewrite))
                 is TraceEvent.DgramOut -> event.copy(path = event.path?.let(::rewrite))
                 is TraceEvent.DgramOverwritten -> event.copy(path = event.path?.let(::rewrite))
-                is TraceEvent.PathState -> event.copy(localHost = event.localHost?.let(::rewriteText))
+                is TraceEvent.PathState -> event.copy(local = event.local.orNull()?.let { LocalAddress.of(SocketAddress(IpAddress(rewriteText(it.ip.toString())), it.port)) } ?: event.local)
                 is TraceEvent.OsNet ->
                     event.copy(
                         facts = event.facts.copy(links = event.facts.links.map { OsLink(it.name, it.addresses.map(::rewriteText)) }),

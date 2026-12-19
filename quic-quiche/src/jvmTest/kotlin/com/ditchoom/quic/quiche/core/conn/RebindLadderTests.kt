@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.conn
 
+import com.ditchoom.transport.LocalAddress
 import com.ditchoom.io.loop.LoopPort
 import com.ditchoom.io.loop.Nanos
 import com.ditchoom.io.loop.Span
@@ -205,7 +206,7 @@ class RebindLadderTests {
         f.arrive()
         f.runFor(100.milliseconds)
         val marks = f.marks()
-        val walk = marks.map { WalkPath.of(TraceEvent.PathState(Duration.ZERO, it, null, 0)) }.filter { it != WalkPath.Unrelated }
+        val walk = marks.map { WalkPath.of(TraceEvent.PathState(Duration.ZERO, it, LocalAddress.Unknown)) }.filter { it != WalkPath.Unrelated }
         assertTrue(WalkPath.Probing in walk, "the rebind's move was never read as probing: $marks")
         assertNotEquals<WalkPath>(WalkPath.Probing, walk.last(), "the move the rebind gave up is still read as probing: $marks")
     }

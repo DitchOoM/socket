@@ -139,7 +139,7 @@ class ListenerGivesBuffersBackTests {
     ) = Quiche.connectOver(
         socket,
         SocketAddress(IpAddress(dialled), Port(port)),
-        "localhost",
+        Host("localhost"),
         options(),
         timeout,
     )
@@ -151,7 +151,7 @@ class ListenerGivesBuffersBackTests {
     ) {
         listening { listener ->
             step("listening")
-            val socket = UdpSocket.bind(localHost = client)
+            val socket = UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral))
             try {
                 val connection = dialOver(socket, dialled, listener.port, 5.seconds).getOrElse { fail("no connection: $it") }
                 step("connected")
@@ -172,8 +172,8 @@ class ListenerGivesBuffersBackTests {
     private suspend fun carried(v6: Boolean): Pair<String, String>? {
         val dialled = hostInterfaceAddress(if (v6) "2001:db8::1" else "192.0.2.1") ?: return null
         val client = if (v6) "::1" else "127.0.0.1"
-        val server = UdpSocket.bind(localHost = dialled)
-        val sender = UdpSocket.bind(localHost = client)
+        val server = UdpSocket.bind(BindTo.at(IpAddress(dialled), LocalPort.Ephemeral))
+        val sender = UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral))
         try {
             if (!sender.reaches(UdpSocket.resolve(Host(dialled), Port(server.localAddress.port.number)))) return null
             val got = withTimeoutOrNull(2.seconds) { server.receive() } as? DatagramReadResult.Received ?: return null
@@ -221,8 +221,8 @@ class ListenerGivesBuffersBackTests {
     fun plainProbeGivesBack() {
         val host = hostInterfaceAddress() ?: return
         scenario("plain-probe") { step ->
-            val server = UdpSocket.bind(localHost = host)
-            val sender = UdpSocket.bind(localHost = "127.0.0.1")
+            val server = UdpSocket.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral))
+            val sender = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
                 val reached = sender.reaches(UdpSocket.resolve(Host(host), Port(server.localAddress.port.number)))
                 val got = if (reached) withTimeoutOrNull(5.seconds) { server.receive() } else null
@@ -239,8 +239,8 @@ class ListenerGivesBuffersBackTests {
     @Test
     fun aConnectOverACallersChannelThatTimesOutGivesBack() =
         scenario("lent-timeout") { step ->
-            val silent = UdpSocket.bind(localHost = "127.0.0.1")
-            val socket = UdpSocket.bind(localHost = "127.0.0.1")
+            val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
                 val answer = dialOver(socket, "127.0.0.1", silent.localAddress.port.number, 1.seconds)
                 step("timedOut=${answer.toString().take(60)}")
@@ -254,8 +254,8 @@ class ListenerGivesBuffersBackTests {
     @Test
     fun aConnectOverACallersChannelThatIsCancelledGivesBack() =
         scenario("lent-cancelled") { step ->
-            val silent = UdpSocket.bind(localHost = "127.0.0.1")
-            val socket = UdpSocket.bind(localHost = "127.0.0.1")
+            val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             try {
                 val dialling = launch { dialOver(socket, "127.0.0.1", silent.localAddress.port.number, 30.seconds) }
                 delay(300.milliseconds)
@@ -305,8 +305,8 @@ class ListenerGivesBuffersBackTests {
 
     private fun cancelledWhileBusy(loops: LoopSet) =
         scenario("lent-cancelled-socket-closed-loop-busy") { step ->
-            val silent = UdpSocket.bind(localHost = "127.0.0.1")
-            val socket = UdpSocket.bind(localHost = "127.0.0.1")
+            val silent = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
+            val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
             val entered = CountDownLatch(1)
             val open = CountDownLatch(1)
             try {
@@ -315,7 +315,7 @@ class ListenerGivesBuffersBackTests {
                         connectOverLent(
                             socket,
                             SocketAddress(IpAddress("127.0.0.1"), Port(silent.localAddress.port.number)),
-                            "localhost",
+                            Host("localhost"),
                             options(),
                             ConnectDeadline.after(30.seconds),
                             BufferPool.io,
@@ -356,7 +356,7 @@ class ListenerGivesBuffersBackTests {
     fun aListenerClosedWithAHalfOpenHandshakeGivesBack() =
         scenario("half-open") { step ->
             listening { listener ->
-                val socket = UdpSocket.bind(localHost = "127.0.0.1")
+                val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 try {
                     val answer = dialOver(Deaf(socket), "127.0.0.1", listener.port, 1.seconds)
                     step("clientGaveUp=${answer.toString().take(60)}")
