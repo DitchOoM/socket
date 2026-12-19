@@ -67,7 +67,7 @@ import com.ditchoom.http.h3.webtransport.WebTransportUse
 
 bindHttp3(
     Quiche,
-    tls = // non-WebTransport requests,
+    tls = QuicTlsConfig("cert.pem", "key.pem"),
     at = BindTo.Ephemeral,
     webTransport = WebTransportUse.On(),
     onWebTransport = { offer ->
