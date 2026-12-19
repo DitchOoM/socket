@@ -9,6 +9,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.io.InternalIoApi
@@ -216,7 +217,7 @@ internal class LinkBody(
 }
 
 /**
- * Opens a datagram link bound to [local] (port 0 takes an ephemeral port: read [DatagramLinkHandle.local]) talking to [peer], with
+ * Opens a datagram link bound at [at] (an ephemeral port: read [DatagramLinkHandle.local]) talking to [peer], with
  * [config]'s memory, clocks and observer, and answers it, or why there is none: [NoDatagramEngine], [LinkNotOpened] (the system refused:
  * address in use, not permitted, no descriptor), or [ScopeEnded] when this owner began to end (nothing was opened). The link belongs to
  * this owner: it ends with the owner's shutdown, or earlier through [DatagramLinkHandle.close], and an owner that ends several links
@@ -224,18 +225,18 @@ internal class LinkBody(
  *
  * ```
  * connectionScope {
- *     val link = openDatagramLink(PeerKey.v4(0, 0x7F000001L)).orReturn { return it }
+ *     val link = openDatagramLink(BindTo.loopback(LocalPort.Ephemeral)).orReturn { return it }
  *     link.queue(peer, payload)
  *     link.flush()
  * }
  * ```
  */
 internal suspend fun ConnectionScope.openDatagramLink(
-    local: PeerKey,
+    at: BindTo,
     peer: LinkPeer = LinkPeer.Any,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
-): Outcome<DatagramLinkHandle> = openDatagramLinkOn(platformLinkEngine(config.bufferFactory), local, peer, config, onThrow)
+): Outcome<DatagramLinkHandle> = openDatagramLinkOn(platformLinkEngine(config.bufferFactory), at, peer, config, onThrow)
 
 /**
  * [openDatagramLink] on this owner, then [block] with the link as its receiver. When [block] ends the link ends: gracefully after a
@@ -243,7 +244,7 @@ internal suspend fun ConnectionScope.openDatagramLink(
  * only the open's; [block] did not run then.
  */
 internal suspend fun <R> ConnectionScope.openDatagramLink(
-    local: PeerKey,
+    at: BindTo,
     peer: LinkPeer = LinkPeer.Any,
     config: TransportConfig = this.config,
     onThrow: OnThrow = this.onThrow,
@@ -251,7 +252,7 @@ internal suspend fun <R> ConnectionScope.openDatagramLink(
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
     return openDatagramLink(
-        local,
+        at,
         peer,
         config,
         onThrow,
@@ -260,20 +261,20 @@ internal suspend fun <R> ConnectionScope.openDatagramLink(
 
 /** [openDatagramLink] with an owner of its own for [block]: the link ends when [block] does. */
 internal suspend fun <R> openDatagramLink(
-    local: PeerKey,
+    at: BindTo,
     peer: LinkPeer = LinkPeer.Any,
     config: TransportConfig = TransportConfig.Default,
     onThrow: OnThrow = OnThrow.Cut,
     block: @IoDsl suspend DatagramLinkHandle.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectionScope(config, onThrow) { openDatagramLink(local, peer, config, onThrow, block) }
+    return connectionScope(config, onThrow) { openDatagramLink(at, peer, config, onThrow, block) }
 }
 
 /** [openDatagramLink] over [engine] (null: this platform has none). The seam the tests open virtual links through. */
 internal suspend fun ConnectionScope.openDatagramLinkOn(
     engine: DatagramEngine?,
-    local: PeerKey,
+    at: BindTo,
     peer: LinkPeer,
     config: TransportConfig,
     onThrow: OnThrow,
@@ -282,7 +283,7 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
     // Before anything is opened: no socket, no memory.
     refusal()?.let { return Outcome.failed(it) }
     if (engine == null) return Outcome.failed(NoDatagramEngine())
-    val at = LinkNames.next("udp")
+    val linkName = LinkNames.next("udp")
     val peering =
         when (peer) {
             LinkPeer.Any -> Peering.Unconnected
@@ -290,7 +291,7 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
         }
     val spec =
         LinkSpec(
-            local,
+            at.toLinkKey(),
             peering,
             NetworkBinding.DefaultRoute,
             PortShare.Alone,
@@ -298,7 +299,7 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
             UdpBatching.Newest,
             Fragmentation.Allowed,
             config.watch,
-            at,
+            linkName,
         )
     val opened =
         when (val made = engine.open(spec)) {
@@ -308,10 +309,10 @@ internal suspend fun ConnectionScope.openDatagramLinkOn(
     val factory: BufferFactory = config.bufferFactory
     val inbox = DatagramInbox(factory, slots.count, slots.bytes)
     val outbox = DatagramOutbox(opened.link, factory, slots.count, slots.bytes)
-    val owned = OwnedUdp(LinkBody(opened.link, outbox, inbox), at, onThrow, config.clocks.monotonic)
+    val owned = OwnedUdp(LinkBody(opened.link, outbox, inbox), linkName, onThrow, config.clocks.monotonic)
     // The owner may have begun to end while the socket opened: it ends the fresh link at once (nothing waits for it) and the open says so.
     if (!admitted(owned)) return Outcome.failed(refusal() ?: ScopeEnded(ScopeEnd.ShutdownCalled))
-    return Outcome.ok(DatagramLinkHandle(at, opened.local, opened.granted, opened.link, inbox, outbox, owned))
+    return Outcome.ok(DatagramLinkHandle(linkName, opened.local, opened.granted, opened.link, inbox, outbox, owned))
 }
 
 /** What opens this platform's links, or null where there is none: JVM and Android the native-first engine, Linux native the epoll engine. */
