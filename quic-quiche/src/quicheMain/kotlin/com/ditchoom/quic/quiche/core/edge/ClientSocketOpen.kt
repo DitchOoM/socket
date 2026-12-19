@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.pathKeyAt
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.BufferFactory
@@ -56,7 +58,7 @@ internal suspend fun openClientSocket(
                     is FirstPin.Radio -> anyHostFor(ask.peer)
                     is FirstPin.Default -> routeHost(ask, access)
                 }
-            val bind = UdpSocket.resolve(bindHost, 0).toPathKey()
+            val bind = IpAddress(bindHost).pathKeyAt(0)
             openStackSocket(running.io, memory, bind, SocketPeer.Connected(ask.peerKey), buffers, batching, CLIENT_BATCH, pin)
         }
         is ClientRide.NetworkFramework -> {

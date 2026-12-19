@@ -2,7 +2,8 @@
 
 package com.ditchoom.quic.session
 
-import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.Port
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.quic.CertificateHashVerification
@@ -118,14 +119,15 @@ class QuicSessionKey private constructor(
     override fun toString(): String = "QuicSessionKey($serverName:$port, $applicationProtocols)"
 
     companion object {
-        /** The key of a client connection to [to] made with [options]: its identity and first port. */
+        /** The key of a client connection to the server whose identity is [identity], on [port], made with [options]. */
         fun of(
-            to: Dial,
+            identity: Host,
+            port: Port,
             options: QuicOptions,
         ): QuicSessionKey =
             QuicSessionKey(
-                to.identity.certificateHost,
-                to.primaryPort.number,
+                identity.certificateHost,
+                port.number,
                 options.applicationProtocols,
                 Trust(
                     options.peerVerification,

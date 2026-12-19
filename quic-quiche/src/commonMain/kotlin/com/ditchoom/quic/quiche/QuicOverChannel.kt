@@ -5,7 +5,11 @@ package com.ditchoom.quic.quiche
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.DEFAULT_CONNECT_TIMEOUT
-import com.ditchoom.quic.QuicCandidate
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Host
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
@@ -27,7 +31,7 @@ import kotlin.time.Duration
 /**
  * Connects to [peer] over [channel], a datagram channel the caller bound and keeps: the QUIC branch of a port it shares
  * with ICE and STUN (`MultiplexedUdpSocket.quic` of `:udp`), for direct peer-to-peer QUIC. One attempt, no race;
- * [serverName] is the identity presented and verified, [timeout] bounds the handshake. The connection belongs to this owner
+ * [identity] is the host presented and verified, [timeout] bounds the handshake. The connection belongs to this owner
  * and never closes [channel] and cannot move off it. GREASE of the fixed bit is off, since a greased first byte lands in the
  * DTLS and STUN ranges (RFC 9443 section 3). A channel carries one QUIC role at a time: while one holds it, this is
  * [com.ditchoom.quic.QuicRejected] with [com.ditchoom.quic.QuicRefusal.InUse.Channel]. [com.ditchoom.transport.ScopeEnded]
@@ -37,8 +41,8 @@ import kotlin.time.Duration
 suspend fun ConnectionScope.connectQuic(
     engine: Quiche,
     channel: AddressedDatagramChannel,
-    peer: QuicCandidate,
-    serverName: String,
+    peer: SocketAddress,
+    identity: Host,
     alpn: Alpn,
     options: QuicOptions = QuicOptions.Default,
     timeout: Duration = DEFAULT_CONNECT_TIMEOUT,
@@ -46,8 +50,8 @@ suspend fun ConnectionScope.connectQuic(
 ): Outcome<QuicConnection> {
     refusal()?.let { return Outcome.failed(it) }
     return engine
-        .connectOver(channel, peer, serverName, options.offering(alpn), timeout)
-        .answer(alpn)
+        .connectOver(channel, peer, identity, options.offering(alpn), timeout)
+        .answer(alpn, Dialed.Endpoint(peer, Dial.Endpoints(peer, emptyList(), identity)))
         .fold({ connection -> takenOnto(connection, onThrow) }, { Outcome.failed(it) })
 }
 
@@ -68,6 +72,6 @@ suspend fun ConnectionScope.bindQuic(
     refusal()?.let { return Outcome.failed(it) }
     return engine
         .serveOver(channel, tls, options.offering(alpn))
-        .answer(channel.localAddress.port.number)
+        .answer(BindTo.at(channel.localAddress.ip, channel.localAddress.port))
         .fold({ listener -> listenedOn(listener, onThrow) }, { Outcome.failed(it) })
 }

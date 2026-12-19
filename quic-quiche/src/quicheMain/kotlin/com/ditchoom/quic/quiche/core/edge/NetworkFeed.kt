@@ -2,6 +2,8 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.quic.quiche.pathKeyAt
+import com.ditchoom.address.IpAddress
 import com.ditchoom.network.LinkAddresses
 import com.ditchoom.network.NetworkId
 import com.ditchoom.network.NetworkMonitor
@@ -156,7 +158,7 @@ internal fun CoroutineScope.feedNetwork(
     onMove: OnMove,
     context: CoroutineContext = setupLane,
     timer: FeedTimer = FeedTimer.OnClock(clock = MonotonicClock),
-    bindKey: suspend (String) -> PathKey = { host -> UdpSocket.resolve(host, 0).toPathKey() },
+    bindKey: suspend (String) -> PathKey = { host -> IpAddress(host).pathKeyAt(0) },
 ): Job {
     // Read before the feed starts: what changes while it waits for its context is news, not where the socket opened.
     val opened = MonitorReading(monitor.state.value, monitor.linkAddresses.value)

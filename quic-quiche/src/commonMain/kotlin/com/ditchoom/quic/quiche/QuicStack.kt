@@ -1,11 +1,13 @@
 package com.ditchoom.quic.quiche
 
-import com.ditchoom.quic.QuicCandidate
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicConnection
 import com.ditchoom.quic.QuicListener
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicServe
 import com.ditchoom.quic.QuicTlsConfig
 import com.ditchoom.quic.trust.PeerCertificate
@@ -20,7 +22,7 @@ import kotlin.time.Duration
 
 /** [connectQuic] on this platform's core. */
 internal expect suspend fun coreConnect(
-    peer: QuicPeer,
+    to: Dial,
     options: QuicOptions,
     transport: TransportConfig,
     timeout: Duration,
@@ -28,7 +30,7 @@ internal expect suspend fun coreConnect(
 
 /** [connectQuic]'s block form on this platform's core. */
 internal expect suspend fun <R> coreConnect(
-    peer: QuicPeer,
+    to: Dial,
     options: QuicOptions,
     transport: TransportConfig,
     timeout: Duration,
@@ -37,16 +39,14 @@ internal expect suspend fun <R> coreConnect(
 
 /** [serveQuic] on this platform's core. */
 internal expect suspend fun coreServe(
-    port: Int,
-    host: String,
+    at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
 ): QuicServe<QuicListener>
 
 /** [serveQuic]'s block form on this platform's core. */
 internal expect suspend fun <R> coreServe(
-    port: Int,
-    host: String,
+    at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
     block: suspend (QuicListener) -> R,
@@ -56,8 +56,8 @@ internal expect suspend fun <R> coreServe(
 @OptIn(ExperimentalDatagramApi::class)
 internal expect suspend fun coreConnectOver(
     channel: AddressedDatagramChannel,
-    peer: QuicCandidate,
-    serverName: String,
+    peer: SocketAddress,
+    identity: Host,
     options: QuicOptions,
     timeout: Duration,
 ): QuicConnect<QuicConnection>

@@ -39,13 +39,24 @@ import kotlinx.coroutines.isActive
     transport: TransportConfig,
     close: suspend (C) -> Unit,
     attempt: suspend (SocketAddress) -> C,
+): QuicRacedConnect<C> = raceEndpoints(this, transport.nameResolution.endpointsOf(this), transport, close, attempt)
+
+/**
+ * [Dial.raceCandidates] over the [candidates] the caller already resolved for [to]: each is dialed on its own and a failure
+ * names it as an endpoint of [to].
+ */
+@InternalQuicApi suspend fun <C> raceEndpoints(
+    to: Dial,
+    candidates: List<SocketAddress>,
+    transport: TransportConfig,
+    close: suspend (C) -> Unit,
+    attempt: suspend (SocketAddress) -> C,
 ): QuicRacedConnect<C> {
-    val candidates = transport.nameResolution.endpointsOf(this)
     if (candidates.size == 1) {
         // Not a race, and not run as one: a pacer and an exhaustion collector would decide what is decided.
         val only = candidates.single()
         val log = currentCoroutineContext().attemptLog()
-        val slot = Slot(0, only, Dialed.Endpoint(only, this))
+        val slot = Slot(0, only, Dialed.Endpoint(only, to))
         log.started(slot)
         val connection =
             try {
@@ -57,7 +68,7 @@ import kotlinx.coroutines.isActive
         log.ended(slot, AttemptResult.Won)
         return QuicRacedConnect(connection, QuicCandidateRace.Unopposed(only))
     }
-    return race(candidates, this, transport, close, attempt)
+    return race(candidates, to, transport, close, attempt)
 }
 
 /**

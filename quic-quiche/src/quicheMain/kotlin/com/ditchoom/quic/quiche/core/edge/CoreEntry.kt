@@ -4,12 +4,14 @@ package com.ditchoom.quic.quiche.core.edge
 
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
-import com.ditchoom.quic.QuicCandidate
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Host
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.quic.QuicCandidateRace
 import com.ditchoom.quic.QuicConnect
 import com.ditchoom.quic.QuicError
 import com.ditchoom.quic.QuicOptions
-import com.ditchoom.quic.QuicPeer
 import com.ditchoom.quic.QuicPreSendHold
 import com.ditchoom.quic.QuicRefusal
 import com.ditchoom.quic.QuicServe
@@ -19,10 +21,10 @@ import com.ditchoom.quic.quiche.core.loop.Loops
 import com.ditchoom.quic.quiche.resolveStreamReadPolicy
 import com.ditchoom.quic.quiche.resolveStreamWritePolicy
 import com.ditchoom.quic.quiche.toPathKey
-import com.ditchoom.quic.raceCandidates
+import com.ditchoom.quic.raceEndpoints
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.candidatesFor
+import com.ditchoom.transport.endpointsOf
 import com.ditchoom.udp.AddressedDatagramChannel
 import com.ditchoom.udp.UdpSocket
 import kotlinx.coroutines.withTimeoutOrNull
@@ -31,13 +33,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal expect fun OnSetupLane.loadCoreQuicheApi(): QuicheApi
 
 /**
- * Connects to [peer] on the core, racing its candidates; a connect whose options cannot be honoured is refused before
- * any name is resolved or socket opened. Each candidate is one core connect; a candidate that completes after the race
+ * Connects to [to] on the core, racing its endpoints; a connect whose options cannot be honoured is refused before
+ * any name is resolved or socket opened. Each endpoint is one core connect; one that completes after the race
  * was decided is closed at once. [deadline] bounds the whole connect: a name not resolved by then ends it as never
- * sent, and each candidate has what is left of it.
+ * sent, and each endpoint has what is left of it.
  */
 internal suspend fun connectOnTheCore(
-    peer: QuicPeer,
+    to: Dial,
     options: QuicOptions,
     transport: TransportConfig,
     deadline: ConnectDeadline,
@@ -50,13 +52,8 @@ internal suspend fun connectOnTheCore(
         is OptionVerdict.Honoured -> Unit
     }
     val candidates =
-        when (peer) {
-            is QuicPeer.Named ->
-                withTimeoutOrNull(deadline.remaining()) {
-                    transport.nameResolution.candidatesFor(peer.hostname).map { QuicCandidate(it, peer.port) }
-                } ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(QuicPreSendHold.ResolvingName)))
-            is QuicPeer.Candidates -> peer.endpoints
-        }
+        withTimeoutOrNull(deadline.remaining()) { transport.nameResolution.endpointsOf(to) }
+            ?: return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(QuicPreSendHold.ResolvingName)))
     // Nothing of the runtime loads before the options were honoured; the lane's wait is the connect's too.
     val api =
         when (val loaded = quicheApiWithin(deadline)) {
@@ -64,11 +61,13 @@ internal suspend fun connectOnTheCore(
             is LaneAnswer.Late -> return QuicConnect.Failed(publicEndOf(deadline.passedBeforeAnySend(loaded.held)))
         }
     val raced =
-        QuicPeer.Candidates(candidates, peer.serverName).raceCandidates(
+        raceEndpoints(
+            to,
+            candidates,
             transport,
             close = { late: CoreQuicConnection -> late.close(Shutdown.Immediate) },
             attempt = { endpoint ->
-                connectOne(endpoint, peer.serverName, options, api, deadline, factory, radios, loops, transport.maxFrameBytes)
+                connectOne(endpoint, to.identity, options, api, deadline, factory, radios, loops, transport.maxFrameBytes)
             },
         )
     return QuicConnect.Connected(raced.connection, raced.candidateRace)
@@ -76,8 +75,8 @@ internal suspend fun connectOnTheCore(
 
 /** One core connect to [endpoint], handed out once its handshake completed; a cancelled attempt leaves nothing open. */
 private suspend fun connectOne(
-    endpoint: QuicCandidate,
-    serverName: String,
+    endpoint: SocketAddress,
+    identity: Host,
     options: QuicOptions,
     api: QuicheApi,
     deadline: ConnectDeadline,
@@ -90,9 +89,9 @@ private suspend fun connectOne(
         coreConnect(
             loops = loops,
             radios = radios,
-            host = endpoint.address.toString(),
-            port = endpoint.port,
-            serverName = serverName,
+            host = endpoint.ip.toString(),
+            port = endpoint.port.number,
+            identity = identity,
             options = options,
             factory = factory,
             api = api,
@@ -120,8 +119,8 @@ private suspend fun connectOne(
  */
 internal suspend fun connectOverLent(
     channel: AddressedDatagramChannel,
-    peer: QuicCandidate,
-    serverName: String,
+    peer: SocketAddress,
+    identity: Host,
     options: QuicOptions,
     deadline: ConnectDeadline,
     factory: BufferFactory,
@@ -151,9 +150,9 @@ internal suspend fun connectOverLent(
             }
         val client =
             coreConnect(
-                host = peer.address.toString(),
-                port = peer.port,
-                serverName = serverName,
+                host = peer.ip.toString(),
+                port = peer.port.number,
+                identity = identity,
                 options = options,
                 factory = factory,
                 api = api,
@@ -212,10 +211,9 @@ private suspend fun quicheApiWithin(deadline: ConnectDeadline): LaneAnswer<Quich
 /** Whether a connected attempt reached its caller. */
 private enum class Handed { No, Yes }
 
-/** Serves on [host]:[port] on the core; a serve whose options cannot be honoured is refused before any socket opens. */
+/** Serves at [at] on the core; a serve whose options cannot be honoured is refused before any socket opens. */
 internal suspend fun serveOnTheCore(
-    port: Int,
-    host: String,
+    at: BindTo,
     tls: QuicTlsConfig,
     options: QuicOptions,
     factory: BufferFactory,
@@ -227,7 +225,7 @@ internal suspend fun serveOnTheCore(
     }
     // The native library and the stack load on the lane, the first time any serve or connect asks for them.
     val (api, bind, stack) =
-        OnSetupLane.run { Triple(quicheApi, UdpSocket.resolve(host, port).toPathKey(), netStack) }
+        OnSetupLane.run { Triple(quicheApi, at.toPathKey(), netStack) }
     val server =
         coreServe(
             bind = bind,
@@ -242,11 +240,10 @@ internal suspend fun serveOnTheCore(
     return QuicServe.Serving(CoreListener(server))
 }
 
-/** Serves on [host]:[port] with [pem] held in memory: its files are written for the bind only, and are gone once it returns. */
+/** Serves at [at] with [pem] held in memory: its files are written for the bind only, and are gone once it returns. */
 internal suspend fun serveOnTheCore(
-    port: Int,
-    host: String,
+    at: BindTo,
     pem: PemIdentity,
     options: QuicOptions,
     factory: BufferFactory,
-): QuicServe<CoreListener> = pem.onFiles { tls -> serveOnTheCore(port, host, tls, options, factory) }
+): QuicServe<CoreListener> = pem.onFiles { tls -> serveOnTheCore(at, tls, options, factory) }

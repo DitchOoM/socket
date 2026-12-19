@@ -6,6 +6,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.codec.DEFAULT_MAX_FRAME_BYTES
@@ -30,7 +31,6 @@ import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.sansio.Watch
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectRecorder
-import com.ditchoom.transport.certificateHost
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
@@ -45,7 +45,7 @@ import kotlinx.coroutines.currentCoroutineContext
 internal suspend fun coreConnect(
     host: String,
     port: Int,
-    serverName: String,
+    identity: Host,
     options: QuicOptions,
     factory: BufferFactory,
     api: QuicheApi,
@@ -77,7 +77,7 @@ internal suspend fun coreConnect(
     val linkName = recorder?.at ?: Where.Link("quic")
     val peerHost = peerHostFor(host)
     // What the certificate is matched on, and what the session is kept under: the address without brackets or zone.
-    val certificateHost = certificateHost(serverName)
+    val certificateHost = identity.certificateHost
     val sized = ride.optionsFor(options.sizedBy(datagramSize))
     val capture =
         when (val made = traceCaptureWithin(sized, deadline)) {
@@ -99,7 +99,7 @@ internal suspend fun coreConnect(
                         host,
                         peerHost,
                         port,
-                        certificateHost,
+                        identity,
                         sized,
                         datagramSize,
                         factory,
