@@ -71,6 +71,20 @@ final enum class com.ditchoom.udp/Fragmentation : kotlin/Enum<com.ditchoom.udp/F
     final fun values(): kotlin/Array<com.ditchoom.udp/Fragmentation> // com.ditchoom.udp/Fragmentation.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.udp/MulticastOperation : kotlin/Enum<com.ditchoom.udp/MulticastOperation> { // com.ditchoom.udp/MulticastOperation|null[0]
+    enum entry JoinGroup // com.ditchoom.udp/MulticastOperation.JoinGroup|null[0]
+    enum entry LeaveGroup // com.ditchoom.udp/MulticastOperation.LeaveGroup|null[0]
+    enum entry SetLoopbackEnabled // com.ditchoom.udp/MulticastOperation.SetLoopbackEnabled|null[0]
+    enum entry SetOutboundInterface // com.ditchoom.udp/MulticastOperation.SetOutboundInterface|null[0]
+    enum entry SetTimeToLive // com.ditchoom.udp/MulticastOperation.SetTimeToLive|null[0]
+
+    final val entries // com.ditchoom.udp/MulticastOperation.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.udp/MulticastOperation> // com.ditchoom.udp/MulticastOperation.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.udp/MulticastOperation // com.ditchoom.udp/MulticastOperation.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.udp/MulticastOperation> // com.ditchoom.udp/MulticastOperation.values|values#static(){}[0]
+}
+
 final enum class com.ditchoom.udp/PortShare : kotlin/Enum<com.ditchoom.udp/PortShare> { // com.ditchoom.udp/PortShare|null[0]
     enum entry Alone // com.ditchoom.udp/PortShare.Alone|null[0]
     enum entry BesideWildcard // com.ditchoom.udp/PortShare.BesideWildcard|null[0]
@@ -381,6 +395,45 @@ sealed interface com.ditchoom.udp/DatagramSendError { // com.ditchoom.udp/Datagr
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/DatagramSendError.WouldBlock.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ditchoom.udp/DatagramSendError.WouldBlock.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ditchoom.udp/DatagramSendError.WouldBlock.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.udp/MulticastFault { // com.ditchoom.udp/MulticastFault|null[0]
+    abstract fun describe(): kotlin/String // com.ditchoom.udp/MulticastFault.describe|describe(){}[0]
+
+    final class Rejected : com.ditchoom.udp/MulticastFault { // com.ditchoom.udp/MulticastFault.Rejected|null[0]
+        constructor <init>(com.ditchoom.transport/PlatformDetail) // com.ditchoom.udp/MulticastFault.Rejected.<init>|<init>(com.ditchoom.transport.PlatformDetail){}[0]
+
+        final val detail // com.ditchoom.udp/MulticastFault.Rejected.detail|{}detail[0]
+            final fun <get-detail>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.udp/MulticastFault.Rejected.detail.<get-detail>|<get-detail>(){}[0]
+
+        final fun component1(): com.ditchoom.transport/PlatformDetail // com.ditchoom.udp/MulticastFault.Rejected.component1|component1(){}[0]
+        final fun copy(com.ditchoom.transport/PlatformDetail = ...): com.ditchoom.udp/MulticastFault.Rejected // com.ditchoom.udp/MulticastFault.Rejected.copy|copy(com.ditchoom.transport.PlatformDetail){}[0]
+        final fun describe(): kotlin/String // com.ditchoom.udp/MulticastFault.Rejected.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/MulticastFault.Rejected.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/MulticastFault.Rejected.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.udp/MulticastFault.Rejected.toString|toString(){}[0]
+    }
+
+    final object AlreadyJoined : com.ditchoom.udp/MulticastFault { // com.ditchoom.udp/MulticastFault.AlreadyJoined|null[0]
+        final fun describe(): kotlin/String // com.ditchoom.udp/MulticastFault.AlreadyJoined.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/MulticastFault.AlreadyJoined.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/MulticastFault.AlreadyJoined.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.udp/MulticastFault.AlreadyJoined.toString|toString(){}[0]
+    }
+
+    final object ChannelGone : com.ditchoom.udp/MulticastFault { // com.ditchoom.udp/MulticastFault.ChannelGone|null[0]
+        final fun describe(): kotlin/String // com.ditchoom.udp/MulticastFault.ChannelGone.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/MulticastFault.ChannelGone.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/MulticastFault.ChannelGone.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.udp/MulticastFault.ChannelGone.toString|toString(){}[0]
+    }
+
+    final object NotJoined : com.ditchoom.udp/MulticastFault { // com.ditchoom.udp/MulticastFault.NotJoined|null[0]
+        final fun describe(): kotlin/String // com.ditchoom.udp/MulticastFault.NotJoined.describe|describe(){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.udp/MulticastFault.NotJoined.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.udp/MulticastFault.NotJoined.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.udp/MulticastFault.NotJoined.toString|toString(){}[0]
     }
 }
 
@@ -1099,27 +1152,40 @@ final value class com.ditchoom.udp/TurnRelays { // com.ditchoom.udp/TurnRelays|n
 }
 
 sealed class com.ditchoom.udp/MulticastException : kotlin/RuntimeException { // com.ditchoom.udp/MulticastException|null[0]
-    final class ChannelClosed : com.ditchoom.udp/MulticastException { // com.ditchoom.udp/MulticastException.ChannelClosed|null[0]
-        constructor <init>(kotlin/String) // com.ditchoom.udp/MulticastException.ChannelClosed.<init>|<init>(kotlin.String){}[0]
+    abstract val message // com.ditchoom.udp/MulticastException.message|{}message[0]
+        abstract fun <get-message>(): kotlin/String // com.ditchoom.udp/MulticastException.message.<get-message>|<get-message>(){}[0]
 
+    final class ChannelClosed : com.ditchoom.udp/MulticastException { // com.ditchoom.udp/MulticastException.ChannelClosed|null[0]
+        constructor <init>(com.ditchoom.udp/MulticastOperation) // com.ditchoom.udp/MulticastException.ChannelClosed.<init>|<init>(com.ditchoom.udp.MulticastOperation){}[0]
+
+        final val message // com.ditchoom.udp/MulticastException.ChannelClosed.message|{}message[0]
+            final fun <get-message>(): kotlin/String // com.ditchoom.udp/MulticastException.ChannelClosed.message.<get-message>|<get-message>(){}[0]
         final val operation // com.ditchoom.udp/MulticastException.ChannelClosed.operation|{}operation[0]
-            final fun <get-operation>(): kotlin/String // com.ditchoom.udp/MulticastException.ChannelClosed.operation.<get-operation>|<get-operation>(){}[0]
+            final fun <get-operation>(): com.ditchoom.udp/MulticastOperation // com.ditchoom.udp/MulticastException.ChannelClosed.operation.<get-operation>|<get-operation>(){}[0]
     }
 
     final class JoinFailed : com.ditchoom.udp/MulticastException { // com.ditchoom.udp/MulticastException.JoinFailed|null[0]
-        constructor <init>(com.ditchoom.address/SocketAddress, com.ditchoom.udp/MulticastInterface, kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.udp/MulticastException.JoinFailed.<init>|<init>(com.ditchoom.address.SocketAddress;com.ditchoom.udp.MulticastInterface;kotlin.String;kotlin.Throwable?){}[0]
+        constructor <init>(com.ditchoom.address/SocketAddress, com.ditchoom.udp/MulticastInterface, com.ditchoom.udp/MulticastFault, kotlin/Throwable? = ...) // com.ditchoom.udp/MulticastException.JoinFailed.<init>|<init>(com.ditchoom.address.SocketAddress;com.ditchoom.udp.MulticastInterface;com.ditchoom.udp.MulticastFault;kotlin.Throwable?){}[0]
 
+        final val fault // com.ditchoom.udp/MulticastException.JoinFailed.fault|{}fault[0]
+            final fun <get-fault>(): com.ditchoom.udp/MulticastFault // com.ditchoom.udp/MulticastException.JoinFailed.fault.<get-fault>|<get-fault>(){}[0]
         final val group // com.ditchoom.udp/MulticastException.JoinFailed.group|{}group[0]
             final fun <get-group>(): com.ditchoom.address/SocketAddress // com.ditchoom.udp/MulticastException.JoinFailed.group.<get-group>|<get-group>(){}[0]
+        final val message // com.ditchoom.udp/MulticastException.JoinFailed.message|{}message[0]
+            final fun <get-message>(): kotlin/String // com.ditchoom.udp/MulticastException.JoinFailed.message.<get-message>|<get-message>(){}[0]
         final val networkInterface // com.ditchoom.udp/MulticastException.JoinFailed.networkInterface|{}networkInterface[0]
             final fun <get-networkInterface>(): com.ditchoom.udp/MulticastInterface // com.ditchoom.udp/MulticastException.JoinFailed.networkInterface.<get-networkInterface>|<get-networkInterface>(){}[0]
     }
 
     final class LeaveFailed : com.ditchoom.udp/MulticastException { // com.ditchoom.udp/MulticastException.LeaveFailed|null[0]
-        constructor <init>(com.ditchoom.address/SocketAddress, com.ditchoom.udp/MulticastInterface, kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.udp/MulticastException.LeaveFailed.<init>|<init>(com.ditchoom.address.SocketAddress;com.ditchoom.udp.MulticastInterface;kotlin.String;kotlin.Throwable?){}[0]
+        constructor <init>(com.ditchoom.address/SocketAddress, com.ditchoom.udp/MulticastInterface, com.ditchoom.udp/MulticastFault, kotlin/Throwable? = ...) // com.ditchoom.udp/MulticastException.LeaveFailed.<init>|<init>(com.ditchoom.address.SocketAddress;com.ditchoom.udp.MulticastInterface;com.ditchoom.udp.MulticastFault;kotlin.Throwable?){}[0]
 
+        final val fault // com.ditchoom.udp/MulticastException.LeaveFailed.fault|{}fault[0]
+            final fun <get-fault>(): com.ditchoom.udp/MulticastFault // com.ditchoom.udp/MulticastException.LeaveFailed.fault.<get-fault>|<get-fault>(){}[0]
         final val group // com.ditchoom.udp/MulticastException.LeaveFailed.group|{}group[0]
             final fun <get-group>(): com.ditchoom.address/SocketAddress // com.ditchoom.udp/MulticastException.LeaveFailed.group.<get-group>|<get-group>(){}[0]
+        final val message // com.ditchoom.udp/MulticastException.LeaveFailed.message|{}message[0]
+            final fun <get-message>(): kotlin/String // com.ditchoom.udp/MulticastException.LeaveFailed.message.<get-message>|<get-message>(){}[0]
         final val networkInterface // com.ditchoom.udp/MulticastException.LeaveFailed.networkInterface|{}networkInterface[0]
             final fun <get-networkInterface>(): com.ditchoom.udp/MulticastInterface // com.ditchoom.udp/MulticastException.LeaveFailed.networkInterface.<get-networkInterface>|<get-networkInterface>(){}[0]
     }
@@ -1127,20 +1193,28 @@ sealed class com.ditchoom.udp/MulticastException : kotlin/RuntimeException { // 
     final class NoSuchInterface : com.ditchoom.udp/MulticastException { // com.ditchoom.udp/MulticastException.NoSuchInterface|null[0]
         constructor <init>(com.ditchoom.udp/MulticastInterface, kotlin/Throwable? = ...) // com.ditchoom.udp/MulticastException.NoSuchInterface.<init>|<init>(com.ditchoom.udp.MulticastInterface;kotlin.Throwable?){}[0]
 
+        final val message // com.ditchoom.udp/MulticastException.NoSuchInterface.message|{}message[0]
+            final fun <get-message>(): kotlin/String // com.ditchoom.udp/MulticastException.NoSuchInterface.message.<get-message>|<get-message>(){}[0]
         final val networkInterface // com.ditchoom.udp/MulticastException.NoSuchInterface.networkInterface|{}networkInterface[0]
             final fun <get-networkInterface>(): com.ditchoom.udp/MulticastInterface // com.ditchoom.udp/MulticastException.NoSuchInterface.networkInterface.<get-networkInterface>|<get-networkInterface>(){}[0]
     }
 
     final class OptionFailed : com.ditchoom.udp/MulticastException { // com.ditchoom.udp/MulticastException.OptionFailed|null[0]
-        constructor <init>(kotlin/String, kotlin/String, kotlin/Throwable? = ...) // com.ditchoom.udp/MulticastException.OptionFailed.<init>|<init>(kotlin.String;kotlin.String;kotlin.Throwable?){}[0]
+        constructor <init>(com.ditchoom.udp/MulticastOperation, com.ditchoom.transport/PlatformDetail, kotlin/Throwable? = ...) // com.ditchoom.udp/MulticastException.OptionFailed.<init>|<init>(com.ditchoom.udp.MulticastOperation;com.ditchoom.transport.PlatformDetail;kotlin.Throwable?){}[0]
 
-        final val option // com.ditchoom.udp/MulticastException.OptionFailed.option|{}option[0]
-            final fun <get-option>(): kotlin/String // com.ditchoom.udp/MulticastException.OptionFailed.option.<get-option>|<get-option>(){}[0]
+        final val detail // com.ditchoom.udp/MulticastException.OptionFailed.detail|{}detail[0]
+            final fun <get-detail>(): com.ditchoom.transport/PlatformDetail // com.ditchoom.udp/MulticastException.OptionFailed.detail.<get-detail>|<get-detail>(){}[0]
+        final val message // com.ditchoom.udp/MulticastException.OptionFailed.message|{}message[0]
+            final fun <get-message>(): kotlin/String // com.ditchoom.udp/MulticastException.OptionFailed.message.<get-message>|<get-message>(){}[0]
+        final val operation // com.ditchoom.udp/MulticastException.OptionFailed.operation|{}operation[0]
+            final fun <get-operation>(): com.ditchoom.udp/MulticastOperation // com.ditchoom.udp/MulticastException.OptionFailed.operation.<get-operation>|<get-operation>(){}[0]
     }
 
     final class UnsupportedInterface : com.ditchoom.udp/MulticastException { // com.ditchoom.udp/MulticastException.UnsupportedInterface|null[0]
-        constructor <init>(com.ditchoom.udp/MulticastInterface, kotlin/String) // com.ditchoom.udp/MulticastException.UnsupportedInterface.<init>|<init>(com.ditchoom.udp.MulticastInterface;kotlin.String){}[0]
+        constructor <init>(com.ditchoom.udp/MulticastInterface) // com.ditchoom.udp/MulticastException.UnsupportedInterface.<init>|<init>(com.ditchoom.udp.MulticastInterface){}[0]
 
+        final val message // com.ditchoom.udp/MulticastException.UnsupportedInterface.message|{}message[0]
+            final fun <get-message>(): kotlin/String // com.ditchoom.udp/MulticastException.UnsupportedInterface.message.<get-message>|<get-message>(){}[0]
         final val networkInterface // com.ditchoom.udp/MulticastException.UnsupportedInterface.networkInterface|{}networkInterface[0]
             final fun <get-networkInterface>(): com.ditchoom.udp/MulticastInterface // com.ditchoom.udp/MulticastException.UnsupportedInterface.networkInterface.<get-networkInterface>|<get-networkInterface>(){}[0]
     }

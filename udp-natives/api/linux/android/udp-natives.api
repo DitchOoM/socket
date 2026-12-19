@@ -166,13 +166,15 @@ public final class com/ditchoom/udp/natives/QnetLibrary {
 }
 
 public abstract class com/ditchoom/udp/natives/QnetLoadRefusal : java/lang/IllegalStateException {
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public abstract fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/natives/QnetLoadRefusal$AbiMismatch : com/ditchoom/udp/natives/QnetLoadRefusal {
 	public fun <init> (II)V
 	public final fun getActual ()I
 	public final fun getExpected ()I
+	public fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/natives/QnetLoadRefusal$Binding : java/lang/Enum {
@@ -186,24 +188,28 @@ public final class com/ditchoom/udp/natives/QnetLoadRefusal$Binding : java/lang/
 public final class com/ditchoom/udp/natives/QnetLoadRefusal$LibraryAbsent : com/ditchoom/udp/natives/QnetLoadRefusal {
 	public fun <init> (Lcom/ditchoom/udp/natives/QnetHost;Ljava/lang/String;)V
 	public final fun getHost ()Lcom/ditchoom/udp/natives/QnetHost;
+	public fun getMessage ()Ljava/lang/String;
 	public final fun getResource ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/natives/QnetLoadRefusal$LibraryUnloadable : com/ditchoom/udp/natives/QnetLoadRefusal {
 	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public final fun getLibrary ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/natives/QnetLoadRefusal$MissingSymbol : com/ditchoom/udp/natives/QnetLoadRefusal {
 	public fun <init> (Ljava/lang/String;Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;)V
 	public fun <init> (Ljava/util/List;Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;)V
 	public final fun getBinding ()Lcom/ditchoom/udp/natives/QnetLoadRefusal$Binding;
+	public fun getMessage ()Ljava/lang/String;
 	public final fun getMissing ()Ljava/util/List;
 	public final fun getSymbol ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/udp/natives/QnetLoadRefusal$NoQnetForHost : com/ditchoom/udp/natives/QnetLoadRefusal {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun getMessage ()Ljava/lang/String;
 	public final fun getOsArch ()Ljava/lang/String;
 	public final fun getOsName ()Ljava/lang/String;
 }
