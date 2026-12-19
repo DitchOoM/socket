@@ -26,6 +26,7 @@ import com.ditchoom.outcome.LossKind
 import com.ditchoom.sansio.Disclosure
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.SocketNetwork
+import com.ditchoom.tcp.TcpConfig
 import com.ditchoom.tcp.TcpClientConnection
 import com.ditchoom.testkit.fault.FaultSchedule
 import com.ditchoom.testkit.virtualClocks
@@ -58,16 +59,16 @@ import com.ditchoom.address.Dial as DialTo
 
 /**
  * A whole network in one test: an app's client and its server run together with no real sockets and no wall-clock waits,
- * on the virtual clock of the [TestScope] that made it. Hand it to the app's own code through its config; the app calls
+ * on the virtual clock of the [TestScope] that made it. Hand it to the app's own code as `Reach.Through(net)`, the `reach` of `connectTcp` and `bindTcp`; the app calls
  * `connect` and `bind` as it does in production.
  *
  * ```
  * @Test fun clientRidesOutAWifiDrop() = runTest {
  *     val net = FakeNetwork(this)
- *     val config = TransportConfig.Default.withNetwork(net)
- *     net.host("chat.test") { launch { ChatServer(config).serve(7000) } }
+ *     val reach = Reach.Through(net)
+ *     net.host("chat.test") { launch { ChatServer(reach).serve(7000) } }
  *     net.path(oneWay = 40.milliseconds, faults = FaultSchedule { dropEvery(n = 20) })
- *     val client = ChatClient(config, "chat.test", 7000).also { launch { it.run() } }
+ *     val client = ChatClient(reach, "chat.test", 7000).also { launch { it.run() } }
  *     net.offline()                 // links end Lost(NetworkGone), the monitor says Offline
  *     advanceTimeBy(30.seconds)
  *     net.online()                  // the monitor says Routable again; the client dials again
@@ -224,11 +225,11 @@ class FakeNetwork(
         return datagrams.bind(host, port)
     }
 
-    override fun allocateClient(config: TransportConfig): TcpClientConnection = NetSocket(config, this)
+    override fun allocateClient(config: TcpConfig): TcpClientConnection = NetSocket(config.transport, this)
 
     override fun disclosure(chosen: Disclosure): Disclosure = Disclosure.Everything
 
-    override fun allocateServer(config: TransportConfig): PlatformTcpListener = NetServer(config, this)
+    override fun allocateServer(config: TcpConfig): PlatformTcpListener = NetServer(config.transport, this)
 
     /** One connect from the host named [from] to [host]:[port] with the timeout of [config]. */
     internal suspend fun dial(
