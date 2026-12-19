@@ -18,15 +18,10 @@ import java.util.function.IntSupplier
  * never asks: its clients' links are the JDK engine's channels.
  */
 internal actual fun nativeLinks(): NativeLinks {
-    val calls = qnetCallsOfThisRuntime()
+    val engine = QnetDatagramEngine(qnetCallsOfThisRuntime())
     return NativeLinks(
-        QnetDatagramEngine(calls),
-        { link ->
-            when (val waits = link.waits) {
-                is LinkWaits.Readiness -> if (calls.udpError(waits.fd) < 0) SocketProbe.Closed else SocketProbe.Open
-                is LinkWaits.Channel, is LinkWaits.Completions, is LinkWaits.Callbacks -> SocketProbe.Closed
-            }
-        },
+        engine,
+        { link -> if (engine.isOpen(link)) SocketProbe.Open else SocketProbe.Closed },
         { current ->
             SocketRef(
                 IntSupplier {

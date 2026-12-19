@@ -10598,6 +10598,14 @@ afterEvaluate {
     tasks.named<Test>("jvmTest").configure {
         dependsOn("prepareQuicheNativeLib", "stageQuicheNativeResources", buildPoolTapJar)
         classpath = files(layout.buildDirectory.file("pool-tap/buffer-pool-tapped.jar")) + classpath
+        // libditchoom_qnet is built for Linux and macOS (QnetHost); on Windows the JDK engine is the stack, and NativeLinksJvmTests, which
+        // is about the qnet engine's links, has no engine to open (the same exclusion :udp makes for its Qnet*EngineTests).
+        if (org.gradle.internal.os.OperatingSystem
+                .current()
+                .isWindows
+        ) {
+            filter.excludeTestsMatching("com.ditchoom.quic.quiche.core.edge.NativeLinksJvmTests")
+        }
         // Put staged natives on the test runtime classpath so NativeLibLoader
         // can extract them as classloader resources.
         classpath += files(stagedNativeResourcesDir)

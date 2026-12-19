@@ -69,6 +69,18 @@ class QnetDatagramEngine(
 
     override fun open(spec: LinkSpec): Opened = openSocket(spec).told(spec)
 
+    /**
+     * Whether the socket under [link] is still open: a link of this engine that was not closed, whose descriptor the kernel still
+     * reports on. A closed link's descriptor number may be another socket's by now, so it is never asked.
+     */
+    fun isOpen(link: DatagramLink): Boolean =
+        link is QnetDatagramLink &&
+            !link.isClosed &&
+            when (val waits = link.waits) {
+                is LinkWaits.Readiness -> calls.udpError(waits.fd) >= 0
+                is LinkWaits.Channel, is LinkWaits.Completions, is LinkWaits.Callbacks -> false
+            }
+
     private fun openSocket(spec: LinkSpec): Opened {
         if (!pinnableByQnet(spec.binding)) return Opened.Refused(DatagramRefusal.Pin.Unpinnable)
         if (spec.share != PortShare.Alone) return Opened.Refused(DatagramRefusal.Unsupported)
