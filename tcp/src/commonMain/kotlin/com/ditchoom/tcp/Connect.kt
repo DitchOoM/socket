@@ -5,7 +5,6 @@ package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
-import com.ditchoom.address.Port
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -72,7 +71,7 @@ private suspend fun observedDial(
     config: TransportConfig,
     watch: Watch.On,
 ): Outcome<TcpConnection> {
-    val recorder = ConnectRecorder(watch, LinkNames.next("tcp"), to.firstPort().number, config.tls != null, config.clocks)
+    val recorder = ConnectRecorder(watch, LinkNames.next("tcp"), to.primaryPort.number, config.tls != null, config.clocks)
     // The connection's own place at the config's memory, when somebody observes [Buffers]; else the config's factory, untouched.
     val memory = BufferSeat.of(config.bufferFactory, watch, recorder.at)
     val seated = if (memory === config.bufferFactory) config else config.withBufferFactory(memory)
@@ -113,10 +112,3 @@ private suspend fun dial(
     }
     return Outcome.ok(socket)
 }
-
-/** The port the first attempt of this dial goes to. */
-private fun Dial.firstPort(): Port =
-    when (this) {
-        is Dial.HostPort -> port
-        is Dial.Endpoints -> first.port
-    }

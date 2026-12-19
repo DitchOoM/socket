@@ -18,10 +18,18 @@ interface PlatformTcpListener {
 
     fun isListening(): Boolean
 
-    /** The port actually bound: never 0, whatever the bind asked. */
+    /**
+     * The port actually bound: never 0, whatever the bind asked.
+     *
+     * @throws ListenerNotBound before [bind] returned.
+     */
     fun port(): Port
 
     suspend fun close()
 
     companion object
 }
+
+/** [PlatformTcpListener.port] was asked of a listener no [PlatformTcpListener.bind] has completed on. */
+@InternalSocketApi
+class ListenerNotBound : IllegalStateException("the listener is not bound")

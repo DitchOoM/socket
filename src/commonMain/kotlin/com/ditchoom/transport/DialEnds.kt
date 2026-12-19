@@ -31,6 +31,22 @@ fun dialEnd(
     }
 
 /**
+ * Why a server took no connection from a peer because [e] was thrown while it was prepared: as [dialEnd] says for a dial, with
+ * no target, since nothing was dialed.
+ */
+@InternalSocketApi
+fun acceptEnd(e: Throwable): Failure =
+    when {
+        e is ServerCertificateRejectedException -> Untrusted(TrustFailure.Chain(e.rejection))
+        e is CertificateHashPinningException -> Untrusted(TrustFailure.Pin(e.failure))
+        e is SSLSocketException && e.reason == ConnectionFailureReason.TlsBadCertificate ->
+            Untrusted(TrustFailure.Chain(PeerCertificateRejection.RejectedByVerifier(e.message.orEmpty())))
+        e is ConnectionFailure -> NotAccepted(e.reason)
+        e is PlatformIOException -> NotAccepted(ConnectionFailureReason.Unknown(e.toString()))
+        else -> End.Threw(e)
+    }
+
+/**
  * How a link that threw [e] while open ended. Only an I/O failure ([PlatformIOException]) is the link's; anything else
  * thrown is a bug here: `End.Threw` holding it.
  */

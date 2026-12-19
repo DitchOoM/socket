@@ -22,9 +22,6 @@ import kotlinx.coroutines.withContext
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
-import com.ditchoom.address.Backlog
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
@@ -79,7 +76,7 @@ suspend fun <R> ConnectionScope.connectTcp(
     block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectTcp(Dial(host, port), config, onThrow).fold({ connection -> Outcome.ok(connection.ran(block)) }, { Outcome.failed(it) })
+    return connectTcp(to, config, onThrow).fold({ connection -> Outcome.ok(connection.ran(block)) }, { Outcome.failed(it) })
 }
 
 /**
@@ -94,7 +91,7 @@ suspend fun <R> connectTcp(
     block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return standalone.connectTcp(Dial(host, port), config, onThrow, block)
+    return standalone.connectTcp(to, config, onThrow, block)
 }
 
 /** How a connection's block ended. */
@@ -174,7 +171,7 @@ suspend fun <R> ConnectionScope.bindTcp(
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return bindTcp(BindTo.at(IpAddress(host), port), config, backlog = Backlog.AtMost(backlog), onThrow = onThrow).fold(
+    return bindTcp(at, config, backlog, onThrow).fold(
         { server ->
             try {
                 Outcome.ok(server.block())
@@ -195,5 +192,5 @@ suspend fun <R> bindTcp(
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectionScope(config, onThrow) { bindTcp(BindTo.at(IpAddress(host), port), config, backlog = Backlog.AtMost(backlog), onThrow = onThrow, block) }
+    return connectionScope(config, onThrow) { bindTcp(at, config, backlog, onThrow, block) }
 }

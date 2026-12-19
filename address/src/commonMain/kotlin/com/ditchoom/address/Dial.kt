@@ -5,6 +5,9 @@ public sealed interface Dial {
     /** The host to verify the peer against: the TLS server name and the certificate's reference identity. */
     public val identity: Host
 
+    /** The port the first attempt goes to. */
+    public val primaryPort: Port
+
     /**
      * A host and port. A name resolves through the connect's name resolution and its addresses race (RFC 8305); a literal is one
      * attempt.
@@ -14,6 +17,8 @@ public sealed interface Dial {
         public val port: Port,
     ) : Dial {
         override val identity: Host get() = host
+
+        override val primaryPort: Port get() = port
 
         override fun toString(): String = if (host is Host.Literal && host.address.family == IpFamily.V6) "[$host]:$port" else "$host:$port"
     }
@@ -27,6 +32,8 @@ public sealed interface Dial {
         public val more: List<SocketAddress> = emptyList(),
         override val identity: Host,
     ) : Dial {
+        override val primaryPort: Port get() = first.port
+
         /** Every endpoint, in the order they are dialed. */
         public val all: List<SocketAddress> get() = listOf(first) + more
 
@@ -143,9 +150,12 @@ private fun parseDial(text: String): DialParse {
 
 /** Where a connect was going when it failed. */
 public sealed interface Dialed {
+    /** The connect's target, whether or not one endpoint of it is known. */
+    public val dial: Dial
+
     /** The connect's own target: the platform raced the endpoints itself, or no endpoint was reached yet. */
     public data class Target(
-        public val dial: Dial,
+        override val dial: Dial,
     ) : Dialed {
         override fun toString(): String = dial.toString()
     }
@@ -155,6 +165,8 @@ public sealed interface Dialed {
         public val address: SocketAddress,
         public val target: Dial,
     ) : Dialed {
+        override val dial: Dial get() = target
+
         override fun toString(): String = "$address for ${target.identity}"
     }
 }

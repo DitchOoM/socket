@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp.internal.seat
 
+import com.ditchoom.tcp.WhileDialing
+import com.ditchoom.address.Dialed
+import com.ditchoom.address.Dial
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.tcp.JvmServerTls
 import com.ditchoom.tcp.JvmTlsHandler
@@ -14,11 +17,10 @@ import com.ditchoom.transport.AttemptVerdict
 import com.ditchoom.transport.TcpClientConnection
 import com.ditchoom.transport.TlsConfig
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.transport.candidatesFor
+import com.ditchoom.transport.endpointsOf
+import com.ditchoom.transport.toInetSocketAddress
 import com.ditchoom.transport.connectRace
 import kotlinx.coroutines.withTimeout
-import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.nio.channels.SocketChannel
 import kotlin.time.Duration
 
@@ -27,20 +29,14 @@ internal class SeatTcpClientConnection(
     config: TransportConfig,
 ) : SeatTcpConnection(config),
     TcpClientConnection {
-    override suspend fun open(
-        port: Int,
-        hostname: String?,
-    ) = offTheAndroidMainThread { connect(port, hostname) }
+    override suspend fun open(to: Dial) = offTheAndroidMainThread { connect(to) }
 
-    private suspend fun connect(
-        port: Int,
-        hostname: String?,
-    ) {
+    private suspend fun connect(to: Dial) {
         val timeout = config.connectTimeout
-        val host = hostname ?: "localhost"
         val won =
             connectRace(
-                candidates = config.nameResolution.candidatesFor(host),
+                candidates = config.nameResolution.endpointsOf(to),
+                dialedOf = { Dialed.Endpoint(it, to) },
                 pacing = config.connectPacing,
                 verdict = AttemptVerdict::of,
                 close = {
@@ -58,7 +54,7 @@ internal class SeatTcpClientConnection(
                         if (config.tls == null) plainChunks() else tlsChunks(),
                     )
                 try {
-                    withTimeout(timeout) { attempt.connect(InetSocketAddress(InetAddress.getByName(candidate.toString()), port)) }
+                    withTimeout(timeout) { attempt.connect(candidate.toInetSocketAddress()) }
                     attempt
                 } catch (e: Throwable) {
                     attempt.close()
@@ -69,13 +65,13 @@ internal class SeatTcpClientConnection(
         seated(won)
         try {
             applySocketOptions(config.io)
-            config.tls?.let { initTls(hostname, port, it, timeout) }
+            config.tls?.let { initTls(to.identity, to.primaryPort, it, timeout) }
         } catch (e: Throwable) {
             won.close()
             won.nio.close()
             releaseBuffers()
             // A peer that reset the connection as it was made refuses its options with the system's own words: typed, not raw.
-            throw if (e is java.io.IOException) wrapJvmException(e, hostname, port) else e
+            throw if (e is java.io.IOException) wrapJvmException(e, WhileDialing.To(Dialed.Target(to))) else e
         }
     }
 }
@@ -110,15 +106,13 @@ internal class SeatAcceptedTcpConnection(
         val handler =
             JvmTlsHandler(
                 config = TlsConfig.Default.withApplicationProtocols(tls.config.applicationProtocols),
-                hostname = null,
-                port = 0,
+                side = TlsSide.Server(tls),
                 rawRead = { room, t -> this.readCiphertext(room, t) },
                 rawWrite = { buf, t -> this.rawSocketWrite(buf, t) },
                 bufferFactory = config.bufferFactory,
                 plaintexts = tlsPlaintexts(),
                 partials = tlsPartials(),
                 ciphertextBytes = readChunk,
-                side = TlsSide.Server(tls),
             )
         try {
             handler.handshake(timeout)

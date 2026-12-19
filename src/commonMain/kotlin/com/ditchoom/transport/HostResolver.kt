@@ -1,5 +1,7 @@
 package com.ditchoom.transport
 
+import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpParse
@@ -137,6 +139,14 @@ suspend fun NameResolution.candidatesFor(host: Host): List<IpAddress> =
     when (host) {
         is Host.Literal -> listOf(host.address)
         is Host.Name -> candidatesFor(host)
+    }
+
+/** The endpoints a connect to [to] tries, in order: its own for [Dial.Endpoints], else each address of its host on its port. */
+@InternalSocketApi
+suspend fun NameResolution.endpointsOf(to: Dial): List<SocketAddress> =
+    when (to) {
+        is Dial.Endpoints -> to.all
+        is Dial.HostPort -> candidatesFor(to.host).map { SocketAddress(it, to.port) }
     }
 
 private suspend fun NameResolution.candidatesFor(name: Host.Name): List<IpAddress> {

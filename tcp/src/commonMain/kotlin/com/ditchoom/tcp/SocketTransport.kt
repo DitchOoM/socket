@@ -3,6 +3,7 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.WriteBuffer
@@ -45,7 +46,6 @@ import com.ditchoom.transport.dialEnd
 import com.ditchoom.transport.linkEnd
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration
-import com.ditchoom.address.Dial
 
 /**
  * A sans-io [Transport] over this platform's client socket: every [Transport.run] dials [host]:[port] with [config] (TLS
@@ -112,7 +112,7 @@ private class SocketTransport(
             throw e
         } catch (e: Throwable) {
             socket.close()
-            return Outcome.failed(dialEnd(e))
+            return Outcome.failed(dialEnd(e, Dialed.Target(to)))
         }
         return Outcome.ok(socket)
     }
@@ -126,7 +126,7 @@ private class SocketTransport(
         redial: Redial,
     ) = config.redialHints.idle(clock, until, redial, config.watch)
 
-    override fun toString(): String = "SocketTransport($hostname:$port)"
+    override fun toString(): String = "SocketTransport($to)"
 }
 
 /** The session bounds a socket's pump keeps: the defaults, holding at most [TransportConfig.heldBytes] read. */

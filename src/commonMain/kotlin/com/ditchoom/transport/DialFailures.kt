@@ -34,6 +34,22 @@ class Unreachable
         override fun toString(): String = "Failure/Unavailable/Socket/Unreachable($why at $dialed)"
     }
 
+/** A server took no connection from a peer, for [why]: the connection was prepared and failed, or the peer was already gone. */
+class NotAccepted
+    @InternalSocketApi
+    constructor(
+        val why: ConnectionFailureReason,
+    ) : Unavailable,
+        Described {
+        override fun describe(out: FactWriter) = out.put("why", why)
+
+        override fun equals(other: Any?): Boolean = other is NotAccepted && why == other.why
+
+        override fun hashCode(): Int = why.hashCode()
+
+        override fun toString(): String = "Failure/Unavailable/Socket/NotAccepted($why)"
+    }
+
 /** The peer's certificate was not trusted, for [why]: the same dial fails the same way until the trust configuration changes. */
 class Untrusted
     @InternalSocketApi

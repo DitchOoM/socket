@@ -183,6 +183,11 @@ sealed interface PlatformDetail {
     data class Text(
         val text: String,
     ) : PlatformDetail
+
+    companion object {
+        /** What a platform call's message says: its words, or nothing when it gave none. */
+        fun of(message: String?): PlatformDetail = if (message == null) None else Text(message)
+    }
 }
 
 // ──────────────────────────────────────────────────────────────────────

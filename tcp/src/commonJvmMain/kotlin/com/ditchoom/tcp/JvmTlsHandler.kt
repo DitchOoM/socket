@@ -2,6 +2,9 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Sni
+import com.ditchoom.address.Port
+import com.ditchoom.address.Host
 import com.ditchoom.buffer.BaseJvmBuffer
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -33,8 +36,6 @@ import com.ditchoom.transport.TlsVersion
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.agreedOn
-import com.ditchoom.transport.certificateHost
-import com.ditchoom.transport.tlsServerName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.lang.reflect.InvocationTargetException
@@ -47,7 +48,11 @@ import kotlin.time.Duration
 
 /** Which end of a handshake a [JvmTlsHandler] is. */
 internal sealed interface TlsSide {
-    data object Client : TlsSide
+    /** The connecting end, to [host] on [port]: the identity SNI and the certificate check come from. */
+    class Client(
+        val host: Host,
+        val port: Port,
+    ) : TlsSide
 
     /** The accepting end of a server bound with [tls]. */
     class Server(
@@ -67,8 +72,8 @@ private const val MAX_CAUSES = 16
  */
 internal class JvmTlsHandler(
     private val config: TlsConfig,
-    private val hostname: String?,
-    private val port: Int,
+    /** Which end of the handshake this is. A server's [config] names only the protocols it picks from. */
+    private val side: TlsSide,
     private val rawRead: suspend (CiphertextRoom, Duration) -> Int,
     private val rawWrite: suspend (BaseJvmBuffer, Duration) -> Int,
     private val bufferFactory: BufferFactory = TransportConfig.Default.bufferFactory,
@@ -84,8 +89,6 @@ internal class JvmTlsHandler(
     private val contexts: TlsClientContexts = TlsClientContexts.Process,
     /** Seam for tests: the engine the handshake drives, given the one built from [config]. */
     private val engineFor: (SSLEngine) -> SSLEngine = { it },
-    /** Which end of the handshake this is. A server's [config] names only the protocols it picks from. */
-    private val side: TlsSide = TlsSide.Client,
 ) {
     private lateinit var engine: SSLEngine
 
@@ -110,7 +113,7 @@ internal class JvmTlsHandler(
             withContext(Dispatchers.IO) {
                 engineFor(
                     when (side) {
-                        TlsSide.Client -> newClientEngine()
+                        is TlsSide.Client -> newClientEngine(side)
                         is TlsSide.Server -> newServerEngine(side.tls)
                     },
                 ).also { it.beginHandshake() }
@@ -137,7 +140,7 @@ internal class JvmTlsHandler(
     /** What the peer presented: reported only to a server, which asked for it. */
     private fun peerCertificates(): PeerCertificates =
         when (side) {
-            TlsSide.Client -> PeerCertificates.NotReported
+            is TlsSide.Client -> PeerCertificates.NotReported
             is TlsSide.Server ->
                 try {
                     PeerCertificates.Presented(
@@ -155,7 +158,7 @@ internal class JvmTlsHandler(
     /** A refused chain as this end's typed rejection, or null when [failure] is not one. */
     private suspend fun refusedChain(failure: Throwable): SSLSocketException? =
         when (side) {
-            TlsSide.Client -> chainRejection(failure)
+            is TlsSide.Client -> chainRejection(failure, side.host)
             is TlsSide.Server -> clientChainRejection(failure, side.tls.clientTrust)
         }
 
@@ -212,10 +215,13 @@ internal class JvmTlsHandler(
     }
 
     /** [failure] as a refused certificate chain, or null when it is another failure. Reads the trust store file, so it runs where blocking is allowed. */
-    private suspend fun chainRejection(failure: Throwable): ServerCertificateRejectedException? =
+    private suspend fun chainRejection(
+        failure: Throwable,
+        host: Host,
+    ): ServerCertificateRejectedException? =
         withContext(Dispatchers.IO) {
             JvmChainRejection
-                .of(failure, hostname ?: "the peer")
+                .of(failure, host.toString())
                 ?.let(::ServerCertificateRejectedException)
         }
 
@@ -232,13 +238,13 @@ internal class JvmTlsHandler(
                 }
         }
 
-    /** A client-mode [SSLEngine] for [hostname], with SNI and hostname verification set from [config]. */
-    private fun newClientEngine(): SSLEngine {
+    /** A client-mode [SSLEngine] for [side]'s host, with SNI and hostname verification set from [config]. */
+    private fun newClientEngine(side: TlsSide.Client): SSLEngine {
         val context = contexts.of(config)
         // The peer host JSSE matches the certificate against (endpoint identification) is the host as a certificate names
         // it: no brackets, no zone (RFC 6874; a zone is local, and no certificate carries one). Whether the host dialled
         // has a zone no interface of this machine bears must not decide the verdict, so JSSE never sees the raw text.
-        val engine = context.createSSLEngine(hostname?.let(::certificateHost), port)
+        val engine = context.createSSLEngine(side.host.certificateHost, side.port.number)
         engine.useClientMode = true
 
         // SNI + hostname verification must be configured through a single
@@ -250,18 +256,17 @@ internal class JvmTlsHandler(
         // when populating serverNames.
         val offer = config.applicationProtocols
         val standard = (engineAlpn as? EngineAlpn.Standard)?.takeIf { offer.isNotEmpty() }
-        if (hostname != null || standard != null) {
-            val sslParams = engine.sslParameters
-            if (hostname != null) {
-                val check = config.certificateCheck
-                if (check is CertificateCheck.Required && check.hostname == HostnameCheck.Required) {
-                    sslParams.endpointIdentificationAlgorithm = "HTTPS"
-                }
-                tlsServerName(hostname)?.let { sslParams.serverNames = listOf(SNIHostName(it)) }
-            }
-            standard?.offerIn(sslParams, Array(offer.size) { jsseName(offer[it]) })
-            engine.sslParameters = sslParams
+        val sslParams = engine.sslParameters
+        val check = config.certificateCheck
+        if (check is CertificateCheck.Required && check.hostname == HostnameCheck.Required) {
+            sslParams.endpointIdentificationAlgorithm = "HTTPS"
         }
+        when (val sni = side.host.sni) {
+            is Sni.Name -> sslParams.serverNames = listOf(SNIHostName(sni.name.ascii))
+            Sni.None -> Unit
+        }
+        standard?.offerIn(sslParams, Array(offer.size) { jsseName(offer[it]) })
+        engine.sslParameters = sslParams
         alpnPath =
             when {
                 offer.isEmpty() -> EngineAlpn.Absent
