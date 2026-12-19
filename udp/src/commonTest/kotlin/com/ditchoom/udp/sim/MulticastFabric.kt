@@ -197,18 +197,18 @@ class MulticastFabric(
 
         override suspend fun joinGroup(membership: MulticastMembership) {
             if (!isOpen) {
-                throw MulticastException.JoinFailed(membership.group, membership.networkInterface, "channel closed")
+                throw MulticastException.JoinFailed(membership.group, membership.networkInterface, MulticastFault.ChannelGone)
             }
             val key = GroupOnInterface(membership.group.ip.toString(), membership.networkInterface)
             if (!joined.add(key)) {
-                throw MulticastException.JoinFailed(membership.group, membership.networkInterface, "already joined")
+                throw MulticastException.JoinFailed(membership.group, membership.networkInterface, MulticastFault.AlreadyJoined)
             }
         }
 
         override suspend fun leaveGroup(membership: MulticastMembership) {
             val key = GroupOnInterface(membership.group.ip.toString(), membership.networkInterface)
             if (!joined.remove(key)) {
-                throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, "not joined")
+                throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, MulticastFault.NotJoined)
             }
         }
 

@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ExperimentalDatagramApi
 
 /**
@@ -28,7 +29,7 @@ internal class MulticastNodeDatagramChannel(
         try {
             socket.addMembership(membership.group.ip.toString(), iface)
         } catch (t: Throwable) {
-            throw MulticastException.JoinFailed(membership.group, membership.networkInterface, t.message ?: "$t", t)
+            throw MulticastException.JoinFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(PlatformDetail.of(t.message)), t)
         }
     }
 
@@ -37,7 +38,7 @@ internal class MulticastNodeDatagramChannel(
         try {
             socket.dropMembership(membership.group.ip.toString(), iface)
         } catch (t: Throwable) {
-            throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, t.message ?: "$t", t)
+            throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(PlatformDetail.of(t.message)), t)
         }
     }
 
@@ -46,7 +47,7 @@ internal class MulticastNodeDatagramChannel(
         try {
             socket.setMulticastTTL(ttl)
         } catch (t: Throwable) {
-            throw MulticastException.OptionFailed("setTimeToLive($ttl)", t.message ?: "$t", t)
+            throw MulticastException.OptionFailed(MulticastOperation.SetTimeToLive, PlatformDetail.of(t.message), t)
         }
     }
 
@@ -54,7 +55,7 @@ internal class MulticastNodeDatagramChannel(
         try {
             socket.setMulticastLoopback(enabled)
         } catch (t: Throwable) {
-            throw MulticastException.OptionFailed("setLoopbackEnabled($enabled)", t.message ?: "$t", t)
+            throw MulticastException.OptionFailed(MulticastOperation.SetLoopbackEnabled, PlatformDetail.of(t.message), t)
         }
     }
 
@@ -64,7 +65,7 @@ internal class MulticastNodeDatagramChannel(
         try {
             socket.setMulticastInterface(iface)
         } catch (t: Throwable) {
-            throw MulticastException.OptionFailed("setOutboundInterface", t.message ?: "$t", t)
+            throw MulticastException.OptionFailed(MulticastOperation.SetOutboundInterface, PlatformDetail.of(t.message), t)
         }
     }
 
@@ -76,6 +77,6 @@ internal class MulticastNodeDatagramChannel(
                 nodeInterfaceAddress(iface.name, wantV6 = ipv6)
                     ?: throw MulticastException.NoSuchInterface(iface)
             is MulticastInterface.ByIndex ->
-                throw MulticastException.UnsupportedInterface(iface, "Node names interfaces by address; use ByName or Default")
+                throw MulticastException.UnsupportedInterface(iface)
         }
 }

@@ -1,5 +1,6 @@
 package com.ditchoom.udp
 
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.transport.ExperimentalDatagramApi
 import java.net.InetAddress
@@ -41,7 +42,7 @@ internal class MulticastNioDatagramChannel(
             val membershipKey = channel.join(group, nif)
             memberships[key] = membershipKey
         } catch (t: Throwable) {
-            throw MulticastException.JoinFailed(membership.group, membership.networkInterface, t.message ?: "$t", t)
+            throw MulticastException.JoinFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(PlatformDetail.of(t.message)), t)
         }
     }
 
@@ -50,39 +51,39 @@ internal class MulticastNioDatagramChannel(
         val nif = resolveInterface(membership.networkInterface, group)
         val membershipKey =
             memberships.remove(MembershipPair(group, nif))
-                ?: throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, "not joined")
+                ?: throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, MulticastFault.NotJoined)
         try {
             membershipKey.drop()
         } catch (t: Throwable) {
-            throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, t.message ?: "$t", t)
+            throw MulticastException.LeaveFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(PlatformDetail.of(t.message)), t)
         }
     }
 
     override suspend fun setTimeToLive(ttl: Int) {
         require(ttl in 0..255) { "ttl out of range: $ttl" }
-        setOption(StandardSocketOptions.IP_MULTICAST_TTL, ttl, "setTimeToLive($ttl)")
+        setOption(StandardSocketOptions.IP_MULTICAST_TTL, ttl, MulticastOperation.SetTimeToLive)
     }
 
     override suspend fun setLoopbackEnabled(enabled: Boolean) =
         // NIO normalizes IP_MULTICAST_LOOP so `true` means loopback ENABLED (the raw setsockopt sense is
         // inverted; the JDK hides that). Enabled is the kernel default and what same-host tests need.
-        setOption(StandardSocketOptions.IP_MULTICAST_LOOP, enabled, "setLoopbackEnabled($enabled)")
+        setOption(StandardSocketOptions.IP_MULTICAST_LOOP, enabled, MulticastOperation.SetLoopbackEnabled)
 
     override suspend fun setOutboundInterface(networkInterface: MulticastInterface) {
         // Default resolves to a concrete multicast-capable interface (NIO's IP_MULTICAST_IF has no "any").
         val nif = resolveInterface(networkInterface, group = null)
-        setOption(StandardSocketOptions.IP_MULTICAST_IF, nif, "setOutboundInterface")
+        setOption(StandardSocketOptions.IP_MULTICAST_IF, nif, MulticastOperation.SetOutboundInterface)
     }
 
     private fun <T> setOption(
         option: SocketOption<T>,
         value: T,
-        label: String,
+        operation: MulticastOperation,
     ) {
         try {
             channel.setOption(option, value)
         } catch (t: Throwable) {
-            throw MulticastException.OptionFailed(label, t.message ?: "$t", t)
+            throw MulticastException.OptionFailed(operation, PlatformDetail.of(t.message), t)
         }
     }
 

@@ -2,6 +2,7 @@
 
 package com.ditchoom.udp
 
+import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.ExperimentalDatagramApi
 import com.ditchoom.udp.linux.socket_if_index
 import com.ditchoom.udp.linux.socket_if_ipv4_be
@@ -49,12 +50,12 @@ internal class MulticastIoUringDatagramChannel(
         membership: MulticastMembership,
     ) {
         val iface = resolveInterface(membership.networkInterface)
-        val operation = if (join) "joinGroup" else "leaveGroup"
+        val operation = if (join) MulticastOperation.JoinGroup else MulticastOperation.LeaveGroup
         control(operation, { detail ->
             if (join) {
-                MulticastException.JoinFailed(membership.group, membership.networkInterface, detail)
+                MulticastException.JoinFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(detail))
             } else {
-                MulticastException.LeaveFailed(membership.group, membership.networkInterface, detail)
+                MulticastException.LeaveFailed(membership.group, membership.networkInterface, MulticastFault.Rejected(detail))
             }
         }) { fd ->
             memScoped {
@@ -73,22 +74,22 @@ internal class MulticastIoUringDatagramChannel(
 
     override suspend fun setTimeToLive(ttl: Int) {
         require(ttl in 0..255) { "ttl out of range: $ttl" }
-        option("setTimeToLive($ttl)") { fd -> socket_mc_set_ttl(fd, if (ipv6) 1 else 0, ttl) }
+        option(MulticastOperation.SetTimeToLive) { fd -> socket_mc_set_ttl(fd, if (ipv6) 1 else 0, ttl) }
     }
 
     override suspend fun setLoopbackEnabled(enabled: Boolean) {
-        option("setLoopbackEnabled($enabled)") { fd ->
+        option(MulticastOperation.SetLoopbackEnabled) { fd ->
             socket_mc_set_loop(fd, if (ipv6) 1 else 0, if (enabled) 1 else 0)
         }
     }
 
     override suspend fun setOutboundInterface(networkInterface: MulticastInterface) {
         val iface = resolveInterface(networkInterface)
-        option("setOutboundInterface") { fd -> socket_mc_set_if(fd, if (ipv6) 1 else 0, iface.ipv4Be, iface.ifindex) }
+        option(MulticastOperation.SetOutboundInterface) { fd -> socket_mc_set_if(fd, if (ipv6) 1 else 0, iface.ipv4Be, iface.ifindex) }
     }
 
     private suspend fun option(
-        operation: String,
+        operation: MulticastOperation,
         syscall: (fd: Int) -> Int,
     ) = control(operation, { detail -> MulticastException.OptionFailed(operation, detail) }, syscall)
 
@@ -102,12 +103,12 @@ internal class MulticastIoUringDatagramChannel(
      * number that `close()` could not see coming.
      */
     private suspend fun control(
-        operation: String,
-        failed: (detail: String) -> MulticastException,
+        operation: MulticastOperation,
+        failed: (detail: PlatformDetail) -> MulticastException,
         syscall: (fd: Int) -> Int,
     ) {
         beforeAdmission()
-        val use = base.withDescriptor { fd -> if (syscall(fd) == 0) Control.Applied else Control.Failed(errnoMessage()) }
+        val use = base.withDescriptor { fd -> if (syscall(fd) == 0) Control.Applied else Control.Failed(PlatformDetail.Text(errnoMessage())) }
         val outcome =
             when (use) {
                 IoUringDatagramChannelCore.DescriptorUse.Refused -> Control.Refused
@@ -130,7 +131,7 @@ internal class MulticastIoUringDatagramChannel(
 
         /** The `setsockopt` ran on this channel's own descriptor and failed; [detail] is its `errno`. */
         data class Failed(
-            val detail: String,
+            val detail: PlatformDetail,
         ) : Control
     }
 
