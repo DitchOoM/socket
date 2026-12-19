@@ -168,6 +168,8 @@ class PoolOutListener : TestExecutionListener {
             OnSetupLane.run {
                 val set = loopsFor(Loops.Shared, datagrams)
                 val placed = List(SHARED_LOOP_FILL) { set.place(BufferPool.io, quicheApi) }
+                // The receive slab a set makes for its clients is made by the first connection on it and held for the set's life.
+                placed.forEach { (it as? Placement.Placed)?.running?.slabs?.slab() }
                 placed.forEach { (it as? Placement.Placed)?.running?.loop?.seatGivenBack() }
                 val notStarted = set.size - set.countsOfStarted().size
                 if (notStarted >
