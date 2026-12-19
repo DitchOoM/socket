@@ -67,7 +67,17 @@ fun TcpConnection.Companion.transport(
     config: TransportConfig,
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-    reach: Reach = Reach.Os,
+): Transport = transport(to, config, tls, options, Reach.Os)
+
+/** [transport] with its sockets from [reach]: the operating system's, or a test's network. */
+@ExperimentalSansIoApi
+@InternalSocketApi
+fun TcpConnection.Companion.transport(
+    to: Dial,
+    config: TransportConfig,
+    tls: ClientTls,
+    options: TcpOptions,
+    reach: Reach,
 ): Transport = SocketTransport(to, TcpConfig.client(disclosedThrough(reach, config), tls, options), reach)
 
 private class SocketTransport(

@@ -36,7 +36,17 @@ suspend fun TcpListener.Companion.bind(
     backlog: Backlog = Backlog.OsDefault,
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-    reach: Reach = Reach.Os,
+): Outcome<TcpListener> = bind(at, config, backlog, tls, options, Reach.Os)
+
+/** [bind] with its server from [reach]: the operating system's, or a test's network. */
+@InternalSocketApi
+suspend fun TcpListener.Companion.bind(
+    at: BindTo,
+    config: TransportConfig,
+    backlog: Backlog,
+    tls: ServerTls,
+    options: TcpOptions,
+    reach: Reach,
 ): Outcome<TcpListener> =
     bindOn(DescriptorBudget.Process, at, TcpConfig.server(disclosedThrough(reach, config), tls, options), reach, backlog)
 

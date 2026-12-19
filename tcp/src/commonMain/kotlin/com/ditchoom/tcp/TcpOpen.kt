@@ -25,7 +25,7 @@ import kotlin.contracts.contract
 // TCP (and TLS) opens on an owner (`ConnectionScope`): `connectTcp` and `bindTcp`, each in three forms. The plain form answers the
 // connection or the server, which ends with the owner (or at once through its own `close(how)` / `stopAccepting()`); the block
 // form on the owner runs a block on it and ends it with the block; the block form with no owner makes one for the block. There
-// is no plain form without an owner: it would be open for ever. TLS, the TCP options and a test's network are typed parameters (`tls`, `options`, `reach`), not part of the config.
+// is no plain form without an owner: it would be open for ever. TLS and the TCP options are typed parameters (`tls`, `options`), not part of the config.
 
 /**
  * Connects to [to] with [config] (TLS when [tls] is a [TlsConfig]) and answers the connection, which belongs to
@@ -48,18 +48,8 @@ suspend fun ConnectionScope.connectTcp(
     onThrow: OnThrow = this.onThrow,
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-    reach: Reach = Reach.Os,
 ): Outcome<TcpConnection> {
-    // Before anything is dialled: no name is resolved, no socket opened, no interceptor asked.
-    refusal()?.let { return Outcome.failed(it) }
-    return TcpConnection
-        .connect(
-            to,
-            config,
-            tls,
-            options,
-            reach,
-        ).fold({ connection -> holding(connection, onThrow) }, { Outcome.failed(it) })
+    return connectTcp(to, config, onThrow, tls, options, Reach.Os)
 }
 
 /**
@@ -81,13 +71,10 @@ suspend fun <R> ConnectionScope.connectTcp(
     onThrow: OnThrow = this.onThrow,
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-    reach: Reach = Reach.Os,
     block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectTcp(to, config, onThrow, tls, options, reach).fold({ connection -> Outcome.ok(connection.ran(block)) }, {
-        Outcome.failed(it)
-    })
+    return connectTcp(to, config, onThrow, tls, options, Reach.Os, block)
 }
 
 /**
@@ -101,18 +88,17 @@ suspend fun <R> connectTcp(
     onThrow: OnThrow = OnThrow.Cut,
     tls: ClientTls = ClientTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-    reach: Reach = Reach.Os,
     block: @IoDsl suspend TcpConnection.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return standalone.connectTcp(to, config, onThrow, tls, options, reach, block)
+    return standalone.connectTcp(to, config, onThrow, tls, options, block)
 }
 
 /** How a connection's block ended. */
 private enum class BlockEnding { Returned, Cancelled, Threw }
 
 /** Runs [block] as this connection's block: when it ends, the connection ends as the doc of the block form says. */
-private suspend fun <R> TcpConnection.ran(block: @IoDsl suspend TcpConnection.() -> R): R {
+internal suspend fun <R> TcpConnection.ran(block: @IoDsl suspend TcpConnection.() -> R): R {
     var ending = BlockEnding.Cancelled
     var thrown: Throwable? = null
     try {
@@ -167,16 +153,7 @@ suspend fun ConnectionScope.bindTcp(
     onThrow: OnThrow = this.onThrow,
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-    reach: Reach = Reach.Os,
-): Outcome<TcpListener> =
-    bindOn(
-        com.ditchoom.transport.DescriptorBudget.Process,
-        at,
-        TcpConfig.server(disclosedThrough(reach, config), tls, options),
-        reach,
-        backlog,
-        onThrow,
-    )
+): Outcome<TcpListener> = bindTcp(at, config, backlog, onThrow, tls, options, Reach.Os)
 
 /**
  * [bindTcp] on this owner, then [block] with the server as its receiver; the server stops accepting when [block] ends. Answers
@@ -195,20 +172,10 @@ suspend fun <R> ConnectionScope.bindTcp(
     onThrow: OnThrow = this.onThrow,
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-    reach: Reach = Reach.Os,
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return bindTcp(at, config, backlog, onThrow, tls, options, reach).fold(
-        { server ->
-            try {
-                Outcome.ok(server.block())
-            } finally {
-                withContext(NonCancellable) { server.stopAccepting() }
-            }
-        },
-        { Outcome.failed(it) },
-    )
+    return bindTcp(at, config, backlog, onThrow, tls, options, Reach.Os, block)
 }
 
 /** [bindTcp] with an owner of its own for [block]: the server and its connections end when [block] does. */
@@ -219,9 +186,8 @@ suspend fun <R> bindTcp(
     onThrow: OnThrow = OnThrow.Cut,
     tls: ServerTls = ServerTls.Plaintext,
     options: TcpOptions = TcpOptions.Default,
-    reach: Reach = Reach.Os,
     block: @IoDsl suspend TcpListener.() -> R,
 ): Outcome<R> {
     contract { callsInPlace(block, InvocationKind.AT_MOST_ONCE) }
-    return connectionScope(config, onThrow) { bindTcp(at, config, backlog, onThrow, tls, options, reach, block) }
+    return connectionScope(config, onThrow) { bindTcp(at, config, backlog, onThrow, tls, options, block) }
 }
