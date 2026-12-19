@@ -42,7 +42,14 @@ open class ChunkedSends(
 ) : ScopedSends() {
     // Read at the first write, as [memory] is: a transport hands its factory over before its config is set.
     private val stagingCell = lazy(LazyThreadSafetyMode.PUBLICATION) { Staging(memoryOf()) }
-    private val staging by stagingCell
+
+    /** Whether the link has ended: staging made after that, by a write that came late, keeps nothing either. */
+    private enum class Life { Open, Closed }
+
+    private val life = AtomicReference(Life.Open)
+
+    private val staging: Staging
+        get() = stagingCell.value.also { if (life.load() === Life.Closed) it.close() }
 
     final override val memory: BufferFactory get() = memoryOf()
 
@@ -125,6 +132,7 @@ open class ChunkedSends(
     final override fun owedBytes(): Long = pending.load()?.owedBytes() ?: 0L
 
     final override fun close() {
+        life.store(Life.Closed)
         if (stagingCell.isInitialized()) stagingCell.value.close()
     }
 
