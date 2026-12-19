@@ -29,12 +29,12 @@ class CopiedDatagram(
 @ExperimentalDatagramApi
 sealed interface CopiedReceive {
     /** A datagram was received. */
-    class Received(
+    data class Received(
         val datagram: CopiedDatagram,
     ) : CopiedReceive
 
     /** The source is closed. */
-    class Closed(
+    data class Closed(
         val reason: DatagramCloseReason = DatagramCloseReason.Normal,
     ) : CopiedReceive
 }

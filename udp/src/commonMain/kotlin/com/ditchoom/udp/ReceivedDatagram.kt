@@ -108,7 +108,7 @@ class ReceivedDatagram
 @ExperimentalDatagramApi
 sealed interface UdpReceive<out R> {
     /** A datagram was received and the block ran on it: [value] is what it made. */
-    class Received<out R>(
+    data class Received<out R>(
         val value: R,
     ) : UdpReceive<R> {
         override fun toString(): String = "Received($value)"
@@ -119,7 +119,7 @@ sealed interface UdpReceive<out R> {
      * orderly close, [DatagramCloseReason.OsError] for a raw platform failure, or a downstream taxonomy arm (e.g. a QUIC
      * error). Implementations cache their terminal instance; repeated post-close receives return the same object.
      */
-    class Closed(
+    data class Closed(
         val reason: DatagramCloseReason = DatagramCloseReason.Normal,
     ) : UdpReceive<Nothing>,
         ReceiveStep {
