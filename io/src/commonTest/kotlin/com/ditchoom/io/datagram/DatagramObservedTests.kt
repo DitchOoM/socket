@@ -222,8 +222,20 @@ class DatagramObservedTests {
             recorder
                 .recording()
                 .of(Udp)
-                .filter { it.fact.at == nameA }
+                .filter { it.fact.at == nameA && it.fact !is HostTurned && it.fact !is HostMembership }
                 .map { it.fact }
+        // The loop's hand-off points, in the order the host met them: added, a turn woken by its owner, the turn the timer ran, closed.
+        val handoffs =
+            recorder
+                .recording()
+                .of(Udp)
+                .filter { it.fact.at == nameA && (it.fact is HostTurned || it.fact is HostMembership) }
+                .map { it.fact }
+        assertEquals(listOf("HostMembership", "HostTurned", "HostTurned", "HostMembership"), handoffs.map { it::class.simpleName })
+        assertEquals(Membership.Added, assertIs<HostMembership>(handoffs[0]).change)
+        assertEquals(TurnCause.Woken, assertIs<HostTurned>(handoffs[1]).cause)
+        assertIs<TurnCause.TimerFired>(assertIs<HostTurned>(handoffs[2]).cause, "the second turn is the timer the first asked for")
+        assertEquals(Membership.HostClosed, assertIs<HostMembership>(handoffs[3]).change)
         val kinds = mine.map { it::class.simpleName }
         assertEquals(
             listOf(

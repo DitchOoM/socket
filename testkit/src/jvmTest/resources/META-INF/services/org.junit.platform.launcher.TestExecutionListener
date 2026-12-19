@@ -1,1 +1,1 @@
-com.ditchoom.testkit.flight.FailureEvidenceListener
+com.ditchoom.testkit.flight.PlainFailureEvidenceListener

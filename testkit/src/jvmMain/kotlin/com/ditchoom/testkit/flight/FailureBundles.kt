@@ -59,6 +59,12 @@ object FailureBundles {
         return written
     }
 
+    /** [failed] for a runner that did not [begin] the test (testkit's own tests, which drive the recording machinery themselves). */
+    fun failedPlain(
+        test: TestName,
+        failure: Throwable,
+    ): EvidenceWritten = TestFlights.bundled(test, failure, FailureRing.text())
+
     /** The system property a task sets to `off` to keep no ring. */
     const val RING_PROPERTY = "core.flight.ring"
 }

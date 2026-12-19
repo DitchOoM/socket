@@ -499,6 +499,21 @@ object TestFlights {
         return failed(test, dumpCoroutines(), JobsDump.NoRoot, ResumesDump.Unavailable("no recorded body ran"), first)
     }
 
+    /**
+     * The bundle of a test that keeps nothing of its own: its failure with the stack, every thread's stack and [layers], in the manifest.
+     * For a runner whose tests drive this machinery themselves (testkit's own), where [begin] would change what they assert.
+     */
+    fun bundled(
+        test: TestName,
+        failure: Throwable,
+        layers: String,
+    ): EvidenceWritten {
+        val files = writeFailure(test, failure) + writeThreadsNow(test) + writeLayers(test, layers)
+        val evidence = if (files.isEmpty()) EvidenceWritten.NoConnections else EvidenceWritten.Files(files)
+        manifest(test, evidence)
+        return evidence
+    }
+
     /** Writes [text], the failure ring's facts, as `<method>.layers.txt` in [test]'s directory under [flightDirectory]. */
     private fun writeLayers(
         test: TestName,

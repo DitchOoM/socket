@@ -46,3 +46,26 @@ class FailureEvidenceListener : TestExecutionListener {
             else -> TestName("unnamed", test.displayName)
         }
 }
+
+/**
+ * [FailureEvidenceListener] for the tests of testkit itself: they drive the recording machinery, so nothing is begun or kept around
+ * them; a failed test still writes its failure, its threads and a note that no layer facts were kept.
+ */
+class PlainFailureEvidenceListener : TestExecutionListener {
+    override fun executionFinished(
+        testIdentifier: TestIdentifier,
+        testExecutionResult: TestExecutionResult,
+    ) {
+        if (!testIdentifier.isTest || testExecutionResult.status != TestExecutionResult.Status.FAILED) return
+        val failure = testExecutionResult.throwable.orElseGet { AssertionError("JUnit reported the test as failed and gave no exception") }
+        val source = testIdentifier.source.orElse(null)
+        val name =
+            if (source is MethodSource) {
+                TestName(source.className.substringAfterLast('.'), source.methodName)
+            } else {
+                TestName("unnamed", testIdentifier.displayName)
+            }
+        val written = FailureBundles.failedPlain(name, failure)
+        if (written !is EvidenceWritten.NoConnections) System.err.println("test failed\n" + written.note)
+    }
+}
