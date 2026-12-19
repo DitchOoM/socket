@@ -1,11 +1,11 @@
 package com.ditchoom.udp
 
+import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.BindTo
 import com.ditchoom.address.InterfaceIndex
 import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Zone
@@ -45,7 +45,10 @@ class LinuxUdpControlPlaneTests {
         opened.clear()
     }
 
-    private suspend fun bind(host: String = "127.0.0.1"): AddressedDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral)).also { opened.add(it) }
+    private suspend fun bind(host: String = "127.0.0.1"): AddressedDatagramChannel =
+        UdpSocket.bind(BindTo.at(IpAddress(host), LocalPort.Ephemeral)).also {
+            opened.add(it)
+        }
 
     private suspend fun connectTo(peer: SocketAddress): ConnectedDatagramChannel =
         UdpSocket.connect(Dial.HostPort(Host(peer.ip.toString()), peer.port)).also { opened.add(it) }

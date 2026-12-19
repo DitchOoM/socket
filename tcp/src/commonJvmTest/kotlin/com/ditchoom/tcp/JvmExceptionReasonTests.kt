@@ -5,6 +5,7 @@ import com.ditchoom.address.Dialed
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.SSLHandshakeFailedException
 import com.ditchoom.transport.SocketConnectionException
+import com.ditchoom.transport.SocketResourceException
 import java.security.cert.CertificateException
 import javax.net.ssl.SSLHandshakeException
 import kotlin.test.Test
@@ -20,7 +21,7 @@ class JvmExceptionReasonTests {
     @Test
     fun outOfMemory_mapsToOutOfMemoryReason() {
         val mapped = wrapJvmException(OutOfMemoryError("Java heap space"))
-        val other = assertIs<SocketConnectionException.Other>(mapped)
+        val other = assertIs<SocketResourceException>(mapped)
         assertEquals(ConnectionFailureReason.OutOfMemory, other.reason)
     }
 

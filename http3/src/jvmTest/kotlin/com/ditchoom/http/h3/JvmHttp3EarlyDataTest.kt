@@ -180,10 +180,10 @@ class JvmHttp3EarlyDataTest {
                         }
                     try {
                         val port = listener.port
-                        val ticket = firstConnection(port)
+                        val ticket = firstConnection(port.number)
                         withTimeout(STEP) { handled.receive() }
                         channel.dropHandshakes()
-                        body(port, ticket, channel, handled)
+                        body(port.number, ticket, channel, handled)
                     } finally {
                         serving.cancel()
                     }

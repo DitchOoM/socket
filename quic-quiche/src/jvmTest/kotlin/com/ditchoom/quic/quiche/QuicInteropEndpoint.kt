@@ -208,7 +208,7 @@ private fun runServer(
                         options,
                         memory = leakedMemory(),
                     ) { listener ->
-                        println("READY port=${listener.port} test=$test streams=$streams")
+                        println("READY port=${listener.port.number} test=$test streams=$streams")
                         System.out.flush()
                         listener.serve {
                             val connection = this
@@ -282,7 +282,8 @@ private fun warmUp(
                         val env =
                             mapOf(
                                 "TESTCASE" to warmTest,
-                                "REQUESTS" to "https://127.0.0.1:${listener.port}/warm.txt https://127.0.0.1:${listener.port}/warm.txt",
+                                "REQUESTS" to
+                                    "https://127.0.0.1:${listener.port.number}/warm.txt https://127.0.0.1:${listener.port.number}/warm.txt",
                                 "DOWNLOADS" to scratch.resolve("downloads").path,
                             )
                         val code = runInteropClient(WarmupHost(env))

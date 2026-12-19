@@ -55,7 +55,9 @@ class CoreConnectDeadlineTests {
             try {
                 val silent = coreTestOptions.copy(serverCertVerifiers = listOf(ServerCertVerifier { awaitCancellation() }))
                 val connect =
-                    withTimeout(HANG_GUARD) { connectQuicOnCore(peerAt(listener.port), silent, TransportConfig.Default.leaked(), TIMEOUT) }
+                    withTimeout(
+                        HANG_GUARD,
+                    ) { connectQuicOnCore(peerAt(listener.port.number), silent, TransportConfig.Default.leaked(), TIMEOUT) }
                 val timedOut = assertIs<QuicConnectionEnd.TimedOut.Handshake>(assertIs<QuicConnect.Failed>(connect).end)
                 assertEquals(QuicHandshakeReached.PeerAnswered, timedOut.progress.reached, "the handshake itself completed")
             } finally {

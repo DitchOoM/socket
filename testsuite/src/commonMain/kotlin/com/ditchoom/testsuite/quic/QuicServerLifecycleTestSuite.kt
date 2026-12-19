@@ -102,7 +102,7 @@ abstract class QuicServerLifecycleTestSuite {
                         }
                     try {
                         val end =
-                            withConnection("127.0.0.1", listener.port, opts, timeout = 10.seconds.scaled) { connection ->
+                            withConnection("127.0.0.1", listener.port.number, opts, timeout = 10.seconds.scaled) { connection ->
                                 val (send, _) = connection.openStream().orFail()
                                 assertIs<StreamWrite.Written>(send.writeText("hi")) // a stream on the server, then go idle
                                 accepted.await()

@@ -1,8 +1,5 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.IpAddress
-import com.ditchoom.address.LocalPort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import org.khronos.webgl.Uint8Array
@@ -21,7 +18,7 @@ private suspend fun rawLoopbackCarries(size: Int): Boolean {
         val landed = CompletableDeferred<Int>()
         val bound = CompletableDeferred<Int>()
         receiver.on("message") { message: Uint8Array, _: RInfo -> landed.complete(message.length) }
-        receiver.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)) { bound.complete(receiver.address().port) }
+        receiver.bind(0, "127.0.0.1") { bound.complete(receiver.address().port) }
         val port = bound.await()
 
         val accepted = CompletableDeferred<Boolean>()

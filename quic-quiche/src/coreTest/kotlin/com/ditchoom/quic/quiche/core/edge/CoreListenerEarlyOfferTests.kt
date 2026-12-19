@@ -92,12 +92,12 @@ class CoreListenerEarlyOfferTests {
                         }
                     }
                 try {
-                    val ticket = firstConnection(listener.port)
+                    val ticket = firstConnection(listener.port.number)
                     withTimeout(STEP) { handled.receive() }
 
                     hold.holdHandshakes()
                     val reply =
-                        earlyReconnect(listener.port, ticket) { stream ->
+                        earlyReconnect(listener.port.number, ticket) { stream ->
                             // Bounded below the idle timeout: a listener that waits for the held handshake never
                             // starts the handler, and the read would only end with the connection.
                             val reply = withTimeout(OFFER_BOUND) { stream.readText(STEP) }

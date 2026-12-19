@@ -3,6 +3,7 @@
 package com.ditchoom.http.h3.server
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.http.h3.Http3Layer
 import com.ditchoom.http.h3.Http3ReplaySafety
@@ -46,8 +47,8 @@ class Http3Server internal constructor(
     private val listener: QuicListener,
     private val live: LiveHttp3Connections,
 ) {
-    /** The port the server is bound to (resolves an ephemeral port when `port = 0` was requested). */
-    val port: Int get() = listener.port
+    /** The port the server is bound to (the port drawn when an ephemeral one was requested). */
+    val port: Port get() = listener.port
 
     /**
      * Stops taking new connections and tells every connection it has that this server is going away (RFC 9114 §5.2): a GOAWAY

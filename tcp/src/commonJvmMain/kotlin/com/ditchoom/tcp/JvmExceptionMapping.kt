@@ -47,9 +47,8 @@ internal fun wrapJvmException(
         val read = descriptorErrnoOf(ex)
         if (read is DescriptorErrno.Exhausted) {
             val reason = ConnectionFailureReason.DescriptorsExhausted(read.exhaustion)
-            return connectFailure(context, ex.message ?: "Connection failed", ex) {
-                SocketConnectionException.Other(reason, it, "${ex.message}: ${read.exhaustion.description}", ex)
-            }
+            val text = "${ex.message}: ${read.exhaustion.description}"
+            return reasonFailure(context, reason, text, ex) { SocketConnectionException.Other(reason, it, text, ex) }
         }
     }
 
@@ -87,7 +86,12 @@ internal fun wrapJvmException(
         is ClosedChannelException ->
             SocketClosedException.General("Socket is closed", ex)
         is OutOfMemoryError ->
-            connectFailure(context, ex.message ?: "Connection failed", ex) {
+            reasonFailure(
+                context,
+                ConnectionFailureReason.OutOfMemory,
+                ex.message ?: "Out of memory establishing connection",
+                ex,
+            ) {
                 SocketConnectionException.Other(
                     ConnectionFailureReason.OutOfMemory,
                     it,

@@ -27,7 +27,7 @@ public sealed interface Dial {
      * Resolved endpoints, dialed in the order given, each expected to present [identity]. Non-empty by construction. Each
      * endpoint has its own port: a peer's global address and its NAT-mapped pair do not share one.
      */
-    public class Endpoints(
+    public data class Endpoints(
         public val first: SocketAddress,
         public val more: List<SocketAddress> = emptyList(),
         override val identity: Host,
@@ -36,11 +36,6 @@ public sealed interface Dial {
 
         /** Every endpoint, in the order they are dialed. */
         public val all: List<SocketAddress> get() = listOf(first) + more
-
-        override fun equals(other: Any?): Boolean =
-            other is Endpoints && other.first == first && other.more == more && other.identity == identity
-
-        override fun hashCode(): Int = 31 * (31 * first.hashCode() + more.hashCode()) + identity.hashCode()
 
         override fun toString(): String = "${all.joinToString(",")} as $identity"
     }

@@ -202,7 +202,7 @@ class CoreConnectShapeTests {
             coroutineScope {
                 val serving = launch { listener.serve { handleStreams(::echo) } }
                 try {
-                    test(listener.port)
+                    test(listener.port.number)
                 } finally {
                     serving.cancel()
                 }

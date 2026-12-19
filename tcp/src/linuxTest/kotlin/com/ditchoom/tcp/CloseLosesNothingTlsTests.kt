@@ -89,7 +89,8 @@ class CloseLosesNothingTlsTests {
             ) { port ->
                 val client =
                     TcpConnection
-                        .connect(Dial("127.0.0.1", port),
+                        .connect(
+                            Dial("127.0.0.1", port),
                             TransportConfig.Default
                                 .leaked()
                                 .withConnectTimeout(10.seconds)
@@ -118,7 +119,8 @@ class CloseLosesNothingTlsTests {
             ) { port ->
                 val peer =
                     TcpConnection
-                        .connect(Dial("127.0.0.1", port),
+                        .connect(
+                            Dial("127.0.0.1", port),
                             TransportConfig.Default
                                 .leaked()
                                 .withConnectTimeout(10.seconds)

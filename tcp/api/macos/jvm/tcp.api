@@ -10,13 +10,13 @@ public final class com/ditchoom/tcp/AcceptedTransportKt {
 }
 
 public final class com/ditchoom/tcp/BindKt {
-	public static final fun bind (Lcom/ditchoom/tcp/TcpListener$Companion;ILcom/ditchoom/transport/TransportConfig;Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun bind$default (Lcom/ditchoom/tcp/TcpListener$Companion;ILcom/ditchoom/transport/TransportConfig;Ljava/lang/String;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun bind (Lcom/ditchoom/tcp/TcpListener$Companion;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Backlog;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun bind$default (Lcom/ditchoom/tcp/TcpListener$Companion;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Backlog;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/ConnectKt {
-	public static final fun connect (Lcom/ditchoom/transport/TcpConnection$Companion;Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun connect$default (Lcom/ditchoom/transport/TcpConnection$Companion;Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun connect (Lcom/ditchoom/transport/TcpConnection$Companion;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun connect$default (Lcom/ditchoom/transport/TcpConnection$Companion;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/NetworkCapabilities {
@@ -48,7 +48,7 @@ public final class com/ditchoom/tcp/SocketDataRead {
 }
 
 public final class com/ditchoom/tcp/SocketTransportKt {
-	public static final fun transport (Lcom/ditchoom/transport/TcpConnection$Companion;Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/sansio/Transport;
+	public static final fun transport (Lcom/ditchoom/transport/TcpConnection$Companion;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;)Lcom/ditchoom/sansio/Transport;
 }
 
 public final class com/ditchoom/tcp/SuspendingSocketInputStream {
@@ -61,7 +61,7 @@ public final class com/ditchoom/tcp/SuspendingSocketInputStream {
 
 public abstract interface class com/ditchoom/tcp/TcpListener {
 	public static final field Companion Lcom/ditchoom/tcp/TcpListener$Companion;
-	public abstract fun getPort ()I
+	public abstract fun getPort-w_eRqFc ()I
 	public abstract fun serve (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun serve$default (Lcom/ditchoom/tcp/TcpListener;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun stopAccepting (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -75,18 +75,18 @@ public final class com/ditchoom/tcp/TcpListener$DefaultImpls {
 }
 
 public final class com/ditchoom/tcp/TcpOpenKt {
-	public static final fun bindTcp (ILcom/ditchoom/transport/TransportConfig;Ljava/lang/String;ILcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun bindTcp (Lcom/ditchoom/transport/ConnectionScope;ILcom/ditchoom/transport/TransportConfig;Ljava/lang/String;ILcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun bindTcp (Lcom/ditchoom/transport/ConnectionScope;ILcom/ditchoom/transport/TransportConfig;Ljava/lang/String;ILcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun bindTcp$default (ILcom/ditchoom/transport/TransportConfig;Ljava/lang/String;ILcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun bindTcp$default (Lcom/ditchoom/transport/ConnectionScope;ILcom/ditchoom/transport/TransportConfig;Ljava/lang/String;ILcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun bindTcp$default (Lcom/ditchoom/transport/ConnectionScope;ILcom/ditchoom/transport/TransportConfig;Ljava/lang/String;ILcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun connectTcp (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun connectTcp (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun connectTcp (Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun connectTcp$default (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun connectTcp$default (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun connectTcp$default (Ljava/lang/String;ILcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun bindTcp (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Backlog;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun bindTcp (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Backlog;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun bindTcp (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Backlog;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun bindTcp$default (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Backlog;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun bindTcp$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Backlog;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun bindTcp$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/BindTo;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/address/Backlog;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun connectTcp (Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun connectTcp (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun connectTcp (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun connectTcp$default (Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun connectTcp$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun connectTcp$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/address/Dial;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/tcp/TcpOwnedKt {
@@ -134,7 +134,7 @@ public abstract class com/ditchoom/tcp/nio/ByteBufferTcpConnection : com/ditchoo
 	protected final fun getSocket ()Ljava/nio/channels/NetworkChannel;
 	public fun getTls ()Lcom/ditchoom/transport/Tls;
 	public fun getWritePolicy ()Lcom/ditchoom/io/Deadline;
-	protected final fun initTls-zkXUZaI (Ljava/lang/String;ILcom/ditchoom/transport/TlsConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected final fun initTls-vEXGVw0 (Lcom/ditchoom/address/Host;ILcom/ditchoom/transport/TlsConfig;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun isOpen ()Z
 	protected final fun isSocketInitialized ()Z
 	public fun localPort (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -156,9 +156,9 @@ public final class com/ditchoom/tcp/nio/SelectorTcpListener : com/ditchoom/tcp/T
 	public fun <init> ()V
 	public fun <init> (Lcom/ditchoom/transport/TransportConfig;)V
 	public synthetic fun <init> (Lcom/ditchoom/transport/TransportConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun bind (ILjava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun bind (Lcom/ditchoom/address/BindTo;Lcom/ditchoom/address/Backlog;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun isListening ()Z
-	public fun port ()I
+	public fun port-w_eRqFc ()I
 }
 

@@ -108,10 +108,10 @@ fun main(args: Array<String>) {
                 try {
                     val port = listener.port
                     linkedMapOf(
-                        "bulk_mbps" to bulk(port, options, (BULK_BYTES * scale).toLong()),
-                        "streams_mbps" to parallelStreams(port, options, (STREAM_BYTES * scale).toLong()),
-                    ) + requestResponse(port, options, (RR_ROUNDS * scale).toInt().coerceAtLeast(10)) +
-                        ("handshakes_per_s" to handshakes(port, options, (HANDSHAKES * scale).toInt().coerceAtLeast(5)))
+                        "bulk_mbps" to bulk(port.number, options, (BULK_BYTES * scale).toLong()),
+                        "streams_mbps" to parallelStreams(port.number, options, (STREAM_BYTES * scale).toLong()),
+                    ) + requestResponse(port.number, options, (RR_ROUNDS * scale).toInt().coerceAtLeast(10)) +
+                        ("handshakes_per_s" to handshakes(port.number, options, (HANDSHAKES * scale).toInt().coerceAtLeast(5)))
                 } finally {
                     serverJob.cancel()
                 }

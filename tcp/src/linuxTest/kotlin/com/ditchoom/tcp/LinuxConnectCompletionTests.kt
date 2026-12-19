@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.transport.SocketConnectionException
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
@@ -39,6 +41,8 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalForeignApi::class)
 class LinuxConnectCompletionTests {
+    private val dialing = WhileDialing.To(Dialed.Target(Dial("example.com", 80)))
+
     /** A loopback port nothing listens on: bound to learn a free port, then closed. */
     private fun closedLoopbackPort(): Int =
         memScoped {
@@ -79,7 +83,7 @@ class LinuxConnectCompletionTests {
     fun aParkedErrorAfterAZeroCompletionIsThrownTyped() {
         val fd = socketHoldingARefusal()
         try {
-            assertFailsWith<SocketConnectionException.Refused> { throwUnlessConnected(fd, 0) }
+            assertFailsWith<SocketConnectionException.Refused> { throwUnlessConnected(fd, 0, dialing) }
         } finally {
             close(fd)
         }
@@ -99,7 +103,7 @@ class LinuxConnectCompletionTests {
     fun aNegativeCompletionIsThatErrno() {
         val fd = socket(AF_INET, SOCK_STREAM or SOCK_NONBLOCK, 0)
         try {
-            assertFailsWith<SocketConnectionException.NetworkUnreachable> { throwUnlessConnected(fd, -platform.posix.ENETUNREACH) }
+            assertFailsWith<SocketConnectionException.NetworkUnreachable> { throwUnlessConnected(fd, -platform.posix.ENETUNREACH, dialing) }
         } finally {
             close(fd)
         }

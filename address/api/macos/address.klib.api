@@ -29,6 +29,18 @@ final enum class com.ditchoom.address/PortProblem : kotlin/Enum<com.ditchoom.add
     final fun values(): kotlin/Array<com.ditchoom.address/PortProblem> // com.ditchoom.address/PortProblem.values|values#static(){}[0]
 }
 
+final enum class com.ditchoom.address/Stack : kotlin/Enum<com.ditchoom.address/Stack> { // com.ditchoom.address/Stack|null[0]
+    enum entry Dual // com.ditchoom.address/Stack.Dual|null[0]
+    enum entry V4Only // com.ditchoom.address/Stack.V4Only|null[0]
+    enum entry V6Only // com.ditchoom.address/Stack.V6Only|null[0]
+
+    final val entries // com.ditchoom.address/Stack.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ditchoom.address/Stack> // com.ditchoom.address/Stack.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ditchoom.address/Stack // com.ditchoom.address/Stack.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ditchoom.address/Stack> // com.ditchoom.address/Stack.values|values#static(){}[0]
+}
+
 abstract interface com.ditchoom.address/SocketAddress { // com.ditchoom.address/SocketAddress|null[0]
     abstract val ip // com.ditchoom.address/SocketAddress.ip|{}ip[0]
         abstract fun <get-ip>(): com.ditchoom.address/IpAddress // com.ditchoom.address/SocketAddress.ip.<get-ip>|<get-ip>(){}[0]
@@ -61,7 +73,215 @@ sealed interface com.ditchoom.address/Backlog { // com.ditchoom.address/Backlog|
     }
 }
 
+sealed interface com.ditchoom.address/BindAddress { // com.ditchoom.address/BindAddress|null[0]
+    final class AnyAddress : com.ditchoom.address/BindAddress { // com.ditchoom.address/BindAddress.AnyAddress|null[0]
+        constructor <init>(com.ditchoom.address/Stack) // com.ditchoom.address/BindAddress.AnyAddress.<init>|<init>(com.ditchoom.address.Stack){}[0]
+
+        final val stack // com.ditchoom.address/BindAddress.AnyAddress.stack|{}stack[0]
+            final fun <get-stack>(): com.ditchoom.address/Stack // com.ditchoom.address/BindAddress.AnyAddress.stack.<get-stack>|<get-stack>(){}[0]
+
+        final fun component1(): com.ditchoom.address/Stack // com.ditchoom.address/BindAddress.AnyAddress.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/Stack = ...): com.ditchoom.address/BindAddress.AnyAddress // com.ditchoom.address/BindAddress.AnyAddress.copy|copy(com.ditchoom.address.Stack){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/BindAddress.AnyAddress.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/BindAddress.AnyAddress.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/BindAddress.AnyAddress.toString|toString(){}[0]
+    }
+
+    final class At : com.ditchoom.address/BindAddress { // com.ditchoom.address/BindAddress.At|null[0]
+        constructor <init>(com.ditchoom.address/IpAddress) // com.ditchoom.address/BindAddress.At.<init>|<init>(com.ditchoom.address.IpAddress){}[0]
+
+        final val address // com.ditchoom.address/BindAddress.At.address|{}address[0]
+            final fun <get-address>(): com.ditchoom.address/IpAddress // com.ditchoom.address/BindAddress.At.address.<get-address>|<get-address>(){}[0]
+
+        final fun component1(): com.ditchoom.address/IpAddress // com.ditchoom.address/BindAddress.At.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/IpAddress = ...): com.ditchoom.address/BindAddress.At // com.ditchoom.address/BindAddress.At.copy|copy(com.ditchoom.address.IpAddress){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/BindAddress.At.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/BindAddress.At.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/BindAddress.At.toString|toString(){}[0]
+    }
+
+    final class Loopback : com.ditchoom.address/BindAddress { // com.ditchoom.address/BindAddress.Loopback|null[0]
+        constructor <init>(com.ditchoom.address/IpFamily) // com.ditchoom.address/BindAddress.Loopback.<init>|<init>(com.ditchoom.address.IpFamily){}[0]
+
+        final val family // com.ditchoom.address/BindAddress.Loopback.family|{}family[0]
+            final fun <get-family>(): com.ditchoom.address/IpFamily // com.ditchoom.address/BindAddress.Loopback.family.<get-family>|<get-family>(){}[0]
+
+        final fun component1(): com.ditchoom.address/IpFamily // com.ditchoom.address/BindAddress.Loopback.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/IpFamily = ...): com.ditchoom.address/BindAddress.Loopback // com.ditchoom.address/BindAddress.Loopback.copy|copy(com.ditchoom.address.IpFamily){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/BindAddress.Loopback.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/BindAddress.Loopback.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/BindAddress.Loopback.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.address/Dial { // com.ditchoom.address/Dial|null[0]
+    abstract val identity // com.ditchoom.address/Dial.identity|{}identity[0]
+        abstract fun <get-identity>(): com.ditchoom.address/Host // com.ditchoom.address/Dial.identity.<get-identity>|<get-identity>(){}[0]
+    abstract val primaryPort // com.ditchoom.address/Dial.primaryPort|{}primaryPort[0]
+        abstract fun <get-primaryPort>(): com.ditchoom.address/Port // com.ditchoom.address/Dial.primaryPort.<get-primaryPort>|<get-primaryPort>(){}[0]
+
+    final class Endpoints : com.ditchoom.address/Dial { // com.ditchoom.address/Dial.Endpoints|null[0]
+        constructor <init>(com.ditchoom.address/SocketAddress, kotlin.collections/List<com.ditchoom.address/SocketAddress> = ..., com.ditchoom.address/Host) // com.ditchoom.address/Dial.Endpoints.<init>|<init>(com.ditchoom.address.SocketAddress;kotlin.collections.List<com.ditchoom.address.SocketAddress>;com.ditchoom.address.Host){}[0]
+
+        final val all // com.ditchoom.address/Dial.Endpoints.all|{}all[0]
+            final fun <get-all>(): kotlin.collections/List<com.ditchoom.address/SocketAddress> // com.ditchoom.address/Dial.Endpoints.all.<get-all>|<get-all>(){}[0]
+        final val first // com.ditchoom.address/Dial.Endpoints.first|{}first[0]
+            final fun <get-first>(): com.ditchoom.address/SocketAddress // com.ditchoom.address/Dial.Endpoints.first.<get-first>|<get-first>(){}[0]
+        final val identity // com.ditchoom.address/Dial.Endpoints.identity|{}identity[0]
+            final fun <get-identity>(): com.ditchoom.address/Host // com.ditchoom.address/Dial.Endpoints.identity.<get-identity>|<get-identity>(){}[0]
+        final val more // com.ditchoom.address/Dial.Endpoints.more|{}more[0]
+            final fun <get-more>(): kotlin.collections/List<com.ditchoom.address/SocketAddress> // com.ditchoom.address/Dial.Endpoints.more.<get-more>|<get-more>(){}[0]
+        final val primaryPort // com.ditchoom.address/Dial.Endpoints.primaryPort|{}primaryPort[0]
+            final fun <get-primaryPort>(): com.ditchoom.address/Port // com.ditchoom.address/Dial.Endpoints.primaryPort.<get-primaryPort>|<get-primaryPort>(){}[0]
+
+        final fun component1(): com.ditchoom.address/SocketAddress // com.ditchoom.address/Dial.Endpoints.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/List<com.ditchoom.address/SocketAddress> // com.ditchoom.address/Dial.Endpoints.component2|component2(){}[0]
+        final fun component3(): com.ditchoom.address/Host // com.ditchoom.address/Dial.Endpoints.component3|component3(){}[0]
+        final fun copy(com.ditchoom.address/SocketAddress = ..., kotlin.collections/List<com.ditchoom.address/SocketAddress> = ..., com.ditchoom.address/Host = ...): com.ditchoom.address/Dial.Endpoints // com.ditchoom.address/Dial.Endpoints.copy|copy(com.ditchoom.address.SocketAddress;kotlin.collections.List<com.ditchoom.address.SocketAddress>;com.ditchoom.address.Host){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Dial.Endpoints.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/Dial.Endpoints.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/Dial.Endpoints.toString|toString(){}[0]
+    }
+
+    final class HostPort : com.ditchoom.address/Dial { // com.ditchoom.address/Dial.HostPort|null[0]
+        constructor <init>(com.ditchoom.address/Host, com.ditchoom.address/Port) // com.ditchoom.address/Dial.HostPort.<init>|<init>(com.ditchoom.address.Host;com.ditchoom.address.Port){}[0]
+
+        final val host // com.ditchoom.address/Dial.HostPort.host|{}host[0]
+            final fun <get-host>(): com.ditchoom.address/Host // com.ditchoom.address/Dial.HostPort.host.<get-host>|<get-host>(){}[0]
+        final val identity // com.ditchoom.address/Dial.HostPort.identity|{}identity[0]
+            final fun <get-identity>(): com.ditchoom.address/Host // com.ditchoom.address/Dial.HostPort.identity.<get-identity>|<get-identity>(){}[0]
+        final val port // com.ditchoom.address/Dial.HostPort.port|{}port[0]
+            final fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.address/Dial.HostPort.port.<get-port>|<get-port>(){}[0]
+        final val primaryPort // com.ditchoom.address/Dial.HostPort.primaryPort|{}primaryPort[0]
+            final fun <get-primaryPort>(): com.ditchoom.address/Port // com.ditchoom.address/Dial.HostPort.primaryPort.<get-primaryPort>|<get-primaryPort>(){}[0]
+
+        final fun component1(): com.ditchoom.address/Host // com.ditchoom.address/Dial.HostPort.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.address/Port // com.ditchoom.address/Dial.HostPort.component2|component2(){}[0]
+        final fun copy(com.ditchoom.address/Host = ..., com.ditchoom.address/Port = ...): com.ditchoom.address/Dial.HostPort // com.ditchoom.address/Dial.HostPort.copy|copy(com.ditchoom.address.Host;com.ditchoom.address.Port){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Dial.HostPort.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/Dial.HostPort.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/Dial.HostPort.toString|toString(){}[0]
+    }
+
+    final object Companion { // com.ditchoom.address/Dial.Companion|null[0]
+        final fun invoke(com.ditchoom.address/Host, com.ditchoom.address/Port): com.ditchoom.address/Dial.HostPort // com.ditchoom.address/Dial.Companion.invoke|invoke(com.ditchoom.address.Host;com.ditchoom.address.Port){}[0]
+        final fun invoke(kotlin/String, com.ditchoom.address/Port): com.ditchoom.address/Dial.HostPort // com.ditchoom.address/Dial.Companion.invoke|invoke(kotlin.String;com.ditchoom.address.Port){}[0]
+        final fun invoke(kotlin/String, kotlin/Int): com.ditchoom.address/Dial.HostPort // com.ditchoom.address/Dial.Companion.invoke|invoke(kotlin.String;kotlin.Int){}[0]
+        final fun loopback(com.ditchoom.address/Port, com.ditchoom.address/IpFamily = ...): com.ditchoom.address/Dial.HostPort // com.ditchoom.address/Dial.Companion.loopback|loopback(com.ditchoom.address.Port;com.ditchoom.address.IpFamily){}[0]
+        final fun parse(kotlin/String): com.ditchoom.address/DialParse // com.ditchoom.address/Dial.Companion.parse|parse(kotlin.String){}[0]
+    }
+}
+
+sealed interface com.ditchoom.address/DialParse { // com.ditchoom.address/DialParse|null[0]
+    final class Invalid : com.ditchoom.address/DialParse { // com.ditchoom.address/DialParse.Invalid|null[0]
+        constructor <init>(kotlin/String, com.ditchoom.address/DialProblem) // com.ditchoom.address/DialParse.Invalid.<init>|<init>(kotlin.String;com.ditchoom.address.DialProblem){}[0]
+
+        final val problem // com.ditchoom.address/DialParse.Invalid.problem|{}problem[0]
+            final fun <get-problem>(): com.ditchoom.address/DialProblem // com.ditchoom.address/DialParse.Invalid.problem.<get-problem>|<get-problem>(){}[0]
+        final val text // com.ditchoom.address/DialParse.Invalid.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.address/DialParse.Invalid.text.<get-text>|<get-text>(){}[0]
+
+        final fun component1(): kotlin/String // com.ditchoom.address/DialParse.Invalid.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.address/DialProblem // com.ditchoom.address/DialParse.Invalid.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., com.ditchoom.address/DialProblem = ...): com.ditchoom.address/DialParse.Invalid // com.ditchoom.address/DialParse.Invalid.copy|copy(kotlin.String;com.ditchoom.address.DialProblem){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/DialParse.Invalid.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/DialParse.Invalid.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/DialParse.Invalid.toString|toString(){}[0]
+    }
+
+    final class Parsed : com.ditchoom.address/DialParse { // com.ditchoom.address/DialParse.Parsed|null[0]
+        constructor <init>(com.ditchoom.address/Dial.HostPort) // com.ditchoom.address/DialParse.Parsed.<init>|<init>(com.ditchoom.address.Dial.HostPort){}[0]
+
+        final val dial // com.ditchoom.address/DialParse.Parsed.dial|{}dial[0]
+            final fun <get-dial>(): com.ditchoom.address/Dial.HostPort // com.ditchoom.address/DialParse.Parsed.dial.<get-dial>|<get-dial>(){}[0]
+
+        final fun component1(): com.ditchoom.address/Dial.HostPort // com.ditchoom.address/DialParse.Parsed.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/Dial.HostPort = ...): com.ditchoom.address/DialParse.Parsed // com.ditchoom.address/DialParse.Parsed.copy|copy(com.ditchoom.address.Dial.HostPort){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/DialParse.Parsed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/DialParse.Parsed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/DialParse.Parsed.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.address/DialProblem { // com.ditchoom.address/DialProblem|null[0]
+    final class BadHost : com.ditchoom.address/DialProblem { // com.ditchoom.address/DialProblem.BadHost|null[0]
+        constructor <init>(com.ditchoom.address/HostProblem) // com.ditchoom.address/DialProblem.BadHost.<init>|<init>(com.ditchoom.address.HostProblem){}[0]
+
+        final val problem // com.ditchoom.address/DialProblem.BadHost.problem|{}problem[0]
+            final fun <get-problem>(): com.ditchoom.address/HostProblem // com.ditchoom.address/DialProblem.BadHost.problem.<get-problem>|<get-problem>(){}[0]
+
+        final fun component1(): com.ditchoom.address/HostProblem // com.ditchoom.address/DialProblem.BadHost.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/HostProblem = ...): com.ditchoom.address/DialProblem.BadHost // com.ditchoom.address/DialProblem.BadHost.copy|copy(com.ditchoom.address.HostProblem){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/DialProblem.BadHost.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/DialProblem.BadHost.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/DialProblem.BadHost.toString|toString(){}[0]
+    }
+
+    final class BadPort : com.ditchoom.address/DialProblem { // com.ditchoom.address/DialProblem.BadPort|null[0]
+        constructor <init>(com.ditchoom.address/PortProblem) // com.ditchoom.address/DialProblem.BadPort.<init>|<init>(com.ditchoom.address.PortProblem){}[0]
+
+        final val problem // com.ditchoom.address/DialProblem.BadPort.problem|{}problem[0]
+            final fun <get-problem>(): com.ditchoom.address/PortProblem // com.ditchoom.address/DialProblem.BadPort.problem.<get-problem>|<get-problem>(){}[0]
+
+        final fun component1(): com.ditchoom.address/PortProblem // com.ditchoom.address/DialProblem.BadPort.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/PortProblem = ...): com.ditchoom.address/DialProblem.BadPort // com.ditchoom.address/DialProblem.BadPort.copy|copy(com.ditchoom.address.PortProblem){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/DialProblem.BadPort.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/DialProblem.BadPort.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/DialProblem.BadPort.toString|toString(){}[0]
+    }
+
+    final object NoPort : com.ditchoom.address/DialProblem { // com.ditchoom.address/DialProblem.NoPort|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/DialProblem.NoPort.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/DialProblem.NoPort.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/DialProblem.NoPort.toString|toString(){}[0]
+    }
+
+    final object UnbracketedIpv6 : com.ditchoom.address/DialProblem { // com.ditchoom.address/DialProblem.UnbracketedIpv6|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/DialProblem.UnbracketedIpv6.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/DialProblem.UnbracketedIpv6.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/DialProblem.UnbracketedIpv6.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.address/Dialed { // com.ditchoom.address/Dialed|null[0]
+    abstract val dial // com.ditchoom.address/Dialed.dial|{}dial[0]
+        abstract fun <get-dial>(): com.ditchoom.address/Dial // com.ditchoom.address/Dialed.dial.<get-dial>|<get-dial>(){}[0]
+
+    final class Endpoint : com.ditchoom.address/Dialed { // com.ditchoom.address/Dialed.Endpoint|null[0]
+        constructor <init>(com.ditchoom.address/SocketAddress, com.ditchoom.address/Dial) // com.ditchoom.address/Dialed.Endpoint.<init>|<init>(com.ditchoom.address.SocketAddress;com.ditchoom.address.Dial){}[0]
+
+        final val address // com.ditchoom.address/Dialed.Endpoint.address|{}address[0]
+            final fun <get-address>(): com.ditchoom.address/SocketAddress // com.ditchoom.address/Dialed.Endpoint.address.<get-address>|<get-address>(){}[0]
+        final val dial // com.ditchoom.address/Dialed.Endpoint.dial|{}dial[0]
+            final fun <get-dial>(): com.ditchoom.address/Dial // com.ditchoom.address/Dialed.Endpoint.dial.<get-dial>|<get-dial>(){}[0]
+        final val target // com.ditchoom.address/Dialed.Endpoint.target|{}target[0]
+            final fun <get-target>(): com.ditchoom.address/Dial // com.ditchoom.address/Dialed.Endpoint.target.<get-target>|<get-target>(){}[0]
+
+        final fun component1(): com.ditchoom.address/SocketAddress // com.ditchoom.address/Dialed.Endpoint.component1|component1(){}[0]
+        final fun component2(): com.ditchoom.address/Dial // com.ditchoom.address/Dialed.Endpoint.component2|component2(){}[0]
+        final fun copy(com.ditchoom.address/SocketAddress = ..., com.ditchoom.address/Dial = ...): com.ditchoom.address/Dialed.Endpoint // com.ditchoom.address/Dialed.Endpoint.copy|copy(com.ditchoom.address.SocketAddress;com.ditchoom.address.Dial){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Dialed.Endpoint.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/Dialed.Endpoint.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/Dialed.Endpoint.toString|toString(){}[0]
+    }
+
+    final class Target : com.ditchoom.address/Dialed { // com.ditchoom.address/Dialed.Target|null[0]
+        constructor <init>(com.ditchoom.address/Dial) // com.ditchoom.address/Dialed.Target.<init>|<init>(com.ditchoom.address.Dial){}[0]
+
+        final val dial // com.ditchoom.address/Dialed.Target.dial|{}dial[0]
+            final fun <get-dial>(): com.ditchoom.address/Dial // com.ditchoom.address/Dialed.Target.dial.<get-dial>|<get-dial>(){}[0]
+
+        final fun component1(): com.ditchoom.address/Dial // com.ditchoom.address/Dialed.Target.component1|component1(){}[0]
+        final fun copy(com.ditchoom.address/Dial = ...): com.ditchoom.address/Dialed.Target // com.ditchoom.address/Dialed.Target.copy|copy(com.ditchoom.address.Dial){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/Dialed.Target.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.address/Dialed.Target.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.address/Dialed.Target.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.address/Host { // com.ditchoom.address/Host|null[0]
+    abstract val certificateHost // com.ditchoom.address/Host.certificateHost|{}certificateHost[0]
+        abstract fun <get-certificateHost>(): kotlin/String // com.ditchoom.address/Host.certificateHost.<get-certificateHost>|<get-certificateHost>(){}[0]
     abstract val sni // com.ditchoom.address/Host.sni|{}sni[0]
         abstract fun <get-sni>(): com.ditchoom.address/Sni // com.ditchoom.address/Host.sni.<get-sni>|<get-sni>(){}[0]
 
@@ -70,6 +290,8 @@ sealed interface com.ditchoom.address/Host { // com.ditchoom.address/Host|null[0
 
         final val address // com.ditchoom.address/Host.Literal.address|{}address[0]
             final fun <get-address>(): com.ditchoom.address/IpAddress // com.ditchoom.address/Host.Literal.address.<get-address>|<get-address>(){}[0]
+        final val certificateHost // com.ditchoom.address/Host.Literal.certificateHost|{}certificateHost[0]
+            final fun <get-certificateHost>(): kotlin/String // com.ditchoom.address/Host.Literal.certificateHost.<get-certificateHost>|<get-certificateHost>(){}[0]
         final val sni // com.ditchoom.address/Host.Literal.sni|{}sni[0]
             final fun <get-sni>(): com.ditchoom.address/Sni // com.ditchoom.address/Host.Literal.sni.<get-sni>|<get-sni>(){}[0]
 
@@ -83,6 +305,8 @@ sealed interface com.ditchoom.address/Host { // com.ditchoom.address/Host|null[0
     final class Name : com.ditchoom.address/Host { // com.ditchoom.address/Host.Name|null[0]
         final val ascii // com.ditchoom.address/Host.Name.ascii|{}ascii[0]
             final fun <get-ascii>(): kotlin/String // com.ditchoom.address/Host.Name.ascii.<get-ascii>|<get-ascii>(){}[0]
+        final val certificateHost // com.ditchoom.address/Host.Name.certificateHost|{}certificateHost[0]
+            final fun <get-certificateHost>(): kotlin/String // com.ditchoom.address/Host.Name.certificateHost.<get-certificateHost>|<get-certificateHost>(){}[0]
         final val sni // com.ditchoom.address/Host.Name.sni|{}sni[0]
             final fun <get-sni>(): com.ditchoom.address/Sni // com.ditchoom.address/Host.Name.sni.<get-sni>|<get-sni>(){}[0]
 
@@ -466,6 +690,41 @@ final class com.ditchoom.address/BacklogOutOfRange : kotlin/IllegalArgumentExcep
     final fun toString(): kotlin/String // com.ditchoom.address/BacklogOutOfRange.toString|toString(){}[0]
 }
 
+final class com.ditchoom.address/BindTo { // com.ditchoom.address/BindTo|null[0]
+    constructor <init>(com.ditchoom.address/BindAddress, com.ditchoom.address/LocalPort) // com.ditchoom.address/BindTo.<init>|<init>(com.ditchoom.address.BindAddress;com.ditchoom.address.LocalPort){}[0]
+
+    final val address // com.ditchoom.address/BindTo.address|{}address[0]
+        final fun <get-address>(): com.ditchoom.address/BindAddress // com.ditchoom.address/BindTo.address.<get-address>|<get-address>(){}[0]
+    final val port // com.ditchoom.address/BindTo.port|{}port[0]
+        final fun <get-port>(): com.ditchoom.address/LocalPort // com.ditchoom.address/BindTo.port.<get-port>|<get-port>(){}[0]
+
+    final fun component1(): com.ditchoom.address/BindAddress // com.ditchoom.address/BindTo.component1|component1(){}[0]
+    final fun component2(): com.ditchoom.address/LocalPort // com.ditchoom.address/BindTo.component2|component2(){}[0]
+    final fun copy(com.ditchoom.address/BindAddress = ..., com.ditchoom.address/LocalPort = ...): com.ditchoom.address/BindTo // com.ditchoom.address/BindTo.copy|copy(com.ditchoom.address.BindAddress;com.ditchoom.address.LocalPort){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.address/BindTo.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.address/BindTo.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.address/BindTo.toString|toString(){}[0]
+
+    final object Companion { // com.ditchoom.address/BindTo.Companion|null[0]
+        final val Ephemeral // com.ditchoom.address/BindTo.Companion.Ephemeral|{}Ephemeral[0]
+            final fun <get-Ephemeral>(): com.ditchoom.address/BindTo // com.ditchoom.address/BindTo.Companion.Ephemeral.<get-Ephemeral>|<get-Ephemeral>(){}[0]
+
+        final fun anyAddress(com.ditchoom.address/LocalPort, com.ditchoom.address/Stack = ...): com.ditchoom.address/BindTo // com.ditchoom.address/BindTo.Companion.anyAddress|anyAddress(com.ditchoom.address.LocalPort;com.ditchoom.address.Stack){}[0]
+        final fun anyAddress(com.ditchoom.address/Port, com.ditchoom.address/Stack = ...): com.ditchoom.address/BindTo // com.ditchoom.address/BindTo.Companion.anyAddress|anyAddress(com.ditchoom.address.Port;com.ditchoom.address.Stack){}[0]
+        final fun at(com.ditchoom.address/IpAddress, com.ditchoom.address/LocalPort): com.ditchoom.address/BindTo // com.ditchoom.address/BindTo.Companion.at|at(com.ditchoom.address.IpAddress;com.ditchoom.address.LocalPort){}[0]
+        final fun at(com.ditchoom.address/IpAddress, com.ditchoom.address/Port): com.ditchoom.address/BindTo // com.ditchoom.address/BindTo.Companion.at|at(com.ditchoom.address.IpAddress;com.ditchoom.address.Port){}[0]
+        final fun loopback(com.ditchoom.address/LocalPort, com.ditchoom.address/IpFamily = ...): com.ditchoom.address/BindTo // com.ditchoom.address/BindTo.Companion.loopback|loopback(com.ditchoom.address.LocalPort;com.ditchoom.address.IpFamily){}[0]
+        final fun loopback(com.ditchoom.address/Port, com.ditchoom.address/IpFamily = ...): com.ditchoom.address/BindTo // com.ditchoom.address/BindTo.Companion.loopback|loopback(com.ditchoom.address.Port;com.ditchoom.address.IpFamily){}[0]
+    }
+}
+
+final class com.ditchoom.address/InvalidDial : kotlin/IllegalArgumentException { // com.ditchoom.address/InvalidDial|null[0]
+    constructor <init>(com.ditchoom.address/DialProblem) // com.ditchoom.address/InvalidDial.<init>|<init>(com.ditchoom.address.DialProblem){}[0]
+
+    final val problem // com.ditchoom.address/InvalidDial.problem|{}problem[0]
+        final fun <get-problem>(): com.ditchoom.address/DialProblem // com.ditchoom.address/InvalidDial.problem.<get-problem>|<get-problem>(){}[0]
+}
+
 final class com.ditchoom.address/InvalidHost : kotlin/IllegalArgumentException { // com.ditchoom.address/InvalidHost|null[0]
     constructor <init>(kotlin/String, com.ditchoom.address/HostProblem) // com.ditchoom.address/InvalidHost.<init>|<init>(kotlin.String;com.ditchoom.address.HostProblem){}[0]
 
@@ -565,5 +824,3 @@ final value class com.ditchoom.address/Port { // com.ditchoom.address/Port|null[
         final fun parse(kotlin/String): com.ditchoom.address/PortParse // com.ditchoom.address/Port.Companion.parse|parse(kotlin.String){}[0]
     }
 }
-
-final fun com.ditchoom.address/dnsNameOf(kotlin/String): kotlin/String // com.ditchoom.address/dnsNameOf|dnsNameOf(kotlin.String){}[0]

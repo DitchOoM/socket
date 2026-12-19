@@ -1,5 +1,6 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Port
 import com.ditchoom.io.loop.reportOnThisThread
 import com.ditchoom.quic.InternalQuicApi
 import com.ditchoom.quic.QuicAccept
@@ -19,7 +20,7 @@ import kotlinx.coroutines.supervisorScope
 internal class CoreListener(
     private val server: CoreServer,
 ) : QuicListener {
-    override val port: Int get() = server.port
+    override val port: Port get() = Port(server.port)
 
     override suspend fun accept(): QuicAccept =
         when (val next = next()) {

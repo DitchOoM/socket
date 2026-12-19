@@ -53,11 +53,11 @@ abstract class QuicMalformedPacketTestSuite {
                 withListener(testTlsConfig(), options) { listener ->
                     val serving = launch { listener.serve { handleStreams(::echoStream) } }
                     try {
-                        for (datagram in MALFORMED_DATAGRAMS) sendRawDatagram(listener.port, datagram)
+                        for (datagram in MALFORMED_DATAGRAMS) sendRawDatagram(listener.port.number, datagram)
 
                         withLiveQuicConnection(
                             "127.0.0.1",
-                            listener.port,
+                            listener.port.number,
                             options,
                             timeout = 10.seconds.scaled,
                             reason = "server did not serve a legit client after malformed datagrams",
@@ -89,7 +89,7 @@ abstract class QuicMalformedPacketTestSuite {
                         // Trace-capturing + scaled establishment: a failed connect carries its packet trace.
                         withTracedQuicConnection(
                             "127.0.0.1",
-                            listener.port,
+                            listener.port.number,
                             options,
                             timeout = 10.seconds,
                             label = "liveConnectionSurvivesMalformedDatagrams",
@@ -103,7 +103,7 @@ abstract class QuicMalformedPacketTestSuite {
                                         "echo failed before the blast",
                                     )
 
-                                    for (datagram in MALFORMED_DATAGRAMS) sendRawDatagram(listener.port, datagram)
+                                    for (datagram in MALFORMED_DATAGRAMS) sendRawDatagram(listener.port.number, datagram)
 
                                     assertIs<StreamWrite.Written>(send.writeText("after"))
                                     assertEquals(

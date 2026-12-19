@@ -1,6 +1,7 @@
 package com.ditchoom.udp
 
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -123,7 +124,14 @@ class UdpNodeConformanceTests {
     fun connectedSendUsesFixedPeerBothDirections() =
         udpTest {
             val server = bind()
-            val client = UdpSocket.connect("127.0.0.1", server.addr().port.number, "127.0.0.1", 0).also { opened.add(it) }
+            val client =
+                UdpSocket
+                    .connect(
+                        Dial("127.0.0.1", server.addr().port),
+                        BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
+                    ).also {
+                        opened.add(it)
+                    }
             client.send(payload("ping")) // connected: no destination parameter — targets the fixed peer (server)
             val atServer = assertIs<DatagramReadResult.Received>(server.recv()).datagram
             assertEquals("ping", atServer.payload.readByteArray(atServer.payload.remaining()).decodeToString())
@@ -272,7 +280,7 @@ class UdpNodeConformanceTests {
     fun sendTargetOfManyDistinctPeersIsAFieldReadNotReconstruction() =
         udpTest {
             val a = bind()
-            val peers = (0 until 64).map { UdpSocket.resolve("127.0.0.1", 20_000 + it) }
+            val peers = (0 until 64).map { UdpSocket.resolve(Host("127.0.0.1"), Port(20_000 + it)) }
             // Sending to each distinct (unbound) peer is a non-throwing drop; the owned numeric
             // host:port is read straight off each SocketAddress, no reconstruction per destination.
             peers.forEach { a.send(payload("x"), to = it) }

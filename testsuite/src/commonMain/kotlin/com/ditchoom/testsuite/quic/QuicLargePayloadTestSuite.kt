@@ -181,7 +181,7 @@ abstract class QuicLargePayloadTestSuite {
                     }
                 try {
                     progress.enter(TransferPhase.Connecting)
-                    withConnection("127.0.0.1", listener.port, options, timeout = 15.seconds) { connection ->
+                    withConnection("127.0.0.1", listener.port.number, options, timeout = 15.seconds) { connection ->
                         progress.enter(TransferPhase.Writing)
                         coroutineScope {
                             (0 until streamCount)

@@ -3,6 +3,7 @@
 package com.ditchoom.http.client
 
 import com.ditchoom.buffer.BufferFactory
+import com.ditchoom.http.Authority
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.FieldNames
 import com.ditchoom.http.Method

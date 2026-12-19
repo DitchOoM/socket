@@ -1,8 +1,10 @@
 package com.ditchoom.tcp
 
 import com.ditchoom.address.Dialed
+import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.SocketResourceException
 
 /** Whether an exception answers a connect, and to what. */
 internal sealed interface WhileDialing {
@@ -19,10 +21,46 @@ internal sealed interface WhileDialing {
 internal inline fun connectFailure(
     context: WhileDialing,
     message: String,
-    cause: Throwable? = null,
+    make: (Dialed) -> SocketException,
+): SocketException =
+    when (context) {
+        is WhileDialing.To -> make(context.dialed)
+        WhileDialing.Not -> SocketIOException(message)
+    }
+
+/** [connectFailure] for a failure that has a [cause]: a plain I/O error keeps it. */
+internal inline fun connectFailure(
+    context: WhileDialing,
+    message: String,
+    cause: Throwable,
     make: (Dialed) -> SocketException,
 ): SocketException =
     when (context) {
         is WhileDialing.To -> make(context.dialed)
         WhileDialing.Not -> SocketIOException(message, cause)
+    }
+
+/** [make] over the connect [context] names, or the [SocketResourceException] of [reason] where nothing was dialed: the reason stands either way. */
+internal inline fun reasonFailure(
+    context: WhileDialing,
+    reason: ConnectionFailureReason,
+    message: String,
+    make: (Dialed) -> SocketException,
+): SocketException =
+    when (context) {
+        is WhileDialing.To -> make(context.dialed)
+        WhileDialing.Not -> SocketResourceException(reason, message)
+    }
+
+/** [reasonFailure] for a failure that has a [cause]. */
+internal inline fun reasonFailure(
+    context: WhileDialing,
+    reason: ConnectionFailureReason,
+    message: String,
+    cause: Throwable,
+    make: (Dialed) -> SocketException,
+): SocketException =
+    when (context) {
+        is WhileDialing.To -> make(context.dialed)
+        WhileDialing.Not -> SocketResourceException(reason, message, cause)
     }

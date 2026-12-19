@@ -9,7 +9,7 @@ import com.ditchoom.http.client.http
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.managed
 import com.ditchoom.http.Method
-import com.ditchoom.http.client.Authority
+import com.ditchoom.http.Authority
 import com.ditchoom.http.client.Bodies
 import com.ditchoom.http.client.Http
 import com.ditchoom.http.client.Route

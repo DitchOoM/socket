@@ -4,6 +4,7 @@ import com.ditchoom.address.BindAddress
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
 import com.ditchoom.address.SocketAddress
@@ -82,7 +83,16 @@ internal suspend fun serveQuicOnCore(
                 Stack.Dual -> servedOnBothHalves(at, tls, options, memory)
                 Stack.V4Only, Stack.V6Only -> served(at, tls, options, memory)
             }
-        is BindAddress.Loopback, is BindAddress.At -> served(at, tls, options, memory)
+        is BindAddress.Loopback -> served(at, tls, options, memory)
+        // `::` and `0.0.0.0` named as an address are the wildcard all the same: a dual-stack socket binds either as `::`.
+        is BindAddress.At ->
+            if (wanted.address.isUnspecified()) servedOnBothHalves(at, tls, options, memory) else served(at, tls, options, memory)
+    }
+
+private fun IpAddress.isUnspecified(): Boolean =
+    when (this) {
+        is IpAddress.V4 -> bits == 0
+        is IpAddress.V6 -> hi == 0L && lo == 0L
     }
 
 /**
@@ -104,7 +114,7 @@ private suspend fun servedOnBothHalves(
     while (true) {
         val half =
             try {
-                OnSetupLane.run { ipv4HalfOf(netStack.platformLinks(), port) }
+                OnSetupLane.run { ipv4HalfOf(netStack.platformLinks(), requested) }
             } catch (refused: QuicRefusedException) {
                 return QuicServe.Refused(refused.refusal)
             }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.address.Port
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseAsker
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -145,7 +146,7 @@ internal class OwnedQuicListener(
         placed.store(place)
     }
 
-    override val port: Int get() = inner.port
+    override val port: Port get() = inner.port
 
     override suspend fun accept(): QuicAccept {
         while (true) {

@@ -2,6 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.isNodeJs
 import kotlinx.coroutines.CompletableDeferred
@@ -31,7 +33,13 @@ class NodeResetAtConnectTests {
             try {
                 val socket =
                     withTimeout(5.seconds) {
-                        connect(false, Options(port = port, host = "127.0.0.1"), null, emptyList()) { created ->
+                        connect(
+                            false,
+                            Options(port = port, host = "127.0.0.1"),
+                            null,
+                            emptyList(),
+                            Dialed.Target(Dial("127.0.0.1", port)),
+                        ) { created ->
                             val error: dynamic = js("new Error('connect ECONNRESET 127.0.0.1:1')")
                             error.code = "ECONNRESET"
                             error.syscall = "connect"

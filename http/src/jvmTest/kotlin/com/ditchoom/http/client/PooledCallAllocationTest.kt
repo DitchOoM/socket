@@ -4,6 +4,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ReadBuffer
 import com.ditchoom.buffer.managed
 import com.ditchoom.buffer.toReadBuffer
+import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.sansio.call.ReplaySafety
 import com.ditchoom.sansio.testkit.VirtualClock

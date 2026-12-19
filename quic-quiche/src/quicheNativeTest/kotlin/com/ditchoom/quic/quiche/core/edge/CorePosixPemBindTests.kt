@@ -85,7 +85,7 @@ class CorePosixPemBindTests {
             val served = serveOnTheCore(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral), identity(), coreTestOptions, BufferPool.io)
             val serving = assertIs<QuicServe.Serving<CoreListener>>(served)
             try {
-                val client = connectCore(serving.value.port)
+                val client = connectCore(serving.value.port.number)
                 client.connection.close(QuicError.NoError)
             } finally {
                 serving.value.closeAll()

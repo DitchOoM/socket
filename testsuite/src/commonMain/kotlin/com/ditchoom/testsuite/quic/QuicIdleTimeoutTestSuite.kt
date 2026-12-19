@@ -106,7 +106,7 @@ abstract class QuicIdleTimeoutTestSuite {
                         withLiveAttempts(connectBound, reason = "idle-timeout connection never came up live") { confirmLive ->
                             val channel = DeafenableChannel(UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral)))
                             try {
-                                val server = SocketAddress(IpAddress("127.0.0.1"), Port(listener.port))
+                                val server = SocketAddress(IpAddress("127.0.0.1"), Port(listener.port.number))
                                 connectionScope {
                                     connectQuic(Quiche, channel, server, Host("localhost"), TEST_ALPN, opts, connectBound).fold(
                                         { connection ->

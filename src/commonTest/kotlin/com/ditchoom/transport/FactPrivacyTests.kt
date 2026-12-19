@@ -138,15 +138,15 @@ class FactPrivacyTests {
         val refused = ConnectFailed(Unreachable(ConnectionFailureReason.Refused, DIALED), timing, at)
         val unclassified = ConnectFailed(Unreachable(ConnectionFailureReason.Unknown("errno 61 $marker"), DIALED), timing, at)
         assertEquals(
-            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Refused), timing=Timing(total=9ms))",
+            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Refused, dialed=api.example.com:443), timing=Timing(total=9ms))",
             Disclosure.Default.print(refused),
         )
         assertEquals(
-            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Unknown(raw=<21 B>)), timing=Timing(total=9ms))",
+            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Unknown(raw=<21 B>), dialed=api.example.com:443), timing=Timing(total=9ms))",
             Disclosure.Default.print(unclassified),
         )
         assertEquals(
-            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Unknown(raw=errno 61 $marker)), timing=Timing(total=9ms))",
+            "Warning tcp#1 ConnectFailed(failure=Unreachable(why=Unknown(raw=errno 61 $marker), dialed=api.example.com:443), timing=Timing(total=9ms))",
             Disclosure.Everything.print(unclassified),
         )
     }
@@ -160,7 +160,7 @@ class FactPrivacyTests {
             )
         val platform = SocketTimeoutException("ETIMEDOUT $marker", LocalStall.Unsupported)
         assertEquals(
-            "Problem tcp#1 Defect(cause=SocketTimeoutException(reason=Timeout, host=api.example.com, port=443, deadline=5s, message=<52 B>))",
+            "Problem tcp#1 Defect(cause=SocketTimeoutException(reason=Timeout, dialed=api.example.com:443, deadline=5s, message=<52 B>))",
             Disclosure.Default.print(Defect(connect, at)),
         )
         assertEquals(

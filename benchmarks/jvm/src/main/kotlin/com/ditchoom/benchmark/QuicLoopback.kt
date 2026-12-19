@@ -84,9 +84,9 @@ internal class QuicLoopback : AutoCloseable {
                         val port = listener.port
                         coroutineScope {
                             launch {
-                                for (request in others) launch { holdConnection(port, request) }
+                                for (request in others) launch { holdConnection(port.number, request) }
                             }
-                            holdConnection(port, ready)
+                            holdConnection(port.number, ready)
                             others.close()
                         }
                         serving.cancel()

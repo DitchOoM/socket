@@ -165,7 +165,7 @@ abstract class QuicConcurrencySoakTestSuite {
                                                 progress.enter(i, ConnectionProgress.CONNECTING)
                                                 withConnection(
                                                     "127.0.0.1",
-                                                    listener.port,
+                                                    listener.port.number,
                                                     options,
                                                     timeout = 25.seconds.scaled,
                                                 ) { connection ->
@@ -219,7 +219,7 @@ abstract class QuicConcurrencySoakTestSuite {
         withListener(testTlsConfig(), options) { listener ->
             val serving = launch { listener.serve { handleStreams(::echoStream) } }
             try {
-                block(listener.port)
+                block(listener.port.number)
             } finally {
                 serving.cancel()
             }

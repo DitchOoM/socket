@@ -305,10 +305,14 @@ internal class Downloads(
  */
 private suspend fun singleCandidate(url: InteropUrl): Dial.Endpoints {
     val address =
-        when (val resolution = HostResolver.platform().resolve(Host(url.host) as Host.Name)) {
-            is Resolution.Resolved -> resolution.candidates.first()
-            is Resolution.NoAddress -> throw IllegalStateException("${url.host} has no address")
-            is Resolution.Failed -> throw IllegalStateException("${url.host} did not resolve: ${resolution.why}")
+        when (val host = Host(url.host)) {
+            is Host.Literal -> host.address
+            is Host.Name ->
+                when (val resolution = HostResolver.platform().resolve(host)) {
+                    is Resolution.Resolved -> resolution.candidates.first()
+                    is Resolution.NoAddress -> throw IllegalStateException("${url.host} has no address")
+                    is Resolution.Failed -> throw IllegalStateException("${url.host} did not resolve: ${resolution.why}")
+                }
         }
     return candidatesDial(listOf(SocketAddress(address, Port(url.port))), identity = url.host)
 }

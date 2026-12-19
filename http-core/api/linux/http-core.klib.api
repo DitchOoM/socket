@@ -234,6 +234,90 @@ sealed interface com.ditchoom.http/HttpRejected : com.ditchoom.outcome/Rejected 
 
 sealed interface com.ditchoom.http/HttpUnavailable : com.ditchoom.outcome/Unavailable // com.ditchoom.http/HttpUnavailable|null[0]
 
+sealed interface com.ditchoom.http/Origin { // com.ditchoom.http/Origin|null[0]
+    abstract val host // com.ditchoom.http/Origin.host|{}host[0]
+        abstract fun <get-host>(): com.ditchoom.address/Host // com.ditchoom.http/Origin.host.<get-host>|<get-host>(){}[0]
+    abstract val port // com.ditchoom.http/Origin.port|{}port[0]
+        abstract fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.http/Origin.port.<get-port>|<get-port>(){}[0]
+    abstract val scheme // com.ditchoom.http/Origin.scheme|{}scheme[0]
+        abstract fun <get-scheme>(): com.ditchoom.http/Scheme // com.ditchoom.http/Origin.scheme.<get-scheme>|<get-scheme>(){}[0]
+    open val authority // com.ditchoom.http/Origin.authority|{}authority[0]
+        open fun <get-authority>(): com.ditchoom.http/Authority // com.ditchoom.http/Origin.authority.<get-authority>|<get-authority>(){}[0]
+    open val dial // com.ditchoom.http/Origin.dial|{}dial[0]
+        open fun <get-dial>(): com.ditchoom.address/Dial.HostPort // com.ditchoom.http/Origin.dial.<get-dial>|<get-dial>(){}[0]
+
+    final class Http : com.ditchoom.http/Origin { // com.ditchoom.http/Origin.Http|null[0]
+        constructor <init>(com.ditchoom.address/Host, com.ditchoom.address/Port = ...) // com.ditchoom.http/Origin.Http.<init>|<init>(com.ditchoom.address.Host;com.ditchoom.address.Port){}[0]
+
+        final val host // com.ditchoom.http/Origin.Http.host|{}host[0]
+            final fun <get-host>(): com.ditchoom.address/Host // com.ditchoom.http/Origin.Http.host.<get-host>|<get-host>(){}[0]
+        final val port // com.ditchoom.http/Origin.Http.port|{}port[0]
+            final fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.http/Origin.Http.port.<get-port>|<get-port>(){}[0]
+        final val scheme // com.ditchoom.http/Origin.Http.scheme|{}scheme[0]
+            final fun <get-scheme>(): com.ditchoom.http/Scheme // com.ditchoom.http/Origin.Http.scheme.<get-scheme>|<get-scheme>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Origin.Http.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/Origin.Http.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/Origin.Http.toString|toString(){}[0]
+
+        final object Companion { // com.ditchoom.http/Origin.Http.Companion|null[0]
+            final fun invoke(kotlin/String, com.ditchoom.address/Port): com.ditchoom.http/Origin.Http // com.ditchoom.http/Origin.Http.Companion.invoke|invoke(kotlin.String;com.ditchoom.address.Port){}[0]
+            final fun invoke(kotlin/String, kotlin/Int = ...): com.ditchoom.http/Origin.Http // com.ditchoom.http/Origin.Http.Companion.invoke|invoke(kotlin.String;kotlin.Int){}[0]
+        }
+    }
+
+    final class Https : com.ditchoom.http/Origin { // com.ditchoom.http/Origin.Https|null[0]
+        constructor <init>(com.ditchoom.address/Host, com.ditchoom.address/Port = ...) // com.ditchoom.http/Origin.Https.<init>|<init>(com.ditchoom.address.Host;com.ditchoom.address.Port){}[0]
+
+        final val host // com.ditchoom.http/Origin.Https.host|{}host[0]
+            final fun <get-host>(): com.ditchoom.address/Host // com.ditchoom.http/Origin.Https.host.<get-host>|<get-host>(){}[0]
+        final val port // com.ditchoom.http/Origin.Https.port|{}port[0]
+            final fun <get-port>(): com.ditchoom.address/Port // com.ditchoom.http/Origin.Https.port.<get-port>|<get-port>(){}[0]
+        final val scheme // com.ditchoom.http/Origin.Https.scheme|{}scheme[0]
+            final fun <get-scheme>(): com.ditchoom.http/Scheme // com.ditchoom.http/Origin.Https.scheme.<get-scheme>|<get-scheme>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Origin.Https.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/Origin.Https.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/Origin.Https.toString|toString(){}[0]
+
+        final object Companion { // com.ditchoom.http/Origin.Https.Companion|null[0]
+            final fun invoke(kotlin/String, com.ditchoom.address/Port): com.ditchoom.http/Origin.Https // com.ditchoom.http/Origin.Https.Companion.invoke|invoke(kotlin.String;com.ditchoom.address.Port){}[0]
+            final fun invoke(kotlin/String, kotlin/Int = ...): com.ditchoom.http/Origin.Https // com.ditchoom.http/Origin.Https.Companion.invoke|invoke(kotlin.String;kotlin.Int){}[0]
+        }
+    }
+
+    final object Companion { // com.ditchoom.http/Origin.Companion|null[0]
+        final fun invoke(kotlin/String): com.ditchoom.http/Origin // com.ditchoom.http/Origin.Companion.invoke|invoke(kotlin.String){}[0]
+        final fun parse(kotlin/String): com.ditchoom.http/OriginParse // com.ditchoom.http/Origin.Companion.parse|parse(kotlin.String){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http/OriginParse { // com.ditchoom.http/OriginParse|null[0]
+    final class Invalid : com.ditchoom.http/OriginParse { // com.ditchoom.http/OriginParse.Invalid|null[0]
+        constructor <init>(kotlin/String, com.ditchoom.http/UrlProblem) // com.ditchoom.http/OriginParse.Invalid.<init>|<init>(kotlin.String;com.ditchoom.http.UrlProblem){}[0]
+
+        final val problem // com.ditchoom.http/OriginParse.Invalid.problem|{}problem[0]
+            final fun <get-problem>(): com.ditchoom.http/UrlProblem // com.ditchoom.http/OriginParse.Invalid.problem.<get-problem>|<get-problem>(){}[0]
+        final val text // com.ditchoom.http/OriginParse.Invalid.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.http/OriginParse.Invalid.text.<get-text>|<get-text>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/OriginParse.Invalid.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/OriginParse.Invalid.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/OriginParse.Invalid.toString|toString(){}[0]
+    }
+
+    final class Parsed : com.ditchoom.http/OriginParse { // com.ditchoom.http/OriginParse.Parsed|null[0]
+        constructor <init>(com.ditchoom.http/Origin) // com.ditchoom.http/OriginParse.Parsed.<init>|<init>(com.ditchoom.http.Origin){}[0]
+
+        final val origin // com.ditchoom.http/OriginParse.Parsed.origin|{}origin[0]
+            final fun <get-origin>(): com.ditchoom.http/Origin // com.ditchoom.http/OriginParse.Parsed.origin.<get-origin>|<get-origin>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/OriginParse.Parsed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/OriginParse.Parsed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/OriginParse.Parsed.toString|toString(){}[0]
+    }
+}
+
 sealed interface com.ditchoom.http/RequestUnfinished { // com.ditchoom.http/RequestUnfinished|null[0]
     abstract val id // com.ditchoom.http/RequestUnfinished.id|{}id[0]
         abstract fun <get-id>(): kotlin/Long // com.ditchoom.http/RequestUnfinished.id.<get-id>|<get-id>(){}[0]
@@ -271,6 +355,133 @@ sealed interface com.ditchoom.http/RetryHint { // com.ditchoom.http/RetryHint|nu
 
     final object Unstated : com.ditchoom.http/RetryHint { // com.ditchoom.http/RetryHint.Unstated|null[0]
         final fun toString(): kotlin/String // com.ditchoom.http/RetryHint.Unstated.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http/Url { // com.ditchoom.http/Url|null[0]
+    abstract val origin // com.ditchoom.http/Url.origin|{}origin[0]
+        abstract fun <get-origin>(): com.ditchoom.http/Origin // com.ditchoom.http/Url.origin.<get-origin>|<get-origin>(){}[0]
+    abstract val target // com.ditchoom.http/Url.target|{}target[0]
+        abstract fun <get-target>(): com.ditchoom.http/RequestTarget // com.ditchoom.http/Url.target.<get-target>|<get-target>(){}[0]
+
+    final class Http : com.ditchoom.http/Url { // com.ditchoom.http/Url.Http|null[0]
+        constructor <init>(com.ditchoom.http/Origin.Http, com.ditchoom.http/RequestTarget = ...) // com.ditchoom.http/Url.Http.<init>|<init>(com.ditchoom.http.Origin.Http;com.ditchoom.http.RequestTarget){}[0]
+
+        final val origin // com.ditchoom.http/Url.Http.origin|{}origin[0]
+            final fun <get-origin>(): com.ditchoom.http/Origin.Http // com.ditchoom.http/Url.Http.origin.<get-origin>|<get-origin>(){}[0]
+        final val target // com.ditchoom.http/Url.Http.target|{}target[0]
+            final fun <get-target>(): com.ditchoom.http/RequestTarget // com.ditchoom.http/Url.Http.target.<get-target>|<get-target>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Url.Http.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/Url.Http.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/Url.Http.toString|toString(){}[0]
+
+        final object Companion { // com.ditchoom.http/Url.Http.Companion|null[0]
+            final fun invoke(kotlin/String): com.ditchoom.http/Url.Http // com.ditchoom.http/Url.Http.Companion.invoke|invoke(kotlin.String){}[0]
+        }
+    }
+
+    final class Https : com.ditchoom.http/Url { // com.ditchoom.http/Url.Https|null[0]
+        constructor <init>(com.ditchoom.http/Origin.Https, com.ditchoom.http/RequestTarget = ...) // com.ditchoom.http/Url.Https.<init>|<init>(com.ditchoom.http.Origin.Https;com.ditchoom.http.RequestTarget){}[0]
+
+        final val origin // com.ditchoom.http/Url.Https.origin|{}origin[0]
+            final fun <get-origin>(): com.ditchoom.http/Origin.Https // com.ditchoom.http/Url.Https.origin.<get-origin>|<get-origin>(){}[0]
+        final val target // com.ditchoom.http/Url.Https.target|{}target[0]
+            final fun <get-target>(): com.ditchoom.http/RequestTarget // com.ditchoom.http/Url.Https.target.<get-target>|<get-target>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Url.Https.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/Url.Https.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/Url.Https.toString|toString(){}[0]
+
+        final object Companion { // com.ditchoom.http/Url.Https.Companion|null[0]
+            final fun invoke(kotlin/String): com.ditchoom.http/Url.Https // com.ditchoom.http/Url.Https.Companion.invoke|invoke(kotlin.String){}[0]
+        }
+    }
+
+    final object Companion { // com.ditchoom.http/Url.Companion|null[0]
+        final fun invoke(kotlin/String): com.ditchoom.http/Url // com.ditchoom.http/Url.Companion.invoke|invoke(kotlin.String){}[0]
+        final fun parse(kotlin/String): com.ditchoom.http/UrlParse // com.ditchoom.http/Url.Companion.parse|parse(kotlin.String){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http/UrlParse { // com.ditchoom.http/UrlParse|null[0]
+    final class Invalid : com.ditchoom.http/UrlParse { // com.ditchoom.http/UrlParse.Invalid|null[0]
+        constructor <init>(kotlin/String, com.ditchoom.http/UrlProblem) // com.ditchoom.http/UrlParse.Invalid.<init>|<init>(kotlin.String;com.ditchoom.http.UrlProblem){}[0]
+
+        final val problem // com.ditchoom.http/UrlParse.Invalid.problem|{}problem[0]
+            final fun <get-problem>(): com.ditchoom.http/UrlProblem // com.ditchoom.http/UrlParse.Invalid.problem.<get-problem>|<get-problem>(){}[0]
+        final val text // com.ditchoom.http/UrlParse.Invalid.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ditchoom.http/UrlParse.Invalid.text.<get-text>|<get-text>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/UrlParse.Invalid.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/UrlParse.Invalid.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/UrlParse.Invalid.toString|toString(){}[0]
+    }
+
+    final class Parsed : com.ditchoom.http/UrlParse { // com.ditchoom.http/UrlParse.Parsed|null[0]
+        constructor <init>(com.ditchoom.http/Url) // com.ditchoom.http/UrlParse.Parsed.<init>|<init>(com.ditchoom.http.Url){}[0]
+
+        final val url // com.ditchoom.http/UrlParse.Parsed.url|{}url[0]
+            final fun <get-url>(): com.ditchoom.http/Url // com.ditchoom.http/UrlParse.Parsed.url.<get-url>|<get-url>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/UrlParse.Parsed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/UrlParse.Parsed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/UrlParse.Parsed.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ditchoom.http/UrlProblem { // com.ditchoom.http/UrlProblem|null[0]
+    final class BadHost : com.ditchoom.http/UrlProblem { // com.ditchoom.http/UrlProblem.BadHost|null[0]
+        constructor <init>(com.ditchoom.address/HostProblem) // com.ditchoom.http/UrlProblem.BadHost.<init>|<init>(com.ditchoom.address.HostProblem){}[0]
+
+        final val problem // com.ditchoom.http/UrlProblem.BadHost.problem|{}problem[0]
+            final fun <get-problem>(): com.ditchoom.address/HostProblem // com.ditchoom.http/UrlProblem.BadHost.problem.<get-problem>|<get-problem>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/UrlProblem.BadHost.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/UrlProblem.BadHost.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/UrlProblem.BadHost.toString|toString(){}[0]
+    }
+
+    final class BadPort : com.ditchoom.http/UrlProblem { // com.ditchoom.http/UrlProblem.BadPort|null[0]
+        constructor <init>(com.ditchoom.address/PortProblem) // com.ditchoom.http/UrlProblem.BadPort.<init>|<init>(com.ditchoom.address.PortProblem){}[0]
+
+        final val problem // com.ditchoom.http/UrlProblem.BadPort.problem|{}problem[0]
+            final fun <get-problem>(): com.ditchoom.address/PortProblem // com.ditchoom.http/UrlProblem.BadPort.problem.<get-problem>|<get-problem>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/UrlProblem.BadPort.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/UrlProblem.BadPort.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/UrlProblem.BadPort.toString|toString(){}[0]
+    }
+
+    final class UnsupportedScheme : com.ditchoom.http/UrlProblem { // com.ditchoom.http/UrlProblem.UnsupportedScheme|null[0]
+        constructor <init>(com.ditchoom.http/Scheme) // com.ditchoom.http/UrlProblem.UnsupportedScheme.<init>|<init>(com.ditchoom.http.Scheme){}[0]
+
+        final val scheme // com.ditchoom.http/UrlProblem.UnsupportedScheme.scheme|{}scheme[0]
+            final fun <get-scheme>(): com.ditchoom.http/Scheme // com.ditchoom.http/UrlProblem.UnsupportedScheme.scheme.<get-scheme>|<get-scheme>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/UrlProblem.UnsupportedScheme.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ditchoom.http/UrlProblem.UnsupportedScheme.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/UrlProblem.UnsupportedScheme.toString|toString(){}[0]
+    }
+
+    final object BadTarget : com.ditchoom.http/UrlProblem { // com.ditchoom.http/UrlProblem.BadTarget|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/UrlProblem.BadTarget.toString|toString(){}[0]
+    }
+
+    final object NoAuthority : com.ditchoom.http/UrlProblem { // com.ditchoom.http/UrlProblem.NoAuthority|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/UrlProblem.NoAuthority.toString|toString(){}[0]
+    }
+
+    final object NoScheme : com.ditchoom.http/UrlProblem { // com.ditchoom.http/UrlProblem.NoScheme|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/UrlProblem.NoScheme.toString|toString(){}[0]
+    }
+
+    final object NotAnOrigin : com.ditchoom.http/UrlProblem { // com.ditchoom.http/UrlProblem.NotAnOrigin|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/UrlProblem.NotAnOrigin.toString|toString(){}[0]
+    }
+
+    final object UserInfo : com.ditchoom.http/UrlProblem { // com.ditchoom.http/UrlProblem.UserInfo|null[0]
+        final fun toString(): kotlin/String // com.ditchoom.http/UrlProblem.UserInfo.toString|toString(){}[0]
     }
 }
 
@@ -384,6 +595,17 @@ final class com.ditchoom.http/InvalidSyntax : kotlin/IllegalArgumentException { 
         final fun <get-offset>(): kotlin/Int // com.ditchoom.http/InvalidSyntax.offset.<get-offset>|<get-offset>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/InvalidSyntax.toString|toString(){}[0]
+}
+
+final class com.ditchoom.http/InvalidUrl : kotlin/IllegalArgumentException { // com.ditchoom.http/InvalidUrl|null[0]
+    constructor <init>(kotlin/String, com.ditchoom.http/UrlProblem) // com.ditchoom.http/InvalidUrl.<init>|<init>(kotlin.String;com.ditchoom.http.UrlProblem){}[0]
+
+    final val problem // com.ditchoom.http/InvalidUrl.problem|{}problem[0]
+        final fun <get-problem>(): com.ditchoom.http/UrlProblem // com.ditchoom.http/InvalidUrl.problem.<get-problem>|<get-problem>(){}[0]
+    final val text // com.ditchoom.http/InvalidUrl.text|{}text[0]
+        final fun <get-text>(): kotlin/String // com.ditchoom.http/InvalidUrl.text.<get-text>|<get-text>(){}[0]
+
+    final fun toString(): kotlin/String // com.ditchoom.http/InvalidUrl.toString|toString(){}[0]
 }
 
 final class com.ditchoom.http/Later : com.ditchoom.http/HttpUnavailable, com.ditchoom.outcome/Evidenced { // com.ditchoom.http/Later|null[0]
@@ -524,6 +746,17 @@ final class com.ditchoom.http/VersionOutOfRange : kotlin/IllegalArgumentExceptio
         final fun <get-minor>(): kotlin/Int // com.ditchoom.http/VersionOutOfRange.minor.<get-minor>|<get-minor>(){}[0]
 
     final fun toString(): kotlin/String // com.ditchoom.http/VersionOutOfRange.toString|toString(){}[0]
+}
+
+final value class com.ditchoom.http/Authority { // com.ditchoom.http/Authority|null[0]
+    constructor <init>(kotlin/String) // com.ditchoom.http/Authority.<init>|<init>(kotlin.String){}[0]
+
+    final val text // com.ditchoom.http/Authority.text|{}text[0]
+        final fun <get-text>(): kotlin/String // com.ditchoom.http/Authority.text.<get-text>|<get-text>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http/Authority.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ditchoom.http/Authority.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ditchoom.http/Authority.toString|toString(){}[0]
 }
 
 final value class com.ditchoom.http/ContentCoding { // com.ditchoom.http/ContentCoding|null[0]

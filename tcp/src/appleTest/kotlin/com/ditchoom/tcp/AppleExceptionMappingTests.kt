@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeDns
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypePosix
 import com.ditchoom.tcp.nwhelpers.SocketErrorTypeTls
@@ -22,18 +24,21 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalForeignApi::class)
 class AppleExceptionMappingTests {
+    private val DIALING = WhileDialing.To(Dialed.Target(Dial("example.com", 80)))
+
     // ==================== DNS errors ====================
 
     @Test
     fun dnsError_mapsToSocketUnknownHostException() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeDns, "DNS error: nodomain")
+        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeDns, "DNS error: nodomain", DIALING)
         assertIs<SocketUnknownHostException>(result)
-        assertTrue(result.message.contains("DNS error: nodomain"))
+        // The platform's own words are the cause's: the exception itself names the host and why it has no address.
+        assertTrue(result.cause?.message?.contains("DNS error: nodomain") == true)
     }
 
     @Test
     fun dnsError_withNullMessage_mapsToSocketUnknownHostException() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeDns, null)
+        val result = NWSocketWrapper.mapSocketException(SocketErrorTypeDns, null, DIALING)
         assertIs<SocketUnknownHostException>(result)
     }
 
@@ -62,7 +67,7 @@ class AppleExceptionMappingTests {
 
     @Test
     fun posixError_connectionRefused_mapsToSocketConnectionRefusedException() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 111: Connection refused")
+        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 111: Connection refused", DIALING)
         assertIs<SocketConnectionException.Refused>(result)
     }
 
@@ -86,13 +91,18 @@ class AppleExceptionMappingTests {
 
     @Test
     fun posixError_networkUnreachable_mapsToNetworkUnreachable() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 101: Network is unreachable")
+        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 101: Network is unreachable", DIALING)
         assertIs<SocketConnectionException.NetworkUnreachable>(result)
     }
 
     @Test
     fun posixError_hostUnreachable_mapsToHostUnreachable() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 113: No route to host (Host is unreachable)")
+        val result =
+            NWSocketWrapper.mapSocketException(
+                SocketErrorTypePosix,
+                "POSIX error 113: No route to host (Host is unreachable)",
+                DIALING,
+            )
         assertIs<SocketConnectionException.HostUnreachable>(result)
     }
 
@@ -110,6 +120,7 @@ class AppleExceptionMappingTests {
             NWSocketWrapper.mapSocketException(
                 SocketErrorTypePosix,
                 "POSIX error 8: nodename nor servname provided, or not known",
+                DIALING,
             )
         assertIs<SocketUnknownHostException>(result)
     }
@@ -134,7 +145,7 @@ class AppleExceptionMappingTests {
 
     @Test
     fun posixError_bareUnreachable_mapsToNetworkUnreachable() {
-        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 65: Destination unreachable")
+        val result = NWSocketWrapper.mapSocketException(SocketErrorTypePosix, "POSIX error 65: Destination unreachable", DIALING)
         assertIs<SocketConnectionException.NetworkUnreachable>(result)
     }
 

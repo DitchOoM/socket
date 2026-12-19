@@ -60,7 +60,7 @@ class TlsSessionsTests {
 
     @Test
     fun theOldestOfAllGoesWhenThereAreTooMany() {
-        repeat(TlsSessions.IN_ALL + 1) { sessions.keep(peer(port = it), it) }
+        repeat(TlsSessions.IN_ALL + 1) { sessions.keep(peer(port = it + 1), it) }
         assertEquals(listOf(0), released)
         sessions.clear()
         assertEquals((0..TlsSessions.IN_ALL).toList(), released.sorted())

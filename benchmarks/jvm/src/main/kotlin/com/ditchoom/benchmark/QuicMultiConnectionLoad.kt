@@ -73,7 +73,7 @@ private fun runLoad(
                 bindQuic(Quiche, BindTo.loopback(LocalPort.Ephemeral), QuicLoopback.ALPN, loopbackTls(), QuicLoopback.OPTIONS) {
                     val listener = this
                     val job = launch { listener.serve { handleStreams { sinkOrEchoForLoad(this) } } }
-                    serverReady.complete(listener.port)
+                    serverReady.complete(listener.port.number)
                     stop.await()
                     job.cancel()
                 }

@@ -287,7 +287,7 @@ class EndingsGiveRunsBackTests {
                 // The permit is taken before the bound of any round starts, so waiting for it is never a round's time.
                 listeners.withPermit {
                     env.serving(serverOptions, handler) { listener ->
-                        batches(count, width, listenerPerRound = false) { round(this, listener.port, from + it) }
+                        batches(count, width, listenerPerRound = false) { round(this, listener.port.number, from + it) }
                     }
                 }
             is Ending.Alone -> batches(count, width, listenerPerRound = true) { round(this, from + it) }
@@ -698,7 +698,7 @@ class EndingsGiveRunsBackTests {
                 env.serving(serverOptions, env.echo) { listener ->
                     val cs =
                         List(3) {
-                            env.dial(listener.port).also { c ->
+                            env.dial(listener.port.number).also { c ->
                                 env.unread(c)
                                 c.echoOnce()
                             }
@@ -714,7 +714,7 @@ class EndingsGiveRunsBackTests {
                     env.unread(this)
                     released.await()
                 }) { listener ->
-                    UdpProxy(listener.port).use { proxy ->
+                    UdpProxy(listener.port.number).use { proxy ->
                         val c = env.dial(proxy.port, shortIdle)
                         env.unread(c)
                         proxy.silence()
@@ -769,7 +769,7 @@ class EndingsGiveRunsBackTests {
                     val restarted =
                         launch {
                             env.serving(env.options(), env.echo) { listener ->
-                                first.complete(listener.port)
+                                first.complete(listener.port.number)
                                 gone.await()
                             }
                         }
@@ -780,7 +780,7 @@ class EndingsGiveRunsBackTests {
                         gone.complete(Unit)
                         restarted.join()
                         env.serving(env.options(), env.echo) { back ->
-                            proxy.serverIs(back.port)
+                            proxy.serverIs(back.port.number)
                             c.openStream { sayAnyway(PAYLOAD) }.let { }
                             c.endsAndCloses()
                         }
@@ -849,7 +849,7 @@ class EndingsGiveRunsBackTests {
             clientReady.await()
             close(choice).let { }
         }) { listener ->
-            val c = env.dial(listener.port)
+            val c = env.dial(listener.port.number)
             env.unread(c)
             serverReady.await()
             clientReady.complete(Unit)
@@ -883,7 +883,7 @@ class EndingsGiveRunsBackTests {
             }.let { }
         }
         env.serving(env.options(), handler) { listener ->
-            val c = env.dial(listener.port)
+            val c = env.dial(listener.port.number)
             env.unread(c)
             val s = c.openStream().opened()
             s.say(PAYLOAD)
@@ -925,7 +925,7 @@ class EndingsGiveRunsBackTests {
         val cache = OneTicket()
         val firstOptions = env.options { it.copy(earlyData = ServerEarlyData.Accepted) }
         env.serving(firstOptions, env.echo, tls = tls) { listener ->
-            val c = env.dial(listener.port, env.options { it.copy(sessionStore = QuicSessionStore.Supplied(cache)) })
+            val c = env.dial(listener.port.number, env.options { it.copy(sessionStore = QuicSessionStore.Supplied(cache)) })
             withTimeout(WAIT) { cache.kept.await() }
             c.close()
         }
@@ -937,7 +937,7 @@ class EndingsGiveRunsBackTests {
                     s.say(PAYLOAD)
                     s.finish().let { }
                 }
-            val c = env.dial(listener.port, env.options { it.copy(resumption = resume) })
+            val c = env.dial(listener.port.number, env.options { it.copy(resumption = resume) })
             env.unread(c)
             c.close()
         }

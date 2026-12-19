@@ -153,7 +153,7 @@ class ListenerGivesBuffersBackTests {
             step("listening")
             val socket = UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral))
             try {
-                val connection = dialOver(socket, dialled, listener.port, 5.seconds).getOrElse { fail("no connection: $it") }
+                val connection = dialOver(socket, dialled, listener.port.number, 5.seconds).getOrElse { fail("no connection: $it") }
                 step("connected")
                 connection.close().let { }
                 step("connectionClosed")
@@ -358,7 +358,7 @@ class ListenerGivesBuffersBackTests {
             listening { listener ->
                 val socket = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral))
                 try {
-                    val answer = dialOver(Deaf(socket), "127.0.0.1", listener.port, 1.seconds)
+                    val answer = dialOver(Deaf(socket), "127.0.0.1", listener.port.number, 1.seconds)
                     step("clientGaveUp=${answer.toString().take(60)}")
                 } finally {
                     socket.close()

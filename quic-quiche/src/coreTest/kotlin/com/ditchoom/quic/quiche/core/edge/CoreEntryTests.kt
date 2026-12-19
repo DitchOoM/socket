@@ -84,8 +84,8 @@ class CoreEntryTests {
         recordedBlocking {
             serving(serverOptions) { listener ->
                 val serving = launch { listener.serve { handleStreams(::echo) } }
-                val connected = assertIs<QuicConnect.Connected<QuicConnection>>(connect(listener.port, clientOptions))
-                assertEquals(QuicCandidateRace.Unopposed(local(listener.port)), connected.race)
+                val connected = assertIs<QuicConnect.Connected<QuicConnection>>(connect(listener.port.number, clientOptions))
+                assertEquals(QuicCandidateRace.Unopposed(local(listener.port.number)), connected.race)
                 val client = connected.value
                 assertEquals(ApplicationProtocol("test"), client.handshake.applicationProtocol)
                 val reply =
@@ -108,7 +108,7 @@ class CoreEntryTests {
                 val silent = UdpSocket.bind(BindTo.at(IpAddress(LOOPBACK), LocalPort.Ephemeral))
                 try {
                     val dead = local(silent.localAddress.port.number)
-                    val live = local(listener.port)
+                    val live = local(listener.port.number)
                     val connected =
                         connectQuicOnCore(
                             candidatesDial(listOf(dead, live), "localhost"),
@@ -132,7 +132,7 @@ class CoreEntryTests {
     fun theListenerAcceptsEachConnectionInItsPublicShape() =
         recordedBlocking {
             serving(serverOptions) { listener ->
-                val client = connect(listener.port, clientOptions).getOrElse { throw AssertionError("refused: $it") }
+                val client = connect(listener.port.number, clientOptions).getOrElse { throw AssertionError("refused: $it") }
                 val accepted = assertIs<QuicAccept.Accepted>(withTimeout(WAIT) { listener.accept() })
                 val server = accepted.connection
                 assertEquals(ApplicationProtocol("test"), server.handshake.applicationProtocol)
@@ -189,7 +189,7 @@ class CoreEntryTests {
                             opens.complete(listOfNotNull(both, send))
                         }
                     }
-                val refusing = connect(listener.port, clientOptions).getOrElse { throw AssertionError("refused: $it") }
+                val refusing = connect(listener.port.number, clientOptions).getOrElse { throw AssertionError("refused: $it") }
                 assertEquals<List<StreamOpen.NotOpened>>(
                     listOf(StreamOpen.NotOpened.DeadlinePassed, StreamOpen.NotOpened.DeadlinePassed),
                     withTimeout(WAIT) { opens.await() },
@@ -216,7 +216,7 @@ class CoreEntryTests {
                         }
                     }
                 val accepting = clientOptions.copy(incomingStreams = IncomingStreams.Accept())
-                val client = connect(listener.port, accepting).getOrElse { throw AssertionError("refused: $it") }
+                val client = connect(listener.port.number, accepting).getOrElse { throw AssertionError("refused: $it") }
                 val got = CompletableDeferred<ByteArray>()
                 launch { client.handleStreams { got.complete(collect(receiveOf(this))) } }
                 assertIs<StreamWrite.Written>(withTimeout(WAIT) { opened.await() })
@@ -244,7 +244,7 @@ class CoreEntryTests {
                         }
                     }
                 val codes = QuicAbortCodes(writeCut = QuicAppErrorCode(CUT_CODE))
-                val client = connect(listener.port, clientOptions.copy(abortCodes = codes)).getOrElse { throw AssertionError("$it") }
+                val client = connect(listener.port.number, clientOptions.copy(abortCodes = codes)).getOrElse { throw AssertionError("$it") }
                 val (send, _) = client.openStream().orFail()
                 val cut = send.seam.writeAndFree(bytes(ByteArray(WINDOW * 4)), SendEnd.Finish, Deadline.Within(300.milliseconds))
                 assertIs<Gone.DeadlinePassed>(cut, "the peer's window holds a quarter of the bytes")
@@ -277,7 +277,7 @@ class CoreEntryTests {
                 val codes = QuicAbortCodes(writeCut = QuicAppErrorCode(CUT_CODE))
                 val ran =
                     connectQuicOnCore(
-                        candidatesDial(listOf(local(listener.port)), "localhost"),
+                        candidatesDial(listOf(local(listener.port.number)), "localhost"),
                         clientOptions.copy(abortCodes = codes),
                         TransportConfig.Default.leaked(),
                         WAIT,
@@ -317,7 +317,7 @@ class CoreEntryTests {
                 repeat(ROUNDS) {
                     val ran =
                         connectQuicOnCore(
-                            candidatesDial(listOf(local(listener.port)), "localhost"),
+                            candidatesDial(listOf(local(listener.port.number)), "localhost"),
                             clientOptions,
                             TransportConfig.Default.leaked(),
                             WAIT,
@@ -371,7 +371,7 @@ class CoreEntryTests {
     fun theDatagramDoorSendsOnlyWhenDatagramsWereNegotiated() =
         recordedBlocking {
             serving(serverOptions) { listener ->
-                val client = connect(listener.port, clientOptions).getOrElse { throw AssertionError("$it") }
+                val client = connect(listener.port.number, clientOptions).getOrElse { throw AssertionError("$it") }
                 assertIs<Gone.NotNegotiated>(client.datagrams.send(bytes(payload(16))))
                 client.close(Shutdown.Immediate)
             }
@@ -379,7 +379,7 @@ class CoreEntryTests {
             serving(withDatagrams) { listener ->
                 val client =
                     connect(
-                        listener.port,
+                        listener.port.number,
                         clientOptions.copy(datagrams = DatagramSupport.Enabled()),
                     ).getOrElse { throw AssertionError("$it") }
                 assertIs<DatagramSend.Queued>(client.datagrams.send(bytes(payload(16))))
@@ -393,7 +393,7 @@ class CoreEntryTests {
     fun aHandshakeThePeerRefusesIsAFailedValueWithTheEnd() =
         recordedBlocking {
             serving(serverOptions.copy(applicationProtocols = listOf(ApplicationProtocol("other")))) { listener ->
-                val failed = assertIs<QuicConnect.Failed>(connect(listener.port, clientOptions))
+                val failed = assertIs<QuicConnect.Failed>(connect(listener.port.number, clientOptions))
                 val end = assertIs<QuicConnectionEnd.ByASide.ByPeerTransport>(failed.end, "the server refused the protocol: ${failed.end}")
                 assertEquals<QuicError>(QuicError.CryptoError(ALERT_NO_APPLICATION_PROTOCOL), end.error)
             }
@@ -421,7 +421,7 @@ class CoreEntryTests {
             serving(serverOptions) { listener ->
                 val taken =
                     serveQuicOnCore(
-                        BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(listener.port))),
+                        BindTo.at(IpAddress(LOOPBACK), LocalPort.At(Port(listener.port.number))),
                         platformTlsConfig(),
                         serverOptions,
                         memory = leakedMemory(),
@@ -443,7 +443,7 @@ class CoreEntryTests {
                 ) { listener ->
                     val serving = launch { listener.serve { handleStreams(::echo) } }
                     for (address in listOf(IpAddress(LOOPBACK), IpAddress("::1"))) {
-                        val endpoint = SocketAddress(address, Port(listener.port))
+                        val endpoint = SocketAddress(address, Port(listener.port.number))
                         val client =
                             connectQuicOnCore(
                                 candidatesDial(listOf(endpoint), "localhost"),

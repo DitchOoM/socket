@@ -75,13 +75,13 @@ internal class TlsNamesTable : ConformanceTable<Names>("tls-names") {
             row(
                 6066,
                 "3",
-                "an inet_aton hexadecimal form is not recognised as an address",
+                "an inet_aton hexadecimal form is no host",
                 "0x7f.1",
-                "0x7f.1",
-                "0x7f.1",
+                null,
+                "",
                 notDone =
-                    "inet_aton accepts 0x7f.1 as 127.0.0.1, but no TLS library the stack drives treats it as one and a resolver " +
-                        "answers it as a name; the stack sends it as a name, which a server may refuse",
+                    "inet_aton and the WHATWG URL parser read 0x7f.1 as 127.0.0.1, but the stack refuses it as a host: a numeric last " +
+                        "label that is no dotted-decimal IPv4 address names nothing, and a caller who means the address writes it dotted",
             ),
             // RFC 5890 / RFC 3492: an internationalised name goes on the wire and into the certificate check as A-labels.
             row(5890, "2.3.2.1", "a U-label is sent as its A-label", "bücher.example", "xn--bcher-kva.example", "xn--bcher-kva.example"),

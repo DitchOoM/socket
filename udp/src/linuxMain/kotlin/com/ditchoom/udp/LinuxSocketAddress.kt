@@ -106,8 +106,8 @@ internal class LinuxSocketAddress(
 
 /**
  * A `sockaddr` as the system holds it: an address and a port number that may be 0 (a bind or a probe the system gives the port to).
- * It is plumbing between the system calls and the library, never an address a caller sees: [toAddress] makes the [SocketAddress]
- * of one that has a port.
+ * It is plumbing between the system calls and the library, never an address a caller sees: [sockaddrToLinuxSocketAddress] makes the
+ * [SocketAddress] of one that has a port.
  */
 @ExperimentalDatagramApi
 internal class LinuxEndpoint(
@@ -116,9 +116,6 @@ internal class LinuxEndpoint(
 ) {
     /** The family, read off [ip]. */
     val family: IpFamily get() = ip.family
-
-    /** The address, or null when the port is 0: no [Port] holds it. */
-    fun toAddress(): LinuxSocketAddress? = if (portNumber == 0) null else LinuxSocketAddress(ip, Port(portNumber))
 
     /** What a bind to this endpoint asked: its address, on the port the system picks when [portNumber] is 0. */
     fun asBindTo(): BindTo = BindTo.at(ip, if (portNumber == 0) LocalPort.Ephemeral else LocalPort.At(Port(portNumber)))
@@ -187,7 +184,11 @@ internal fun LinuxEndpoint.writeSockaddr(storage: sockaddr_storage): socklen_t {
  * A [SocketAddress] in this library is a *resolved* endpoint, so there is no name to refuse here.
  */
 @ExperimentalDatagramApi
-internal fun SocketAddress.asLinuxAddress(): LinuxSocketAddress = this as? LinuxSocketAddress ?: LinuxSocketAddress(ip, port)
+internal fun SocketAddress.asLinuxAddress(): LinuxSocketAddress =
+    when (this) {
+        is LinuxSocketAddress -> this
+        else -> LinuxSocketAddress(ip, port)
+    }
 
 /**
  * Decode a kernel-filled `sockaddr` (from `recvmsg`/`getsockname`) into a [LinuxSocketAddress],
@@ -195,7 +196,8 @@ internal fun SocketAddress.asLinuxAddress(): LinuxSocketAddress = this as? Linux
  * for a family other than IPv4/IPv6.
  */
 @ExperimentalDatagramApi
-internal fun sockaddrToLinuxSocketAddress(addr: CPointer<sockaddr>): LinuxSocketAddress? = sockaddrToLinuxEndpoint(addr)?.toAddress()
+internal fun sockaddrToLinuxSocketAddress(addr: CPointer<sockaddr>): LinuxSocketAddress? =
+    sockaddrToLinuxEndpoint(addr).let { if (it == null || it.portNumber == 0) null else LinuxSocketAddress(it.ip, Port(it.portNumber)) }
 
 /** [sockaddrToLinuxSocketAddress] for a `sockaddr` that may hold port 0 (a probe's `getsockname`). */
 @ExperimentalDatagramApi

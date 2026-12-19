@@ -89,7 +89,7 @@ class CoreRefusedServerTicketTests {
                             },
                         ),
                 )
-            val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port))), "localhost")
+            val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port.number))), "localhost")
             return connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT) { }
         } finally {
             serving.cancel()

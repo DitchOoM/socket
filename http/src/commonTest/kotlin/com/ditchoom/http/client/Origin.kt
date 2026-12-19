@@ -3,6 +3,7 @@ package com.ditchoom.http.client
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.io.Deadline
 import com.ditchoom.outcome.Failure

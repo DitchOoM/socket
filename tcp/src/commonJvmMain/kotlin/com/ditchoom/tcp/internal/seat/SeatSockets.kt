@@ -54,7 +54,9 @@ internal class SeatTcpClientConnection(
                         if (config.tls == null) plainChunks() else tlsChunks(),
                     )
                 try {
-                    withTimeout(timeout) { attempt.connect(candidate.toInetSocketAddress()) }
+                    withTimeout(
+                        timeout,
+                    ) { attempt.connect(candidate.toInetSocketAddress(), WhileDialing.To(Dialed.Endpoint(candidate, to))) }
                     attempt
                 } catch (e: Throwable) {
                     attempt.close()

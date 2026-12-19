@@ -5,6 +5,20 @@ public final class com/ditchoom/http/AnsweredBy : com/ditchoom/http/ResponseEven
 	public fun piece-XKxGLLw (J)V
 }
 
+public final class com/ditchoom/http/Authority {
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/http/Authority;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
 public abstract interface class com/ditchoom/http/CodingStep {
 	public abstract fun step-vFX7xzg (Lcom/ditchoom/buffer/ReadBuffer;Lcom/ditchoom/buffer/WriteBuffer;I)I
 }
@@ -337,6 +351,13 @@ public final class com/ditchoom/http/InvalidSyntax : java/lang/IllegalArgumentEx
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ditchoom/http/InvalidUrl : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/http/UrlProblem;)V
+	public final fun getProblem ()Lcom/ditchoom/http/UrlProblem;
+	public final fun getText ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ditchoom/http/Later : com/ditchoom/http/HttpUnavailable, com/ditchoom/outcome/Evidenced {
 	public synthetic fun <init> (ILcom/ditchoom/http/RetryHint;Lcom/ditchoom/outcome/Evidence;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getEvidence ()Lcom/ditchoom/outcome/Evidence;
@@ -389,6 +410,85 @@ public abstract interface class com/ditchoom/http/NamedFields : com/ditchoom/san
 public final class com/ditchoom/http/NotProcessed : com/ditchoom/http/HttpUnavailable {
 	public fun <init> (Lcom/ditchoom/outcome/EndCode;)V
 	public final fun getCode ()Lcom/ditchoom/outcome/EndCode;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/Origin {
+	public static final field Companion Lcom/ditchoom/http/Origin$Companion;
+	public fun getAuthority-CWHblLA ()Ljava/lang/String;
+	public fun getDial ()Lcom/ditchoom/address/Dial$HostPort;
+	public abstract fun getHost ()Lcom/ditchoom/address/Host;
+	public abstract fun getPort-w_eRqFc ()I
+	public abstract fun getScheme-Dap4Ng8 ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Origin$Companion {
+	public final fun invoke (Ljava/lang/String;)Lcom/ditchoom/http/Origin;
+	public final fun parse (Ljava/lang/String;)Lcom/ditchoom/http/OriginParse;
+}
+
+public final class com/ditchoom/http/Origin$DefaultImpls {
+	public static fun getAuthority-CWHblLA (Lcom/ditchoom/http/Origin;)Ljava/lang/String;
+	public static fun getDial (Lcom/ditchoom/http/Origin;)Lcom/ditchoom/address/Dial$HostPort;
+}
+
+public final class com/ditchoom/http/Origin$Http : com/ditchoom/http/Origin {
+	public static final field Companion Lcom/ditchoom/http/Origin$Http$Companion;
+	public synthetic fun <init> (Lcom/ditchoom/address/Host;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Host;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAuthority-CWHblLA ()Ljava/lang/String;
+	public fun getDial ()Lcom/ditchoom/address/Dial$HostPort;
+	public fun getHost ()Lcom/ditchoom/address/Host;
+	public fun getPort-w_eRqFc ()I
+	public fun getScheme-Dap4Ng8 ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Origin$Http$Companion {
+	public final fun invoke (Ljava/lang/String;I)Lcom/ditchoom/http/Origin$Http;
+	public static synthetic fun invoke$default (Lcom/ditchoom/http/Origin$Http$Companion;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/http/Origin$Http;
+	public final fun invoke-Z-nsY8E (Ljava/lang/String;I)Lcom/ditchoom/http/Origin$Http;
+}
+
+public final class com/ditchoom/http/Origin$Https : com/ditchoom/http/Origin {
+	public static final field Companion Lcom/ditchoom/http/Origin$Https$Companion;
+	public synthetic fun <init> (Lcom/ditchoom/address/Host;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/address/Host;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAuthority-CWHblLA ()Ljava/lang/String;
+	public fun getDial ()Lcom/ditchoom/address/Dial$HostPort;
+	public fun getHost ()Lcom/ditchoom/address/Host;
+	public fun getPort-w_eRqFc ()I
+	public fun getScheme-Dap4Ng8 ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Origin$Https$Companion {
+	public final fun invoke (Ljava/lang/String;I)Lcom/ditchoom/http/Origin$Https;
+	public static synthetic fun invoke$default (Lcom/ditchoom/http/Origin$Https$Companion;Ljava/lang/String;IILjava/lang/Object;)Lcom/ditchoom/http/Origin$Https;
+	public final fun invoke-Z-nsY8E (Ljava/lang/String;I)Lcom/ditchoom/http/Origin$Https;
+}
+
+public abstract interface class com/ditchoom/http/OriginParse {
+}
+
+public final class com/ditchoom/http/OriginParse$Invalid : com/ditchoom/http/OriginParse {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/http/UrlProblem;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/http/UrlProblem;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/OriginParse$Parsed : com/ditchoom/http/OriginParse {
+	public fun <init> (Lcom/ditchoom/http/Origin;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOrigin ()Lcom/ditchoom/http/Origin;
+	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -732,6 +832,121 @@ public final class com/ditchoom/http/UploadTap : com/ditchoom/http/ContentOutlet
 	public fun finish-_x-Ue0Q (Lcom/ditchoom/sansio/Fields;)I
 	public final fun over-1fK7q1o (Lcom/ditchoom/http/ContentOutlet;J)Lcom/ditchoom/http/ContentOutlet;
 	public fun piece-HZsU7oI (J)I
+}
+
+public abstract interface class com/ditchoom/http/Url {
+	public static final field Companion Lcom/ditchoom/http/Url$Companion;
+	public abstract fun getOrigin ()Lcom/ditchoom/http/Origin;
+	public abstract fun getTarget-gQ8cwuM ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Url$Companion {
+	public final fun invoke (Ljava/lang/String;)Lcom/ditchoom/http/Url;
+	public final fun parse (Ljava/lang/String;)Lcom/ditchoom/http/UrlParse;
+}
+
+public final class com/ditchoom/http/Url$Http : com/ditchoom/http/Url {
+	public static final field Companion Lcom/ditchoom/http/Url$Http$Companion;
+	public synthetic fun <init> (Lcom/ditchoom/http/Origin$Http;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/Origin$Http;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getOrigin ()Lcom/ditchoom/http/Origin$Http;
+	public synthetic fun getOrigin ()Lcom/ditchoom/http/Origin;
+	public fun getTarget-gQ8cwuM ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Url$Http$Companion {
+	public final fun invoke (Ljava/lang/String;)Lcom/ditchoom/http/Url$Http;
+}
+
+public final class com/ditchoom/http/Url$Https : com/ditchoom/http/Url {
+	public static final field Companion Lcom/ditchoom/http/Url$Https$Companion;
+	public synthetic fun <init> (Lcom/ditchoom/http/Origin$Https;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lcom/ditchoom/http/Origin$Https;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getOrigin ()Lcom/ditchoom/http/Origin$Https;
+	public synthetic fun getOrigin ()Lcom/ditchoom/http/Origin;
+	public fun getTarget-gQ8cwuM ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/Url$Https$Companion {
+	public final fun invoke (Ljava/lang/String;)Lcom/ditchoom/http/Url$Https;
+}
+
+public abstract interface class com/ditchoom/http/UrlParse {
+}
+
+public final class com/ditchoom/http/UrlParse$Invalid : com/ditchoom/http/UrlParse {
+	public fun <init> (Ljava/lang/String;Lcom/ditchoom/http/UrlProblem;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/http/UrlProblem;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/UrlParse$Parsed : com/ditchoom/http/UrlParse {
+	public fun <init> (Lcom/ditchoom/http/Url;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getUrl ()Lcom/ditchoom/http/Url;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/ditchoom/http/UrlProblem {
+}
+
+public final class com/ditchoom/http/UrlProblem$BadHost : com/ditchoom/http/UrlProblem {
+	public fun <init> (Lcom/ditchoom/address/HostProblem;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/address/HostProblem;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/UrlProblem$BadPort : com/ditchoom/http/UrlProblem {
+	public fun <init> (Lcom/ditchoom/address/PortProblem;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProblem ()Lcom/ditchoom/address/PortProblem;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/UrlProblem$BadTarget : com/ditchoom/http/UrlProblem {
+	public static final field INSTANCE Lcom/ditchoom/http/UrlProblem$BadTarget;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/UrlProblem$NoAuthority : com/ditchoom/http/UrlProblem {
+	public static final field INSTANCE Lcom/ditchoom/http/UrlProblem$NoAuthority;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/UrlProblem$NoScheme : com/ditchoom/http/UrlProblem {
+	public static final field INSTANCE Lcom/ditchoom/http/UrlProblem$NoScheme;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/UrlProblem$NotAnOrigin : com/ditchoom/http/UrlProblem {
+	public static final field INSTANCE Lcom/ditchoom/http/UrlProblem$NotAnOrigin;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/UrlProblem$UnsupportedScheme : com/ditchoom/http/UrlProblem {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getScheme-Dap4Ng8 ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ditchoom/http/UrlProblem$UserInfo : com/ditchoom/http/UrlProblem {
+	public static final field INSTANCE Lcom/ditchoom/http/UrlProblem$UserInfo;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ditchoom/http/VersionOutOfRange : java/lang/IllegalArgumentException {

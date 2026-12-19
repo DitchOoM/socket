@@ -66,7 +66,7 @@ class CoreSharedPortMoveTests {
                 val client =
                     coreConnect(
                         host = LOOPBACK,
-                        port = listener.port,
+                        port = listener.port.number,
                         identity = Host("localhost"),
                         options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
                         factory = leakedMemory(),

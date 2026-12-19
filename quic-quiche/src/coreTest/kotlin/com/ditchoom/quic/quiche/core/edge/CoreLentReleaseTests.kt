@@ -49,7 +49,7 @@ class CoreLentReleaseTests {
                     ).demultiplex(this)
             try {
                 repeat(ROUNDS) { round ->
-                    val connection = dial(shared.quic, listener.port)
+                    val connection = dial(shared.quic, listener.port.number)
                     assertSharedPortEchoes(connection, round)
                     assertIs<QuicSocketDrops.LentChannel>(assertIs<QuicStatsRead.Read>(connection.stats()).stats.socketDrops)
                     connection.close(Shutdown.Immediate)

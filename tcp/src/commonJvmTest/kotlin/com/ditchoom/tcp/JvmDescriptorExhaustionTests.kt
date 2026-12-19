@@ -4,9 +4,9 @@ import com.ditchoom.io.DescriptorExhaustion
 import com.ditchoom.io.DescriptorLimit
 import com.ditchoom.io.DescriptorTable
 import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.SocketIOException
+import com.ditchoom.transport.SocketResourceException
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,7 +43,7 @@ class JvmDescriptorExhaustionTests {
     }
 
     private fun exhaustionOf(mapped: SocketException): DescriptorExhaustion {
-        val other = assertIs<SocketConnectionException.Other>(mapped, "$mapped")
+        val other = assertIs<SocketResourceException>(mapped, "$mapped")
         return assertIs<ConnectionFailureReason.DescriptorsExhausted>(other.reason).exhaustion
     }
 }

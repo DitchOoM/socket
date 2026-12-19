@@ -19,11 +19,7 @@ sealed interface QuicCandidateRace {
     data class Raced(
         val winner: SocketAddress,
         val lost: List<QuicCandidateLoss>,
-    ) : QuicCandidateRace {
-        init {
-            require(lost.isNotEmpty()) { "a race has at least one losing candidate; one candidate is Unopposed" }
-        }
-    }
+    ) : QuicCandidateRace
 }
 
 /**

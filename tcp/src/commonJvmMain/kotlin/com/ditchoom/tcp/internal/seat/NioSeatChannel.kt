@@ -9,6 +9,7 @@ import com.ditchoom.buffer.unwrapFully
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.ChannelLoop
 import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.tcp.internal.nio.jvmBytes
 import com.ditchoom.tcp.internal.nio.util.blockingClose
 import com.ditchoom.tcp.wrapJvmException
@@ -95,11 +96,11 @@ internal class NioSeatChannel(
 
     private fun bytesOf(buffer: ReadBuffer): ByteBuffer = (buffer.unwrapFully() as BaseJvmBuffer).byteBuffer
 
-    override fun finishConnect(): Boolean =
+    override fun finishConnect(dialing: WhileDialing): Boolean =
         try {
             channel.finishConnect()
         } catch (e: IOException) {
-            throw wrapJvmException(e)
+            throw wrapJvmException(e, dialing)
         }
 
     override fun endOutput() {
@@ -159,4 +160,13 @@ internal fun TcpSeat(
 internal val TcpSeat.nio: SocketChannel get() = (channel as NioSeatChannel).channel
 
 /** Connects to [address]; a connect the kernel cannot finish at once waits for the loop. */
-internal suspend fun TcpSeat.connect(address: SocketAddress) = connect { nio.connect(address) }
+internal suspend fun TcpSeat.connect(
+    address: SocketAddress,
+    dialing: WhileDialing,
+) = connect(dialing) {
+    try {
+        nio.connect(address)
+    } catch (e: IOException) {
+        throw wrapJvmException(e, dialing)
+    }
+}

@@ -86,11 +86,11 @@ class CoreListenerHandlerIsolationTests {
                     }
                 try {
                     // The first connection's handler throws: its connection closes.
-                    connect(listener.port).getOrElse { throw AssertionError("first connect: $it") }.awaitEnd()
+                    connect(listener.port.number).getOrElse { throw AssertionError("first connect: $it") }.awaitEnd()
                     // The listener still serves, and a second connection is answered.
                     val echoed =
                         withTimeout(BOUND) {
-                            connectQuicOnCore(peer(listener.port), options, TransportConfig.Default.leaked(), WAIT) { connection ->
+                            connectQuicOnCore(peer(listener.port.number), options, TransportConfig.Default.leaked(), WAIT) { connection ->
                                 connection
                                     .openStream {
                                         val out = BufferPool.io.allocate(4.bytes)

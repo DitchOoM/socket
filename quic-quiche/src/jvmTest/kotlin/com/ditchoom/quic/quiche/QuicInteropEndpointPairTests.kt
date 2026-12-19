@@ -107,7 +107,7 @@ class QuicInteropEndpointPairTests {
                                 serveInteropConnection(it, www)
                             }
                         }
-                    val requests = files.joinToString(" ") { (name, _) -> "https://127.0.0.1:${listener.port}/$name" }
+                    val requests = files.joinToString(" ") { (name, _) -> "https://127.0.0.1:${listener.port.number}/$name" }
                     val host =
                         PairHost(
                             mapOf(

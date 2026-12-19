@@ -54,12 +54,12 @@ class CoreSharedPortLoopTests {
                     ).demultiplex(this)
             try {
                 // An owned socket first: its reads arm the loop's receive buffers.
-                val owned = connectCore(listener.port, loops = loops)
+                val owned = connectCore(listener.port.number, loops = loops)
                 assertSharedPortEchoes(owned.connection.public(), 0)
                 val lent =
                     coreConnect(
                         host = LOOPBACK,
-                        port = listener.port,
+                        port = listener.port.number,
                         identity = Host("localhost"),
                         options = coreTestOptions.copy(sessionStore = QuicSessionStore.NotKept),
                         factory = leakedMemory(),

@@ -85,7 +85,7 @@ class CoreLentSendFaultTests {
                 }
             val loops = LoopSet(1, stack = testNetStack)
             try {
-                val client = lentClient(faulty, listener.port, loops)
+                val client = lentClient(faulty, listener.port.number, loops)
                 repeat(ROUNDS) { assertSharedPortEchoes(client.connection.public(), it) }
                 assertTrue(client.lentDrops(LentDrop.SendTooLarge) > 0, "the refused sends were counted as too large")
                 client.connection.closeNow(QuicError.NoError)
@@ -111,7 +111,7 @@ class CoreLentSendFaultTests {
             val faulty = FaultyChannel(shared.quic) { n, _ -> if (n >= hangFrom.load()) SendFault.Hangs else SendFault.Passes }
             val loops = LoopSet(1, stack = testNetStack)
             try {
-                val client = lentClient(faulty, listener.port, loops)
+                val client = lentClient(faulty, listener.port.number, loops)
                 assertSharedPortEchoes(client.connection.public(), 0)
                 hangFrom.store(0)
                 client.connection.closeNow(QuicError.NoError)

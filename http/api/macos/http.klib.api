@@ -193,17 +193,6 @@ final class com.ditchoom.http.client/Route { // com.ditchoom.http.client/Route|n
     final fun withField(com.ditchoom.sansio/FieldName, kotlin/String): com.ditchoom.http.client/Route // com.ditchoom.http.client/Route.withField|withField(com.ditchoom.sansio.FieldName;kotlin.String){}[0]
 }
 
-final value class com.ditchoom.http.client/Authority { // com.ditchoom.http.client/Authority|null[0]
-    constructor <init>(kotlin/String) // com.ditchoom.http.client/Authority.<init>|<init>(kotlin.String){}[0]
-
-    final val text // com.ditchoom.http.client/Authority.text|{}text[0]
-        final fun <get-text>(): kotlin/String // com.ditchoom.http.client/Authority.text.<get-text>|<get-text>(){}[0]
-
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ditchoom.http.client/Authority.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ditchoom.http.client/Authority.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ditchoom.http.client/Authority.toString|toString(){}[0]
-}
-
 final value class com.ditchoom.http.client/PoolSetting { // com.ditchoom.http.client/PoolSetting|null[0]
     final val id // com.ditchoom.http.client/PoolSetting.id|{}id[0]
         final fun <get-id>(): kotlin/Int // com.ditchoom.http.client/PoolSetting.id.<get-id>|<get-id>(){}[0]
@@ -243,5 +232,5 @@ final object com.ditchoom.http.client/HttpBusy { // com.ditchoom.http.client/Htt
         final fun <get-Connections>(): com.ditchoom.outcome/BusyKind // com.ditchoom.http.client/HttpBusy.Connections.<get-Connections>|<get-Connections>(){}[0]
 }
 
-final fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.client/http(com.ditchoom.sansio/Transport, com.ditchoom.http.client/Authority, com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/Http // com.ditchoom.http.client/http|http@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.http.client.Authority;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.client.HttpSettings){}[0]
+final fun (com.ditchoom.transport/ConnectionScope).com.ditchoom.http.client/http(com.ditchoom.sansio/Transport, com.ditchoom.http/Origin, com.ditchoom.buffer/BufferFactory = ..., com.ditchoom.http.client/HttpSettings = ...): com.ditchoom.http.client/Http // com.ditchoom.http.client/http|http@com.ditchoom.transport.ConnectionScope(com.ditchoom.sansio.Transport;com.ditchoom.http.Origin;com.ditchoom.buffer.BufferFactory;com.ditchoom.http.client.HttpSettings){}[0]
 final fun <#A: kotlin/Any> (com.ditchoom.outcome/Evidence).com.ditchoom.http.client/body(com.ditchoom.http.client/BodyDecoder<#A>, com.ditchoom.buffer/BufferFactory): com.ditchoom.outcome/Outcome<#A> // com.ditchoom.http.client/body|body@com.ditchoom.outcome.Evidence(com.ditchoom.http.client.BodyDecoder<0:0>;com.ditchoom.buffer.BufferFactory){0§<kotlin.Any>}[0]

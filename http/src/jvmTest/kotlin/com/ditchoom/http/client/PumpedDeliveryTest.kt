@@ -4,6 +4,7 @@ import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.readText
+import com.ditchoom.http.Authority
 import com.ditchoom.http.Method
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Outcome

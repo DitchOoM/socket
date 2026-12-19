@@ -2,9 +2,9 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
+import com.ditchoom.address.LocalPort
 import com.ditchoom.buffer.freeIfNeeded
 import com.ditchoom.transport.CertificateCheck
 import com.ditchoom.transport.HostnameCheck

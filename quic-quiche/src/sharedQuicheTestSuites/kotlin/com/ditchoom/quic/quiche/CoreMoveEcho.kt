@@ -64,7 +64,7 @@ internal suspend fun <R> withEchoListener(
         coroutineScope {
             val serving = launch { listener.serve { echoConnection(this) } }
             try {
-                block(listener.port)
+                block(listener.port.number)
             } finally {
                 serving.cancel()
             }

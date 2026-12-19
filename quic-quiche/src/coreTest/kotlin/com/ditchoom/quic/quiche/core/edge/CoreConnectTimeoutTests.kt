@@ -116,7 +116,7 @@ class CoreConnectTimeoutTests {
                         }
                     }
                 val echoed =
-                    connectQuicOnCore(peerOn(listener.port), options, TransportConfig.Default.leaked(), TIMEOUT * 10) { client ->
+                    connectQuicOnCore(peerOn(listener.port.number), options, TransportConfig.Default.leaked(), TIMEOUT * 10) { client ->
                         client
                             .openStream {
                                 val out = client.bufferFactory.allocate(1.bytes)

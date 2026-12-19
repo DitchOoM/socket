@@ -104,7 +104,7 @@ abstract class Http3WebTransportLoopbackTestSuite : Http3LoopbackHarness() {
             val result =
                 connectHttp3(
                     "localhost",
-                    port,
+                    port.number,
                     clientQuicOptions,
                     connectionOptions,
                     15.seconds.scaled,

@@ -7,6 +7,7 @@ import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.managed
+import com.ditchoom.http.Authority
 import com.ditchoom.http.h1.Http1Protocol
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.ReadBack

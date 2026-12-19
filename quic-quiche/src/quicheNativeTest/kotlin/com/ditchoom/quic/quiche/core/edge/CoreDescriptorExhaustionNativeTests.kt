@@ -53,7 +53,7 @@ class CoreDescriptorExhaustionNativeTests {
                 ).value
             val serving = launch { listener.serve { awaitEnd() } }
             try {
-                val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port))), "localhost")
+                val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port.number))), "localhost")
                 // Warm: a first connect sets up what the core opens once per process (its loops, their pollers).
                 assertIs<QuicConnect.Connected<Unit>>(
                     connectQuicOnCore(peer, coreTestOptions, TransportConfig.Default.leaked(), TIMEOUT) { },

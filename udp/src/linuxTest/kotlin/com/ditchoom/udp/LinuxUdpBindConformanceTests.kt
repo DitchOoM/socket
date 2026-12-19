@@ -1,10 +1,10 @@
 package com.ditchoom.udp
 
-import com.ditchoom.address.Port
-import com.ditchoom.address.LocalPort
-import com.ditchoom.address.IpAddress
 import com.ditchoom.address.BindTo
+import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.LocalPort
+import com.ditchoom.address.Port
 import com.ditchoom.transport.ExperimentalDatagramApi
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -43,7 +43,20 @@ class LinuxUdpBindConformanceTests {
         return port
     }
 
-    private suspend fun bind(port: Int = 0): AddressedDatagramChannel = UdpSocket.bind(BindTo.at(IpAddress("127.0.0.1"), if (port == 0) LocalPort.Ephemeral else LocalPort.At(Port(port)))).also { opened.add(it) }
+    private suspend fun bind(port: Int = 0): AddressedDatagramChannel =
+        UdpSocket
+            .bind(
+                BindTo.at(
+                    IpAddress("127.0.0.1"),
+                    if (port ==
+                        0
+                    ) {
+                        LocalPort.Ephemeral
+                    } else {
+                        LocalPort.At(Port(port))
+                    },
+                ),
+            ).also { opened.add(it) }
 
     @Test
     fun unicastBind_holdsItsPortExclusively() =

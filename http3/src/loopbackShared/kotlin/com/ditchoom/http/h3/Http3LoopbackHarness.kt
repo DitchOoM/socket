@@ -207,7 +207,7 @@ internal class LoopbackQuicServer(
     private val listener: QuicListener,
     scope: CoroutineScope,
 ) : CoroutineScope by scope {
-    val port: Int get() = listener.port
+    val port: Int get() = listener.port.number
 
     /** Runs [handler] for every connection until the listener closes. */
     suspend fun connections(handler: suspend QuicConnection.() -> Unit) = listener.serve(handler = handler)

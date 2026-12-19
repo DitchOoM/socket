@@ -94,7 +94,7 @@ class CoreEarlyFlightTests {
                     }
                 }
             try {
-                val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port))), "localhost")
+                val peer = candidatesDial(listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port.number))), "localhost")
                 val cache = FirstTicket()
                 connectQuicOnCore(
                     peer,

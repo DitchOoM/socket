@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
 import com.ditchoom.leakkit.leaked
@@ -42,7 +43,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import com.ditchoom.address.Dial
 
 /** The Linux TLS server and client certificates (BoringSSL), against this library's own client: what the common tests cannot reach. */
 class LinuxServerTlsTests {

@@ -100,7 +100,7 @@ class NativeWebTransportStreamCutTest {
                 }
             },
             onRequest = { },
-        ) { block(port) }.getOrElse { fail("server not serving: $it") }
+        ) { block(port.number) }.getOrElse { fail("server not serving: $it") }
 
     private suspend fun ByteStream.sendHi() {
         val out = text("hi")

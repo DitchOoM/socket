@@ -155,7 +155,7 @@ abstract class QuicImpairmentTestSuite {
         body: suspend (stream: QuicStream, proxy: ImpairingProxy) -> Unit,
     ) = withListener(testTlsConfig(), impairOptions) { listener ->
         val serving = launch { listener.serve { handleStreams(::echoStream) } }
-        val proxy = createImpairingProxy(listener.port, policy)
+        val proxy = createImpairingProxy(listener.port.number, policy)
         try {
             withConnection("127.0.0.1", proxy.proxyPort, impairOptions, timeout = 15.seconds.scaled) { connection ->
                 connection

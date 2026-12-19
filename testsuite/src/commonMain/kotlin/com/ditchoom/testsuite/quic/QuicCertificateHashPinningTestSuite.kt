@@ -145,7 +145,11 @@ abstract class QuicCertificateHashPinningTestSuite {
                 withListener(fixtureTlsConfig("pinned"), opts) { listener ->
                     val serving = launch { listener.serve { } }
                     try {
-                        assertRefused("a wrong pin", listener.port, opts.withServerCertificateHashes(listOf(wrongHash()))) { failure ->
+                        assertRefused(
+                            "a wrong pin",
+                            listener.port.number,
+                            opts.withServerCertificateHashes(listOf(wrongHash())),
+                        ) { failure ->
                             val mismatch =
                                 assertIs<CertificateHashPinningFailure.HashMismatch>(failure, "expected HashMismatch, got: $failure")
                             assertTrue(
@@ -216,7 +220,7 @@ abstract class QuicCertificateHashPinningTestSuite {
                             try {
                                 assertRefused(
                                     "$memberName: expired $cert",
-                                    listener.port,
+                                    listener.port.number,
                                     opts.withServerCertificateHashes(listOf(cert.hash)),
                                 ) {
                                     assertIs<CertificateHashPinningFailure.NotTemporallyValid>(
@@ -325,7 +329,7 @@ abstract class QuicCertificateHashPinningTestSuite {
                 try {
                     assertRefused(
                         fixture,
-                        listener.port,
+                        listener.port.number,
                         opts.withServerCertificateHashes(listOf(fixtureLeafHash(fixture))),
                         expected,
                     )

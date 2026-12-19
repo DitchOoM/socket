@@ -10,8 +10,8 @@ import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
 import com.ditchoom.address.LocalPort
 import com.ditchoom.address.Port
-import com.ditchoom.address.Stack
 import com.ditchoom.address.SocketAddress
+import com.ditchoom.address.Stack
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.pool.BufferPool
@@ -266,7 +266,17 @@ actual object UdpSocket {
                     Stack.V4Only -> LinuxEndpoint(WILDCARD_V4, number)
                     Stack.V6Only -> LinuxEndpoint(WILDCARD_V6, number)
                 }
-            is BindAddress.Loopback -> LinuxEndpoint(if (wanted.family == IpFamily.V4) IpAddress.LoopbackV4 else IpAddress.LoopbackV6, number)
+            is BindAddress.Loopback ->
+                LinuxEndpoint(
+                    if (wanted.family ==
+                        IpFamily.V4
+                    ) {
+                        IpAddress.LoopbackV4
+                    } else {
+                        IpAddress.LoopbackV6
+                    },
+                    number,
+                )
             is BindAddress.At -> LinuxEndpoint(wanted.address, number)
         }
     }

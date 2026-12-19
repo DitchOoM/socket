@@ -118,7 +118,7 @@ class CoreApplicationCodeTests {
                             }
                         val peer =
                             candidatesDial(
-                                listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port))),
+                                listOf(SocketAddress(IpAddress(LOOPBACK), Port(listener.port.number))),
                                 "localhost",
                             )
                         val connected = connectQuicOnCore(peer, options, TransportConfig.Default.leaked(), WAIT)

@@ -166,9 +166,21 @@ class NodeEarlyClientsTests {
     ): Bound {
         val config = if (tls) TransportConfig.Default.leaked().withServerTls(testServerTls()) else TransportConfig.Default.leaked()
         val server = NodeTcpListener(config)
-        val accepted = server.bind(BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral), Backlog.AtMost(backlog))
+        val accepted =
+            server.bind(
+                BindTo.at(IpAddress(LOOPBACK_V4), LocalPort.Ephemeral),
+                if (backlog ==
+                    0
+                ) {
+                    Backlog.OsDefault
+                } else if (backlog == 0) {
+                    Backlog.OsDefault
+                } else {
+                    Backlog.AtMost(backlog)
+                },
+            )
         val base = TransportConfig.Default.leaked().withConnectTimeout(10.seconds)
-        val spy = AcceptSpy(server.port(), if (tls) "secureConnection" else "connection")
+        val spy = AcceptSpy(server.port().number, if (tls) "secureConnection" else "connection")
         return Bound(server, accepted, if (tls) base.withTls(TlsConfig.Insecure) else base, spy)
     }
 

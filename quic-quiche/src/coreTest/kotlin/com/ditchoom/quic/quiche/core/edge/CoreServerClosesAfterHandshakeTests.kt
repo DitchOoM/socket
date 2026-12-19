@@ -51,7 +51,7 @@ class CoreServerClosesAfterHandshakeTests {
             mint().use { served ->
                 closingAtOnce(served) { listener ->
                     val pinned = options.copy(serverCertificateHashes = listOf(served.hash))
-                    val client = connected(connect(listener.port, pinned))
+                    val client = connected(connect(listener.port.number, pinned))
                     val end = withTimeout(WAIT) { client.awaitEnd() }
                     assertEquals<QuicConnectionEnd>(
                         QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError),
@@ -83,7 +83,7 @@ class CoreServerClosesAfterHandshakeTests {
                             ServerCertVerdict.Trusted
                         }
                     val client =
-                        connected(connect(listener.port, options.copy(serverCertVerifiers = listOf(checking), trace = seen.tracing)))
+                        connected(connect(listener.port.number, options.copy(serverCertVerifiers = listOf(checking), trace = seen.tracing)))
                     assertIs<QuicConnectionLife.Ended>(client.life(), "the server's close landed while it was being checked")
                     assertContentEquals(bytesOf(served.der()), read, "the leaf the check read after the close")
                     assertEquals(1, chainLength, "a minted certificate is its own chain")

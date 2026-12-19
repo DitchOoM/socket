@@ -61,9 +61,9 @@ class CoreLentSetupFailureTests {
             val loops = LoopSet(1, stack = testNetStack)
             try {
                 // Both on one loop: the owned connection started it, so only the lent io's slots need the failing memory.
-                val owned = connectCore(listener.port, loops = loops)
+                val owned = connectCore(listener.port.number, loops = loops)
                 assertSharedPortEchoes(owned.connection.public(), 0)
-                val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(listener.port))
+                val at = SocketAddress(IpAddress(LENT_LOOPBACK), Port(listener.port.number))
                 // The entry a connectQuic over a channel runs, with memory whose datagram slots have no address.
                 val failed =
                     runCatching {

@@ -2,9 +2,9 @@
 
 package com.ditchoom.udp
 
-import com.ditchoom.address.Port
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.IpFamily
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.codec.EncodeContext

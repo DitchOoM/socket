@@ -72,10 +72,14 @@ internal fun encodeTraceLine(event: TraceEvent): String =
                 append("PATH_STATE ")
                 append(event.phase)
                 append(' ')
-                val local = event.local.orNull()
-                append(local?.ip?.toString() ?: "-")
-                append(' ')
-                append(local?.port?.number ?: 0)
+                event.local.fold(
+                    known = {
+                        append(it.ip.toString())
+                        append(' ')
+                        append(it.port.number)
+                    },
+                    unknown = { append("- 0") },
+                )
             }
             is TraceEvent.StreamLoss -> {
                 append("STREAM_LOSS ")

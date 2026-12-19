@@ -1,5 +1,7 @@
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.BindTo
+import com.ditchoom.address.Dial
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.quic.Alpn
 import com.ditchoom.quic.PeerVerification
@@ -23,9 +25,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.BindTo
-import com.ditchoom.address.Dial
-import com.ditchoom.address.LocalPort
 
 /**
  * What [com.ditchoom.quic.QuicListener.serve] documents: its handlers are not tied to one thread or loop. Two connections' handlers
@@ -42,7 +41,14 @@ class ServerHandlersOnTwoThreadsTests {
             coroutineScope {
                 connectionScope {
                     val options = coreTestOptions.copy(peerVerification = PeerVerification.Skipped)
-                    val listener = bindQuic(Quiche, BindTo.Ephemeral, ALPN, platformTlsConfig(), options).orReturn { fail("not bound: $it") }
+                    val listener =
+                        bindQuic(
+                            Quiche,
+                            BindTo.Ephemeral,
+                            ALPN,
+                            platformTlsConfig(),
+                            options,
+                        ).orReturn { fail("not bound: $it") }
                     val serving =
                         launch {
                             listener.serve {

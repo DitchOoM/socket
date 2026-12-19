@@ -6,6 +6,7 @@ package com.ditchoom.quic
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
+import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
 import com.ditchoom.outcome.Outcome
 import com.ditchoom.sansio.CloseAsker
@@ -345,7 +346,7 @@ private suspend fun Outcome<QuicListener>.observedBy(config: TransportConfig): O
 
 /** A bound listener: the process's descriptor limit is raised and checked ([DescriptorBudget]), then [config]'s watch applies. */
 private suspend fun QuicListener.observedBy(config: TransportConfig): QuicListener {
-    DescriptorBudget.Process.onServerBind(config.descriptorLimit, config.watch, Where.Server(port), QuicLinkFacts)
+    DescriptorBudget.Process.onServerBind(config.descriptorLimit, config.watch, Where.Server(port.number), QuicLinkFacts)
     return when (val watch = config.watch) {
         Watch.Off -> this
         is Watch.On -> ObservedListener(this, watch, config.slowStep)
@@ -358,7 +359,7 @@ private class ObservedListener(
     private val watch: Watch.On,
     private val slowStep: SlowStep,
 ) : QuicListener {
-    override val port: Int get() = listener.port
+    override val port: Port get() = listener.port
 
     override suspend fun accept(): QuicAccept = listener.accept().also { if (it is QuicAccept.Accepted) accepted(it.connection) }
 

@@ -1,4 +1,4 @@
-package com.ditchoom.http.client
+package com.ditchoom.http
 
 import com.ditchoom.http.ExperimentalHttpApi
 import com.ditchoom.http.InvalidSyntax

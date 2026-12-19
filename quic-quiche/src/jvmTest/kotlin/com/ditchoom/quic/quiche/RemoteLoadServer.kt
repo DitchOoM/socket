@@ -63,7 +63,7 @@ fun main(args: Array<String>) {
     val options = if (args.size > 3) base.copy(trace = Tracing.Captured(perConnectionCapture(File(args[3])))) else base
     recordedBlocking(Dispatchers.IO) {
         serveQuic(tls, options, BindTo.at(IpAddress("0.0.0.0"), LocalPort.At(Port(args[2].toInt())))) { listener ->
-            println("READY port=${listener.port}")
+            println("READY port=${listener.port.number}")
             System.out.flush()
             listener.serve { handleStreams { serve(this) } }
         }.getOrElse { error("the load server was not served: $it") }

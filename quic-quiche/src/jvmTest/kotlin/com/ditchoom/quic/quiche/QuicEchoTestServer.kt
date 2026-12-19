@@ -90,7 +90,7 @@ fun main(args: Array<String>) {
                 // The listener's *bound* port, not what was asked for: with requestedPort = 0 the OS picks, and this is
                 // the only place the choice becomes knowable. The caller parses it off this line, so the two sides
                 // never share a hardcoded constant.
-                println("READY port=${listener.port}")
+                println("READY port=${listener.port.number}")
                 System.out.flush()
                 listener.serve { echoConnection(this) }
             }

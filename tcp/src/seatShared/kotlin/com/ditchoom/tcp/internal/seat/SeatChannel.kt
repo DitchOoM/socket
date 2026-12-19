@@ -4,6 +4,7 @@ package com.ditchoom.tcp.internal.seat
 
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.io.loop.SocketRef
+import com.ditchoom.tcp.WhileDialing
 
 /**
  * What a [TcpSeat] asks of its socket, at the level of the operations: try a read, try a gather write, finish a connect,
@@ -17,8 +18,8 @@ internal interface SeatChannel :
     /** What the seat's loop watches: the socket's channel or descriptor, read again whenever the loop seats it. */
     val socket: SocketRef
 
-    /** Loop thread, after the loop saw the connect ready: whether it is complete. A failed connect throws. */
-    fun finishConnect(): Boolean
+    /** Loop thread, after the loop saw the connect ready: whether it is complete. A failed connect throws, naming [dialing]. */
+    fun finishConnect(dialing: WhileDialing): Boolean
 
     /** Any thread: the socket is closed now, its input and output shut first. Never throws. */
     fun closeNow()

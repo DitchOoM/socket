@@ -124,7 +124,7 @@ abstract class QuicServerTestSuite {
         runQuicTest {
             wrapTestBody {
                 withListener(testTlsConfig(), testQuicOptions) { listener ->
-                    assertTrue(listener.port > 0, "Server should bind to a real port")
+                    assertTrue(listener.port.number > 0, "Server should bind to a real port")
                 }
             }
         }
@@ -139,7 +139,7 @@ abstract class QuicServerTestSuite {
                     try {
                         // The client holds its connection until the handler ran: a connection that ends in the serve that
                         // completes its handshake is never offered to a handler.
-                        withConnection("localhost", listener.port, testQuicOptions, timeout = 10.seconds) {
+                        withConnection("localhost", listener.port.number, testQuicOptions, timeout = 10.seconds) {
                             withTimeout(10.seconds) { handlerRan.await() }
                         }
                     } finally {
@@ -237,8 +237,8 @@ abstract class QuicServerTestSuite {
                             }
                         }
                     try {
-                        assertEquals("a:ping" to PROTO_A, roundTrip(listener.port, alpn = PROTO_A))
-                        assertEquals("b:ping" to PROTO_B, roundTrip(listener.port, alpn = PROTO_B))
+                        assertEquals("a:ping" to PROTO_A, roundTrip(listener.port.number, alpn = PROTO_A))
+                        assertEquals("b:ping" to PROTO_B, roundTrip(listener.port.number, alpn = PROTO_B))
                     } finally {
                         serving.cancel()
                     }
@@ -391,7 +391,7 @@ abstract class QuicServerTestSuite {
                         // 127.0.0.1 rather than "localhost": the shared adapter matches each datagram's source against
                         // the peer, and a name that resolved to ::1 while the server bound 127.0.0.1 would look like a
                         // hang rather than a mismatch.
-                        val peer = SocketAddress(IpAddress("127.0.0.1"), Port(listener.port))
+                        val peer = SocketAddress(IpAddress("127.0.0.1"), Port(listener.port.number))
                         val reply =
                             connectionScope {
                                 val connection =
@@ -486,7 +486,7 @@ abstract class QuicServerTestSuite {
                         for ((client, dialled) in dials) {
                             val socket = SourceRecordingChannel(UdpSocket.bind(BindTo.at(IpAddress(client), LocalPort.Ephemeral)))
                             try {
-                                val peer = SocketAddress(IpAddress(dialled), Port(listener.port))
+                                val peer = SocketAddress(IpAddress(dialled), Port(listener.port.number))
                                 val reply =
                                     connectionScope {
                                         val connection =
@@ -651,7 +651,7 @@ abstract class QuicServerTestSuite {
                             }
                         }
                     try {
-                        withConnection("localhost", listener.port, testQuicOptions, timeout = 10.seconds) { connection ->
+                        withConnection("localhost", listener.port.number, testQuicOptions, timeout = 10.seconds) { connection ->
                             val (send, _) = connection.openStream().orFail()
                             assertIs<StreamWrite.Written>(send.writeText("hello"))
                             clientMayReset.await()
@@ -700,7 +700,7 @@ abstract class QuicServerTestSuite {
                             }
                         }
                     try {
-                        withConnection("localhost", listener.port, testQuicOptions, timeout = 10.seconds) { connection ->
+                        withConnection("localhost", listener.port.number, testQuicOptions, timeout = 10.seconds) { connection ->
                             val (s1, _) = connection.openStream().orFail()
                             assertIs<StreamWrite.Written>(s1.writeText("hello"))
                             serverReadFirst.await()
@@ -781,7 +781,7 @@ abstract class QuicServerTestSuite {
                             }
                         }
                     try {
-                        withConnection("localhost", listener.port, testQuicOptions, timeout = 10.seconds) { connection ->
+                        withConnection("localhost", listener.port.number, testQuicOptions, timeout = 10.seconds) { connection ->
                             val (send, _) = connection.openStream().orFail()
                             assertIs<StreamWrite.Written>(send.writeText("hello"))
                             val end = withTimeout(10.seconds) { connection.awaitEnd() }
@@ -870,7 +870,7 @@ abstract class QuicServerTestSuite {
                     val serving = launch { listener.serve { handleStreams(::replyWithRequest) } }
                     try {
                         val reply =
-                            withConnection("localhost", listener.port, testQuicOptions, timeout = 10.seconds) { connection ->
+                            withConnection("localhost", listener.port.number, testQuicOptions, timeout = 10.seconds) { connection ->
                                 connection
                                     .openStream {
                                         assertIs<StreamWrite.Written>(send.writeText("ping", Finish.Yes))
@@ -925,7 +925,7 @@ abstract class QuicServerTestSuite {
                             }
                         }
                     try {
-                        withConnection("localhost", listener.port, testQuicOptions, timeout = 10.seconds) { connection ->
+                        withConnection("localhost", listener.port.number, testQuicOptions, timeout = 10.seconds) { connection ->
                             connection
                                 .openStream {
                                     assertIs<StreamWrite.Written>(send.writeText("ping", Finish.Yes))
@@ -961,7 +961,7 @@ abstract class QuicServerTestSuite {
                     val clients =
                         (1..count).map {
                             launch {
-                                withConnection("localhost", listener.port, testQuicOptions, timeout = 10.seconds) {
+                                withConnection("localhost", listener.port.number, testQuicOptions, timeout = 10.seconds) {
                                     withTimeout(10.seconds) { handlersRan.await() }
                                 }
                             }
@@ -981,7 +981,7 @@ abstract class QuicServerTestSuite {
         runQuicTest {
             wrapTestBody {
                 // Block exit closes the listener — must not throw or hang.
-                withListener(testTlsConfig(), testQuicOptions) { listener -> assertTrue(listener.port > 0) }
+                withListener(testTlsConfig(), testQuicOptions) { listener -> assertTrue(listener.port.number > 0) }
             }
         }
 
@@ -1000,7 +1000,7 @@ abstract class QuicServerTestSuite {
                         val handlerRan = CompletableDeferred<Unit>()
                         val serving = launch { listener.serve { handlerRan.complete(Unit) } }
                         try {
-                            withConnection("localhost", listener.port, testQuicOptions, timeout = 5.seconds) {
+                            withConnection("localhost", listener.port.number, testQuicOptions, timeout = 5.seconds) {
                                 withTimeout(5.seconds) { handlerRan.await() }
                             }
                         } finally {
@@ -1018,7 +1018,7 @@ abstract class QuicServerTestSuite {
     ) = withListener(tls, testQuicOptions) { listener ->
         val serving = launch { listener.serve { handleStreams(::echoStream) } }
         try {
-            block(listener.port)
+            block(listener.port.number)
         } finally {
             serving.cancel()
         }

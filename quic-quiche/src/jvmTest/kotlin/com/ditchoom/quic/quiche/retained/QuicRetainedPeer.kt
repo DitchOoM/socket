@@ -78,7 +78,7 @@ internal object QuicRetainedPeer {
                 options,
                 BindTo.at(IpAddress("127.0.0.1"), LocalPort.Ephemeral),
             ) { listener ->
-                println("READY port=${listener.port}")
+                println("READY port=${listener.port.number}")
                 System.out.flush()
                 listener.serve { echoConnection(this) }
             }

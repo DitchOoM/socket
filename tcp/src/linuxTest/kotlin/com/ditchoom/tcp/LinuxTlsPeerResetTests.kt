@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.linux.SSL_CTX_free
@@ -55,7 +56,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.time.Duration.Companion.seconds
-import com.ditchoom.address.Dial
 
 /** SIGPIPEs this process received while [LinuxTlsPeerResetTests] counted them. */
 private val sigpipes = AtomicInt(0)

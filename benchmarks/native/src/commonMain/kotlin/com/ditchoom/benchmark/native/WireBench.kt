@@ -441,7 +441,7 @@ internal suspend fun serveWire(
         bindQuic(Quiche, BindTo.at(IpAddress(host), Port(port)), QuicLoopback.ALPN, tls, QuicLoopback.OPTIONS) {
                 val listener = this
                 launch { listener.serve { handleStreams { sinkOrEcho(this) } } }
-                println("KNB-SERVING quic=${listener.port} udp=${port + 1}")
+                println("KNB-SERVING quic=${listener.port.number} udp=${port + 1}")
                 awaitCancellation()
             }.getOrElse { error("the server was not bound: $it") }
     }

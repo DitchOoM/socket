@@ -66,7 +66,7 @@ class CoreLentPeerTests {
             val stranger = UdpSocket.bind(BindTo.at(IpAddress(LENT_LOOPBACK), LocalPort.Ephemeral), bufferFactory = leakedMemory())
             val loops = LoopSet(1, stack = testNetStack)
             try {
-                val lent = lentClient(shared.quic, listener.port, loops)
+                val lent = lentClient(shared.quic, listener.port.number, loops)
                 stranger.send(
                     BufferPool.io.allocate(STRANGER.bytes).apply {
                         writeByte(0x40)

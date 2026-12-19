@@ -45,9 +45,9 @@ class CoreConnectionIdentityTests {
                     options,
                     memory = leakedMemory(),
                 ) { listener ->
-                    val first = connect(listener.port)
+                    val first = connect(listener.port.number)
                     val named = first.identity.session
-                    val second = connect(listener.port)
+                    val second = connect(listener.port.number)
 
                     assertTrue(named.hex.isNotBlank(), "a connection that cannot name itself leaves a log unanswerable")
                     assertEquals(named, first.identity.session, "the session id is stable for the connection's whole life")

@@ -112,7 +112,8 @@ internal class SocketServer(
         place.store(held)
     }
 
-    override val port: Port get() = server.port()
+    /** The port the bind got, read once while the listener is bound: it is still this listener's after it stopped accepting. */
+    override val port: Port = server.port()
 
     override suspend fun serve(
         group: (Accept) -> ConnectionScope,

@@ -178,7 +178,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val connection =
                         connectHttp3(
                             "localhost",
-                            port,
+                            port.number,
                             quicOptions = clientQuicOptions,
                             connectionOptions = connectionOptions,
                             timeout = 15.seconds.scaled,
@@ -646,7 +646,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val result =
                         connectHttp3(
                             "localhost",
-                            port,
+                            port.number,
                             quicOptions = clientQuicOptions,
                             connectionOptions = connectionOptions,
                             timeout = 15.seconds.scaled,
@@ -717,7 +717,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     val paths =
                         connectHttp3(
                             "localhost",
-                            port,
+                            port.number,
                             quicOptions = clientQuicOptions,
                             connectionOptions = connectionOptions,
                             timeout = 15.seconds.scaled,
@@ -854,7 +854,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     },
                 ) {
                     val result =
-                        connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
+                        connectHttp3("localhost", port.number, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                             val g = request(Http3Request(method = "GET", authority = "localhost", path = "/hi"))
                             val gBody = g.readFullBody()
                             val gText = gBody.readText(gBody.remaining())
@@ -909,7 +909,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     },
                 ) {
                     diagnostics.mark("server up; dialing")
-                    connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
+                    connectHttp3("localhost", port.number, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                         // #291: when this connection aborts itself on a protocol violation, the test only
                         // ever sees the opaque `ApplicationError(514)` its next openStream throws. The
                         // typed violation is sitting right here in connectionError — register so the
@@ -1033,7 +1033,7 @@ abstract class Http3LoopbackTestSuite : Http3LoopbackHarness() {
                     onRequest = observe.then(requireToken).then(handler),
                 ) {
                     val result =
-                        connectHttp3("localhost", port, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
+                        connectHttp3("localhost", port.number, clientQuicOptions, connectionOptions, 15.seconds.scaled) {
                             // 1) with the token → passes both filters → handler → 200 + body.
                             val ok =
                                 request(

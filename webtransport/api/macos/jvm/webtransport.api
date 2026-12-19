@@ -1,19 +1,19 @@
 public final class com/ditchoom/webtransport/ConnectWebTransportHttp3Kt {
-	public static final fun connectWebTransport (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun connectWebTransport (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun connectWebTransport (Ljava/lang/String;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun connectWebTransport$default (Ljava/lang/String;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun connectWebTransport (Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun connectWebTransport (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun connectWebTransport (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/Http3WebTransportConfig;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/webtransport/ConnectWebTransportKt {
-	public static final fun connectWebTransport (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun connectWebTransport (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun connectWebTransport (Ljava/lang/String;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/transport/ConnectionScope;Ljava/lang/String;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun connectWebTransport$default (Ljava/lang/String;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun connectWebTransport (Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun connectWebTransport (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun connectWebTransport (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun connectWebTransport$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/http/Url$Https;Lcom/ditchoom/webtransport/WebTransportOptions;Lcom/ditchoom/transport/TransportConfig;Lcom/ditchoom/transport/OnThrow;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class com/ditchoom/webtransport/Http3WebTransportConfig {
@@ -110,20 +110,6 @@ public final class com/ditchoom/webtransport/WebTransportFailure$DatagramsNotEna
 	public static final field INSTANCE Lcom/ditchoom/webtransport/WebTransportFailure$DatagramsNotEnabled;
 	public fun describe ()Ljava/lang/String;
 	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class com/ditchoom/webtransport/WebTransportFailure$InvalidUrl : com/ditchoom/webtransport/WebTransportFailure {
-	public fun <init> (Ljava/lang/String;Lcom/ditchoom/webtransport/WebTransportUrlProblem;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcom/ditchoom/webtransport/WebTransportUrlProblem;
-	public final fun copy (Ljava/lang/String;Lcom/ditchoom/webtransport/WebTransportUrlProblem;)Lcom/ditchoom/webtransport/WebTransportFailure$InvalidUrl;
-	public static synthetic fun copy$default (Lcom/ditchoom/webtransport/WebTransportFailure$InvalidUrl;Ljava/lang/String;Lcom/ditchoom/webtransport/WebTransportUrlProblem;ILjava/lang/Object;)Lcom/ditchoom/webtransport/WebTransportFailure$InvalidUrl;
-	public fun describe ()Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getProblem ()Lcom/ditchoom/webtransport/WebTransportUrlProblem;
-	public final fun getUrl ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -256,14 +242,5 @@ public final class com/ditchoom/webtransport/WebTransportStreamException : com/d
 	public synthetic fun <init> (ILjava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (ILjava/lang/Throwable;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getErrorCode-pVg5ArA ()I
-}
-
-public final class com/ditchoom/webtransport/WebTransportUrlProblem : java/lang/Enum {
-	public static final field InvalidPort Lcom/ditchoom/webtransport/WebTransportUrlProblem;
-	public static final field NoAuthority Lcom/ditchoom/webtransport/WebTransportUrlProblem;
-	public static final field NotHttps Lcom/ditchoom/webtransport/WebTransportUrlProblem;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcom/ditchoom/webtransport/WebTransportUrlProblem;
-	public static fun values ()[Lcom/ditchoom/webtransport/WebTransportUrlProblem;
 }
 

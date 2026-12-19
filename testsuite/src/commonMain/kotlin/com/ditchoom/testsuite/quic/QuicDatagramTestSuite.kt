@@ -75,7 +75,7 @@ abstract class QuicDatagramTestSuite {
                     try {
                         withLiveQuicConnection(
                             "localhost",
-                            listener.port,
+                            listener.port.number,
                             dgramOptions,
                             timeout = 10.seconds,
                             reason = "datagram round-trip never completed (connection came up datagram-wedged)",
@@ -135,7 +135,7 @@ abstract class QuicDatagramTestSuite {
                             }
                         }
                     try {
-                        withConnection("localhost", listener.port, dgramOptions, timeout = 10.seconds) { connection ->
+                        withConnection("localhost", listener.port.number, dgramOptions, timeout = 10.seconds) { connection ->
                             val heap = BufferFactory.managed().allocate(4.bytes)
                             try {
                                 heap.writeText("heap", Utf8.Strict)
@@ -165,7 +165,7 @@ abstract class QuicDatagramTestSuite {
                 withListener(testTlsConfig(), noDgramOptions) { listener ->
                     val serving = launch { listener.serve { awaitEnd() } }
                     try {
-                        withConnection("localhost", listener.port, noDgramOptions, timeout = 10.seconds) { connection ->
+                        withConnection("localhost", listener.port.number, noDgramOptions, timeout = 10.seconds) { connection ->
                             val buf = BufferFactory.deterministic().allocate(4.bytes)
                             try {
                                 buf.writeInt(1)
@@ -203,7 +203,7 @@ abstract class QuicDatagramTestSuite {
                 withListener(testTlsConfig(), dgramOptions) { listener ->
                     val serving = launch { listener.serve { datagrams.receiveEach { } } }
                     try {
-                        withConnection("localhost", listener.port, dgramOptions, timeout = 10.seconds) { connection ->
+                        withConnection("localhost", listener.port.number, dgramOptions, timeout = 10.seconds) { connection ->
                             val max = assertIs<NeverThis.TooLarge>(sendZeros(connection, OVERSIZED)).maxBytes
                             assertTrue(max.inWholeBytes in 1 until OVERSIZED, "the largest datagram is positive and below $OVERSIZED: $max")
                             assertEquals(

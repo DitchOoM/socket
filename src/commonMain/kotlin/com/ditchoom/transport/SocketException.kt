@@ -323,6 +323,26 @@ class SocketIOException(
     override val cause: Throwable? = null,
 ) : SocketException(message, cause)
 
+/**
+ * The platform ran out of a resource ([reason]: descriptors, memory) while a socket was used for something that names no connect target:
+ * an accept, an open, a read. A connect that ran out of one is a [SocketConnectionException.Other], which names where it was going.
+ */
+class SocketResourceException :
+    SocketException,
+    ConnectionFailure {
+    override val reason: ConnectionFailureReason
+
+    /** The resource ran out with no platform error under it. */
+    constructor(reason: ConnectionFailureReason, message: String) : super(message) {
+        this.reason = reason
+    }
+
+    /** The resource ran out, and [cause] is the platform's own error. */
+    constructor(reason: ConnectionFailureReason, message: String, cause: Throwable) : super(message, cause) {
+        this.reason = reason
+    }
+}
+
 // ──────────────────────────────────────────────────────────────────────
 // TLS / SSL
 // ──────────────────────────────────────────────────────────────────────

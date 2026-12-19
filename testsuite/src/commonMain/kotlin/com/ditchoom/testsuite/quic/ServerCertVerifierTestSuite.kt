@@ -235,7 +235,7 @@ abstract class ServerCertVerifierTestSuite {
                         val outcome =
                             withTimeoutOrNull(budget + 10.seconds.scaled) {
                                 connectOneCandidate(
-                                    SocketAddress(IpAddress("127.0.0.1"), Port(listener.port)),
+                                    SocketAddress(IpAddress("127.0.0.1"), Port(listener.port.number)),
                                     "127.0.0.1",
                                     silent,
                                     TransportConfig.Default,

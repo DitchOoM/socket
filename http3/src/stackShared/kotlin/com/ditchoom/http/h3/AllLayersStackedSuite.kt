@@ -239,7 +239,7 @@ abstract class AllLayersStackedSuite : Http3LoopbackHarness() {
             onWebTransport = { offer -> offer.accept { awaitEnd() } },
             onRequest = { response.send(404) },
         ) {
-            connectHttp3("localhost", port, clientQuicOptions, config, 15.seconds.scaled, webTransport = on) {
+            connectHttp3("localhost", port.number, clientQuicOptions, config, 15.seconds.scaled, webTransport = on) {
                 val response = request(Http3Request(method = "GET", authority = "localhost", path = "/stack"))
                 try {
                     assertEquals(404, response.status)

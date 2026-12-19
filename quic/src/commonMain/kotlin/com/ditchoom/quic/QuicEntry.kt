@@ -1,5 +1,6 @@
 package com.ditchoom.quic
 
+import com.ditchoom.address.Port
 import com.ditchoom.io.IoDsl
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
@@ -115,8 +116,8 @@ sealed interface QuicServe<out T> {
  */
 @IoDsl
 interface QuicListener {
-    /** The UDP port the listener is bound to. */
-    val port: Int
+    /** The UDP port the listener is bound to; never 0, whatever [com.ditchoom.address.LocalPort] it was asked for. */
+    val port: Port
 
     /** Waits for the next connection whose handshake completed, or whose client's 0-RTT was accepted. */
     suspend fun accept(): QuicAccept

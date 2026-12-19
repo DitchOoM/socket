@@ -114,7 +114,10 @@ internal fun mapErrnoToException(
         EAGAIN, EWOULDBLOCK -> SocketTimeoutException("$operation timed out", LocalStall.Unsupported)
         // The kernel could not allocate memory for the operation — a typed connect failure
         // rather than an opaque I/O error, so callers can branch on ConnectionFailureReason.OutOfMemory.
-        ENOMEM -> connectFailure(context, message) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, message) }
+        ENOMEM ->
+            reasonFailure(context, ConnectionFailureReason.OutOfMemory, message) {
+                SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, message)
+            }
         EMFILE, ENFILE -> descriptorsExhausted(errorCode, message, context)
         else -> SocketIOException(message)
     }
@@ -128,8 +131,9 @@ private fun descriptorsExhausted(
     context: WhileDialing,
 ): SocketException {
     val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
-    return connectFailure(context, message) {
-        SocketConnectionException.Other(ConnectionFailureReason.DescriptorsExhausted(exhaustion), it, "$message: ${exhaustion.description}")
+    val reason = ConnectionFailureReason.DescriptorsExhausted(exhaustion)
+    return reasonFailure(context, reason, "$message: ${exhaustion.description}") {
+        SocketConnectionException.Other(reason, it, "$message: ${exhaustion.description}")
     }
 }
 
@@ -145,7 +149,8 @@ internal fun throwSocketException(operation: String): Nothing = throw mapErrnoTo
 internal fun throwFromResult(
     result: Int,
     operation: String,
-): Nothing = throw mapErrnoToException(-result, operation)
+    context: WhileDialing = WhileDialing.Not,
+): Nothing = throw mapErrnoToException(-result, operation, context)
 
 /**
  * Check if an operation succeeded, throw exception if not.

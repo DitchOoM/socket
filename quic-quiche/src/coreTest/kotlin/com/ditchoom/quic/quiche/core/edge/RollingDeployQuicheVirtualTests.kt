@@ -8,6 +8,7 @@
 
 package com.ditchoom.quic.quiche.core.edge
 
+import com.ditchoom.address.Port
 import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.pool.BufferPool
 import com.ditchoom.io.Clocks
@@ -116,7 +117,7 @@ class RollingDeployQuicheVirtualTests {
     private class Offered(
         private val offered: List<QuicConnection>,
     ) : QuicListener {
-        override val port: Int get() = 4433
+        override val port: Port get() = Port(4433)
 
         override suspend fun accept(): QuicAccept = QuicAccept.Closed
 

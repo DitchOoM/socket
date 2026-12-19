@@ -104,8 +104,8 @@ class CoreCandidateRaceTests {
                     )
                 assertEquals(NAME, withTimeout(1.seconds) { asked.await() }, "the name went through the transport's resolver")
                 val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were resolved, so this was a race")
-                assertEquals(SocketAddress(v4(LOOPBACK), Port(listener.port)), race.winner, "lost: ${race.lost}")
-                assertEquals(listOf(SocketAddress(v4(BLACKHOLE), Port(listener.port))), race.lost.map { it.endpoint })
+                assertEquals(SocketAddress(v4(LOOPBACK), Port(listener.port.number)), race.winner, "lost: ${race.lost}")
+                assertEquals(listOf(SocketAddress(v4(BLACKHOLE), Port(listener.port.number))), race.lost.map { it.endpoint })
                 // Still handshaking when the live one won: it cost its attempt delay, not the budget (which would end it as HandshakeFailed).
                 assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "lost: ${race.lost}")
                 assertEquals(
@@ -129,7 +129,10 @@ class CoreCandidateRaceTests {
             serving(options) { listener ->
                 val peer =
                     candidatesDial(
-                        listOf(SocketAddress(v4(BLACKHOLE), Port(listener.port)), SocketAddress(v4(LOOPBACK), Port(listener.port))),
+                        listOf(
+                            SocketAddress(v4(BLACKHOLE), Port(listener.port.number)),
+                            SocketAddress(v4(LOOPBACK), Port(listener.port.number)),
+                        ),
                         "localhost",
                     )
                 val connected =
@@ -138,7 +141,7 @@ class CoreCandidateRaceTests {
                     )
                 val race = assertIs<QuicCandidateRace.Raced>(connected.race, "two candidates were offered, so this was a race")
                 assertIs<QuicCandidateLoss.Abandoned>(race.lost.single(), "the blackhole was still handshaking when loopback won")
-                val blackhole = UdpSocket.resolve(Host(BLACKHOLE), Port(listener.port)).toPathKey()
+                val blackhole = UdpSocket.resolve(Host(BLACKHOLE), Port(listener.port.number)).toPathKey()
                 val ended = withTimeoutOrNull(ABANDON_BOUND) { while (!endedSendingTo(blackhole)) delay(10) }
                 assertTrue(ended != null, "the abandoned candidate's connection was still open $ABANDON_BOUND after the race")
                 connected.value.close(Shutdown.Immediate)
@@ -166,7 +169,8 @@ class CoreCandidateRaceTests {
             serving(options) { first ->
                 serving(options) { second ->
                     val jobs = listOf(launch { first.hold() }, launch { second.hold() })
-                    val candidates = listOf(SocketAddress(v4(LOOPBACK), Port(first.port)), SocketAddress(v4(LOOPBACK), Port(second.port)))
+                    val candidates =
+                        listOf(SocketAddress(v4(LOOPBACK), Port(first.port.number)), SocketAddress(v4(LOOPBACK), Port(second.port.number)))
                     val connected =
                         assertIs<QuicConnect.Connected<QuicConnection>>(
                             connectQuicOnCore(
@@ -204,7 +208,7 @@ class CoreCandidateRaceTests {
             val early = options.copy(earlyData = ServerEarlyData.Accepted)
             serving(early) { listener ->
                 val job = launch { listener.hold() }
-                val ticket = firstTicket(listener.port, early)
+                val ticket = firstTicket(listener.port.number, early)
                 val runs = AtomicInt(0)
                 val resuming =
                     early.copy(
@@ -219,7 +223,10 @@ class CoreCandidateRaceTests {
                 // later and wins.
                 val peer =
                     candidatesDial(
-                        listOf(SocketAddress(v4(BLACKHOLE), Port(listener.port)), SocketAddress(v4(LOOPBACK), Port(listener.port))),
+                        listOf(
+                            SocketAddress(v4(BLACKHOLE), Port(listener.port.number)),
+                            SocketAddress(v4(LOOPBACK), Port(listener.port.number)),
+                        ),
                         "localhost",
                     )
                 val connected =

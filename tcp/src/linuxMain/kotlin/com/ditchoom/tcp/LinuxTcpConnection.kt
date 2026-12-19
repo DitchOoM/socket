@@ -2,14 +2,12 @@
 
 package com.ditchoom.tcp
 
-import com.ditchoom.transport.ConnectionFailureReason
-import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Dialed
 import com.ditchoom.address.Host
 import com.ditchoom.address.Port
-import com.ditchoom.address.SocketAddress
 import com.ditchoom.address.Sni
+import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.buffer.PlatformBuffer
 import com.ditchoom.buffer.ReadBuffer
@@ -45,6 +43,7 @@ import com.ditchoom.transport.ChainFault
 import com.ditchoom.transport.ChainVerdict
 import com.ditchoom.transport.ClientAuth
 import com.ditchoom.transport.ClientCertificateRejectedException
+import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.HostnameCheck
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.KernelAcks
@@ -62,6 +61,7 @@ import com.ditchoom.transport.ScopedReads
 import com.ditchoom.transport.ScopedSends
 import com.ditchoom.transport.ServerCertificateRejectedException
 import com.ditchoom.transport.SocketClosedException
+import com.ditchoom.transport.SocketConnectionException
 import com.ditchoom.transport.SocketIOException
 import com.ditchoom.transport.SocketTimeoutException
 import com.ditchoom.transport.TcpClientConnection
@@ -75,9 +75,9 @@ import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.TrustStoreUsed
 import com.ditchoom.transport.agreedOn
 import com.ditchoom.transport.askedClose
-import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.closeGracefully
 import com.ditchoom.transport.connectRace
+import com.ditchoom.transport.endpointsOf
 import com.ditchoom.transport.noneAgreed
 import kotlinx.cinterop.*
 import kotlinx.coroutines.CompletableDeferred
@@ -267,7 +267,11 @@ class LinuxTcpConnection internal constructor(
             if (ret != 0) {
                 // A numeric literal that getaddrinfo refuses names no host to look up: it is a bad address for this socket family.
                 throw connectFailure(context, "getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString()}") {
-                    SocketConnectionException.Other(ConnectionFailureReason.UnknownHost, it, "getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString() ?: "unknown"}")
+                    SocketConnectionException.Other(
+                        ConnectionFailureReason.UnknownHost,
+                        it,
+                        "getaddrinfo(${candidate.ip}) failed: ${gai_strerror(ret)?.toKString() ?: "unknown"}",
+                    )
                 }
             }
             val entry =

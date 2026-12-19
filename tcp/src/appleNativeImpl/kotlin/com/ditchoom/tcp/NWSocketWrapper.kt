@@ -514,7 +514,7 @@ internal open class NWSocketWrapper(
                     EMFILE, ENFILE -> {
                         val exhaustion = descriptorExhaustion(if (errorCode == ENFILE) DescriptorTable.System else DescriptorTable.Process)
                         val reason = ConnectionFailureReason.DescriptorsExhausted(exhaustion)
-                        return connectFailure(context, message) {
+                        return reasonFailure(context, reason, "$message: ${exhaustion.description}") {
                             SocketConnectionException.Other(reason, it, "$message: ${exhaustion.description}")
                         }
                     }
@@ -555,8 +555,9 @@ internal open class NWSocketWrapper(
                             unknownHostOf(context, message, ResolveFailure.NotFound)
                         // ENOMEM during establishment — a typed connect failure.
                         msgLower.contains("cannot allocate memory") || msgLower.contains("out of memory") ->
-                            connectFailure(
+                            reasonFailure(
                                 context,
+                                ConnectionFailureReason.OutOfMemory,
                                 message,
                             ) { SocketConnectionException.Other(ConnectionFailureReason.OutOfMemory, it, message) }
                         msgLower.contains("connection refused") || msgLower.contains("econnrefused") ->

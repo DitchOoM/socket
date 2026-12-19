@@ -133,7 +133,7 @@ class AppleReplySourceTests {
 
         val refused =
             assertFailsWith<DatagramSendException>("a source this host does not hold must not be sent from") {
-                server.send(payload(), request.peer, DatagramSendOptions(fromLocal = resolve(unheld, 0)))
+                server.send(payload(), request.peer, DatagramSendOptions(fromLocal = resolve(unheld, ANY_PORT)))
             }
         val error = assertIs<DatagramSendError.SourceAddressUnavailable>(refused.error)
         assertIs<SourceAddressRejection.NotAssigned>(error.reason, "reported $error")
@@ -153,7 +153,7 @@ class AppleReplySourceTests {
                 request.payload.freeNativeMemory()
                 val refused =
                     assertFailsWith<DatagramSendException>("$other cannot be the source of a datagram to $loopback") {
-                        server.send(payload(), request.peer, DatagramSendOptions(fromLocal = resolve(other, 0)))
+                        server.send(payload(), request.peer, DatagramSendOptions(fromLocal = resolve(other, ANY_PORT)))
                     }
                 val error = assertIs<DatagramSendError.SourceAddressUnavailable>(refused.error)
                 assertEquals(SourceAddressRejection.WrongFamily, error.reason)
@@ -169,7 +169,7 @@ class AppleReplySourceTests {
                 client.send(payload(), resolve(loopback, server.localAddress.port.number))
                 val request = assertNotNull(server.receiveWithin(RECEIVE_WINDOW), "the request never arrived")
                 request.payload.freeNativeMemory()
-                server.send(payload(), request.peer, DatagramSendOptions(fromLocal = resolve(wildcard, 0)))
+                server.send(payload(), request.peer, DatagramSendOptions(fromLocal = resolve(wildcard, ANY_PORT)))
                 val reply = assertNotNull(client.receiveWithin(RECEIVE_WINDOW), "fromLocal=$wildcard: the reply never arrived")
                 reply.payload.freeNativeMemory()
             }
@@ -221,7 +221,7 @@ class AppleReplySourceTests {
     private suspend fun sameAddress(
         actual: SocketAddress,
         expected: String,
-    ): Boolean = actual.canonical() == resolve(expected, 0).canonical()
+    ): Boolean = actual.canonical() == resolve(expected, ANY_PORT).canonical()
 
     private fun SocketAddress.canonical(): Pair<Long, Long> {
         val apple = this as AppleSocketAddress
@@ -246,6 +246,9 @@ class AppleReplySourceTests {
         }
 
     private companion object {
+        /** A port for an address whose port nobody reads (a source address names only the IP to leave from): the first valid one. */
+        const val ANY_PORT = 1
+
         val RECEIVE_WINDOW = 5.seconds
         val SILENCE_WINDOW = 300.milliseconds
     }

@@ -61,15 +61,15 @@ class WrapJvmExceptionTests {
         val original = ConnectException("Connection timed out")
         val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("10.0.0.1", 443))))
         assertIs<SocketTimeoutException>(result)
-        assertEquals("10.0.0.1", result.dialedHost())
-        assertEquals(443, result.dialedPort())
+        assertIs<TimeoutContext.Platform>(result.context)
+        assertTrue(result.context.describe().contains("10.0.0.1:443"), result.context.describe())
         assertSame(original, result.cause)
     }
 
     @Test
     fun connectException_networkUnreachable_mapsToNetworkUnreachable() {
         val original = ConnectException("Network is unreachable")
-        val result = wrapJvmException(original)
+        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertIs<SocketConnectionException.NetworkUnreachable>(result)
         assertSame(original, result.cause)
     }
@@ -77,7 +77,7 @@ class WrapJvmExceptionTests {
     @Test
     fun connectException_noRouteToHost_mapsToHostUnreachable() {
         val original = ConnectException("No route to host")
-        val result = wrapJvmException(original)
+        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertIs<SocketConnectionException.HostUnreachable>(result)
         assertSame(original, result.cause)
     }
@@ -94,7 +94,7 @@ class WrapJvmExceptionTests {
     @Test
     fun plainSocketException_networkUnreachable_mapsToNetworkUnreachable() {
         val original = java.net.SocketException("Network is unreachable (connect failed)")
-        val result = wrapJvmException(original)
+        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertIs<SocketConnectionException.NetworkUnreachable>(result)
         assertSame(original, result.cause)
     }
@@ -102,7 +102,7 @@ class WrapJvmExceptionTests {
     @Test
     fun noRouteToHostException_mapsToHostUnreachable() {
         val original = java.net.NoRouteToHostException("No route to host (Host unreachable)")
-        val result = wrapJvmException(original)
+        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
         assertIs<SocketConnectionException.HostUnreachable>(result)
         assertSame(original, result.cause)
     }
@@ -207,10 +207,8 @@ class WrapJvmExceptionTests {
     @Test
     fun javaSocketTimeoutException_mapsToSocketTimeoutException() {
         val original = java.net.SocketTimeoutException("Read timed out")
-        val result = wrapJvmException(original, WhileDialing.To(Dialed.Target(Dial("example.com", 80))))
+        val result = wrapJvmException(original)
         assertIs<SocketTimeoutException>(result)
-        assertEquals("example.com", result.dialedHost())
-        assertEquals(80, result.dialedPort())
         assertSame(original, result.cause)
     }
 
@@ -291,12 +289,3 @@ class WrapJvmExceptionTests {
 private fun SocketConnectionException.dialedHost(): String = dialed.dial.identity.toString()
 
 private fun SocketConnectionException.dialedPort(): Int = dialed.dial.primaryPort.number
-
-private fun SocketTimeoutException.dialedHost(): String =
-    (context as TimeoutContext.Connect)
-        .dialed.dial.identity
-        .toString()
-
-private fun SocketTimeoutException.dialedPort(): Int =
-    (context as TimeoutContext.Connect)
-        .dialed.dial.primaryPort.number

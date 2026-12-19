@@ -89,7 +89,7 @@ class Http3WebTransportFacadeTest {
                 }
             },
             onRequest = { },
-        ) { block(port) }.getOrElse { fail("server not serving: $it") }
+        ) { block(port.number) }.getOrElse { fail("server not serving: $it") }
 
     @Test
     fun connectAndTheBidiStreamEchoes() =

@@ -72,7 +72,7 @@ class NativeWebTransportResetCodeTest {
                 }
             },
             onRequest = { },
-        ) { block(port) }.getOrElse { fail("server not serving: $it") }
+        ) { block(port.number) }.getOrElse { fail("server not serving: $it") }
 
     private fun End.resetCode(): Long = ((assertIs<End.PeerReset>(this)).code as WireCode).wire
 

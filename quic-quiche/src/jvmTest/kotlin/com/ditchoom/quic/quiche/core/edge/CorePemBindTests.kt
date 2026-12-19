@@ -97,7 +97,7 @@ class CorePemBindTests {
             val serving = assertIs<QuicServe.Serving<CoreListener>>(served)
             try {
                 assertEquals(before, leftovers(), "the bind deleted its files")
-                val client = connectCore(serving.value.port)
+                val client = connectCore(serving.value.port.number)
                 client.connection.close(QuicError.NoError)
             } finally {
                 serving.value.closeAll()

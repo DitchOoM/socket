@@ -3,20 +3,6 @@ public final class com/ditchoom/http/client/AttemptRunning : java/lang/IllegalSt
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class com/ditchoom/http/client/Authority {
-	public static final synthetic fun box-impl (Ljava/lang/String;)Lcom/ditchoom/http/client/Authority;
-	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
-	public fun equals (Ljava/lang/Object;)Z
-	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
-	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
-	public final fun getText ()Ljava/lang/String;
-	public fun hashCode ()I
-	public static fun hashCode-impl (Ljava/lang/String;)I
-	public fun toString ()Ljava/lang/String;
-	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
-	public final synthetic fun unbox-impl ()Ljava/lang/String;
-}
-
 public final class com/ditchoom/http/client/Bodies {
 	public static final field INSTANCE Lcom/ditchoom/http/client/Bodies;
 	public final fun bytes (Ljava/lang/String;)Lcom/ditchoom/http/client/BodyEncoder;
@@ -99,8 +85,8 @@ public final class com/ditchoom/http/client/HttpBusy {
 }
 
 public final class com/ditchoom/http/client/HttpKt {
-	public static final fun http-WP6ZWXM (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/sansio/Transport;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/client/HttpSettings;)Lcom/ditchoom/http/client/Http;
-	public static synthetic fun http-WP6ZWXM$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/sansio/Transport;Ljava/lang/String;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/client/HttpSettings;ILjava/lang/Object;)Lcom/ditchoom/http/client/Http;
+	public static final fun http (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/sansio/Transport;Lcom/ditchoom/http/Origin;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/client/HttpSettings;)Lcom/ditchoom/http/client/Http;
+	public static synthetic fun http$default (Lcom/ditchoom/transport/ConnectionScope;Lcom/ditchoom/sansio/Transport;Lcom/ditchoom/http/Origin;Lcom/ditchoom/buffer/BufferFactory;Lcom/ditchoom/http/client/HttpSettings;ILjava/lang/Object;)Lcom/ditchoom/http/client/Http;
 }
 
 public final class com/ditchoom/http/client/HttpSettings {

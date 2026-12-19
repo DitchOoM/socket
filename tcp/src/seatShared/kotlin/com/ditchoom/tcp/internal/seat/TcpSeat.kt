@@ -17,6 +17,7 @@ import com.ditchoom.io.loop.LoopTask
 import com.ditchoom.io.loop.Ops
 import com.ditchoom.io.loop.SeatKey
 import com.ditchoom.io.loop.resumeOffThisThread
+import com.ditchoom.tcp.WhileDialing
 import com.ditchoom.transport.NoLimitReason
 import com.ditchoom.transport.PlatformIOException
 import com.ditchoom.transport.SocketClosedException
@@ -46,6 +47,7 @@ private sealed interface Connecting {
 
     class Waiting(
         val caller: CancellableContinuation<Unit>,
+        val dialing: WhileDialing,
     ) : Connecting
 }
 
@@ -129,10 +131,13 @@ internal class TcpSeat(
     private fun submit(job: Job) = tasks[job.ordinal].request()
 
     /** Starts a connect with [start]; one the kernel cannot finish at once waits for the loop. */
-    suspend fun connect(start: ConnectStart) {
+    suspend fun connect(
+        dialing: WhileDialing,
+        start: ConnectStart,
+    ) {
         if (start.start()) return
         suspendCancellableCoroutine { cont ->
-            connecting = Connecting.Waiting(cont)
+            connecting = Connecting.Waiting(cont, dialing)
             submit(Job.ArmConnect)
         }
     }
@@ -282,7 +287,7 @@ internal class TcpSeat(
         val waiting = connecting as? Connecting.Waiting ?: return
         val done =
             try {
-                channel.finishConnect()
+                channel.finishConnect(waiting.dialing)
             } catch (e: PlatformIOException) {
                 // A failed connect closed the channel, and with it the key: nothing is left to drop interest on.
                 connecting = Connecting.None

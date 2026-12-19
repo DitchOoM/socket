@@ -1,5 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.address.Dial
+import com.ditchoom.address.Dialed
 import com.ditchoom.tcp.linux.*
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
@@ -32,9 +34,11 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalForeignApi::class)
 class LinuxExceptionMappingTests {
+    private val dialing = WhileDialing.To(Dialed.Target(Dial("example.com", 80)))
+
     @Test
     fun econnrefused_producesRefused() {
-        val ex = mapErrnoToException(ECONNREFUSED, "connect")
+        val ex = mapErrnoToException(ECONNREFUSED, "connect", dialing)
         assertIs<SocketConnectionException.Refused>(ex)
     }
 
@@ -86,13 +90,13 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun enetunreach_producesNetworkUnreachable() {
-        val ex = mapErrnoToException(ENETUNREACH, "connect")
+        val ex = mapErrnoToException(ENETUNREACH, "connect", dialing)
         assertIs<SocketConnectionException.NetworkUnreachable>(ex)
     }
 
     @Test
     fun ehostunreach_producesHostUnreachable() {
-        val ex = mapErrnoToException(EHOSTUNREACH, "connect")
+        val ex = mapErrnoToException(EHOSTUNREACH, "connect", dialing)
         assertIs<SocketConnectionException.HostUnreachable>(ex)
     }
 
@@ -122,7 +126,7 @@ class LinuxExceptionMappingTests {
 
     @Test
     fun message_containsOperationAndErrno() {
-        val ex = mapErrnoToException(ECONNREFUSED, "connect")
+        val ex = mapErrnoToException(ECONNREFUSED, "connect", dialing)
         assertTrue(ex.message.contains("connect"), "message should contain operation name")
         assertTrue(ex.message.contains("errno="), "message should contain errno")
     }
@@ -136,7 +140,7 @@ class LinuxExceptionMappingTests {
     fun throwFromResult_econnrefused() {
         val ex =
             try {
-                throwFromResult(-ECONNREFUSED, "connect")
+                throwFromResult(-ECONNREFUSED, "connect", dialing)
             } catch (e: SocketException) {
                 e
             }
@@ -147,7 +151,7 @@ class LinuxExceptionMappingTests {
     fun throwFromResult_enetunreach() {
         val ex =
             try {
-                throwFromResult(-ENETUNREACH, "connect")
+                throwFromResult(-ENETUNREACH, "connect", dialing)
             } catch (e: SocketException) {
                 e
             }
@@ -158,7 +162,7 @@ class LinuxExceptionMappingTests {
     fun throwFromResult_ehostunreach() {
         val ex =
             try {
-                throwFromResult(-EHOSTUNREACH, "connect")
+                throwFromResult(-EHOSTUNREACH, "connect", dialing)
             } catch (e: SocketException) {
                 e
             }

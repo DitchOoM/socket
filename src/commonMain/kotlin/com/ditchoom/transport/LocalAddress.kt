@@ -31,6 +31,12 @@ value class LocalAddress private constructor(
     /** The known local address, or `null` — the single explicit escape hatch to nullable-land. */
     fun orNull(): SocketAddress? = ref
 
+    /** [known] with the address when it is known, [unknown] otherwise. */
+    fun <R> fold(
+        known: (SocketAddress) -> R,
+        unknown: () -> R,
+    ): R = if (ref == null) unknown() else known(ref)
+
     @ExperimentalDatagramApi
     companion object {
         /** The local address is not known / not surfaced — the §7.2 typed absent state. */

@@ -2,6 +2,7 @@
 
 package com.ditchoom.quic
 
+import com.ditchoom.address.Port
 import com.ditchoom.outcome.getOrElse
 import com.ditchoom.testkit.flight.recordedTest
 import com.ditchoom.transport.ConnectionScope
@@ -99,7 +100,8 @@ class OwnedQuicListenerEndTests {
     private fun listener(offered: List<QuicConnection>): QuicListener {
         val queue = ArrayDeque(offered)
         return Proxy.newProxyInstance(QuicListener::class.java.classLoader, arrayOf(QuicListener::class.java)) { self, method, args ->
-            when (method.name) {
+            when (method.name.substringBefore('-')) {
+                // A Port is a value class: its getter is named getPort-<hash> and returns the number itself.
                 "getPort" -> 4433
                 "accept" -> queue.removeFirstOrNull()?.let { QuicAccept.Accepted(it) } ?: QuicAccept.Closed
                 "stopAccepting" -> Unit.also { log += "stopAccepting" }
@@ -119,7 +121,7 @@ class OwnedQuicListenerEndTests {
             val first = HeldConnection("first", CoroutineScope(Job()))
             val second = HeldConnection("second", CoroutineScope(Job()))
             val bound = owner.listenedOn(listener(listOf(first.connection, second.connection)), OnThrow.Cut).getOrElse { error("$it") }
-            assertEquals(4433, bound.port)
+            assertEquals(Port(4433), bound.port)
             bound.accept()
             bound.accept()
 
@@ -173,7 +175,7 @@ class OwnedQuicListenerEndTests {
             bound.stopAccepting()
 
             assertEquals(listOf("stopAccepting"), log.toList(), "nothing else happened: no connection closed, the socket stayed bound")
-            assertEquals(4433, bound.port, "the port is still the listener's")
+            assertEquals(Port(4433), bound.port, "the port is still the listener's")
             assertSame(QuicAccept.Closed, bound.accept(), "a new client is not accepted")
             held.finish.complete(Unit)
             owner.shutdown(Shutdown.Immediate)

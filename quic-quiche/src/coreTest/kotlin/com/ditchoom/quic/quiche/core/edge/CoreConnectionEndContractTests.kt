@@ -68,7 +68,7 @@ class CoreConnectionEndContractTests {
                             handled.complete(it.handleStreams { })
                         }
                     }
-                val client = connected(connect(listener.port, options))
+                val client = connected(connect(listener.port.number, options))
                 // A close that reached the server with the client's last handshake flight would end the connection in the
                 // serve that completes its handshake, which is never offered: the client closes once its handler runs.
                 withTimeout(CLOSE_BOUND) { offered.await() }
@@ -87,7 +87,7 @@ class CoreConnectionEndContractTests {
             serving(options) { listener ->
                 // The handler returns at once: the server closes the connection gracefully.
                 val serving = launch { listener.serve { } }
-                val connect = connectBlock(listener.port, options) { it.awaitEnd() }
+                val connect = connectBlock(listener.port.number, options) { it.awaitEnd() }
                 val end = assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect, "$connect").value
                 assertEquals<QuicConnectionEnd>(QuicConnectionEnd.ByASide.ByPeerTransport(QuicError.NoError), end)
                 serving.cancel()
@@ -100,7 +100,7 @@ class CoreConnectionEndContractTests {
             serving(options) { listener ->
                 val serving = launch { listener.serve { awaitEnd() } }
                 val connect =
-                    connectBlock(listener.port, options) { connection ->
+                    connectBlock(listener.port.number, options) { connection ->
                         connection.abort(QuicError.ApplicationError(CLIENT_CODE))
                         // Time for anything that saw the end to stop this block, were anything to.
                         delay(GRACE)
@@ -128,7 +128,7 @@ class CoreConnectionEndContractTests {
                             handled.complete(it.handleStreams { })
                         }
                     }
-                val connect = connectBlock(listener.port, idle) { withTimeout(IDLE_BOUND) { it.awaitEnd() } }
+                val connect = connectBlock(listener.port.number, idle) { withTimeout(IDLE_BOUND) { it.awaitEnd() } }
                 assertIs<QuicConnectionEnd.TimedOut.Idle>(assertIs<QuicConnect.Connected<QuicConnectionEnd>>(connect).value)
                 assertIs<QuicConnectionEnd.TimedOut.Idle>(withTimeout(IDLE_BOUND) { handled.await() })
                 serving.cancel()
@@ -159,7 +159,7 @@ class CoreConnectionEndContractTests {
                         }
                     }
                 val connect =
-                    connectBlock(listener.port, patient) { connection ->
+                    connectBlock(listener.port.number, patient) { connection ->
                         val stream = connection.openStream().getOrElse { throw AssertionError("no stream: $it") }
                         assertIs<StreamWrite.Written>(stream.send.seam.writeAndFree(text(REQUEST), SendEnd.Finish))
                         withTimeout(CLOSE_BOUND) { connection.awaitEnd() }

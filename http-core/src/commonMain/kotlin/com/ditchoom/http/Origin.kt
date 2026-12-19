@@ -8,7 +8,6 @@ import com.ditchoom.address.IpFamily
 import com.ditchoom.address.Port
 import com.ditchoom.address.PortParse
 import com.ditchoom.address.PortProblem
-import com.ditchoom.http.client.Authority
 
 /** Where an HTTP request goes (RFC 6454): a scheme, a host and a port. Transports never see a URL: they take [dial]. */
 @ExperimentalHttpApi
@@ -29,11 +28,15 @@ public sealed interface Origin {
     public val authority: Authority get() = Authority(authorityText())
 
     /** `http://host[:port]`: no TLS. */
-    public data class Http(
+    public class Http(
         override val host: Host,
         override val port: Port = DEFAULT_HTTP_PORT,
     ) : Origin {
         override val scheme: Scheme get() = Scheme.Http
+
+        override fun equals(other: Any?): Boolean = other is Http && other.host == host && other.port == port
+
+        override fun hashCode(): Int = 31 * host.hashCode() + port.hashCode()
 
         override fun toString(): String = "http://${authorityText()}"
 
@@ -53,11 +56,15 @@ public sealed interface Origin {
     }
 
     /** `https://host[:port]`: TLS. */
-    public data class Https(
+    public class Https(
         override val host: Host,
         override val port: Port = DEFAULT_HTTPS_PORT,
     ) : Origin {
         override val scheme: Scheme get() = Scheme.Https
+
+        override fun equals(other: Any?): Boolean = other is Https && other.host == host && other.port == port
+
+        override fun hashCode(): Int = 31 * host.hashCode() + port.hashCode()
 
         override fun toString(): String = "https://${authorityText()}"
 
@@ -115,15 +122,27 @@ private fun Origin.authorityText(): String {
 @ExperimentalHttpApi
 public sealed interface OriginParse {
     /** The text is the origin [origin]. */
-    public data class Parsed(
+    public class Parsed(
         public val origin: Origin,
-    ) : OriginParse
+    ) : OriginParse {
+        override fun equals(other: Any?): Boolean = other is Parsed && other.origin == origin
+
+        override fun hashCode(): Int = origin.hashCode()
+
+        override fun toString(): String = "Parsed($origin)"
+    }
 
     /** The text is no origin, for [problem]. */
-    public data class Invalid(
+    public class Invalid(
         public val text: String,
         public val problem: UrlProblem,
-    ) : OriginParse
+    ) : OriginParse {
+        override fun equals(other: Any?): Boolean = other is Invalid && other.text == text && other.problem == problem
+
+        override fun hashCode(): Int = 31 * text.hashCode() + problem.hashCode()
+
+        override fun toString(): String = "Invalid('$text', $problem)"
+    }
 }
 
 /** An absolute `http` or `https` URL: an [origin] and the [target] a request names on it. The fragment never goes on the wire and is dropped. */
@@ -136,10 +155,14 @@ public sealed interface Url {
     public val target: RequestTarget
 
     /** `http://host[:port]/path`. */
-    public data class Http(
+    public class Http(
         override val origin: Origin.Http,
         override val target: RequestTarget = RequestTarget.Root,
     ) : Url {
+        override fun equals(other: Any?): Boolean = other is Http && other.origin == origin && other.target == target
+
+        override fun hashCode(): Int = 31 * origin.hashCode() + target.hashCode()
+
         override fun toString(): String = "$origin$target"
 
         public companion object {
@@ -153,10 +176,14 @@ public sealed interface Url {
     }
 
     /** `https://host[:port]/path`. */
-    public data class Https(
+    public class Https(
         override val origin: Origin.Https,
         override val target: RequestTarget = RequestTarget.Root,
     ) : Url {
+        override fun equals(other: Any?): Boolean = other is Https && other.origin == origin && other.target == target
+
+        override fun hashCode(): Int = 31 * origin.hashCode() + target.hashCode()
+
         override fun toString(): String = "$origin$target"
 
         public companion object {
@@ -186,49 +213,89 @@ public sealed interface Url {
 @ExperimentalHttpApi
 public sealed interface UrlParse {
     /** The text is the URL [url]. */
-    public data class Parsed(
+    public class Parsed(
         public val url: Url,
-    ) : UrlParse
+    ) : UrlParse {
+        override fun equals(other: Any?): Boolean = other is Parsed && other.url == url
+
+        override fun hashCode(): Int = url.hashCode()
+
+        override fun toString(): String = "Parsed($url)"
+    }
 
     /** The text is no URL, for [problem]. */
-    public data class Invalid(
+    public class Invalid(
         public val text: String,
         public val problem: UrlProblem,
-    ) : UrlParse
+    ) : UrlParse {
+        override fun equals(other: Any?): Boolean = other is Invalid && other.text == text && other.problem == problem
+
+        override fun hashCode(): Int = 31 * text.hashCode() + problem.hashCode()
+
+        override fun toString(): String = "Invalid('$text', $problem)"
+    }
 }
 
 /** Why a text is no `http` or `https` URL. */
 @ExperimentalHttpApi
 public sealed interface UrlProblem {
     /** No `scheme://`. */
-    public data object NoScheme : UrlProblem
+    public object NoScheme : UrlProblem {
+        override fun toString(): String = "NoScheme"
+    }
 
     /** A scheme that is not `http` or `https`, or the other one of the two where one is required. */
-    public data class UnsupportedScheme(
+    public class UnsupportedScheme(
         public val scheme: Scheme,
-    ) : UrlProblem
+    ) : UrlProblem {
+        override fun equals(other: Any?): Boolean = other is UnsupportedScheme && other.scheme == scheme
+
+        override fun hashCode(): Int = scheme.hashCode()
+
+        override fun toString(): String = "UnsupportedScheme($scheme)"
+    }
 
     /** Nothing between `//` and the path. */
-    public data object NoAuthority : UrlProblem
+    public object NoAuthority : UrlProblem {
+        override fun toString(): String = "NoAuthority"
+    }
 
     /** `user:password@host`: credentials in a URL are refused. */
-    public data object UserInfo : UrlProblem
+    public object UserInfo : UrlProblem {
+        override fun toString(): String = "UserInfo"
+    }
 
     /** The host is none. */
-    public data class BadHost(
+    public class BadHost(
         public val problem: HostProblem,
-    ) : UrlProblem
+    ) : UrlProblem {
+        override fun equals(other: Any?): Boolean = other is BadHost && other.problem == problem
+
+        override fun hashCode(): Int = problem.hashCode()
+
+        override fun toString(): String = "BadHost($problem)"
+    }
 
     /** The port is none. */
-    public data class BadPort(
+    public class BadPort(
         public val problem: PortProblem,
-    ) : UrlProblem
+    ) : UrlProblem {
+        override fun equals(other: Any?): Boolean = other is BadPort && other.problem == problem
+
+        override fun hashCode(): Int = problem.hashCode()
+
+        override fun toString(): String = "BadPort($problem)"
+    }
 
     /** The path and query are none. */
-    public data object BadTarget : UrlProblem
+    public object BadTarget : UrlProblem {
+        override fun toString(): String = "BadTarget"
+    }
 
     /** A URL with a path, query or fragment where only an origin is. */
-    public data object NotAnOrigin : UrlProblem
+    public object NotAnOrigin : UrlProblem {
+        override fun toString(): String = "NotAnOrigin"
+    }
 }
 
 /** A URL or origin written in code that is none. */
@@ -236,7 +303,9 @@ public sealed interface UrlProblem {
 public class InvalidUrl(
     public val text: String,
     public val problem: UrlProblem,
-) : IllegalArgumentException("not a URL: '$text' ($problem)")
+) : IllegalArgumentException() {
+    override fun toString(): String = "InvalidUrl('$text', $problem)"
+}
 
 private const val HTTP_SCHEME = "http://"
 private const val HTTPS_SCHEME = "https://"
@@ -270,9 +339,10 @@ private fun parseUrl(text: String): UrlParse {
             is HostParse.Parsed -> parsed.host
             is HostParse.Invalid -> return invalid(UrlProblem.BadHost(parsed.problem))
         }
-    val port: Port? =
+    val defaultPort = if (https) DEFAULT_HTTPS_PORT else DEFAULT_HTTP_PORT
+    val port =
         if (hostEnd >= authority.length) {
-            null
+            defaultPort
         } else if (authority[hostEnd] != ':') {
             return invalid(UrlProblem.BadHost(HostProblem.Forbidden(hostEnd)))
         } else {
@@ -286,10 +356,6 @@ private fun parseUrl(text: String): UrlParse {
     val targetText = if (withoutFragment.isEmpty() || withoutFragment.startsWith('?')) "/$withoutFragment" else withoutFragment
     val target = runCatching { RequestTarget(targetText) }.getOrNull() ?: return invalid(UrlProblem.BadTarget)
     return UrlParse.Parsed(
-        if (https) {
-            Url.Https(if (port == null) Origin.Https(host) else Origin.Https(host, port), target)
-        } else {
-            Url.Http(if (port == null) Origin.Http(host) else Origin.Http(host, port), target)
-        },
+        if (https) Url.Https(Origin.Https(host, port), target) else Url.Http(Origin.Http(host, port), target),
     )
 }
