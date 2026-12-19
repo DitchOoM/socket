@@ -368,6 +368,7 @@ public class CoreDefaultsCheck {
         Set<String> names = new java.util.TreeSet<>();
         names.add("S");
         names.add("U");
+        names.add("N");
         for (Rule rule : LINE_RULES) names.add("Z:" + rule.name());
         ALLOWLISTED_RULES = names;
     }
@@ -462,6 +463,51 @@ public class CoreDefaultsCheck {
         return out;
     }
 
+    // ── N ──
+    //
+    // N: an uncancellable block is bounded. A `withContext(NonCancellable ...)` (or `launch`/`async` in it) is a place where a
+    //    cancel cannot reach, so a wait in it that nothing completes is a hang no test timeout in the same coroutine can end (the
+    //    HTTP/3 server's goodbye awaited a control stream's deferred there for 93 minutes). Every such block in production source
+    //    must sit in a function that carries a bound helper (BOUND_HELPERS: the shutdown limit, a timeout or a sleep on the
+    //    config's clock), or be listed in the allow-list with the reason it completes by construction.
+    //
+    //    What it cannot see: it is a text rule. It checks the enclosing function, not that the helper wraps the wait; a wait
+    //    inside a callee (the block calls `stopAccepting()`, which awaits) is invisible, so a function whose block calls into
+    //    code that waits is judged by the function's own bound, not the callee's; a suspending `finally` outside a NonCancellable
+    //    block is not flagged (a cancel ends that at its first suspension); and a NonCancellable written as a stored
+    //    context value is not matched. Review the callee when you add an allow-list line.
+
+    static final Pattern NON_CANCELLABLE_BLOCK = Pattern.compile("\\b(?:withContext|launch|async)\\s*\\([^{}]*\\bNonCancellable\\b[^{}]*\\)\\s*\\{");
+    static final Pattern BOUND_HELPERS = Pattern.compile("\\bwithTimeoutOrNull\\s*\\(|\\bsleepUntil\\s*\\(|\\bShutdown\\.Graceful\\b|\\.within\\b|\\bgracefullyWithin\\s*\\(");
+    static final Pattern FUN_DECL = Pattern.compile("\\bfun\\b");
+
+    static List<Finding> ruleNonCancellable(String path, String source) {
+        List<Finding> out = new ArrayList<>();
+        String code = strip(source);
+        String[] raw = source.split("\n", -1);
+        Matcher m = NON_CANCELLABLE_BLOCK.matcher(code);
+        while (m.find()) {
+            int open = m.end() - 1;
+            int depth = 0;
+            int close = code.length() - 1;
+            for (int i = open; i < code.length(); i++) {
+                char c = code.charAt(i);
+                if (c == '{') depth++;
+                else if (c == '}' && --depth == 0) {
+                    close = i;
+                    break;
+                }
+            }
+            int fn = 0;
+            Matcher f = FUN_DECL.matcher(code);
+            while (f.find() && f.start() < m.start()) fn = f.start();
+            if (BOUND_HELPERS.matcher(code.substring(fn, close + 1)).find()) continue;
+            int line = (int) code.substring(0, m.start()).chars().filter(ch -> ch == '\n').count();
+            out.add(new Finding(path, line + 1, "N", raw[line].strip()));
+        }
+        return out;
+    }
+
     // ── Z ──
     static boolean zCovered(String path) {
         return path.startsWith("sans-io/") || path.startsWith("sans-io-testkit/") || path.startsWith("io-loop/")
@@ -513,6 +559,7 @@ public class CoreDefaultsCheck {
                 scanned++;
                 String text = Files.readString(file);
                 hits.addAll(ruleOneImplementation(path, text));
+                hits.addAll(ruleNonCancellable(path, text));
                 if (!zCovered(path)) {
                     for (Finding hit : ruleStrict(path, text)) {
                         hits.add(hit);
@@ -565,7 +612,7 @@ public class CoreDefaultsCheck {
             }
             List<String> lines = new ArrayList<>();
             lines.add("# One line per file and rule: file|rule|count|reason. A file holds at most `count` hits of the rule and fewer fails too (lower it),");
-            lines.add("# so the list only shrinks. Rules: S (a test skipped per platform), U (a platform UDP/TCP call outside its engine),");
+            lines.add("# so the list only shrinks. Rules: N (an uncancellable block with no bound helper in its function), S (a test skipped per platform), U (a platform UDP/TCP call outside its engine),");
             lines.add("# Z:<name> (a strict text rule of CoreDefaultsCheck.LINE_RULES in a published module). Every line needs a written reason.");
             for (var e : byKey.entrySet()) {
                 Finding first = e.getValue().get(0);
@@ -615,6 +662,22 @@ public class CoreDefaultsCheck {
         }
         if (ruleOneImplementation("quic/src/commonMain/kotlin/A.kt", "import java.nio.channels.SocketChannel\n").isEmpty()) {
             System.err.println("SELFTEST: U missed a SocketChannel outside the tcp engines");
+            failures++;
+        }
+        if (ruleNonCancellable(prod, "suspend fun g() {\n    withContext(NonCancellable) { done.await() }\n}\n").size() != 1) {
+            System.err.println("SELFTEST: N missed an unbounded wait in an uncancellable block");
+            failures++;
+        }
+        if (ruleNonCancellable(prod, "suspend fun g() {\n    withContext(NonCancellable + Dispatchers.IO) {\n        if (x) { y() }\n    }\n}\n").size() != 1) {
+            System.err.println("SELFTEST: N missed a NonCancellable joined to a dispatcher, or stopped at a nested brace");
+            failures++;
+        }
+        if (!ruleNonCancellable(prod, "suspend fun g(how: Shutdown.Graceful) {\n    withContext(NonCancellable) { close(how) }\n}\n").isEmpty()) {
+            System.err.println("SELFTEST: N flagged a block in a function that keeps the shutdown limit");
+            failures++;
+        }
+        if (!ruleNonCancellable(prod, "suspend fun g() {\n    // withContext(NonCancellable) { done.await() }\n}\nsuspend fun h() = withContext(NonCancellable) { 1 }\nfun bounded() = withTimeoutOrNull(1) { 2 }\n").stream().allMatch(x -> x.line() == 4)) {
+            System.err.println("SELFTEST: N read a comment, or took another function's bound");
             failures++;
         }
         String t = "tcp/src/commonTest/kotlin/B.kt";
