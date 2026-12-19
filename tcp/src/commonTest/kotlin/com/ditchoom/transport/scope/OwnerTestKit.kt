@@ -2,8 +2,6 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.sansio.Unfinished
-import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.io.Clocks
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.Clock
@@ -12,6 +10,8 @@ import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Shown
+import com.ditchoom.sansio.Unfinished
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.tcp.TcpDelivery
 import kotlinx.coroutines.CancellationException

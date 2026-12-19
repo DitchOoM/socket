@@ -3,10 +3,10 @@ package com.ditchoom.http
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Shown
-import com.ditchoom.sansio.Where
-import com.ditchoom.sansio.group
 import com.ditchoom.sansio.Unfinished
 import com.ditchoom.sansio.UnfinishedWhy
+import com.ditchoom.sansio.Where
+import com.ditchoom.sansio.group
 
 /**
  * One request an HTTP client left undelivered when its connection (or the pool of its origin) ended, in the request's own

@@ -32,6 +32,7 @@ import com.ditchoom.sansio.Clock
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.Observer
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.OnThrow
@@ -40,7 +41,6 @@ import com.ditchoom.transport.Scopes
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.tls.ApplicationProtocol
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher

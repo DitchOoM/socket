@@ -2,7 +2,6 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.buffer.MiB
 import com.ditchoom.io.InternalIoApi
 import com.ditchoom.sansio.CloseAsker
@@ -10,6 +9,7 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
 import com.ditchoom.sansio.Recorder
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.WhenFull
 import com.ditchoom.tcp.TcpDelivery
 import kotlinx.coroutines.CompletableDeferred

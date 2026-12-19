@@ -13,6 +13,8 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Shown
+import com.ditchoom.sansio.Unfinished
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.Counted
@@ -25,8 +27,6 @@ import com.ditchoom.transport.Placed
 import com.ditchoom.transport.ScopeEnded
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.sansio.Unfinished
-import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.askedClose
 import com.ditchoom.transport.isDrain
 import com.ditchoom.transport.shutdownReportOf

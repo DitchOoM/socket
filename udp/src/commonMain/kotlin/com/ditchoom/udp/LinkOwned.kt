@@ -11,6 +11,8 @@ import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Nanos
 import com.ditchoom.sansio.ScopeEnd
 import com.ditchoom.sansio.Shown
+import com.ditchoom.sansio.Unfinished
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.sansio.group
 import com.ditchoom.transport.ConnectionScope
@@ -21,8 +23,6 @@ import com.ditchoom.transport.OwnedEnd
 import com.ditchoom.transport.Placed
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.ShutdownReport
-import com.ditchoom.sansio.Unfinished
-import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.shutdownReportOf
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async

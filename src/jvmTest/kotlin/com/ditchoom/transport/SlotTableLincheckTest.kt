@@ -2,9 +2,9 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import org.jetbrains.lincheck.LincheckAssertionError
 import org.jetbrains.lincheck.datastructures.ModelCheckingOptions

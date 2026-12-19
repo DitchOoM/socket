@@ -7,10 +7,10 @@ import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Fact
 import com.ditchoom.sansio.FactWriter
 import com.ditchoom.sansio.Level
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.sansio.Where
 import com.ditchoom.transport.Counted
 import com.ditchoom.transport.InternalSocketApi
-import com.ditchoom.sansio.UnfinishedWhy
 import kotlin.test.Test
 import kotlin.test.assertTrue
 

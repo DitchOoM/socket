@@ -2,11 +2,11 @@
 
 package com.ditchoom.transport
 
-import com.ditchoom.sansio.Unfinished
 import com.ditchoom.buffer.ByteCount
 import com.ditchoom.outcome.Rejected
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.ScopeEnd
+import com.ditchoom.sansio.Unfinished
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 

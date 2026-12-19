@@ -27,12 +27,12 @@ import com.ditchoom.quic.QuicEngine
 import com.ditchoom.quic.QuicOptions
 import com.ditchoom.quic.connectQuic
 import com.ditchoom.sansio.CloseAsker
+import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.ConnectionFailureReason
 import com.ditchoom.transport.ConnectionScope
 import com.ditchoom.transport.OnThrow
 import com.ditchoom.transport.Shutdown
 import com.ditchoom.transport.TransportConfig
-import com.ditchoom.sansio.UnfinishedWhy
 import com.ditchoom.transport.Unreachable
 import com.ditchoom.transport.connectionScope
 import com.ditchoom.transport.tls.ApplicationProtocol
