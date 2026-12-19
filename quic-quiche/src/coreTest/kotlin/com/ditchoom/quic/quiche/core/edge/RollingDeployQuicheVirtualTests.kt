@@ -50,9 +50,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -139,10 +141,11 @@ class RollingDeployQuicheVirtualTests {
             val server = pair.accept().public()
             val client = pair.client.connection.public()
             val clock = HandClock()
-            val drainThrows = ArrayList<ScopeDrainThrew>()
-            // Observers are told on their own worker, after the fact: this one is held until the test lets it go, so the report below
-            // is read before the observer has been told anything.
+            // Observers are told on their own worker, after the fact, never by the time the report is read. This one is held until
+            // the test lets it go, so the report is always read first, and the throw is awaited, not looked for.
             val observerMayGo = CompletableDeferred<Unit>()
+            val drainThrew = CompletableDeferred<ScopeDrainThrew>()
+            val drainThrowsTold = AtomicInt(0)
             val config =
                 TransportConfig.Default
                     .withClocks(Clocks(clock, Clocks.System.wall))
@@ -152,7 +155,8 @@ class RollingDeployQuicheVirtualTests {
                         Observer {
                             if (it is ScopeDrainThrew) {
                                 runBlocking { observerMayGo.await() }
-                                drainThrows += it
+                                drainThrowsTold.incrementAndFetch()
+                                drainThrew.complete(it)
                             }
                         },
                     )
@@ -193,7 +197,8 @@ class RollingDeployQuicheVirtualTests {
             pair.runUntil { eastReport.isCompleted }
             assertSame(ShutdownReport.Clean, eastReport.await(), "the server end said goodbye in time")
             assertEquals(listOf("server"), moved.filter { it == "server" }, "the server end was told to move once")
-            val threw = drainThrows.single()
+            observerMayGo.complete(Unit)
+            val threw = drainThrew.await()
             assertEquals("the server's own", threw.cause.message, "the throw is told with its cause")
             assertTrue(!westReport.isCompleted, "the client end still waits for what nobody acknowledged")
 
@@ -211,6 +216,7 @@ class RollingDeployQuicheVirtualTests {
             )
             serving.cancel()
             owner.shutdown(Shutdown.Immediate)
+            assertEquals(1, drainThrowsTold.load(), "the one throw was told once")
         }
 
     private fun payload() =
