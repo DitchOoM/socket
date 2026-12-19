@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -11,7 +12,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -79,7 +79,7 @@ class NodeServerTlsTests {
         )
 
     private suspend fun TcpConnection.echoOnce(text: String) {
-        write { writeText(text) }.getOrElse { error("not written: $it") }
+        write { writeText(text) }.orThrow()
         assertEquals(text, readString(deadline = 5.seconds))
     }
 

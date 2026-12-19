@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -12,7 +13,6 @@ import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.ConnectPacing
 import com.ditchoom.transport.HostResolver
 import com.ditchoom.transport.NameResolution
@@ -240,7 +240,7 @@ class AppleDescriptorReleaseTests {
         scenario {
             val farewell =
                 Handler { peer ->
-                    peer.write { writeText("bye") }.getOrElse { error("not written: $it") }
+                    peer.write { writeText("bye") }.orThrow()
                     peer.close()
                 }
             withServer(farewell) { port ->

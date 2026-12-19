@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.toReadBuffer
@@ -57,7 +57,7 @@ class LinuxExceptionSubtypeTests {
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { serverClient ->
                         serverReady.unlock()
-                        serverClient.write { writeText("data") }.getOrElse { error("not written: $it") }
+                        serverClient.write { writeText("data") }.orThrow()
                     }
                 }
 

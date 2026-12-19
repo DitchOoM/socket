@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -14,7 +15,6 @@ import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Busy
 import com.ditchoom.outcome.BusyKind
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -159,7 +159,7 @@ class DialInterceptorTests {
                             .withInterceptor(probe),
                         tls = TlsConfig.Insecure,
                     ) {
-                        write { writeText("hello") }.getOrElse { error("not written: $it") }
+                        write { writeText("hello") }.orThrow()
                     }.orReturn { fail("not connected: $it") }
                     serving.cancelAndJoin()
                 }

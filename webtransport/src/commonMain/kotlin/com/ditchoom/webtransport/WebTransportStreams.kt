@@ -18,8 +18,6 @@ import com.ditchoom.outcome.Outcome
  * JavaScript `Uint8Array` and are lent from where they landed.
  */
 interface WebTransportIn : Resettable {
-    val isOpen: Boolean
-
     /** How long a [read] waits when the call names no other policy. */
     val readPolicy: Deadline
 
@@ -63,8 +61,6 @@ interface WebTransportOut :
 interface WebTransportBidi :
     WebTransportIn,
     WebTransportOut {
-    override val isOpen: Boolean
-
     /** Closes the whole stream. */
     override suspend fun close()
 }

@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.BufferFactory
@@ -82,7 +82,7 @@ class LinuxServerTlsTests {
     }
 
     private suspend fun TcpConnection.roundTrip(text: String) {
-        write { writeText(text) }.getOrElse { error("not written: $it") }
+        write { writeText(text) }.orThrow()
         assertEquals(text, readString(deadline = 5.seconds))
     }
 

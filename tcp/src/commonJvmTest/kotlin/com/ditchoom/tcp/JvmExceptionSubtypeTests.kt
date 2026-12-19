@@ -1,10 +1,10 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.PlatformDetail
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
@@ -57,7 +57,7 @@ class JvmExceptionSubtypeTests {
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { serverClient ->
                         serverReady.unlock()
-                        serverClient.write { writeText("data") }.getOrElse { error("not written: $it") }
+                        serverClient.write { writeText("data") }.orThrow()
                     }
                 }
 

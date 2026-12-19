@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
@@ -83,7 +83,7 @@ class LinuxTlsPeerResetTests {
                         val it = this
                         reset.await()
                         assertFails { it.readString(deadline = 5.seconds) }
-                        assertFails { it.write { writeText("after the reset") }.getOrElse { error("not written: $it") } }
+                        assertFails { it.write { writeText("after the reset") }.orThrow() }
                     }.orReturn { error("no connection: $it") }
                 } finally {
                     server.close()

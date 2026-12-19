@@ -2,11 +2,11 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -52,7 +52,7 @@ class ClientIdentityJvmTests {
                 echoUntilEnd()
             }) { port ->
                 connectTcp(Dial("127.0.0.1", port), config(TlsConfig.Insecure.withClientIdentity(clientKeys.pemIdentity()))) {
-                    write { writeText("mtls") }.getOrElse { error("not written: $it") }
+                    write { writeText("mtls") }.orThrow()
                     assertEquals("mtls", readString(deadline = 5.seconds))
                 }.orReturn { error("no connection: $it") }
                 val peer = assertIs<PeerCertificates.Presented>(withTimeout(10.seconds) { seen.await() })
@@ -66,7 +66,7 @@ class ClientIdentityJvmTests {
         runBlocking {
             withTlsServer(ClientIdentityJvmTests::class, tls()) { port ->
                 connectTcp(Dial("127.0.0.1", port), config(TlsConfig.Insecure.withClientIdentity(clientKeys.pkcs12Identity()))) {
-                    write { writeText("p12") }.getOrElse { error("not written: $it") }
+                    write { writeText("p12") }.orThrow()
                     assertEquals("p12", readString(deadline = 5.seconds))
                 }.orReturn { error("no connection: $it") }
             }
@@ -85,7 +85,7 @@ class ClientIdentityJvmTests {
                 // its first read, and the server's observer hears it whatever the client saw.
                 assertFails {
                     connectTcp(Dial("127.0.0.1", port), config(TlsConfig.Insecure)) {
-                        write { writeText("x") }.getOrElse { error("not written: $it") }
+                        write { writeText("x") }.orThrow()
                         readString(deadline = 5.seconds)
                     }.orReturn { error("no connection: $it") }
                 }

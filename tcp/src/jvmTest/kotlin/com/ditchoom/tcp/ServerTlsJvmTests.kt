@@ -2,12 +2,12 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Default
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.AllLayers
 import com.ditchoom.sansio.ExperimentalSansIoApi
@@ -289,7 +289,7 @@ class ServerTlsJvmTests {
     fun aServerCloseReachesAJsseClientAsACleanEnd() =
         runUnit {
             serving(tls(), handler = {
-                write { writeText("bye") }.getOrElse { error("not written: $it") }
+                write { writeText("bye") }.orThrow()
                 shutdownWrite()
             }) { port, _ ->
                 jsse(server).dial(port).use { socket ->
@@ -307,7 +307,7 @@ class ServerTlsJvmTests {
         runUnit {
             val ended = CompletableDeferred<Boolean>()
             serving(tls(), handler = {
-                readString(deadline = 10.seconds).let { text -> write { writeText(text) } }.getOrElse { error("not written: $it") }
+                readString(deadline = 10.seconds).let { text -> write { writeText(text) } }.orThrow()
                 // The next read is the client's close_notify.
                 ended.complete(
                     readCopyOrNull(
@@ -376,7 +376,7 @@ class ServerTlsJvmTests {
                     )
                 repeat(2) {
                     connectTcp(Dial("127.0.0.1", port), client) {
-                        write { writeText("r") }.getOrElse { error("not written: $it") }
+                        write { writeText("r") }.orThrow()
                         assertEquals("r", readString(deadline = 5.seconds))
                     }.orReturn { error("no connection: $it") }
                 }

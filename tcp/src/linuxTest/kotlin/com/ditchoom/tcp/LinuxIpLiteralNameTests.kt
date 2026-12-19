@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.BufferFactory
@@ -35,7 +35,7 @@ class LinuxIpLiteralNameTests {
         val socket = LinuxTcpConnection(anyNameIsLoopback(tls), trust.contexts)
         try {
             socket.open(Dial(host, port))
-            socket.write { writeText("hi") }.getOrElse { error("not written: $it") }
+            socket.write { writeText("hi") }.orThrow()
             return socket.readString(deadline = 10.seconds)
         } finally {
             socket.close()

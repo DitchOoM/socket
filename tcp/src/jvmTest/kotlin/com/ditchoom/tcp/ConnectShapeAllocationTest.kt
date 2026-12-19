@@ -2,10 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.evidence.PerfEvidence
 import com.ditchoom.transport.InternalSocketApi
@@ -38,20 +38,20 @@ class ConnectShapeAllocationTest {
         runBlocking {
             val server = TcpListener.bindLoopback(0).orReturn { fail("not bound: $it") }
             val serving =
-                launch { server.serve { readString(deadline = 5.seconds).let { text -> write { writeText(text) } }.getOrElse { error("not written: $it") } } }
+                launch { server.serve { readString(deadline = 5.seconds).let { text -> write { writeText(text) } }.orThrow() } }
             try {
                 val port = server.port.number
 
                 suspend fun block() {
                     connectTcp(Dial(LOOPBACK, port)) {
-                        write { writeText("ping") }.getOrElse { error("not written: $it") }
+                        write { writeText("ping") }.orThrow()
                         readString(deadline = 5.seconds)
                     }.orReturn { fail("no connection: $it") }
                 }
 
                 suspend fun longLived() {
                     val socket = TcpConnection.connect(Dial(LOOPBACK, port)).orReturn { fail("no connection: $it") }
-                    socket.write { writeText("ping") }.getOrElse { error("not written: $it") }
+                    socket.write { writeText("ping") }.orThrow()
                     socket.readString(deadline = 5.seconds)
                     socket.close()
                 }

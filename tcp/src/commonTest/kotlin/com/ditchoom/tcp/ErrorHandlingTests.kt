@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -9,7 +10,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.transport.SocketException
 import com.ditchoom.transport.TransportConfig
 import com.ditchoom.transport.readBuffer
@@ -177,7 +177,7 @@ class ErrorHandlingTests {
                     serverFlow.serveEach { client ->
                         clientConnected.unlock()
                         // Send some data then close
-                        client.write { writeText("hello") }.getOrElse { error("not written: $it") }
+                        client.write { writeText("hello") }.orThrow()
                     }
                 }
 
@@ -310,7 +310,7 @@ class ErrorHandlingTests {
             assertEquals(0, bytesWritten)
 
             // Write actual data to complete the test
-            client.write { writeText("actual data") }.getOrElse { error("not written: $it") }
+            client.write { writeText("actual data") }.orThrow()
             client.close()
 
             dataReceived.lockWithTimeout()

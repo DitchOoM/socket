@@ -2,10 +2,10 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.TransportConfig
@@ -42,7 +42,7 @@ class AppleServerHandshakeGates {
                         tls = TlsConfig.Insecure,
                         options = TcpOptions.Default.withNoDelay(),
                     ) {
-                        write { writeText("x") }.getOrElse { error("not written: $it") }
+                        write { writeText("x") }.orThrow()
                         assertTrue(readString(deadline = 10.seconds) == "x")
                     }.orReturn { error("no connection: $it") }
                 }
@@ -69,7 +69,7 @@ class AppleServerHandshakeGates {
                 ) {
                     for (i in 0 until TRIPS) {
                         val began = TimeSource.Monotonic.markNow()
-                        write { writeText("x") }.getOrElse { error("not written: $it") }
+                        write { writeText("x") }.orThrow()
                         assertTrue(readString(deadline = 10.seconds) == "x")
                         trips[i] = began.elapsedNow().inWholeMicroseconds
                     }

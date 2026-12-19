@@ -553,8 +553,7 @@ stream.release()
 ```
 
 **Kept.** `copy()` and `readInto` on a lent read, `Bodies.Bytes` and `Evidence.body`, and `readFullBody()` on an HTTP/3 response and
-request stay: they are the explicit "give me a copy" verbs. `readFullBody()` now copies each chunk once, into one buffer (it was twice);
-`Evidence.body` copies the evidence in one write. UDP `receive()` and `DatagramReadResult` are unchanged in this release.
+request stay: they are the explicit "give me a copy" verbs. `readFullBody()` is unchanged in this release (a later one replaces it with a zero-copy `readAll { }`); `Evidence.body` copies the evidence in one write. UDP `receive()` and `DatagramReadResult` are unchanged in this release.
 
 ## Removed and internal declarations
 

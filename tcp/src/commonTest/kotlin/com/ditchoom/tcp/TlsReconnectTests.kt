@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
@@ -8,7 +9,6 @@ import com.ditchoom.address.SocketAddress
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.NameResolution
 import com.ditchoom.transport.Resolution
@@ -157,7 +157,7 @@ internal suspend fun handshakeWith(
 ): Pair<HandshakeSeen, ProtocolNegotiation> =
     connectTcp(Dial("127.0.0.1", port), (TransportConfig.Default.leaked().withConnectTimeout(10.seconds)), tls = tls) {
         val socket = this
-        socket.write { writeText("hi") }.getOrElse { error("not written: $it") }
+        socket.write { writeText("hi") }.orThrow()
         HandshakeSeen.valueOf(socket.readString(deadline = 10.seconds)) to socket.negotiated.alpn
     }.orReturn { error("no connection: $it") }
 
@@ -170,7 +170,7 @@ private suspend fun resumptionWith(port: Int): Pair<HandshakeSeen, TlsResumption
             .withConnectTimeout(10.seconds),
         tls = TlsConfig.Insecure,
     ) {
-        write { writeText("hi") }.getOrElse { error("not written: $it") }
+        write { writeText("hi") }.orThrow()
         HandshakeSeen.valueOf(readString(deadline = 10.seconds)) to negotiated.resumption
     }.orReturn { error("no connection: $it") }
 
@@ -181,7 +181,7 @@ internal suspend fun TcpClientConnection.handshakeAs(
 ): HandshakeSeen =
     try {
         open(loopbackDialAs(host, port))
-        write { writeText("hi") }.getOrElse { error("not written: $it") }
+        write { writeText("hi") }.orThrow()
         HandshakeSeen.valueOf(readString(deadline = 10.seconds))
     } finally {
         close()

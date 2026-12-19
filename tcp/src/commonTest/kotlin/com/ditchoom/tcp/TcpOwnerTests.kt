@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -22,7 +23,6 @@ import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.End
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
@@ -239,12 +239,12 @@ class TcpOwnerTests {
             val pair =
                 pairOn(owner, handler = {
                     val line = readString(deadline = 10.seconds)
-                    write { writeText(line) }.getOrElse { error("not written: $it") }
+                    write { writeText(line) }.orThrow()
                     awaitCancellation()
                 })
             pair.server.stopAccepting()
             // The connection the server had goes on, after the server stopped.
-            pair.peer.write { writeText("still here") }.getOrElse { error("not written: $it") }
+            pair.peer.write { writeText("still here") }.orThrow()
             assertEquals("still here", pair.peer.readString(deadline = 10.seconds))
             // A new one is refused: nothing listens.
             TcpConnection

@@ -2,12 +2,12 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.testkit.skip.SkipGate
@@ -72,14 +72,14 @@ class EarlyClientsTests {
             coroutineScope {
                 val clients =
                     (0 until 3).map { i ->
-                        open.dial().also { it.write { writeText("early $i") }.getOrElse { error("not written: $it") } }
+                        open.dial().also { it.write { writeText("early $i") }.orThrow() }
                     }
                 val taken = Channel<TcpConnection>(Channel.UNLIMITED)
                 val collecting = launch { open.accepted.collect { taken.send(it) } }
                 val first = (0 until 3).map { withTimeout(20.seconds) { taken.receive() } }
                 assertEquals(listOf("early 0", "early 1", "early 2"), first.map { it.readString(deadline = 10.seconds) })
                 // A client after the collect started is served too: the collect goes on beyond what waited.
-                val late = open.dial().also { it.write { writeText("late") }.getOrElse { error("not written: $it") } }
+                val late = open.dial().also { it.write { writeText("late") }.orThrow() }
                 val lateConnection = withTimeout(20.seconds) { taken.receive() }
                 assertEquals("late", lateConnection.readString(deadline = 10.seconds))
                 lateConnection.close()
@@ -102,7 +102,7 @@ class EarlyClientsTests {
                 val dialled =
                     async {
                         open.dial().also {
-                            it.write { writeText("bye") }.getOrElse { error("not written: $it") }
+                            it.write { writeText("bye") }.orThrow()
                             it.shutdownWrite()
                         }
                     }
@@ -113,7 +113,7 @@ class EarlyClientsTests {
                 assertEquals("bye", connection.readString(deadline = 10.seconds))
                 assertNull(connection.readCopyOrNull(Deadline.Within(10.seconds)), "the peer's end follows what it sent")
                 // Its end ended its direction only: this side still writes.
-                connection.write { writeText("ack") }.getOrElse { error("not written: $it") }
+                connection.write { writeText("ack") }.orThrow()
                 assertEquals("ack", client.readString(deadline = 10.seconds))
                 connection.close()
                 client.close()
@@ -130,7 +130,7 @@ class EarlyClientsTests {
             val doomed = open.dial()
             doomed.abort()
             val keeper = open.dial()
-            keeper.write { writeText("keeper") }.getOrElse { error("not written: $it") }
+            keeper.write { writeText("keeper") }.orThrow()
             // Where a platform hands out the reset connection it fails; the one that is read is the keeper's.
             val seen =
                 coroutineScope {

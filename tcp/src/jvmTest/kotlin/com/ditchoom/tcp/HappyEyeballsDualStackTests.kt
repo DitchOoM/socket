@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.IpAddress
@@ -10,7 +11,6 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.InternalSocketApi
 import com.ditchoom.transport.NameResolution
@@ -65,7 +65,7 @@ class HappyEyeballsDualStackTests {
         try {
             scope.launch {
                 accepted.serveEach { client ->
-                    client.readString().let { text -> client.write { writeText(text) } }.getOrElse { error("not written: $it") }
+                    client.readString().let { text -> client.write { writeText(text) } }.orThrow()
                 }
             }
             body(serving.port().number)
@@ -88,7 +88,7 @@ class HappyEyeballsDualStackTests {
         var took = 0.seconds
         connectTcp(Dial("dual.example", port), config) {
             took = started.elapsedNow()
-            write { writeText("dual") }.getOrElse { error("not written: $it") }
+            write { writeText("dual") }.orThrow()
             assertEquals("dual", readString(), "the answering family is the one serving")
         }.orReturn { error("no connection: $it") }
         return took
@@ -147,7 +147,7 @@ class HappyEyeballsDualStackTests {
                 try {
                     scope.launch {
                         accepted.serveEach { client ->
-                            client.readString().let { text -> client.write { writeText(text) } }.getOrElse { error("not written: $it") }
+                            client.readString().let { text -> client.write { writeText(text) } }.orThrow()
                         }
                     }
                     val took = connectAndEcho(stalled.localPort, listOf(family(v6), family(v4)))

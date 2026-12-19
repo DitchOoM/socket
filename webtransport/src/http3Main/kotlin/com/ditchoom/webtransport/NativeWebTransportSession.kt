@@ -379,7 +379,6 @@ private class NeutralReceiveStream(
     private val done: CompletableDeferred<Unit>,
 ) : WebTransportIn {
     private val flag = OpenFlag()
-    override val isOpen: Boolean get() = flag.isOpen
     override val readPolicy: Deadline get() = receive.readPolicy
 
     override suspend fun <R> read(

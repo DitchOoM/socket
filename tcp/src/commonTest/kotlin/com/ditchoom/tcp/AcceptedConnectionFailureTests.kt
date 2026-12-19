@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -13,7 +14,6 @@ import com.ditchoom.io.descriptorExhaustion
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
 import com.ditchoom.outcome.Unavailable
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observed
@@ -132,7 +132,7 @@ class AcceptedConnectionFailureTests {
                 val keeper = TcpConnection.connect(Dial(LOOPBACK_V4, server.port()), client).orReturn { error("no connection: $it") }
                 // The flow is cold: nothing was accepted before this, so the reset connection waited in the backlog.
                 val serving = scope.launch { serveEchoing(server, accepted) }
-                keeper.write { writeText("still served") }.getOrElse { error("not written: $it") }
+                keeper.write { writeText("still served") }.orThrow()
                 assertEquals("still served", keeper.readString(deadline = 10.seconds))
                 keeper.close()
                 serving.cancelAndJoin()

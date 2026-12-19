@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.BindTo
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
 import com.ditchoom.address.Dial
@@ -176,7 +176,7 @@ class IoUringManagerTests {
                                 try {
                                     client.open(Dial("127.0.0.1", port))
                                     val message = "Hello from client $i"
-                                    client.write { writeText(message) }.getOrElse { error("not written: $it") }
+                                    client.write { writeText(message) }.orThrow()
                                     val response = client.readString(deadline = 5.seconds)
                                     client.close()
                                     message to response
@@ -283,7 +283,7 @@ class IoUringManagerTests {
                 val client = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
                 client.open(Dial("127.0.0.1", port))
                 val testMessage = "Cycle $cycle test"
-                client.write { writeText(testMessage) }.getOrElse { error("not written: $it") }
+                client.write { writeText(testMessage) }.orThrow()
                 val response = client.readString(deadline = 5.seconds)
                 assertTrue(
                     response.contains(testMessage),

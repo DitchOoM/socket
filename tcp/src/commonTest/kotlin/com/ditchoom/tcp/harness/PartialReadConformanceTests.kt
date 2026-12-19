@@ -1,11 +1,11 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
@@ -72,7 +72,7 @@ class PartialReadConformanceTests {
                     TransportConfig.Default.leaked().withConnectTimeout(5.seconds),
                 ) {
                     val socket = this
-                    socket.write(Deadline.Within(2.seconds)) { writeText(sent) }.getOrElse { error("not written: $it") }
+                    socket.write(Deadline.Within(2.seconds)) { writeText(sent) }.orThrow()
                     // Drain until we have at least `sentBytes.size` bytes back. The
                     // slicer hands them out one at a time; accumulate raw bytes —
                     // DO NOT decode mid-stream, that's the whole point of the test.

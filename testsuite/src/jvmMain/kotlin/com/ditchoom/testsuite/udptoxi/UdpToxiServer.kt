@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.udptoxi
 
+import com.ditchoom.transport.asWriteException
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Host
 import com.ditchoom.address.IpAddress
@@ -16,7 +17,6 @@ import com.ditchoom.buffer.bytes
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
@@ -117,7 +117,7 @@ object UdpToxiServer {
                     handleClearSchedule(request.path)
                 else -> status("404 Not Found", "not found")
             }
-        socket.write(Deadline.Within(5.seconds)) { writeText(response) }.getOrElse { error("not written: $it") }
+        socket.write(Deadline.Within(5.seconds)) { writeText(response) }.orReturn { throw it.asWriteException(5.seconds) }
     }
 
     private suspend fun handleStats(path: String): String {

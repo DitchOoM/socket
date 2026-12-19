@@ -1,12 +1,12 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.read
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketConnectionException
@@ -114,7 +114,7 @@ class ExceptionIntegrationTests {
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { serverClient ->
                         serverReady.unlock()
-                        serverClient.write { writeText("hello") }.getOrElse { error("not written: $it") }
+                        serverClient.write { writeText("hello") }.orThrow()
                     }
                 }
 
@@ -205,7 +205,7 @@ class ExceptionIntegrationTests {
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach(accepts) { serverClient ->
                         // Send non-TLS data — client expects ServerHello, gets garbage → immediate TLS error
-                        serverClient.write { writeText("NOT A TLS RESPONSE\r\n") }.getOrElse { error("not written: $it") }
+                        serverClient.write { writeText("NOT A TLS RESPONSE\r\n") }.orThrow()
                         accepts.note("server wrote its 20-byte non-TLS reply")
                         // Hold the connection open as before (200 ms), noting what the client sent meanwhile:
                         // a ClientHello starts with 0x16, the TLS handshake record type.

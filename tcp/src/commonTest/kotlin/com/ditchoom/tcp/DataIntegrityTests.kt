@@ -1,5 +1,6 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -9,7 +10,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.testkit.wroteBytes
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.testkit.scaled
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.SocketException
@@ -188,7 +188,7 @@ class DataIntegrityTests {
                             serverReceivedCorrect = (received == clientToServerData)
 
                             // Send to client
-                            client.write { writeText(serverToClientData) }.getOrElse { error("not written: $it") }
+                            client.write { writeText(serverToClientData) }.orThrow()
                         }
                         testComplete.unlock()
                     }
@@ -198,7 +198,7 @@ class DataIntegrityTests {
             client.open(Dial("127.0.0.1", server.port()))
 
             // Send to server
-            client.write { writeText(clientToServerData) }.getOrElse { error("not written: $it") }
+            client.write { writeText(clientToServerData) }.orThrow()
 
             // Read from server
             val received = client.readString(deadline = 5.seconds)
@@ -260,7 +260,7 @@ class DataIntegrityTests {
             // Send many small messages
             repeat(messageCount) { i ->
                 val msg = "msg$i;"
-                client.write { writeText(msg) }.getOrElse { error("not written: $it") }
+                client.write { writeText(msg) }.orThrow()
             }
             accepts.note("client wrote $messageCount messages")
             client.close()
@@ -308,7 +308,7 @@ class DataIntegrityTests {
                         clientConnected.unlock()
                         PACED_PARTS.forEachIndexed { index, part ->
                             if (index > 0) delay(pause)
-                            client.write { writeText(part) }.getOrElse { error("not written: $it") }
+                            client.write { writeText(part) }.orThrow()
                         }
                     } finally {
                         client.close()

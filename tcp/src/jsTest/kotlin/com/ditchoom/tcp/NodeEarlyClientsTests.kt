@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Backlog
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
@@ -11,7 +12,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.transport.InternalSocketApi
@@ -189,7 +189,7 @@ class NodeEarlyClientsTests {
         try {
             val clients = mutableListOf<TcpConnection>()
             for (i in 0 until 3) {
-                val client = bound.dial().also { it.write { writeText("early $i") }.getOrElse { error("not written: $it") } }
+                val client = bound.dial().also { it.write { writeText("early $i") }.orThrow() }
                 clients.add(client)
                 // One at a time, so the order Node accepted them in is the order they were made in.
                 bound.spy.accepted(i + 1)
@@ -208,14 +208,14 @@ class NodeEarlyClientsTests {
         val bound = bound(tls)
         try {
             val client = bound.dial()
-            client.write { writeText("bye") }.getOrElse { error("not written: $it") }
+            client.write { writeText("bye") }.orThrow()
             client.shutdownWrite()
             bound.spy.accepted(1)
             bound.collect()
             val connection = bound.next()
             assertEquals("bye", connection.readString(deadline = 10.seconds))
             assertNull(connection.readCopyOrNull(Deadline.Within(10.seconds)), "the peer's end follows what it sent")
-            connection.write { writeText("ack") }.getOrElse { error("not written: $it") }
+            connection.write { writeText("ack") }.orThrow()
             assertEquals("ack", client.readString(deadline = 10.seconds))
             connection.close()
             client.close()
@@ -261,7 +261,7 @@ class NodeEarlyClientsTests {
             // Accepted, then reset while it waited: gone from the waiting ones before anyone collects.
             reset()
             bound.spy.closed(1)
-            val keeper = bound.dial().also { it.write { writeText("keeper") }.getOrElse { error("not written: $it") } }
+            val keeper = bound.dial().also { it.write { writeText("keeper") }.orThrow() }
             bound.spy.accepted(2)
             bound.collect()
             val first = bound.next()
@@ -296,9 +296,9 @@ class NodeEarlyClientsTests {
         nodeOnlyTest {
             val bound = bound(tls = false, backlog = 2)
             try {
-                val first = bound.dial().also { it.write { writeText("a") }.getOrElse { error("not written: $it") } }
+                val first = bound.dial().also { it.write { writeText("a") }.orThrow() }
                 bound.spy.accepted(1)
-                val second = bound.dial().also { it.write { writeText("b") }.getOrElse { error("not written: $it") } }
+                val second = bound.dial().also { it.write { writeText("b") }.orThrow() }
                 bound.spy.accepted(2)
                 val surplus = bound.dial()
                 // Node accepted a third, and the queue of two did not keep it.

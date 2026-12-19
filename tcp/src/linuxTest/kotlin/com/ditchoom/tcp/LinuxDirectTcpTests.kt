@@ -2,8 +2,8 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
 import com.ditchoom.buffer.BufferFactory
@@ -301,7 +301,7 @@ class LinuxDirectTcpTests {
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withPair { client, peer ->
                 assertFailsWith<SocketTimeoutException> { client.readBuffer(100.milliseconds) }
-                peer.write { writeText("after-the-timeout") }.getOrElse { error("not written: $it") }
+                peer.write { writeText("after-the-timeout") }.orThrow()
                 val data = client.readBuffer(5.seconds)
                 assertEquals(17, data.remaining())
                 data.freeIfNeeded()
@@ -313,7 +313,7 @@ class LinuxDirectTcpTests {
     fun bufferedBytesComeBeforeTheEndOfStream() =
         runTestNoTimeSkipping(timeout = 30.seconds) {
             withPair { client, peer ->
-                peer.write { writeText("last-words") }.getOrElse { error("not written: $it") }
+                peer.write { writeText("last-words") }.orThrow()
                 peer.close()
                 client.readBuffer(5.seconds).freeIfNeeded() // the buffered bytes first
                 assertFailsWith<SocketClosedException.EndOfStream> { client.readBuffer(5.seconds) }

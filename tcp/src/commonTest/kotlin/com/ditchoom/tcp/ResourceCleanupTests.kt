@@ -1,10 +1,10 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.SocketClosedException
 import com.ditchoom.transport.TransportConfig
@@ -48,7 +48,7 @@ class ResourceCleanupTests {
             val serverJob =
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { client ->
-                        client.write { writeText("hello") }.getOrElse { error("not written: $it") }
+                        client.write { writeText("hello") }.orThrow()
                     }
                 }
 
@@ -80,7 +80,7 @@ class ResourceCleanupTests {
                         // Just echo back data if received
                         try {
                             val data = client.readString(deadline = 500.milliseconds)
-                            client.write { writeText(data) }.getOrElse { error("not written: $it") }
+                            client.write { writeText(data) }.orThrow()
                         } catch (_: Exception) {
                             // Client may close before sending
                         }
@@ -139,7 +139,7 @@ class ResourceCleanupTests {
             val serverJob =
                 launch(Dispatchers.Default) {
                     serverFlow.serveEach { client ->
-                        client.write { writeText("pong") }.getOrElse { error("not written: $it") }
+                        client.write { writeText("pong") }.orThrow()
                     }
                 }
 
@@ -149,7 +149,7 @@ class ResourceCleanupTests {
                 client.open(Dial("127.0.0.1", server.port()))
                 assertTrue(client.isOpen, "Client $i should be open")
 
-                client.write { writeText("ping") }.getOrElse { error("not written: $it") }
+                client.write { writeText("ping") }.orThrow()
                 val response = client.readString(deadline = 1.seconds)
                 assertTrue(response == "pong", "Should receive response for client $i")
 
@@ -224,7 +224,7 @@ class ResourceCleanupTests {
                     try {
                         serverFlow.collect { client ->
                             client.closeAfter {
-                                client.write { writeText("hello") }.getOrElse { error("not written: $it") }
+                                client.write { writeText("hello") }.orThrow()
                             }
                             firstClientHandled.complete(Unit)
 
@@ -312,7 +312,7 @@ class ResourceCleanupTests {
             assertFalse(client.isOpen, "Socket should be closed")
 
             assertFailsWith<SocketClosedException>("Write after close should throw") {
-                client.write { writeText("should fail") }.getOrElse { error("not written: $it") }
+                client.write { writeText("should fail") }.orThrow()
             }
 
             assertFailsWith<SocketClosedException>("Read after close should throw") {
@@ -371,7 +371,7 @@ class ResourceCleanupTests {
             // proves it kept accepting after the first client's error.
             val client2 = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client2.open(Dial("127.0.0.1", server.port()))
-            client2.write { writeText("hello") }.getOrElse { error("not written: $it") }
+            client2.write { writeText("hello") }.orThrow()
             client2.close()
 
             assertEquals(
@@ -383,7 +383,7 @@ class ResourceCleanupTests {
             // Third client - should also work
             val client3 = TcpConnection.allocate(TransportConfig.Default.leaked().withConnectTimeout(5.seconds))
             client3.open(Dial("127.0.0.1", server.port()))
-            client3.write { writeText("world") }.getOrElse { error("not written: $it") }
+            client3.write { writeText("world") }.orThrow()
             client3.close()
 
             assertEquals(

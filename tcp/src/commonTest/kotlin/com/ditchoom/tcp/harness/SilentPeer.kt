@@ -1,10 +1,10 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.tcp.PlatformTcpListener
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.allocate
@@ -70,7 +70,7 @@ class SilentPeer private constructor(
         text: String,
         deadline: Duration = 5.seconds,
     ) {
-        awaitAccepted().write(Deadline.Within(deadline)) { writeText(text) }.getOrElse { error("not written: $it") }
+        awaitAccepted().write(Deadline.Within(deadline)) { writeText(text) }.orThrow()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

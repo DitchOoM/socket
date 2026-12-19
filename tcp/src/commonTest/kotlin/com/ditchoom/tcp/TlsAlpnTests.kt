@@ -1,10 +1,10 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.transport.NoCommonProtocol
 import com.ditchoom.transport.TransportConfig
@@ -29,7 +29,7 @@ class TlsAlpnTests {
                 val socket = this
                 assertEquals(ProtocolNegotiation.Agreed(ApplicationProtocol.Http2), socket.negotiated.alpn)
                 assertEquals(TlsVersion.Tls13, socket.negotiated.version)
-                socket.write { writeText("ping") }.getOrElse { error("not written: $it") }
+                socket.write { writeText("ping") }.orThrow()
                 assertEquals("ping", socket.readString(deadline = 5.seconds))
             }.orReturn { error("no connection: $it") }
         }

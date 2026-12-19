@@ -177,7 +177,6 @@ internal class BrowserReceiveStream(
     private val sessionEnd: CompletableDeferred<End> = CompletableDeferred(),
 ) : WebTransportIn {
     private var state: BrowserReadState = BrowserReadState.Reading
-    override val isOpen: Boolean get() = state is BrowserReadState.Reading
     override val readPolicy: Deadline get() = Deadline.UntilClosed
 
     override suspend fun <R> read(

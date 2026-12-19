@@ -1,5 +1,6 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.BufferFactory
 import com.ditchoom.buffer.Default
@@ -10,7 +11,6 @@ import com.ditchoom.buffer.readText
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpOptions
 import com.ditchoom.tcp.TlsConfig
@@ -85,7 +85,7 @@ class TlsValidPathConformanceTests {
                                 "GET /json HTTP/1.1\r\nHost: ${harnessHost()}\r\n" +
                                     "Connection: close\r\nAccept: application/json\r\n\r\n",
                             )
-                        }.getOrElse { error("not written: $it") }
+                        }.orThrow()
                     socket.readString(deadline = 5.seconds)
                 }.orReturn { error("no connection: $it") }
             assertTrue(
@@ -128,7 +128,7 @@ class TlsValidPathConformanceTests {
                 socket
                     .write {
                         writeText("GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n")
-                    }.getOrElse { error("not written: $it") }
+                    }.orThrow()
                 val writeBuffer = BufferFactory.Default.allocate(65536.bytes) as WriteBuffer
                 val bytesRead = socket.readInto(writeBuffer, 5.seconds)
                 assertTrue(bytesRead > 0, "WriteBuffer read should return data")
@@ -169,7 +169,7 @@ class TlsValidPathConformanceTests {
                     options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
-                    socket.write { writeText(request) }.getOrElse { error("not written: $it") }
+                    socket.write { writeText(request) }.orThrow()
                     socket.readString(deadline = 5.seconds)
                 }.orReturn { error("no connection: $it") }
 
@@ -186,7 +186,7 @@ class TlsValidPathConformanceTests {
                     options = TcpOptions.Default.withNoDelay(),
                 ) {
                     val socket = this
-                    socket.write { writeText(request) }.getOrElse { error("not written: $it") }
+                    socket.write { writeText(request) }.orThrow()
                     val writeBuffer = BufferFactory.Default.allocate(65536.bytes) as WriteBuffer
                     val bytesRead = socket.readInto(writeBuffer, 5.seconds)
                     assertTrue(bytesRead > 0, "WriteBuffer read should return data")
@@ -234,7 +234,7 @@ class TlsValidPathConformanceTests {
                 socket
                     .write {
                         writeText("GET /large HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n")
-                    }.getOrElse { error("not written: $it") }
+                    }.orThrow()
                 var totalBytes = 0
                 var readCount = 0
                 while (socket.isOpen && readCount < 20) {
@@ -288,7 +288,7 @@ class TlsValidPathConformanceTests {
                 socket
                     .write {
                         writeText("GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n")
-                    }.getOrElse { error("not written: $it") }
+                    }.orThrow()
                 val response = socket.readBuffer(5.seconds)
                 val remaining = response.remaining()
                 assertTrue(remaining > 0, "first read should return data, not empty (NewSessionTicket)")
@@ -328,7 +328,7 @@ class TlsValidPathConformanceTests {
                                             "GET /get HTTP/1.1\r\nHost: ${harnessHost()}\r\n" +
                                                 "Connection: close\r\n\r\n",
                                         )
-                                    }.getOrElse { error("not written: $it") }
+                                    }.orThrow()
                                 socket.readString(deadline = 5.seconds)
                             }.orReturn { error("no connection: $it") }
                         }
@@ -374,7 +374,7 @@ class TlsValidPathConformanceTests {
                 socket
                     .write {
                         writeText("GET /large HTTP/1.1\r\nHost: ${harnessHost()}\r\nConnection: close\r\n\r\n")
-                    }.getOrElse { error("not written: $it") }
+                    }.orThrow()
                 val collected = StringBuilder()
                 var readCount = 0
                 while (socket.isOpen && readCount < 40) {
@@ -446,7 +446,7 @@ class TlsValidPathConformanceTests {
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "first connection should be open")
-                socket.write { writeText(requestText) }.getOrElse { error("not written: $it") }
+                socket.write { writeText(requestText) }.orThrow()
                 val response = socket.readString(deadline = 5.seconds)
                 assertTrue(response.startsWith("HTTP/"), "first connection should receive HTTP response")
             }.orReturn { error("no connection: $it") }
@@ -463,7 +463,7 @@ class TlsValidPathConformanceTests {
             ) {
                 val socket = this
                 assertTrue(socket.isOpen, "reconnection should be open")
-                socket.write { writeText(requestText) }.getOrElse { error("not written: $it") }
+                socket.write { writeText(requestText) }.orThrow()
                 val response = socket.readString(deadline = 5.seconds)
                 assertTrue(response.startsWith("HTTP/"), "reconnection should receive HTTP response")
             }.orReturn { error("no connection: $it") }

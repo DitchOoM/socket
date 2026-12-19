@@ -1,11 +1,11 @@
 package com.ditchoom.tcp.harness
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.connectTcp
 import com.ditchoom.tcp.harnessHost
@@ -280,7 +280,7 @@ internal object Toxiproxy {
         return try {
             connectTcp(Dial(host, HarnessConfig.toxiproxyApiPort), TransportConfig.Default.leaked().withConnectTimeout(5.seconds)) {
                 val socket = this
-                socket.write(Deadline.Within(5.seconds)) { writeText(request) }.getOrElse { error("not written: $it") }
+                socket.write(Deadline.Within(5.seconds)) { writeText(request) }.orThrow()
                 // Drain the response until the peer closes. `Connection: close`
                 // on the request guarantees toxiproxy FINs the socket after the
                 // body — so `read()` returns SocketClosedException.EndOfStream

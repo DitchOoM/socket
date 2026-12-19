@@ -2,6 +2,7 @@
 
 package com.ditchoom.testsuite.harness
 
+import com.ditchoom.transport.asWriteException
 import com.ditchoom.address.Dial
 import com.ditchoom.buffer.Utf8
 import com.ditchoom.buffer.bytes
@@ -77,7 +78,7 @@ abstract class NetworkHarnessTestSuite {
     ): String =
         connectTcp(Dial(endpoint.host, endpoint.port), TransportConfig.Default.withConnectTimeout(5.seconds.scaled)) {
             val socket = this
-            socket.write(Deadline.Within(5.seconds.scaled)) { writeText(payload) }.getOrElse { error("not written: $it") }
+            socket.write(Deadline.Within(5.seconds.scaled)) { writeText(payload) }.orReturn { throw it.asWriteException(5.seconds.scaled) }
             socket.readText(5.seconds.scaled)
         }.orReturn { error("no connection: $it") }
 
@@ -292,7 +293,7 @@ abstract class NetworkHarnessTestSuite {
                             // RSTs after the first byte), or our own write hits the closed peer first.
                             while (!readResult.isCompleted) {
                                 try {
-                                    write(Deadline.Within(1.seconds.scaled)) { writeText("x") }.getOrElse { error("not written: $it") }
+                                    write(Deadline.Within(1.seconds.scaled)) { writeText("x") }.orReturn { throw it.asWriteException(1.seconds.scaled) }
                                 } catch (_: SocketClosedException) {
                                     break
                                 }

@@ -2,6 +2,7 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Host
 import com.ditchoom.address.Sni
@@ -10,7 +11,6 @@ import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.testkit.skip.SkipReason
 import com.ditchoom.testkit.skip.recordSkip
@@ -98,7 +98,7 @@ class IpLiteralTlsTests {
                         tls = TlsConfig.Insecure,
                     )
                 connectTcp(Dial("127.0.0.1", server.port), config) {
-                    write { writeText("hi") }.getOrElse { error("not written: $it") }
+                    write { writeText("hi") }.orThrow()
                 }.orReturn { error("no connection: $it") }
             } finally {
                 server.close()

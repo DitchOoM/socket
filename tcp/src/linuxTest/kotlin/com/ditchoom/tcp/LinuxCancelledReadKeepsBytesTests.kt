@@ -1,7 +1,7 @@
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.Dial
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.io.write
 import com.ditchoom.buffer.writeText
 import com.ditchoom.leakkit.leaked
@@ -73,7 +73,7 @@ class LinuxCancelledReadKeepsBytesTests {
         val stepped = SteppedDispatcher()
         val cancelled = CoroutineScope(stepped).async { reader.readBuffer(10.seconds) }
         stepped.next().run() // the read starts and parks in its recv
-        writer.write { writeText("kept-bytes") }.getOrElse { error("not written: $it") }
+        writer.write { writeText("kept-bytes") }.orThrow()
         val resumption = stepped.next() // the recv completed with the bytes; the reader has not resumed
         cancelled.cancel()
         resumption.run()

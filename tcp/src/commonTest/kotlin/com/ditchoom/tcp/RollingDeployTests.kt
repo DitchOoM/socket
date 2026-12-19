@@ -2,13 +2,13 @@
 
 package com.ditchoom.tcp
 
+import com.ditchoom.transport.orThrow
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.Dial
 import com.ditchoom.address.Port
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.write
 import com.ditchoom.leakkit.leaked
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.sansio.ExperimentalSansIoApi
 import com.ditchoom.sansio.Observer
@@ -79,7 +79,7 @@ class RollingDeployTests {
                     server = net.bindTcp(owner, BindTo.anyAddress(Port(7000)), serverConfig).orReturn { fail("not bound: $it") }
                     server.serve(onDrain = {
                         // Our own "please move", written before the connection's graceful end.
-                        write { writeText("please move") }.getOrElse { error("not written: $it") }
+                        write { writeText("please move") }.orThrow()
                         moved.send(numbers.getValue(this))
                     }) {
                         val number = accepted++

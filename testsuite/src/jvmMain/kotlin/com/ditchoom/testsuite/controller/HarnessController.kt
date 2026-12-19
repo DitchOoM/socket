@@ -1,5 +1,6 @@
 package com.ditchoom.testsuite.controller
 
+import com.ditchoom.transport.asWriteException
 import com.ditchoom.address.BindTo
 import com.ditchoom.address.IpAddress
 import com.ditchoom.address.LocalPort
@@ -7,7 +8,6 @@ import com.ditchoom.address.Port
 import com.ditchoom.buffer.writeText
 import com.ditchoom.io.Deadline
 import com.ditchoom.io.write
-import com.ditchoom.outcome.getOrElse
 import com.ditchoom.outcome.orReturn
 import com.ditchoom.tcp.TcpConnection
 import com.ditchoom.tcp.bindTcp
@@ -130,7 +130,7 @@ object HarnessController {
                 method == "GET" && path == "/describe" -> response("200 OK", "application/json", manifest)
                 else -> response("404 Not Found", "text/plain", "not found")
             }
-        socket.write(Deadline.Within(5.seconds)) { writeText(response) }.getOrElse { error("not written: $it") }
+        socket.write(Deadline.Within(5.seconds)) { writeText(response) }.orReturn { throw it.asWriteException(5.seconds) }
     }
 
     /**
