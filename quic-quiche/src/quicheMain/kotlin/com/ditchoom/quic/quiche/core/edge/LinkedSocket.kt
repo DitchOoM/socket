@@ -16,7 +16,6 @@ import com.ditchoom.quic.quiche.core.udp.SocketBuffers
 import com.ditchoom.quic.quiche.core.udp.PinBinding
 import com.ditchoom.quic.quiche.core.udp.binding
 import com.ditchoom.quic.quiche.core.udp.SocketPeer
-import com.ditchoom.quic.tuning.UdpBatching
 import com.ditchoom.quic.quiche.core.udp.SocketPin
 import com.ditchoom.quic.quiche.core.udp.Thrown
 import com.ditchoom.quic.quiche.isWildcard
