@@ -41,12 +41,12 @@ class LinkOwnerAllocationTest {
         val config = clock.config()
         val net = VirtualDatagramNet(BufferFactory.Default)
         val engine = VirtualEngine(net)
-        val sender = BindTo.loopback(Port(5001))
-        val receiver = BindTo.loopback(Port(5002))
+        val sender = PeerKey.v4(5001, 0x7F000001L)
+        val receiver = PeerKey.v4(5002, 0x7F000001L)
         runBlocking {
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val a = owner.openDatagramLinkOn(engine, sender, LinkPeer.Any, config, OnThrow.Cut).fold({ it }, { error("$it") })
-            val b = owner.openDatagramLinkOn(engine, receiver, LinkPeer.Any, config, OnThrow.Cut).fold({ it }, { error("$it") })
+            val a = owner.openDatagramLinkOn(engine, BindTo.loopback(Port(5001)), LinkPeer.Any, config, OnThrow.Cut).fold({ it }, { error("$it") })
+            val b = owner.openDatagramLinkOn(engine, BindTo.loopback(Port(5002)), LinkPeer.Any, config, OnThrow.Cut).fold({ it }, { error("$it") })
             val payload = BufferFactory.Default.wrap(ByteArray(64))
             val round = {
                 for (i in 0 until 10) {

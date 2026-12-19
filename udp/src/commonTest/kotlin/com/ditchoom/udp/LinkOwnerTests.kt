@@ -59,7 +59,9 @@ class LinkOwnerTests {
     private val config = clock.config().withBufferFactory(BufferFactory.Default)
     private val net = VirtualDatagramNet(BufferFactory.Default)
 
-    private fun end(n: Int) = BindTo.loopback(Port(4000 + n))
+    private fun end(n: Int) = PeerKey.v4(4000 + n, 0x7F000001L)
+
+    private fun local(n: Int) = BindTo.loopback(Port(4000 + n))
 
     private fun payload(text: String): PlatformBuffer = BufferFactory.Default.wrap(text.encodeToByteArray())
 
@@ -67,7 +69,7 @@ class LinkOwnerTests {
         engine: VirtualEngine,
         n: Int,
         onThrow: OnThrow = this.onThrow,
-    ): com.ditchoom.udp.DatagramLinkHandle = assertNotNull(okOf(openDatagramLinkOn(engine, end(n), LinkPeer.Any, config, onThrow)))
+    ): com.ditchoom.udp.DatagramLinkHandle = assertNotNull(okOf(openDatagramLinkOn(engine, local(n), LinkPeer.Any, config, onThrow)))
 
     private fun <T> okOf(outcome: Outcome<T>): T? = outcome.fold({ it }, { null })
 
@@ -78,9 +80,9 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val a = owner.open(Dial(1, engine))
-            val b = owner.open(Dial(2, engine))
-            val c = owner.open(Dial(3, engine))
+            val a = owner.open(engine, 1)
+            val b = owner.open(engine, 2)
+            val c = owner.open(engine, 3)
             engine.links.forEach { it.blocked = true }
             // a: 3 datagrams to peer 8 and 2 to peer 9; b: 1; c: nothing
             repeat(3) { assertEquals(Queued.Taken, a.queue(end(8), payload("a8"))) }
@@ -104,8 +106,8 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val a = owner.open(Dial(1, engine))
-            val b = owner.open(Dial(2, engine))
+            val a = owner.open(engine, 1)
+            val b = owner.open(engine, 2)
             assertEquals(Queued.Taken, a.queue(end(2), payload("hello")))
             assertEquals(Queued.Taken, a.queue(end(2), payload("world")))
             assertSame(ShutdownReport.Clean, owner.shutdown(Shutdown.Graceful(5.seconds)))
@@ -119,8 +121,8 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val a = owner.open(Dial(1, engine))
-            val b = owner.open(Dial(2, engine))
+            val a = owner.open(engine, 1)
+            val b = owner.open(engine, 2)
             engine.links[0].blocked = true
             assertEquals(Queued.Taken, a.queue(end(2), payload("one")))
             val report = async(start = CoroutineStart.UNDISPATCHED) { owner.shutdown(Shutdown.Graceful(5.seconds)) }
@@ -139,7 +141,7 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val a = owner.open(Dial(1, engine))
+            val a = owner.open(engine, 1)
             engine.links[0].blocked = true
             repeat(4) { assertEquals(Queued.Taken, a.queue(end(2), payload("x"))) }
             val report = async(start = CoroutineStart.UNDISPATCHED) { owner.shutdown(Shutdown.Graceful(5.seconds)) }
@@ -155,7 +157,7 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val a = owner.open(Dial(1, engine))
+            val a = owner.open(engine, 1)
             engine.links[0].blocked = true
             assertEquals(Queued.Taken, a.queue(end(2), payload("x")))
             val first = assertIs<ShutdownReport.Incomplete>(a.close(Shutdown.Immediate))
@@ -171,8 +173,8 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val a = owner.open(Dial(1, engine))
-            val b = owner.open(Dial(2, engine))
+            val a = owner.open(engine, 1)
+            val b = owner.open(engine, 2)
             assertSame(ShutdownReport.Clean, a.close())
             engine.links[1].blocked = true
             assertEquals(Queued.Taken, b.queue(end(1), payload("x")))
@@ -186,12 +188,12 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val survivor = owner.open(Dial(1, engine))
+            val survivor = owner.open(engine, 1)
             val boom = IllegalStateException("boom")
             val thrown =
                 assertFailsWith<IllegalStateException> {
                     // The block form on the owner, over the virtual engine.
-                    val link = owner.open(Dial(2, engine))
+                    val link = owner.open(engine, 2)
                     engine.links[1].blocked = true
                     assertEquals(Queued.Taken, link.queue(end(1), payload("lost")))
                     link.owned.runBlock(link) { throw boom }
@@ -251,7 +253,7 @@ class LinkOwnerTests {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
             assertSame(ShutdownReport.Clean, owner.shutdown())
-            val refused = assertIs<ScopeEnded>(failureOf(owner.openDatagramLinkOn(engine, end(1), LinkPeer.Any, config, OnThrow.Cut)))
+            val refused = assertIs<ScopeEnded>(failureOf(owner.openDatagramLinkOn(engine, local(1), LinkPeer.Any, config, OnThrow.Cut)))
             assertEquals(ScopeEnd.ShutdownCalled, refused.by)
             assertEquals(0, engine.opens, "nothing was opened")
         }
@@ -263,7 +265,7 @@ class LinkOwnerTests {
             val owner = ConnectionScope(CoroutineScope(job), config)
             // The owner's scope ends exactly between the engine's open and the owner taking the link: the second arrival order.
             val engine = VirtualEngine(net) { job.complete() }
-            val refused = assertIs<ScopeEnded>(failureOf(owner.openDatagramLinkOn(engine, end(1), LinkPeer.Any, config, OnThrow.Cut)))
+            val refused = assertIs<ScopeEnded>(failureOf(owner.openDatagramLinkOn(engine, local(1), LinkPeer.Any, config, OnThrow.Cut)))
             assertEquals(1, engine.opens)
             assertEquals(1, engine.links[0].closes, "the fresh link was closed at once")
             assertNotNull(refused.by)
@@ -290,8 +292,8 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val a = owner.open(Dial(1, engine))
-            val b = owner.open(Dial(2, engine))
+            val a = owner.open(engine, 1)
+            val b = owner.open(engine, 2)
             assertEquals(Queued.Taken, a.queue(end(2), payload("ping")))
             a.flush()
             val got = assertIs<ReceiveResult.Got>(b.receive())
@@ -305,7 +307,7 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val a = owner.open(Dial(1, engine))
+            val a = owner.open(engine, 1)
             val one = payload("same")
             assertEquals(Queued.Taken, a.queue(end(2), one))
             assertEquals(0, one.position(), "the cursor is where the caller left it")
@@ -320,8 +322,8 @@ class LinkOwnerTests {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
             val group = owner.group()
-            group.open(Dial(1, engine))
-            val outer = owner.open(Dial(2, engine))
+            group.open(engine, 1)
+            val outer = owner.open(engine, 2)
             engine.links.forEach { it.blocked = true }
             assertEquals(Queued.Taken, outer.queue(end(1), payload("o")))
             assertSame(ShutdownReport.Clean, group.shutdown(Shutdown.Immediate), "the group's link had nothing queued")
@@ -335,7 +337,7 @@ class LinkOwnerTests {
         runTest {
             val engine = VirtualEngine(net)
             val owner = ConnectionScope(CoroutineScope(Job()), config)
-            val outcome = owner.openDatagramLinkOn(engine, end(1), LinkPeer.Any, config, OnThrow.Cut, DatagramSlots(2, 64))
+            val outcome = owner.openDatagramLinkOn(engine, local(1), LinkPeer.Any, config, OnThrow.Cut, DatagramSlots(2, 64))
             val a = assertNotNull(okOf(outcome))
             assertEquals(Queued.Taken, a.queue(end(2), payload("a")))
             assertEquals(Queued.Taken, a.queue(end(2), payload("b")))
