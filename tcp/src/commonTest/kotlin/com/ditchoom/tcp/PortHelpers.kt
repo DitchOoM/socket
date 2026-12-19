@@ -19,16 +19,22 @@ import com.ditchoom.address.IpAddress
  * rebinding its number would race every other process's outgoing connections for it.
  */
 internal suspend fun assertSecondBindRefused(
-    firstHost: String,
-    secondHost: String,
+    firstHost: String?,
+    secondHost: String?,
 ) {
-    val first = TcpListener.bind(BindTo.at(IpAddress(firstHost), LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
+    val first = TcpListener.bind(bindAt(firstHost, LocalPort.Ephemeral)).orReturn { fail("not bound: $it") }
     try {
         var ran = false
-        val why = bindTcp(BindTo.at(IpAddress(secondHost), first.port)) { ran = true }.fold({ fail("bound twice") }, { it })
+        val why = bindTcp(bindAt(secondHost, LocalPort.At(first.port))) { ran = true }.fold({ fail("bound twice") }, { it })
         assertFalse(ran)
         assertEquals(LocalPort.At(first.port), assertIs<NotBound>(why).at.port)
     } finally {
         first.stopAccepting()
     }
 }
+
+/** Every address when [host] is null, otherwise that one. */
+private fun bindAt(
+    host: String?,
+    port: LocalPort,
+): BindTo = if (host == null) BindTo.anyAddress(port) else BindTo.at(IpAddress(host), port)
